@@ -1,0 +1,73 @@
+// Números do painel: dinheiro, quantidades, porcentagens e a variação contra o período anterior.
+
+const brlFormat = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const intFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+const decimalFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+const compactFormat = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
+
+export const brl = (value: number | null | undefined) => (value === null || value === undefined ? "—" : brlFormat.format(value));
+export const integer = (value: number | null | undefined) => (value === null || value === undefined ? "—" : intFormat.format(value));
+export const decimal = (value: number | null | undefined) => (value === null || value === undefined ? "—" : decimalFormat.format(value));
+export const percent = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${decimalFormat.format(value)}%`);
+export const compactBrl = (value: number) => `R$ ${compactFormat.format(value)}`;
+
+/** Variação em %: null quando o anterior é zero (não dá para comparar). */
+export function change(current: number | null | undefined, previous: number | null | undefined): number | null {
+  if (current === null || current === undefined || previous === null || previous === undefined || previous === 0) return null;
+  return ((current - previous) / Math.abs(previous)) * 100;
+}
+
+/** Variação em pontos percentuais (para o que já é porcentagem). */
+export function points(current: number | null | undefined, previous: number | null | undefined): number | null {
+  if (current === null || current === undefined || previous === null || previous === undefined) return null;
+  return current - previous;
+}
+
+/** dd/mm a partir de aaaa-mm-dd. */
+export const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+export const fullDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+export const PAYMENT_LABELS: Record<string, string> = {
+  cash: "Dinheiro",
+  credit_card: "Cartão de crédito",
+  debit_card: "Cartão de débito",
+  pix: "PIX",
+  agreement: "Convênio",
+  return_credit: "Crédito de devolução",
+  store_credit: "Crediário",
+  cashback: "Cashback",
+};
+
+/** Dia de hoje em Brasília (aaaa-mm-dd). */
+export function todayInBrazil(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now);
+}
+
+export function addDays(iso: string, days: number): string {
+  const date = new Date(`${iso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Atalhos de período a partir de hoje. */
+export function presets(today: string): { id: string; label: string; from: string; to: string }[] {
+  const first = `${today.slice(0, 8)}01`;
+  const lastMonthEnd = addDays(first, -1);
+  return [
+    { id: "hoje", label: "Hoje", from: today, to: today },
+    { id: "7d", label: "7 dias", from: addDays(today, -6), to: today },
+    { id: "30d", label: "30 dias", from: addDays(today, -29), to: today },
+    { id: "mes", label: "Este mês", from: first, to: today },
+    { id: "mes-passado", label: "Mês passado", from: `${lastMonthEnd.slice(0, 8)}01`, to: lastMonthEnd },
+  ];
+}
+
+/** "há 5 minutos", "há 2 horas". */
+export function ago(iso: string | null, now = Date.now()): string {
+  if (!iso) return "ainda não atualizado";
+  const minutes = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return "agora há pouco";
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  return `há ${hours} ${hours === 1 ? "hora" : "horas"}`;
+}

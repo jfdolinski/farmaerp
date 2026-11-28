@@ -14,6 +14,7 @@ function menu(user: CurrentUser): NavGroup[] {
     {
       label: "Vendas",
       links: [
+        any("sales.view", "purchases.view") && { href: "/", label: "Painel" },
         sales && { href: "/vendas", label: "Vendas" },
         sales && { href: "/caixas", label: "Caixas" },
         sales && { href: "/orcamentos", label: "Orçamentos" },

@@ -73,14 +73,18 @@ export class DashboardController {
     @Query('product') product?: string,
     @Query('supplier') supplier?: string,
     @Query('method') method?: string,
+    @Query('single') single?: string,
   ) {
     if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
       throw new AppError('FA005');
     }
+    if (single !== undefined && single !== '' && single !== '1' && single !== '0') throw new AppError('FA005');
     if ((manufacturer && !/^[co]:.{1,200}$/.test(manufacturer)) || (method && !/^[a-z_]{2,30}$/.test(method))) throw new AppError('FA005');
     const filters = {
       branch: optionalUuid(branch), seller: optionalUuid(seller), category: optionalUuid(category), product: optionalUuid(product),
       supplier: optionalUuid(supplier), manufacturer: manufacturer || undefined, method: method || undefined,
+      // Só as vendas de um item (um produto, em qualquer quantidade).
+      single: single === '1',
     };
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.dashboard($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
