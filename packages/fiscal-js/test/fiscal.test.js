@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildCorrectionPdf, buildDanfe, buildNfe } from '../index.js';
+import { buildCorrectionPdf, buildDanfe, buildLetterPdf, buildNfe } from '../index.js';
 
 // Certificado e chave só de teste (autoassinado, sem dados de ninguém), os mesmos do PDV.
 const fixtures = new URL('../../../apps/pdv/test/fixtures/fiscal/', import.meta.url);
@@ -64,6 +64,12 @@ describe('motor fiscal em JavaScript (o mesmo do PDV)', () => {
     const pdf = await buildCorrectionPdf(event, nfe.xml);
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.length).toBeGreaterThan(2000);
+  });
+
+  it('gera a carta simples em PDF (pedido de carta de correção ao fornecedor)', async () => {
+    const pdf = await buildLetterPdf('Pedido de carta de correção', 'Prezados,\n\n- Item 1: lote errado.\n\nAtenciosamente');
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(1000);
   });
 
   it('roda isolado: não deixa nada nos globais da API', () => {

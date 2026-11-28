@@ -95,7 +95,7 @@ export async function changeSupplier(_previous: SupplierFormState, form: FormDat
   }
   const result = await apiFetch(`/admin/suppliers/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    body: supplierBody(form),
+    body: { ...supplierBody(form), correctionByEmail: form.get("correctionByEmail") === "on" },
   });
   if (!result.ok) return failure(result.error, path);
   refresh();
