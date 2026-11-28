@@ -318,7 +318,9 @@
       "purchase_correction_setting_id_uuid_v7_check",
       "purchase_correction_email_id_uuid_v7_check",
       "supplier_correction_id_uuid_v7_check",
-      "dashboard_refresh_id_uuid_v7_check"
+      "dashboard_refresh_id_uuid_v7_check",
+      "branch_mail_account_id_uuid_v7_check",
+      "branch_mail_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4328,5 +4330,60 @@
     "dbConstraints": [
       "dashboard_refresh_duration_check"
     ]
+  },
+  "FA622": {
+    "message": "Os dados do e-mail da filial são inválidos.",
+    "action": "Confira o endereço, os servidores e as portas informados.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_mail_account_address_check",
+      "branch_mail_account_smtp_host_check",
+      "branch_mail_account_smtp_port_check",
+      "branch_mail_account_imap_host_check",
+      "branch_mail_account_imap_port_check",
+      "branch_mail_account_password_check",
+      "branch_mail_account_password_at_check",
+      "branch_mail_account_test_code_check",
+      "branch_mail_account_test_check",
+      "branch_mail_account_branch_key",
+      "branch_mail_event_kind_check",
+      "branch_mail_event_detail_check"
+    ]
+  },
+  "FA623": {
+    "message": "Informe a senha do e-mail antes de ligar as funções.",
+    "action": "Salve a senha de app da conta e depois ligue o envio ou a leitura dos e-mails.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_mail_account_features_check"
+    ]
+  },
+  "FA624": {
+    "message": "A filial ainda não tem e-mail configurado.",
+    "action": "Salve o endereço de e-mail da filial antes de informar a senha ou testar.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA625": {
+    "message": "O servidor de e-mail recusou o usuário ou a senha.",
+    "action": "Confira o endereço e gere uma nova senha de app na conta Google (Segurança > Senhas de app).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA626": {
+    "message": "Não foi possível falar com o servidor de e-mail.",
+    "action": "Confira o servidor e a porta e tente de novo em alguns minutos.",
+    "httpStatus": 502,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }
