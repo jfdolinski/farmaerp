@@ -158,13 +158,13 @@ beforeAll(async () => {
   });
   session = uuidV7();
   expect((await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: daysAgo(10), opening_float: 0 }]]))[0].status).toBe('applied');
-  // Hoje: uma venda de A e B em dinheiro (R$ 60) e uma de A com desconto no PIX (R$ 20). Há 8 dias: uma de A (R$ 25).
+  // Hoje: uma venda de A e B em dinheiro (R$ 60) e uma de A com desconto no PIX (R$ 20). Há 8 dias: uma de A (R$ 25) em duas linhas, que ainda é venda de um item só.
   const now = new Date().toISOString();
   const results = await push([
     ['sale', sale([{ product: productA.id, quantity: 2, price: 25 }, { product: productB.id, quantity: 1, price: 10 }], [['cash', 60]], now)],
     ['sale', sale([{ product: productA.id, quantity: 1, price: 25, discount: 5 }], [['pix', 20]], now)],
     // Paga com R$ 50 e leva R$ 25 de troco: no painel, R$ 25 em dinheiro.
-    ['sale', sale([{ product: productA.id, quantity: 1, price: 25 }], [['cash', 50, 25]], daysAgo(8))],
+    ['sale', sale([{ product: productA.id, quantity: 1, price: 12.5 }, { product: productA.id, quantity: 1, price: 12.5 }], [['cash', 50, 25]], daysAgo(8))],
   ]);
   expect(results.map((r) => r.status)).toEqual(['applied', 'applied', 'applied']);
   // Uma venda de hoje cancelada e uma devolução de hoje (R$ 25 do A).
@@ -203,7 +203,7 @@ describe('painel', () => {
       revenue: { current: 80, previous: 25 },
       sales: { current: 2, previous: 1 },
       avg_ticket: { current: 40, previous: 25 },
-      items_per_sale: { current: 2, previous: 1 },
+      items_per_sale: { current: 2, previous: 2 },
       discount_pct: { current: 5.88, previous: 0 },
       // Margem só onde há custo (o A, a R$ 10): R$ 70 de venda contra R$ 30 de custo.
       // A venda de 8 dias atrás foi antes da compra: sem custo na hora, fica fora da margem.
@@ -268,5 +268,37 @@ describe('painel', () => {
     await expect(dashboard(a.admin, dateOf(6), today, { product: 'x' })).rejects.toSatisfy(hasCode('FA005'));
     // As views materializadas não abrem para o app.
     await expect(asUser(a.admin, (c) => c.query('SELECT count(*) FROM mv_dash_sale_line'))).rejects.toThrow();
+  });
+
+  it('vendas de um item só: card, números do vendedor para o ranking, filtro e a lista do vendedor', async () => {
+    await refresh();
+    const range = [dateOf(6), today];
+    // Hoje: uma venda com A e B (dois produtos) e uma só com A; há 8 dias, uma só com A.
+    const d = await dashboard(a.admin, ...range);
+    expect(d.single).toBe(false);
+    expect(d.cards.single_item).toEqual({ current: 1, previous: 1, current_pct: 50, previous_pct: 100 });
+    expect(d.single_sales).toBeNull();
+    expect(d.tables.sellers[0]).toMatchObject({
+      key: operator.id, current: 80, previous: 25, sales: 2, previous_sales: 1, avg_ticket: 40, previous_avg_ticket: 25,
+      items_per_sale: 2, previous_items_per_sale: 2, single: 1, previous_single: 1, single_pct: 50, previous_single_pct: 100,
+    });
+    // Só as vendas de um item: o painel inteiro passa a mostrar só elas.
+    const single = await dashboard(a.admin, ...range, { single: true });
+    expect(single.single).toBe(true);
+    expect(single.cards).toMatchObject({
+      revenue: { current: 20, previous: 25 }, sales: { current: 1, previous: 1 }, single_item: { current: 1, current_pct: 100 },
+      canceled: { current: 1 },
+    });
+    expect(single.tables.products.map((r) => r.key)).toEqual([productA.id]);
+    expect(single.tables.payments).toEqual([
+      { key: 'pix', label: 'pix', current: 20, previous: 0 }, { key: 'cash', label: 'cash', current: 0, previous: 25 },
+    ]);
+    expect(single.single_sales).toEqual([expect.objectContaining({ product: expect.any(String), quantity: 1, total: 20, code: expect.stringMatching(/^1-\d{6}$/) })]);
+    // O vendedor escolhido: a lista das vendas de um item dele.
+    const bySeller = await dashboard(a.admin, ...range, { seller: operator.id });
+    expect(bySeller.single_sales).toHaveLength(1);
+    expect(bySeller.single_sales[0]).toMatchObject({ seller: operator.name, total: 20 });
+    expect((await dashboard(a.admin, ...range, { seller: a.admin.id })).single_sales).toEqual([]);
+    await expect(dashboard(a.admin, ...range, { single: 'talvez' })).rejects.toSatisfy(hasCode('FA005'));
   });
 });

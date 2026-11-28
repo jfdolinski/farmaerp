@@ -46,6 +46,9 @@ describe('painel contra o banco real', () => {
       cards: { revenue: { current: expect.any(Number), previous: expect.any(Number) }, purchases: expect.any(Object) },
     });
     expect(body.daily).toHaveLength(30);
+    expect(body.cards.single_item).toMatchObject({ current: expect.any(Number) });
+    const single = (await get(`/admin/dashboard?from=2026-11-01&to=2026-11-30&single=1`).expect(200)).body as Json;
+    expect(single).toMatchObject({ single: true, single_sales: expect.any(Array) });
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
   });
 
@@ -55,5 +58,6 @@ describe('painel contra o banco real', () => {
     expect(((await get('/admin/dashboard?from=2026-11-30&to=2026-11-01').expect(422)).body as Json).code).toBe('FA620');
     expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&product=x').expect(422)).body as Json).code).toBe('FA005');
     expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&manufacturer=qualquer').expect(422)).body as Json).code).toBe('FA005');
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&single=talvez').expect(422)).body as Json).code).toBe('FA005');
   });
 });

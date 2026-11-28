@@ -1,0 +1,392 @@
+/* Painel da retaguarda: período, filtros, cards, gráficos e tabelas que filtram tudo. */
+
+.panel {
+  display: grid;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel[data-pending="true"] {
+  opacity: 0.6;
+  transition: opacity var(--fast) var(--ease);
+}
+
+/* ---- Período e filtros ---- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.preset {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.preset[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+
+.dates input {
+  width: auto;
+}
+
+.compare {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: 0.8125rem;
+}
+
+.chip button {
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+/* ---- Cards ---- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.card[data-focus="true"] {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.cardLabel {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.cardValue {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.delta {
+  font-weight: 600;
+}
+
+.delta[data-tone="good"] {
+  color: var(--success);
+}
+
+.delta[data-tone="bad"] {
+  color: var(--danger);
+}
+
+.delta[data-tone="flat"] {
+  color: var(--muted);
+}
+
+/* ---- Blocos ---- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+}
+
+.block {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.block h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.blockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* ---- Gráficos ---- */
+
+.chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.axis {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.current {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.previous {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.area {
+  fill: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+.bar {
+  fill: var(--brand);
+}
+
+.barPrevious {
+  fill: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.legend span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2.5px solid var(--brand);
+}
+
+.legend span + span::before {
+  border-top: 1.5px dashed var(--muted);
+}
+
+/* Barras horizontais clicáveis (formas de pagamento). */
+.hbars {
+  display: grid;
+  gap: 6px;
+}
+
+.hbar {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 3fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hbar:hover,
+.hbar[aria-pressed="true"] {
+  background: var(--subtle);
+}
+
+.hbarTrack {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--subtle);
+}
+
+.hbarFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--brand);
+}
+
+.hbarMark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--muted);
+}
+
+/* ---- Tabelas ---- */
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table th,
+.table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+
+.table th {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort[aria-pressed="true"] {
+  color: var(--foreground);
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover td {
+  background: var(--subtle);
+}
+
+.selected td {
+  background: var(--brand-soft);
+}
+
+.rank {
+  display: inline-block;
+  min-width: 1.6em;
+  color: var(--muted);
+}
+
+.sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .compare {
+    margin-left: 0;
+    text-align: left;
+  }
+}
