@@ -5,8 +5,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "./app-header";
 import { ErrorNotice } from "./error-notice";
 import { DashboardView } from "./painel/dashboard-view";
+import { StockView } from "./painel/stock-view";
+import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, todayInBrazil } from "./painel/format";
-import { Dashboard, FILTERS } from "./painel/types";
+import { Dashboard, FILTERS, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · FarmaERP" };
@@ -16,8 +18,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Página inicial: o painel de vendas e compras (quem não vê nenhum dos dois segue para os terminais,
- * como antes). Os filtros ficam no endereço, para dar para mandar o link.
+ * Página inicial: o painel em abas (vendas e compras; estoque). Quem não vê nenhuma segue para os
+ * terminais, como antes. O período e os filtros ficam no endereço e valem para as abas.
  */
 export default function Home({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -31,7 +33,11 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
 
 async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/");
-  if (!can(user, "sales.view") && !can(user, "purchases.view")) redirect("/terminais");
+  const tabs: TabItem[] = [
+    ...(can(user, "sales.view") || can(user, "purchases.view") ? [{ id: "vendas", label: "Vendas e compras" }] : []),
+    ...(can(user, "stock.view") ? [{ id: "estoque", label: "Estoque" }] : []),
+  ];
+  if (tabs.length === 0) redirect("/terminais");
   const raw = await searchParams;
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -45,15 +51,36 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
     if (params[param]) query.set(api, params[param]);
   }
   if (params.um === "1") query.set("single", "1");
-  const result = await apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 });
-  if (!result.ok) redirectIfNeeded(result.error, "/");
+  const tab = activeTab(tabs, params.aba);
+  // As outras abas mantêm o período e os filtros.
+  const keep = Object.fromEntries(Object.entries(params).filter(([key]) => key !== "aba"));
 
   return (
     <>
       <AppHeader user={user} />
       <h1>Painel</h1>
-      {!result.ok && <ErrorNotice error={result.error} />}
-      {result.ok && <DashboardView data={result.data} params={params} today={today} />}
+      <Tabs base="/" items={tabs} active={tab} keep={keep}>
+        {tab === "vendas" && <SalesTab query={query} params={params} today={today} />}
+        {tab === "estoque" && <StockTab query={query} params={params} today={today} />}
+      </Tabs>
     </>
   );
+}
+
+async function SalesTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
+  const result = await apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 });
+  if (!result.ok) redirectIfNeeded(result.error, "/");
+  return result.ok ? <DashboardView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
+}
+
+/** Estoque: só filial, categoria, fabricante e produto valem. */
+async function StockTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
+  const stock = new URLSearchParams();
+  for (const key of ["from", "to", "branch", "category", "manufacturer", "product"]) {
+    const value = query.get(key);
+    if (value) stock.set(key, value);
+  }
+  const result = await apiFetch<StockDashboard>(`/admin/dashboard/stock?${stock.toString()}`, { timeoutMs: 30_000 });
+  if (!result.ok) redirectIfNeeded(result.error, "/?aba=estoque");
+  return result.ok ? <StockView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
 }

@@ -85,3 +85,48 @@ export const FILTERS = [
 ] as const;
 
 export type FilterParam = (typeof FILTERS)[number][0];
+
+/** Linha das tabelas de produtos do estoque (ruptura, parados e lotes vencendo). */
+export interface StockProductRow {
+  product_id: string;
+  product_name: string;
+  branch_id: string;
+  branch_name: string;
+  quantity: number;
+  sold_30d?: number;
+  last_sale_day?: string | null;
+  days?: number | null;
+  band?: 30 | 60 | 90 | 180;
+  cost_value?: number | null;
+  price_value?: number | null;
+  batch_number?: string;
+  expires_on?: string;
+  days_left?: number;
+}
+
+/** Aba Estoque: o estoque de agora (ou a foto do fim do período) e a foto do fim do anterior. */
+export interface StockDashboard {
+  period: { from: string; to: string; stock_day: string };
+  previous: { from: string; to: string };
+  refreshed_at: string | null;
+  can_cost: boolean;
+  cards: {
+    cost_value: { current: number | null; previous: number | null } | null;
+    price_value: { current: number | null; previous: number | null };
+    products_with_stock: { current: number | null; previous: number | null };
+    rupture: { current: number | null; previous: number | null };
+    stopped: { current: number | null; previous: number | null; current_value: number | null; previous_value: number | null };
+    coverage_days: { current: number | null; previous: number | null };
+    turnover: { current: number | null; previous: number | null } | null;
+    expiring: { expired: number; d30: number; d60: number; d90: number; value: number | null };
+  };
+  tables: {
+    rupture: StockProductRow[];
+    stopped: StockProductRow[];
+    stopped_bands: { d30: number; d60: number; d90: number; d180: number };
+    expiring: StockProductRow[];
+    categories: Row[];
+    manufacturers: Row[];
+    branches: Row[];
+  };
+}

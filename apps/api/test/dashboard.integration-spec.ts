@@ -52,6 +52,21 @@ describe('painel contra o banco real', () => {
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
   });
 
+  it('aba Estoque: cards, tabelas e a foto do dia; filtros inválidos recusados', async () => {
+    expect(await app.get(DashboardRefreshService).tick()).toBe(true);
+    const body = (await get(`/admin/dashboard/stock?from=2026-11-01&to=2026-11-30&branch=${CENTRO}`).expect(200)).body as Json;
+    expect(body).toMatchObject({
+      period: { from: '2026-11-01', to: '2026-11-30' }, previous: { from: '2026-10-02', to: '2026-10-31' }, can_cost: true,
+      cards: { price_value: { current: expect.any(Number) }, products_with_stock: { current: expect.any(Number) }, expiring: expect.any(Object) },
+    });
+    expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'expiring', 'manufacturers', 'rupture', 'stopped', 'stopped_bands']);
+    await get('/admin/dashboard/stock?from=2026-11-01&to=2026-11-30', false).expect(401);
+    expect(((await get('/admin/dashboard/stock?from=ontem&to=2026-11-30').expect(422)).body as Json).code).toBe('FA005');
+    expect(((await get('/admin/dashboard/stock?from=2026-11-30&to=2026-11-01').expect(422)).body as Json).code).toBe('FA620');
+    expect(((await get('/admin/dashboard/stock?from=2026-11-01&to=2026-11-30&category=x').expect(422)).body as Json).code).toBe('FA005');
+    expect(((await get('/admin/dashboard/stock?from=2026-11-01&to=2026-11-30&manufacturer=qualquer').expect(422)).body as Json).code).toBe('FA005');
+  });
+
   it('sem sessão, 401; período ou filtro inválido, recusado', async () => {
     await get('/admin/dashboard?from=2026-11-01&to=2026-11-30', false).expect(401);
     expect(((await get('/admin/dashboard?from=ontem&to=2026-11-30').expect(422)).body as Json).code).toBe('FA005');

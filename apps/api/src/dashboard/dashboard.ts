@@ -90,4 +90,26 @@ export class DashboardController {
       (await client.query<{ x: unknown }>('SELECT app.dashboard($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
   }
+
+  /** Aba Estoque: estoque de agora (ou a foto do fim do período), comparado com a foto do fim do período anterior. */
+  @Get('stock')
+  stock(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('branch') branch?: string,
+    @Query('category') category?: string,
+    @Query('manufacturer') manufacturer?: string,
+    @Query('product') product?: string,
+  ) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    if (manufacturer && !/^[co]:.{1,200}$/.test(manufacturer)) throw new AppError('FA005');
+    const filters = {
+      branch: optionalUuid(branch), category: optionalUuid(category), product: optionalUuid(product), manufacturer: manufacturer || undefined,
+    };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_stock($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
 }

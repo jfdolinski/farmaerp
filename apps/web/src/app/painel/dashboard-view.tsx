@@ -23,7 +23,7 @@ type Params = Record<string, string>;
 type Tone = "good" | "bad" | "flat";
 
 /** Seta e cor da variação. [lowerIsBetter]: desconto, devoluções, cancelamentos, vendas de um item; [neutral]: sem cor (compras). */
-function Delta({ value, suffix = "%", lowerIsBetter = false, neutral = false }: { value: number | null; suffix?: string; lowerIsBetter?: boolean; neutral?: boolean }) {
+export function Delta({ value, suffix = "%", lowerIsBetter = false, neutral = false }: { value: number | null; suffix?: string; lowerIsBetter?: boolean; neutral?: boolean }) {
   if (value === null || !Number.isFinite(value)) return <span className={styles.delta} data-tone="flat">sem comparação</span>;
   const rounded = Math.round(value * 10) / 10;
   const tone: Tone = rounded === 0 || neutral ? "flat" : (rounded > 0) !== lowerIsBetter ? "good" : "bad";
@@ -36,7 +36,7 @@ function Delta({ value, suffix = "%", lowerIsBetter = false, neutral = false }: 
   );
 }
 
-function Card({
+export function Card({
   label,
   value,
   previous,
@@ -137,7 +137,7 @@ function BarChart({ points: data, label }: { points: { day: string; current: num
 }
 
 /** Tabela simples (produto, categoria, fabricante, filial, fornecedor): clicar filtra o painel. */
-function RowTable({
+export function RowTable({
   title,
   rows,
   active,
