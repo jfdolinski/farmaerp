@@ -6,7 +6,7 @@ import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 import { DfeService } from './dfe.service.js';
 
-/** Download automático das notas: situação por filial, liga e desliga, e ciência da operação. */
+/** Download automático das notas: situação por filial, liga e desliga, ciência da operação e busca pela chave. */
 @Controller('admin')
 @UseGuards(SessionGuard)
 export class DfeController {
@@ -44,5 +44,33 @@ export class DfeController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   awareness(@Param('id') id: string) {
     return this.dfe.giveAwareness(requireUuid(id));
+  }
+
+  @Get('purchase-key-requests')
+  keyRequests(@Query('branch') branch?: string) {
+    const branchId = branch ? requireUuid(branch) : null;
+    return this.database.withContext(
+      async (client) => (await client.query('SELECT * FROM app.purchase_key_requests($1)', [branchId])).rows,
+    );
+  }
+
+  /**
+   * Busca da nota pela chave de acesso. Registra a ciência da operação na Sefaz em nome da empresa
+   * e baixa o XML; a rotina tenta de novo até a nota chegar ou a Sefaz recusar.
+   */
+  @Post('purchase-key-requests')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async requestByKey(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const branchId = requireUuid(body.branchId);
+    if (typeof body.accessKey !== 'string' || body.accessKey.length > 80) throw new AppError('FA646');
+    const accessKey = body.accessKey;
+    const id = await this.database.withContext(
+      async (client) =>
+        (await client.query<{ id: string }>('SELECT app.request_purchase_by_key($1, $2) AS id', [branchId, accessKey])).rows[0].id,
+    );
+    this.dfe.kickKeyRequests();
+    return { id };
   }
 }

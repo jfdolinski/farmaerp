@@ -325,6 +325,7 @@
       "purchase_checkin_id_uuid_v7_check",
       "purchase_checkin_count_id_uuid_v7_check",
       "purchase_shortage_id_uuid_v7_check",
+      "purchase_key_request_id_uuid_v7_check",
       "purchase_payable_id_uuid_v7_check",
       "purchase_payable_confirmation_id_uuid_v7_check",
       "product_pricing_id_uuid_v7_check",
@@ -4586,6 +4587,41 @@
   "FA645": {
     "message": "Os dois PINs digitados são diferentes.",
     "action": "Digite o mesmo PIN novo nos dois campos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA646": {
+    "message": "A chave de acesso é inválida.",
+    "action": "Confira os 44 números da chave no DANFE. Só dá para buscar NF-e (modelo 55) pela chave.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_key_request_access_key_check"
+    ]
+  },
+  "FA647": {
+    "message": "Os dados da busca pela chave são inválidos.",
+    "action": "Informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_key_request_status_check",
+      "purchase_key_request_awareness_protocol_check",
+      "purchase_key_request_attempts_check",
+      "purchase_key_request_last_status_check",
+      "purchase_key_request_message_check",
+      "purchase_key_request_finished_check",
+      "purchase_key_request_done_check",
+      "purchase_key_request_pending_key"
+    ]
+  },
+  "FA648": {
+    "message": "A Sefaz informa que esta nota foi cancelada ou denegada.",
+    "action": "A nota não pode entrar no estoque. Confira com o fornecedor.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

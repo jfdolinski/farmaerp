@@ -1,3 +1,4 @@
+import { getError } from '@farmaerp/error-catalog';
 import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService, DbClient } from '../database.service.js';
@@ -67,6 +68,15 @@ interface ClaimedQuery extends SealedCertificate {
   kind: 'confirm' | 'xml';
 }
 
+interface ClaimedKeyRequest extends SealedCertificate {
+  request_id: string;
+  branch_id: string;
+  cnpj: string;
+  state: string | null;
+  access_key: string;
+  needs_awareness: boolean;
+}
+
 /** Abre o certificado guardado só na memória e só para a chamada. */
 function certificateOf(row: SealedCertificate): ClientCertificate {
   const context = `certificate:${row.company_id}`;
@@ -77,6 +87,11 @@ function certificateOf(row: SealedCertificate): ClientCertificate {
 }
 
 const codeOf = (error: unknown) => (error instanceof AppError ? error.code : 'FA944');
+/** Código do catálogo de um erro da API ou do banco; nenhum quando é falha de rede ou da Sefaz. */
+const catalogCodeOf = (error: unknown): string | null => {
+  const code = error instanceof AppError ? error.code : (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^FA[0-9]{3}$/.test(code) ? code : null;
+};
 
 /**
  * Download automático das NF-e de compra (NFeDistribuicaoDFe) e ciência da operação.
@@ -112,6 +127,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       await runWithContext({ traceId: uuidv7() }, async () => {
         await this.syncBranches();
         await this.runQueries();
+        await this.runKeyRequests();
         await this.syncServiceInvoices();
       });
     } catch (error) {
@@ -180,8 +196,12 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  /** Cada documento em transação própria: um com problema não derruba os outros. */
-  private async handleDocuments(branchId: string, documents: DistDocument[]): Promise<void> {
+  /**
+   * Cada documento em transação própria: um com problema não derruba os outros.
+   * Devolve o erro da nota completa (procNFe) que não entrou, para a busca pela chave contar.
+   */
+  private async handleDocuments(branchId: string, documents: DistDocument[]): Promise<unknown> {
+    let invoiceError: unknown = null;
     for (const document of documents) {
       try {
         await this.worker(async (client) => {
@@ -196,9 +216,11 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         // e a consulta por chave pode devolver um documento que já tinha chegado pelo NSU.
         await this.processDocument(branchId, document);
       } catch (error) {
+        if (document.schema.startsWith('procNFe')) invoiceError = error;
         this.logger.pino.warn({ context: 'DfeService', branchId, nsu: document.nsu, schema: document.schema, err: error }, 'documento da Sefaz não processado');
       }
     }
+    return invoiceError;
   }
 
   private async processDocument(branchId: string, document: DistDocument): Promise<void> {
@@ -256,6 +278,93 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       } catch (error) {
         this.logger.pino.warn({ context: 'DfeService', branchId: query.branch_id, err: error }, 'consulta por chave falhou');
       }
+    }
+  }
+
+  /** Põe a busca pela chave na rodada já, sem esperar o próximo minuto (fora dos testes). */
+  kickKeyRequests(): void {
+    if (process.env.DFE_WORKER === 'off') return;
+    setImmediate(() => {
+      if (this.running) return;
+      this.running = true;
+      void runWithContext({ traceId: uuidv7() }, () => this.runKeyRequests())
+        .catch((error: unknown) => this.logger.pino.error({ context: 'DfeService', err: error }, 'busca pela chave falhou'))
+        .finally(() => {
+          this.running = false;
+        });
+    });
+  }
+
+  /**
+   * Busca pela chave pedida na retaguarda: a ciência da operação (só na primeira vez) e a consulta
+   * da chave. O XML completo que chega entra pela rotina de sempre e fecha o pedido no banco.
+   */
+  async runKeyRequests(): Promise<void> {
+    const requests = await this.worker(async (client) =>
+      (await client.query<ClaimedKeyRequest>('SELECT * FROM app.dfe_claim_key_requests(10)')).rows,
+    );
+    for (const request of requests) {
+      await this.runKeyRequest(request);
+    }
+  }
+
+  private async runKeyRequest(request: ClaimedKeyRequest): Promise<void> {
+    const result = (status: string | null, message: string | null) =>
+      this.worker((client) => client.query('SELECT app.dfe_key_result($1, $2, $3)', [request.request_id, status, message]));
+    const ufCode = UF_CODES[request.state ?? ''];
+    if (!ufCode) {
+      await result('FA947', getError('FA947').message);
+      return;
+    }
+    try {
+      const certificate = certificateOf(request);
+      const endpoints = sefazEndpoints();
+      if (request.needs_awareness) {
+        const response = await postSoap(
+          endpoints.event,
+          EVENT_ACTION,
+          awarenessEnvelope(
+            { environment: sefazEnvironment(), cnpj: request.cnpj, accessKey: request.access_key },
+            pemFromPfx(certificate.pfx, certificate.passphrase),
+          ),
+          certificate,
+          endpoints.ca,
+        );
+        const awareness = parseEventResponse(response);
+        if (!awareness.registered) {
+          await result(awareness.status || null, awareness.message || null);
+          return;
+        }
+        await this.worker((client) => client.query('SELECT app.dfe_key_awareness($1, $2)', [request.request_id, awareness.protocol]));
+      }
+      const response = await postSoap(
+        endpoints.distribution,
+        DIST_ACTION,
+        distributionEnvelope({ environment: sefazEnvironment(), ufCode, cnpj: request.cnpj, accessKey: request.access_key }),
+        certificate,
+        endpoints.ca,
+      );
+      const distribution = parseDistribution(response);
+      const failure = distribution.status === '138' ? await this.handleDocuments(request.branch_id, distribution.documents) : null;
+      const arrived = distribution.documents.some((document) => document.schema.startsWith('procNFe'));
+      // Resumo de nota cancelada ou denegada: o XML nunca vai ser liberado.
+      const closed = distribution.documents.some(
+        (document) => document.schema.startsWith('resNFe') && (readSummary(document.xml)?.situation ?? 1) !== 1,
+      );
+      if (arrived && failure) {
+        // O XML chegou e não entrou (ex.: nota de outra rede ou do ambiente de teste): a busca para.
+        const code = catalogCodeOf(failure) ?? 'FA930';
+        await result(code, getError(code).message);
+      } else if (!arrived && closed) {
+        await result('FA648', getError('FA648').message);
+      } else if (!arrived) {
+        // Só o resumo (138), nada ainda (137) ou recusa da Sefaz: o banco decide se espera ou encerra.
+        // O "documento localizado" do resumo não vai para a tela, que ainda mostra a busca.
+        await result(distribution.status, distribution.status === '138' ? null : distribution.message || null);
+      }
+    } catch (error) {
+      this.logger.pino.warn({ context: 'DfeService', branchId: request.branch_id, err: error }, 'busca pela chave falhou');
+      await result(null, null).catch(() => undefined);
     }
   }
 
