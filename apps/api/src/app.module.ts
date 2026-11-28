@@ -62,6 +62,7 @@ import { PbmAdminController, TerminalPbmController } from './pbm/pbm.controller.
 import { PbmService } from './pbm/pbm.service.js';
 import { PurchaseCorrectionController } from './purchases/purchase-correction.controller.js';
 import { CorrectionMailService } from './mail/correction-mail.service.js';
+import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
 import { HealthProfessionalsController } from './sales/health-professionals.controller.js';
@@ -116,6 +117,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PbmAdminController,
     TerminalPbmController,
     PurchaseCorrectionController,
+    DashboardController,
     CatalogSyncController,
     CatalogKeysController,
     TerminalFiscalController,
@@ -153,6 +155,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     NfeCorrectionService,
     PbmService,
     CorrectionMailService,
+    DashboardRefreshService,
     SessionGuard,
     TerminalGuard,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

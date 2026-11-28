@@ -317,7 +317,8 @@
       "purchase_correction_line_id_uuid_v7_check",
       "purchase_correction_setting_id_uuid_v7_check",
       "purchase_correction_email_id_uuid_v7_check",
-      "supplier_correction_id_uuid_v7_check"
+      "supplier_correction_id_uuid_v7_check",
+      "dashboard_refresh_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4308,6 +4309,24 @@
     "dbConstraints": [
       "purchase_correction_dismiss_reason_check",
       "purchase_correction_setting_days_check"
+    ]
+  },
+  "FA620": {
+    "message": "O período do painel é inválido.",
+    "action": "Escolha a data inicial antes da final, num intervalo de até um ano.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA621": {
+    "message": "Não foi possível registrar a atualização do painel.",
+    "action": "Tente de novo; se continuar, informe o suporte com o código abaixo.",
+    "httpStatus": 500,
+    "severity": "error",
+    "retryable": true,
+    "dbConstraints": [
+      "dashboard_refresh_duration_check"
     ]
   }
 }

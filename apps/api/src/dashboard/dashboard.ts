@@ -1,0 +1,89 @@
+import { Controller, Get, Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy, Query, UseGuards } from '@nestjs/common';
+import { v7 as uuidv7 } from 'uuid';
+import { SessionGuard } from '../auth/session.guard.js';
+import { requireUuid } from '../common/parse.js';
+import { DatabaseService } from '../database.service.js';
+import { AppError } from '../observability/app-error.js';
+import { AppLogger } from '../observability/app-logger.js';
+import { runWithContext } from '../observability/request-context.js';
+
+/** Os dados do painel se atualizam a cada 15 minutos. */
+const TICK_MS = 15 * 60 * 1000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Rotina que atualiza as views materializadas do painel (a primeira logo depois de subir). */
+@Injectable()
+export class DashboardRefreshService implements OnApplicationBootstrap, OnModuleDestroy {
+  private timer: NodeJS.Timeout | undefined;
+  private first: NodeJS.Timeout | undefined;
+  private running = false;
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(AppLogger) private readonly logger: AppLogger,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    if (process.env.DASHBOARD_WORKER === 'off') return;
+    this.first = setTimeout(() => void this.tick(), 30_000);
+    this.first.unref();
+    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+    if (this.first) clearTimeout(this.first);
+  }
+
+  /** Uma atualização. Nunca lança. */
+  async tick(): Promise<boolean> {
+    if (this.running) return false;
+    this.running = true;
+    try {
+      await runWithContext({ traceId: uuidv7() }, () =>
+        this.database.withContext((client) => client.query('SELECT app.refresh_dashboard()'), { worker: 'dashboard' }),
+      );
+      return true;
+    } catch (error) {
+      this.logger.pino.error({ context: 'DashboardRefreshService', err: error }, 'falha ao atualizar o painel');
+      return false;
+    } finally {
+      this.running = false;
+    }
+  }
+}
+
+const optionalUuid = (value?: string) => (value ? requireUuid(value) : undefined);
+
+/** Painel da retaguarda: vendas e compras do período, com os filtros e o período anterior. Regras e permissões no banco. */
+@Controller('admin/dashboard')
+@UseGuards(SessionGuard)
+export class DashboardController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  dashboard(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('branch') branch?: string,
+    @Query('seller') seller?: string,
+    @Query('category') category?: string,
+    @Query('manufacturer') manufacturer?: string,
+    @Query('product') product?: string,
+    @Query('supplier') supplier?: string,
+    @Query('method') method?: string,
+  ) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    if ((manufacturer && !/^[co]:.{1,200}$/.test(manufacturer)) || (method && !/^[a-z_]{2,30}$/.test(method))) throw new AppError('FA005');
+    const filters = {
+      branch: optionalUuid(branch), seller: optionalUuid(seller), category: optionalUuid(category), product: optionalUuid(product),
+      supplier: optionalUuid(supplier), manufacturer: manufacturer || undefined, method: method || undefined,
+    };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+}
