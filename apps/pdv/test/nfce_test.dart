@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:farmaerp_pdv/fiscal/access_key.dart';
+import 'package:farmaerp_pdv/fiscal/danfe_nfce.dart';
 import 'package:farmaerp_pdv/fiscal/nfce.dart';
 import 'package:farmaerp_pdv/fiscal/xml_c14n.dart';
 import 'package:farmaerp_pdv/fiscal/xml_signer.dart';
@@ -191,6 +192,22 @@ void main() {
     final p = offline.qrCode.split('?p=').last.split('|');
     final digest = xml.findAllElements('DigestValue').single.innerText;
     expect(p.sublist(1, 7), ['2', '2', '26', '30.00', utf8.encode(digest).map((b) => b.toRadixString(16).padLeft(2, '0')).join(), '1']);
+  });
+
+  test('DANFE NFC-e em PDF (e-mail ao cliente): uma página na bobina, com QR Code, protocolo e consumidor', () async {
+    int pages(Uint8List pdf) => RegExp(r'/Type\s*/Page[^s]').allMatches(latin1.decode(pdf)).length;
+    final doc = buildNfce(input(cpf: '529.982.247-25'), testCredential());
+    final proc = '<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">${doc.xml.replaceFirst(RegExp(r'^<\?xml[^>]*>'), '')}'
+        '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${doc.accessKey}</chNFe><dhRecbto>2026-11-28T13:00:05-03:00</dhRecbto>'
+        '<nProt>135260000000777</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>';
+    final pdf = await buildDanfeNfce(proc);
+    expect(latin1.decode(pdf.sublist(0, 5)), '%PDF-');
+    expect(pages(pdf), 1);
+    // Sem o protocolo também monta (avisa que não foi autorizada).
+    expect(pages(await buildDanfeNfce(doc.xml)), 1);
+    // Para conferir o visual: DANFE_NFCE_OUT=caminho.pdf grava um exemplo.
+    final out = Platform.environment['DANFE_NFCE_OUT'];
+    if (out != null) File(out).writeAsBytesSync(pdf);
   });
 
   test('nota de referência para a conferência independente da API (xml-crypto)', () {

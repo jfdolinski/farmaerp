@@ -64,6 +64,7 @@ import { PbmService } from './pbm/pbm.service.js';
 import { PurchaseCorrectionController } from './purchases/purchase-correction.controller.js';
 import { CorrectionMailService } from './mail/correction-mail.service.js';
 import { MailInboxService } from './mail/mail-inbox.service.js';
+import { SaleMailService } from './mail/sale-mail.service.js';
 import { MailAccountController } from './mail/mail-account.js';
 import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
@@ -161,6 +162,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PbmService,
     CorrectionMailService,
     MailInboxService,
+    SaleMailService,
     DashboardRefreshService,
     SessionGuard,
     TerminalGuard,

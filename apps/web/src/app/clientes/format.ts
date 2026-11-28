@@ -14,6 +14,7 @@ export const PURPOSES: Record<string, string> = {
   marketing: "Marketing",
   facial_recognition: "Reconhecimento facial",
   cashback: "Cashback",
+  purchase_email: "Receber as compras por e-mail",
 };
 
 export const CHANNELS: Record<string, string> = {

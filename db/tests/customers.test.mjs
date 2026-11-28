@@ -231,7 +231,7 @@ describe('consentimento', () => {
   it('nasce sem decisão em todas as finalidades', async () => {
     await asUser(a.admin.id, async (client) => {
       const customer = await create(client);
-      expect(await consents(client, customer)).toEqual({ marketing: null, facial_recognition: null, cashback: null });
+      expect(await consents(client, customer)).toEqual({ marketing: null, facial_recognition: null, cashback: null, purchase_email: null });
     });
   });
 
@@ -241,7 +241,7 @@ describe('consentimento', () => {
       await consent(client, customer, 'marketing', true, 'whatsapp');
       await consent(client, customer, 'cashback', true);
       await consent(client, customer, 'marketing', false, 'phone');
-      expect(await consents(client, customer)).toEqual({ marketing: false, facial_recognition: null, cashback: true });
+      expect(await consents(client, customer)).toEqual({ marketing: false, facial_recognition: null, cashback: true, purchase_email: null });
       const { rows } = await client.query(
         `SELECT granted, channel, updated_by FROM v_customer_consent_event WHERE customer_id = $1 AND purpose = 'marketing' ORDER BY id`,
         [customer],

@@ -796,6 +796,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o código ao suporte.',
     retryable: false,
   ),
+  'FA653': ErrorCatalogEntry(
+    code: 'FA653',
+    message: 'Esta venda não tem nota autorizada para enviar.',
+    action: 'Espere a autorização da nota na Sefaz ou confira a nota da venda.',
+    retryable: false,
+  ),
+  'FA654': ErrorCatalogEntry(
+    code: 'FA654',
+    message: 'O cliente não autorizou receber as compras por e-mail.',
+    action: 'Registre a autorização no cadastro do cliente, em Consentimentos, se ele pedir.',
+    retryable: false,
+  ),
+  'FA655': ErrorCatalogEntry(
+    code: 'FA655',
+    message: 'O cliente não tem e-mail no cadastro.',
+    action: 'Informe o e-mail no cadastro do cliente e tente de novo.',
+    retryable: false,
+  ),
+  'FA656': ErrorCatalogEntry(
+    code: 'FA656',
+    message: 'O envio das compras por e-mail está desligado nesta filial.',
+    action: 'Ligue "enviar compras aos clientes" em E-mail das filiais.',
+    retryable: false,
+  ),
+  'FA657': ErrorCatalogEntry(
+    code: 'FA657',
+    message: 'Os dados do envio da compra por e-mail são inválidos.',
+    action: 'Informe o código ao suporte.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

@@ -1,4 +1,5 @@
-import { Controller, Get, Inject, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { SessionGuard } from '../auth/session.guard.js';
 import { requireUuid } from '../common/parse.js';
@@ -37,7 +38,21 @@ export class SalesController {
       if (rows[0].detail === null) throw new AppError('FA006');
       // NFC-e da venda (sem o XML), quando o caixa já mandou.
       const fiscal = await client.query<{ d: unknown }>('SELECT app.sale_fiscal_document($1) AS d', [saleId]);
-      return { ...rows[0].detail, nfce: fiscal.rows[0].d };
+      // Envios da compra ao cliente por e-mail (endereço mascarado).
+      const emails = await client.query<{ e: unknown }>('SELECT app.sale_emails($1) AS e', [saleId]);
+      return { ...rows[0].detail, nfce: fiscal.rows[0].d, email: emails.rows[0].e };
+    });
+  }
+
+  /** Reenvia a compra ao cliente por e-mail (a rotina de e-mail manda no minuto seguinte). */
+  @Post(':id/email')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  resendEmail(@Param('id') id: string) {
+    const saleId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.resend_sale_email($1) AS id', [saleId]);
+      return { id: rows[0].id };
     });
   }
 
