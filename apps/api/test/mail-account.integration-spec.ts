@@ -104,6 +104,14 @@ describe('E-mail da filial contra o banco real', () => {
     expect(codeOf(await admin('post', `/${CENTRO}`).send(settings({ smtpPort: '587' })).expect(422))).toBe('FA005');
     expect(codeOf(await admin('post', `/${CENTRO}`).send(settings({ fetchInvoices: 'sim' })).expect(422))).toBe('FA005');
     expect(codeOf(await admin('post', `/${CENTRO}/password`).send({ password: '   ' }).expect(422))).toBe('FA622');
+    // Fora do teste, servidor da rede interna não entra.
+    delete process.env.MAIL_TEST_PLAIN;
+    try {
+      expect(codeOf(await admin('post', `/${CENTRO}`).send(settings({ smtpHost: 'localhost' })).expect(422))).toBe('FA627');
+      expect(codeOf(await admin('post', `/${CENTRO}`).send(settings({ imapHost: '10.0.0.5' })).expect(422))).toBe('FA627');
+    } finally {
+      process.env.MAIL_TEST_PLAIN = '1';
+    }
     expect(codeOf(await admin('post', '/nao-e-uuid').send(settings()).expect(422))).toBe('FA005');
     for (const [method, path] of [['get', ''], ['post', `/${CENTRO}`], ['post', `/${CENTRO}/password`], ['post', `/${CENTRO}/test`]] as const) {
       const response = await admin(method, path, OPERATOR_EMAIL).send(method === 'post' ? settings({ password: 'x' }) : undefined);

@@ -6,6 +6,7 @@ import { DatabaseService } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { mailErrorCode, openMailPassword, smtpOptions } from './mail-account.js';
+import { resolvePublicMailHost } from './mail-host.js';
 
 /** A rotina de e-mail roda a cada 5 minutos. */
 const TICK_MS = 5 * 60 * 1000;
@@ -25,6 +26,7 @@ interface Claimed {
 /** Motivo curto para a tela, sem endereços: senha recusada ou falha de conexão/envio. */
 function failureText(error: unknown): string {
   if (mailErrorCode(error) === 'FA625') return 'O servidor de e-mail da filial recusou o usuário ou a senha';
+  if (mailErrorCode(error) === 'FA627') return 'O servidor de e-mail da filial não é permitido';
   const message = error instanceof Error ? error.message : 'Falha no envio';
   return message.replace(/[^\s@<>]+@[^\s@<>]+/g, '***').slice(0, 300);
 }
@@ -74,7 +76,8 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
             let transport = transports.get(mail.branch_id);
             if (!transport) {
               const account = { address: mail.from_address, smtp_host: mail.smtp_host, smtp_port: mail.smtp_port, imap_host: '', imap_port: 0 };
-              transport = nodemailer.createTransport(smtpOptions(account, openMailPassword(mail.branch_id, mail.encrypted_password)));
+              const address = await resolvePublicMailHost(mail.smtp_host);
+              transport = nodemailer.createTransport(smtpOptions(account, openMailPassword(mail.branch_id, mail.encrypted_password), address));
               transports.set(mail.branch_id, transport);
             }
             const pdf = await buildLetterPdf('Pedido de carta de correção (CC-e)', mail.body);

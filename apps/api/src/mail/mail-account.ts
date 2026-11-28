@@ -7,6 +7,7 @@ import { DatabaseService } from '../database.service.js';
 import { open, seal } from '../fiscal/secret-box.js';
 import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
+import { assertMailHostName, resolvePublicMailHost } from './mail-host.js';
 
 /** Conta de e-mail da filial como a API usa (a senha já aberta só na memória, nunca no log). */
 export interface MailAccount {
@@ -28,10 +29,11 @@ export function openMailPassword(branchId: string, sealed: Buffer): string {
 const testPlain = () => process.env.MAIL_TEST_PLAIN === '1' && process.env.NODE_ENV !== 'production';
 
 /** Envio (SMTP): porta 465 com TLS direto; as outras exigem STARTTLS (a senha nunca vai aberta). */
-export function smtpOptions(account: MailAccount, password: string): TransportOptions {
+export function smtpOptions(account: MailAccount, password: string, address = account.smtp_host): TransportOptions {
   const plain = testPlain();
   return {
-    host: account.smtp_host,
+    host: address,
+    tls: { servername: account.smtp_host },
     port: account.smtp_port,
     secure: account.smtp_port === 465,
     requireTLS: account.smtp_port !== 465 && !plain,
@@ -44,10 +46,11 @@ export function smtpOptions(account: MailAccount, password: string): TransportOp
 }
 
 /** Leitura (IMAP): porta 993 com TLS direto; as outras exigem STARTTLS. Sem log da biblioteca. */
-export function imapOptions(account: MailAccount, password: string, extra: Partial<ImapFlowOptions> = {}): ImapFlowOptions {
+export function imapOptions(account: MailAccount, password: string, extra: Partial<ImapFlowOptions> = {}, address = account.imap_host): ImapFlowOptions {
   const plain = testPlain();
   return {
-    host: account.imap_host,
+    host: address,
+    servername: account.imap_host,
     port: account.imap_port,
     secure: account.imap_port === 993 && !plain,
     // Opção da biblioteca fora dos tipos: exige o STARTTLS fora da 993.
@@ -62,8 +65,9 @@ export function imapOptions(account: MailAccount, password: string, extra: Parti
   };
 }
 
-/** Erro de usuário ou senha (FA625) ou de conexão (FA626), nos dois protocolos. */
-export function mailErrorCode(error: unknown): 'FA625' | 'FA626' {
+/** Erro de usuário ou senha (FA625), de conexão (FA626) ou servidor interno recusado (FA627). */
+export function mailErrorCode(error: unknown): 'FA625' | 'FA626' | 'FA627' {
+  if (error instanceof AppError && error.code === 'FA627') return 'FA627';
   const e = error as { authenticationFailed?: boolean; code?: string; responseCode?: number; serverResponseCode?: string } | null;
   if (e?.authenticationFailed || e?.code === 'EAUTH' || e?.responseCode === 535 || e?.serverResponseCode === 'AUTHENTICATIONFAILED') return 'FA625';
   return 'FA626';
@@ -119,6 +123,8 @@ export class MailAccountController {
       fetch_invoices: flagField(body, 'fetchInvoices'),
       send_purchases: flagField(body, 'sendPurchases'),
     };
+    assertMailHostName(data.smtp_host);
+    assertMailHostName(data.imap_host);
     const id = requireUuid(branchId);
     await this.database.withContext((client) => client.query('SELECT app.save_branch_mail_account($1, $2::jsonb)', [id, JSON.stringify(data)]));
     return { saved: true };
@@ -149,20 +155,21 @@ export class MailAccountController {
     );
     if (!account.encrypted_password) throw new AppError('FA623');
     const password = openMailPassword(id, account.encrypted_password);
-    let code: 'FA625' | 'FA626' | null = null;
+    let code: 'FA625' | 'FA626' | 'FA627' | null = null;
     let step: 'smtp' | 'imap' = 'smtp';
-    const transport = nodemailer.createTransport(smtpOptions(account, password));
+    let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
     try {
+      transport = nodemailer.createTransport(smtpOptions(account, password, await resolvePublicMailHost(account.smtp_host)));
       await transport.verify();
       step = 'imap';
-      const imap = new ImapFlow(imapOptions(account, password, { verifyOnly: true }));
+      const imap = new ImapFlow(imapOptions(account, password, { verifyOnly: true }, await resolvePublicMailHost(account.imap_host)));
       await imap.connect();
     } catch (error) {
       code = mailErrorCode(error);
       // Só o código e a etapa: nem endereço nem senha vão para o log.
       this.logger.pino.warn({ context: 'MailAccountController', branchId: id, step, code, errorCode: (error as { code?: string })?.code }, 'teste do e-mail da filial falhou');
     } finally {
-      transport.close();
+      transport?.close();
     }
     await this.database.withContext((client) => client.query('SELECT app.record_branch_mail_test($1, $2, $3)', [id, code === null, code]));
     return { ok: code === null, code, step: code === null ? null : step };

@@ -259,50 +259,52 @@ describe('preço pelas NFC-e importadas', () => {
     note({ emitted_at: emitted, items: [item(price, extra)], payments: [], subtotal: price, discount: 0, total: price, change: 0, ...overrides });
   const productC = async () => (await ownerPool.query('SELECT id FROM product WHERE economic_group_id = $1 AND legacy_code = $2', [a.group.id, legacyC])).rows[0].id;
   const branchOf = async (cnpj) => (await ownerPool.query('SELECT id FROM branch WHERE cnpj = $1', [cnpj])).rows[0].id;
-  /** Histórico de preços do produto: [onde, preço, motivo, veio de nota]. */
-  const history = async (productId) => (await ownerPool.query(
-    `SELECT branch_id, price, reason, imported_sale_id FROM product_price WHERE product_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [productId],
-  )).rows.map((r) => [r.branch_id, r.price === null ? null : Number(r.price), r.reason, r.imported_sale_id !== null]);
+  /** Histórico de preços de um escopo (filial ou rede, null): [preço, motivo, veio de nota]. */
+  const history = async (productId, branchId) => (await ownerPool.query(
+    `SELECT price, reason, imported_sale_id FROM product_price
+      WHERE product_id = $1 AND branch_id IS NOT DISTINCT FROM $2 AND deleted_at IS NULL ORDER BY created_at, id`, [productId, branchId],
+  )).rows.map((r) => [r.price === null ? null : Number(r.price), r.reason, r.imported_sale_id !== null]);
   const effective = async (productId, branchId) => Number((await ownerPool.query(
     'SELECT app.effective_price_at($1, $2, now()) AS p', [productId, branchId],
   )).rows[0].p);
+  const numberOf = async (n) => (await ownerPool.query('SELECT number FROM imported_sale WHERE access_key = $1', [n.access_key])).rows[0].number;
 
-  it('a nota mais recente dá o preço da filial; a mais antiga e a de preço igual não mudam; cada troca fica no histórico', async () => {
+  it('a nota mais recente dá o preço da filial e da rede; a mais antiga e a de preço igual não mudam; cada troca fica no histórico', async () => {
     const first = priceNote('2026-03-01T10:00:00-03:00', 10);
     expect(await importNote(first)).toMatchObject({ result: 'imported' });
     const product = await productC();
     const branch = await branchOf(issuerCnpj);
-    // Produto criado: preço da rede pela nota, sem exceção (mesmo preço).
-    expect(await history(product)).toEqual([[null, 10, 'Importado da nota', false]]);
+    // Produto criado com o preço da nota na rede; a filial que vendeu ganha o preço dela.
+    expect(await history(product, null)).toEqual([[10, 'Importado da nota', false]]);
+    expect(await history(product, branch)).toEqual([[10, `NFC-e ${await numberOf(first)} série 1 de 01/03/2026 10:00 (primeiro preço da filial)`, true]]);
 
     const newer = priceNote('2026-05-01T10:00:00-03:00', 12);
     expect(await importNote(newer)).toMatchObject({ result: 'imported' });
-    const newerSale = (await ownerPool.query('SELECT id, number FROM imported_sale WHERE access_key = $1', [newer.access_key])).rows[0];
-    expect((await history(product))[1]).toEqual([branch, 12, `NFC-e ${newerSale.number} série 1 de 01/05/2026 10:00 (era R$ 10,00)`, true]);
-    expect((await ownerPool.query('SELECT imported_sale_id FROM product_price WHERE product_id = $1 AND branch_id = $2', [product, branch])).rows[0].imported_sale_id).toBe(newerSale.id);
+    const reason = `NFC-e ${await numberOf(newer)} série 1 de 01/05/2026 10:00 (era R$ 10,00)`;
+    expect((await history(product, branch))[1]).toEqual([12, reason, true]);
+    expect((await history(product, null))[1]).toEqual([12, reason, true]);
     expect(await effective(product, branch)).toBe(12);
 
-    // Mais antiga que a última usada: não muda. Mesmo preço: não grava.
+    // Mais antiga que a última usada: não muda. Mesmo preço: não grava. Mesma data da última: também não.
     expect(await importNote(priceNote('2026-04-01T10:00:00-03:00', 11))).toMatchObject({ result: 'imported' });
     expect(await importNote(priceNote('2026-06-01T10:00:00-03:00', 12))).toMatchObject({ result: 'imported' });
-    // Mesma data da última: também não.
     expect(await importNote(priceNote('2026-06-01T10:00:00-03:00', 13))).toMatchObject({ result: 'imported' });
-    expect(await history(product)).toHaveLength(2);
-    // Mas a data avançou: uma nota entre a de maio e a de junho não troca mais.
+    expect(await history(product, branch)).toHaveLength(2);
+    expect(await history(product, null)).toHaveLength(2);
+    // A data avançou com o preço igual: uma nota entre maio e junho não troca mais.
     expect(await importNote(priceNote('2026-05-15T10:00:00-03:00', 15))).toMatchObject({ result: 'imported' });
     expect(await effective(product, branch)).toBe(12);
 
     // Preço de tabela (vUnCom), não o valor pago com desconto.
     expect(await importNote(priceNote('2026-07-01T10:00:00-03:00', 14, { discount: 2, total: 12 }))).toMatchObject({ result: 'imported' });
     expect(await effective(product, branch)).toBe(14);
-    expect(await history(product)).toHaveLength(3);
-    expect((await history(product))[2][2]).toMatch(/\(era R\$ 12,00\)$/);
+    expect((await history(product, branch))[2][1]).toMatch(/\(era R\$ 12,00\)$/);
   });
 
-  it('cada filial tem o próprio preço; o preço mudado à mão depois da nota é preservado', async () => {
+  it('cada filial fica com a própria nota mais recente; a rede segue a mais recente de todas; o preço mudado à mão depois da nota fica', async () => {
     const product = await productC();
     const branch = await branchOf(issuerCnpj);
-    // Outra filial do cliente (criada pela plataforma).
+    // Outra filial do cliente (criada pela plataforma) vende mais barato, numa nota mais nova.
     const other = priceNote('2026-07-02T10:00:00-03:00', 9, {}, { issuer: { ...note().issuer, cnpj: issuer2 } });
     expect(await importNote(other)).toMatchObject({ result: 'waiting' });
     const pending = (await ownerPool.query('SELECT id FROM import_pending_issuer WHERE economic_group_id = $1 AND cnpj = $2', [a.group.id, issuer2])).rows[0];
@@ -310,23 +312,27 @@ describe('preço pelas NFC-e importadas', () => {
     expect(await importNote(other)).toMatchObject({ result: 'imported' });
     const branch2 = await branchOf(issuer2);
     expect(await effective(product, branch2)).toBe(9);
+    // A filial 1 continua com o preço da nota dela; a rede (e quem nunca vendeu) fica com o da mais nova.
     expect(await effective(product, branch)).toBe(14);
+    expect(await effective(product, a.branch1.id)).toBe(9);
 
-    // Preço da filial 1 mudado à mão (hoje, depois de todas as notas): a nota nova não troca.
+    // Preço da filial 1 mudado à mão (hoje, depois de todas as notas): a nota nova não troca a filial.
     await ownerPool.query(
       "INSERT INTO product_price (economic_group_id, product_id, branch_id, price, reason) VALUES ($1, $2, $3, 16, 'Ajuste da gerência')",
       [a.group.id, product, branch],
     );
     expect(await importNote(priceNote('2026-08-01T10:00:00-03:00', 20))).toMatchObject({ result: 'imported' });
     expect(await effective(product, branch)).toBe(16);
-    // Preço da rede mudado à mão também segura a exceção das filiais.
+    // A rede não foi mudada à mão: segue a nota.
+    expect(await effective(product, a.branch1.id)).toBe(20);
+    // Preço da rede mudado à mão segura a rede e as filiais.
     await ownerPool.query(
       "INSERT INTO product_price (economic_group_id, product_id, branch_id, price, reason) VALUES ($1, $2, NULL, 18, 'Tabela nova')",
       [a.group.id, product],
     );
     expect(await importNote(priceNote('2026-08-02T10:00:00-03:00', 7, {}, { issuer: { ...note().issuer, cnpj: issuer2 } }))).toMatchObject({ result: 'imported' });
     expect(await effective(product, branch2)).toBe(9);
-    expect((await history(product)).filter(([, , , fromNote]) => fromNote)).toHaveLength(3);
+    expect(await effective(product, a.branch1.id)).toBe(18);
   });
 });
 

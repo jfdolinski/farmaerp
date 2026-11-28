@@ -640,6 +640,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira o servidor e a porta e tente de novo em alguns minutos.',
     retryable: true,
   ),
+  'FA627': ErrorCatalogEntry(
+    code: 'FA627',
+    message: 'Este servidor de e-mail não é permitido.',
+    action: 'Use o servidor do provedor de e-mail (por exemplo smtp.gmail.com e imap.gmail.com), não um endereço interno.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

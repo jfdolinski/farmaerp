@@ -27,6 +27,7 @@ declare module 'nodemailer' {
     auth?: { user: string; pass: string };
     ignoreTLS?: boolean;
     requireTLS?: boolean;
+    tls?: { servername?: string };
     connectionTimeout?: number;
     greetingTimeout?: number;
     socketTimeout?: number;
