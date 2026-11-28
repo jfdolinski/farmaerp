@@ -3706,7 +3706,8 @@
       "import_waiting_note_status_check",
       "import_waiting_note_done_check",
       "import_waiting_note_key",
-      "product_import_price_mark_key"
+      "product_import_price_mark_key",
+      "product_import_price_mark_network_key"
     ]
   },
   "FA744": {
@@ -4386,6 +4387,14 @@
     "httpStatus": 502,
     "severity": "warning",
     "retryable": true,
+    "dbConstraints": []
+  },
+  "FA627": {
+    "message": "Este servidor de e-mail não é permitido.",
+    "action": "Use o servidor do provedor de e-mail (por exemplo smtp.gmail.com e imap.gmail.com), não um endereço interno.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
     "dbConstraints": []
   }
 }

@@ -238,9 +238,9 @@ describe('importação das notas contra o banco real', () => {
            FROM product_price pp JOIN product p ON p.id = pp.product_id LEFT JOIN branch b ON b.id = pp.branch_id
           WHERE p.legacy_code = $1 AND pp.deleted_at IS NULL ORDER BY pp.created_at, pp.id`, [code],
       );
-      // Criado pela mais antiga (R$ 8 na rede); depois a de R$ 9 e a de R$ 10 viram o preço da filial.
+      // Criado pela mais antiga (R$ 8 na rede e na filial); depois a de R$ 9 e a de R$ 10, na filial e na rede.
       expect(rows.map((row) => [row.branch, Number(row.price), row.from_note])).toEqual([
-        [null, 8, false], ['Loja Centro', 9, true], ['Loja Centro', 10, true],
+        [null, 8, false], ['Loja Centro', 8, true], ['Loja Centro', 9, true], [null, 9, true], ['Loja Centro', 10, true], [null, 10, true],
       ]);
     } finally {
       await db.end();
