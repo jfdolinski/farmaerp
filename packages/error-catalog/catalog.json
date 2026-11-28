@@ -328,7 +328,8 @@
       "purchase_payable_id_uuid_v7_check",
       "purchase_payable_confirmation_id_uuid_v7_check",
       "product_pricing_id_uuid_v7_check",
-      "purchase_price_update_id_uuid_v7_check"
+      "purchase_price_update_id_uuid_v7_check",
+      "user_pin_history_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -2280,7 +2281,8 @@
     "retryable": false,
     "dbConstraints": [
       "user_pin_hash_check",
-      "user_pin_user_key"
+      "user_pin_user_key",
+      "user_pin_history_hash_check"
     ]
   },
   "FA966": {
@@ -4513,6 +4515,53 @@
   "FA637": {
     "message": "Os preços informados são inválidos.",
     "action": "Cada preço precisa ser maior que zero, com até 2 casas, e de um produto da nota.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA638": {
+    "message": "Este código já é de outro usuário.",
+    "action": "Escolha outro número para o código de vendas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "user_account_sales_code_key"
+    ]
+  },
+  "FA639": {
+    "message": "O código de vendas é inválido.",
+    "action": "Use de 1 a 9 números.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "user_account_sales_code_check"
+    ]
+  },
+  "FA640": {
+    "message": "A regra do PIN é inválida.",
+    "action": "Escolha a complexidade (simples, médio ou forte) e o prazo de 1 a 3650 dias, ou deixe o prazo vazio.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "role_pin_complexity_check",
+      "role_pin_max_age_days_check"
+    ]
+  },
+  "FA641": {
+    "message": "O PIN precisa ter de 1 a 6 números.",
+    "action": "Digite só números, de 1 a 6.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA642": {
+    "message": "O PIN precisa ter 6 números, sem repetir número, sem sequência e diferente dos 3 últimos.",
+    "action": "Escolha outro PIN de 6 números, como 285193.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

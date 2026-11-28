@@ -89,7 +89,7 @@ export class RolesController {
   roles() {
     return this.database.withContext(async (client) => {
       const { rows } = await client.query(
-        `SELECT r.id, r.name, r.description, r.system_key,
+        `SELECT r.id, r.name, r.description, r.system_key, r.pin_complexity, r.pin_max_age_days,
                 COALESCE(
                   (SELECT array_agg(p.code ORDER BY p.code)
                      FROM v_role_permission rp
@@ -133,6 +133,20 @@ export class RolesController {
         description,
         codes,
       ]),
+    );
+    return { status: 'ok' };
+  }
+
+  /** Regra do PIN do perfil: complexidade (simple, medium, strong) e prazo de troca em dias (vazio: não vence). */
+  @Post('roles/:id/pin-policy')
+  @HttpCode(200)
+  async pinPolicy(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const roleId = requireUuid(id);
+    const body = asBody(rawBody);
+    const days = body.maxAgeDays ?? null;
+    if (typeof body.complexity !== 'string' || (days !== null && (typeof days !== 'number' || !Number.isInteger(days)))) throw new AppError('FA640');
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_role_pin_policy($1, $2, $3)', [roleId, body.complexity, days]),
     );
     return { status: 'ok' };
   }

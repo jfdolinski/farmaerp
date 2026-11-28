@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { ErrorNotice } from "../error-notice";
-import { createRole, deleteRole, RoleFormState, updateRole, saveRoleLimits } from "./actions";
+import { createRole, deleteRole, RoleFormState, updateRole, saveRoleLimits, saveRolePinPolicy } from "./actions";
 import styles from "../terminais/page.module.css";
 
 export interface PermissionRow {
@@ -17,6 +17,50 @@ export interface RoleRow {
   description: string | null;
   system_key: string | null;
   permissions: string[];
+  pin_complexity: "simple" | "medium" | "strong";
+  pin_max_age_days: number | null;
+}
+
+/**
+ * Regra do PIN do PDV para quem tem o perfil. Quem tem mais de um perfil segue a complexidade mais
+ * forte e o prazo mais curto. Vale também para o Administrador.
+ */
+function PinPolicyForm({ role, editable }: { role: RoleRow; editable: boolean }) {
+  const [state, action, pending] = useActionState<RoleFormState, FormData>(saveRolePinPolicy, {});
+  return (
+    <form action={action} className={styles.stack}>
+      <input type="hidden" name="id" value={role.id} />
+      <h3>PIN do PDV</h3>
+      <div className={styles.inline}>
+        <label>
+          Complexidade
+          <select name="complexity" defaultValue={role.pin_complexity} disabled={!editable}>
+            <option value="simple">Simples: de 1 a 6 números, qualquer combinação</option>
+            <option value="medium">Médio: de 4 a 6 números, sem repetir e sem sequência</option>
+            <option value="strong">Forte: 6 números sem repetir nem sequência, diferente dos 3 últimos</option>
+          </select>
+        </label>
+        <label>
+          Trocar a cada (dias)
+          <input name="maxAgeDays" inputMode="numeric" pattern="[0-9]{1,4}" size={6} defaultValue={role.pin_max_age_days ?? ""} placeholder="Não vence" disabled={!editable} />
+        </label>
+        {editable && (
+          <button type="submit" disabled={pending}>
+            Salvar regra do PIN
+          </button>
+        )}
+      </div>
+      <p className={styles.hint}>
+        Quem tem mais de um perfil segue a complexidade mais forte e o prazo mais curto. Vencido, o PIN é trocado no próprio PDV.
+      </p>
+      <ErrorNotice error={state.error} />
+      {state.done && (
+        <p className={styles.success} role="status">
+          Regra do PIN salva.
+        </p>
+      )}
+    </form>
+  );
 }
 
 function modulesOf(permissions: PermissionRow[]) {
@@ -253,6 +297,7 @@ export function RoleCard({
           </p>
         )}
       </form>
+      <PinPolicyForm role={role} editable={canManage} />
       {isSystem ? (
         <p className={styles.hint}>Sem limite de valor: não precisa de liberação de supervisor.</p>
       ) : (

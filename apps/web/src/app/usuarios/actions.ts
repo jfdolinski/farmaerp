@@ -95,6 +95,16 @@ export async function removeRole(
 }
 
 /** PIN do PDV. Os dois campos precisam bater; as regras do PIN ficam na API. */
+/** Código de vendas escolhido; vazio volta ao sequencial. */
+export async function setSalesCode(_previous: UserFormState, form: FormData): Promise<UserFormState> {
+  const raw = text(form, "code");
+  const code = raw === "" ? null : /^\d{1,9}$/.test(raw) ? Number(raw) : raw;
+  const result = await apiFetch(`/admin/users/${text(form, "id")}/sales-code`, { method: "POST", body: { code } });
+  if (!result.ok) return handleFailure(result.error);
+  refresh();
+  return { done: true };
+}
+
 export async function setPdvPin(
   _previous: UserFormState,
   form: FormData,

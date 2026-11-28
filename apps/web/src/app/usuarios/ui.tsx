@@ -10,6 +10,7 @@ import {
   revokeFace,
   setPdvAuthMode,
   setPdvPin,
+  setSalesCode,
   setUserBranches,
   updateUser,
   UserFormState,
@@ -20,6 +21,10 @@ import styles from "../terminais/page.module.css";
 export interface UserRow {
   id: string;
   code: string;
+  sales_code: string | null;
+  pin_complexity: "simple" | "medium" | "strong";
+  pin_max_age_days: number | null;
+  pin_set_at: string | null;
   name: string;
   email: string | null;
   is_active: boolean;
@@ -256,6 +261,48 @@ export function UserRoles({
   );
 }
 
+/** O código que a pessoa digita: o de vendas escolhido, senão o sequencial. */
+export const userCode = (user: UserRow) => user.sales_code ?? user.code;
+
+/** Regra do PIN em palavras (a mais forte dos perfis da pessoa). */
+export const PIN_RULES: Record<UserRow["pin_complexity"], { label: string; text: string; pattern: string }> = {
+  simple: { label: "Simples", text: "De 1 a 6 números, qualquer combinação.", pattern: "[0-9]{1,6}" },
+  medium: { label: "Médio", text: "De 4 a 6 números, sem repetir o mesmo número e sem sequência.", pattern: "[0-9]{4,6}" },
+  strong: { label: "Forte", text: "6 números, sem repetir número, sem sequência e diferente dos 3 últimos.", pattern: "[0-9]{6}" },
+};
+
+/** Quando o PIN vence, pelo prazo do perfil. */
+export function pinExpiry(user: UserRow): string | null {
+  if (!user.pin_set_at || !user.pin_max_age_days) return null;
+  const due = new Date(new Date(user.pin_set_at).getTime() + user.pin_max_age_days * 86_400_000);
+  return due.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
+
+/** Código de vendas: o número que a pessoa digita no PDV (vazio volta ao sequencial). */
+export function SalesCode({ user }: { user: UserRow }) {
+  const [state, action, pending] = useActionState<UserFormState, FormData>(setSalesCode, {});
+  return (
+    <details className={styles.reason}>
+      <summary>Código de vendas</summary>
+      <form action={action} className={styles.rowForm}>
+        <input type="hidden" name="id" value={user.id} />
+        <p className={styles.hint}>
+          O número que a pessoa digita no PDV para vender (de 1 a 9 números, único na rede). Vazio, ela usa o código {user.code}.
+        </p>
+        <label>
+          Código
+          <input name="code" inputMode="numeric" pattern="[0-9]{1,9}" defaultValue={user.sales_code ?? ""} size={10} />
+        </label>
+        <button type="submit" disabled={pending}>
+          Salvar código
+        </button>
+        <ErrorNotice error={state.error} />
+        {state.done && <p role="status">Código salvo. Ele chega aos PDVs na próxima sincronização.</p>}
+      </form>
+    </details>
+  );
+}
+
 /** PIN para entrar no PDV, inclusive sem internet. Quem define é quem pode gerar senha temporária. */
 export function PdvPin({ user }: { user: UserRow }) {
   const [state, action, pending] = useActionState<UserFormState, FormData>(setPdvPin, {});
@@ -269,16 +316,17 @@ export function PdvPin({ user }: { user: UserRow }) {
       <form ref={formRef} action={action} className={styles.rowForm}>
         <input type="hidden" name="id" value={user.id} />
         <p className={styles.hint}>
-          De 4 a 6 números, sem repetir o mesmo número e sem sequência. Entra no PDV com o código {user.code} e este
-          PIN, mesmo sem internet. Um PIN novo substitui o anterior.
+          Regra do perfil ({PIN_RULES[user.pin_complexity].label}): {PIN_RULES[user.pin_complexity].text} Entra no PDV com o código{" "}
+          {userCode(user)} e este PIN, mesmo sem internet. Um PIN novo substitui o anterior.
+          {user.pin_max_age_days ? ` O PIN vence a cada ${user.pin_max_age_days} dias${pinExpiry(user) ? ` (o atual vence em ${pinExpiry(user)})` : ""}.` : ""}
         </p>
         <label>
           PIN
-          <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" required autoComplete="new-password" />
+          <input name="pin" type="password" inputMode="numeric" pattern={PIN_RULES[user.pin_complexity].pattern} required autoComplete="new-password" />
         </label>
         <label>
           Repita o PIN
-          <input name="confirmation" type="password" inputMode="numeric" pattern="[0-9]{4,6}" required autoComplete="new-password" />
+          <input name="confirmation" type="password" inputMode="numeric" pattern={PIN_RULES[user.pin_complexity].pattern} required autoComplete="new-password" />
         </label>
         <button type="submit" disabled={pending}>
           Salvar PIN
