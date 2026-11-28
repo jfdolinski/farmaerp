@@ -261,3 +261,16 @@ export async function changeEntry(
   refresh();
   return { done: true };
 }
+
+/** Margem (sobre o preço) e custo de referência da rede ou da filial; um dos dois pode ficar vazio. */
+export async function setPricing(_previous: ProductFormState, form: FormData): Promise<ProductFormState> {
+  const id = encodeURIComponent(text(form, "productId"));
+  const value = (field: string) => (text(form, field) === "" ? null : moneyValue(text(form, field)));
+  const result = await apiFetch(`/admin/products/${id}/pricing`, {
+    method: "POST",
+    body: { branchId: optional(form, "branchId"), margin: value("margin"), cost: value("cost"), reason: optional(form, "reason") },
+  });
+  if (!result.ok) return handleFailure(result.error, `/produtos/${id}`);
+  refresh();
+  return { done: true };
+}

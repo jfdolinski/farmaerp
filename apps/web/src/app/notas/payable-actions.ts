@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, type ApiError } from "@/lib/api";
 
@@ -35,6 +34,6 @@ export async function confirmPayable(_previous: PayableState, form: FormData): P
     if (result.error.code === "FA403") redirect("/trocar-senha");
     return { error: result.error };
   }
-  refresh();
-  return { done: result.data };
+  // A nota foi lançada: segue para a atualização de preços.
+  redirect(`/notas/${encodeURIComponent(id)}?aba=precos`);
 }

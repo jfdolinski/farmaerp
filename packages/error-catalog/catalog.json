@@ -326,7 +326,9 @@
       "purchase_checkin_count_id_uuid_v7_check",
       "purchase_shortage_id_uuid_v7_check",
       "purchase_payable_id_uuid_v7_check",
-      "purchase_payable_confirmation_id_uuid_v7_check"
+      "purchase_payable_confirmation_id_uuid_v7_check",
+      "product_pricing_id_uuid_v7_check",
+      "purchase_price_update_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4481,6 +4483,37 @@
     "message": "Confirme o contas a pagar da nota antes de lançar.",
     "action": "Abra a aba Contas a pagar da nota, confira os títulos e confirme.",
     "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA635": {
+    "message": "Informe a margem ou o custo.",
+    "action": "Preencha a margem (de 0 a 99,99%) ou o custo de referência do produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_pricing_margin_check",
+      "product_pricing_cost_check",
+      "product_pricing_reason_check"
+    ]
+  },
+  "FA636": {
+    "message": "A atualização de preços desta nota não está disponível.",
+    "action": "Ela é feita uma vez, depois do lançamento da nota. Atualize a tela.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_price_update_invoice_key",
+      "purchase_price_update_applied_check"
+    ]
+  },
+  "FA637": {
+    "message": "Os preços informados são inválidos.",
+    "action": "Cada preço precisa ser maior que zero, com até 2 casas, e de um produto da nota.",
+    "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []

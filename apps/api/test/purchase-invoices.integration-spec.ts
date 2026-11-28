@@ -116,6 +116,30 @@ describe('notas de compra contra o banco real', () => {
     expect(after.confirmed).toMatchObject({ payable_total: 22, difference: 2, titles: [{ number: 'D1', due_date: '2026-12-20', amount: 22 }] });
   });
 
+  it('atualização de preços pela API e margem e custo no cadastro do produto', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `PRECO-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM DO PRECO' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
+    const productId = ((await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201)).body as Json)
+      .productId as string | undefined;
+    const linked = (((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[])[0].product_id as string;
+    expect(productId ?? linked).toBe(linked);
+    // Margem de 50% da rede no cadastro: custo 10 → R$ 20,00.
+    expect(codeOf(await call('post', `/admin/products/${linked}/pricing`).send({ margin: '50' }).expect(422))).toBe('FA005');
+    await call('post', `/admin/products/${linked}/pricing`).send({ margin: 50, reason: 'Margem padrão' }).expect(201);
+    expect((await call('get', `/admin/products/${linked}/pricing`).expect(200)).body).toMatchObject({ network: { margin_percent: 50, reference_cost: null } });
+    expect((await call('get', `/admin/purchase-invoices/${id}/prices`).expect(200)).body).toMatchObject({ posted: false, items: [] });
+    await checkIn(id);
+    await call('post', `/admin/purchase-invoices/${id}/payable`).send({}).expect(200);
+    const screen = (await call('get', `/admin/purchase-invoices/${id}/prices`).expect(200)).body as Json;
+    expect(screen).toMatchObject({ posted: true, can_apply: true, items: [{ product_id: linked, entry_cost: 10, margin_percent: 50, suggested_price: 20 }] });
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: 'x' }).expect(422))).toBe('FA637');
+    expect((await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 21.5 }] }).expect(200)).body).toEqual({ applied: 1 });
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [] }).expect(409))).toBe('FA636');
+    const pricing = (await call('get', `/admin/products/${linked}/pricing`).expect(200)).body as Json;
+    expect((pricing.branches as Json[]).find((row) => row.branch_name === 'Loja Centro')).toMatchObject({ own: true, reference_cost: 10 });
+  });
+
   it('conferência cega pela API: itens sem a quantidade, divergência, aceite e lançamento pelo contado', async () => {
     const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `CONF-${randomInt(1e9)}`, ean: testGtin(), quantity: '4.0000', value: '40.00', description: 'ITEM CONFERIDO' }] });
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;

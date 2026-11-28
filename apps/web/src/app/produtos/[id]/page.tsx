@@ -18,6 +18,7 @@ import {
 } from "../commercial-ui";
 import { AddBarcodeForm, BarcodeCard, BarcodeRow, EditProductForm, ProductStructure, ProductValues } from "../ui";
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
+import { type Pricing, PricingSection } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, TaxRow } from "../tax";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
@@ -149,7 +150,7 @@ async function ProductContent({ params, searchParams }: { params: Params; search
   const structure = structureResult?.ok ? structureResult.data : EMPTY_STRUCTURE;
   const productPath = encodeURIComponent(id);
 
-  const [productSuppliers, supplierOptions, averageCosts, stock] = await Promise.all([
+  const [productSuppliers, supplierOptions, averageCosts, stock, pricing] = await Promise.all([
     tab === "fornecedores" && canSeeSuppliers
       ? apiFetch<ProductSupplierRow[]>(`/admin/products/${productPath}/suppliers`)
       : null,
@@ -160,6 +161,7 @@ async function ProductContent({ params, searchParams }: { params: Params; search
     tab === "estoque" && canSeeStock
       ? apiFetch<{ balances: BalanceRow[]; tracking: TrackingRow[] }>(`/admin/products/${productPath}/stock`)
       : null,
+    tab === "precos" ? apiFetch<Pricing>(`/admin/products/${productPath}/pricing`) : null,
   ]);
 
   const query = typeof catalogo === "string" ? catalogo.trim() : "";
@@ -358,6 +360,9 @@ async function ProductContent({ params, searchParams }: { params: Params; search
                 <ReactivateForm productId={product.id} grid={product.grid} />
               )}
               {canPrice && <PriceForms productId={product.id} grid={product.grid} />}
+              <h3>Margem e custo</h3>
+              {pricing?.ok && <PricingSection productId={product.id} pricing={pricing.data} />}
+              {pricing && !pricing.ok && <ErrorNotice error={pricing.error} />}
               <details className={styles.reason}>
                 <summary>Histórico de preços</summary>
                 <div className={styles.tableWrap}>

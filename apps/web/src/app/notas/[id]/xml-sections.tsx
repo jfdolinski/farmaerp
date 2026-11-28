@@ -458,6 +458,8 @@ export function auditText(entry: AuditEntry): string {
         diff === 0 ? "" : ` (${moneyText(String(Math.abs(diff)))} ${diff > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`
       }${d.source === "xml" ? "; títulos do XML" : "; sugerido pelo valor da nota"}${d.edited ? ", ajustados à mão" : ""}`;
     }
+    case "prices_updated":
+      return `Atualização de preços: ${text(d.applied)} ${d.applied === 1 ? "preço atualizado" : "preços atualizados"}`;
     case "arrived":
       return d.first
         ? `Nota recebida por ${ARRIVAL_LABELS[text(d.source)] ?? text(d.source)}`

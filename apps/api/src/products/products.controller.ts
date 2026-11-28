@@ -296,6 +296,38 @@ export class ProductsController {
     ]);
   }
 
+  /** Margem (sobre o preço) e custo de referência: da rede e de cada filial, com o histórico. */
+  @Get('products/:id/pricing')
+  pricing(@Param('id') id: string) {
+    const productId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.product_pricing($1) AS p', [productId])).rows[0].p,
+    );
+  }
+
+  /** Margem e custo da rede (sem filial) ou da filial; um dos dois pode ficar vazio. */
+  @Post('products/:id/pricing')
+  setPricing(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const percent = (value: unknown) => {
+      if (value === null || value === undefined || value === '') return null;
+      if (typeof value !== 'number' || !Number.isFinite(value) || Number(value.toFixed(2)) !== value) throw new AppError('FA005');
+      return value;
+    };
+    const cost = (value: unknown) => {
+      if (value === null || value === undefined || value === '') return null;
+      if (typeof value !== 'number' || !Number.isFinite(value) || Number(value.toFixed(6)) !== value) throw new AppError('FA005');
+      return value;
+    };
+    return this.create('SELECT app.set_product_pricing($1, $2, $3, $4, $5) AS id', [
+      requireUuid(id),
+      optionalUuid(body, 'branchId'),
+      percent(body.margin),
+      cost(body.cost),
+      optionalText(body, 'reason', 200),
+    ]);
+  }
+
   @Post('products/:id/pmc')
   addPmc(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
