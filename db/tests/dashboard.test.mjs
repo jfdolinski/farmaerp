@@ -488,3 +488,103 @@ describe('painel: estoque', () => {
     expect(await asUser(a.admin, async (c) => (await c.query('SELECT count(*)::int AS n FROM dashboard_stock_day')).rows[0].n)).toBe(0);
   });
 });
+
+describe('painel: clientes', () => {
+  const customersOf = (user, from, to, filters = {}) =>
+    asUser(user, async (c) => (await c.query('SELECT app.dashboard_customers($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x);
+  const cpf = () => {
+    const base = Array.from({ length: 9 }, () => randomInt(10));
+    if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+    const digit = (digits) => {
+      const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+      return rest === 10 ? 0 : rest;
+    };
+    const first = digit(base);
+    return [...base, first, digit([...base, first])].join('');
+  };
+  let fresh;
+  let back;
+  let gone;
+  let ancient;
+
+  beforeAll(async () => {
+    const customer = async (name) => (await ownerPool.query(
+      "INSERT INTO customer (economic_group_id, person_type, document, name, phone) VALUES ($1, 'individual', $2, $3, '11999990000') RETURNING id",
+      [a.group.id, cpf(), `${name} ${tag()}`],
+    )).rows[0].id;
+    fresh = await customer('Nova');
+    back = await customer('Voltou');
+    gone = await customer('Sumiu');
+    ancient = await customer('Antiga');
+    const oldSession = uuidV7();
+    expect((await push([['cash_session_open', { id: oldSession, operator_id: operator.id, opened_at: daysAgo(150), opening_float: 0 }]]))[0].status).toBe('applied');
+    const sold = (customerId, total, days) => ({
+      ...sale([{ product: productA.id, quantity: 1, price: total }], [['cash', total]], days === 0 ? new Date().toISOString() : daysAgo(days)),
+      cash_session_id: days === 0 ? session : oldSession,
+      customer_id: customerId,
+    });
+    const results = await push([
+      ['sale', sold(fresh, 30, 0)],
+      ['sale', sold(fresh, 10, 0)],
+      ['sale', sold(back, 20, 30)],
+      ['sale', sold(back, 40, 0)],
+      ['sale', sold(gone, 50, 30)],
+      ['sale', sold(ancient, 15, 120)],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied', 'applied', 'applied', 'applied', 'applied']);
+    await ownerPool.query(
+      "INSERT INTO customer_abc (economic_group_id, branch_id, customer_id, curve, sales_count, calculated_at) VALUES ($1, $2, $3, 'A', 1, now())",
+      [a.group.id, a.branch1.id, fresh],
+    );
+    // Curva de outra filial não conta para a compra feita na filial 1.
+    await ownerPool.query(
+      "INSERT INTO customer_abc (economic_group_id, branch_id, customer_id, curve, sales_count, calculated_at) VALUES ($1, $2, $3, 'B', 1, now())",
+      [a.group.id, a.branch2.id, back],
+    );
+    await refresh();
+  });
+
+  it('identificadas, ativos, novos, recorrentes, sumidos, ticket e curva ABC, com o período anterior', async () => {
+    const d = await customersOf(a.admin, dateOf(6), today);
+    expect(d.period).toEqual({ from: dateOf(6), to: today });
+    expect(new Date(d.refreshed_at).getTime()).toBeGreaterThan(Date.now() - 120_000);
+    // Período: 2 vendas sem cliente (R$ 60 e R$ 20) e 3 com cliente (R$ 30 e R$ 10 da nova, R$ 40 da que voltou).
+    expect(d.cards).toMatchObject({
+      identified_pct: { current: 60, previous: 0 },
+      active: { current: 2, previous: 0 },
+      new: { current: 1, previous: 0 },
+      returning: { current: 1, previous: 0 },
+      lost: { current: 1 },
+      identified_ticket: { current: 26.67, previous: null },
+      anonymous_ticket: { current: 40, previous: 25 },
+      purchases_per_customer: { current: 1.5, previous: null },
+    });
+    expect(d.curves).toEqual([{ curve: 'A', customers: 1, revenue: 40 }]);
+    const top = d.tables.top.map((r) => [r.customer_id, r.sales, r.revenue, r.avg_ticket, r.previous, r.last_day]);
+    expect(top).toHaveLength(2);
+    expect(top).toEqual(expect.arrayContaining([[back, 1, 40, 40, 0, today], [fresh, 2, 40, 20, 0, today]]));
+    expect(d.tables.top[0].document).toMatch(/^\d{3}\.\*{3}\.\*{3}-\d{2}$/);
+    // A sumida comprou há 30 dias; a antiga, há 120 (fora dos 90 dias): não conta.
+    expect(d.tables.lost).toEqual([expect.objectContaining({ customer_id: gone, before_revenue: 50, before_sales: 1, last_day: dateOf(30), days: 30 })]);
+    expect(d.tables.lost.some((r) => r.customer_id === ancient)).toBe(false);
+  });
+
+  it('período de 30 dias atrás: a que voltou era nova e a antiga já tinha sumido', async () => {
+    const d = await customersOf(a.admin, dateOf(30), dateOf(30));
+    expect(d.cards).toMatchObject({ active: { current: 2 }, new: { current: 2 }, returning: { current: 0 } });
+    // As duas compraram pela primeira vez neste dia (a que voltou só voltou depois).
+    expect(d.tables.top.map((r) => r.customer_id).sort()).toEqual([back, gone].sort());
+  });
+
+  it('filtro de vendedor e de filial; quem não vê clientes não abre; período inválido', async () => {
+    const none = await customersOf(a.admin, dateOf(6), today, { seller: b.admin.id });
+    expect(none.cards).toMatchObject({ active: { current: 0 }, identified_pct: { current: null } });
+    expect((await customersOf(a.admin, dateOf(6), today, { seller: operator.id })).cards.active.current).toBe(2);
+    expect((await customersOf(a.admin, dateOf(6), today, { branch: a.branch2.id })).cards.active.current).toBe(0);
+    await expect(customersOf(salesViewer, dateOf(6), today)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(customersOf(b.admin, dateOf(6), today, { branch: a.branch1.id })).rejects.toSatisfy(hasCode('FA002'));
+    await expect(customersOf(a.admin, today, dateOf(1))).rejects.toSatisfy(hasCode('FA620'));
+    await expect(customersOf(a.admin, dateOf(400), today)).rejects.toSatisfy(hasCode('FA620'));
+    await expect(customersOf(a.admin, dateOf(6), today, { seller: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+  });
+});

@@ -124,4 +124,16 @@ export class DashboardController {
       (await client.query<{ x: unknown }>('SELECT app.dashboard_finance($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
   }
+
+  /** Aba Clientes: identificados, novos, recorrentes, sumidos, curva ABC e os maiores clientes. */
+  @Get('customers')
+  customers(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string, @Query('seller') seller?: string) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_customers($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
 }

@@ -67,6 +67,20 @@ describe('painel contra o banco real', () => {
     expect(((await get('/admin/dashboard/stock?from=2026-11-01&to=2026-11-30&manufacturer=qualquer').expect(422)).body as Json).code).toBe('FA005');
   });
 
+  it('aba Clientes: cards, curva ABC e tabelas; filtros inválidos recusados', async () => {
+    expect(await app.get(DashboardRefreshService).tick()).toBe(true);
+    const body = (await get(`/admin/dashboard/customers?from=2026-11-01&to=2026-11-30&branch=${CENTRO}`).expect(200)).body as Json;
+    expect(body).toMatchObject({
+      period: { from: '2026-11-01', to: '2026-11-30' }, previous: { from: '2026-10-02', to: '2026-10-31' },
+      cards: { active: { current: expect.any(Number) }, new: expect.any(Object), lost: expect.any(Object), identified_pct: expect.any(Object) },
+      curves: expect.any(Array),
+    });
+    expect(Object.keys(body.tables).sort()).toEqual(['lost', 'top']);
+    await get('/admin/dashboard/customers?from=2026-11-01&to=2026-11-30', false).expect(401);
+    expect(((await get('/admin/dashboard/customers?from=ontem&to=2026-11-30').expect(422)).body as Json).code).toBe('FA005');
+    expect(((await get('/admin/dashboard/customers?from=2026-11-01&to=2026-11-30&seller=x').expect(422)).body as Json).code).toBe('FA005');
+  });
+
   it('sem sessão, 401; período ou filtro inválido, recusado', async () => {
     await get('/admin/dashboard?from=2026-11-01&to=2026-11-30', false).expect(401);
     expect(((await get('/admin/dashboard?from=ontem&to=2026-11-30').expect(422)).body as Json).code).toBe('FA005');
