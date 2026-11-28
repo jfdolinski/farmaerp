@@ -438,7 +438,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpAndSettle();
       expect(api.createdCustomers.single, containsPair('birthDate', '1990-05-20'));
-      expect(api.createdCustomers.single['consents'], {'cashback': false, 'marketing': true});
+      expect(api.createdCustomers.single['consents'], {'cashback': false, 'marketing': true, 'purchaseEmail': false});
       expect(controller.cart.customer?.name, caps('Ana Fictícia'));
       expect(find.byKey(const Key('customer-new-save')), findsNothing);
     });
@@ -528,7 +528,7 @@ void main() {
           .hasFocus;
       await tester.tap(find.byKey(const Key('customer-new-name')));
       await tester.enterText(find.byKey(const Key('customer-new-name')), 'Bia Fictícia');
-      for (final (next, value) in [('document', '111.444.777-35'), ('phone', '11987654321'), ('birth', '03021985')]) {
+      for (final (next, value) in [('document', '111.444.777-35'), ('phone', '11987654321'), ('email', 'bia@exemplo.test'), ('birth', '03021985')]) {
         await tester.testTextInput.receiveAction(TextInputAction.next);
         await tester.pump();
         expect(hasFocus(next), isTrue, reason: 'Enter deveria ir para $next');
@@ -543,6 +543,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpAndSettle();
       expect(api.createdCustomers.single, containsPair('birthDate', '1985-02-03'));
+      expect(api.createdCustomers.single, containsPair('email', 'bia@exemplo.test'));
       expect(controller.cart.customer?.name, caps('Bia Fictícia'));
     });
 

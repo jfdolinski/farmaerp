@@ -380,6 +380,8 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   final _newBirth = TextEditingController();
   bool _cashbackConsent = false;
   bool _marketingConsent = false;
+  bool _purchaseEmailConsent = false;
+  final _newEmail = TextEditingController();
   bool _tried = false;
   String? _createError;
   bool _duplicate = false;
@@ -413,7 +415,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   @override
   void dispose() {
     _typing?.cancel();
-    for (final field in [_query, _newName, _newDocument, _newPhone, _newBirth, ..._companyFields]) {
+    for (final field in [_query, _newName, _newDocument, _newPhone, _newBirth, _newEmail, ..._companyFields]) {
       field.dispose();
     }
     super.dispose();
@@ -468,7 +470,11 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     if (_newPhone.text.trim().isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(_newPhone.text.replaceAll(RegExp(r'[^0-9]'), '')))
       'phone': 'Telefone com DDD (10 ou 11 dígitos)',
     if (_newBirth.text.trim().isNotEmpty && _birth == null) 'birth': 'Data inválida (dd/mm/aaaa)',
+    if (_newEmail.text.trim().isNotEmpty && !_validEmail(_newEmail.text)) 'email': 'E-mail inválido',
+    if (_purchaseEmailConsent && _newEmail.text.trim().isEmpty) 'email': 'Informe o e-mail para receber as compras',
   };
+
+  static bool _validEmail(String value) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
 
   String _digits(TextEditingController field) => field.text.replaceAll(RegExp(r'[^0-9]'), '');
 
@@ -483,6 +489,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       if (_ieIndicator == 1 && !numbered) 'ie': 'Contribuinte precisa da inscrição com número',
       if (_ieIndicator == 2 && numbered) 'ie': 'Isento não tem inscrição com número',
       if (_email.text.trim().isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim())) 'email': 'E-mail inválido',
+      if (_purchaseEmailConsent && _email.text.trim().isEmpty) 'email': 'Informe o e-mail para receber as compras',
       if (_newPhone.text.trim().isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(_digits(_newPhone))) 'phone': 'Telefone com DDD (10 ou 11 dígitos)',
       if (_digits(_postalCode).length != 8) 'postalCode': 'CEP com 8 dígitos',
       if (_street.text.trim().isEmpty) 'street': 'Informe a rua',
@@ -565,8 +572,10 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       phone: _newPhone.text.replaceAll(RegExp(r'[^0-9]'), ''),
       birthDate: _company ? null : _birth,
       company: _company ? _companyData : null,
+      email: _company ? null : _newEmail.text,
       cashbackConsent: _cashbackConsent,
       marketingConsent: _marketingConsent,
+      purchaseEmailConsent: _purchaseEmailConsent,
       authorizedBy: _authorizedBy,
     );
     if (!mounted) return;
@@ -678,6 +687,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
         field('name', 'Nome completo', _newName),
         field('document', 'CPF', _newDocument, keyboard: TextInputType.number),
         field('phone', 'Telefone com DDD (opcional)', _newPhone, keyboard: TextInputType.phone),
+        field('email', 'E-mail (opcional)', _newEmail, keyboard: TextInputType.emailAddress),
         DateField(
           key: const Key('customer-new-birth'),
           controller: _newBirth,
@@ -700,6 +710,13 @@ class _CustomerDialogState extends State<_CustomerDialog> {
           value: _marketingConsent,
           onChanged: (value) => setState(() => _marketingConsent = value ?? false),
           title: const Text('Aceita receber ofertas'),
+        ),
+        CheckboxListTile(
+          key: const Key('customer-new-purchase-email'),
+          contentPadding: EdgeInsets.zero,
+          value: _purchaseEmailConsent,
+          onChanged: (value) => setState(() => _purchaseEmailConsent = value ?? false),
+          title: const Text('Aceita receber as compras por e-mail'),
         ),
         const Text('Os dados ficam protegidos (LGPD) e só são usados para as compras e o que o cliente aceitou acima.'),
         if (_createError != null)

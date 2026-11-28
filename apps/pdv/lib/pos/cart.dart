@@ -200,6 +200,7 @@ class SaleCustomer {
     this.birthDate,
     this.credit,
     this.abcCurve,
+    this.purchaseEmailTo,
   });
 
   final String id;
@@ -217,6 +218,9 @@ class SaleCustomer {
 
   /// Curva ABC do cliente na filial do terminal (A, B ou C; sem compras na filial, nenhuma).
   final String? abcCurve;
+
+  /// Para onde a nota vai por e-mail, mascarado (j***@gmail.com). Nulo: a compra não vai por e-mail.
+  final String? purchaseEmailTo;
 }
 
 /// Venda em montagem.

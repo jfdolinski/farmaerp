@@ -50,7 +50,7 @@ void main() {
     test('guarda o cliente escolhido e acha sem internet por nome, código ou documento', () {
       database.saveCustomer(PullItem(type: 'customer', id: joaoId, data: joao()));
       database.saveCustomer(PullItem(type: 'customer', id: mariaId, data: maria()));
-      expect(database.schemaVersion, 25);
+      expect(database.schemaVersion, 26);
       expect(database.customerById(joaoId), containsPair('document', '11144477735'));
       expect(database.customerById(joaoId)?.containsKey('search_text'), isFalse);
 
@@ -122,10 +122,14 @@ void main() {
         cashbackConsent: true,
       );
       expect(api.createdCustomers.single, {
-        'operatorId': 'op-1', 'name': 'Ana Fictícia', 'document': '11144477735', 'phone': null, 'birthDate': '1990-05-20',
-        'consents': {'cashback': true, 'marketing': false},
+        'operatorId': 'op-1', 'name': 'Ana Fictícia', 'document': '11144477735', 'phone': null, 'email': null, 'birthDate': '1990-05-20',
+        'consents': {'cashback': true, 'marketing': false, 'purchaseEmail': false},
       });
       expect(database.customerById(id)?['name'], 'Ana Fictícia');
+      // Com o e-mail e a autorização de receber as compras por e-mail.
+      await customers.create(operatorId: 'op-1', name: 'Bia Fictícia', document: '11144477735', email: ' bia@exemplo.test ', purchaseEmailConsent: true);
+      expect(api.createdCustomers.last, containsPair('email', 'bia@exemplo.test'));
+      expect(api.createdCustomers.last['consents'], {'cashback': false, 'marketing': false, 'purchaseEmail': true});
       api.createFailure = const ApiException('FA901');
       await expectLater(customers.create(operatorId: 'op-1', name: 'Outra', document: '11144477735'),
           throwsA(isA<ApiException>().having((e) => e.code, 'code', 'FA901')));

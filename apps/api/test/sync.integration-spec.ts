@@ -212,6 +212,11 @@ describe('descida para o PDV contra o banco real', () => {
       .toMatchObject({ code: 'FA005' });
     expect((await auth(request(server()).post('/terminals/customers')).send({ operatorId, name: 'Consentimento', document, consents: { cashback: 'sim' } }).expect(422)).body)
       .toMatchObject({ code: 'FA905' });
+    expect((await auth(request(server()).post('/terminals/customers')).send({ operatorId, name: 'Consentimento', document, consents: { purchaseEmail: 1 } }).expect(422)).body)
+      .toMatchObject({ code: 'FA905' });
+    // Receber as compras por e-mail pede o e-mail.
+    expect((await auth(request(server()).post('/terminals/customers')).send({ operatorId, name: 'Sem E-mail', document, consents: { purchaseEmail: true } }).expect(409)).body)
+      .toMatchObject({ code: 'FA655' });
     expect((await auth(request(server()).post('/terminals/customers')).send({ operatorId, name: 'Nascimento', document, birthDate: '20/05/1990' }).expect(422)).body)
       .toMatchObject({ code: 'FA904' });
 

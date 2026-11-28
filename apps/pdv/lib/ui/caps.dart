@@ -113,7 +113,10 @@ class TextField extends material.TextField {
 
   @override
   List<TextInputFormatter>? get inputFormatters =>
-      obscureText ? super.inputFormatters : [...?super.inputFormatters, const UpperCaseFormatter()];
+      // Senha e e-mail ficam como digitados (o e-mail em caixa alta confunde o cliente).
+      obscureText || keyboardType == TextInputType.emailAddress
+          ? super.inputFormatters
+          : [...?super.inputFormatters, const UpperCaseFormatter()];
 
   /// Campo de uma linha sem ação própria no Enter: o Enter vai para o próximo campo da janela (ou
   /// aciona a ação principal no último, ver [EnterForm]).

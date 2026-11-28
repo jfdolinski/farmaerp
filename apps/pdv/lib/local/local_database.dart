@@ -660,6 +660,11 @@ const _migrations = <String>[
   ALTER TABLE app_user ADD COLUMN pin_complexity TEXT NOT NULL DEFAULT 'simple';
   ALTER TABLE app_user ADD COLUMN pin_max_age_days INTEGER;
   ''',
+  // Compra por e-mail: o endereço mascarado para o aviso ao concluir a venda (a central só manda
+  // quando o cliente autorizou e a filial envia).
+  '''
+  ALTER TABLE customer ADD COLUMN purchase_email_to TEXT;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1723,7 +1728,7 @@ class LocalDatabase {
     const columns = [
       'code', 'person_type', 'name', 'trade_name', 'document', 'birth_date', 'phone', 'email', 'postal_code',
       'street', 'street_number', 'complement', 'district', 'city', 'city_code', 'state', 'agreements',
-      'customer_group_id', 'credit', 'abc_curve', 'state_registration', 'ie_indicator',
+      'customer_group_id', 'credit', 'abc_curve', 'state_registration', 'ie_indicator', 'purchase_email_to',
     ];
     final search = normalizeSearch('${data['name'] ?? ''} ${data['trade_name'] ?? ''}');
     _db.execute(
