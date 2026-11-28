@@ -288,6 +288,33 @@ export class PurchaseInvoicesController {
     );
   }
 
+  /** Atualização de preços da nota lançada: os produtos que mudaram de custo, com a sugestão e a família. */
+  @Get('purchase-invoices/:id/prices')
+  prices(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.purchase_price_update($1) AS p', [invoiceId])).rows[0].p,
+    );
+  }
+
+  /** Aplica os preços escolhidos ([{productId, price, family}]); a nota guarda que a atualização foi feita. */
+  @Post('purchase-invoices/:id/prices')
+  @HttpCode(200)
+  async applyPrices(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const raw = asBody(rawBody).items;
+    if (!Array.isArray(raw) || raw.length > 990) throw new AppError('FA637');
+    const items = raw.map((entry) => {
+      const item = asBody(entry);
+      return { product_id: requireUuid(item.productId), price: item.price ?? null, family: item.family === true };
+    });
+    const applied = await this.database.withContext(
+      async (client) =>
+        (await client.query<{ n: number }>('SELECT app.apply_purchase_prices($1, $2::jsonb) AS n', [invoiceId, JSON.stringify(items)])).rows[0].n,
+    );
+    return { applied };
+  }
+
   @Post('purchase-invoices/:id/post')
   @HttpCode(200)
   async post(@Param('id') id: string) {

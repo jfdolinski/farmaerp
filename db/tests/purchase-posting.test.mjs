@@ -1109,3 +1109,133 @@ describe('contas a pagar da nota', () => {
     });
   });
 });
+
+describe('atualização de preços depois da entrada', () => {
+  const screen = (client, id) => client.query('SELECT app.purchase_price_update($1) AS p', [id]).then((r) => r.rows[0].p);
+  const apply = (client, id, items) => client.query('SELECT app.apply_purchase_prices($1, $2::jsonb) AS n', [id, JSON.stringify(items)]).then((r) => r.rows[0].n);
+  const setPrice = (client, productId, price, branch = null) => client.query('SELECT app.set_product_price($1, $2, $3, $4)', [productId, branch, price, 'Tabela']);
+  const priceAt = (client, productId) => client.query('SELECT app.effective_price_at($1, $2, now()) AS p', [productId, a.branch1.id]).then((r) => Number(r.rows[0].p));
+  const pricing = (client, productId) => client.query('SELECT * FROM app.effective_pricing($1, $2)', [productId, a.branch1.id]).then((r) => r.rows[0]);
+  /** Nota de um produto lançada (com o check-in e o contas a pagar sugerido). */
+  const enter = async (client, prod, quantity, value, extra = {}) => {
+    const id = await invoiceFor(client, prod, { quantity: String(quantity), productsValue: value.toFixed(2), ...extra }, {
+      totals: { products: value.toFixed(2), invoice: value.toFixed(2) },
+    });
+    await post(client, id);
+    return id;
+  };
+
+  it('sugere pelo custo novo e a margem; sem margem no cadastro, a que o preço de hoje dá; custo igual e PMC ficam de fora', async () => {
+    await asUser(a.admin.id, async (client) => {
+      // A filial com estado: o PMC da nota passa a valer nela.
+      await client.query('SELECT app.set_branch_location($1, $2, $3)', [a.branch1.id, 'SP', null]);
+      const family = (await client.query("SELECT app.create_product_group('price_family', $1) AS id", [`Família ${randomInt(1e9)}`])).rows[0].id;
+      const prodA = await product(client, { priceFamilyId: family });
+      const sibling = await product(client, { priceFamilyId: family });
+      // Outro da família, com PMC na filial: não muda junto.
+      const siblingPmc = await product(client, { priceFamilyId: family });
+      await client.query('SELECT app.add_product_pmc($1, $2, NULL, 50)', [siblingPmc.id, 'SP']);
+      await setPrice(client, siblingPmc.id, 18);
+      const prodD = await product(client);
+      const same = await product(client);
+      const withPmc = await product(client);
+      // Custos de antes: A R$ 10, igual R$ 5; preços de hoje.
+      await enter(client, prodA, 1, 10);
+      await enter(client, same, 1, 5);
+      await setPrice(client, prodA.id, 20);
+      await setPrice(client, sibling.id, 19);
+      await setPrice(client, prodD.id, 9);
+      await setPrice(client, same.id, 8);
+      // D com margem de 40% no cadastro.
+      await client.query('SELECT app.set_product_pricing($1, NULL, 40, NULL, $2)', [prodD.id, 'Margem da rede']);
+      await expectCode(client, () => client.query('SELECT app.set_product_pricing($1, NULL, NULL, NULL, NULL)', [prodD.id]), 'FA635');
+      await expectCode(client, () => client.query('SELECT app.set_product_pricing($1, NULL, 100, NULL, NULL)', [prodD.id]), 'FA635');
+
+      const id = await importInvoice(client, invoice({
+        items: [
+          item({ barcode: prodA.code, quantity: '1', productsValue: '12.00' }),
+          item({ number: 2, barcode: prodD.code, quantity: '1', productsValue: '6.00' }),
+          item({ number: 3, barcode: same.code, quantity: '1', productsValue: '5.00' }),
+          item({ number: 4, barcode: withPmc.code, quantity: '1', productsValue: '7.00', pmc: '30.00' }),
+        ],
+        totals: { products: '30.00', invoice: '30.00' },
+      }));
+      expect(await screen(client, id)).toMatchObject({ posted: false, can_apply: false, items: [] });
+      await expectCode(client, () => apply(client, id, []), 'FA636');
+      await post(client, id);
+
+      const s = await screen(client, id);
+      expect(s).toMatchObject({ posted: true, done: null, can_apply: true });
+      // O igual (custo 5 → 5) e o de PMC ficam de fora.
+      expect(s.items.map((row) => row.item_number)).toEqual([1, 2]);
+      // A: sem margem no cadastro, 50% (R$ 20 sobre R$ 10); custo 12 → R$ 24,00, sobe.
+      expect(s.items[0]).toMatchObject({
+        product_id: prodA.id, entry_cost: 12, previous_cost: 10, current_price: 20, margin_percent: 50, margin_source: 'current', suggested_price: 24,
+        family: { id: family },
+      });
+      expect(s.items[0].family.products).toEqual(expect.arrayContaining([
+        expect.objectContaining({ product_id: sibling.id, current_price: 19, has_pmc: false }),
+        expect.objectContaining({ product_id: siblingPmc.id, current_price: 18, has_pmc: true }),
+      ]));
+      expect(s.items[0]).toMatchObject({
+      });
+      // D: primeira entrada, margem do cadastro 40%: 6 ÷ 0,6 = R$ 10,00.
+      expect(s.items[1]).toMatchObject({ product_id: prodD.id, entry_cost: 6, previous_cost: null, margin_percent: 40, margin_source: 'product', suggested_price: 10, family: null });
+
+      // Aplica A (com a família) e D com outro preço.
+      await expectCode(client, () => apply(client, id, [{ product_id: same.id, price: 9 }]), 'FA637');
+      await expectCode(client, () => apply(client, id, [{ product_id: prodA.id, price: 0 }]), 'FA637');
+      await expectCode(client, () => apply(client, id, [{ product_id: prodA.id, price: 24.001 }]), 'FA637');
+      await expectCode(client, () => apply(client, id, [{ product_id: prodA.id, price: '24' }]), 'FA637');
+      expect(await apply(client, id, [{ product_id: prodA.id, price: 24, family: true }, { product_id: prodD.id, price: 9.9 }])).toBe(3);
+      expect(await priceAt(client, prodA.id)).toBe(24);
+      expect(await priceAt(client, sibling.id)).toBe(24);
+      expect(await priceAt(client, siblingPmc.id)).toBe(18);
+      expect(await priceAt(client, prodD.id)).toBe(9.9);
+      expect(await priceAt(client, same.id)).toBe(8);
+      // Custo e margem do cadastro na filial: A 12 e 50%; D 6 e (9,90 − 6) ÷ 9,90 = 39,39%.
+      expect(await pricing(client, prodA.id)).toMatchObject({ margin_percent: '50.00', reference_cost: '12.000000' });
+      expect(await pricing(client, prodD.id)).toMatchObject({ margin_percent: '39.39', reference_cost: '6.000000' });
+      const reasons = (await client.query("SELECT reason FROM product_price WHERE product_id = ANY ($1) AND branch_id = $2 ORDER BY created_at, id", [[prodA.id, sibling.id], a.branch1.id])).rows;
+      expect(reasons.map((r) => r.reason)).toEqual([expect.stringMatching(/^Entrada NF-e \d+ série 1$/), expect.stringMatching(/^Entrada NF-e \d+ série 1 \(família de preço\)$/)]);
+      // Feita: não aplica de novo; a tela mostra quem fez.
+      expect(await screen(client, id)).toMatchObject({ can_apply: false, done: { applied: 3, by: a.admin.name } });
+      await expectCode(client, () => apply(client, id, []), 'FA636');
+      const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'prices_updated'", [id])).rows;
+      expect(audit).toEqual([{ detail: { applied: 3, chosen: 2 } }]);
+      // Estornada, a atualização pode ser feita de novo no próximo lançamento.
+      await reverse(client, id);
+      expect((await client.query('SELECT count(*)::int AS n FROM v_purchase_price_update WHERE invoice_id = $1', [id])).rows[0].n).toBe(0);
+    });
+  });
+
+  it('a margem da filial vale antes da rede; só quem mexe em preço aplica; outro grupo não vê', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      await client.query('SELECT app.set_product_pricing($1, NULL, 30, 4, NULL)', [prod.id]);
+      expect(await pricing(client, prod.id)).toMatchObject({ margin_percent: '30.00', reference_cost: '4.000000' });
+      await client.query('SELECT app.set_product_pricing($1, $2, 20, NULL, $3)', [prod.id, a.branch1.id, 'Filial mais barata']);
+      expect(await pricing(client, prod.id)).toMatchObject({ margin_percent: '20.00', reference_cost: null });
+      const overview = (await client.query('SELECT app.product_pricing($1) AS p', [prod.id])).rows[0].p;
+      expect(overview).toMatchObject({ can_edit: true, network: { margin_percent: 30, reference_cost: 4 } });
+      expect(overview.branches.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ margin_percent: 20, reference_cost: null, own: true });
+      expect(overview.branches.find((row) => row.branch_id === a.branch2.id)).toMatchObject({ margin_percent: 30, reference_cost: 4, own: false });
+      expect(overview.history.map((row) => row.reason)).toEqual(['Filial mais barata', null]);
+      const id = await enter(client, prod, 1, 8);
+      expect((await screen(client, id)).items[0]).toMatchObject({ margin_percent: 20, suggested_price: 10 });
+      const family = (await client.query("SELECT app.create_product_group('price_family', $1) AS id", [`Família ${randomInt(1e9)}`])).rows[0].id;
+      const member = await product(client, { priceFamilyId: family });
+      const relative = await product(client, { priceFamilyId: family });
+      await setPrice(client, relative.id, 15);
+      const second = await enter(client, member, 1, 7);
+      expect(await apply(client, second, [{ product_id: member.id, price: 11, family: false }])).toBe(1);
+      expect(await priceAt(client, relative.id)).toBe(15);
+      await client.query("SELECT set_config('app.user_id', $1, true)", [buyer.id]);
+      expect((await screen(client, id)).can_apply).toBe(false);
+      await expectCode(client, () => apply(client, id, []), 'FA002');
+      await expectCode(client, () => client.query('SELECT app.set_product_pricing($1, NULL, 10, NULL, NULL)', [prod.id]), 'FA002');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
+      await expectCode(client, () => screen(client, id), 'FA006');
+    });
+  });
+});

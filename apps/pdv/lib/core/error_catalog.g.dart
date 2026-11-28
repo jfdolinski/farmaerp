@@ -688,6 +688,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Abra a aba Contas a pagar da nota, confira os títulos e confirme.',
     retryable: false,
   ),
+  'FA635': ErrorCatalogEntry(
+    code: 'FA635',
+    message: 'Informe a margem ou o custo.',
+    action: 'Preencha a margem (de 0 a 99,99%) ou o custo de referência do produto.',
+    retryable: false,
+  ),
+  'FA636': ErrorCatalogEntry(
+    code: 'FA636',
+    message: 'A atualização de preços desta nota não está disponível.',
+    action: 'Ela é feita uma vez, depois do lançamento da nota. Atualize a tela.',
+    retryable: false,
+  ),
+  'FA637': ErrorCatalogEntry(
+    code: 'FA637',
+    message: 'Os preços informados são inválidos.',
+    action: 'Cada preço precisa ser maior que zero, com até 2 casas, e de um produto da nota.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
