@@ -248,6 +248,88 @@ describe('NFC-e importada', () => {
   });
 });
 
+describe('preço pelas NFC-e importadas', () => {
+  const legacyC = `C${randomInt(1e6)}`;
+  const issuer2 = branchCnpj(randomRoot(), 1);
+  const item = (price, extra = {}) => ({
+    line: 1, code: legacyC, gtin: null, name: 'Produto do preço', ncm: '33049910', quantity: 1, unit_price: price, discount: 0, total: price,
+    cfop: '5102', tax: { origin: 0, icms_csosn: '102', pis_cst: '49', cofins_cst: '49' }, ...extra,
+  });
+  const priceNote = (emitted, price, extra = {}, overrides = {}) =>
+    note({ emitted_at: emitted, items: [item(price, extra)], payments: [], subtotal: price, discount: 0, total: price, change: 0, ...overrides });
+  const productC = async () => (await ownerPool.query('SELECT id FROM product WHERE economic_group_id = $1 AND legacy_code = $2', [a.group.id, legacyC])).rows[0].id;
+  const branchOf = async (cnpj) => (await ownerPool.query('SELECT id FROM branch WHERE cnpj = $1', [cnpj])).rows[0].id;
+  /** Histórico de preços do produto: [onde, preço, motivo, veio de nota]. */
+  const history = async (productId) => (await ownerPool.query(
+    `SELECT branch_id, price, reason, imported_sale_id FROM product_price WHERE product_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`, [productId],
+  )).rows.map((r) => [r.branch_id, r.price === null ? null : Number(r.price), r.reason, r.imported_sale_id !== null]);
+  const effective = async (productId, branchId) => Number((await ownerPool.query(
+    'SELECT app.effective_price_at($1, $2, now()) AS p', [productId, branchId],
+  )).rows[0].p);
+
+  it('a nota mais recente dá o preço da filial; a mais antiga e a de preço igual não mudam; cada troca fica no histórico', async () => {
+    const first = priceNote('2026-03-01T10:00:00-03:00', 10);
+    expect(await importNote(first)).toMatchObject({ result: 'imported' });
+    const product = await productC();
+    const branch = await branchOf(issuerCnpj);
+    // Produto criado: preço da rede pela nota, sem exceção (mesmo preço).
+    expect(await history(product)).toEqual([[null, 10, 'Importado da nota', false]]);
+
+    const newer = priceNote('2026-05-01T10:00:00-03:00', 12);
+    expect(await importNote(newer)).toMatchObject({ result: 'imported' });
+    const newerSale = (await ownerPool.query('SELECT id, number FROM imported_sale WHERE access_key = $1', [newer.access_key])).rows[0];
+    expect((await history(product))[1]).toEqual([branch, 12, `NFC-e ${newerSale.number} série 1 de 01/05/2026 10:00 (era R$ 10,00)`, true]);
+    expect((await ownerPool.query('SELECT imported_sale_id FROM product_price WHERE product_id = $1 AND branch_id = $2', [product, branch])).rows[0].imported_sale_id).toBe(newerSale.id);
+    expect(await effective(product, branch)).toBe(12);
+
+    // Mais antiga que a última usada: não muda. Mesmo preço: não grava.
+    expect(await importNote(priceNote('2026-04-01T10:00:00-03:00', 11))).toMatchObject({ result: 'imported' });
+    expect(await importNote(priceNote('2026-06-01T10:00:00-03:00', 12))).toMatchObject({ result: 'imported' });
+    // Mesma data da última: também não.
+    expect(await importNote(priceNote('2026-06-01T10:00:00-03:00', 13))).toMatchObject({ result: 'imported' });
+    expect(await history(product)).toHaveLength(2);
+    // Mas a data avançou: uma nota entre a de maio e a de junho não troca mais.
+    expect(await importNote(priceNote('2026-05-15T10:00:00-03:00', 15))).toMatchObject({ result: 'imported' });
+    expect(await effective(product, branch)).toBe(12);
+
+    // Preço de tabela (vUnCom), não o valor pago com desconto.
+    expect(await importNote(priceNote('2026-07-01T10:00:00-03:00', 14, { discount: 2, total: 12 }))).toMatchObject({ result: 'imported' });
+    expect(await effective(product, branch)).toBe(14);
+    expect(await history(product)).toHaveLength(3);
+    expect((await history(product))[2][2]).toMatch(/\(era R\$ 12,00\)$/);
+  });
+
+  it('cada filial tem o próprio preço; o preço mudado à mão depois da nota é preservado', async () => {
+    const product = await productC();
+    const branch = await branchOf(issuerCnpj);
+    // Outra filial do cliente (criada pela plataforma).
+    const other = priceNote('2026-07-02T10:00:00-03:00', 9, {}, { issuer: { ...note().issuer, cnpj: issuer2 } });
+    expect(await importNote(other)).toMatchObject({ result: 'waiting' });
+    const pending = (await ownerPool.query('SELECT id FROM import_pending_issuer WHERE economic_group_id = $1 AND cnpj = $2', [a.group.id, issuer2])).rows[0];
+    await asUser(b.admin, "SELECT app.platform_resolve_issuer($1, 'create', '{}'::jsonb)", [pending.id]);
+    expect(await importNote(other)).toMatchObject({ result: 'imported' });
+    const branch2 = await branchOf(issuer2);
+    expect(await effective(product, branch2)).toBe(9);
+    expect(await effective(product, branch)).toBe(14);
+
+    // Preço da filial 1 mudado à mão (hoje, depois de todas as notas): a nota nova não troca.
+    await ownerPool.query(
+      "INSERT INTO product_price (economic_group_id, product_id, branch_id, price, reason) VALUES ($1, $2, $3, 16, 'Ajuste da gerência')",
+      [a.group.id, product, branch],
+    );
+    expect(await importNote(priceNote('2026-08-01T10:00:00-03:00', 20))).toMatchObject({ result: 'imported' });
+    expect(await effective(product, branch)).toBe(16);
+    // Preço da rede mudado à mão também segura a exceção das filiais.
+    await ownerPool.query(
+      "INSERT INTO product_price (economic_group_id, product_id, branch_id, price, reason) VALUES ($1, $2, NULL, 18, 'Tabela nova')",
+      [a.group.id, product],
+    );
+    expect(await importNote(priceNote('2026-08-02T10:00:00-03:00', 7, {}, { issuer: { ...note().issuer, cnpj: issuer2 } }))).toMatchObject({ result: 'imported' });
+    expect(await effective(product, branch2)).toBe(9);
+    expect((await history(product)).filter(([, , , fromNote]) => fromNote)).toHaveLength(3);
+  });
+});
+
 describe('CNPJ alfanumérico na chave (NT Conjunta DFe 2025.001)', () => {
   it('a nota entra e a chave fica gravada; letra fora do CNPJ não; a falha guarda a chave para o relatório', async () => {
     const alfa = note({ access_key: alfaKey() });

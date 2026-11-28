@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { crc32 } from 'node:zlib';
+import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
@@ -198,6 +199,52 @@ describe('importação das notas contra o banco real', () => {
       if (((await call('get', `/admin/imports/${again.id}`).expect(200)).body as Json).status === 'done') break;
     }
     expect(((await call('get', `/admin/imports/${again.id}`).expect(200)).body as Json).totals).toMatchObject({ imported: 0, duplicate: 4 });
+  });
+
+  it('as NFC-e entram da mais antiga para a mais recente, e o preço da filial fica o da nota mais recente', async () => {
+    const code = `PRC${randomInt(1e9)}`;
+    const priced = (emitted: string, price: string) => {
+      const k = `${KEY.slice(0, 25)}${String(randomInt(1e9)).padStart(9, '0')}${KEY.slice(34)}`;
+      return nfceXml().split(KEY).join(k)
+        .replace('<dhEmi>2026-06-10T10:00:00-03:00</dhEmi>', `<dhEmi>${emitted}</dhEmi>`)
+        .replace('<cProd>000123</cProd>', `<cProd>${code}</cProd>`).replace('<cEAN>7891234567895</cEAN>', '<cEAN>SEM GTIN</cEAN>')
+        .replace('<vUnCom>12.5000000000</vUnCom>', `<vUnCom>${price}</vUnCom>`)
+        .replace('<cProd>B-9</cProd>', `<cProd>${code}B</cProd>`);
+    };
+    // No arquivo, a mais nova vem primeiro.
+    const content = zip([
+      ['marco/3.xml', priced('2026-03-03T10:00:00-03:00', '10.0000000000')],
+      ['marco/1.xml', priced('2026-03-01T10:00:00-03:00', '8.0000000000')],
+      ['marco/2.xml', priced('2026-03-02T10:00:00-03:00', '9.0000000000')],
+    ]);
+    const { id } = (await call('post', '/admin/imports').send({ fileName: 'precos.zip', size: content.length }).expect(201)).body as { id: string };
+    await call('put', `/admin/imports/${id}/parts/1`).set('Content-Type', 'application/octet-stream').send(content).expect(200);
+    await call('post', `/admin/imports/${id}/complete`).expect(200);
+    const service = app.get(ImportsService);
+    for (let i = 0; i < 20; i += 1) {
+      await service.tick();
+      if (((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).status === 'done') break;
+    }
+    expect(((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).totals).toMatchObject({ imported: 3, failed: 0 });
+
+    const db = new pg.Client({
+      host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 5432),
+      user: 'farmaerp_migrator', password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
+    });
+    await db.connect();
+    try {
+      const { rows } = await db.query<{ branch: string | null; price: string; from_note: boolean }>(
+        `SELECT b.name AS branch, pp.price, pp.imported_sale_id IS NOT NULL AS from_note
+           FROM product_price pp JOIN product p ON p.id = pp.product_id LEFT JOIN branch b ON b.id = pp.branch_id
+          WHERE p.legacy_code = $1 AND pp.deleted_at IS NULL ORDER BY pp.created_at, pp.id`, [code],
+      );
+      // Criado pela mais antiga (R$ 8 na rede); depois a de R$ 9 e a de R$ 10 viram o preço da filial.
+      expect(rows.map((row) => [row.branch, Number(row.price), row.from_note])).toEqual([
+        [null, 8, false], ['Loja Centro', 9, true], ['Loja Centro', 10, true],
+      ]);
+    } finally {
+      await db.end();
+    }
   });
 
   it('NFC-e de empresa nova espera; a plataforma cria pela API e a rotina põe a nota', async () => {

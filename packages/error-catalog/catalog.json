@@ -320,7 +320,8 @@
       "supplier_correction_id_uuid_v7_check",
       "dashboard_refresh_id_uuid_v7_check",
       "branch_mail_account_id_uuid_v7_check",
-      "branch_mail_event_id_uuid_v7_check"
+      "branch_mail_event_id_uuid_v7_check",
+      "product_import_price_mark_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -3704,7 +3705,8 @@
       "import_waiting_note_note_check",
       "import_waiting_note_status_check",
       "import_waiting_note_done_check",
-      "import_waiting_note_key"
+      "import_waiting_note_key",
+      "product_import_price_mark_key"
     ]
   },
   "FA744": {
