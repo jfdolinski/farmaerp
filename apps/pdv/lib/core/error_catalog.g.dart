@@ -598,6 +598,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O motivo precisa ter de 5 a 255 letras; o prazo, de 1 a 90 dias.',
     retryable: false,
   ),
+  'FA620': ErrorCatalogEntry(
+    code: 'FA620',
+    message: 'O período do painel é inválido.',
+    action: 'Escolha a data inicial antes da final, num intervalo de até um ano.',
+    retryable: false,
+  ),
+  'FA621': ErrorCatalogEntry(
+    code: 'FA621',
+    message: 'Não foi possível registrar a atualização do painel.',
+    action: 'Tente de novo; se continuar, informe o suporte com o código abaixo.',
+    retryable: true,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
