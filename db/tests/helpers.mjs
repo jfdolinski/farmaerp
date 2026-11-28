@@ -205,7 +205,7 @@ export const ids = (rows) => rows.map((row) => row.id).sort();
 
 /**
  * Lança a nota de entrada como a tela faz: primeiro a conferência (check-in) batendo com a nota e
- * depois o lançamento. Nota que ainda não está pronta para a conferência segue direto para o
+ * depois o contas a pagar sugerido, que lança. Nota que ainda não está pronta para a conferência segue direto para o
  * lançamento, para o teste ver o erro dele. Quem conta é o usuário da sessão; sem a permissão de
  * conferir, conta o Administrador do grupo da nota (o lançamento continua com o usuário da sessão).
  */
@@ -252,5 +252,6 @@ export async function postInvoice(client, invoiceId) {
       throw error;
     }
   }
-  return client.query('SELECT app.post_purchase_invoice($1)', [invoiceId]);
+  // O contas a pagar sugerido, confirmado: grava os títulos e lança.
+  return client.query('SELECT app.confirm_purchase_payable($1, NULL)', [invoiceId]);
 }

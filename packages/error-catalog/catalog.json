@@ -324,7 +324,9 @@
       "product_import_price_mark_id_uuid_v7_check",
       "purchase_checkin_id_uuid_v7_check",
       "purchase_checkin_count_id_uuid_v7_check",
-      "purchase_shortage_id_uuid_v7_check"
+      "purchase_shortage_id_uuid_v7_check",
+      "purchase_payable_id_uuid_v7_check",
+      "purchase_payable_confirmation_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4455,5 +4457,32 @@
     "dbConstraints": [
       "purchase_checkin_reason_check"
     ]
+  },
+  "FA633": {
+    "message": "Os títulos a pagar são inválidos.",
+    "action": "Cada título precisa de vencimento e de valor maior que zero (até 2 casas); de 1 a 120 títulos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_payable_line_check",
+      "purchase_payable_number_check",
+      "purchase_payable_amount_check",
+      "purchase_payable_status_check",
+      "purchase_payable_line_key",
+      "purchase_payable_confirmation_source_check",
+      "purchase_payable_confirmation_invoice_total_check",
+      "purchase_payable_confirmation_payable_total_check",
+      "purchase_payable_confirmation_invoice_key",
+      "purchase_invoice_item_cost_adjustment_check"
+    ]
+  },
+  "FA634": {
+    "message": "Confirme o contas a pagar da nota antes de lançar.",
+    "action": "Abra a aba Contas a pagar da nota, confira os títulos e confirme.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

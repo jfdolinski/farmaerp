@@ -676,6 +676,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escreva por que a quantidade contada é a que vale (até 500 caracteres).',
     retryable: false,
   ),
+  'FA633': ErrorCatalogEntry(
+    code: 'FA633',
+    message: 'Os títulos a pagar são inválidos.',
+    action: 'Cada título precisa de vencimento e de valor maior que zero (até 2 casas); de 1 a 120 títulos.',
+    retryable: false,
+  ),
+  'FA634': ErrorCatalogEntry(
+    code: 'FA634',
+    message: 'Confirme o contas a pagar da nota antes de lançar.',
+    action: 'Abra a aba Contas a pagar da nota, confira os títulos e confirme.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

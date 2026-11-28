@@ -22,6 +22,7 @@ import {
 } from "../format";
 import { ReturnsSection, type ReturnNfe, type Returns } from "./returns";
 import { type Checkin, CheckinSection } from "../checkin";
+import { type Payable, PayableSection } from "../payable";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import type { PurchaseCorrection } from "../correction-ui";
 import { CorrectionSection } from "./correction";
@@ -180,11 +181,13 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
     );
   }
 
-  const [result, correctionResult, checkinResult] = await Promise.all([
+  const [result, correctionResult, checkinResult, payableResult] = await Promise.all([
     apiFetch<InvoiceDetail>(`/admin/purchase-invoices/${encodeURIComponent(id)}`),
     apiFetch<{ correction: PurchaseCorrection | null; email_enabled: boolean }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction`),
     apiFetch<Checkin>(`/admin/purchase-invoices/${encodeURIComponent(id)}/checkin`),
+    apiFetch<Payable>(`/admin/purchase-invoices/${encodeURIComponent(id)}/payable`),
   ]);
+  const payable = payableResult.ok ? payableResult.data : null;
   const checkin = checkinResult.ok ? checkinResult.data : null;
   const checkedIn = checkin?.status === "done" || checkin?.status === "accepted";
   const correction = correctionResult.ok ? correctionResult.data.correction : null;
@@ -219,6 +222,7 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
             ? "A conferência (check-in) não bateu: conte de novo ou aceite a divergência na aba Conferência."
             : "Faça a conferência (check-in) da mercadoria na aba Conferência.",
         ]),
+    ...(checkedIn && !payable?.confirmed ? ["Confirme o contas a pagar na aba Contas a pagar: a confirmação já lança a nota."] : []),
   ];
   const tabs: TabItem[] = [
     { id: "resumo", label: "Resumo", attention: invoice.status === "review" && blockers.length > 0 },
@@ -229,6 +233,9 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
           label: "Conferência",
           attention: invoice.status === "review" && !checkedIn && !checkin?.blocker,
         }]
+      : []),
+    ...(checkedIn || payable?.confirmed
+      ? [{ id: "pagar", label: "Contas a pagar", attention: invoice.status === "review" && checkedIn && !!payable?.can_confirm }]
       : []),
     { id: "dados", label: "Dados da nota" },
     ...(invoice.returns.can_return || invoice.returns.returns.length > 0
@@ -516,6 +523,8 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
         {tab === "correcao" && correction && <CorrectionSection invoiceId={invoice.id} correction={correction} emailEnabled={emailEnabled} />}
         {tab === "conferencia" && checkin && <CheckinSection invoiceId={invoice.id} checkin={checkin} />}
         {tab === "conferencia" && !checkinResult.ok && <ErrorNotice error={checkinResult.error} />}
+        {tab === "pagar" && payable && <PayableSection invoiceId={invoice.id} payable={payable} checkedIn={checkedIn} />}
+        {tab === "pagar" && !payableResult.ok && <ErrorNotice error={payableResult.error} />}
         {tab === "auditoria" && <AuditSection audit={invoice.audit} />}
       </Tabs>
     </>

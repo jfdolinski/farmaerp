@@ -245,6 +245,49 @@ export class PurchaseInvoicesController {
     return { status: 'ok' };
   }
 
+  /** Contas a pagar da nota: a sugestão (do XML ou do valor da nota), a fonte e o que foi confirmado. */
+  @Get('purchase-invoices/:id/payable')
+  payable(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.purchase_payable($1) AS p', [invoiceId])).rows[0].p,
+    );
+  }
+
+  /** Prévia do rateio para um total dos títulos (?total=56.10). */
+  @Get('purchase-invoices/:id/payable/preview')
+  payablePreview(@Param('id') id: string, @Query('total') total?: string) {
+    const invoiceId = requireUuid(id);
+    if (!total || !/^\d{1,13}(\.\d{1,2})?$/.test(total)) throw new AppError('FA633');
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ p: unknown }>('SELECT app.purchase_payable_preview($1, $2::numeric) AS p', [invoiceId, total])).rows[0].p,
+    );
+  }
+
+  /** Confirma os títulos (sem títulos: a sugestão como está), rateia a diferença no custo e lança a nota. */
+  @Post('purchase-invoices/:id/payable')
+  @HttpCode(200)
+  confirmPayable(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const raw = asBody(rawBody).titles;
+    let titles: unknown[] | null = null;
+    if (raw !== undefined && raw !== null) {
+      if (!Array.isArray(raw)) throw new AppError('FA633');
+      titles = raw.map((entry) => {
+        const title = asBody(entry);
+        return { number: title.number ?? null, due_date: title.dueDate ?? null, amount: title.amount ?? null };
+      });
+    }
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ r: unknown }>('SELECT app.confirm_purchase_payable($1, $2::jsonb) AS r', [
+          invoiceId,
+          titles === null ? null : JSON.stringify(titles),
+        ])).rows[0].r,
+    );
+  }
+
   @Post('purchase-invoices/:id/post')
   @HttpCode(200)
   async post(@Param('id') id: string) {

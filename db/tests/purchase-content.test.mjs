@@ -573,7 +573,7 @@ describe('auditoria da nota', () => {
       await postInvoice(client, id);
       await client.query('SELECT app.reverse_purchase_invoice($1, $2)', [id, 'Produto ligado errado']);
       const x = await extra(client, id);
-      expect(x.audit.map((row) => row.kind).sort()).toEqual(['arrived', 'checkin_counted', 'linked', 'posted', 'reversed']);
+      expect(x.audit.map((row) => row.kind).sort()).toEqual(['arrived', 'checkin_counted', 'linked', 'payable_confirmed', 'posted', 'reversed']);
       for (const row of x.audit) expect(row.user_name).toBe(a.admin.name);
       // A chegada: pelo arquivo XML, a primeira.
       expect(x.audit.find((row) => row.kind === 'arrived').detail).toEqual({ source: 'manual', first: true });

@@ -60,7 +60,7 @@ describe('limites e liberação de supervisor contra o banco real', () => {
     });
     const id = ((await call('post', '/admin/purchase-invoices').set('Content-Type', 'application/xml').send(nfe.xml).expect(201)).body as Json).id as string;
     await checkIn(id);
-    await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
+    await call('post', `/admin/purchase-invoices/${id}/payable`).send({}).expect(200);
   });
 
   afterAll(async () => {

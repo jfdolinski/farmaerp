@@ -1,0 +1,257 @@
+"use client";
+
+import { useActionState, useMemo, useState } from "react";
+import { ErrorNotice } from "../error-notice";
+import styles from "../terminais/page.module.css";
+import { dateText, dayText, moneyText } from "./format";
+import { confirmPayable, PayableState } from "./payable-actions";
+
+interface Title {
+  number: string | null;
+  due_date: string;
+  amount: number;
+}
+
+export interface Payable {
+  invoice_total: number;
+  source: "xml" | "suggested";
+  content_pending: boolean;
+  suggestion: Title[];
+  items: PayableItem[];
+  can_confirm: boolean;
+  confirmed: null | {
+    confirmed_at: string;
+    confirmed_by: string;
+    edited: boolean;
+    payable_total: number;
+    invoice_total: number;
+    difference: number;
+    titles: (Title & { line: number; status: string })[];
+    apportionment: { item_number: number; description: string; value: number; adjustment: number }[];
+  };
+}
+
+export interface PayableItem {
+  item_number: number;
+  description: string;
+  value: number;
+}
+
+const SOURCE_TEXT: Record<Payable["source"], string> = {
+  xml: "Títulos das duplicatas do XML da nota.",
+  suggested: "O XML não traz duplicatas: a sugestão é um título com o valor da nota, vencendo na emissão. Confira com o boleto.",
+};
+
+/** Número digitado (1.234,56 ou 1234.56); null se inválido. */
+function parseAmount(raw: string): number | null {
+  const text = raw.trim();
+  const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
+  return /^\d{1,13}(\.\d{1,2})?$/.test(normalized) ? Number(normalized) : null;
+}
+const cents = (value: number) => Math.round(value * 100);
+const amountInput = (value: number) => value.toFixed(2).replace(".", ",");
+
+/** O mesmo rateio do banco: na proporção do valor de cada item; o último fica com a sobra. */
+function apportion(items: PayableItem[], difference: number) {
+  const base = items.reduce((sum, item) => sum + item.value, 0);
+  let given = 0;
+  return items.map((item, index) => {
+    const share = base > 0 ? item.value / base : 0;
+    const adjustment = index === items.length - 1 ? cents(difference) - given : Math.round(cents(difference) * share);
+    given += adjustment;
+    return { ...item, share: share * 100, adjustment: adjustment / 100 };
+  });
+}
+
+/** Os títulos editáveis, o aviso da diferença e o rateio; confirmar grava os títulos e lança a nota. */
+function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable: Payable; items: PayableItem[] }) {
+  const [state, action, pending] = useActionState<PayableState, FormData>(confirmPayable, {});
+  const [rows, setRows] = useState(() =>
+    payable.suggestion.map((title, index) => ({ key: index, number: title.number ?? "", due: title.due_date, amount: amountInput(title.amount) })),
+  );
+  const [nextKey, setNextKey] = useState(rows.length);
+  const total = rows.reduce((sum, row) => sum + (parseAmount(row.amount) ?? 0), 0);
+  const invalid = rows.some((row) => parseAmount(row.amount) === null || parseAmount(row.amount) === 0 || !row.due);
+  const difference = (cents(total) - cents(payable.invoice_total)) / 100;
+  const percent = payable.invoice_total > 0 ? (difference / payable.invoice_total) * 100 : 0;
+  const shares = useMemo(() => apportion(items, difference), [items, difference]);
+  const update = (key: number, field: "number" | "due" | "amount", value: string) =>
+    setRows(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
+
+  return (
+    <form action={action} className={styles.stack}>
+      <input type="hidden" name="id" value={invoiceId} />
+      <div className={styles.tableWrap}>
+        <table>
+          <thead>
+            <tr>
+              <th>Título</th>
+              <th>Número</th>
+              <th>Vencimento</th>
+              <th>Valor</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={row.key}>
+                <td>{index + 1}</td>
+                <td>
+                  <input name={`number-${row.key}`} value={row.number} maxLength={60} size={10} onChange={(e) => update(row.key, "number", e.target.value)} />
+                </td>
+                <td>
+                  <input name={`due-${row.key}`} type="date" required value={row.due} onChange={(e) => update(row.key, "due", e.target.value)} />
+                </td>
+                <td>
+                  <input
+                    name={`amount-${row.key}`}
+                    required
+                    inputMode="decimal"
+                    size={10}
+                    value={row.amount}
+                    aria-label={`Valor do título ${index + 1}`}
+                    onChange={(e) => update(row.key, "amount", e.target.value)}
+                  />
+                </td>
+                <td>
+                  {rows.length > 1 && (
+                    <button type="button" onClick={() => setRows(rows.filter((other) => other.key !== row.key))}>
+                      Tirar
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colSpan={3}>Total dos títulos</th>
+              <th>{moneyText(total)}</th>
+              <th />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            setRows([...rows, { key: nextKey, number: "", due: rows.at(-1)?.due ?? "", amount: "" }]);
+            setNextKey(nextKey + 1);
+          }}
+        >
+          Acrescentar título
+        </button>
+      </div>
+
+      {difference === 0 ? (
+        <p className={styles.success}>O total dos títulos bate com o valor da nota ({moneyText(payable.invoice_total)}).</p>
+      ) : (
+        <div className={styles.warning} role="status">
+          <strong>
+            O total dos títulos está {moneyText(Math.abs(difference))} {difference > 0 ? "acima" : "abaixo"} do valor da nota (
+            {moneyText(payable.invoice_total)}): {difference > 0 ? "+" : "−"}
+            {Math.abs(percent).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%.
+          </strong>
+          <span>A diferença será rateada pelos produtos, na proporção do valor de cada um na nota, e entra no custo de entrada.</span>
+        </div>
+      )}
+      {difference !== 0 && (
+        <div className={styles.tableWrap}>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Produto</th>
+                <th>Valor na nota</th>
+                <th>Parte da nota</th>
+                <th>Entra no custo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shares.map((row) => (
+                <tr key={row.item_number}>
+                  <td>{row.item_number}</td>
+                  <td>{row.description}</td>
+                  <td>{moneyText(row.value)}</td>
+                  <td>{row.share.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%</td>
+                  <td>
+                    {row.adjustment > 0 ? "+" : ""}
+                    {moneyText(row.adjustment)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div>
+        <button type="submit" disabled={pending || invalid || rows.length === 0}>
+          {pending ? "Lançando..." : "Confirmar o contas a pagar e lançar a nota"}
+        </button>
+      </div>
+      {state.done && <p className={styles.success}>Contas a pagar confirmado e nota lançada no estoque.</p>}
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
+export function PayableSection({
+  invoiceId,
+  payable,
+  checkedIn,
+}: {
+  invoiceId: string;
+  payable: Payable;
+  checkedIn: boolean;
+}) {
+  const confirmed = payable.confirmed;
+  return (
+    <section className={styles.card}>
+      <h2>Contas a pagar</h2>
+      <p className={styles.hint}>
+        <strong>Fonte:</strong> {SOURCE_TEXT[payable.source]}
+        {payable.content_pending && " O XML ainda está sendo lido: se ele trouxer duplicatas, a sugestão muda em instantes."}
+      </p>
+      {confirmed && (
+        <>
+          <p className={styles.success}>
+            Confirmado por {confirmed.confirmed_by} em {dateText(confirmed.confirmed_at)}: {moneyText(confirmed.payable_total)}
+            {confirmed.difference !== 0 &&
+              ` (${moneyText(Math.abs(confirmed.difference))} ${confirmed.difference > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`}
+            {confirmed.edited ? "; os títulos foram ajustados à mão." : "."}
+          </p>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Título</th>
+                  <th>Número</th>
+                  <th>Vencimento</th>
+                  <th>Valor</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {confirmed.titles.map((title) => (
+                  <tr key={title.line}>
+                    <td>{title.line}</td>
+                    <td>{title.number ?? ""}</td>
+                    <td>{dayText(title.due_date)}</td>
+                    <td>{moneyText(title.amount)}</td>
+                    <td>{title.status === "open" ? "Em aberto" : title.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {!confirmed && !checkedIn && <p className={styles.warning}>Faça a conferência (check-in) antes do contas a pagar.</p>}
+      {!confirmed && checkedIn && !payable.can_confirm && (
+        <p className={styles.hint}>Você não tem permissão para lançar notas nesta filial.</p>
+      )}
+      {payable.can_confirm && <PayableForm invoiceId={invoiceId} payable={payable} items={payable.items} />}
+    </section>
+  );
+}

@@ -452,6 +452,12 @@ export function auditText(entry: AuditEntry): string {
         : `Conferência (${text(d.attempt)}ª contagem): ${text(d.divergent_items)} ${d.divergent_items === 1 ? "item não bateu" : "itens não bateram"}`;
     case "checkin_accepted":
       return `Divergência da conferência aceita (entrada com erro)${d.reason ? `: ${text(d.reason)}` : ""}${d.shortages ? `; ${text(d.shortages)} ${d.shortages === 1 ? "item virou devolução pendente" : "itens viraram devolução pendente"}` : ""}`;
+    case "payable_confirmed": {
+      const diff = Number(d.difference ?? 0);
+      return `Contas a pagar confirmado: ${text(d.titles)} ${d.titles === 1 ? "título" : "títulos"}, ${moneyText(text(d.payable_total))}${
+        diff === 0 ? "" : ` (${moneyText(String(Math.abs(diff)))} ${diff > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`
+      }${d.source === "xml" ? "; títulos do XML" : "; sugerido pelo valor da nota"}${d.edited ? ", ajustados à mão" : ""}`;
+    }
     case "arrived":
       return d.first
         ? `Nota recebida por ${ARRIVAL_LABELS[text(d.source)] ?? text(d.source)}`

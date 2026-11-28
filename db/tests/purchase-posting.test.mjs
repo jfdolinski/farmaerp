@@ -808,7 +808,7 @@ describe('conferência cega (check-in)', () => {
   const checkin = (client, id) => client.query('SELECT app.purchase_checkin($1) AS c', [id]).then((r) => r.rows[0].c);
   const submit = (client, id, counts) => client.query('SELECT app.submit_purchase_checkin($1, $2::jsonb) AS r', [id, JSON.stringify(counts)]).then((r) => r.rows[0].r);
   const accept = (client, id, reason = 'Faltou na entrega; fornecedor avisado') => client.query('SELECT app.accept_purchase_checkin($1, $2)', [id, reason]);
-  const directPost = (client, id) => client.query('SELECT app.post_purchase_invoice($1)', [id]);
+  const directPost = (client, id) => client.query('SELECT app.confirm_purchase_payable($1, NULL)', [id]);
   const countsOf = (items, quantities) => items.map((it, i) => ({ item_id: it.id, quantity: quantities[i] }));
   /** Nota de dois itens: A (2 caixas, R$ 21) e B (3 caixas, R$ 30). */
   async function twoItems(client) {
@@ -979,5 +979,133 @@ describe('conferência cega (check-in)', () => {
         WHERE p.code IN ('purchases.checkin', 'purchases.checkin_accept') AND rp.deleted_at IS NULL`,
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe('contas a pagar da nota', () => {
+  const payable = (client, id) => client.query('SELECT app.purchase_payable($1) AS p', [id]).then((r) => r.rows[0].p);
+  const preview = (client, id, total) => client.query('SELECT app.purchase_payable_preview($1, $2) AS p', [id, total]).then((r) => r.rows[0].p);
+  const confirm = (client, id, titles = null) =>
+    client.query('SELECT app.confirm_purchase_payable($1, $2::jsonb) AS r', [id, titles === null ? null : JSON.stringify(titles)]).then((r) => r.rows[0].r);
+  const checkinAll = (client, id) => client.query(
+    `SELECT app.submit_purchase_checkin($1, (SELECT jsonb_agg(jsonb_build_object('item_id', it.id, 'quantity', it.quantity))
+       FROM purchase_invoice_item it WHERE it.invoice_id = $1 AND it.deleted_at IS NULL))`, [id],
+  );
+  /** Nota com os itens informados ([quantidade, valor]), já ligados a produtos. */
+  async function noteWith(client, lines) {
+    const products = [];
+    for (let i = 0; i < lines.length; i += 1) products.push(await product(client));
+    const total = lines.reduce((sum, [, value]) => sum + value, 0).toFixed(2);
+    const id = await importInvoice(client, invoice({
+      items: lines.map(([quantity, value], i) => item({ number: i + 1, barcode: products[i].code, quantity: String(quantity), productsValue: value.toFixed(2) })),
+      totals: { products: total, invoice: total },
+    }));
+    return { id, products };
+  }
+
+  it('sem duplicatas sugere um título com o valor da nota; com elas, os títulos do XML; só confirma depois do check-in', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id } = await noteWith(client, [[2, 21]]);
+      const before = await payable(client, id);
+      expect(before).toMatchObject({
+        source: 'suggested', invoice_total: 21, content_pending: true, can_confirm: false, confirmed: null,
+        suggestion: [{ number: null, due_date: '2026-11-20', amount: 21 }],
+      });
+      expect(before.items).toEqual([{ item_number: 1, description: 'ITEM DE TESTE', value: 21 }]);
+      await expectCode(client, () => confirm(client, id), 'FA631');
+      await checkinAll(client, id);
+      expect((await payable(client, id)).can_confirm).toBe(true);
+      // As duplicatas do XML chegam (a leitura do conteúdo).
+      await client.query('SELECT app.store_purchase_content($1, $2::jsonb, $3::jsonb)', [id, '{}', JSON.stringify([
+        { number: '001', dueDate: '2026-12-20', amount: '10.00' }, { number: '002', dueDate: null, amount: '11.00' },
+      ])]);
+      expect(await payable(client, id)).toMatchObject({
+        source: 'xml', content_pending: false,
+        suggestion: [{ number: '001', due_date: '2026-12-20', amount: 10 }, { number: '002', due_date: '2026-11-20', amount: 11 }],
+      });
+      expect(await confirm(client, id)).toEqual({ payable_total: 21, difference: 0, status: 'posted' });
+      expect(await statusOf(client, id)).toBe('posted');
+      const done = await payable(client, id);
+      expect(done.confirmed).toMatchObject({
+        edited: false, payable_total: 21, invoice_total: 21, difference: 0, confirmed_by: a.admin.name,
+        titles: [{ line: 1, number: '001', due_date: '2026-12-20', amount: 10, status: 'open' }, { line: 2, number: '002', due_date: '2026-11-20', amount: 11, status: 'open' }],
+      });
+      expect(done.can_confirm).toBe(false);
+      const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'payable_confirmed'", [id])).rows;
+      expect(audit).toEqual([{ detail: { source: 'xml', edited: false, titles: 2, payable_total: 21, invoice_total: 21, difference: 0 } }]);
+      await expectCode(client, () => confirm(client, id), 'FA938');
+    });
+  });
+
+  it('total diferente da nota: avisa a diferença e o percentual, rateia pelo valor de cada item e soma ao custo', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, products } = await noteWith(client, [[2, 21], [3, 30]]);
+      await checkinAll(client, id);
+      // R$ 56,10 contra R$ 51,00: R$ 5,10 a mais (10%); A tem 41,18% do valor, B 58,82%.
+      const p = await preview(client, id, 56.1);
+      expect(p).toMatchObject({ invoice_total: 51, payable_total: 56.1, difference: 5.1, percent: 10 });
+      expect(p.apportionment.map((row) => [row.item_number, row.value, row.share, row.adjustment])).toEqual([[1, 21, 41.1765, 2.1], [2, 30, 58.8235, 3]]);
+      const result = await confirm(client, id, [
+        { number: 'A1', due_date: '2026-12-10', amount: 30 }, { due_date: '2027-01-10', amount: 26.1 },
+      ]);
+      expect(result).toEqual({ payable_total: 56.1, difference: 5.1, status: 'posted' });
+      // O ajuste entra no custo de entrada: A (21 + 2,10) ÷ 2 e B (30 + 3) ÷ 3.
+      expect(Number(await averageCost(client, products[0].id))).toBe(11.55);
+      expect(Number(await averageCost(client, products[1].id))).toBe(11);
+      expect((await payable(client, id)).confirmed).toMatchObject({
+        edited: true, difference: 5.1,
+        apportionment: [{ item_number: 1, value: 21, adjustment: 2.1 }, { item_number: 2, value: 30, adjustment: 3 }],
+      });
+    });
+  });
+
+  it('a menos também rateia; o último item fica com a sobra do arredondamento', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, products } = await noteWith(client, [[1, 10], [1, 10], [1, 10]]);
+      await checkinAll(client, id);
+      expect((await preview(client, id, 29)).apportionment.map((row) => row.adjustment)).toEqual([-0.33, -0.33, -0.34]);
+      await confirm(client, id, [{ due_date: '2026-12-01', amount: 29 }]);
+      expect(Number(await averageCost(client, products[2].id))).toBe(9.66);
+      expect(Number(await averageCost(client, products[0].id))).toBe(9.67);
+    });
+  });
+
+  it('títulos inválidos não passam; estornada, confirma de novo e os títulos antigos saem', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id } = await noteWith(client, [[2, 21]]);
+      await checkinAll(client, id);
+      const bad = [
+        [], [{ due_date: '2026-12-01', amount: 0 }], [{ due_date: '2026-12-01', amount: 1.001 }], [{ amount: 21 }],
+        [{ due_date: '2026-02-30', amount: 21 }], [{ due_date: '2026-12-01', amount: '21' }], [{ due_date: '2026-12-01', amount: 21, number: '   ' }],
+        Array.from({ length: 121 }, () => ({ due_date: '2026-12-01', amount: 1 })), { due_date: '2026-12-01', amount: 21 },
+      ];
+      for (const titles of bad) await expectCode(client, () => confirm(client, id, titles), 'FA633');
+      await expectCode(client, () => preview(client, id, 0), 'FA633');
+      await expectCode(client, () => preview(client, id, 1.234), 'FA633');
+      // Quem confere mas não lança não confirma.
+      await client.query("SELECT set_config('app.user_id', $1, true)", [buyer.id]);
+      expect((await payable(client, id)).can_confirm).toBe(false);
+      await expectCode(client, () => confirm(client, id), 'FA002');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [a.admin.id]);
+      await confirm(client, id, [{ due_date: '2026-12-01', amount: 21 }]);
+      await reverse(client, id);
+      expect(await statusOf(client, id)).toBe('review');
+      await confirm(client, id, [{ due_date: '2026-12-15', amount: 10 }, { due_date: '2027-01-15', amount: 11 }]);
+      const titles = (await client.query('SELECT due_date::text, amount::float FROM v_purchase_payable WHERE invoice_id = $1 ORDER BY line', [id])).rows;
+      expect(titles).toEqual([{ due_date: '2026-12-15', amount: 10 }, { due_date: '2027-01-15', amount: 11 }]);
+      expect((await client.query('SELECT count(*)::int AS n FROM purchase_payable WHERE invoice_id = $1', [id])).rows[0].n).toBe(3);
+      expect((await client.query('SELECT count(*)::int AS n FROM v_purchase_payable_confirmation WHERE invoice_id = $1', [id])).rows[0].n).toBe(1);
+    });
+  });
+
+  it('lançar sem o contas a pagar não pode, por nenhum caminho; outro grupo não vê', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id } = await noteWith(client, [[2, 21]]);
+      await checkinAll(client, id);
+      await expectCode(client, () => client.query('SELECT app.post_purchase_invoice($1)', [id]), 'FA634');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
+      await expectCode(client, () => payable(client, id), 'FA006');
+      await expectCode(client, () => preview(client, id, 10), 'FA006');
+    });
   });
 });
