@@ -112,4 +112,16 @@ export class DashboardController {
       (await client.query<{ x: unknown }>('SELECT app.dashboard_stock($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
   }
+
+  /** Aba Financeiro: a pagar (com as baixas), crediário a receber e cashback. */
+  @Get('finance')
+  finance(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string, @Query('supplier') supplier?: string) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    const filters = { branch: optionalUuid(branch), supplier: optionalUuid(supplier) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_finance($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
 }

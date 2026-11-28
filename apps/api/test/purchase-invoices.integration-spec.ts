@@ -114,6 +114,31 @@ describe('notas de compra contra o banco real', () => {
       .toEqual({ payable_total: 22, difference: 2, status: 'posted' });
     const after = (await call('get', `/admin/purchase-invoices/${id}/payable`).expect(200)).body as Json;
     expect(after.confirmed).toMatchObject({ payable_total: 22, difference: 2, titles: [{ number: 'D1', due_date: '2026-12-20', amount: 22 }] });
+
+    // Contas a pagar: o título aparece, recebe baixa parcial e total, e o estorno devolve o saldo.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const titleOf = async () => (((await call('get', '/admin/payables?status=all').expect(200)).body as Json).rows as Json[]).find((r) => r.invoice_id === id) as Json;
+    const title = await titleOf();
+    expect(title).toMatchObject({ number: 'D1', amount: 22, balance: 22, status: 'open', can_pay: true });
+    expect(codeOf(await call('get', '/admin/payables?status=vencido').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/payables?from=ontem').expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `/admin/payables/${title.id}/payments`).send({ paidOn: today, principal: 'muito', method: 'pix' }).expect(422))).toBe('FA659');
+    expect(codeOf(await call('post', `/admin/payables/${title.id}/payments`).send({ paidOn: today, principal: 30, method: 'pix' }).expect(422))).toBe('FA659');
+    expect(codeOf(await call('post', `/admin/payables/${title.id}/payments`, OPERATOR).send({ paidOn: today, principal: 2, method: 'pix' }).expect(403))).toBe('FA002');
+    const partial = ((await call('post', `/admin/payables/${title.id}/payments`).send({ paidOn: today, principal: '12.00', interest: 1, method: 'boleto', note: 'Parcela' }).expect(201)).body as Json).id as string;
+    expect(await titleOf()).toMatchObject({ status: 'partial', paid: 12, balance: 10, payments: [{ id: partial, paid_amount: 13, method: 'boleto' }] });
+    await call('post', `/admin/payables/${title.id}/payments`).send({ paidOn: today, principal: 10, discount: 0.5, method: 'pix' }).expect(201);
+    expect(await titleOf()).toMatchObject({ status: 'paid', balance: 0, paid_at: today });
+    expect(codeOf(await call('post', `/admin/payables/payments/${partial}/reverse`).send({ reason: 'x' }).expect(422))).toBe('FA302');
+    await call('post', `/admin/payables/payments/${partial}/reverse`).send({ reason: 'Baixa em duplicidade' }).expect(200);
+    expect(codeOf(await call('post', `/admin/payables/payments/${partial}/reverse`).send({ reason: 'De novo, por engano' }).expect(409))).toBe('FA660');
+    expect(await titleOf()).toMatchObject({ status: 'partial', balance: 12 });
+    // A aba Financeiro do painel.
+    const finance = (await call('get', `/admin/dashboard/finance?from=${today}&to=${today}`).expect(200)).body as Json;
+    expect(finance).toMatchObject({ period: { from: today, to: today }, payables: { open: expect.any(Number), paid: { current: expect.any(Number) } }, credit: expect.any(Object) });
+    expect(finance.payables.weeks).toHaveLength(8);
+    expect(codeOf(await call('get', '/admin/dashboard/finance?from=ontem&to=hoje').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', `/admin/dashboard/finance?from=${today}&to=${today}&supplier=x`).expect(422))).toBe('FA005');
   });
 
   it('atualização de preços pela API e margem e custo no cadastro do produto', async () => {

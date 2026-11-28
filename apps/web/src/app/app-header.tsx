@@ -14,7 +14,7 @@ function menu(user: CurrentUser): NavGroup[] {
     {
       label: "Vendas",
       links: [
-        any("sales.view", "purchases.view") && { href: "/", label: "Painel" },
+        any("sales.view", "purchases.view", "stock.view", "credit.view", "payables.pay") && { href: "/", label: "Painel" },
         sales && { href: "/vendas", label: "Vendas" },
         sales && { href: "/caixas", label: "Caixas" },
         sales && { href: "/orcamentos", label: "Orçamentos" },
@@ -39,6 +39,7 @@ function menu(user: CurrentUser): NavGroup[] {
         any("stock.view", "purchases.view") && { href: "/notas-importadas", label: "Notas importadas" },
         purchases && { href: "/notas-servico", label: "Notas de serviço" },
         purchases && { href: "/fornecedores", label: "Fornecedores" },
+        any("purchases.view", "payables.pay") && { href: "/contas-a-pagar", label: "Contas a pagar" },
         can(user, "imports.manage") && { href: "/importacoes", label: "Importação de notas" },
       ],
     },

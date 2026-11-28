@@ -130,3 +130,37 @@ export interface StockDashboard {
     branches: Row[];
   };
 }
+
+export interface WeekAmount {
+  from: string;
+  to: string;
+  amount: number;
+}
+
+/** Aba Financeiro: a pagar (com as baixas), crediário a receber e cashback. Partes sem permissão vêm nulas. */
+export interface FinanceDashboard {
+  period: { from: string; to: string };
+  previous: { from: string; to: string };
+  today: string;
+  payables: {
+    open: number;
+    open_count: number;
+    overdue: number;
+    overdue_count: number;
+    due: Pair;
+    paid: Pair & { interest: number; discount: number };
+    weeks: WeekAmount[];
+    suppliers: { key: string | null; label: string; open: number; overdue: number; next_due: string | null; titles: number }[];
+  } | null;
+  credit: {
+    open: number;
+    overdue: number;
+    overdue_customers: number;
+    default_pct: number | null;
+    received: Pair & { interest: number };
+    due: Pair;
+    weeks: WeekAmount[];
+    late: { customer_id: string; name: string; document: string | null; overdue: number; installments: number; oldest_due: string; days: number }[];
+    cashback: { earned: Pair; used: Pair; expired: Pair; balance: number };
+  } | null;
+}
