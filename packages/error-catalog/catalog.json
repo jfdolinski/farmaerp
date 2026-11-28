@@ -4566,5 +4566,29 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA643": {
+    "message": "O PIN novo precisa ser diferente do atual.",
+    "action": "Escolha outro PIN.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA644": {
+    "message": "Sem internet para trocar o PIN vencido.",
+    "action": "O PIN venceu há mais de um dia. Conecte o caixa à internet e entre de novo para trocar o PIN.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA645": {
+    "message": "Os dois PINs digitados são diferentes.",
+    "action": "Digite o mesmo PIN novo nos dois campos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

@@ -20,6 +20,7 @@ import 'controlled.dart';
 import 'credit.dart';
 import 'credit_engine.dart';
 import 'danfe_printer.dart';
+import 'pin.dart';
 import 'discount.dart';
 import 'discount_engine.dart';
 import 'money.dart';
@@ -88,6 +89,7 @@ class PosController extends ChangeNotifier {
     this.pbmAuthorize,
     this.pbmConfirm,
     this.pbmUndo,
+    this.changePin,
     this.cancelNfce,
     this.danfePrinter,
     this.syncNow,
@@ -125,6 +127,12 @@ class PosController extends ChangeNotifier {
   final Future<Map<String, dynamic>> Function(String programId, String beneficiary, List<Map<String, Object?>> items)? pbmAuthorize;
   final Future<void> Function(String authorizationId, String saleId)? pbmConfirm;
   final Future<void> Function(String authorizationId, String reason)? pbmUndo;
+
+  /// PIN vencido trocado no caixa: a central confere e devolve o hash e a data novos.
+  final Future<({String pinHash, DateTime pinSetAt})> Function(String userId, String currentPin, String newPin)? changePin;
+
+  /// Quem entrou com o PIN vencido: a tela pede o PIN novo antes de abrir o caixa.
+  ({LocalUser user, String currentPin, bool grace})? pinChange;
 
   /// Pede à central o cancelamento da NFC-e (id da nota, motivo, supervisor). Com internet.
   final Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce;
@@ -289,7 +297,14 @@ class PosController extends ChangeNotifier {
     info = null;
     notifyListeners();
     try {
-      operator = await auth.verify(code, pin, permission: 'sales.sell', purpose: AuthPurpose.login);
+      final user = await auth.verify(code, pin, permission: 'sales.sell', purpose: AuthPurpose.login);
+      // PIN vencido pelo prazo do perfil: pede o novo antes de abrir o caixa.
+      final age = pinAge(setAt: user.pinSetAt, maxAgeDays: user.pinMaxAgeDays, now: _clock());
+      if (age != PinAge.current) {
+        pinChange = (user: user, currentPin: pin, grace: age == PinAge.expiredGrace);
+        return;
+      }
+      operator = user;
       session = database.openCashSession;
       logger?.info('Operador entrou no PDV', fields: {'user_code': operator!.code});
     } on PosException catch (error) {
@@ -298,6 +313,63 @@ class PosController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// Troca o PIN vencido: confere a regra aqui, manda à central e entra. Sem internet, dentro da
+  /// tolerância de 1 dia, entra assim mesmo e avisa; depois dela, só com a troca.
+  Future<void> changeExpiredPin(String newPin, String confirmation) async {
+    final pending = pinChange;
+    if (pending == null || busy) return;
+    notice = null;
+    info = null;
+    if (newPin != confirmation) {
+      notice = ErrorDisplay.fromCode('FA645');
+      notifyListeners();
+      return;
+    }
+    if (!isAcceptablePin(newPin, pending.user.pinComplexity)) {
+      notice = ErrorDisplay.fromCode(pinRuleError(pending.user.pinComplexity));
+      notifyListeners();
+      return;
+    }
+    if (newPin == pending.currentPin) {
+      notice = ErrorDisplay.fromCode('FA643');
+      notifyListeners();
+      return;
+    }
+    final send = changePin;
+    busy = true;
+    notifyListeners();
+    try {
+      if (send == null) throw const ApiException('FA001');
+      final saved = await send(pending.user.id, pending.currentPin, newPin);
+      database.updateUserPin(pending.user.id, pinHash: saved.pinHash, pinSetAt: saved.pinSetAt);
+      pinChange = null;
+      operator = database.userById(pending.user.id) ?? pending.user;
+      session = database.openCashSession;
+      info = 'PIN trocado. Use o PIN novo a partir de agora.';
+      logger?.info('PIN vencido trocado no PDV', fields: {'user_code': pending.user.code});
+    } on ApiException catch (error) {
+      if (error.code == 'FA001' && pending.grace) {
+        // Sem internet, ainda no dia de tolerância: entra e troca depois.
+        pinChange = null;
+        operator = pending.user;
+        session = database.openCashSession;
+        info = 'Sem internet: o PIN venceu e precisa ser trocado na próxima entrada com internet.';
+      } else {
+        notice = ErrorDisplay.fromCode(error.code == 'FA001' ? 'FA644' : error.code);
+      }
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Desiste da troca e volta para a tela de entrada.
+  void cancelPinChange() {
+    pinChange = null;
+    notice = null;
+    notifyListeners();
   }
 
   /// Quem digitou este código não tem como entrar sozinho aqui (só câmera ou só digital, sem o

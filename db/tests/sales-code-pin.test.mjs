@@ -1,6 +1,6 @@
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asUser, closePools, createFixtures, hasCode, ownerPool } from './helpers.mjs';
+import { appPool, asUser, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 // Código de vendas escolhido e regras do PIN por perfil (complexidade e prazo).
 
@@ -129,5 +129,48 @@ describe('regras do PIN por perfil', () => {
       await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
       await expectCode(client, () => client.query("SELECT app.set_role_pin_policy($1, 'simple', NULL)", [role]), 'FA002');
     });
+  });
+});
+
+describe('PIN trocado pelo PDV', () => {
+  it('o terminal lê a regra e o hash da pessoa da filial dele e grava o PIN novo; de fora da filial, não', async () => {
+    const client = await appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await setUser(client, a.admin.id);
+      // Pessoa com perfil só na filial 1.
+      const person = a.oneBranchUser;
+      const first = pinHash('2580');
+      await client.query("SELECT app.set_user_pin($1, $2, '127.0.0.1')", [person.id, first]);
+      await client.query("SELECT set_config('app.user_id', '', true)");
+      await setTerminal(client, a.terminal1.id);
+      const context = await one(client, 'SELECT app.terminal_pin_context($1)', [person.id]);
+      expect(context).toMatchObject({ pin_hash: first, complexity: 'simple', max_age_days: null, recent: [first] });
+      const next = pinHash('1397');
+      const at = await one(client, 'SELECT app.terminal_set_user_pin($1, $2)', [person.id, next]);
+      expect(at).toBeInstanceOf(Date);
+      expect((await one(client, 'SELECT app.terminal_pin_context($1)', [person.id])).recent).toEqual([next, first]);
+      // Só os 3 últimos.
+      const third = pinHash('4682');
+      const fourth = pinHash('7193');
+      await client.query('SELECT app.terminal_set_user_pin($1, $2)', [person.id, third]);
+      await client.query('SELECT app.terminal_set_user_pin($1, $2)', [person.id, fourth]);
+      expect((await one(client, 'SELECT app.terminal_pin_context($1)', [person.id])).recent).toEqual([fourth, third, next]);
+      // Terminal de outra filial, e o terminal sem pessoa de fora.
+      await setTerminal(client, a.terminal2.id);
+      await expectCode(client, () => client.query('SELECT app.terminal_pin_context($1)', [person.id]), 'FA006');
+      await expectCode(client, () => client.query('SELECT app.terminal_set_user_pin($1, $2)', [person.id, pinHash('5555')]), 'FA006');
+      await setTerminal(client, a.terminal1.id);
+      await expectCode(client, () => client.query('SELECT app.terminal_pin_context($1)', [b.admin.id]), 'FA006');
+      // Sem terminal, nada.
+      await setTerminal(client, null);
+      await setUser(client, a.admin.id);
+      await client.query('SAVEPOINT s');
+      await expect(client.query('SELECT app.terminal_pin_context($1)', [person.id])).rejects.toThrow();
+      await client.query('ROLLBACK TO s');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 });

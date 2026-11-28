@@ -136,6 +136,14 @@ abstract class TerminalApi {
   /// PBM: programas de benefício ligados na loja (com internet).
   Future<List<Map<String, dynamic>>> pbmPrograms({required String accessToken});
 
+  /// PIN vencido trocado no caixa: a central confere o atual e a regra e devolve o hash e a data novos.
+  Future<({String pinHash, DateTime pinSetAt})> changeUserPin({
+    required String accessToken,
+    required String userId,
+    required String currentPin,
+    required String newPin,
+  });
+
   /// PBM: consulta o programa e registra a autorização dos itens aceitos (com o preço de cada um).
   Future<Map<String, dynamic>> pbmAuthorize({
     required String accessToken,
@@ -440,6 +448,20 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<void> cashbackRelease({required String accessToken, required String reservationId}) async {
     await _request('/terminals/cashback/release', accessToken: accessToken, body: {'reservationId': reservationId});
+  }
+
+  @override
+  Future<({String pinHash, DateTime pinSetAt})> changeUserPin({
+    required String accessToken,
+    required String userId,
+    required String currentPin,
+    required String newPin,
+  }) async {
+    final json = await _post('/terminals/users/$userId/pin', {'currentPin': currentPin, 'newPin': newPin}, accessToken: accessToken);
+    final hash = json['pinHash'];
+    final at = json['pinSetAt'] is String ? DateTime.tryParse(json['pinSetAt'] as String) : null;
+    if (hash is! String || at == null) throw const ApiException('FA000');
+    return (pinHash: hash, pinSetAt: at);
   }
 
   @override
