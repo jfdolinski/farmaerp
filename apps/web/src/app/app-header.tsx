@@ -35,7 +35,7 @@ function menu(user: CurrentUser): NavGroup[] {
     {
       label: "Compras",
       links: [
-        purchases && { href: "/notas", label: "Notas de entrada" },
+        purchases && { href: "/notas", label: "Entrada de mercadoria" },
         any("stock.view", "purchases.view") && { href: "/notas-importadas", label: "Notas importadas" },
         purchases && { href: "/notas-servico", label: "Notas de serviço" },
         purchases && { href: "/fornecedores", label: "Fornecedores" },

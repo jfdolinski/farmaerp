@@ -82,6 +82,15 @@ export class PurchaseInvoicesController {
     @Inject(AppLogger) private readonly logger: AppLogger,
   ) {}
 
+  /** Painel da entrada: cards, problemas e as notas com o cabeçalho completo (regras no banco). */
+  @Get('purchase-entry-panel')
+  panel(@Query('branch') branch?: string) {
+    const branchId = branch ? requireUuid(branch) : null;
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.purchase_entry_panel($1) AS p', [branchId])).rows[0].p,
+    );
+  }
+
   @Get('purchase-invoices')
   list(@Query('branch') branch?: string, @Query('status') status?: string) {
     const branchId = branch ? requireUuid(branch) : null;

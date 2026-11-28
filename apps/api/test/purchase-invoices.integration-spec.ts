@@ -76,6 +76,19 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await send(nfe.xml).expect(409))).toBe('FA929');
   });
 
+  it('o painel da entrada traz os cards, os problemas e a nota com o cabeçalho', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `PAINEL-${randomInt(1e9)}`, ean: testGtin(), quantity: '1.0000', value: '10.00', description: 'ITEM DO PAINEL' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const panel = (await call('get', '/admin/purchase-entry-panel').expect(200)).body as Json;
+    expect(panel.cards.for_entry).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(panel.problems).sort()).toEqual(['issuer_cancelled', 'mismatch', 'not_postable', 'unconfirmed', 'unlinked']);
+    expect((panel.rows as Json[]).find((row) => row.id === id)).toMatchObject({
+      access_key: nfe.key, branch_name: 'Loja Centro', for_entry: true, source: 'manual', item_count: 1, emitter_cnpj: nfe.emitterCnpj,
+    });
+    expect(codeOf(await call('get', '/admin/purchase-entry-panel?branch=filial').expect(422))).toBe('FA005');
+    await request(app.getHttpServer()).get('/admin/purchase-entry-panel').set('X-Forwarded-For', newIp()).expect(401);
+  });
+
   it('recusa XML alterado, corpo que não é XML e nota de filial de fora', async () => {
     const tampered = buildNfe({ destCnpj: CENTRO_CNPJ, afterSign: (xml) => xml.replace('<qCom>2.0000</qCom>', '<qCom>9.0000</qCom>') });
     expect(codeOf(await send(tampered.xml).expect(422))).toBe('FA930');
