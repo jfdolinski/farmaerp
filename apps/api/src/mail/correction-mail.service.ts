@@ -64,6 +64,8 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
     let failed = 0;
     // Uma conexão por filial na rodada.
     const transports = new Map<string, Transporter>();
+    // Filial com a senha recusada nesta rodada: os outros pedidos dela esperam (sem gastar tentativa).
+    const refused = new Set<string>();
     try {
       await runWithContext({ traceId: uuidv7() }, async () => {
         const claimed = await this.database.withContext(
@@ -71,6 +73,10 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
           { worker: 'mail' },
         );
         for (const mail of claimed) {
+          if (refused.has(mail.branch_id)) {
+            await this.authFailed(mail);
+            continue;
+          }
           let error: string | null = null;
           try {
             let transport = transports.get(mail.branch_id);
@@ -91,6 +97,13 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
             sent += 1;
           } catch (cause) {
             failed += 1;
+            if (mailErrorCode(cause) === 'FA625') {
+              // Senha recusada: a conta para (envio e leitura) e o pedido não perde a tentativa.
+              refused.add(mail.branch_id);
+              this.logger.pino.warn({ context: 'CorrectionMailService', emailId: mail.id, branchId: mail.branch_id, code: 'FA625' }, 'senha do e-mail da filial recusada');
+              await this.authFailed(mail);
+              continue;
+            }
             error = failureText(cause);
             this.logger.pino.warn(
               { context: 'CorrectionMailService', emailId: mail.id, branchId: mail.branch_id, code: mailErrorCode(cause), errorCode: (cause as { code?: string })?.code },
@@ -111,5 +124,9 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
       this.running = false;
     }
     return { sent, failed };
+  }
+
+  private authFailed(mail: Claimed) {
+    return this.database.withContext((client) => client.query('SELECT app.mail_auth_failed($1, $2)', [mail.branch_id, mail.id]), { worker: 'mail' });
   }
 }

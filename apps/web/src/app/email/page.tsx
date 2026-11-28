@@ -17,10 +17,24 @@ type SearchParams = Promise<{
   filial?: string | string[];
 }>;
 
+interface MailMessageRow {
+  id: string;
+  received_at: string | null;
+  read_at: string;
+  outcome: "imported" | "duplicate" | "ignored" | "problem";
+  xml_count: number;
+  imported_count: number;
+  invoice_ids: string[];
+  reason_code: string | null;
+}
+
 interface BranchMail {
   branch_id: string;
   branch_name: string;
   account: MailAccount | null;
+  /** Download da Sefaz ligado: a nota que chega pelo e-mail é confirmada por ele. */
+  dfe_enabled: boolean;
+  messages: MailMessageRow[];
   history: {
     kind: string;
     detail: Record<string, unknown>;
@@ -31,8 +45,22 @@ interface BranchMail {
 
 const TABS: TabItem[] = [
   { id: "conta", label: "Conta" },
+  { id: "notas", label: "Notas recebidas" },
   { id: "historico", label: "Histórico" },
 ];
+
+const OUTCOME_TEXT: Record<MailMessageRow["outcome"], string> = {
+  imported: "Nota importada",
+  duplicate: "Já estava no sistema",
+  ignored: "Ignorada",
+  problem: "Anexo com problema",
+};
+const OUTCOME_CLASS: Record<MailMessageRow["outcome"], "active" | "pending" | "revoked"> = {
+  imported: "active",
+  duplicate: "active",
+  ignored: "pending",
+  problem: "revoked",
+};
 
 const FIELD_LABELS: Record<string, string> = {
   address: "endereço",
@@ -123,7 +151,7 @@ async function MailContent({ searchParams }: { searchParams: SearchParams }) {
           {rows.map((row) => (
             <Link
               key={row.branch_id}
-              href={`/email?filial=${row.branch_id}${tab === "historico" ? "&aba=historico" : ""}`}
+              href={`/email?filial=${row.branch_id}${tab === "conta" ? "" : `&aba=${tab}`}`}
               aria-current={
                 row.branch_id === current?.branch_id ? "page" : undefined
               }
@@ -164,6 +192,12 @@ async function MailContent({ searchParams }: { searchParams: SearchParams }) {
                           ? `informada em ${dateTimeText(account.password_set_at)}`
                           : "não informada"}
                       </li>
+                      {account.auth_failed_at && (
+                        <li className={styles.warning}>
+                          O servidor recusou a senha em {dateTimeText(account.auth_failed_at)}. A leitura da caixa e o
+                          envio ficam parados até a senha ser trocada (ou por 6 horas).
+                        </li>
+                      )}
                       <li>
                         Último teste:{" "}
                         {account.last_test_at
@@ -195,6 +229,82 @@ async function MailContent({ searchParams }: { searchParams: SearchParams }) {
                   </section>
                 )}
               </>
+            )}
+            {tab === "notas" && (
+              <section className={styles.card}>
+                <h3>Leitura da caixa de entrada</h3>
+                {!account?.fetch_invoices ? (
+                  <p className={styles.hint}>
+                    A leitura está desligada. Ligue “baixar XML das notas” na aba Conta para o sistema importar os XML
+                    que os fornecedores mandam para este e-mail.
+                  </p>
+                ) : (
+                  <ul className={styles.bullets}>
+                    <li>
+                      A cada 15 minutos o sistema lê as mensagens novas, importa os XML de NF-e destinados a esta filial
+                      (soltos ou em arquivo compactado) e marca como lida a mensagem de onde saiu a nota. Na primeira
+                      leitura, olha só os últimos 30 dias.
+                    </li>
+                    <li>
+                      Última leitura:{" "}
+                      {account.inbox_last_run_at
+                        ? `${dateTimeText(account.inbox_last_run_at)}${account.inbox_last_code ? ` (falhou: ${getError(account.inbox_last_code).message})` : ""}`
+                        : "ainda não leu"}
+                    </li>
+                    {!current.dfe_enabled && (
+                      <li className={styles.warning}>
+                        O download da Sefaz está desligado nesta filial: a nota que chega pelo e-mail não é confirmada
+                        pela Sefaz e, em produção, não pode ser lançada. Ligue o download em Fiscal.
+                      </li>
+                    )}
+                  </ul>
+                )}
+                {current.messages.length === 0 && <p className={styles.hint}>Nenhuma mensagem com XML lida ainda.</p>}
+                {current.messages.length > 0 && (
+                  <div className={styles.tableWrap}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Recebida</th>
+                          <th>Resultado</th>
+                          <th>XML</th>
+                          <th>Notas</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {current.messages.map((message) => (
+                          <tr key={message.id}>
+                            <td>
+                              {message.received_at ? dateTimeText(message.received_at) : "—"}
+                              <small className={styles.hint}> lida em {dateTimeText(message.read_at)}</small>
+                            </td>
+                            <td>
+                              <span className={`${styles.badge} ${styles[OUTCOME_CLASS[message.outcome]]}`}>
+                                {OUTCOME_TEXT[message.outcome]}
+                              </span>
+                              {message.reason_code && (
+                                <small className={styles.hint}> {getError(message.reason_code).message}</small>
+                              )}
+                            </td>
+                            <td>{message.xml_count}</td>
+                            <td>
+                              {message.invoice_ids.length === 0
+                                ? "—"
+                                : message.invoice_ids.map((id, index) => (
+                                    <span key={id}>
+                                      {index > 0 && ", "}
+                                      <Link href={`/notas/${id}`}>Nota {index + 1}</Link>
+                                    </span>
+                                  ))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p className={styles.hint}>Mostra as 30 mensagens mais recentes. Mensagem sem XML não aparece aqui.</p>
+              </section>
             )}
             {tab === "historico" && (
               <section className={styles.card}>

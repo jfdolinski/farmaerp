@@ -772,6 +772,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A nota não pode entrar no estoque. Confira com o fornecedor.',
     retryable: false,
   ),
+  'FA649': ErrorCatalogEntry(
+    code: 'FA649',
+    message: 'Esta nota é de outra filial da rede.',
+    action: 'O fornecedor mandou para o e-mail errado. A nota entra pelo e-mail ou pelo download da filial de destino.',
+    retryable: false,
+  ),
+  'FA650': ErrorCatalogEntry(
+    code: 'FA650',
+    message: 'O anexo do e-mail é grande demais.',
+    action: 'O XML da nota tem até 5 MB e o arquivo compactado até 25 MB. Importe o XML pela tela de notas.',
+    retryable: false,
+  ),
+  'FA651': ErrorCatalogEntry(
+    code: 'FA651',
+    message: 'Não foi possível abrir o anexo do e-mail.',
+    action: 'Confira se o arquivo não está corrompido ou com senha. Importe o XML pela tela de notas.',
+    retryable: false,
+  ),
+  'FA652': ErrorCatalogEntry(
+    code: 'FA652',
+    message: 'Os dados da mensagem lida do e-mail são inválidos.',
+    action: 'Informe o código ao suporte.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

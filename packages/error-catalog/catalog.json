@@ -330,7 +330,8 @@
       "purchase_payable_confirmation_id_uuid_v7_check",
       "product_pricing_id_uuid_v7_check",
       "purchase_price_update_id_uuid_v7_check",
-      "user_pin_history_id_uuid_v7_check"
+      "user_pin_history_id_uuid_v7_check",
+      "branch_mail_message_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4362,7 +4363,10 @@
       "branch_mail_account_test_check",
       "branch_mail_account_branch_key",
       "branch_mail_event_kind_check",
-      "branch_mail_event_detail_check"
+      "branch_mail_event_detail_check",
+      "branch_mail_account_inbox_uid_validity_check",
+      "branch_mail_account_inbox_last_uid_check",
+      "branch_mail_account_inbox_last_code_check"
     ]
   },
   "FA623": {
@@ -4626,5 +4630,47 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA649": {
+    "message": "Esta nota é de outra filial da rede.",
+    "action": "O fornecedor mandou para o e-mail errado. A nota entra pelo e-mail ou pelo download da filial de destino.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA650": {
+    "message": "O anexo do e-mail é grande demais.",
+    "action": "O XML da nota tem até 5 MB e o arquivo compactado até 25 MB. Importe o XML pela tela de notas.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA651": {
+    "message": "Não foi possível abrir o anexo do e-mail.",
+    "action": "Confira se o arquivo não está corrompido ou com senha. Importe o XML pela tela de notas.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA652": {
+    "message": "Os dados da mensagem lida do e-mail são inválidos.",
+    "action": "Informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_mail_message_uid_validity_check",
+      "branch_mail_message_uid_check",
+      "branch_mail_message_outcome_check",
+      "branch_mail_message_xml_count_check",
+      "branch_mail_message_imported_count_check",
+      "branch_mail_message_invoice_ids_check",
+      "branch_mail_message_reason_code_check",
+      "branch_mail_message_outcome_count_check",
+      "branch_mail_message_uid_key"
+    ]
   }
 }
