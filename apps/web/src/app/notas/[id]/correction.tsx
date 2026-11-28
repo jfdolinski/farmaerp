@@ -84,6 +84,34 @@ export function CorrectionSection({
           </table>
         </div>
       </section>
+      {correction.letters.length > 0 && (
+        <section className={styles.card}>
+          <h2>Cartas de correção do fornecedor</h2>
+          <p className={styles.hint}>Chegaram pela Sefaz. A mais recente vale: confira se ela traz todas as correções acima.</p>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Carta</th>
+                  <th>Correção</th>
+                  <th>Protocolo</th>
+                  <th>Registrada</th>
+                </tr>
+              </thead>
+              <tbody>
+                {correction.letters.map((letter) => (
+                  <tr key={letter.sequence}>
+                    <td>{letter.sequence}</td>
+                    <td>{letter.correction ?? "A Sefaz mandou só o resumo: o texto chega com a carta completa (ou peça o PDF ao fornecedor)."}</td>
+                    <td>{letter.protocol ?? "—"}</td>
+                    <td>{letter.registered_at ? dateTimeText(letter.registered_at) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section className={styles.card}>
         <h2>Pedido ao fornecedor</h2>
         <CorrectionText text={correction.text} />

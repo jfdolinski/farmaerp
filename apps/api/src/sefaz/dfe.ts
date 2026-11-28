@@ -12,6 +12,7 @@ export const EVENT_ACTION = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcao
 /** Ciência da operação: o destinatário sabe da nota; basta para a Sefaz liberar o XML completo. */
 export const AWARENESS_EVENT = '210210';
 export const CANCELLATION_EVENT = '110111';
+export const CORRECTION_EVENT = '110110';
 
 type Node = Record<string, unknown>;
 
@@ -193,6 +194,44 @@ export function readEvent(xml: string): { accessKey: string; type: string } | nu
   const accessKey = text(node, 'chNFe') ?? '';
   const type = text(node, 'tpEvento') ?? '';
   return isValidAccessKey(accessKey) && /^[0-9]{6}$/.test(type) ? { accessKey, type } : null;
+}
+
+/** Carta de correção do fornecedor (evento 110110): o resumo não traz o texto; o evento completo, sim. */
+export interface CorrectionEvent {
+  accessKey: string;
+  sequence: number;
+  protocol: string | null;
+  registeredAt: string | null;
+  text: string | null;
+}
+
+/** O parser não troca as entidades: volta o texto como foi escrito. */
+const unescapeXml = (value: string) =>
+  value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, decimal: string) => String.fromCodePoint(Number(decimal)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+/** Lê a carta de correção do resumo (resEvento) ou do evento completo (procEventoNFe); outra coisa, null. */
+export function readCorrectionEvent(xml: string): CorrectionEvent | null {
+  const root = parse(xml);
+  const summary = child(root, 'resEvento');
+  const proc = child(root, 'procEventoNFe');
+  const info = summary ?? child(child(proc, 'evento'), 'infEvento');
+  if (!info || text(info, 'tpEvento') !== CORRECTION_EVENT) return null;
+  const accessKey = text(info, 'chNFe') ?? '';
+  const sequence = Number(text(info, 'nSeqEvento'));
+  if (!isValidAccessKey(accessKey) || !Number.isInteger(sequence) || sequence < 1 || sequence > 20) return null;
+  const answer = child((proc?.retEvento as Node[] | undefined)?.[0], 'infEvento');
+  const protocol = (summary ? text(summary, 'nProt') : text(answer, 'nProt')) ?? null;
+  const correction = summary ? null : text(child(info, 'detEvento'), 'xCorrecao');
+  return {
+    accessKey,
+    sequence,
+    protocol: protocol && /^[0-9]{15}$/.test(protocol) ? protocol : null,
+    registeredAt: (summary ? text(summary, 'dhRecbto') : text(answer, 'dhRegEvento')) ?? null,
+    text: correction ? unescapeXml(correction).slice(0, 1000) : null,
+  };
 }
 
 /** Chave privada e certificado em PEM, a partir do .pfx. Ficam só na memória. */

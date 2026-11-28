@@ -9,6 +9,7 @@ import { readAuthorizedNfe, sha256 } from '../purchases/nfe-xml.js';
 import {
   awarenessEnvelope,
   CANCELLATION_EVENT,
+  CORRECTION_EVENT,
   DIST_ACTION,
   DistDocument,
   distributionEnvelope,
@@ -16,6 +17,7 @@ import {
   parseDistribution,
   parseEventResponse,
   pemFromPfx,
+  readCorrectionEvent,
   readEvent,
   readSummary,
 } from './dfe.js';
@@ -217,6 +219,11 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       const event = readEvent(document.xml);
       if (event?.type === CANCELLATION_EVENT) {
         await this.worker((client) => client.query('SELECT app.dfe_record_cancellation($1, $2)', [branchId, event.accessKey]));
+      }
+      // Carta de correção do fornecedor: fica guardada e a pendência da nota fica recebida.
+      const correction = event?.type === CORRECTION_EVENT ? readCorrectionEvent(document.xml) : null;
+      if (correction) {
+        await this.worker((client) => client.query('SELECT app.dfe_record_correction($1, $2::jsonb, $3)', [branchId, JSON.stringify(correction), document.xml]));
       }
     }
   }

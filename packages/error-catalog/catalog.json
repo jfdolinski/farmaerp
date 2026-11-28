@@ -316,7 +316,8 @@
       "purchase_correction_id_uuid_v7_check",
       "purchase_correction_line_id_uuid_v7_check",
       "purchase_correction_setting_id_uuid_v7_check",
-      "purchase_correction_email_id_uuid_v7_check"
+      "purchase_correction_email_id_uuid_v7_check",
+      "supplier_correction_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -1874,7 +1875,13 @@
       "central_nfe_cancel_reason_check",
       "central_nfe_cancel_protocol_check",
       "central_nfe_cancel_xml_check",
-      "central_nfe_canceled_check"
+      "central_nfe_canceled_check",
+      "supplier_correction_access_key_check",
+      "supplier_correction_sequence_check",
+      "supplier_correction_protocol_check",
+      "supplier_correction_text_check",
+      "supplier_correction_xml_check",
+      "supplier_correction_key"
     ]
   },
   "FA932": {
