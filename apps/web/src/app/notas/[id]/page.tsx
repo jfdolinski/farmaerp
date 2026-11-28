@@ -18,6 +18,7 @@ import {
   SOURCE_LABELS,
   STATUS_LABELS,
   CONFIRMATION_LABELS,
+  ARRIVAL_LABELS,
 } from "../format";
 import { ReturnsSection, type ReturnNfe, type Returns } from "./returns";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
@@ -305,7 +306,7 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
                     ? invoice.confirmation_message.replace(/\.$/, "")
                     : (CONFIRMATION_LABELS[invoice.confirmation] ?? invoice.confirmation)}
                   {invoice.confirmed_at && ` em ${dateTimeText(invoice.confirmed_at)}`}
-                  {invoice.source === "download" && ". O XML veio do download da Sefaz"}
+                  {`. Chegou por ${ARRIVAL_LABELS[invoice.source] ?? invoice.source}`}
                   {invoice.confirmation === "pending" &&
                     !invoice.confirmation_required &&
                     ". Fora da produção, a confirmação não é exigida para lançar"}

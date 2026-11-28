@@ -7,6 +7,14 @@ export const STATUS_LABELS: Record<string, string> = {
   cancelled: "Cancelada",
 };
 
+/** Por onde a nota chegou, na ordem de preferência. */
+export const ARRIVAL_LABELS: Record<string, string> = {
+  download: "download automático da Sefaz",
+  email: "e-mail da filial",
+  key: "busca pela chave de acesso",
+  manual: "arquivo XML enviado na retaguarda",
+};
+
 /** Confirmação pela Sefaz: o resumo da assinatura bate com o que a Sefaz autorizou. */
 export const CONFIRMATION_LABELS: Record<string, string> = {
   pending: "Aguardando confirmação da Sefaz",

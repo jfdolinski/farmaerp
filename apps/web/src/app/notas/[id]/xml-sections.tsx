@@ -1,6 +1,6 @@
 import styles from "../../terminais/page.module.css";
 import { cnpjText } from "../../fornecedores/format";
-import { dateTimeText, dayText, moneyText, quantityText } from "../format";
+import { dateTimeText, dayText, moneyText, quantityText, ARRIVAL_LABELS } from "../format";
 
 // Seções do detalhe da nota que vêm do XML guardado (infNFe lida pela API), das duplicatas e da
 // auditoria. O XML chega como objeto: atributos com o prefixo @_, e grupos repetidos podem vir como
@@ -446,6 +446,10 @@ export function auditText(entry: AuditEntry): string {
       return `${text(d.number)}ª devolução ao fornecedor: ${text(d.items)} ${d.items === 1 ? "item" : "itens"}, ${moneyText(text(d.total))}${d.reason ? ` (${text(d.reason)})` : ""}`;
     case "discarded":
       return `Nota descartada${d.reason ? `: ${text(d.reason)}` : ""}`;
+    case "arrived":
+      return d.first
+        ? `Nota recebida por ${ARRIVAL_LABELS[text(d.source)] ?? text(d.source)}`
+        : `Mesma nota recebida de novo por ${ARRIVAL_LABELS[text(d.source)] ?? text(d.source)} (a nota não foi duplicada)`;
     default:
       return entry.kind;
   }

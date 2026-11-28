@@ -5,7 +5,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { CONFIRMATION_LABELS, dateText, moneyText, STATUS_LABELS } from "./format";
+import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, moneyText, STATUS_LABELS } from "./format";
 import { AwarenessList, SummaryRow, UploadForm } from "./ui";
 import { CorrectionDaysForm } from "./correction-ui";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
@@ -262,7 +262,7 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
                             {invoice.status !== "cancelled" && (
                               <small className={invoice.confirmation === "confirmed" ? undefined : styles.hint}>
                                 {CONFIRMATION_LABELS[invoice.confirmation] ?? invoice.confirmation}
-                                {invoice.source === "download" && " · baixada da Sefaz"}
+                                {invoice.source !== "manual" && ` · por ${ARRIVAL_LABELS[invoice.source] ?? invoice.source}`}
                               </small>
                             )}
                           </td>
