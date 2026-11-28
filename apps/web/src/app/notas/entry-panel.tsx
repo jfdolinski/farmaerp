@@ -38,6 +38,7 @@ export interface PanelRow {
   item_count: number;
   pending_count: number;
   for_entry: boolean;
+  checkin_status: "divergent" | "done" | "accepted" | null;
   problems: string[];
 }
 
@@ -55,6 +56,14 @@ export const PROBLEM_LABELS: Record<string, string> = {
   mismatch: "XML diferente do autorizado",
   issuer_cancelled: "Cancelada pelo emitente",
   not_postable: "Não é compra",
+  checkin_divergent: "Conferência não bateu",
+  entry_error: "Entrada com erro",
+};
+
+const CHECKIN_LABELS: Record<string, string> = {
+  divergent: "Não bateu",
+  done: "Feito",
+  accepted: "Divergência aceita",
 };
 
 const PURPOSES: Record<number, string> = { 1: "Normal", 2: "Complementar", 3: "Ajuste", 4: "Devolução" };
@@ -97,6 +106,7 @@ const COLUMNS: Column[] = [
   { id: "source", label: "Chegou por", sort: (r) => r.source, text: (r) => ARRIVAL_LABELS[r.source] ?? r.source },
   { id: "confirmation", label: "Sefaz", sort: (r) => r.confirmation, text: (r) => CONFIRMATION_LABELS[r.confirmation] ?? r.confirmation },
   { id: "status", label: "Situação", sort: (r) => r.status, text: (r) => STATUS_LABELS[r.status] ?? r.status },
+  { id: "checkin", label: "Check-in", sort: (r) => r.checkin_status ?? "", text: (r) => (r.checkin_status ? CHECKIN_LABELS[r.checkin_status] : r.for_entry ? "A fazer" : "") },
   { id: "problems", label: "Problemas", sort: (r) => r.problems.length, text: (r) => r.problems.map((p) => PROBLEM_LABELS[p] ?? p).join(", ") },
   { id: "items", label: "Itens", sort: (r) => r.item_count, text: (r) => String(r.item_count), numeric: true },
   { id: "pending", label: "A ligar", sort: (r) => r.pending_count, text: (r) => String(r.pending_count), numeric: true },
@@ -286,7 +296,7 @@ export function EntryPanel({ panel }: { panel: Panel }) {
                       <span className={styles.tags}>
                         {row.problems.length === 0 ? (
                           <span className={styles.tag} data-tone="ok">
-                            {row.for_entry ? "Pronta para seguir" : "Sem problema"}
+                            {!row.for_entry ? "Sem problema" : row.checkin_status === "done" ? "Pronta para lançar" : "Pronta para o check-in"}
                           </span>
                         ) : (
                           row.problems.map((code) => (

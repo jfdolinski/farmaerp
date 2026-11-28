@@ -202,3 +202,55 @@ export async function createFixtures() {
 }
 
 export const ids = (rows) => rows.map((row) => row.id).sort();
+
+/**
+ * Lança a nota de entrada como a tela faz: primeiro a conferência (check-in) batendo com a nota e
+ * depois o lançamento. Nota que ainda não está pronta para a conferência segue direto para o
+ * lançamento, para o teste ver o erro dele. Quem conta é o usuário da sessão; sem a permissão de
+ * conferir, conta o Administrador do grupo da nota (o lançamento continua com o usuário da sessão).
+ */
+export async function postInvoice(client, invoiceId) {
+  await client.query('SAVEPOINT conferencia');
+  try {
+    await client.query(
+      `SELECT app.submit_purchase_checkin($1, (
+         SELECT jsonb_agg(jsonb_build_object('item_id', it.id, 'quantity', it.quantity))
+           FROM purchase_invoice_item it WHERE it.invoice_id = $1 AND it.deleted_at IS NULL))`,
+      [invoiceId],
+    );
+    await client.query('RELEASE SAVEPOINT conferencia');
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT conferencia');
+    if (error.code === 'FA002') {
+      const { rows: [who] } = await client.query("SELECT current_setting('app.user_id', true) AS u");
+      // A nota pode existir só nesta transação: o grupo vem dela; o Administrador, do banco.
+      const { rows: [note] } = await client.query('SELECT economic_group_id FROM purchase_invoice WHERE id = $1', [invoiceId]);
+      const { rows: [admin] } = note
+        ? await ownerPool.query(
+          `SELECT u.id FROM user_account u JOIN user_role ur ON ur.user_id = u.id
+             JOIN role r ON r.id = ur.role_id AND r.system_key = 'administrator'
+            WHERE u.economic_group_id = $1 ORDER BY u.created_at LIMIT 1`, [note.economic_group_id],
+        )
+        : { rows: [] };
+      if (admin) {
+        await client.query("SELECT set_config('app.user_id', $1, true)", [admin.id]);
+        await client.query('SAVEPOINT conferencia');
+        try {
+          await client.query(
+            `SELECT app.submit_purchase_checkin($1, (
+               SELECT jsonb_agg(jsonb_build_object('item_id', it.id, 'quantity', it.quantity))
+                 FROM purchase_invoice_item it WHERE it.invoice_id = $1 AND it.deleted_at IS NULL))`,
+            [invoiceId],
+          );
+          await client.query('RELEASE SAVEPOINT conferencia');
+        } catch {
+          await client.query('ROLLBACK TO SAVEPOINT conferencia');
+        }
+        await client.query("SELECT set_config('app.user_id', $1, true)", [who.u ?? '']);
+      }
+    } else if (!['FA628', 'FA630', 'FA006'].includes(error.code)) {
+      throw error;
+    }
+  }
+  return client.query('SELECT app.post_purchase_invoice($1)', [invoiceId]);
+}

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot } from './helpers.mjs';
+import { asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 // NF-e de transferência entre filiais, emitida pela central na origem. A transferência de estoque
 // continua imediata; a nota só acompanha a mercadoria, pelo custo médio da origem.
@@ -80,7 +80,7 @@ async function stocked(client, { ncm = '30049099', quantity = '4', unitPrice = '
       }],
     }), XML, createHash('sha256').update(XML).digest('hex'),
   ])).rows[0].id;
-  await client.query('SELECT app.post_purchase_invoice($1)', [invoiceId]);
+  await postInvoice(client, invoiceId);
   return { id, code };
 }
 const transfer = (client, prod, { to = a.branch2.id, quantity = 2, reason = 'Reposição da loja' } = {}) =>

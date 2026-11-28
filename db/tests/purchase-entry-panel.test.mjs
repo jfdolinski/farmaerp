@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, branchCnpj, closePools, createFixtures, ownerPool, randomRoot } from './helpers.mjs';
+import { appPool, branchCnpj, closePools, createFixtures, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 // Entrada de mercadoria em fluxo (EN-1): o painel com os cards, os problemas e as notas com todo o
 // cabeçalho, só das filiais que a pessoa vê.
@@ -102,7 +102,7 @@ describe('painel da entrada', () => {
 
       const p = await panel(client);
       expect(p.cards).toEqual({ for_entry: 2, confirmed: 1, authorization: 2, awaiting_summaries: 1 });
-      expect(p.problems).toEqual({ unlinked: 1, unconfirmed: 1, mismatch: 0, issuer_cancelled: 0, not_postable: 1 });
+      expect(p.problems).toEqual({ unlinked: 1, unconfirmed: 1, mismatch: 0, issuer_cancelled: 0, not_postable: 1, checkin_divergent: 0, entry_error: 0 });
       const byId = Object.fromEntries(p.rows.map((row) => [row.id, row]));
       expect(byId[unlinked]).toMatchObject({
         for_entry: true, problems: ['unlinked', 'unconfirmed'], source: 'manual', confirmation: 'pending', item_count: 1, pending_count: 1,
@@ -132,7 +132,7 @@ describe('painel da entrada', () => {
       expect(after.cards.authorization).toBe(2);
 
       // Lançada some dos cards e fica na lista, sem problema.
-      await client.query('SELECT app.post_purchase_invoice($1)', [confirmed]);
+      await postInvoice(client, confirmed);
       const posted = await panel(client);
       expect(posted.cards).toMatchObject({ for_entry: 3, confirmed: 1 });
       expect(posted.rows.find((row) => row.id === confirmed)).toMatchObject({ status: 'posted', for_entry: false, problems: [] });

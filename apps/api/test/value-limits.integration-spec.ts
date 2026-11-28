@@ -26,6 +26,12 @@ describe('limites e liberação de supervisor contra o banco real', () => {
   const newIp = () => `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
   const call = (method: 'get' | 'post' | 'put', path: string, email = ADMIN) =>
     request(app.getHttpServer())[method](path).set('X-Forwarded-For', newIp()).set('Authorization', `Bearer ${sessions.get(email)}`);
+  /** Conferência (check-in) batendo com a nota, como a tela faz antes de lançar. */
+  const checkIn = async (invoiceId: string) => {
+    const detail = (await call('get', `/admin/purchase-invoices/${invoiceId}`).expect(200)).body as { items: { id: string; quantity: string }[] };
+    await call('post', `/admin/purchase-invoices/${invoiceId}/checkin`)
+      .send({ counts: detail.items.map((it) => ({ itemId: it.id, quantity: Number(it.quantity) })) }).expect(200);
+  };
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
   const lossBody = (quantity: number, release?: Json) => ({
     productLookup: DIPIRONA_EAN, branchId: CENTRO, quantity, batchNumber: 'LIM01', reason: 'Quebra no balcão', ...(release ? { release } : {}),
@@ -53,6 +59,7 @@ describe('limites e liberação de supervisor contra o banco real', () => {
       items: [{ code: `LIM-${randomInt(1e9)}`, ean: DIPIRONA_EAN, quantity: '10.0000', value: '105.00', batches: [{ number: 'LIM01', quantity: '10.000', expiresOn: '2029-01-31' }] }],
     });
     const id = ((await call('post', '/admin/purchase-invoices').set('Content-Type', 'application/xml').send(nfe.xml).expect(201)).body as Json).id as string;
+    await checkIn(id);
     await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
   });
 

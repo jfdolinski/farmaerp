@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setTerminal, setUser } from './helpers.mjs';
+import { appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setTerminal, setUser, postInvoice } from './helpers.mjs';
 
 // Painel da retaguarda: vendas e compras do período comparadas com o período anterior de mesma
 // duração, com os filtros, a partir das views materializadas atualizadas pela rotina.
@@ -138,7 +138,7 @@ beforeAll(async () => {
       items: [{ number: 1, supplierCode: 'P1', barcode: productA.barcode, description: 'ITEM DO PAINEL', ncm: '30049099', cfop: '6102', unit: 'UN',
                 quantity: '4.0000', unitPrice: '10', productsValue: '40.00', batches: [] }],
     }), xml, createHash('sha256').update(xml).digest('hex')])).rows[0].id;
-    await c.query('SELECT app.post_purchase_invoice($1)', [id]);
+    await postInvoice(c, id);
   });
   // Nota do B lançada e estornada: volta para a conferência e não conta como compra.
   await asUser(a.admin, async (c) => {
@@ -153,7 +153,7 @@ beforeAll(async () => {
       items: [{ number: 1, supplierCode: 'P2', barcode: productB.barcode, description: 'ITEM ESTORNADO', ncm: '30049099', cfop: '6102', unit: 'UN',
                 quantity: '2.0000', unitPrice: '5', productsValue: '10.00', batches: [] }],
     }), xml, createHash('sha256').update(xml).digest('hex')])).rows[0].id;
-    await c.query('SELECT app.post_purchase_invoice($1)', [id]);
+    await postInvoice(c, id);
     await c.query("SELECT app.reverse_purchase_invoice($1, 'Lançada por engano')", [id]);
   });
   session = uuidV7();
