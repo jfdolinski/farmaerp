@@ -23,6 +23,7 @@ export interface PurchaseCorrection {
   can_manage: boolean;
   email: { to: string; status: "pending" | "sent" | "failed" | "skipped"; attempts: number; last_error: string | null; sent_at: string | null } | null;
   text: string;
+  letters: { sequence: number; protocol: string | null; registered_at: string | null; correction: string | null }[];
   lines: { item_number: number; description: string; field: "batch" | "ms"; invoice_value: string; correct_value: string }[];
 }
 

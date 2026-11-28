@@ -12,6 +12,7 @@ import {
   parseDistribution,
   parseEventResponse,
   pemFromPfx,
+  readCorrectionEvent,
   readEvent,
   readSummary,
 } from './dfe.js';
@@ -99,6 +100,24 @@ describe('documentos', () => {
     expect(readEvent(`<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"><evento><infEvento><chNFe>${KEY}</chNFe><tpEvento>110110</tpEvento></infEvento></evento></procEventoNFe>`))
       .toEqual({ accessKey: KEY, type: '110110' });
     expect(readEvent('<resEvento><chNFe>123</chNFe><tpEvento>110111</tpEvento></resEvento>')).toBeNull();
+  });
+
+  it('lê a carta de correção do fornecedor: o resumo sem o texto, o evento completo com ele', () => {
+    const NS = 'xmlns="http://www.portalfiscal.inf.br/nfe"';
+    expect(readCorrectionEvent(`<resEvento ${NS}><chNFe>${KEY}</chNFe><tpEvento>110110</tpEvento><nSeqEvento>2</nSeqEvento>`
+      + '<xEvento>Carta de Correcao</xEvento><dhRecbto>2026-11-28T10:00:00-03:00</dhRecbto><nProt>135260000000555</nProt></resEvento>'))
+      .toEqual({ accessKey: KEY, sequence: 2, protocol: '135260000000555', registeredAt: '2026-11-28T10:00:00-03:00', text: null });
+    const full = `<procEventoNFe ${NS} versao="1.00"><evento versao="1.00"><infEvento Id="ID110110${KEY}01"><chNFe>${KEY}</chNFe>`
+      + '<tpEvento>110110</tpEvento><nSeqEvento>1</nSeqEvento><detEvento versao="1.00"><descEvento>Carta de Correcao</descEvento>'
+      + '<xCorrecao>Lote do item 1: B2 &amp; validade 30/06/2028</xCorrecao></detEvento></infEvento></evento>'
+      + '<retEvento versao="1.00"><infEvento><cStat>135</cStat><nProt>135260000000556</nProt><dhRegEvento>2026-11-28T11:00:00-03:00</dhRegEvento></infEvento></retEvento></procEventoNFe>';
+    expect(readCorrectionEvent(full)).toEqual({
+      accessKey: KEY, sequence: 1, protocol: '135260000000556', registeredAt: '2026-11-28T11:00:00-03:00', text: 'Lote do item 1: B2 & validade 30/06/2028',
+    });
+    // Cancelamento, chave inválida ou sequência fora de 1 a 20: não é carta.
+    expect(readCorrectionEvent(`<resEvento ${NS}><chNFe>${KEY}</chNFe><tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento></resEvento>`)).toBeNull();
+    expect(readCorrectionEvent(`<resEvento ${NS}><chNFe>123</chNFe><tpEvento>110110</tpEvento><nSeqEvento>1</nSeqEvento></resEvento>`)).toBeNull();
+    expect(readCorrectionEvent(`<resEvento ${NS}><chNFe>${KEY}</chNFe><tpEvento>110110</tpEvento><nSeqEvento>21</nSeqEvento></resEvento>`)).toBeNull();
   });
 });
 

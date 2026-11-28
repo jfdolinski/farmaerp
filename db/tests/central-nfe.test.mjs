@@ -776,3 +776,53 @@ describe('pedido de carta de correção por e-mail', () => {
     });
   });
 });
+
+describe('carta de correção recebida do fornecedor (distribuição da Sefaz)', () => {
+  it('o resumo marca a pendência como recebida; o evento completo traz o texto; o resumo repetido não apaga', async () => {
+    await asOwner(async (client) => {
+      await as(client, a.admin);
+      const prod = await tracked(client);
+      const id = await invoiceFor(client, prod, { batches: [{ number: 'A1', quantity: '2', expiresOn: '2028-01-31' }] });
+      const [it] = await itemsOf(client, id);
+      await setBatches(client, it.id, [{ number: 'B2', quantity: '2', expiresOn: '2028-06-30' }]);
+      await post(client, id);
+      await client.query('SELECT app.request_purchase_correction($1)', [id]);
+      const { rows: [inv] } = await client.query('SELECT access_key FROM purchase_invoice WHERE id = $1', [id]);
+      const record = (data, xml) => client.query('SELECT app.dfe_record_correction($1, $2::jsonb, $3)', [a.branch1.id, JSON.stringify(data), xml]);
+      const summary = { accessKey: inv.access_key, sequence: 1, protocol: '135260000000555', registeredAt: '2026-11-28T10:00:00-03:00' };
+      const summaryXml = '<resEvento>' + 'r'.repeat(60) + '</resEvento>';
+      // Fora da rotina do download, nada.
+      await expectCode(client, () => record(summary, summaryXml), 'FA002');
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'dfe', true)");
+      await record(summary, summaryXml);
+      await expectCode(client, () => record({ ...summary, sequence: 21 }, summaryXml), 'FA931');
+      await as(client, a.admin);
+      expect((await client.query('SELECT app.purchase_correction($1) AS x', [id])).rows[0].x).toMatchObject({
+        status: 'received', received_at: expect.any(String),
+        letters: [{ sequence: 1, protocol: '135260000000555', correction: null }],
+      });
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'dfe', true)");
+      const fullXml = '<procEventoNFe>' + 'f'.repeat(60) + '</procEventoNFe>';
+      await record({ ...summary, text: 'Lote correto do item 1: B2, validade 30/06/2028' }, fullXml);
+      await record(summary, summaryXml);
+      // Outra carta (sequência 2) de uma nota sem pendência: fica guardada, sem erro.
+      await record({ ...summary, accessKey: accessKey(cnpj(), 99), sequence: 2 }, summaryXml);
+      await as(client, a.admin);
+      const letters = (await client.query('SELECT app.purchase_correction($1) AS x', [id])).rows[0].x.letters;
+      expect(letters).toEqual([{ sequence: 1, protocol: '135260000000555', registered_at: expect.any(String), correction: 'Lote correto do item 1: B2, validade 30/06/2028' }]);
+      expect((await client.query('SELECT xml FROM supplier_correction WHERE access_key = $1', [inv.access_key])).rows[0].xml).toBe(fullXml);
+      // Recebida não volta para pedida nem dispensa.
+      await expectCode(client, () => client.query("SELECT app.dismiss_purchase_correction($1, 'Não precisa mais')", [id]), 'FA818');
+      // Dispensada continua dispensada quando a carta chega depois (e a carta fica guardada).
+      const other = await invoiceFor(client, prod, { batches: [{ number: 'C1', quantity: '2', expiresOn: '2028-01-31' }] });
+      await setBatches(client, (await itemsOf(client, other))[0].id, [{ number: 'D2', quantity: '2', expiresOn: '2028-01-31' }]);
+      await post(client, other);
+      await client.query("SELECT app.dismiss_purchase_correction($1, 'Contador dispensou')", [other]);
+      const { rows: [otherInv] } = await client.query('SELECT access_key FROM purchase_invoice WHERE id = $1', [other]);
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'dfe', true)");
+      await record({ ...summary, accessKey: otherInv.access_key }, summaryXml);
+      await as(client, a.admin);
+      expect((await client.query('SELECT app.purchase_correction($1) AS x', [other])).rows[0].x).toMatchObject({ status: 'dismissed', letters: [{ sequence: 1 }] });
+    });
+  });
+});
