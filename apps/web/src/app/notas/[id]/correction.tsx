@@ -50,7 +50,7 @@ export function CorrectionSection({
           <p className={emailEnabled ? styles.hint : styles.warning}>
             {emailEnabled
               ? `A central vai mandar o pedido para ${email.to} sozinha${email.attempts > 0 ? ` (tentativa ${email.attempts}${email.last_error ? `: ${email.last_error}` : ""})` : ""}.`
-              : `O pedido por e-mail para ${email.to} espera o servidor de e-mail da central ser configurado. Enquanto isso, mande pelo canal de sempre e marque como pedida.`}
+              : `O pedido por e-mail para ${email.to} espera a filial ligar "Enviar os pedidos de carta de correção" em E-mail das filiais. Enquanto isso, mande pelo canal de sempre e marque como pedida.`}
           </p>
         )}
         {email && email.status === "failed" && correction.status === "open" && (

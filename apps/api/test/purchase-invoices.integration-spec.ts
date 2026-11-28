@@ -2,11 +2,11 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomInt, randomUUID } from 'node:crypto';
-import { createServer, Server, Socket } from 'node:net';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { CorrectionMailService } from './../src/mail/correction-mail.service.js';
+import { close, fakeSmtp, listen } from './fake-mail.js';
 import { buildNfe, testCnpj, testGtin } from './nfe-fixture.js';
 
 const PASSWORD = 'farmaerp-dev-123';
@@ -16,53 +16,10 @@ const OPERATOR = 'operador@farmaerp.test';
 const CENTRO_CNPJ = '11222333000181';
 const SUL_CNPJ = '11222333000262';
 const DIPIRONA = '019a0000-0000-7000-8000-000000000027';
+const CENTRO = '019a0000-0000-7000-8000-000000000005';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** Servidor SMTP falso (só local): aceita tudo e guarda as mensagens recebidas. */
-function fakeSmtp(): { server: Server; messages: { from: string; to: string[]; data: string }[] } {
-  const messages: { from: string; to: string[]; data: string }[] = [];
-  const server = createServer((socket: Socket) => {
-    let buffer = '';
-    let inData = false;
-    let current = { from: '', to: [] as string[], data: '' };
-    socket.write('220 smtp-falso ESMTP\r\n');
-    socket.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString('utf8');
-      for (let index = buffer.indexOf('\r\n'); index >= 0; index = buffer.indexOf('\r\n')) {
-        const line = buffer.slice(0, index);
-        buffer = buffer.slice(index + 2);
-        if (inData) {
-          if (line === '.') {
-            inData = false;
-            messages.push(current);
-            current = { from: '', to: [], data: '' };
-            socket.write('250 OK\r\n');
-          } else {
-            current.data += `${line}\n`;
-          }
-          continue;
-        }
-        const command = line.toUpperCase();
-        if (command.startsWith('EHLO')) socket.write('250-smtp-falso\r\n250 OK\r\n');
-        else if (command.startsWith('MAIL FROM')) {
-          current.from = line;
-          socket.write('250 OK\r\n');
-        } else if (command.startsWith('RCPT TO')) {
-          current.to.push(line);
-          socket.write('250 OK\r\n');
-        } else if (command === 'DATA') {
-          inData = true;
-          socket.write('354 Pode mandar\r\n');
-        } else if (command === 'QUIT') {
-          socket.write('221 Tchau\r\n');
-          socket.end();
-        } else socket.write('250 OK\r\n');
-      }
-    });
-  });
-  return { server, messages };
-}
 
 describe('notas de compra contra o banco real', () => {
   let app: INestApplication<App>;
@@ -235,12 +192,17 @@ describe('notas de compra contra o banco real', () => {
     await call('post', '/admin/purchase-correction-setting').send({ reminderDays: 7 }).expect(200);
   });
 
-  it('fornecedor com o pedido por e-mail: a rotina manda o texto com o PDF e a pendência fica pedida por e-mail', async () => {
-    const smtp = fakeSmtp();
-    await new Promise<void>((resolve) => smtp.server.listen(0, '127.0.0.1', resolve));
-    const port = (smtp.server.address() as { port: number }).port;
-    Object.assign(process.env, { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(port), SMTP_FROM: 'farmacia@farmaerp.test', SMTP_TEST_PLAIN: '1' });
+  it('fornecedor com o pedido por e-mail: a rotina manda o texto com o PDF pela conta da filial e a pendência fica pedida por e-mail', async () => {
+    const account = { user: 'centro@farmaerp.test', pass: 'senhadeappteste1' };
+    const smtp = fakeSmtp(account);
+    const port = await listen(smtp.server);
+    process.env.MAIL_TEST_PLAIN = '1';
+    const mailSettings = (sendCorrections: boolean) => ({
+      address: account.user, smtpHost: '127.0.0.1', smtpPort: port, imapHost: '127.0.0.1', imapPort: 993, sendCorrections,
+    });
     try {
+      await call('post', `/admin/mail/accounts/${CENTRO}`).send(mailSettings(false)).expect(200);
+      await call('post', `/admin/mail/accounts/${CENTRO}/password`).send({ password: account.pass }).expect(200);
       const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM POR EMAIL' }] });
       const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
       const detail = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
@@ -256,27 +218,33 @@ describe('notas de compra contra o banco real', () => {
       await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
       await call('post', `/admin/purchase-invoice-items/${item.id}/batches`).send({ batches: [{ number: 'EM1', quantity: '2', expiresOn: '2029-05-31' }] }).expect(200);
       await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
+      // Filial com o envio desligado: o pedido espera na fila e a rotina não pega.
       expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({
-        email_enabled: true, correction: { status: 'open', email: { to: 'compras@fornecedor.test', status: 'pending' } },
+        email_enabled: false, correction: { status: 'open', email: { to: 'compras@fornecedor.test', status: 'pending' } },
       });
+      expect(await app.get(CorrectionMailService).tick()).toEqual({ sent: 0, failed: 0 });
+      await call('post', `/admin/mail/accounts/${CENTRO}`).send(mailSettings(true)).expect(200);
+      expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({ email_enabled: true });
 
       const result = await app.get(CorrectionMailService).tick();
-      expect(result).toMatchObject({ configured: true, failed: 0 });
+      expect(result).toMatchObject({ failed: 0 });
       expect(result.sent).toBeGreaterThanOrEqual(1);
       // O assunto vai codificado (tem acento): procura pelo destinatário.
       const mail = smtp.messages.find((message) => message.to.includes('RCPT TO:<compras@fornecedor.test>'));
       expect(mail?.data).toMatch(/^Subject: .+/m);
       expect(mail?.to).toEqual(['RCPT TO:<compras@fornecedor.test>']);
+      // Sai pela conta da filial, entrando com o usuário e a senha dela.
+      expect(mail?.from).toBe(`MAIL FROM:<${account.user}>`);
+      expect(smtp.logins).toContain(account.user);
       expect(mail?.data).toContain('Pedido-carta-de-correcao.pdf');
       expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({
         correction: { status: 'requested', request_channel: 'email', email: { status: 'sent' } },
       });
     } finally {
-      for (const name of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM', 'SMTP_TEST_PLAIN']) delete process.env[name];
-      await new Promise((resolve) => smtp.server.close(resolve));
+      await call('post', `/admin/mail/accounts/${CENTRO}`).send(mailSettings(false)).expect(200);
+      delete process.env.MAIL_TEST_PLAIN;
+      await close(smtp.server);
     }
-    // Sem o servidor de e-mail configurado, a rotina não faz nada.
-    expect(await app.get(CorrectionMailService).tick()).toEqual({ sent: 0, failed: 0, configured: false });
   });
 
   it('altera o fracionamento da nota lançada e cancela; o operador não faz nenhum dos dois', async () => {
