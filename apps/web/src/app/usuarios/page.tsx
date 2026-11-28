@@ -12,12 +12,12 @@ import {
   RevokeFace,
   PdvPin,
   SalesCode,
-  userCode,
   TemporaryPassword,
   UserBranches,
   UserRoles,
   UserRow,
 } from "./ui";
+import { userCode } from "./format";
 import { AUTH_MODE_LABELS } from "../entradas-pdv/labels";
 import { dateTimeText } from "../vendas/labels";
 import styles from "../terminais/page.module.css";

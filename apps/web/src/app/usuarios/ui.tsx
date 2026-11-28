@@ -17,6 +17,7 @@ import {
 } from "./actions";
 import { AUTH_MODE_LABELS } from "../entradas-pdv/labels";
 import styles from "../terminais/page.module.css";
+import { userCode } from "./format";
 
 export interface UserRow {
   id: string;
@@ -260,9 +261,6 @@ export function UserRoles({
     </details>
   );
 }
-
-/** O código que a pessoa digita: o de vendas escolhido, senão o sequencial. */
-export const userCode = (user: UserRow) => user.sales_code ?? user.code;
 
 /** Regra do PIN em palavras (a mais forte dos perfis da pessoa). */
 export const PIN_RULES: Record<UserRow["pin_complexity"], { label: string; text: string; pattern: string }> = {
