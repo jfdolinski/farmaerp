@@ -706,6 +706,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Cada preço precisa ser maior que zero, com até 2 casas, e de um produto da nota.',
     retryable: false,
   ),
+  'FA638': ErrorCatalogEntry(
+    code: 'FA638',
+    message: 'Este código já é de outro usuário.',
+    action: 'Escolha outro número para o código de vendas.',
+    retryable: false,
+  ),
+  'FA639': ErrorCatalogEntry(
+    code: 'FA639',
+    message: 'O código de vendas é inválido.',
+    action: 'Use de 1 a 9 números.',
+    retryable: false,
+  ),
+  'FA640': ErrorCatalogEntry(
+    code: 'FA640',
+    message: 'A regra do PIN é inválida.',
+    action: 'Escolha a complexidade (simples, médio ou forte) e o prazo de 1 a 3650 dias, ou deixe o prazo vazio.',
+    retryable: false,
+  ),
+  'FA641': ErrorCatalogEntry(
+    code: 'FA641',
+    message: 'O PIN precisa ter de 1 a 6 números.',
+    action: 'Digite só números, de 1 a 6.',
+    retryable: false,
+  ),
+  'FA642': ErrorCatalogEntry(
+    code: 'FA642',
+    message: 'O PIN precisa ter 6 números, sem repetir número, sem sequência e diferente dos 3 últimos.',
+    action: 'Escolha outro PIN de 6 números, como 285193.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

@@ -24,6 +24,19 @@ const roleBody = (form: FormData) => ({
   permissions: form.getAll("permissions").map(String),
 });
 
+/** Regra do PIN do perfil: complexidade e prazo de troca (vazio: não vence). */
+export async function saveRolePinPolicy(_previous: RoleFormState, form: FormData): Promise<RoleFormState> {
+  const raw = text(form, "maxAgeDays");
+  const maxAgeDays = raw === "" ? null : /^\d{1,4}$/.test(raw) ? Number(raw) : raw;
+  const result = await apiFetch(`/admin/roles/${text(form, "id")}/pin-policy`, {
+    method: "POST",
+    body: { complexity: text(form, "complexity"), maxAgeDays },
+  });
+  if (!result.ok) return handleFailure(result.error);
+  refresh();
+  return { done: true };
+}
+
 /** Limites de valor do perfil. Campo vazio tira o limite (vira zero). */
 export async function saveRoleLimits(_previous: RoleFormState, form: FormData): Promise<RoleFormState> {
   const limits = Object.fromEntries(

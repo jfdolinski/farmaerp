@@ -244,4 +244,45 @@ describe('perfis e permissões contra o banco real', () => {
       expect(codeOf(await call('post', '/admin/roles', ADMIN).send({ name: 'Y', permissions: ['nao.existe'] }).expect(422))).toBe('FA508');
     });
   });
+  describe('código de vendas e regra do PIN pelo perfil', () => {
+    it('o perfil define a complexidade e o prazo; o PIN segue a regra; o código escolhido é único', async () => {
+      const created = (await call('post', '/admin/users', ADMIN).send({ name: `PIN ${Date.now()}` }).expect(201)).body as Json;
+      const other = (await call('post', '/admin/users', ADMIN).send({ name: `PIN outro ${Date.now()}` }).expect(201)).body as Json;
+      const userId = created.id as string;
+      const listed = async () => ((await call('get', '/admin/users', ADMIN).expect(200)).body as Json[]).find((row) => row.id === userId)!;
+      // Sem perfil: simples (qualquer PIN de 1 a 6 números).
+      expect(await listed()).toMatchObject({ pin_complexity: 'simple', pin_max_age_days: null, pin_set_at: null, sales_code: null });
+      await call('post', `/admin/users/${userId}/pin`, ADMIN).send({ pin: '1' }).expect(200);
+      expect(codeOf(await call('post', `/admin/users/${userId}/pin`, ADMIN).send({ pin: '1234567' }).expect(422))).toBe('FA641');
+      expect((await listed()).pin_set_at).toEqual(expect.any(String));
+      // Perfil forte com prazo de 30 dias.
+      const role = (await call('post', '/admin/roles', ADMIN).send({ name: `Forte ${Date.now()}`, permissions: [] }).expect(201)).body as Json;
+      expect(codeOf(await call('post', `/admin/roles/${role.id}/pin-policy`, ADMIN).send({ complexity: 'facil' }).expect(422))).toBe('FA640');
+      expect(codeOf(await call('post', `/admin/roles/${role.id}/pin-policy`, ADMIN).send({ complexity: 'strong', maxAgeDays: '30' }).expect(422))).toBe('FA640');
+      expect(codeOf(await call('post', `/admin/roles/${role.id}/pin-policy`, OPERATOR).send({ complexity: 'strong' }).expect(403))).toBe('FA002');
+      await call('post', `/admin/roles/${role.id}/pin-policy`, ADMIN).send({ complexity: 'strong', maxAgeDays: 30 }).expect(200);
+      expect(((await call('get', '/admin/roles', ADMIN).expect(200)).body as Json[]).find((row) => row.id === role.id))
+        .toMatchObject({ pin_complexity: 'strong', pin_max_age_days: 30 });
+      await call('post', `/admin/users/${userId}/roles`, ADMIN).send({ roleId: role.id }).expect(201);
+      expect(await listed()).toMatchObject({ pin_complexity: 'strong', pin_max_age_days: 30 });
+      for (const pin of ['1', '28519', '123456', '285198']) {
+        expect(codeOf(await call('post', `/admin/users/${userId}/pin`, ADMIN).send({ pin }).expect(422))).toBe('FA642');
+      }
+      await call('post', `/admin/users/${userId}/pin`, ADMIN).send({ pin: '285193' }).expect(200);
+      // O forte não repete os últimos.
+      expect(codeOf(await call('post', `/admin/users/${userId}/pin`, ADMIN).send({ pin: '285193' }).expect(422))).toBe('FA642');
+      await call('post', `/admin/users/${userId}/pin`, ADMIN).send({ pin: '907153' }).expect(200);
+
+      // Código de vendas: único, de 1 a 9 dígitos; vazio volta ao sequencial.
+      const code = 100_000_000 + Math.floor(Math.random() * 899_999_999);
+      await call('post', `/admin/users/${userId}/sales-code`, ADMIN).send({ code }).expect(200);
+      expect((await listed()).sales_code).toBe(String(code));
+      expect(codeOf(await call('post', `/admin/users/${other.id}/sales-code`, ADMIN).send({ code }).expect(409))).toBe('FA638');
+      expect(codeOf(await call('post', `/admin/users/${other.id}/sales-code`, ADMIN).send({ code: '12' }).expect(422))).toBe('FA639');
+      expect(codeOf(await call('post', `/admin/users/${other.id}/sales-code`, ADMIN).send({ code: 1_000_000_000 }).expect(422))).toBe('FA639');
+      expect(codeOf(await call('post', `/admin/users/${other.id}/sales-code`, OPERATOR).send({ code: 5 }).expect(403))).toBe('FA002');
+      await call('post', `/admin/users/${userId}/sales-code`, ADMIN).send({ code: null }).expect(200);
+      expect((await listed()).sales_code).toBeNull();
+    });
+  });
 });

@@ -11,11 +11,13 @@ import {
   PdvAuthMode,
   RevokeFace,
   PdvPin,
+  SalesCode,
   TemporaryPassword,
   UserBranches,
   UserRoles,
   UserRow,
 } from "./ui";
+import { userCode } from "./format";
 import { AUTH_MODE_LABELS } from "../entradas-pdv/labels";
 import { dateTimeText } from "../vendas/labels";
 import styles from "../terminais/page.module.css";
@@ -85,7 +87,10 @@ async function UsersContent() {
               <tbody>
                 {users.data.map((row) => (
                   <tr key={row.id}>
-                    <td>{row.code}</td>
+                    <td>
+                      {userCode(row)}
+                      {row.sales_code && <small>Sequencial {row.code}</small>}
+                    </td>
                     <td>
                       <strong>{row.name}</strong>
                       <small>{row.email ?? "Sem e-mail"}</small>
@@ -133,6 +138,7 @@ async function UsersContent() {
                         />
                       )}
                       {canReset && row.is_active && <TemporaryPassword user={row} />}
+                      {canManage && row.is_active && <SalesCode user={row} />}
                       {canReset && row.is_active && <PdvPin user={row} />}
                       {canReset && row.is_active && <PdvAuthMode user={row} />}
                       {row.face_enrolled_at && (canReset || row.id === user.userId) && <RevokeFace user={row} />}
