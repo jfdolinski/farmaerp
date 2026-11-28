@@ -570,3 +570,136 @@ describe('carta de correção da NF-e da central (CC-e)', () => {
     });
   });
 });
+
+describe('carta de correção do fornecedor (nota de entrada)', () => {
+  let viewer;
+  beforeAll(async () => {
+    const { rows: [role] } = await ownerPool.query(`INSERT INTO role (economic_group_id, name) VALUES ($1, 'Só vê compras CC-e') RETURNING *`, [a.group.id]);
+    await ownerPool.query("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'purchases.view'", [role.id]);
+    viewer = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, 'Vê compras'])).rows[0];
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [viewer.id, a.branch1.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [viewer.id, role.id, a.branch1.id]);
+  });
+  const catalogWithMs = async (ms) => (await ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb) AS id', [
+    JSON.stringify({ sourceKey: `cce-${randomBytes(4).toString('hex')}`, name: 'Com MS', msRegistration: ms }),
+  ])).rows[0].id;
+  const correctionOf = (client, invoiceId) => client.query('SELECT app.purchase_correction($1) AS x', [invoiceId]).then((r) => r.rows[0].x);
+
+  it('lote digitado diferente do XML e MS diferente do Catálogo viram pendência ao lançar, com o texto do pedido', async () => {
+    const catalogId = await catalogWithMs('1000000000009');
+    await asUser(a.admin.id, async (client) => {
+      const prod = await tracked(client, { catalogProductId: catalogId });
+      const id = await invoiceFor(client, prod, {
+        quantity: '2', productsValue: '21.00', anvisaCode: '1000000000008', description: 'DIPIRONA 500MG',
+        batches: [{ number: 'A1', quantity: '2', expiresOn: '2028-01-31' }],
+      });
+      const [it] = await itemsOf(client, id);
+      // Antes de lançar, nada.
+      expect(await correctionOf(client, id)).toBeNull();
+      await setBatches(client, it.id, [{ number: 'B2', quantity: '2', expiresOn: '2028-06-30' }]);
+      await post(client, id);
+      const correction = await correctionOf(client, id);
+      expect(correction).toMatchObject({
+        status: 'open', overdue: false, reminder_days: 7, can_manage: true, correction_by_email: false,
+        lines: [
+          { item_number: 1, field: 'batch', invoice_value: 'lote A1, validade 31/01/2028 (2)', correct_value: 'lote B2, validade 30/06/2028 (2)' },
+          { item_number: 1, field: 'ms', invoice_value: '1000000000008', correct_value: '1000000000009' },
+        ],
+      });
+      const { rows: [inv] } = await client.query('SELECT number, access_key FROM purchase_invoice WHERE id = $1', [id]);
+      expect(correction.text).toContain(`NF-e nº ${inv.number}, série 1`);
+      expect(correction.text).toContain(inv.access_key);
+      expect(correction.text).toContain('- Item 1 (DIPIRONA 500MG): lote e validade informado na nota "lote A1, validade 31/01/2028 (2)"; o correto é "lote B2, validade 30/06/2028 (2)".');
+      expect(correction.text).toContain('registro no Ministério da Saúde informado na nota "1000000000008"; o correto é "1000000000009"');
+
+      // XML sem lote e a loja digitou: "sem lote".
+      const prod2 = await tracked(client);
+      const id2 = await invoiceFor(client, prod2, { quantity: '1', productsValue: '10.50', unitPrice: '10.5' }, { totals: { products: '10.50', invoice: '10.50' } });
+      const [it2] = await itemsOf(client, id2);
+      await setBatches(client, it2.id, [{ number: 'C3', quantity: '1', expiresOn: '2029-01-01' }]);
+      await post(client, id2);
+      expect((await correctionOf(client, id2)).lines).toEqual([
+        expect.objectContaining({ field: 'batch', invoice_value: 'sem lote', correct_value: 'lote C3, validade 01/01/2029 (1)' }),
+      ]);
+
+      // Lote do XML aceito como veio e MS igual: sem pendência.
+      const same = await tracked(client, { catalogProductId: await catalogWithMs('1000000000007') });
+      const id3 = await invoiceFor(client, same, { anvisaCode: '1000000000007', batches: [{ number: 'D4', quantity: '2', expiresOn: '2028-01-31' }] });
+      await post(client, id3);
+      expect(await correctionOf(client, id3)).toBeNull();
+      // Lotes digitados iguais aos do XML: também não.
+      const id4 = await invoiceFor(client, same, { anvisaCode: '1000000000007', batches: [{ number: 'E5', quantity: '2', expiresOn: '2028-01-31' }] });
+      const [it4] = await itemsOf(client, id4);
+      await setBatches(client, it4.id, [{ number: 'E5', quantity: '2', expiresOn: '2028-01-31' }]);
+      await post(client, id4);
+      expect(await correctionOf(client, id4)).toBeNull();
+    });
+  });
+
+  it('pedida, atrasada pelo prazo da rede e dispensada; só quem gerencia compras muda; outro grupo não vê', async () => {
+    // Outra pendência, gravada antes e não atrasada: a atrasada vem antes dela na lista.
+    const owner = await ownerPool.connect();
+    try {
+      await owner.query('BEGIN');
+      await as(owner, a.admin);
+      const prod = await tracked(owner);
+      const older = await invoiceFor(owner, prod, { batches: [{ number: 'A0', quantity: '2', expiresOn: '2028-01-31' }] });
+      await setBatches(owner, (await itemsOf(owner, older))[0].id, [{ number: 'Z0', quantity: '2', expiresOn: '2028-01-31' }]);
+      await post(owner, older);
+      await owner.query('COMMIT');
+    } finally {
+      owner.release();
+    }
+    await asOwner(async (client) => {
+      await as(client, a.admin);
+      const prod = await tracked(client);
+      const id = await invoiceFor(client, prod, { batches: [{ number: 'A1', quantity: '2', expiresOn: '2028-01-31' }] });
+      const [it] = await itemsOf(client, id);
+      await setBatches(client, it.id, [{ number: 'Z9', quantity: '2', expiresOn: '2028-01-31' }]);
+      await post(client, id);
+      // Quem só vê compras: vê, não pede.
+      await as(client, viewer);
+      expect(await correctionOf(client, id)).toMatchObject({ status: 'open', can_manage: false });
+      await expectCode(client, () => client.query('SELECT app.request_purchase_correction($1)', [id]), 'FA002');
+      await expectCode(client, () => client.query('SELECT app.set_purchase_correction_days(3)'), 'FA002');
+      // Outro grupo: não acha.
+      await as(client, b.admin);
+      expect(await correctionOf(client, id)).toBeNull();
+      await expectCode(client, () => client.query('SELECT app.request_purchase_correction($1)', [id]), 'FA006');
+
+      await as(client, a.admin);
+      await client.query('SELECT app.request_purchase_correction($1)', [id]);
+      await expectCode(client, () => client.query('SELECT app.request_purchase_correction($1)', [id]), 'FA818');
+      expect(await correctionOf(client, id)).toMatchObject({ status: 'requested', request_channel: 'manual', requested_by: a.admin.name, overdue: false });
+      // Prazo da rede de 2 dias e o pedido feito há 3: atrasada, e aparece primeiro na lista.
+      await expectCode(client, () => client.query('SELECT app.set_purchase_correction_days(0)'), 'FA619');
+      await client.query('SELECT app.set_purchase_correction_days(2)');
+      expect((await client.query('SELECT app.purchase_correction_setting() AS x')).rows[0].x).toEqual({ reminder_days: 2, can_edit: true });
+      await client.query("UPDATE purchase_correction SET requested_at = now() - interval '3 days' WHERE invoice_id = $1", [id]);
+      expect(await correctionOf(client, id)).toMatchObject({ overdue: true, reminder_days: 2 });
+      const list = (await client.query('SELECT app.purchase_corrections(false) AS x')).rows[0].x;
+      expect(list[0]).toMatchObject({ invoice_id: id, overdue: true, status: 'requested', lines: 1 });
+      // Dispensar pede o motivo; dispensada sai da lista das abertas e não volta.
+      await expectCode(client, () => client.query("SELECT app.dismiss_purchase_correction($1, 'curto')".replace('curto', 'ab'), [id]), 'FA619');
+      await client.query("SELECT app.dismiss_purchase_correction($1, 'Contador disse que não precisa')", [id]);
+      expect(await correctionOf(client, id)).toMatchObject({ status: 'dismissed', dismiss_reason: 'Contador disse que não precisa', overdue: false });
+      await expectCode(client, () => client.query("SELECT app.dismiss_purchase_correction($1, 'De novo, dispensar')", [id]), 'FA818');
+      await expectCode(client, () => client.query("UPDATE purchase_correction SET status = 'open', dismissed_at = NULL, dismiss_reason = NULL WHERE invoice_id = $1", [id]), 'FA818');
+      expect((await client.query('SELECT app.purchase_corrections(false) AS x')).rows[0].x.map((row) => row.invoice_id)).not.toContain(id);
+      expect((await client.query('SELECT app.purchase_corrections(true) AS x')).rows[0].x.map((row) => row.invoice_id)).toContain(id);
+    });
+  });
+
+  it('o fornecedor guarda a opção de pedir a carta por e-mail; a alteração sem o campo não mexe nela', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const r = await returned(client);
+      await client.query('SELECT app.update_supplier($1, $2::jsonb)', [r.supplierId, JSON.stringify({ ...supplierAddress, correctionByEmail: true })]);
+      const flag = async () => (await client.query('SELECT correction_by_email FROM v_supplier WHERE id = $1', [r.supplierId])).rows[0].correction_by_email;
+      expect(await flag()).toBe(true);
+      await client.query('SELECT app.update_supplier($1, $2::jsonb)', [r.supplierId, JSON.stringify(supplierAddress)]);
+      expect(await flag()).toBe(true);
+      await client.query('SELECT app.update_supplier($1, $2::jsonb)', [r.supplierId, JSON.stringify({ ...supplierAddress, correctionByEmail: false })]);
+      expect(await flag()).toBe(false);
+    });
+  });
+});

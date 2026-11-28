@@ -312,7 +312,10 @@
       "pbm_authorization_id_uuid_v7_check",
       "pbm_authorization_item_id_uuid_v7_check",
       "pbm_reversal_id_uuid_v7_check",
-      "pbm_reversal_item_id_uuid_v7_check"
+      "pbm_reversal_item_id_uuid_v7_check",
+      "purchase_correction_id_uuid_v7_check",
+      "purchase_correction_line_id_uuid_v7_check",
+      "purchase_correction_setting_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4262,5 +4265,35 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA818": {
+    "message": "Esta pendência de carta de correção não está numa situação que permita a operação.",
+    "action": "Atualize a página para ver a situação atual da pendência.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_correction_status_check",
+      "purchase_correction_channel_check",
+      "purchase_correction_requested_check",
+      "purchase_correction_dismissed_check",
+      "purchase_correction_invoice_key",
+      "purchase_correction_line_field_check",
+      "purchase_correction_line_invoice_value_check",
+      "purchase_correction_line_correct_value_check",
+      "purchase_correction_line_key",
+      "purchase_correction_setting_group_key"
+    ]
+  },
+  "FA619": {
+    "message": "O motivo ou o prazo informado é inválido.",
+    "action": "O motivo precisa ter de 5 a 255 letras; o prazo, de 1 a 90 dias.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_correction_dismiss_reason_check",
+      "purchase_correction_setting_days_check"
+    ]
   }
 }

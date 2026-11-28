@@ -21,6 +21,8 @@ import {
 } from "../format";
 import { ReturnsSection, type ReturnNfe, type Returns } from "./returns";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
+import type { PurchaseCorrection } from "../correction-ui";
+import { CorrectionSection } from "./correction";
 import {
   BatchForm,
   CancelForm,
@@ -176,7 +178,11 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
     );
   }
 
-  const result = await apiFetch<InvoiceDetail>(`/admin/purchase-invoices/${encodeURIComponent(id)}`);
+  const [result, correctionResult] = await Promise.all([
+    apiFetch<InvoiceDetail>(`/admin/purchase-invoices/${encodeURIComponent(id)}`),
+    apiFetch<{ correction: PurchaseCorrection | null }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction`),
+  ]);
+  const correction = correctionResult.ok ? correctionResult.data.correction : null;
   if (!result.ok) {
     redirectIfNeeded(result.error, path);
     return (
@@ -207,6 +213,13 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
     { id: "dados", label: "Dados da nota" },
     ...(invoice.returns.can_return || invoice.returns.returns.length > 0
       ? [{ id: "devolucoes", label: "Devoluções", count: invoice.returns.returns.length }]
+      : []),
+    ...(correction
+      ? [{
+          id: "correcao",
+          label: "Carta de correção",
+          attention: correction.status === "open" || correction.overdue || correction.status === "received",
+        }]
       : []),
     { id: "auditoria", label: "Auditoria" },
   ];
@@ -480,6 +493,7 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
           />
         )}
 
+        {tab === "correcao" && correction && <CorrectionSection invoiceId={invoice.id} correction={correction} />}
         {tab === "auditoria" && <AuditSection audit={invoice.audit} />}
       </Tabs>
     </>

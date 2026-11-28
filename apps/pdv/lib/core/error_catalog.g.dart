@@ -592,6 +592,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Selecione um estado e uma região da lista.',
     retryable: false,
   ),
+  'FA619': ErrorCatalogEntry(
+    code: 'FA619',
+    message: 'O motivo ou o prazo informado é inválido.',
+    action: 'O motivo precisa ter de 5 a 255 letras; o prazo, de 1 a 90 dias.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
@@ -1202,6 +1208,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     code: 'FA817',
     message: 'Sem lote na origem, o produto não entra onde o lote é obrigatório.',
     action: 'Ligue o controle de lote na origem ou registre a entrada no destino com o lote.',
+    retryable: false,
+  ),
+  'FA818': ErrorCatalogEntry(
+    code: 'FA818',
+    message: 'Esta pendência de carta de correção não está numa situação que permita a operação.',
+    action: 'Atualize a página para ver a situação atual da pendência.',
     retryable: false,
   ),
   'FA819': ErrorCatalogEntry(

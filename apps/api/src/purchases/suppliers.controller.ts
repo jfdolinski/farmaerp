@@ -43,10 +43,12 @@ const supplierData = (body: Body) => ({
   city: optionalText(body, 'city', 100),
   cityCode: optionalText(body, 'cityCode', 10),
   state: optionalText(body, 'state', 2),
+  // Pedir a carta de correção por e-mail: só quando vier (true/false).
+  correctionByEmail: typeof body.correctionByEmail === 'boolean' ? body.correctionByEmail : undefined,
 });
 
 const SUPPLIER_COLUMNS = `id, cnpj, legal_name, trade_name, state_registration, phone, email, postal_code, street,
-  street_number, complement, district, city, city_code, state::text AS state`;
+  street_number, complement, district, city, city_code, state::text AS state, correction_by_email`;
 
 /** Fornecedores e os códigos deles nos produtos. As regras e as permissões ficam no banco. */
 @Controller('admin')

@@ -89,3 +89,5 @@ export function buildNfe(input: NfeInput, keyPem: string, certPem: string): NfeR
 export function buildDanfe(xml: string): Promise<Buffer>;
 /** PDF da carta de correção: o XML do evento registrado (procEventoNFe) e o XML da nota corrigida. */
 export function buildCorrectionPdf(eventXml: string, nfeXml: string): Promise<Buffer>;
+/** Carta simples em A4 (título e texto), em PDF. */
+export function buildLetterPdf(title: string, text: string): Promise<Buffer>;

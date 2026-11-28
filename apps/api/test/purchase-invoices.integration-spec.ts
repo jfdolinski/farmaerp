@@ -146,6 +146,48 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/reverse`).send({ reason: 'de novo' }).expect(409))).toBe('FA939');
   });
 
+  it('lote digitado na entrada vira pedido de carta de correção ao fornecedor: texto, PDF, pedida, lista e prazo', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '4.0000', value: '40.00', description: 'ITEM COM LOTE' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
+    await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toEqual({ correction: null });
+    await call('post', `/admin/purchase-invoice-items/${item.id}/batches`).send({ batches: [{ number: 'LT9', quantity: '4', expiresOn: '2029-03-31' }] }).expect(200);
+    await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
+
+    const correction = ((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body as Json).correction as Json;
+    expect(correction).toMatchObject({
+      status: 'open', can_manage: true,
+      lines: [{ field: 'batch', invoice_value: 'sem lote', correct_value: 'lote LT9, validade 31/03/2029 (4)' }],
+    });
+    expect(correction.text).toContain('Solicitamos a emissão de carta de correção eletrônica (CC-e)');
+    const pdf = await call('get', `/admin/purchase-invoices/${id}/correction/pdf`).buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/correction/request`, OPERATOR).expect(404))).toBe('FA006');
+    expect((await call('post', `/admin/purchase-invoices/${id}/correction/request`).expect(200)).body).toEqual({ status: 'requested' });
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/correction/request`).expect(409))).toBe('FA818');
+    const list = (await call('get', '/admin/purchase-corrections').expect(200)).body as Json[];
+    expect(list.find((row) => row.invoice_id === id)).toMatchObject({ status: 'requested', request_channel: 'manual', lines: 1 });
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/correction/dismiss`).send({ reason: 'ab' }).expect(422))).toBe('FA619');
+    await call('post', `/admin/purchase-invoices/${id}/correction/dismiss`).send({ reason: 'Resolvido por telefone' }).expect(200);
+    expect(((await call('get', '/admin/purchase-corrections?todas=1').expect(200)).body as Json[]).find((row) => row.invoice_id === id))
+      .toMatchObject({ status: 'dismissed' });
+
+    // Prazo da rede: lê e muda (o operador, não).
+    expect((await call('get', '/admin/purchase-correction-setting').expect(200)).body).toMatchObject({ can_edit: true });
+    expect(codeOf(await call('post', '/admin/purchase-correction-setting').send({ reminderDays: 'sete' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/purchase-correction-setting', OPERATOR).send({ reminderDays: 5 }).expect(403))).toBe('FA002');
+    await call('post', '/admin/purchase-correction-setting').send({ reminderDays: 10 }).expect(200);
+    expect((await call('get', '/admin/purchase-correction-setting').expect(200)).body).toMatchObject({ reminder_days: 10 });
+    await call('post', '/admin/purchase-correction-setting').send({ reminderDays: 7 }).expect(200);
+  });
+
   it('altera o fracionamento da nota lançada e cancela; o operador não faz nenhum dos dois', async () => {
     const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM PARA CANCELAR' }] });
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;

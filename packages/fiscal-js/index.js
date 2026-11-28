@@ -50,6 +50,11 @@ export async function buildCorrectionPdf(eventXml, nfeXml) {
   return Buffer.from(await load().buildCorrectionPdf(eventXml, nfeXml), 'base64');
 }
 
+/** Carta simples em A4 (título e texto), em PDF. */
+export async function buildLetterPdf(title, text) {
+  return Buffer.from(await load().buildLetterPdf(title, text), 'base64');
+}
+
 /** Sefaz Virtual de Contingência da UF: 6 SVC-AN, 7 SVC-RS; null se a UF não estiver na tabela. */
 export function svcEmissionType(uf) {
   return load().svcEmissionType(uf) ?? null;

@@ -32,6 +32,7 @@ export interface SupplierValues {
   city?: string | null;
   city_code?: string | null;
   state?: string | null;
+  correction_by_email?: boolean;
 }
 
 export interface SupplierRow extends SupplierValues {
@@ -110,6 +111,13 @@ function SupplierFields({ values, disabled }: { values: SupplierValues; disabled
         <StateSelect value={values.state} disabled={disabled} />
       </div>
       <p className={styles.hint}>A inscrição estadual é conferida pelo estado: informe os dois juntos.</p>
+      {values.correction_by_email !== undefined && (
+        <label className={styles.check}>
+          <input type="checkbox" name="correctionByEmail" defaultChecked={values.correction_by_email} disabled={disabled} />
+          Carta de correção automática por e-mail: quando a entrada corrigir lote ou MS de uma nota deste fornecedor, a central
+          manda o pedido da carta para o e-mail dele.
+        </label>
+      )}
     </>
   );
 }
