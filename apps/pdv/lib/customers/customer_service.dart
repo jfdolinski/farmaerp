@@ -126,8 +126,10 @@ class CustomerService {
     String? phone,
     String? birthDate,
     CompanyCustomer? company,
+    String? email,
     bool cashbackConsent = false,
     bool marketingConsent = false,
+    bool purchaseEmailConsent = false,
   }) async {
     final item = await api.createCustomer(accessToken: await accessToken(), data: {
       'operatorId': operatorId,
@@ -136,9 +138,10 @@ class CustomerService {
         'name': name.trim(),
         'document': document.trim(),
         'phone': (phone ?? '').trim().isEmpty ? null : phone!.trim(),
+        'email': (email ?? '').trim().isEmpty ? null : email!.trim(),
         'birthDate': birthDate,
       },
-      'consents': {'cashback': cashbackConsent, 'marketing': marketingConsent},
+      'consents': {'cashback': cashbackConsent, 'marketing': marketingConsent, 'purchaseEmail': purchaseEmailConsent},
     });
     database.saveCustomer(item);
     // Sem dados pessoais no log.

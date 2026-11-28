@@ -196,6 +196,17 @@ void main() {
     expect(database.nfceOfSale(next)!.number, 43);
   });
 
+  test('compra por e-mail: o cliente autorizou e a filial envia, o aviso diz para onde vai (mascarado)', () async {
+    await setUpPos();
+    controller.cart.customer = const SaleCustomer(id: '019a0000-0000-7000-8000-0000000000c9', name: 'Joana Fictícia', code: 12, purchaseEmailTo: 'j***@gmail.com');
+    await sell('7890000000017');
+    expect(controller.info, endsWith('A nota vai por e-mail para j***@gmail.com.'));
+    // Sem a autorização (ou com a filial sem enviar), a central não manda o endereço e não há aviso.
+    controller.cart.customer = const SaleCustomer(id: '019a0000-0000-7000-8000-0000000000c9', name: 'Joana Fictícia', code: 12);
+    await sell('7890000000017');
+    expect(controller.info, isNot(contains('e-mail')));
+  });
+
   test('recusada: a venda conclui com a nota pendente e o aviso FA736; o comprovante não é fiscal', () async {
     await setUpPos();
     transport = FakeTransport(() => response(status: '539', reason: 'Duplicidade de NF-e'));

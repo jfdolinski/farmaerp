@@ -59,7 +59,7 @@ export class TerminalCustomersController {
       throw new AppError('FA905');
     }
     const flags = (consents ?? {}) as Record<string, unknown>;
-    for (const value of [flags.cashback, flags.marketing]) {
+    for (const value of [flags.cashback, flags.marketing, flags.purchaseEmail]) {
       if (value !== undefined && typeof value !== 'boolean') throw new AppError('FA905');
     }
     const data = {
@@ -80,7 +80,7 @@ export class TerminalCustomersController {
       state: text('state', 2),
       stateRegistration: text('stateRegistration', 20),
       ieIndicator: text('ieIndicator', 1),
-      consents: { cashback: flags.cashback === true, marketing: flags.marketing === true },
+      consents: { cashback: flags.cashback === true, marketing: flags.marketing === true, purchase_email: flags.purchaseEmail === true },
     };
     if (data.birthDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate)) throw new AppError('FA904');
     return this.database.withContext(async (client) => {

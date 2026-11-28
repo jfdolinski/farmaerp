@@ -874,6 +874,7 @@ class PosController extends ChangeNotifier {
             birthDate: customer['birth_date'] as String?,
             credit: CreditAccount.fromJson(customer['credit']),
             abcCurve: customer['abc_curve'] as String?,
+            purchaseEmailTo: customer['purchase_email_to'] as String?,
           );
           reprice();
         } on ApiException {
@@ -1941,8 +1942,10 @@ class PosController extends ChangeNotifier {
     String? phone,
     DateTime? birthDate,
     CompanyCustomer? company,
+    String? email,
     bool cashbackConsent = false,
     bool marketingConsent = false,
+    bool purchaseEmailConsent = false,
     String? authorizedBy,
   }) async {
     final service = customers;
@@ -1966,8 +1969,10 @@ class PosController extends ChangeNotifier {
         phone: phone,
         birthDate: birthDate == null ? null : '${birthDate.year}-${two(birthDate.month)}-${two(birthDate.day)}',
         company: company,
+        email: email,
         cashbackConsent: cashbackConsent,
         marketingConsent: marketingConsent,
+        purchaseEmailConsent: purchaseEmailConsent,
       );
     } on ApiException catch (error) {
       final code = const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
@@ -2013,6 +2018,7 @@ class PosController extends ChangeNotifier {
         birthDate: data['birth_date'] as String?,
         credit: CreditAccount.fromJson(data['credit']),
         abcCurve: data['abc_curve'] as String?,
+        purchaseEmailTo: data['purchase_email_to'] as String?,
       );
       cart.fiscalModel = _defaultFiscalModel();
       // Cliente novo: o cashback do anterior não vale; reservas dele são liberadas.
@@ -2263,12 +2269,15 @@ class PosController extends ChangeNotifier {
       );
       lastSaleCanceled = false;
       logger?.info('Venda concluída', fields: {'sale_code': draft.code, 'items': cart.lines.length});
+      final emailTo = cart.customer?.purchaseEmailTo;
       cart.clear();
       _lockForNextSeller();
       paying = false;
       info = document?.authorized ?? false
           ? 'Venda ${draft.code} concluída. ${document!.isNfe ? 'NF-e' : 'NFC-e'} ${document.number} autorizada.'
           : 'Venda ${draft.code} concluída.';
+      // O cliente autorizou: a central manda a nota por e-mail quando a Sefaz autorizar.
+      if (emailTo != null && document != null) info = '$info A nota vai por e-mail para $emailTo.';
       if (noticeCode != null) notice = ErrorDisplay.fromCode(noticeCode);
       onSaleSaved?.call();
       await _print(lastSale!);
