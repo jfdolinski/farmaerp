@@ -180,9 +180,10 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
 
   const [result, correctionResult] = await Promise.all([
     apiFetch<InvoiceDetail>(`/admin/purchase-invoices/${encodeURIComponent(id)}`),
-    apiFetch<{ correction: PurchaseCorrection | null }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction`),
+    apiFetch<{ correction: PurchaseCorrection | null; email_enabled: boolean }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction`),
   ]);
   const correction = correctionResult.ok ? correctionResult.data.correction : null;
+  const emailEnabled = correctionResult.ok && correctionResult.data.email_enabled;
   if (!result.ok) {
     redirectIfNeeded(result.error, path);
     return (
@@ -493,7 +494,7 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
           />
         )}
 
-        {tab === "correcao" && correction && <CorrectionSection invoiceId={invoice.id} correction={correction} />}
+        {tab === "correcao" && correction && <CorrectionSection invoiceId={invoice.id} correction={correction} emailEnabled={emailEnabled} />}
         {tab === "auditoria" && <AuditSection audit={invoice.audit} />}
       </Tabs>
     </>

@@ -13,7 +13,16 @@ const STATUS: Record<PurchaseCorrection["status"], string> = {
  * Carta de correção do fornecedor: o que a entrada corrigiu (lote, validade ou MS), o pedido pronto
  * (texto e PDF) e a situação. Só o emitente da nota pode emitir a CC-e.
  */
-export function CorrectionSection({ invoiceId, correction }: { invoiceId: string; correction: PurchaseCorrection }) {
+export function CorrectionSection({
+  invoiceId,
+  correction,
+  emailEnabled,
+}: {
+  invoiceId: string;
+  correction: PurchaseCorrection;
+  emailEnabled: boolean;
+}) {
+  const email = correction.email;
   const open = correction.status === "open" || correction.status === "requested";
   return (
     <>
@@ -32,14 +41,24 @@ export function CorrectionSection({ invoiceId, correction }: { invoiceId: string
               {correction.due_at && ` · cobrar a partir de ${dateTimeText(correction.due_at)}`}.
             </>
           )}
-          {correction.status === "open" &&
-            (correction.correction_by_email && correction.supplier_email
-              ? `O fornecedor pede a carta por e-mail (${correction.supplier_email}): a central envia sozinha.`
-              : "Mande o pedido ao fornecedor (texto ou PDF) e marque como pedida.")}
+          {correction.status === "open" && !email && "Mande o pedido ao fornecedor (texto ou PDF) e marque como pedida."}
           {correction.status === "dismissed" &&
             `Dispensada${correction.dismissed_by ? ` por ${correction.dismissed_by}` : ""}${correction.dismissed_at ? ` em ${dateTimeText(correction.dismissed_at)}` : ""}: ${correction.dismiss_reason ?? ""}`}
           {correction.status === "received" && correction.received_at && `Chegou em ${dateTimeText(correction.received_at)}.`}
         </p>
+        {email && correction.status === "open" && email.status === "pending" && (
+          <p className={emailEnabled ? styles.hint : styles.warning}>
+            {emailEnabled
+              ? `A central vai mandar o pedido para ${email.to} sozinha${email.attempts > 0 ? ` (tentativa ${email.attempts}${email.last_error ? `: ${email.last_error}` : ""})` : ""}.`
+              : `O pedido por e-mail para ${email.to} espera o servidor de e-mail da central ser configurado. Enquanto isso, mande pelo canal de sempre e marque como pedida.`}
+          </p>
+        )}
+        {email && email.status === "failed" && correction.status === "open" && (
+          <p className={styles.warning}>
+            O e-mail para {email.to} não foi aceito depois de {email.attempts} tentativas ({email.last_error ?? "sem motivo"}): mande
+            pelo canal de sempre e marque como pedida.
+          </p>
+        )}
         <div className={styles.tableWrap}>
           <table>
             <thead>
