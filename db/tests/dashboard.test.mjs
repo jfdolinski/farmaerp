@@ -302,3 +302,189 @@ describe('painel', () => {
     await expect(dashboard(a.admin, ...range, { single: 'talvez' })).rejects.toSatisfy(hasCode('FA005'));
   });
 });
+
+describe('painel: estoque', () => {
+  const stockOf = (user, from, to, filters = {}) =>
+    asUser(user, async (c) => (await c.query('SELECT app.dashboard_stock($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x);
+  let stopped;
+  let expiring;
+  let zeroed;
+  let seventy;
+  let forty;
+  let stockViewer;
+
+  beforeAll(async () => {
+    const create = (name) => asUser(a.admin, async (c) => {
+      const id = (await c.query('SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `${name} ${tag()}`, barcode: gtin() })])).rows[0].id;
+      await c.query('SELECT app.set_product_price($1, NULL, 25, NULL)', [id]);
+      return id;
+    });
+    stopped = await create('Parado');
+    expiring = await create('Vencendo');
+    const move = (product, quantity, batch = null) => ownerPool.query(
+      "INSERT INTO stock_movement (economic_group_id, branch_id, product_id, batch_id, movement_type, quantity, reason) VALUES ($1, $2, $3, $4, 'adjustment', $5, 'teste do painel')",
+      [a.group.id, a.branch1.id, product, batch, quantity],
+    );
+    // A (custo R$ 10) volta a ter saldo: 10 a mais; o parado nunca vendeu; o lote vence em 20 dias.
+    await move(productA.id, 10);
+    await move(stopped, 5);
+    await ownerPool.query('UPDATE product_branch_status SET tracks_batches = true WHERE product_id = $1 AND branch_id = $2', [expiring, a.branch1.id]);
+    const { rows: [batch] } = await ownerPool.query(
+      "INSERT INTO product_batch (economic_group_id, branch_id, product_id, batch_number, expires_on) VALUES ($1, $2, $3, 'L-PAINEL', ($4::date + 20)) RETURNING id",
+      [a.group.id, a.branch1.id, expiring, today],
+    );
+    await move(expiring, 3, batch.id);
+    // Lote que já saiu todo: não aparece entre os vencendo.
+    const { rows: [gone] } = await ownerPool.query(
+      "INSERT INTO product_batch (economic_group_id, branch_id, product_id, batch_number, expires_on) VALUES ($1, $2, $3, 'L-ZERADO', ($4::date + 10)) RETURNING id",
+      [a.group.id, a.branch1.id, expiring, today],
+    );
+    await move(expiring, 2, gone.id);
+    await move(expiring, -2, gone.id);
+    // Custo mais novo do A (R$ 12) e custo do parado (R$ 2), presos ao item da compra do A.
+    const { rows: [purchase] } = await ownerPool.query(
+      'SELECT purchase_invoice_item_id AS item FROM product_cost WHERE product_id = $1 AND branch_id = $2 LIMIT 1', [productA.id, a.branch1.id],
+    );
+    for (const [product, cost] of [[productA.id, 12], [stopped, 2], [productB.id, 3]]) {
+      await ownerPool.query(
+        'INSERT INTO product_cost (economic_group_id, branch_id, product_id, average_cost, stock_before, entry_quantity, entry_cost, purchase_invoice_item_id) VALUES ($1, $2, $3, $4, 0, 1, $4, $5)',
+        [a.group.id, a.branch1.id, product, cost, purchase.item],
+      );
+    }
+    // Vendas antigas, num caixa aberto há 80 dias: o de 70 dias tem saldo (faixa de 60 a 89 dias, ainda não
+    // parado); o de 40 dias ficou sem saldo, mas não vendeu nos últimos 30: não é ruptura.
+    seventy = await create('Setenta');
+    forty = await create('Quarenta');
+    await move(seventy, 3);
+    await move(forty, 1);
+    const oldSession = uuidV7();
+    expect((await push([['cash_session_open', { id: oldSession, operator_id: operator.id, opened_at: daysAgo(80), opening_float: 0 }]]))[0].status).toBe('applied');
+    const old = (product, days) => ({ ...sale([{ product, quantity: 1, price: 25 }], [['cash', 25]], daysAgo(days)), cash_session_id: oldSession });
+    expect((await push([['sale', old(seventy, 70)], ['sale', old(forty, 40)]])).map((r) => r.status)).toEqual(['applied', 'applied']);
+    // Zerado sem venda: não é ruptura. O B na filial 2 nunca vendeu lá: parado na filial 2.
+    zeroed = await create('Zerado');
+    await move(zeroed, 1);
+    await move(zeroed, -1);
+    await ownerPool.query(
+      "INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, reason) VALUES ($1, $2, $3, 'adjustment', 2, 'teste do painel')",
+      [a.group.id, a.branch2.id, productB.id],
+    );
+    // Quem só vê o estoque: sem o custo.
+    const { rows: [role] } = await ownerPool.query("INSERT INTO role (economic_group_id, name) VALUES ($1, 'Só estoque painel') RETURNING *", [a.group.id]);
+    await ownerPool.query("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'stock.view'", [role.id]);
+    stockViewer = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, 'Vê estoque'])).rows[0];
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [stockViewer.id, a.branch1.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [stockViewer.id, role.id, a.branch1.id]);
+    await refresh();
+  });
+
+  it('cards de agora: valor a custo e a preço, produtos com saldo, ruptura, parado, cobertura, giro e lotes vencendo', async () => {
+    const s = await stockOf(a.admin, dateOf(6), today);
+    expect(s.period).toEqual({ from: dateOf(6), to: today, stock_day: today });
+    expect(s.can_cost).toBe(true);
+    expect(new Date(s.refreshed_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+    // Filial 1 — A: 4 comprados + 10 − 5 vendidos = 9 (R$ 108 a custo, R$ 225 a preço); parado: 5 (R$ 10, R$ 125);
+    // lote: 3 (R$ 75); B: −1 (fora do valor). Filial 2 — B: 2 (sem custo lá, R$ 50).
+    expect(s.cards.cost_value.current).toBe(118);
+    expect(s.cards.products_with_stock.current).toBe(5);
+    // B ficou sem saldo e vendeu hoje: ruptura.
+    expect(s.cards.rupture.current).toBe(1);
+    expect(s.cards.stopped).toMatchObject({ current: 3, current_value: 10 });
+    // R$ 525 de estoque (com os 2 do Setenta) ÷ (R$ 80 em 7 dias): 45,9 dias. Giro: R$ 30 de custo vendido ÷ R$ 118.
+    expect(s.cards.price_value.current).toBe(525);
+    expect(s.cards.coverage_days.current).toBe(45.9);
+    expect(s.cards.turnover.current).toBe(0.25);
+    expect(s.cards.expiring).toMatchObject({ expired: 0, d30: 1, d60: 0, d90: 0, value: 0 });
+    // Sem foto do dia anterior ao período: a comparação vem vazia.
+    expect(s.cards.price_value.previous).toBeNull();
+    expect(s.tables.rupture.map((r) => [r.product_id, r.sold_30d, r.branch_name])).toEqual([[productB.id, 1, a.branch1.name]]);
+    expect(s.tables.stopped.map((r) => [r.product_id, r.band, r.last_sale_day])).toEqual(expect.arrayContaining([[stopped, 180, null], [expiring, 180, null]]));
+    expect(s.tables.stopped_bands).toEqual({ d30: 0, d60: 1, d90: 0, d180: 3 });
+    expect(s.tables.stopped.find((r) => r.product_id === seventy)).toMatchObject({ band: 60, days: 70, last_sale_day: dateOf(70) });
+    expect(s.tables.rupture.some((r) => r.product_id === forty)).toBe(false);
+    expect(s.tables.expiring).toEqual([expect.objectContaining({ product_id: expiring, batch_number: 'L-PAINEL', days_left: 20, quantity: 3 })]);
+    expect(s.tables.branches).toEqual([{ key: a.branch1.id, label: a.branch1.name, current: 118, previous: null }]);
+    expect(s.tables.stopped.find((r) => r.product_id === stopped)).toMatchObject({ cost_value: 10, price_value: 125 });
+    // O zerado não vendeu: fora da ruptura; o B na filial 2 tem saldo e nunca vendeu lá.
+    expect(s.tables.rupture.some((r) => r.product_id === zeroed)).toBe(false);
+    const second = await stockOf(a.admin, dateOf(6), today, { branch: a.branch2.id });
+    expect(second.tables.stopped.map((r) => [r.product_id, r.last_sale_day])).toEqual([[productB.id, null]]);
+    expect(second.cards.products_with_stock.current).toBe(1);
+  });
+
+  it('a foto do dia guarda o estoque por filial, categoria e fabricante e é refeita a cada atualização', async () => {
+    const rows = async () => (await ownerPool.query(
+      'SELECT category_id, cost_value::float, price_value::float, products_with_stock, rupture, stopped FROM dashboard_stock_day WHERE branch_id = $1 AND day = $2::date ORDER BY price_value DESC',
+      [a.branch1.id, today],
+    )).rows;
+    const first = await rows();
+    expect(first.reduce((sum, r) => sum + r.price_value, 0)).toBe(475);
+    expect(first.find((r) => r.category_id === category)).toMatchObject({ cost_value: 108, price_value: 225, products_with_stock: 1, rupture: 0, stopped: 0 });
+    expect(first.reduce((sum, r) => sum + r.products_with_stock, 0)).toBe(4);
+    expect(first.reduce((sum, r) => sum + r.rupture, 0)).toBe(1);
+    expect(first.reduce((sum, r) => sum + r.stopped, 0)).toBe(2);
+    const adjust = (quantity) => ownerPool.query(
+      "INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, reason) VALUES ($1, $2, $3, 'adjustment', $4, 'teste')",
+      [a.group.id, a.branch1.id, productA.id, quantity],
+    );
+    await adjust(1);
+    await refresh();
+    const second = await rows();
+    expect(second).toHaveLength(first.length);
+    expect(second.find((r) => r.category_id === category)).toMatchObject({ cost_value: 120, price_value: 250 });
+    await adjust(-1);
+    await refresh();
+  });
+
+  it('compara com a foto do fim do período anterior; período no passado usa a foto do último dia', async () => {
+    await ownerPool.query(
+      `INSERT INTO dashboard_stock_day (economic_group_id, branch_id, day, category_id, cost_value, price_value, products_with_stock, rupture, stopped, stopped_value)
+       VALUES ($1, $2, $3::date, $4, 60, 150, 1, 2, 0, 0)`,
+      [a.group.id, a.branch1.id, dateOf(7), category],
+    );
+    // Outra linha da foto, sem categoria: entra no total, não no filtro da categoria.
+    await ownerPool.query(
+      `INSERT INTO dashboard_stock_day (economic_group_id, branch_id, day, category_id, manufacturer_key, cost_value, price_value, products_with_stock, rupture, stopped, stopped_value)
+       VALUES ($1, $2, $3::date, NULL, 'o:outro', 40, 100, 2, 0, 1, 4)`,
+      [a.group.id, a.branch1.id, dateOf(7)],
+    );
+    const s = await stockOf(a.admin, dateOf(6), today);
+    expect(s.cards).toMatchObject({
+      cost_value: { current: 118, previous: 100 }, price_value: { current: 525, previous: 250 },
+      products_with_stock: { previous: 3 }, rupture: { previous: 2 }, stopped: { previous: 1, previous_value: 4 },
+    });
+    // 250 ÷ (R$ 25 em 7 dias) = 70 dias; giro do anterior: sem custo vendido.
+    expect(s.cards.coverage_days.previous).toBe(70);
+    expect(s.cards.turnover.previous).toBe(0);
+    expect(s.tables.categories.find((r) => r.key === category)).toMatchObject({ current: 108, previous: 60 });
+    // Período que terminou há 7 dias: o estoque é a foto daquele dia.
+    const past = await stockOf(a.admin, dateOf(13), dateOf(7));
+    expect(past.period.stock_day).toBe(dateOf(7));
+    expect(past.cards.price_value.current).toBe(250);
+    // Filtro de produto: sem foto (comparação vazia), estoque de agora só dele.
+    const one = await stockOf(a.admin, dateOf(6), today, { product: productA.id });
+    expect(one.cards).toMatchObject({ price_value: { current: 225, previous: null }, products_with_stock: { current: 1 } });
+    const cat = await stockOf(a.admin, dateOf(6), today, { category });
+    expect(cat.cards.price_value).toEqual({ current: 225, previous: 150 });
+  });
+
+  it('quem só vê o estoque não vê o custo; sem estoque não abre; período e filtros inválidos', async () => {
+    const s = await stockOf(stockViewer, dateOf(6), today);
+    expect(s.can_cost).toBe(false);
+    expect(s.cards.cost_value).toBeNull();
+    expect(s.cards.turnover).toBeNull();
+    expect(s.cards.stopped.current_value).toBeNull();
+    expect(s.cards.expiring.value).toBeNull();
+    expect(s.tables.stopped.every((r) => r.cost_value === null)).toBe(true);
+    expect(s.tables.stopped.find((r) => r.product_id === stopped)).toMatchObject({ cost_value: null, price_value: 125 });
+    // Sem custo, as tabelas de valor usam o preço de venda.
+    expect(s.tables.branches.map((r) => r.current)).toEqual([475]);
+    await expect(stockOf(salesViewer, dateOf(6), today)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(stockOf(b.admin, dateOf(6), today, { branch: a.branch1.id })).rejects.toSatisfy(hasCode('FA002'));
+    await expect(stockOf(a.admin, today, dateOf(1))).rejects.toSatisfy(hasCode('FA620'));
+    await expect(stockOf(a.admin, dateOf(400), today)).rejects.toSatisfy(hasCode('FA620'));
+    await expect(stockOf(a.admin, dateOf(6), today, { category: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+    // O app não lê a foto direto.
+    expect(await asUser(a.admin, async (c) => (await c.query('SELECT count(*)::int AS n FROM dashboard_stock_day')).rows[0].n)).toBe(0);
+  });
+});
