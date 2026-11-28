@@ -718,6 +718,18 @@ describe('pedido de carta de correção por e-mail', () => {
     await post(client, id);
     return id;
   }
+  /** Conta de e-mail da filial da nota, com o envio dos pedidos ligado ou não. */
+  async function branchMail(client, invoiceId, sendCorrections = true) {
+    const { rows: [inv] } = await client.query('SELECT branch_id, economic_group_id FROM purchase_invoice WHERE id = $1', [invoiceId]);
+    await client.query(
+      `INSERT INTO branch_mail_account (economic_group_id, branch_id, address, smtp_host, smtp_port, imap_host, imap_port,
+                                        encrypted_password, password_set_at, send_corrections)
+       VALUES ($1, $2, 'loja@farmacia.test', 'smtp.farmacia.test', 587, 'imap.farmacia.test', 993, $3, now(), $4)
+       ON CONFLICT (branch_id) WHERE deleted_at IS NULL DO UPDATE SET send_corrections = EXCLUDED.send_corrections`,
+      [inv.economic_group_id, inv.branch_id, Buffer.alloc(40, 3), sendCorrections],
+    );
+    return inv.branch_id;
+  }
   const emailOf = (client, invoiceId) => client.query(
     'SELECT e.* FROM purchase_correction_email e JOIN purchase_correction c ON c.id = e.correction_id WHERE c.invoice_id = $1', [invoiceId],
   ).then((r) => r.rows[0]);
@@ -732,9 +744,30 @@ describe('pedido de carta de correção por e-mail', () => {
       });
       // Fora da rotina, nada.
       await expectCode(client, () => client.query('SELECT * FROM app.correction_email_claim(10)'), 'FA002');
+      // Filial sem conta de e-mail, ou com o envio desligado: o pedido espera na fila.
+      const queued = await emailOf(client, id);
+      const claimedIds = async () => (await client.query('SELECT * FROM app.correction_email_claim(100)')).rows.map((row) => row.id);
+      await asMail(client);
+      expect(await claimedIds()).not.toContain(queued.id);
+      await asPerson(client, a.admin);
+      expect((await client.query('SELECT app.purchase_invoice_mail_enabled($1) AS x', [id])).rows[0].x).toBe(false);
+      const branchId = await branchMail(client, id, false);
+      expect((await client.query('SELECT app.purchase_invoice_mail_enabled($1) AS x', [id])).rows[0].x).toBe(false);
+      await asMail(client);
+      expect(await claimedIds()).not.toContain(queued.id);
+      await asPerson(client, a.admin);
+      await branchMail(client, id, true);
+      expect((await client.query('SELECT app.purchase_invoice_mail_enabled($1) AS x', [id])).rows[0].x).toBe(true);
+      // Outro grupo não sabe da nota.
+      await asPerson(client, b.admin);
+      expect((await client.query('SELECT app.purchase_invoice_mail_enabled($1) AS x', [id])).rows[0].x).toBe(false);
       await asMail(client);
       const claimed = (await client.query('SELECT * FROM app.correction_email_claim(100)')).rows;
-      const mine = claimed.find((row) => row.to_address === 'compras@fornecedor.test' && row.body.includes('lote B2'));
+      const mine = claimed.find((row) => row.id === queued.id);
+      // A conta da filial vem junto, com a senha cifrada.
+      expect(mine).toMatchObject({ branch_id: branchId, to_address: 'compras@fornecedor.test', from_address: 'loja@farmacia.test', smtp_host: 'smtp.farmacia.test', smtp_port: 587 });
+      expect(Buffer.compare(mine.encrypted_password, Buffer.alloc(40, 3))).toBe(0);
+      expect(mine.body).toContain('lote B2');
       expect(mine.subject).toMatch(/^Pedido de carta de correção - NF-e \d+ série 1$/);
       expect(mine.body).toContain('Solicitamos a emissão de carta de correção eletrônica (CC-e)');
       // Pego, não volta na próxima rodada antes da hora.
@@ -753,6 +786,7 @@ describe('pedido de carta de correção por e-mail', () => {
       await as(client, a.admin);
       const id = await postedWithCorrection(client);
       const email = await emailOf(client, id);
+      await branchMail(client, id);
       await asMail(client);
       await client.query('SELECT * FROM app.correction_email_claim(100)');
       expect((await client.query('SELECT app.correction_email_result($1, false, $2) AS s', [email.id, 'Servidor recusou'])).rows[0].s).toBe('pending');

@@ -4,7 +4,6 @@ import type { Response } from 'express';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
-import { smtpSettings } from '../mail/correction-mail.service.js';
 import { AppError } from '../observability/app-error.js';
 
 type Correction = { text: string } | null;
@@ -28,8 +27,15 @@ export class PurchaseCorrectionController {
   /** A pendência da nota ({ correction: null } quando não há). */
   @Get('purchase-invoices/:id/correction')
   async detail(@Param('id') id: string) {
-    // email_enabled: o servidor de e-mail está configurado (sem ele, o pedido por e-mail espera na fila).
-    return { correction: await this.correction(requireUuid(id)), email_enabled: smtpSettings() !== null };
+    // email_enabled: a filial da nota envia os pedidos pela conta de e-mail dela (sem isso, o pedido espera na fila).
+    const invoiceId = requireUuid(id);
+    const [correction, enabled] = await Promise.all([
+      this.correction(invoiceId),
+      this.database.withContext(async (client) =>
+        (await client.query<{ x: boolean }>('SELECT app.purchase_invoice_mail_enabled($1) AS x', [invoiceId])).rows[0].x,
+      ),
+    ]);
+    return { correction, email_enabled: enabled };
   }
 
   /** O pedido em PDF, para mandar ao fornecedor. */
