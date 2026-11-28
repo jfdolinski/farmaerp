@@ -78,7 +78,7 @@ async function ServiceInvoicesContent({ searchParams }: { searchParams: SearchPa
       <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Notas de serviço</h1>
-        <Link href="/notas">Notas de compra</Link>
+        <Link href="/notas">Entrada de mercadoria</Link>
       </div>
       <section className={styles.card}>
         <p className={styles.hint}>

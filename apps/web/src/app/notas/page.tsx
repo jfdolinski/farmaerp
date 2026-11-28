@@ -5,32 +5,13 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, moneyText, STATUS_LABELS } from "./format";
 import { AwarenessList, SummaryRow, UploadForm } from "./ui";
+import { EntryPanel, type Panel } from "./entry-panel";
+import { dateText } from "./format";
 import { CorrectionDaysForm } from "./correction-ui";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "Notas de compra · FarmaERP" };
-
-interface InvoiceListRow {
-  id: string;
-  branch_name: string;
-  supplier_name: string;
-  series: number;
-  number: string;
-  issued_at: string;
-  invoice_total: string;
-  status: string;
-  environment: number;
-  item_count: string;
-  pending_count: string;
-  source: string;
-  confirmation: string;
-  confirmation_required: boolean;
-  cancelled_at: string | null;
-}
-
-const STATUSES = ["review", "posted", "not_postable", "cancelled"];
+export const metadata: Metadata = { title: "Entrada de mercadoria · FarmaERP" };
 
 interface CorrectionRow {
   id: string;
@@ -54,7 +35,7 @@ const CORRECTION_STATUS: Record<CorrectionRow["status"], string> = {
   dismissed: "Dispensada",
 };
 
-type SearchParams = Promise<{ situacao?: string | string[]; aba?: string | string[] }>;
+type SearchParams = Promise<{ aba?: string | string[] }>;
 
 export default function InvoicesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -74,7 +55,7 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
     return (
       <>
         <AppHeader user={user} />
-        <h1>Notas de compra</h1>
+        <h1>Entrada de mercadoria</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as notas de compra.</p>
         </section>
@@ -82,19 +63,18 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
     );
   }
 
-  const { situacao, aba } = await searchParams;
-  const status = typeof situacao === "string" && STATUSES.includes(situacao) ? situacao : "";
-  const listInvoices = () => apiFetch<InvoiceListRow[]>(`/admin/purchase-invoices?status=${status}`);
-  // Os resumos aguardando ciência vêm sempre (dão o número da aba); a lista de notas, só na aba dela.
+  const { aba } = await searchParams;
+  const loadPanel = () => apiFetch<Panel>("/admin/purchase-entry-panel");
+  // Os resumos aguardando ciência vêm sempre (dão o número da aba); o painel, só na aba dele.
   const [requested, summaries, corrections] = await Promise.all([
-    aba === "ciencia" || aba === "correcoes" ? null : listInvoices(),
+    aba === "ciencia" || aba === "correcoes" ? null : loadPanel(),
     apiFetch<SummaryRow[]>("/admin/purchase-summaries"),
     // As pendências de carta de correção vêm sempre (dão o número e o destaque da aba).
     apiFetch<CorrectionRow[]>("/admin/purchase-corrections"),
   ]);
   const overdue = corrections.ok ? corrections.data.filter((row) => row.overdue).length : 0;
   const tabs: TabItem[] = [
-    { id: "notas", label: "Notas" },
+    { id: "notas", label: "Entrada" },
     ...(summaries.ok && summaries.data.length > 0
       ? [{ id: "ciencia", label: "Aguardando ciência", count: summaries.data.length, attention: true }]
       : []),
@@ -106,19 +86,19 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
     },
   ];
   const tab = activeTab(tabs, aba);
-  const invoices = tab === "notas" ? (requested ?? (await listInvoices())) : null;
+  const panel = tab === "notas" ? (requested ?? (await loadPanel())) : null;
   const setting = tab === "correcoes" ? await apiFetch<{ reminder_days: number; can_edit: boolean }>("/admin/purchase-correction-setting") : null;
-  const main = invoices ?? (tab === "correcoes" ? corrections : summaries);
+  const main = panel ?? (tab === "correcoes" ? corrections : summaries);
   if (!main.ok) redirectIfNeeded(main.error, "/notas");
 
   return (
     <>
       <AppHeader user={user} />
       <div className={styles.header}>
-        <h1>Notas de compra</h1>
+        <h1>Entrada de mercadoria</h1>
         <Link href="/fornecedores">Fornecedores</Link>
       </div>
-      <Tabs base="/notas" items={tabs} active={tab} keep={status ? { situacao: status } : {}}>
+      <Tabs base="/notas" items={tabs} active={tab}>
         {!summaries.ok && <ErrorNotice error={summaries.error} />}
         {tab === "ciencia" && summaries.ok && (
           <section className={styles.card}>
@@ -194,85 +174,19 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
             )}
           </>
         )}
-        {tab === "notas" && invoices && (
+        {tab === "notas" && panel && (
           <>
+            {!panel.ok && <ErrorNotice error={panel.error} />}
+            {panel.ok && <EntryPanel panel={panel.data} />}
             {canManage && (
-              <section className={styles.card}>
-                <h2>Importar XML</h2>
+              <details className={styles.card}>
+                <summary>Importar XML manualmente</summary>
+                <p className={styles.hint}>
+                  As notas chegam sozinhas pelo download da Sefaz e pelo e-mail da filial. Use isto só para um XML que não chegou.
+                </p>
                 <UploadForm />
-              </section>
+              </details>
             )}
-            <section className={styles.card}>
-              <form action="/notas" className={styles.inline}>
-                <label>
-                  Situação
-                  <select name="situacao" defaultValue={status}>
-                    <option value="">Todas</option>
-                    <option value="review">Em conferência</option>
-                    <option value="posted">Lançada no estoque</option>
-                    <option value="not_postable">Não vai para o estoque</option>
-                    <option value="cancelled">Cancelada</option>
-                  </select>
-                </label>
-                <button type="submit">Filtrar</button>
-              </form>
-              {!invoices.ok && <ErrorNotice error={invoices.error} />}
-              {invoices.ok && invoices.data.length === 0 && (
-                <p className={styles.hint}>Nenhuma nota importada ainda.</p>
-              )}
-              {invoices.ok && invoices.data.length > 0 && (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Nota</th>
-                        <th>Fornecedor</th>
-                        <th>Filial</th>
-                        <th>Emissão</th>
-                        <th>Valor</th>
-                        <th>Situação</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {invoices.data.map((invoice) => (
-                        <tr key={invoice.id}>
-                          <td>
-                            <Link href={`/notas/${invoice.id}`}>
-                              {invoice.number} / {invoice.series}
-                            </Link>
-                            {invoice.environment === 2 && <small className={styles.warning}>Teste da Sefaz</small>}
-                          </td>
-                          <td>{invoice.supplier_name}</td>
-                          <td>{invoice.branch_name}</td>
-                          <td>{dateText(invoice.issued_at)}</td>
-                          <td>{moneyText(invoice.invoice_total)}</td>
-                          <td>
-                            {STATUS_LABELS[invoice.status] ?? invoice.status}
-                            {invoice.status === "review" && Number(invoice.pending_count) > 0 && (
-                              <small className={styles.warning}>
-                                {invoice.pending_count} de {invoice.item_count} itens a conferir
-                              </small>
-                            )}
-                            {invoice.status === "review" && Number(invoice.pending_count) === 0 && (
-                              <small>Todos os itens ligados</small>
-                            )}
-                            {invoice.cancelled_at && invoice.status === "posted" && (
-                              <small className={styles.warning}>Cancelada pelo emitente depois do lançamento</small>
-                            )}
-                            {invoice.status !== "cancelled" && (
-                              <small className={invoice.confirmation === "confirmed" ? undefined : styles.hint}>
-                                {CONFIRMATION_LABELS[invoice.confirmation] ?? invoice.confirmation}
-                                {invoice.source !== "manual" && ` · por ${ARRIVAL_LABELS[invoice.source] ?? invoice.source}`}
-                              </small>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
           </>
         )}
       </Tabs>
