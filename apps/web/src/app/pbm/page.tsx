@@ -38,6 +38,13 @@ interface Authorization {
   sale_number: number | null;
   missing_sale: boolean;
   undo_reason: string | null;
+  reversals: {
+    kind: "cancel" | "return";
+    status: "pending" | "done" | "failed";
+    attempts: number;
+    last_error: string | null;
+    return_code: string | null;
+  }[];
   items: { product_name: string; quantity: number; list_price: number; pbm_price: number }[];
 }
 
@@ -278,6 +285,18 @@ async function PbmContent({ searchParams }: { searchParams: SearchParams }) {
                             {row.sale_number !== null && <small className={styles.hint}> · venda {row.sale_number}</small>}
                             {row.missing_sale && <small className={styles.warning}> · a venda ainda não chegou à central</small>}
                             {row.undo_reason && <small className={styles.hint}> · {row.undo_reason}</small>}
+                            {(row.reversals ?? []).map((reversal, index) => (
+                              <div key={index}>
+                                <small className={reversal.status === "failed" ? styles.warning : styles.hint}>
+                                  Estorno {reversal.kind === "cancel" ? "do cancelamento" : `da devolução ${reversal.return_code ?? ""}`}:{" "}
+                                  {reversal.status === "done"
+                                    ? "feito no programa"
+                                    : reversal.status === "failed"
+                                      ? `não aceito pelo programa depois de ${reversal.attempts} tentativas (${reversal.last_error ?? "sem motivo"}); acerte com o programa`
+                                      : `pendente, a central tenta de novo sozinha${reversal.attempts > 0 ? ` (${reversal.attempts} tentativa${reversal.attempts > 1 ? "s" : ""})` : ""}`}
+                                </small>
+                              </div>
+                            ))}
                           </td>
                         </tr>
                       ))}

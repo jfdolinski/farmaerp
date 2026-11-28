@@ -4,10 +4,12 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { generateKeyPairSync, randomInt, randomUUID, sign } from 'node:crypto';
 import { Writable } from 'node:stream';
+import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
+import { PbmService } from './../src/pbm/pbm.service.js';
 import { challengeMessage, pairingProofMessage } from './../src/terminals/terminal-crypto.js';
 
 const ADMIN_EMAIL = 'admin@farmaerp.test';
@@ -18,6 +20,23 @@ const DIPIRONA = '019a0000-0000-7000-8000-000000000027';
 const OTHER = '019a0000-0000-7000-8000-000000000033';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Comando direto no banco pela conexão do migrador (para montar o que só o tempo faria). */
+async function asMigrator<T>(sql: string, params: unknown[]): Promise<T[]> {
+  const client = new pg.Client({
+    host: process.env.DB_HOST ?? '127.0.0.1',
+    port: Number(process.env.DB_PORT ?? 5432),
+    user: 'farmaerp_migrator',
+    password: process.env.FARMAERP_MIGRATOR_PASSWORD,
+    database: process.env.DB_NAME,
+  });
+  await client.connect();
+  try {
+    return (await client.query(sql, params)).rows as T[];
+  } finally {
+    await client.end();
+  }
+}
 
 describe('PBM contra o banco real', () => {
   let app: INestApplication<App>;
@@ -32,6 +51,7 @@ describe('PBM contra o banco real', () => {
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
 
   beforeAll(async () => {
+    process.env.PBM_WORKER = 'off';
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(new Writable({ write: (_c, _e, cb) => cb() })))).compile();
     moduleFixture.useLogger(false);
@@ -58,6 +78,7 @@ describe('PBM contra o banco real', () => {
 
   afterAll(async () => {
     await app.close();
+    delete process.env.PBM_WORKER;
   });
 
   it('retaguarda: cria o programa, liga na filial, guarda os dados de acesso sem devolver e mantém as regras; quem não tem a permissão fica de fora', async () => {
@@ -120,5 +141,37 @@ describe('PBM contra o banco real', () => {
     expect(report.find((row) => row.id === dropped.id)).toMatchObject({ status: 'undone', undo_reason: 'Cliente desistiu' });
     expect(JSON.stringify(report)).not.toContain('52998224725');
     expect(codeOf(await admin('get', '/pbm/authorizations?from=ontem').expect(422))).toBe('FA005');
+  });
+
+  it('rotina: expira a autorização vencida sem venda e envia o estorno pendente, que desfaz a autorização', async () => {
+    const { id: programId } = (await admin('post', '/pbm/programs').send({ name: `Programa rotina ${randomInt(1e9)}` }).expect(201)).body as Json;
+    await admin('post', `/pbm/programs/${programId}/branches/${CENTRO}`).send({ active: true }).expect(200);
+    await admin('post', `/pbm/programs/${programId}/rules`).send({ productId: DIPIRONA, percent: 40 }).expect(200);
+    const done = (await terminal('post', '/authorize').send({ programId, beneficiary: '52998224725', items: [{ productId: DIPIRONA, quantity: 1, unitPrice: 12.9 }] })
+      .expect(200)).body as Json;
+    await terminal('post', `/${done.id}/confirm`).send({ saleId: randomUUID() }).expect(200);
+    // Venda cancelada (o estorno que o gatilho criaria) e uma autorização que venceu sem venda.
+    const [reversal] = await asMigrator<{ id: string }>(
+      `INSERT INTO pbm_reversal (economic_group_id, branch_id, authorization_id, kind)
+       SELECT economic_group_id, branch_id, id, 'cancel' FROM pbm_authorization WHERE id = $1 RETURNING id`, [done.id],
+    );
+    await asMigrator(
+      `INSERT INTO pbm_reversal_item (economic_group_id, reversal_id, product_id, quantity)
+       SELECT economic_group_id, $1, product_id, quantity FROM pbm_authorization_item WHERE authorization_id = $2`, [reversal.id, done.id],
+    );
+    const [old] = await asMigrator<{ id: string }>(
+      `INSERT INTO pbm_authorization (economic_group_id, branch_id, terminal_id, program_id, beneficiary_document, external_id,
+                                      list_total, pbm_total, authorized_at, expires_at)
+       SELECT economic_group_id, branch_id, terminal_id, program_id, beneficiary_document, $2, 10, 6, now() - interval '2 hours', now() - interval '1 hour'
+         FROM pbm_authorization WHERE id = $1 RETURNING id`, [done.id, `VENCIDA-${randomInt(1e9)}`],
+    );
+    const result = await app.get(PbmService).tick();
+    expect(result.expired).toBeGreaterThanOrEqual(1);
+    expect(result.reversed).toBeGreaterThanOrEqual(1);
+    const report = (await admin('get', `/pbm/authorizations?branch=${CENTRO}`).expect(200)).body as Json[];
+    expect(report.find((row) => row.id === old.id)).toMatchObject({ status: 'expired' });
+    expect(report.find((row) => row.id === done.id)).toMatchObject({
+      status: 'undone', undo_reason: 'Venda cancelada: estorno no programa', reversals: [{ kind: 'cancel', status: 'done', attempts: 1 }],
+    });
   });
 });
