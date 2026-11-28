@@ -610,6 +610,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo; se continuar, informe o suporte com o código abaixo.',
     retryable: true,
   ),
+  'FA622': ErrorCatalogEntry(
+    code: 'FA622',
+    message: 'Os dados do e-mail da filial são inválidos.',
+    action: 'Confira o endereço, os servidores e as portas informados.',
+    retryable: false,
+  ),
+  'FA623': ErrorCatalogEntry(
+    code: 'FA623',
+    message: 'Informe a senha do e-mail antes de ligar as funções.',
+    action: 'Salve a senha de app da conta e depois ligue o envio ou a leitura dos e-mails.',
+    retryable: false,
+  ),
+  'FA624': ErrorCatalogEntry(
+    code: 'FA624',
+    message: 'A filial ainda não tem e-mail configurado.',
+    action: 'Salve o endereço de e-mail da filial antes de informar a senha ou testar.',
+    retryable: false,
+  ),
+  'FA625': ErrorCatalogEntry(
+    code: 'FA625',
+    message: 'O servidor de e-mail recusou o usuário ou a senha.',
+    action: 'Confira o endereço e gere uma nova senha de app na conta Google (Segurança > Senhas de app).',
+    retryable: false,
+  ),
+  'FA626': ErrorCatalogEntry(
+    code: 'FA626',
+    message: 'Não foi possível falar com o servidor de e-mail.',
+    action: 'Confira o servidor e a porta e tente de novo em alguns minutos.',
+    retryable: true,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

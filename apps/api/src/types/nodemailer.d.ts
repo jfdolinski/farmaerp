@@ -16,6 +16,7 @@ declare module 'nodemailer' {
 
   export interface Transporter {
     sendMail(options: MailOptions): Promise<{ messageId: string }>;
+    verify(): Promise<true>;
     close(): void;
   }
 
@@ -25,6 +26,7 @@ declare module 'nodemailer' {
     secure: boolean;
     auth?: { user: string; pass: string };
     ignoreTLS?: boolean;
+    requireTLS?: boolean;
     connectionTimeout?: number;
     greetingTimeout?: number;
     socketTimeout?: number;
