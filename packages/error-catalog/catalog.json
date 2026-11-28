@@ -333,7 +333,8 @@
       "user_pin_history_id_uuid_v7_check",
       "branch_mail_message_id_uuid_v7_check",
       "sale_email_id_uuid_v7_check",
-      "dashboard_stock_day_id_uuid_v7_check"
+      "dashboard_stock_day_id_uuid_v7_check",
+      "purchase_payable_payment_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4729,5 +4730,39 @@
       "sale_email_manual_check",
       "sale_email_auto_key"
     ]
+  },
+  "FA658": {
+    "message": "Há títulos desta nota já baixados.",
+    "action": "Estorne as baixas em Contas a pagar antes de confirmar os títulos de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA659": {
+    "message": "Os dados da baixa são inválidos.",
+    "action": "Confira a data (até hoje), o valor (até o saldo do título), os juros, o desconto e a forma de pagamento.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_payable_paid_check",
+      "purchase_payable_status_paid_check",
+      "purchase_payable_payment_principal_check",
+      "purchase_payable_payment_interest_check",
+      "purchase_payable_payment_discount_check",
+      "purchase_payable_payment_method_check",
+      "purchase_payable_payment_note_check",
+      "purchase_payable_payment_reason_check",
+      "purchase_payable_payment_reversal_check"
+    ]
+  },
+  "FA660": {
+    "message": "Esta baixa já foi estornada.",
+    "action": "Atualize a tela para ver a situação do título.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

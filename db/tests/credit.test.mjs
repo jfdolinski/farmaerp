@@ -528,3 +528,130 @@ describe('venda e recebimento vindos do PDV', () => {
     expect(await call(b.admin, 'SELECT * FROM app.list_credit_accounts($1, NULL)', ['all'])).toEqual([]);
   });
 });
+
+describe('painel: crediário e cashback', () => {
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const shift = (iso, days) => {
+    const date = new Date(`${iso}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const finance = async (user, filters = {}) =>
+    (await call(user, 'SELECT app.dashboard_finance($1::date, $2::date, $3::jsonb) AS x', [shift(today(), -6), today(), JSON.stringify(filters)]))[0].x;
+  const money = (value) => Math.round(value * 100) / 100;
+
+  it('em aberto, vencido, inadimplência, recebido, previsão, clientes em atraso e cashback, pela filial da venda', async () => {
+    const before = (await finance(a.admin, { branch: a.branch1.id })).credit;
+    // Cliente atrasado: venda de 60 dias atrás em 1 parcela (vencida). Cliente em dia: venda de hoje em 2.
+    const late = await newCustomer();
+    const fine = await newCustomer();
+    await openAccount(late, 200);
+    await openAccount(fine, 200);
+    currentCustomer = late;
+    const old = await creditSale(late, 30, await schedule(30, 1));
+    expect(old.result.status).toBe('applied');
+    // A parcela vira vencida há 30 dias (o vencimento não muda pelo app: só o dono do banco, para o teste).
+    const owner = await ownerPool.connect();
+    try {
+      await owner.query('BEGIN');
+      await owner.query('ALTER TABLE credit_installment DISABLE TRIGGER block_immutable_columns');
+      await owner.query("UPDATE credit_installment SET due_date = (now() AT TIME ZONE 'America/Sao_Paulo')::date - 30 WHERE sale_id = $1", [old.payload.id]);
+      await owner.query('ALTER TABLE credit_installment ENABLE TRIGGER block_immutable_columns');
+      await owner.query('COMMIT');
+    } catch (error) {
+      await owner.query('ROLLBACK');
+      throw error;
+    } finally {
+      owner.release();
+    }
+    currentCustomer = fine;
+    const recent = await creditSale(fine, 50, await schedule(50, 2));
+    expect(recent.result.status).toBe('applied');
+    const due = (await ownerPool.query('SELECT due_date::text AS d FROM credit_installment WHERE sale_id = $1', [old.payload.id])).rows[0].d;
+    expect(due < today()).toBe(true);
+    // Recebe R$ 10 do cliente em dia, hoje.
+    expect(codes(await push([['credit_payment', receive(fine, 10)]]))).toEqual([['applied', null]]);
+
+    const after = (await finance(a.admin, { branch: a.branch1.id })).credit;
+    expect(money(after.open - before.open)).toBe(70);
+    expect(money(after.overdue - before.overdue)).toBe(30);
+    expect(after.overdue_customers - before.overdue_customers).toBe(1);
+    expect(money(after.received.current - before.received.current)).toBe(10);
+    // Recebido é só o que entrou de verdade (devolução e cancelamento abatem, mas não são recebimento).
+    const received = (await ownerPool.query(
+      `SELECT COALESCE(sum(al.principal + al.interest + al.fee), 0)::float AS s
+         FROM credit_allocation al JOIN credit_payment cp ON cp.id = al.payment_id JOIN credit_installment i ON i.id = al.installment_id
+        WHERE i.branch_id = $1 AND al.deleted_at IS NULL AND cp.method NOT IN ('return', 'cancel')
+          AND al.received_on BETWEEN ($2::date - 6) AND $2::date`,
+      [a.branch1.id, today()],
+    )).rows[0].s;
+    expect(after.received.current).toBe(money(received));
+    expect(Number((await ownerPool.query("SELECT count(*) AS n FROM credit_payment WHERE method = 'return'")).rows[0].n)).toBeGreaterThan(0);
+    // Período de muito tempo atrás: nada recebido.
+    const longAgo = (await call(a.admin, 'SELECT app.dashboard_finance($1::date, $2::date, $3::jsonb) AS x', [shift(today(), -200), shift(today(), -190), JSON.stringify({ branch: a.branch1.id })]))[0].x;
+    expect(longAgo.credit.received).toMatchObject({ current: 0, previous: 0 });
+    expect(after.default_pct).toBe(Math.round((10000 * after.overdue) / after.open) / 100);
+    expect(after.weeks).toHaveLength(8);
+    // A previsão das 8 semanas traz as parcelas do cliente em dia que vencem nelas (o recebido sai da primeira).
+    const inWindow = (await ownerPool.query(
+      "SELECT COALESCE(sum(amount), 0)::float AS s FROM credit_installment WHERE sale_id = $1 AND due_date <= (now() AT TIME ZONE 'America/Sao_Paulo')::date + 55",
+      [recent.payload.id],
+    )).rows[0].s;
+    expect(money(after.weeks.reduce((sum, w) => sum + w.amount, 0) - before.weeks.reduce((sum, w) => sum + w.amount, 0))).toBe(money(inWindow - 10));
+    const row = after.late.find((r) => r.customer_id === late);
+    expect(row).toMatchObject({ overdue: 30, installments: 1, oldest_due: due, name: expect.stringContaining('Cliente crediário') });
+    expect(row.document).toMatch(/^\d{3}\.\*{3}\.\*{3}-\d{2}$/);
+
+    // Cashback: lote ganho hoje (R$ 5) e uso confirmado (R$ 2) do cliente em dia.
+    await ownerPool.query(
+      `INSERT INTO cashback_entry (economic_group_id, customer_id, branch_id, kind, amount, available_at, expires_at)
+       VALUES ($1, $2, $3, 'earn', 5, now() - interval '1 minute', now() + interval '30 days')`,
+      [a.group.id, fine, a.branch1.id],
+    );
+    await ownerPool.query(
+      `INSERT INTO cashback_entry (economic_group_id, customer_id, branch_id, kind, amount, status)
+       VALUES ($1, $2, $3, 'use', 2, 'confirmed')`,
+      [a.group.id, fine, a.branch1.id],
+    );
+    const cashback = (await finance(a.admin, { branch: a.branch1.id })).credit.cashback;
+    expect(money(cashback.earned.current - after.cashback.earned.current)).toBe(5);
+    expect(money(cashback.used.current - after.cashback.used.current)).toBe(2);
+    // O saldo é o do extrato do cashback (o uso de verdade consome os lotes; este uso solto não consome).
+    expect(money(cashback.balance - after.cashback.balance)).toBe(5);
+    // Ganho em outra filial e uso só reservado não contam aqui; o lote que ainda vai liberar entra no saldo.
+    await ownerPool.query(
+      `INSERT INTO cashback_entry (economic_group_id, customer_id, branch_id, kind, amount, available_at, expires_at)
+       VALUES ($1, $2, $3, 'earn', 7, now() - interval '1 minute', now() + interval '30 days'),
+              ($1, $2, $4, 'earn', 6, now() + interval '5 days', now() + interval '60 days')`,
+      [a.group.id, fine, a.branch2.id, a.branch1.id],
+    );
+    await ownerPool.query(
+      `INSERT INTO cashback_entry (economic_group_id, customer_id, branch_id, kind, amount, status)
+       VALUES ($1, $2, $3, 'use', 4, 'reserved')`,
+      [a.group.id, fine, a.branch1.id],
+    );
+    const more = (await finance(a.admin, { branch: a.branch1.id })).credit.cashback;
+    expect(money(more.earned.current - cashback.earned.current)).toBe(6);
+    expect(money(more.used.current - cashback.used.current)).toBe(0);
+    // Saldo dos clientes que ganharam na filial: o lote de 7 da filial 2 é do mesmo cliente (o saldo é da rede).
+    expect(money(more.balance - cashback.balance)).toBe(13);
+
+    // Outra filial não tem essas vendas.
+    const other = (await finance(a.admin, { branch: a.branch2.id })).credit;
+    expect(other.late.some((r) => r.customer_id === late)).toBe(false);
+  });
+
+  it('quem vê o crediário sem ver clientes recebe o nome mascarado; sem o crediário, a parte não vem', async () => {
+    const { rows: [role] } = await ownerPool.query("INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING *", [a.group.id, `Só crediário ${tag()}`]);
+    await ownerPool.query("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'credit.view'", [role.id]);
+    const user = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, 'Vê crediário'])).rows[0];
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role.id, a.branch1.id]);
+    const f = await finance(user);
+    expect(f.payables).toBeNull();
+    expect(f.credit.late.length).toBeGreaterThan(0);
+    expect(f.credit.late.every((r) => /^.\*\*\*$/.test(r.name))).toBe(true);
+    // O operador de caixa não vê o financeiro.
+    await expect(finance(operator)).rejects.toSatisfy(hasCode('FA002'));
+  });
+});

@@ -826,6 +826,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o código ao suporte.',
     retryable: false,
   ),
+  'FA658': ErrorCatalogEntry(
+    code: 'FA658',
+    message: 'Há títulos desta nota já baixados.',
+    action: 'Estorne as baixas em Contas a pagar antes de confirmar os títulos de novo.',
+    retryable: false,
+  ),
+  'FA659': ErrorCatalogEntry(
+    code: 'FA659',
+    message: 'Os dados da baixa são inválidos.',
+    action: 'Confira a data (até hoje), o valor (até o saldo do título), os juros, o desconto e a forma de pagamento.',
+    retryable: false,
+  ),
+  'FA660': ErrorCatalogEntry(
+    code: 'FA660',
+    message: 'Esta baixa já foi estornada.',
+    action: 'Atualize a tela para ver a situação do título.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
