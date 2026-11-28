@@ -646,6 +646,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use o servidor do provedor de e-mail (por exemplo smtp.gmail.com e imap.gmail.com), não um endereço interno.',
     retryable: false,
   ),
+  'FA628': ErrorCatalogEntry(
+    code: 'FA628',
+    message: 'Esta nota ainda não está pronta para a conferência.',
+    action: 'Ligue todos os produtos e espere a confirmação da Sefaz; nota cancelada pelo emitente não entra.',
+    retryable: false,
+  ),
+  'FA629': ErrorCatalogEntry(
+    code: 'FA629',
+    message: 'A contagem está incompleta ou inválida.',
+    action: 'Informe a quantidade contada de todos os itens, uma vez cada, com até 4 casas decimais.',
+    retryable: false,
+  ),
+  'FA630': ErrorCatalogEntry(
+    code: 'FA630',
+    message: 'A conferência desta nota não pode ser alterada.',
+    action: 'A conferência já foi concluída ou não há divergência para aceitar. Atualize a tela.',
+    retryable: false,
+  ),
+  'FA631': ErrorCatalogEntry(
+    code: 'FA631',
+    message: 'Faça a conferência (check-in) da nota antes de lançar.',
+    action: 'Abra a nota, faça a conferência dos itens e depois lance.',
+    retryable: false,
+  ),
+  'FA632': ErrorCatalogEntry(
+    code: 'FA632',
+    message: 'Informe o motivo para aceitar a divergência.',
+    action: 'Escreva por que a quantidade contada é a que vale (até 500 caracteres).',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

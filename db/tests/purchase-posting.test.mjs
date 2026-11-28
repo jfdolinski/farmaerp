@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot,
-} from './helpers.mjs';
+  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 let a;
 let b;
@@ -85,7 +84,7 @@ const invoiceFor = (client, prod, itemData = {}, invoiceData = {}) =>
   importInvoice(client, invoice({ items: [item({ barcode: prod.code, ...itemData })], ...invoiceData }));
 const itemsOf = (client, invoiceId) =>
   client.query('SELECT * FROM purchase_invoice_item WHERE invoice_id = $1 ORDER BY item_number', [invoiceId]).then((r) => r.rows);
-const post = (client, id) => client.query('SELECT app.post_purchase_invoice($1)', [id]);
+const post = (client, id) => postInvoice(client, id);
 const reverse = (client, id, reason = 'Produto ligado errado') => client.query('SELECT app.reverse_purchase_invoice($1, $2)', [id, reason]);
 const release = (client, itemId, reason = 'Reajuste do fornecedor') => client.query('SELECT app.release_purchase_item_cost($1, $2)', [itemId, reason]);
 const setBatches = (client, itemId, batches) => client.query('SELECT app.set_purchase_item_batches($1, $2::jsonb)', [itemId, JSON.stringify(batches)]);
@@ -802,5 +801,183 @@ describe('saldo negativo e travas da tabela', () => {
         [lockedItem.id], 'FA941',
       );
     });
+  });
+});
+
+describe('conferência cega (check-in)', () => {
+  const checkin = (client, id) => client.query('SELECT app.purchase_checkin($1) AS c', [id]).then((r) => r.rows[0].c);
+  const submit = (client, id, counts) => client.query('SELECT app.submit_purchase_checkin($1, $2::jsonb) AS r', [id, JSON.stringify(counts)]).then((r) => r.rows[0].r);
+  const accept = (client, id, reason = 'Faltou na entrega; fornecedor avisado') => client.query('SELECT app.accept_purchase_checkin($1, $2)', [id, reason]);
+  const directPost = (client, id) => client.query('SELECT app.post_purchase_invoice($1)', [id]);
+  const countsOf = (items, quantities) => items.map((it, i) => ({ item_id: it.id, quantity: quantities[i] }));
+  /** Nota de dois itens: A (2 caixas, R$ 21) e B (3 caixas, R$ 30). */
+  async function twoItems(client) {
+    const prodA = await product(client);
+    const prodB = await product(client);
+    const id = await importInvoice(client, invoice({
+      items: [
+        item({ barcode: prodA.code, quantity: '2.0000', productsValue: '21.00' }),
+        item({ number: 2, barcode: prodB.code, quantity: '3.0000', productsValue: '30.00' }),
+      ],
+      totals: { products: '51.00', invoice: '51.00' },
+    }));
+    return { id, prodA, prodB, items: await itemsOf(client, id) };
+  }
+
+  it('é cega: a tela recebe os itens sem a quantidade; nota não pronta não abre; lançar sem conferência não pode', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, items } = await twoItems(client);
+      const before = await checkin(client, id);
+      expect(before).toMatchObject({ status: null, blocker: null, can_count: true, can_accept: true, shortages: [] });
+      expect(before.items).toHaveLength(2);
+      for (const row of before.items) {
+        expect(row).not.toHaveProperty('invoice_quantity');
+        expect(row).not.toHaveProperty('counted_quantity');
+        expect(row).not.toHaveProperty('divergent');
+      }
+      await expectCode(client, () => directPost(client, id), 'FA631');
+      // Item sem produto: não abre.
+      const loose = await importInvoice(client, invoice());
+      expect((await checkin(client, loose)).blocker).toBe('unlinked');
+      const [looseItem] = await itemsOf(client, loose);
+      await expectCode(client, () => submit(client, loose, [{ item_id: looseItem.id, quantity: 2 }]), 'FA628');
+      // Contagem incompleta, repetida, negativa, com casas demais ou de item de outra nota.
+      const bad = [
+        countsOf(items.slice(0, 1), [2]),
+        [{ item_id: items[0].id, quantity: 2 }, { item_id: items[0].id, quantity: 3 }],
+        countsOf(items, [2, -1]),
+        countsOf(items, [2, 3.00001]),
+        countsOf(items, [2, '3']),
+        [{ item_id: items[0].id, quantity: 2 }, { item_id: looseItem.id, quantity: 3 }],
+      ];
+      for (const counts of bad) await expectCode(client, () => submit(client, id, counts), 'FA629');
+      await expectCode(client, () => client.query("SELECT app.submit_purchase_checkin($1, '{}'::jsonb)", [id]), 'FA629');
+
+      // Em produção, sem a confirmação da Sefaz, não abre.
+      const prodC = await product(client);
+      const unconfirmed = (await client.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, false) AS id', [
+        JSON.stringify(invoice({ environment: 1, items: [item({ barcode: prodC.code })] })), XML, createHash('sha256').update(XML).digest('hex'),
+      ])).rows[0].id;
+      expect((await checkin(client, unconfirmed)).blocker).toBe('unconfirmed');
+      const [unconfirmedItem] = await itemsOf(client, unconfirmed);
+      await expectCode(client, () => submit(client, unconfirmed, [{ item_id: unconfirmedItem.id, quantity: 2 }]), 'FA628');
+
+      // Cancelada pelo emitente (a distribuição da Sefaz avisa): não abre.
+      const { rows: [{ access_key: key }] } = await client.query('SELECT access_key FROM purchase_invoice WHERE id = $1', [id]);
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'dfe', true)");
+      await client.query('SELECT app.dfe_record_cancellation($1, $2)', [a.branch1.id, key]);
+      await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.worker', '', true)", [a.admin.id]);
+      expect((await checkin(client, id)).blocker).not.toBeNull();
+    });
+  });
+
+  it('bateu: check-in feito, a nota lança e a conferência não muda mais', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, prodA, items } = await twoItems(client);
+      expect(await submit(client, id, countsOf(items, [2, 3]))).toEqual({ status: 'done', attempt: 1, divergent: [] });
+      const done = await checkin(client, id);
+      expect(done).toMatchObject({ status: 'done', attempts: 1, counted_by: a.admin.name });
+      // Terminada, as quantidades aparecem.
+      expect(done.items[0]).toMatchObject({ invoice_quantity: 2, counted_quantity: 2, divergent: false });
+      await expectCode(client, () => submit(client, id, countsOf(items, [2, 3])), 'FA630');
+      await expectCode(client, () => accept(client, id), 'FA630');
+      await directPost(client, id);
+      expect(await statusOf(client, id)).toBe('posted');
+      expect(await stockOf(client, prodA.id)).toBe('2.000');
+      const audit = (await client.query("SELECT kind, detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'checkin_counted'", [id])).rows;
+      expect(audit).toEqual([{ kind: 'checkin_counted', detail: { attempt: 1, status: 'done', divergent_items: 0 } }]);
+    });
+  });
+
+  it('não bateu: diz só quais itens, conta de novo; aceita com motivo vira entrada com erro, entra o contado e a falta vira devolução pendente', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, prodA, prodB, items } = await twoItems(client);
+      const first = await submit(client, id, countsOf(items, [1, 4]));
+      expect(first.status).toBe('divergent');
+      expect([...first.divergent].sort()).toEqual([items[0].id, items[1].id].sort());
+      // A tela sabe quais itens, mas não as quantidades.
+      const blind = await checkin(client, id);
+      expect(blind).toMatchObject({ status: 'divergent', attempts: 1 });
+      expect(blind.items.map((row) => row.divergent)).toEqual([true, true]);
+      expect(blind.items[0]).not.toHaveProperty('invoice_quantity');
+      expect(blind.items[0]).not.toHaveProperty('counted_quantity');
+      await expectCode(client, () => directPost(client, id), 'FA631');
+      const panelRow = async () => (await client.query('SELECT app.purchase_entry_panel(NULL) AS p', [])).rows[0].p.rows.find((row) => row.id === id);
+      expect(await panelRow()).toMatchObject({ checkin_status: 'divergent', problems: expect.arrayContaining(['checkin_divergent']) });
+      // Recontagem: o B bateu, o A não.
+      expect(await submit(client, id, countsOf(items, [1, 3]))).toEqual({ status: 'divergent', attempt: 2, divergent: [items[0].id] });
+      // Só quem tem a permissão aceita, e com motivo.
+      await client.query("SELECT set_config('app.user_id', $1, true)", [manager.id]);
+      await expectCode(client, () => accept(client, id), 'FA002');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [a.admin.id]);
+      await expectCode(client, () => accept(client, id, '  '), 'FA632');
+      await expectCode(client, () => accept(client, id, null), 'FA632');
+      await accept(client, id);
+      const accepted = await checkin(client, id);
+      expect(accepted).toMatchObject({ status: 'accepted', accepted_by: a.admin.name, accept_reason: 'Faltou na entrega; fornecedor avisado' });
+      expect(accepted.items[0]).toMatchObject({ invoice_quantity: 2, counted_quantity: 1, divergent: true });
+      expect(await panelRow()).toMatchObject({ checkin_status: 'accepted', problems: expect.arrayContaining(['entry_error']) });
+      expect((await panelRow()).problems).not.toContain('checkin_divergent');
+      expect(accepted.shortages).toEqual([{ item_number: 1, description: 'ITEM DE TESTE', quantity: 1, value: 10.5, status: 'pending' }]);
+      // Entra o contado; o custo por unidade continua o da nota (R$ 21 ÷ 2), não R$ 21 ÷ 1.
+      await directPost(client, id);
+      expect(await stockOf(client, prodA.id)).toBe('1.000');
+      expect(await stockOf(client, prodB.id)).toBe('3.000');
+      expect(Number(await averageCost(client, prodA.id))).toBe(10.5);
+      const kinds = (await client.query("SELECT kind, detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind LIKE 'checkin%' ORDER BY occurred_at, id", [id])).rows;
+      expect(kinds.map((row) => row.kind)).toEqual(['checkin_counted', 'checkin_counted', 'checkin_accepted']);
+      expect(kinds[2].detail).toEqual({ reason: 'Faltou na entrega; fornecedor avisado', shortages: 1 });
+    });
+  });
+
+  it('sobra entra pelo contado; item que não chegou (zero) fica de fora do estoque e do custo', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, prodA, prodB, items } = await twoItems(client);
+      await submit(client, id, countsOf(items, [0, 5]));
+      await accept(client, id, 'Item 1 não veio; veio a mais do 2');
+      await directPost(client, id);
+      expect(await stockOf(client, prodA.id)).toBe('0');
+      expect(await averageCost(client, prodA.id)).toBeNull();
+      expect(await stockOf(client, prodB.id)).toBe('5.000');
+      expect(Number(await averageCost(client, prodB.id))).toBe(10);
+      // Só a falta vira devolução; a sobra não.
+      expect((await checkin(client, id)).shortages).toEqual([{ item_number: 1, description: 'ITEM DE TESTE', quantity: 2, value: 21, status: 'pending' }]);
+    });
+  });
+
+  it('com lote: os lotes conferem com o contado, não com a nota', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      await client.query('SELECT app.set_batch_tracking($1, $2, true)', [prod.id, a.branch1.id]);
+      const id = await invoiceFor(client, prod, {
+        quantity: '3', productsValue: '30.00', batches: [{ number: 'L1', quantity: '3', expiresOn: '2029-06-01' }],
+      });
+      const [it] = await itemsOf(client, id);
+      await submit(client, id, [{ item_id: it.id, quantity: 2 }]);
+      await accept(client, id);
+      // Os lotes do XML somam 3, e entraram 2: precisa acertar os lotes.
+      expect((await posting(client, id))[0]).toMatchObject({ batch_status: 'mismatch' });
+      await expectCode(client, () => directPost(client, id), 'FA936');
+      await setBatches(client, it.id, [{ number: 'L1', quantity: '2', expiresOn: '2029-06-01' }]);
+      expect((await posting(client, id))[0]).toMatchObject({ batch_status: 'ok' });
+      await directPost(client, id);
+      expect(await stockOf(client, prod.id)).toBe('2.000');
+    });
+  });
+
+  it('só quem tem a permissão confere; as permissões novas não vêm em perfil nenhum além do Administrador; outro grupo não vê', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, items } = await twoItems(client);
+      await client.query("SELECT set_config('app.user_id', $1, true)", [buyer.id]);
+      expect(await checkin(client, id)).toMatchObject({ can_count: false, can_accept: false });
+      await expectCode(client, () => submit(client, id, countsOf(items, [2, 3])), 'FA002');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
+      await expectCode(client, () => checkin(client, id), 'FA006');
+    });
+    const { rows } = await ownerPool.query(
+      `SELECT r.name FROM role_permission rp JOIN role r ON r.id = rp.role_id JOIN permission p ON p.id = rp.permission_id
+        WHERE p.code IN ('purchases.checkin', 'purchases.checkin_accept') AND rp.deleted_at IS NULL`,
+    );
+    expect(rows).toEqual([]);
   });
 });

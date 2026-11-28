@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot } from './helpers.mjs';
+import { appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 let a;
 let b;
@@ -101,7 +101,7 @@ async function stockedProduct(client) {
     emitter: { cnpj: emitter, legalName: 'DISTRIBUIDORA LIMITES LTDA' }, totals: { products: '100.00', invoice: '100.00' },
     items: [{ number: 1, supplierCode: `L-${code}`, barcode: code, description: 'ITEM', cfop: '6102', unit: 'UN', quantity: '10', unitPrice: '10', productsValue: '100.00', batches: [] }],
   }), xml, createHash('sha256').update(xml).digest('hex')]);
-  await client.query('SELECT app.post_purchase_invoice($1)', [id]);
+  await postInvoice(client, id);
   return code;
 }
 const loss = (client, code, quantity, release = undefined) =>

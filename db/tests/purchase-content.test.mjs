@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot,
-} from './helpers.mjs';
+  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 // Parte E1: conteúdo do XML guardado na nota, duplicatas (financeiro) e auditoria das alterações.
 
@@ -541,7 +540,7 @@ describe('auditoria da nota', () => {
       const prod = await createProduct(client, { barcode: code });
       await client.query('SELECT app.create_product_rule($1::jsonb)', [JSON.stringify({ typeCode: 'cost_tolerance', level: 'product', productLookup: code, value: 5 })]);
       const firstId = await importInvoice(client, invoice({ items: [item({ barcode: code, quantity: '1', productsValue: '10.00' })] }));
-      await client.query('SELECT app.post_purchase_invoice($1)', [firstId]);
+      await postInvoice(client, firstId);
       const id = await importInvoice(client, invoice({ items: [item({ barcode: code, quantity: '1', productsValue: '20.00' })] }));
       const [it] = await itemsOf(client, id);
       await client.query('SELECT app.release_purchase_item_cost($1, $2)', [it.id, 'Reajuste do fornecedor']);
@@ -571,10 +570,10 @@ describe('auditoria da nota', () => {
       const id = await importInvoice(client, invoice({ items: [item({ quantity: '1', productsValue: '5.00' })] }));
       const [it] = await itemsOf(client, id);
       await link(client, it.id, prod);
-      await client.query('SELECT app.post_purchase_invoice($1)', [id]);
+      await postInvoice(client, id);
       await client.query('SELECT app.reverse_purchase_invoice($1, $2)', [id, 'Produto ligado errado']);
       const x = await extra(client, id);
-      expect(x.audit.map((row) => row.kind).sort()).toEqual(['arrived', 'linked', 'posted', 'reversed']);
+      expect(x.audit.map((row) => row.kind).sort()).toEqual(['arrived', 'checkin_counted', 'linked', 'posted', 'reversed']);
       for (const row of x.audit) expect(row.user_name).toBe(a.admin.name);
       // A chegada: pelo arquivo XML, a primeira.
       expect(x.audit.find((row) => row.kind === 'arrived').detail).toEqual({ source: 'manual', first: true });

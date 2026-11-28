@@ -32,6 +32,12 @@ describe('notas de compra contra o banco real', () => {
       .set('X-Forwarded-For', newIp())
       .set('Authorization', `Bearer ${sessions.get(email)}`);
   const send = (xml: string, email = ADMIN) => call('post', '/admin/purchase-invoices', email).set('Content-Type', 'application/xml').send(xml);
+  /** Conferência (check-in) batendo com a nota, como a tela faz antes de lançar. */
+  const checkIn = async (invoiceId: string) => {
+    const detail = (await call('get', `/admin/purchase-invoices/${invoiceId}`).expect(200)).body as { items: { id: string; quantity: string }[] };
+    await call('post', `/admin/purchase-invoices/${invoiceId}/checkin`)
+      .send({ counts: detail.items.map((it) => ({ itemId: it.id, quantity: Number(it.quantity) })) }).expect(200);
+  };
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
 
   beforeAll(async () => {
@@ -81,12 +87,33 @@ describe('notas de compra contra o banco real', () => {
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
     const panel = (await call('get', '/admin/purchase-entry-panel').expect(200)).body as Json;
     expect(panel.cards.for_entry).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(panel.problems).sort()).toEqual(['issuer_cancelled', 'mismatch', 'not_postable', 'unconfirmed', 'unlinked']);
+    expect(Object.keys(panel.problems).sort()).toEqual(['checkin_divergent', 'entry_error', 'issuer_cancelled', 'mismatch', 'not_postable', 'unconfirmed', 'unlinked']);
     expect((panel.rows as Json[]).find((row) => row.id === id)).toMatchObject({
       access_key: nfe.key, branch_name: 'Loja Centro', for_entry: true, source: 'manual', item_count: 1, emitter_cnpj: nfe.emitterCnpj,
     });
     expect(codeOf(await call('get', '/admin/purchase-entry-panel?branch=filial').expect(422))).toBe('FA005');
     await request(app.getHttpServer()).get('/admin/purchase-entry-panel').set('X-Forwarded-For', newIp()).expect(401);
+  });
+
+  it('conferência cega pela API: itens sem a quantidade, divergência, aceite e lançamento pelo contado', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `CONF-${randomInt(1e9)}`, ean: testGtin(), quantity: '4.0000', value: '40.00', description: 'ITEM CONFERIDO' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
+    await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    const blind = (await call('get', `/admin/purchase-invoices/${id}/checkin`).expect(200)).body as Json;
+    expect(blind).toMatchObject({ status: null, blocker: null, can_count: true });
+    expect(blind.items[0]).not.toHaveProperty('invoice_quantity');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/post`).expect(409))).toBe('FA631');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, quantity: '3' }] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [] }).expect(422))).toBe('FA005');
+    expect((await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, quantity: 3 }] }).expect(200)).body)
+      .toEqual({ status: 'divergent', attempt: 1, divergent: [item.id] });
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin/accept`, OPERATOR).send({ reason: 'x' }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin/accept`).send({}).expect(422))).toBe('FA632');
+    await call('post', `/admin/purchase-invoices/${id}/checkin/accept`).send({ reason: 'Uma caixa faltou' }).expect(200);
+    const accepted = (await call('get', `/admin/purchase-invoices/${id}/checkin`).expect(200)).body as Json;
+    expect(accepted).toMatchObject({ status: 'accepted', shortages: [{ quantity: 1, value: 10, status: 'pending' }] });
+    await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
   });
 
   it('recusa XML alterado, corpo que não é XML e nota de filial de fora', async () => {
@@ -147,6 +174,7 @@ describe('notas de compra contra o banco real', () => {
     await call('post', `/admin/purchase-invoice-items/${item.id}/batches`).send({ batches: [] }).expect(200);
 
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/post`, OPERATOR).expect(403))).toBe('FA002');
+    await checkIn(id);
     await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
     const after = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
     expect(after.status).toBe('posted');
@@ -170,6 +198,7 @@ describe('notas de compra contra o banco real', () => {
     await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
     expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({ correction: null });
     await call('post', `/admin/purchase-invoice-items/${item.id}/batches`).send({ batches: [{ number: 'LT9', quantity: '4', expiresOn: '2029-03-31' }] }).expect(200);
+    await checkIn(id);
     await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
 
     const correction = ((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body as Json).correction as Json;
@@ -230,6 +259,7 @@ describe('notas de compra contra o banco real', () => {
       const [item] = detail.items as Json[];
       await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
       await call('post', `/admin/purchase-invoice-items/${item.id}/batches`).send({ batches: [{ number: 'EM1', quantity: '2', expiresOn: '2029-05-31' }] }).expect(200);
+      await checkIn(id);
       await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
       // Filial com o envio desligado: o pedido espera na fila e a rotina não pega.
       expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({
@@ -265,6 +295,7 @@ describe('notas de compra contra o banco real', () => {
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
     const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
     await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    await checkIn(id);
     await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
 
     expect(codeOf(await call('post', `/admin/purchase-invoice-items/${item.id}/fraction`).send({ fraction: '5', reason: 'x' }).expect(422))).toBe('FA005');
@@ -292,6 +323,7 @@ describe('notas de compra contra o banco real', () => {
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
     const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
     await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    await checkIn(id);
     await call('post', `/admin/purchase-invoices/${id}/post`).expect(200);
 
     const before = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;

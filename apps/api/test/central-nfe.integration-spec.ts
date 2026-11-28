@@ -44,6 +44,12 @@ describe('NF-e de devolução emitida pela central', () => {
 
   const admin = (method: 'get' | 'post' | 'patch', path: string, email = ADMIN) =>
     request(app.getHttpServer())[method](`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
+  /** Conferência (check-in) batendo com a nota, como a tela faz antes de lançar. */
+  const checkIn = async (invoiceId: string) => {
+    const detail = (await admin('get', `/purchase-invoices/${invoiceId}`).expect(200)).body as { items: { id: string; quantity: string }[] };
+    await admin('post', `/purchase-invoices/${invoiceId}/checkin`)
+      .send({ counts: detail.items.map((it) => ({ itemId: it.id, quantity: Number(it.quantity) })) }).expect(200);
+  };
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
 
   beforeAll(async () => {
@@ -132,6 +138,7 @@ describe('NF-e de devolução emitida pela central', () => {
     const id = ((await admin('post', '/purchase-invoices').set('Content-Type', 'application/xml').send(nfe.xml).expect(201)).body as Json).id as string;
     const [item] = ((await admin('get', `/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
     await admin('post', `/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    await checkIn(id);
     await admin('post', `/purchase-invoices/${id}/post`).expect(200);
     const returnId = ((await admin('post', `/purchase-invoices/${id}/returns`).send({ items: [{ itemId: item.id, quantity: 1 }], reason: 'Avaria' }).expect(201)).body as Json).id as string;
     return { invoiceId: id, returnId, purchaseKey: nfe.key };
@@ -310,6 +317,7 @@ describe('NF-e de devolução emitida pela central', () => {
     const invoiceId = ((await admin('post', '/purchase-invoices').set('Content-Type', 'application/xml').send(nfe.xml).expect(201)).body as Json).id as string;
     const [item] = ((await admin('get', `/purchase-invoices/${invoiceId}`).expect(200)).body as Json).items as Json[];
     await admin('post', `/purchase-invoice-items/${item.id}/link`).send({ productId }).expect(200);
+    await checkIn(invoiceId);
     await admin('post', `/purchase-invoices/${invoiceId}/post`).expect(200);
 
     const transferId = ((await admin('post', '/stock/transfers').send({

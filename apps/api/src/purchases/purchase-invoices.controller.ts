@@ -197,6 +197,43 @@ export class PurchaseInvoicesController {
     });
   }
 
+  /** Conferência cega (check-in): a situação e os itens a contar, sem a quantidade da nota. */
+  @Get('purchase-invoices/:id/checkin')
+  checkin(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query<{ c: unknown }>('SELECT app.purchase_checkin($1) AS c', [invoiceId])).rows[0].c,
+    );
+  }
+
+  /** A contagem de todos os itens (na unidade da nota). Devolve a situação e os itens que não bateram. */
+  @Post('purchase-invoices/:id/checkin')
+  @HttpCode(200)
+  submitCheckin(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const counts = asBody(rawBody).counts;
+    if (!Array.isArray(counts) || counts.length === 0 || counts.length > 990) throw new AppError('FA005');
+    const parsed = counts.map((raw) => {
+      const entry = asBody(raw);
+      if (typeof entry.quantity !== 'number' || !Number.isFinite(entry.quantity)) throw new AppError('FA005');
+      return { item_id: requireUuid(entry.itemId), quantity: entry.quantity };
+    });
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ r: unknown }>('SELECT app.submit_purchase_checkin($1, $2::jsonb) AS r', [invoiceId, JSON.stringify(parsed)])).rows[0].r,
+    );
+  }
+
+  /** Aceita a divergência: entra o contado e a falta vira devolução pendente. */
+  @Post('purchase-invoices/:id/checkin/accept')
+  @HttpCode(200)
+  async acceptCheckin(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const reason = optionalText(asBody(rawBody), 'reason', 500);
+    await this.database.withContext((client) => client.query('SELECT app.accept_purchase_checkin($1, $2)', [invoiceId, reason]));
+    return { status: 'accepted' };
+  }
+
   @Post('purchase-invoices/:id/discard')
   @HttpCode(200)
   async discard(@Param('id') id: string, @RequestBody() rawBody: unknown) {

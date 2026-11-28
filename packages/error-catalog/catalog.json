@@ -321,7 +321,10 @@
       "dashboard_refresh_id_uuid_v7_check",
       "branch_mail_account_id_uuid_v7_check",
       "branch_mail_event_id_uuid_v7_check",
-      "product_import_price_mark_id_uuid_v7_check"
+      "product_import_price_mark_id_uuid_v7_check",
+      "purchase_checkin_id_uuid_v7_check",
+      "purchase_checkin_count_id_uuid_v7_check",
+      "purchase_shortage_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4396,5 +4399,61 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA628": {
+    "message": "Esta nota ainda não está pronta para a conferência.",
+    "action": "Ligue todos os produtos e espere a confirmação da Sefaz; nota cancelada pelo emitente não entra.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA629": {
+    "message": "A contagem está incompleta ou inválida.",
+    "action": "Informe a quantidade contada de todos os itens, uma vez cada, com até 4 casas decimais.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_checkin_count_attempt_check",
+      "purchase_checkin_count_invoice_check",
+      "purchase_checkin_count_counted_check",
+      "purchase_checkin_count_key",
+      "purchase_shortage_quantity_check",
+      "purchase_shortage_value_check",
+      "purchase_shortage_status_check",
+      "purchase_shortage_item_key"
+    ]
+  },
+  "FA630": {
+    "message": "A conferência desta nota não pode ser alterada.",
+    "action": "A conferência já foi concluída ou não há divergência para aceitar. Atualize a tela.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_checkin_status_check",
+      "purchase_checkin_attempts_check",
+      "purchase_checkin_accepted_check",
+      "purchase_checkin_invoice_key"
+    ]
+  },
+  "FA631": {
+    "message": "Faça a conferência (check-in) da nota antes de lançar.",
+    "action": "Abra a nota, faça a conferência dos itens e depois lance.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA632": {
+    "message": "Informe o motivo para aceitar a divergência.",
+    "action": "Escreva por que a quantidade contada é a que vale (até 500 caracteres).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_checkin_reason_check"
+    ]
   }
 }

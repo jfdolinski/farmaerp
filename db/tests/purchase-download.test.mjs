@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot,
-} from './helpers.mjs';
+  appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 let a;
 let b;
@@ -113,7 +112,7 @@ const product = async (client) => {
   await client.query('SELECT app.create_product($1::jsonb)', [JSON.stringify({ displayName: `Produto ${code}`, barcode: code })]);
   return code;
 };
-const post = (client, id) => client.query('SELECT app.post_purchase_invoice($1)', [id]);
+const post = (client, id) => postInvoice(client, id);
 
 describe('rotina de download', () => {
   it('só a rotina, sem usuário, chama as funções dela', async () => {
