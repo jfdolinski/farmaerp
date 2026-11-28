@@ -1192,6 +1192,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Selecione outra filial de destino.',
     retryable: false,
   ),
+  'FA816': ErrorCatalogEntry(
+    code: 'FA816',
+    message: 'Este estorno do PBM já foi feito e não muda mais.',
+    action: 'Atualize a página para ver a situação do estorno.',
+    retryable: false,
+  ),
   'FA817': ErrorCatalogEntry(
     code: 'FA817',
     message: 'Sem lote na origem, o produto não entra onde o lote é obrigatório.',

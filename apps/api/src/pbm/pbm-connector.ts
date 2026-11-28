@@ -38,6 +38,8 @@ export interface PbmConnector {
   authorize(call: PbmCall, beneficiary: string, items: PbmItemRequest[]): Promise<PbmQuote>;
   confirm(call: PbmCall, externalId: string, saleId: string): Promise<void>;
   undo(call: PbmCall, externalId: string, reason: string): Promise<void>;
+  /** Estorno da venda confirmada: o que voltou de cada produto (cancelamento ou devolução). */
+  refund(call: PbmCall, externalId: string, items: { productId: string; quantity: number }[], reason: string): Promise<void>;
 }
 
 const cents = (value: number) => Math.round(value * 100) / 100;
@@ -68,6 +70,8 @@ export class TestPbmConnector implements PbmConnector {
   async confirm(): Promise<void> {}
 
   async undo(): Promise<void> {}
+
+  async refund(): Promise<void> {}
 }
 
 export const PBM_CONNECTORS: Record<string, PbmConnector> = {

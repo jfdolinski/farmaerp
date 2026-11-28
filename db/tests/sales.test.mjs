@@ -562,6 +562,150 @@ describe('venda com PBM', () => {
     expect(await itemOf(unknown.id)).toEqual({ pbm_authorization_id: null, pbm_discount: '40.00' });
   });
 
+  /** Rotina do PBM (app.worker = 'pbm'), confirmada. */
+  async function asWorker(fn) {
+    const client = await appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'pbm', true)");
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  const statusOf = async (id) => (await ownerPool.query('SELECT status, undo_reason FROM pbm_authorization WHERE id = $1', [id])).rows[0];
+  const reversalsOf = async (id) => (await ownerPool.query(
+    `SELECT r.kind, r.status, r.attempts, (SELECT jsonb_agg(jsonb_build_object('product_id', ri.product_id, 'quantity', ri.quantity::float))
+       FROM pbm_reversal_item ri WHERE ri.reversal_id = r.id) AS items
+       FROM pbm_reversal r WHERE r.authorization_id = $1 ORDER BY r.created_at, r.id`, [id],
+  )).rows;
+  /** Venda com PBM gravada (autorização confirmada com ela). */
+  async function soldWithPbm(quantity = 2) {
+    const product = await newProduct({}, 100);
+    await adjust(product, 10);
+    const payload = sale([{ product, quantity, price: 100 }]);
+    const id = await authorize(product, quantity, { saleId: payload.id });
+    const withPbm = Object.assign(pbmSale(product, quantity, id), { id: payload.id, number: payload.number });
+    expect((await push(a.terminal1, [['sale', withPbm]]))[0]).toMatchObject({ status: 'applied' });
+    const itemId = (await ownerPool.query('SELECT id FROM sale_item WHERE sale_id = $1', [withPbm.id])).rows[0].id;
+    return { product, id, saleId: withPbm.id, itemId };
+  }
+  let returnNumber = 500000;
+  /** Devolução gravada direto (o caminho do caixa é testado nas devoluções): o gatilho do PBM dispara. */
+  async function returned(saleId, itemId, quantity) {
+    returnNumber += 1;
+    const { rows: [ret] } = await ownerPool.query(
+      `INSERT INTO sale_return (economic_group_id, branch_id, terminal_id, cash_session_id, sale_id, number, code, operator_id, reason,
+                                destination, returned_at, total)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Troca', 'cash', now(), 60) RETURNING id`,
+      [a.group.id, a.branch1.id, a.terminal1.id, session, saleId, returnNumber, `D1-${returnNumber}`, operator.id],
+    );
+    await ownerPool.query('INSERT INTO sale_return_item (economic_group_id, sale_return_id, sale_item_id, quantity, amount) VALUES ($1, $2, $3, $4, 60)',
+      [a.group.id, ret.id, itemId, quantity]);
+    return ret.id;
+  }
+
+  it('autorização sem venda expira na rotina; fora da rotina, FA002', async () => {
+    const product = await newProduct({}, 100);
+    const { rows: [old] } = await ownerPool.query(
+      `INSERT INTO pbm_authorization (economic_group_id, branch_id, terminal_id, program_id, beneficiary_document, external_id,
+                                      list_total, pbm_total, authorized_at, expires_at)
+       VALUES ($1, $2, $3, $4, '52998224725', $5, 100, 60, now() - interval '2 hours', now() - interval '90 minutes') RETURNING id`,
+      [a.group.id, a.branch1.id, a.terminal1.id, program, `EXP${tag()}`],
+    );
+    const fresh = await authorize(product, 1);
+    const expired = await asWorker(async (client) => (await client.query('SELECT * FROM app.pbm_expire_due(200)')).rows);
+    expect(expired.map((row) => row.id)).toContain(old.id);
+    expect(expired.map((row) => row.id)).not.toContain(fresh);
+    expect(expired.find((row) => row.id === old.id)).toMatchObject({ program_id: program, connector: 'test' });
+    expect((await statusOf(old.id)).status).toBe('expired');
+    expect((await statusOf(fresh)).status).toBe('authorized');
+    await expect(committed(a.admin, (client) => client.query('SELECT * FROM app.pbm_expire_due(10)'))).rejects.toSatisfy(hasCode('FA002'));
+  });
+
+  it('venda cancelada: estorno de tudo; a rotina envia e a autorização fica desfeita', async () => {
+    const { product, id, saleId } = await soldWithPbm(2);
+    await ownerPool.query("SELECT app.cancel_sale_effects(s, $2, 'Cliente desistiu da compra') FROM sale s WHERE s.id = $1", [saleId, operator.id]);
+    expect(await reversalsOf(id)).toEqual([{ kind: 'cancel', status: 'pending', attempts: 0, items: [{ product_id: product.id, quantity: 2 }] }]);
+    const claimed = await asWorker(async (client) => (await client.query('SELECT * FROM app.pbm_claim_reversals(100)')).rows);
+    const mine = claimed.find((row) => row.items?.[0]?.product_id === product.id);
+    expect(mine).toMatchObject({ kind: 'cancel', program_id: program, connector: 'test', items: [{ product_id: product.id, quantity: 2 }] });
+    // Pego pela rotina, não volta na próxima rodada até a hora da nova tentativa.
+    const again = await asWorker(async (client) => (await client.query('SELECT * FROM app.pbm_claim_reversals(100)')).rows);
+    expect(again.map((row) => row.id)).not.toContain(mine.id);
+    expect(await asWorker(async (client) => (await client.query('SELECT app.pbm_reversal_result($1, true, NULL) AS s', [mine.id])).rows[0].s)).toBe('done');
+    expect(await statusOf(id)).toEqual({ status: 'undone', undo_reason: 'Venda cancelada: estorno no programa' });
+    // Repetido: já está feito; feito não volta.
+    expect(await asWorker(async (client) => (await client.query('SELECT app.pbm_reversal_result($1, false, $2) AS s', [mine.id, 'x'])).rows[0].s)).toBe('done');
+    await expect(ownerPool.query("UPDATE pbm_reversal SET status = 'pending', done_at = NULL WHERE id = $1", [mine.id])).rejects.toSatisfy(hasCode('FA816'));
+    // A conferência mostra o estorno.
+    const report = await readAs(a.admin, async (client) => (await client.query('SELECT app.pbm_authorizations(NULL, NULL, NULL) AS x')).rows[0].x);
+    expect(report.find((row) => row.id === id)).toMatchObject({ status: 'undone', reversals: [{ kind: 'cancel', status: 'done', attempts: 1 }] });
+  });
+
+  it('devolução parcial: estorna o que voltou e a autorização continua; o cancelamento depois estorna só o resto', async () => {
+    const { product, id, saleId, itemId } = await soldWithPbm(3);
+    const returnId = await returned(saleId, itemId, 1);
+    expect(await reversalsOf(id)).toEqual([{ kind: 'return', status: 'pending', attempts: 0, items: [{ product_id: product.id, quantity: 1 }] }]);
+    const reversal = (await ownerPool.query('SELECT id, sale_return_id FROM pbm_reversal WHERE authorization_id = $1', [id])).rows[0];
+    expect(reversal.sale_return_id).toBe(returnId);
+    await asWorker((client) => client.query('SELECT * FROM app.pbm_claim_reversals(100)'));
+    await asWorker((client) => client.query('SELECT app.pbm_reversal_result($1, true, NULL)', [reversal.id]));
+    expect((await statusOf(id)).status).toBe('confirmed');
+    // Outra devolução e depois o cancelamento: cada um estorna só o que sobrou.
+    await returned(saleId, itemId, 1);
+    await ownerPool.query("SELECT app.cancel_sale_effects(s, $2, 'Cancelada depois da troca') FROM sale s WHERE s.id = $1", [saleId, operator.id]);
+    const all = await reversalsOf(id);
+    expect(all.map((row) => [row.kind, row.items[0].quantity])).toEqual([['return', 1], ['return', 1], ['cancel', 1]]);
+  });
+
+  it('falha no programa: tenta de novo mais tarde; depois de 10 tentativas fica falho e não conta como devolvido', async () => {
+    const { id, saleId } = await soldWithPbm(1);
+    await ownerPool.query("SELECT app.cancel_sale_effects(s, $2, 'Cliente desistiu da compra') FROM sale s WHERE s.id = $1", [saleId, operator.id]);
+    const reversal = (await ownerPool.query('SELECT id FROM pbm_reversal WHERE authorization_id = $1', [id])).rows[0].id;
+    await asWorker((client) => client.query('SELECT * FROM app.pbm_claim_reversals(100)'));
+    expect(await asWorker(async (client) => (await client.query('SELECT app.pbm_reversal_result($1, false, $2) AS s', [reversal, 'Programa fora do ar'])).rows[0].s))
+      .toBe('pending');
+    expect((await ownerPool.query('SELECT status, last_error, next_attempt_at > now() AS later FROM pbm_reversal WHERE id = $1', [reversal])).rows[0])
+      .toEqual({ status: 'pending', last_error: 'Programa fora do ar', later: true });
+    await ownerPool.query('UPDATE pbm_reversal SET attempts = 10 WHERE id = $1', [reversal]);
+    expect(await asWorker(async (client) => (await client.query('SELECT app.pbm_reversal_result($1, false, $2) AS s', [reversal, 'Recusado'])).rows[0].s))
+      .toBe('failed');
+    expect((await statusOf(id)).status).toBe('confirmed');
+    // Fora da rotina, nada.
+    await expect(committed(a.admin, (client) => client.query('SELECT app.pbm_reversal_result($1, true, NULL)', [reversal]))).rejects.toSatisfy(hasCode('FA002'));
+    await expect(committed(a.admin, (client) => client.query('SELECT * FROM app.pbm_claim_reversals(1)'))).rejects.toSatisfy(hasCode('FA002'));
+  });
+
+  it('estorno recusado volta a contar no cancelamento; devolução não passa do que sobrou; autorização não confirmada não estorna', async () => {
+    const { product, id, saleId, itemId } = await soldWithPbm(2);
+    await returned(saleId, itemId, 1);
+    const first = (await ownerPool.query('SELECT id FROM pbm_reversal WHERE authorization_id = $1', [id])).rows[0].id;
+    await ownerPool.query('UPDATE pbm_reversal SET attempts = 10 WHERE id = $1', [first]);
+    await asWorker((client) => client.query('SELECT app.pbm_reversal_result($1, false, $2)', [first, 'Recusado']));
+    // A devolução recusada não conta: devolver 3 estorna só as 2 da autorização.
+    await returned(saleId, itemId, 3);
+    expect((await reversalsOf(id)).map((row) => [row.kind, row.status, row.items[0].quantity])).toEqual([['return', 'failed', 1], ['return', 'pending', 2]]);
+    // Cancelamento depois: nada sobrou além do que já está em estorno.
+    await ownerPool.query("SELECT app.cancel_sale_effects(s, $2, 'Cancelada depois da troca') FROM sale s WHERE s.id = $1", [saleId, operator.id]);
+    expect((await reversalsOf(id)).at(-1)).toMatchObject({ kind: 'cancel', status: 'done', items: null });
+    expect(product).toBeTruthy();
+
+    // Venda que chegou com a autorização sem confirmar (fica o alerta): o cancelamento não estorna.
+    const other = await newProduct({}, 100);
+    await adjust(other, 5);
+    const loose = await authorize(other, 1);
+    const payload = pbmSale(other, 1, loose);
+    await push(a.terminal1, [['sale', payload]]);
+    await ownerPool.query("SELECT app.cancel_sale_effects(s, $2, 'Cliente desistiu da compra') FROM sale s WHERE s.id = $1", [payload.id, operator.id]);
+    expect(await reversalsOf(loose)).toEqual([]);
+  });
+
   it('PBM fora do formato ou maior que o desconto do item é recusado', async () => {
     const product = await newProduct({}, 100);
     const base = () => pbmSale(product, 1, uuidV7());

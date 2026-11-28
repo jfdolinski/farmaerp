@@ -1,8 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService, DbClient } from '../database.service.js';
 import { open, seal } from '../fiscal/secret-box.js';
 import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
+import { runWithContext } from '../observability/request-context.js';
 import { PBM_CONNECTORS, PbmCall, PbmConnector, PbmItemRequest } from './pbm-connector.js';
 
 interface Context {
@@ -20,6 +22,23 @@ interface ActionContext extends Context {
   sale_id: string | null;
 }
 
+/** A rotina do PBM roda a cada 5 minutos: expira o que venceu e envia os estornos pendentes. */
+const TICK_MS = 5 * 60 * 1000;
+
+interface Expired {
+  id: string;
+  program_id: string;
+  branch_id: string;
+  external_id: string;
+  connector: string;
+  encrypted_credentials: Buffer | null;
+}
+
+interface Reversal extends Expired {
+  kind: 'cancel' | 'return';
+  items: { product_id: string; quantity: string | number }[] | null;
+}
+
 /** Contexto do cifrado dos dados de acesso: o mesmo cifrado copiado para outro programa ou filial não abre. */
 const credentialsContext = (programId: string, branchId: string) => `pbm:${programId}:${branchId}`;
 
@@ -29,19 +48,84 @@ const credentialsContext = (programId: string, branchId: string) => `pbm:${progr
  * pagamento; a venda que não acontece desfaz. O documento do beneficiário nunca vai para o log.
  */
 @Injectable()
-export class PbmService {
+export class PbmService implements OnApplicationBootstrap, OnModuleDestroy {
+  private timer: NodeJS.Timeout | undefined;
+  private running = false;
+
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
   ) {}
 
-  private connector(context: Context): PbmConnector {
+  onApplicationBootstrap(): void {
+    if (process.env.PBM_WORKER === 'off') return;
+    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * Rodada da rotina: expira as autorizações vencidas sem venda (e avisa o programa, se der) e envia
+   * os estornos pendentes; o resultado de cada estorno vai para o banco. Nunca lança.
+   */
+  async tick(): Promise<{ expired: number; reversed: number }> {
+    if (this.running) return { expired: 0, reversed: 0 };
+    this.running = true;
+    let expired = 0;
+    let reversed = 0;
+    try {
+      await runWithContext({ traceId: uuidv7() }, async () => {
+        const due = await this.database.withContext(
+          async (client) => (await client.query<Expired>('SELECT * FROM app.pbm_expire_due(50)')).rows,
+          { worker: 'pbm' },
+        );
+        for (const row of due) {
+          expired += 1;
+          await this.connector(row).undo(this.call(row), row.external_id, 'Autorização expirada sem venda').catch((error: unknown) =>
+            this.logger.pino.warn({ context: 'PbmService', authorizationId: row.id, err: error }, 'PBM: aviso de expiração não chegou ao programa'),
+          );
+        }
+        const reversals = await this.database.withContext(
+          async (client) => (await client.query<Reversal>('SELECT * FROM app.pbm_claim_reversals(20)')).rows,
+          { worker: 'pbm' },
+        );
+        for (const row of reversals) {
+          let error: string | null = null;
+          try {
+            const items = (row.items ?? []).map((item) => ({ productId: item.product_id, quantity: Number(item.quantity) }));
+            await this.connector(row).refund(this.call(row), row.external_id, items, row.kind === 'cancel' ? 'Venda cancelada' : 'Devolução');
+            reversed += 1;
+          } catch (cause) {
+            error = cause instanceof AppError ? cause.code : 'FA797';
+            this.logger.pino.warn({ context: 'PbmService', reversalId: row.id, code: error, err: cause }, 'PBM: estorno não concluído');
+          }
+          await this.database.withContext(
+            (client) => client.query('SELECT app.pbm_reversal_result($1, $2, $3)', [row.id, error === null, error]),
+            { worker: 'pbm' },
+          );
+        }
+        if (due.length > 0 || reversals.length > 0) {
+          this.logger.pino.info({ context: 'PbmService', expired, reversals: reversals.length, reversed }, 'rotina do PBM');
+        }
+      });
+    } catch (error) {
+      this.logger.pino.error({ context: 'PbmService', err: error }, 'falha na rotina do PBM');
+    } finally {
+      this.running = false;
+    }
+    return { expired, reversed };
+  }
+
+  private connector(context: Pick<Context, 'connector'>): PbmConnector {
     const connector = PBM_CONNECTORS[context.connector];
     if (!connector) throw new AppError('FA793', { cause: new Error(`conector ${context.connector} sem implementação`) });
     return connector;
   }
 
-  private call(context: Context): PbmCall {
+  private call(context: Pick<Context, 'program_id' | 'branch_id' | 'encrypted_credentials'>): PbmCall {
     const credentials = context.encrypted_credentials
       ? (JSON.parse(open(context.encrypted_credentials, credentialsContext(context.program_id, context.branch_id)).toString('utf8')) as Record<string, string>)
       : null;
