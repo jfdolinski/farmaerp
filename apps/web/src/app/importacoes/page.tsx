@@ -43,7 +43,7 @@ async function ImportsContent() {
       {rows.some((row) => RUNNING.has(row.status)) && <AutoRefresh />}
       <h1>Importação de notas</h1>
       <p className={styles.hint}>
-        Traga as notas do sistema anterior num arquivo .zip com os XML (pode ter pastas). Entram as NFC-e e as NF-e
+        Traga as notas do sistema anterior num arquivo compactado com os XML (.zip, .rar, .7z, .tar, .tar.gz, .gz ou .bz2; pode ter pastas). Entram as NFC-e e as NF-e
         autorizadas, cada uma na data dela. NFC-e: a filial é cadastrada pelo CNPJ do emitente, os produtos pelo código
         do sistema anterior e os clientes pelo CPF ou CNPJ; cada venda baixa o estoque. NF-e: a compra recebida entra no
         estoque com o custo e o fornecedor; a venda vira venda importada; transferência, devolução e outras saídas

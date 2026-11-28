@@ -99,7 +99,12 @@ afterAll(closePools);
 describe('envio do arquivo', () => {
   it('só o administrador; arquivo .zip de até 1 GB; partes em ordem; completo entra na fila', async () => {
     await expect(asUser(a.oneBranchUser, 'SELECT app.create_document_import($1, $2)', ['notas.zip', 10])).rejects.toSatisfy(hasCode('FA002'));
-    await expect(asUser(a.admin, 'SELECT app.create_document_import($1, $2)', ['notas.rar', 10])).rejects.toSatisfy(hasCode('FA740'));
+    await expect(asUser(a.admin, 'SELECT app.create_document_import($1, $2)', ['notas.exe', 10])).rejects.toSatisfy(hasCode('FA740'));
+    await expect(asUser(a.admin, 'SELECT app.create_document_import($1, $2)', ['notas', 10])).rejects.toSatisfy(hasCode('FA740'));
+    // Os formatos compactados entram (a API reconhece pelo conteúdo).
+    for (const name of ['notas.rar', 'notas.7z', 'notas.tar', 'notas.tar.gz', 'notas.tgz', 'nota.xml.gz', 'notas.tar.bz2', 'notas.tbz2', 'NOTAS.RAR']) {
+      expect((await asUser(a.admin, 'SELECT app.create_document_import($1, 10) IS NOT NULL AS ok', [name]))[0].ok).toBe(true);
+    }
     await expect(asUser(a.admin, 'SELECT app.create_document_import($1, $2)', ['notas.zip', 2 * 1024 ** 3])).rejects.toSatisfy(hasCode('FA740'));
     job = (await asUser(a.admin, 'SELECT app.create_document_import($1, $2) AS id', ['notas.zip', 30]))[0].id;
     await expect(asUser(a.admin, 'SELECT app.document_import_part($1, 2, 10)', [job])).rejects.toSatisfy(hasCode('FA741'));

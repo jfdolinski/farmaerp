@@ -1,12 +1,13 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import yauzl from 'yauzl';
 import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService, type DbClient } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
+import { detectArchive, extractArchive, extractedEntries } from './archive.js';
 import { parseEntry } from './nfe-parse.js';
 
 const TICK_MS = 10_000;
@@ -148,6 +149,63 @@ export function readEntriesInOrder(path: string, names: string[], onEntry: (name
   });
 }
 
+/** Entradas do arquivo enviado, qualquer que seja o formato. */
+interface EntrySource {
+  /** Todas, na ordem do arquivo (conteúdo null: não é XML ou é grande demais). */
+  each(onEntry: (name: string, content: Buffer | null) => Promise<void>): Promise<void>;
+  /** Só as pedidas, na ordem da lista. */
+  inOrder(names: string[], onEntry: (name: string, content: Buffer) => Promise<void>): Promise<void>;
+  /** Apaga o que foi extraído (o arquivo enviado é apagado à parte). */
+  dispose(): Promise<void>;
+}
+
+/** Parece XML: o nome termina em .xml ou o conteúdo começa com "<" (XML solto dentro de .gz ou .bz2). */
+const looksLikeXml = (name: string, content: Buffer) =>
+  /\.xml$/i.test(name) || /^\s*</.test(content.subarray(0, 64).toString('latin1').replace(/^\uFEFF|^\xEF\xBB\xBF/, ''));
+
+/**
+ * Abre o arquivo enviado: .zip é lido direto; .7z, .rar, .tar, .gz, .bz2 (e .tar.gz, .tar.bz2) são
+ * extraídos numa pasta ao lado, apagada no fim. O formato vem do conteúdo, não do nome.
+ */
+export async function openEntrySource(path: string): Promise<EntrySource> {
+  const kind = await detectArchive(path);
+  if (kind === 'zip') {
+    return {
+      each: (onEntry) => readEntries(path, onEntry),
+      inOrder: (names, onEntry) => readEntriesInOrder(path, names, onEntry),
+      dispose: async () => undefined,
+    };
+  }
+  if (kind === 'unknown') throw new Error('formato de arquivo não reconhecido');
+  const outDir = `${path}.d`;
+  try {
+    await extractArchive(path, kind, outDir);
+  } catch (error) {
+    await rm(outDir, { recursive: true, force: true });
+    throw error;
+  }
+  const entries = await extractedEntries(outDir);
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const contentOf = async (entry: { name: string; file: string; size: number }) => {
+    if (entry.size > MAX_ENTRY_BYTES) return null;
+    const content = await readFile(entry.file);
+    return looksLikeXml(entry.name, content) ? content : null;
+  };
+  return {
+    each: async (onEntry) => {
+      for (const entry of entries) await onEntry(entry.name, await contentOf(entry));
+    },
+    inOrder: async (names, onEntry) => {
+      for (const name of names) {
+        const entry = byName.get(name);
+        const content = entry ? await contentOf(entry) : null;
+        if (content) await onEntry(name, content);
+      }
+    },
+    dispose: () => rm(outDir, { recursive: true, force: true }),
+  };
+}
+
 /** Data de emissão para ordenar (sem data válida, vai para o fim). */
 const emittedTime = (value: string) => {
   const time = Date.parse(value);
@@ -257,8 +315,10 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
       this.worker((client) =>
         client.query('SELECT app.document_import_progress($1, $2::jsonb, $3, $4)', [id, JSON.stringify(totals), status, error]),
       );
+    let source: EntrySource | null = null;
     try {
-      await readEntries(importFilePath(dir, id), async (name, content) => {
+      source = await openEntrySource(importFilePath(dir, id));
+      await source.each(async (name, content) => {
         totals.entries += 1;
         if (content === null) {
           totals.ignored += 1;
@@ -288,7 +348,7 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
       // NFC-e da mais antiga para a mais recente (empate: a ordem do arquivo).
       nfce.sort((x, y) => x.time - y.time);
       let doneNfce = 0;
-      await readEntriesInOrder(importFilePath(dir, id), nfce.map((entry) => entry.name), async (name, content) => {
+      await source.inOrder(nfce.map((entry) => entry.name), async (name, content) => {
         const parsed = parseEntry(decode(content));
         if (parsed.kind !== 'note' || parsed.note.model === '55') return;
         await store(name, 'import_nfce', parsed.note);
@@ -298,7 +358,7 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
       // Depois, só as NF-e.
       if (pendingNfe > 0) {
         let done = 0;
-        await readEntries(importFilePath(dir, id), async (name, content) => {
+        await source.each(async (name, content) => {
           if (content === null) return;
           const parsed = parseEntry(decode(content));
           if (parsed.kind !== 'note' || parsed.note.model !== '55') return;
@@ -317,8 +377,10 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
       await rm(importFilePath(dir, id), { force: true });
       this.logger.pino.info({ context: 'ImportsService', importId: id, totals }, 'importação concluída');
     } catch (error) {
-      await progress('failed', 'Arquivo .zip inválido ou corrompido.');
+      await progress('failed', 'Arquivo compactado inválido ou corrompido.');
       this.logger.pino.warn({ context: 'ImportsService', importId: id, err: error }, 'importação com arquivo inválido');
+    } finally {
+      await source?.dispose().catch(() => undefined);
     }
     return totals;
   }

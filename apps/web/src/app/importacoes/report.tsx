@@ -148,7 +148,7 @@ export async function ReportContent({
               <table>
                 <tbody>
                   <tr>
-                    <th>Arquivos lidos no .zip</th>
+                    <th>Arquivos lidos no compactado</th>
                     <td>{count(totals.entries)}</td>
                   </tr>
                   <tr>
@@ -337,7 +337,7 @@ export async function ReportContent({
               <table>
                 <thead>
                   <tr>
-                    <th>Arquivo no .zip</th>
+                    <th>Arquivo no compactado</th>
                     <th>Chave</th>
                     <th>Motivo</th>
                   </tr>
