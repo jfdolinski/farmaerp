@@ -419,7 +419,7 @@ describe('auditoria da nota', () => {
   const setBatches = (client, itemId, batches) =>
     client.query('SELECT app.set_purchase_item_batches($1, $2::jsonb)', [itemId, JSON.stringify(batches)]);
   const auditOf = (client, id) =>
-    client.query('SELECT kind, detail, user_id FROM purchase_invoice_audit WHERE invoice_id = $1 ORDER BY occurred_at, id', [id]).then((r) => r.rows);
+    client.query('SELECT kind, detail, user_id FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind <> $$arrived$$ ORDER BY occurred_at, id', [id]).then((r) => r.rows);
 
   it('item ligado a produto e trocado de produto, com quem fez e os nomes', async () => {
     await asUser(a.admin.id, async (client) => {
@@ -509,13 +509,14 @@ describe('auditoria da nota', () => {
       expect(added).toMatchObject({ user_id: a.admin.id, detail: { item_number: 1, description: 'ITEM DE TESTE', quantity: 2, expires_on: '2029-02-01' } });
       // Mesma transação, mesmo horário: a tela mostra na ordem inversa da gravação, sempre igual.
       const { rows: [{ order }] } = await client.query(
-        'SELECT array_agg(kind ORDER BY occurred_at DESC, id DESC) AS order FROM purchase_invoice_audit WHERE invoice_id = $1', [id],
+        'SELECT array_agg(kind ORDER BY occurred_at DESC, id DESC) AS order FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind <> $$arrived$$', [id],
       );
       const { rows: [{ moments }] } = await client.query(
-        'SELECT count(DISTINCT occurred_at)::int AS moments FROM purchase_invoice_audit WHERE invoice_id = $1', [id],
+        'SELECT count(DISTINCT occurred_at)::int AS moments FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind <> $$arrived$$', [id],
       );
       expect(moments).toBe(1);
-      expect((await extra(client, id)).audit.map((row) => row.kind)).toEqual(order);
+      // A chegada da nota (a primeira coisa da auditoria) fica no fim da lista.
+      expect((await extra(client, id)).audit.map((row) => row.kind)).toEqual([...order, 'arrived']);
     });
   });
 
@@ -573,8 +574,10 @@ describe('auditoria da nota', () => {
       await client.query('SELECT app.post_purchase_invoice($1)', [id]);
       await client.query('SELECT app.reverse_purchase_invoice($1, $2)', [id, 'Produto ligado errado']);
       const x = await extra(client, id);
-      expect(x.audit.map((row) => row.kind).sort()).toEqual(['linked', 'posted', 'reversed']);
+      expect(x.audit.map((row) => row.kind).sort()).toEqual(['arrived', 'linked', 'posted', 'reversed']);
       for (const row of x.audit) expect(row.user_name).toBe(a.admin.name);
+      // A chegada: pelo arquivo XML, a primeira.
+      expect(x.audit.find((row) => row.kind === 'arrived').detail).toEqual({ source: 'manual', first: true });
       const times = x.audit.map((row) => new Date(row.occurred_at).getTime());
       expect([...times].sort((p, q) => q - p)).toEqual(times);
       expect(x.audit.find((row) => row.kind === 'reversed').detail).toEqual({ reason: 'Produto ligado errado' });
@@ -588,7 +591,7 @@ describe('auditoria da nota', () => {
     await asUser(viewer.id, async (client) => {
       const x = await extra(client, id);
       expect(x.installments).toEqual([]);
-      expect(x.audit).toEqual([]);
+      expect(x.audit.map((row) => row.kind)).toEqual(['arrived']);
       const { rows } = await client.query('SELECT count(*)::int AS n FROM v_purchase_invoice WHERE id = $1', [id]);
       expect(rows[0].n).toBe(1);
     });
@@ -601,9 +604,9 @@ describe('auditoria da nota', () => {
       [a.group.id, a.branch1.id, id],
     );
     await asUser(viewer.id, async (c) => {
-      expect((await c.query('SELECT count(*)::int AS n FROM v_purchase_invoice_audit WHERE invoice_id = $1', [id])).rows[0].n).toBe(1);
+      expect((await c.query('SELECT count(*)::int AS n FROM v_purchase_invoice_audit WHERE invoice_id = $1', [id])).rows[0].n).toBe(2);
       expect((await c.query('SELECT count(*)::int AS n FROM v_purchase_invoice_installment WHERE invoice_id = $1', [id])).rows[0].n).toBe(1);
-      expect((await extra(c, id)).audit).toHaveLength(1);
+      expect((await extra(c, id)).audit).toHaveLength(2);
     });
     await asUser(b.admin.id, async (c) => {
       expect((await c.query('SELECT count(*)::int AS n FROM v_purchase_invoice_audit WHERE invoice_id = $1', [id])).rows[0].n).toBe(0);

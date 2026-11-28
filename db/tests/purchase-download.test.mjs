@@ -585,3 +585,66 @@ describe('detalhes da confirmação e da consulta', () => {
     }
   });
 });
+
+describe('por onde a nota chegou', () => {
+  const arrivals = (client, id) => client.query(
+    "SELECT detail, user_id FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'arrived' ORDER BY occurred_at, id", [id],
+  ).then((r) => r.rows);
+
+  it('a primeira chegada e as repetidas por outro caminho ficam na auditoria; a origem não muda', async () => {
+    await session(async (client, { as, worker }) => {
+      const data = invoice(null);
+      const id = await importManual(client, data);
+      expect(await arrivals(client, id)).toEqual([{ detail: { source: 'manual', first: true }, user_id: a.admin.id }]);
+      await worker();
+      expect(await importDownloaded(client, a.branch1, data)).toBe(id);
+      await as(a.admin.id);
+      // A Sefaz trouxe a mesma nota: chegada sem usuário (a rotina), e a origem continua a do arquivo.
+      expect(await arrivals(client, id)).toEqual([
+        { detail: { source: 'manual', first: true }, user_id: a.admin.id },
+        { detail: { source: 'download', first: false }, user_id: null },
+      ]);
+      expect((await invoiceRow(client, id)).source).toBe('manual');
+
+      await worker();
+      const downloaded = await importDownloaded(client, a.branch1, invoice(null));
+      await as(a.admin.id);
+      expect(await arrivals(client, downloaded)).toEqual([{ detail: { source: 'download', first: true }, user_id: null }]);
+    });
+  });
+
+  it('a do e-mail espera a confirmação pela Sefaz; a da busca pela chave já entra confirmada', async () => {
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [a.admin.id]);
+      await certificate(client, a.branch1);
+      await enable(client, a.branch1);
+      const store = async (data, source) => (await client.query(
+        'SELECT app.store_purchase_invoice($1, (SELECT b FROM branch b WHERE b.id = $2), $3::jsonb, $4, $5, $6, true) AS id',
+        [a.group.id, a.branch1.id, JSON.stringify(data), XML, SHA, source],
+      )).rows[0].id;
+      const email = invoice(null);
+      const key = invoice(null);
+      const emailId = await store(email, 'email');
+      const keyId = await store(key, 'key');
+      const rows = (await client.query('SELECT id, source, confirmation, confirmed_at FROM purchase_invoice WHERE id = ANY ($1)', [[emailId, keyId]])).rows;
+      expect(rows.find((r) => r.id === emailId)).toMatchObject({ source: 'email', confirmation: 'pending', confirmed_at: null });
+      expect(rows.find((r) => r.id === keyId)).toMatchObject({ source: 'key', confirmation: 'confirmed', confirmed_at: expect.any(Date) });
+      expect((await arrivals(client, emailId))[0].detail).toEqual({ source: 'email', first: true });
+      expect((await arrivals(client, keyId))[0].detail).toEqual({ source: 'key', first: true });
+      // Só a do e-mail entra na fila de confirmação pela chave.
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'dfe', true)");
+      const queued = (await client.query('SELECT * FROM app.dfe_claim_queries(1::smallint, 50)')).rows.map((r) => r.access_key);
+      expect(queued).toContain(email.accessKey);
+      expect(queued).not.toContain(key.accessKey);
+      // Caminho inválido na chegada.
+      await client.query('SAVEPOINT s');
+      await expect(client.query("SELECT app.record_invoice_arrival($1, 'fax')", [emailId])).rejects.toSatisfy(hasCode('FA005'));
+      await client.query('ROLLBACK TO s');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+});

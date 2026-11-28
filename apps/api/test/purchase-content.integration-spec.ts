@@ -73,11 +73,12 @@ describe('dados completos da nota de compra contra o banco real', () => {
       { line: 1, number: '001', due_date: '2026-12-20', amount: 10.5 },
       { line: 2, number: '002', due_date: '2027-01-20', amount: 10.5 },
     ]);
-    expect(detail.audit).toEqual([]);
+    // Só a chegada: o arquivo enviado na retaguarda, por quem enviou.
+    expect(detail.audit).toEqual([expect.objectContaining({ kind: 'arrived', user_name: 'Administrador', detail: { source: 'manual', first: true } })]);
 
     await call('post', `/admin/purchase-invoice-items/${(detail.items as Json[])[0].id}/link`).send({ productId: DIPIRONA }).expect(200);
     const after = await detailOf(id);
-    expect(after.audit).toHaveLength(1);
+    expect(after.audit).toHaveLength(2);
     expect(after.audit[0]).toMatchObject({ kind: 'linked', user_name: 'Administrador', detail: { item_number: 1, source: 'manual', product_id: DIPIRONA } });
   });
 
