@@ -164,3 +164,38 @@ export interface FinanceDashboard {
     cashback: { earned: Pair; used: Pair; expired: Pair; balance: number };
   } | null;
 }
+
+export interface CustomerRow {
+  customer_id: string;
+  name: string;
+  code: number;
+  document: string | null;
+  sales?: number;
+  revenue?: number;
+  avg_ticket?: number;
+  previous?: number;
+  last_day: string;
+  phone?: string | null;
+  before_revenue?: number;
+  before_sales?: number;
+  days?: number;
+}
+
+/** Aba Clientes: identificados, novos, recorrentes, sumidos, curva ABC e os maiores clientes. */
+export interface CustomersDashboard {
+  period: { from: string; to: string };
+  previous: { from: string; to: string };
+  refreshed_at: string | null;
+  cards: {
+    identified_pct: { current: number | null; previous: number | null };
+    active: Pair;
+    new: Pair;
+    returning: Pair;
+    lost: Pair;
+    identified_ticket: { current: number | null; previous: number | null };
+    anonymous_ticket: { current: number | null; previous: number | null };
+    purchases_per_customer: { current: number | null; previous: number | null };
+  };
+  curves: { curve: "A" | "B" | "C"; customers: number; revenue: number }[];
+  tables: { top: CustomerRow[]; lost: CustomerRow[] };
+}

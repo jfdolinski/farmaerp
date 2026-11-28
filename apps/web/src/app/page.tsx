@@ -5,11 +5,12 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "./app-header";
 import { ErrorNotice } from "./error-notice";
 import { DashboardView } from "./painel/dashboard-view";
+import { CustomersView } from "./painel/customers-view";
 import { FinanceView } from "./painel/finance-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, todayInBrazil } from "./painel/format";
-import { Dashboard, FILTERS, FinanceDashboard, StockDashboard } from "./painel/types";
+import { CustomersDashboard, Dashboard, FILTERS, FinanceDashboard, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · FarmaERP" };
@@ -37,6 +38,7 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
   const tabs: TabItem[] = [
     ...(can(user, "sales.view") || can(user, "purchases.view") ? [{ id: "vendas", label: "Vendas e compras" }] : []),
     ...(can(user, "stock.view") ? [{ id: "estoque", label: "Estoque" }] : []),
+    ...(can(user, "sales.view") && can(user, "customers.view") ? [{ id: "clientes", label: "Clientes" }] : []),
     ...(can(user, "purchases.view") || can(user, "payables.pay") || can(user, "credit.view") ? [{ id: "financeiro", label: "Financeiro" }] : []),
   ];
   if (tabs.length === 0) redirect("/terminais");
@@ -64,6 +66,7 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
       <Tabs base="/" items={tabs} active={tab} keep={keep}>
         {tab === "vendas" && <SalesTab query={query} params={params} today={today} />}
         {tab === "estoque" && <StockTab query={query} params={params} today={today} />}
+        {tab === "clientes" && <CustomersTab query={query} params={params} today={today} />}
         {tab === "financeiro" && <FinanceTab query={query} params={params} today={today} />}
       </Tabs>
     </>
@@ -98,4 +101,16 @@ async function FinanceTab({ query, params, today }: { query: URLSearchParams; pa
   const result = await apiFetch<FinanceDashboard>(`/admin/dashboard/finance?${finance.toString()}`, { timeoutMs: 30_000 });
   if (!result.ok) redirectIfNeeded(result.error, "/?aba=financeiro");
   return result.ok ? <FinanceView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
+}
+
+/** Clientes: só a filial e o vendedor valem. */
+async function CustomersTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
+  const customers = new URLSearchParams();
+  for (const key of ["from", "to", "branch", "seller"]) {
+    const value = query.get(key);
+    if (value) customers.set(key, value);
+  }
+  const result = await apiFetch<CustomersDashboard>("/admin/dashboard/customers?" + customers.toString(), { timeoutMs: 30_000 });
+  if (!result.ok) redirectIfNeeded(result.error, "/?aba=clientes");
+  return result.ok ? <CustomersView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
 }
