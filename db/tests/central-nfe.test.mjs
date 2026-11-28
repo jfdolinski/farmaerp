@@ -780,6 +780,39 @@ describe('pedido de carta de correção por e-mail', () => {
     });
   });
 
+  it('senha recusada: a conta para, o pedido não perde a tentativa e sai quando a senha é trocada', async () => {
+    await asOwner(async (client) => {
+      await as(client, a.admin);
+      const id = await postedWithCorrection(client);
+      const email = await emailOf(client, id);
+      const branchId = await branchMail(client, id);
+      const claimedIds = async () => (await client.query('SELECT * FROM app.correction_email_claim(100)')).rows.map((row) => row.id);
+      await asMail(client);
+      expect(await claimedIds()).toContain(email.id);
+      expect((await emailOf(client, id)).attempts).toBe(1);
+      await client.query('SELECT app.mail_auth_failed($1, $2)', [branchId, email.id]);
+      expect(await emailOf(client, id)).toMatchObject({
+        status: 'pending', attempts: 0, last_error: 'O servidor de e-mail da filial recusou o usuário ou a senha',
+      });
+      // Já na hora de tentar de novo, mas a conta parada não envia.
+      expect((await emailOf(client, id)).next_attempt_at.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+      expect(await claimedIds()).not.toContain(email.id);
+      // Passadas 6 horas, tenta de novo.
+      await client.query("UPDATE branch_mail_account SET auth_failed_at = now() - interval '7 hours' WHERE branch_id = $1 AND deleted_at IS NULL", [branchId]);
+      expect(await claimedIds()).toContain(email.id);
+      // Senha nova solta na hora.
+      await client.query('SELECT app.mail_auth_failed($1, $2)', [branchId, email.id]);
+      await client.query('UPDATE purchase_correction_email SET next_attempt_at = now() WHERE id = $1', [email.id]);
+      expect(await claimedIds()).not.toContain(email.id);
+      await client.query('UPDATE branch_mail_account SET encrypted_password = $2 WHERE branch_id = $1 AND deleted_at IS NULL', [branchId, Buffer.alloc(40, 9)]);
+      expect(await claimedIds()).toContain(email.id);
+      // Pedido já enviado não ganha tentativa de volta.
+      await client.query('SELECT app.correction_email_result($1, true, NULL)', [email.id]);
+      await client.query('SELECT app.mail_auth_failed($1, $2)', [branchId, email.id]);
+      expect(await emailOf(client, id)).toMatchObject({ status: 'sent', attempts: 1 });
+    });
+  });
+
   it('falha tenta de novo e, depois de 10 tentativas, fica para o pedido manual; pedido manual antes tira da fila', async () => {
     await asOwner(async (client) => {
       await as(client, a.admin);

@@ -70,14 +70,15 @@ async function listedSize(root: string, archive: string): Promise<number> {
 /**
  * Extrai o arquivo para outDir (dentro da mesma pasta). .tar dentro de .gz/.bz2 é extraído de novo.
  * Nomes com caminho para fora da pasta não saem dela (o 7-Zip já limpa; aqui conferimos de novo).
+ * maxBytes limita o total aberto (a importação do sistema antigo aceita até 6 GB; o e-mail, bem menos).
  */
-export async function extractArchive(path: string, kind: ArchiveKind, outDir: string): Promise<void> {
+export async function extractArchive(path: string, kind: ArchiveKind, outDir: string, maxBytes = MAX_EXTRACTED_BYTES): Promise<void> {
   if (kind === 'zip' || kind === 'unknown') throw new Error('formato não extraído aqui');
   const root = dirname(path);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
   let pending: { file: string; kind: ArchiveKind }[] = [{ file: path, kind }];
-  let budget = MAX_EXTRACTED_BYTES;
+  let budget = maxBytes;
   for (let level = 0; level < 3 && pending.length > 0; level += 1) {
     const next: { file: string; kind: ArchiveKind }[] = [];
     for (const item of pending) {

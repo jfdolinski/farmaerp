@@ -19,6 +19,11 @@ export interface MailAccount {
   last_test_at: string | null;
   last_test_ok: boolean | null;
   last_test_code: string | null;
+  /** Senha recusada pelo servidor: leitura e envio parados até trocar a senha (ou por 6 horas). */
+  auth_failed_at: string | null;
+  inbox_last_run_at: string | null;
+  inbox_last_code: string | null;
+  inbox_next_at: string;
 }
 
 /** Servidores do Google (Gmail e Google Workspace), que vêm preenchidos. */

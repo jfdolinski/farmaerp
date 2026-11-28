@@ -314,6 +314,21 @@ describe('notas de compra contra o banco real', () => {
       await call('post', `/admin/mail/accounts/${CENTRO}`).send(mailSettings(true)).expect(200);
       expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({ email_enabled: true });
 
+      // Senha errada: a conta para e o pedido não perde a tentativa.
+      await call('post', `/admin/mail/accounts/${CENTRO}/password`).send({ password: 'senhaerradateste' }).expect(200);
+      expect((await app.get(CorrectionMailService).tick()).sent).toBe(0);
+      const paused = ((await call('get', '/admin/mail/accounts').expect(200)).body as Json[]).find((row) => row.branch_id === CENTRO) as Json;
+      expect(paused.account).toMatchObject({ auth_failed_at: expect.any(String), inbox_last_code: 'FA625' });
+      expect((await call('get', `/admin/purchase-invoices/${id}/correction`).expect(200)).body).toMatchObject({
+        correction: { status: 'open', email: { status: 'pending', attempts: 0 } },
+      });
+      // Parada, a rodada seguinte nem entra no servidor.
+      const logins = smtp.logins.length;
+      expect(await app.get(CorrectionMailService).tick()).toEqual({ sent: 0, failed: 0 });
+      expect(smtp.logins.length).toBe(logins);
+      // Senha certa de novo: solta a conta e o pedido sai na hora.
+      await call('post', `/admin/mail/accounts/${CENTRO}/password`).send({ password: account.pass }).expect(200);
+
       const result = await app.get(CorrectionMailService).tick();
       expect(result).toMatchObject({ failed: 0 });
       expect(result.sent).toBeGreaterThanOrEqual(1);
