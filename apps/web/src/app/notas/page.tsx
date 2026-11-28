@@ -9,6 +9,7 @@ import { AwarenessList, SummaryRow, UploadForm } from "./ui";
 import { EntryPanel, type Panel } from "./entry-panel";
 import { dateText } from "./format";
 import { CorrectionDaysForm } from "./correction-ui";
+import { KeyRequestPanel, type KeyRequestRow } from "./key-request";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
 export const metadata: Metadata = { title: "Entrada de mercadoria · FarmaERP" };
@@ -88,6 +89,14 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
   const tab = activeTab(tabs, aba);
   const panel = tab === "notas" ? (requested ?? (await loadPanel())) : null;
   const setting = tab === "correcoes" ? await apiFetch<{ reminder_days: number; can_edit: boolean }>("/admin/purchase-correction-setting") : null;
+  // Busca pela chave: só na aba de entrada e para quem cuida das compras.
+  const [branches, keyRequests] =
+    tab === "notas" && canManage
+      ? await Promise.all([
+          apiFetch<{ id: string; name: string }[]>("/admin/branches"),
+          apiFetch<KeyRequestRow[]>("/admin/purchase-key-requests"),
+        ])
+      : [null, null];
   const main = panel ?? (tab === "correcoes" ? corrections : summaries);
   if (!main.ok) redirectIfNeeded(main.error, "/notas");
 
@@ -178,11 +187,23 @@ async function InvoicesContent({ searchParams }: { searchParams: SearchParams })
           <>
             {!panel.ok && <ErrorNotice error={panel.error} />}
             {panel.ok && <EntryPanel panel={panel.data} />}
+            {canManage && branches?.ok && keyRequests?.ok && (
+              <details className={styles.card} open={keyRequests.data.some((row) => row.status === "pending")}>
+                <summary>
+                  Buscar nota pela chave de acesso
+                  {keyRequests.data.some((row) => row.status === "pending") && (
+                    <small className={styles.hint}> · {keyRequests.data.filter((row) => row.status === "pending").length} em andamento</small>
+                  )}
+                </summary>
+                <KeyRequestPanel branches={branches.data} rows={keyRequests.data} />
+              </details>
+            )}
+            {keyRequests && !keyRequests.ok && <ErrorNotice error={keyRequests.error} />}
             {canManage && (
               <details className={styles.card}>
                 <summary>Importar XML manualmente</summary>
                 <p className={styles.hint}>
-                  As notas chegam sozinhas pelo download da Sefaz e pelo e-mail da filial. Use isto só para um XML que não chegou.
+                  As notas chegam sozinhas pelo download da Sefaz e pelo e-mail da filial. Se não chegou, busque pela chave; use isto só para um XML que nem assim chegou.
                 </p>
                 <UploadForm />
               </details>

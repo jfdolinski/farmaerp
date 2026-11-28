@@ -754,6 +754,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Digite o mesmo PIN novo nos dois campos.',
     retryable: false,
   ),
+  'FA646': ErrorCatalogEntry(
+    code: 'FA646',
+    message: 'A chave de acesso é inválida.',
+    action: 'Confira os 44 números da chave no DANFE. Só dá para buscar NF-e (modelo 55) pela chave.',
+    retryable: false,
+  ),
+  'FA647': ErrorCatalogEntry(
+    code: 'FA647',
+    message: 'Os dados da busca pela chave são inválidos.',
+    action: 'Informe o código ao suporte.',
+    retryable: false,
+  ),
+  'FA648': ErrorCatalogEntry(
+    code: 'FA648',
+    message: 'A Sefaz informa que esta nota foi cancelada ou denegada.',
+    action: 'A nota não pode entrar no estoque. Confira com o fornecedor.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
