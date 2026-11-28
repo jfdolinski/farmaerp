@@ -703,3 +703,76 @@ describe('carta de correção do fornecedor (nota de entrada)', () => {
     });
   });
 });
+
+describe('pedido de carta de correção por e-mail', () => {
+  const asMail = (client) => client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'mail', true)");
+  const asPerson = (client, user) => client.query("SELECT set_config('app.user_id', $1, true), set_config('app.worker', '', true)", [user.id]);
+  /** Nota lançada com lote corrigido, de um fornecedor com ou sem a opção do e-mail. */
+  async function postedWithCorrection(client, { byEmail = true, email = 'compras@fornecedor.test' } = {}) {
+    const prod = await tracked(client);
+    const id = await invoiceFor(client, prod, { batches: [{ number: 'A1', quantity: '2', expiresOn: '2028-01-31' }] });
+    const { rows: [inv] } = await client.query('SELECT supplier_id FROM purchase_invoice WHERE id = $1', [id]);
+    await client.query('SELECT app.update_supplier($1, $2::jsonb)', [inv.supplier_id, JSON.stringify({ ...supplierAddress, email, correctionByEmail: byEmail })]);
+    const [it] = await itemsOf(client, id);
+    await setBatches(client, it.id, [{ number: 'B2', quantity: '2', expiresOn: '2028-06-30' }]);
+    await post(client, id);
+    return id;
+  }
+  const emailOf = (client, invoiceId) => client.query(
+    'SELECT e.* FROM purchase_correction_email e JOIN purchase_correction c ON c.id = e.correction_id WHERE c.invoice_id = $1', [invoiceId],
+  ).then((r) => r.rows[0]);
+
+  it('fornecedor com a opção: entra na fila, a rotina envia e a pendência fica pedida por e-mail', async () => {
+    await asOwner(async (client) => {
+      await as(client, a.admin);
+      const id = await postedWithCorrection(client);
+      expect(await emailOf(client, id)).toMatchObject({ to_address: 'compras@fornecedor.test', status: 'pending', attempts: 0 });
+      expect((await client.query('SELECT app.purchase_correction($1) AS x', [id])).rows[0].x).toMatchObject({
+        status: 'open', email: { to: 'compras@fornecedor.test', status: 'pending', attempts: 0 },
+      });
+      // Fora da rotina, nada.
+      await expectCode(client, () => client.query('SELECT * FROM app.correction_email_claim(10)'), 'FA002');
+      await asMail(client);
+      const claimed = (await client.query('SELECT * FROM app.correction_email_claim(100)')).rows;
+      const mine = claimed.find((row) => row.to_address === 'compras@fornecedor.test' && row.body.includes('lote B2'));
+      expect(mine.subject).toMatch(/^Pedido de carta de correção - NF-e \d+ série 1$/);
+      expect(mine.body).toContain('Solicitamos a emissão de carta de correção eletrônica (CC-e)');
+      // Pego, não volta na próxima rodada antes da hora.
+      expect((await client.query('SELECT * FROM app.correction_email_claim(100)')).rows.map((row) => row.id)).not.toContain(mine.id);
+      expect((await client.query('SELECT app.correction_email_result($1, true, NULL) AS s', [mine.id])).rows[0].s).toBe('sent');
+      expect((await client.query('SELECT app.correction_email_result($1, false, $2) AS s', [mine.id, 'x'])).rows[0].s).toBe('sent');
+      await asPerson(client, a.admin);
+      expect((await client.query('SELECT app.purchase_correction($1) AS x', [id])).rows[0].x).toMatchObject({
+        status: 'requested', request_channel: 'email', requested_by: null, email: { status: 'sent', attempts: 1 },
+      });
+    });
+  });
+
+  it('falha tenta de novo e, depois de 10 tentativas, fica para o pedido manual; pedido manual antes tira da fila', async () => {
+    await asOwner(async (client) => {
+      await as(client, a.admin);
+      const id = await postedWithCorrection(client);
+      const email = await emailOf(client, id);
+      await asMail(client);
+      await client.query('SELECT * FROM app.correction_email_claim(100)');
+      expect((await client.query('SELECT app.correction_email_result($1, false, $2) AS s', [email.id, 'Servidor recusou'])).rows[0].s).toBe('pending');
+      expect(await emailOf(client, id)).toMatchObject({ status: 'pending', last_error: 'Servidor recusou' });
+      await client.query('UPDATE purchase_correction_email SET attempts = 10 WHERE id = $1', [email.id]);
+      expect((await client.query('SELECT app.correction_email_result($1, false, $2) AS s', [email.id, 'De novo'])).rows[0].s).toBe('failed');
+      await asPerson(client, a.admin);
+      expect((await client.query('SELECT app.purchase_correction($1) AS x', [id])).rows[0].x).toMatchObject({ status: 'open', email: { status: 'failed' } });
+
+      // Outra: pedida à mão antes do envio, o e-mail não sai.
+      const manual = await postedWithCorrection(client);
+      await client.query('SELECT app.request_purchase_correction($1)', [manual]);
+      expect(await emailOf(client, manual)).toMatchObject({ status: 'skipped' });
+      await asMail(client);
+      const queued = await emailOf(client, manual);
+      expect((await client.query('SELECT * FROM app.correction_email_claim(100)')).rows.map((row) => row.id)).not.toContain(queued.id);
+      await asPerson(client, a.admin);
+      // Sem a opção ou sem e-mail: sem fila.
+      expect(await emailOf(client, await postedWithCorrection(client, { byEmail: false }))).toBeUndefined();
+      expect(await emailOf(client, await postedWithCorrection(client, { email: null }))).toBeUndefined();
+    });
+  });
+});

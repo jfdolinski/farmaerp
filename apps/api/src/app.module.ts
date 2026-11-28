@@ -61,6 +61,7 @@ import { NfeCorrectionService } from './fiscal/nfe-correction.service.js';
 import { PbmAdminController, TerminalPbmController } from './pbm/pbm.controller.js';
 import { PbmService } from './pbm/pbm.service.js';
 import { PurchaseCorrectionController } from './purchases/purchase-correction.controller.js';
+import { CorrectionMailService } from './mail/correction-mail.service.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
 import { HealthProfessionalsController } from './sales/health-professionals.controller.js';
@@ -151,6 +152,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CentralNfeService,
     NfeCorrectionService,
     PbmService,
+    CorrectionMailService,
     SessionGuard,
     TerminalGuard,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

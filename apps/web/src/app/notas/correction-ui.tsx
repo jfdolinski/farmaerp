@@ -21,6 +21,7 @@ export interface PurchaseCorrection {
   supplier_email: string | null;
   correction_by_email: boolean;
   can_manage: boolean;
+  email: { to: string; status: "pending" | "sent" | "failed" | "skipped"; attempts: number; last_error: string | null; sent_at: string | null } | null;
   text: string;
   lines: { item_number: number; description: string; field: "batch" | "ms"; invoice_value: string; correct_value: string }[];
 }

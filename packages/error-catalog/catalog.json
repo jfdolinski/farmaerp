@@ -315,7 +315,8 @@
       "pbm_reversal_item_id_uuid_v7_check",
       "purchase_correction_id_uuid_v7_check",
       "purchase_correction_line_id_uuid_v7_check",
-      "purchase_correction_setting_id_uuid_v7_check"
+      "purchase_correction_setting_id_uuid_v7_check",
+      "purchase_correction_email_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4282,7 +4283,13 @@
       "purchase_correction_line_invoice_value_check",
       "purchase_correction_line_correct_value_check",
       "purchase_correction_line_key",
-      "purchase_correction_setting_group_key"
+      "purchase_correction_setting_group_key",
+      "purchase_correction_email_to_check",
+      "purchase_correction_email_status_check",
+      "purchase_correction_email_attempts_check",
+      "purchase_correction_email_error_check",
+      "purchase_correction_email_sent_check",
+      "purchase_correction_email_correction_key"
     ]
   },
   "FA619": {
