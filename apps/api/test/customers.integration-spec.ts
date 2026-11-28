@@ -93,7 +93,7 @@ describe('clientes contra o banco real', () => {
 
     const detail = (await call('get', `/admin/customers/${SEED_CUSTOMER}`).expect(200)).body as Json;
     expect(detail.document).toBe(SEED_CPF);
-    expect(detail.consents).toHaveLength(3);
+    expect(detail.consents).toHaveLength(4);
   });
 
   it('cadastra, edita, inclui dependente e registra consentimento', async () => {

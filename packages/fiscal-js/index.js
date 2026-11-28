@@ -45,6 +45,11 @@ export async function buildDanfe(xml) {
   return Buffer.from(await load().buildDanfe(xml), 'base64');
 }
 
+/** DANFE da NFC-e (nfeProc) na bobina de 80 mm, em PDF: o que vai por e-mail ao cliente. */
+export async function buildDanfeNfce(xml) {
+  return Buffer.from(await load().buildDanfeNfce(xml), 'base64');
+}
+
 /** PDF da carta de correção: o XML do evento registrado (procEventoNFe) e o XML da nota corrigida. */
 export async function buildCorrectionPdf(eventXml, nfeXml) {
   return Buffer.from(await load().buildCorrectionPdf(eventXml, nfeXml), 'base64');

@@ -331,7 +331,8 @@
       "product_pricing_id_uuid_v7_check",
       "purchase_price_update_id_uuid_v7_check",
       "user_pin_history_id_uuid_v7_check",
-      "branch_mail_message_id_uuid_v7_check"
+      "branch_mail_message_id_uuid_v7_check",
+      "sale_email_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4671,6 +4672,57 @@
       "branch_mail_message_reason_code_check",
       "branch_mail_message_outcome_count_check",
       "branch_mail_message_uid_key"
+    ]
+  },
+  "FA653": {
+    "message": "Esta venda não tem nota autorizada para enviar.",
+    "action": "Espere a autorização da nota na Sefaz ou confira a nota da venda.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA654": {
+    "message": "O cliente não autorizou receber as compras por e-mail.",
+    "action": "Registre a autorização no cadastro do cliente, em Consentimentos, se ele pedir.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA655": {
+    "message": "O cliente não tem e-mail no cadastro.",
+    "action": "Informe o e-mail no cadastro do cliente e tente de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA656": {
+    "message": "O envio das compras por e-mail está desligado nesta filial.",
+    "action": "Ligue \"enviar compras aos clientes\" em E-mail das filiais.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA657": {
+    "message": "Os dados do envio da compra por e-mail são inválidos.",
+    "action": "Informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "sale_email_kind_check",
+      "sale_email_status_check",
+      "sale_email_skip_reason_check",
+      "sale_email_attempts_check",
+      "sale_email_error_check",
+      "sale_email_sent_to_check",
+      "sale_email_sent_check",
+      "sale_email_skipped_check",
+      "sale_email_manual_check",
+      "sale_email_auto_key"
     ]
   }
 }

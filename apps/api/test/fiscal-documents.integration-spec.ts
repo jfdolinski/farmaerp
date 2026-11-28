@@ -13,8 +13,10 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { DatabaseService } from './../src/database.service.js';
 import { NfceActionsService } from './../src/fiscal/nfce-actions.service.js';
+import { SaleMailService } from './../src/mail/sale-mail.service.js';
 import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
 import { challengeMessage, pairingProofMessage } from './../src/terminals/terminal-crypto.js';
+import { close, fakeSmtp, listen } from './fake-mail.js';
 import { localhostCertificate } from './fake-tls.js';
 import { buildPfx } from './fiscal-pfx.js';
 import { saleNfe } from './nfe-fixture.js';
@@ -534,5 +536,78 @@ describe('notas fiscais pela central contra o banco real', () => {
     expect(received.at(-1)).toMatchObject({ path: '/nfe/event', clientCertificate: true });
     expect(received.at(-1)!.body).toContain(`<chNFe>${nfe.key}</chNFe>`);
     expect(((await admin('get', '/sales').expect(200)).body as Json[]).some((row) => row.id === saleId)).toBe(false);
+  });
+
+  it('compra do cliente por e-mail: com o consentimento, sai pela conta da filial com o DANFE e o XML; a venda mostra e reenvia', async () => {
+    const account = { user: 'centro@farmaerp.test', pass: 'senhadeappteste1' };
+    const smtp = fakeSmtp(account);
+    const port = await listen(smtp.server);
+    process.env.MAIL_TEST_PLAIN = '1';
+    const settings = (sendPurchases: boolean) => ({
+      address: account.user, smtpHost: '127.0.0.1', smtpPort: port, imapHost: '127.0.0.1', imapPort: 993, sendPurchases,
+    });
+    const clientEmail = `cliente${randomInt(1e6)}@exemplo.test`;
+    const [saved] = await onCentro<{ email: string | null }>('SELECT email FROM customer WHERE id = $2 AND $1::uuid IS NOT NULL', [DEMO_CUSTOMER]);
+    try {
+      await admin('post', `/mail/accounts/${CENTRO}`).send(settings(false)).expect(200);
+      await admin('post', `/mail/accounts/${CENTRO}/password`).send({ password: account.pass }).expect(200);
+      await admin('post', `/mail/accounts/${CENTRO}`).send(settings(true)).expect(200);
+      await onCentro('UPDATE customer SET email = $2 WHERE id = $3 AND $1::uuid IS NOT NULL', [clientEmail, DEMO_CUSTOMER]);
+      await admin('post', `/customers/${DEMO_CUSTOMER}/consents`).send({ purpose: 'purchase_email', granted: true, channel: 'store' }).expect(201);
+
+      // Venda do cliente com a NFC-e autorizada (o XML completo, para o DANFE).
+      const number = base + numberOffset++;
+      const saleId = uuidV7();
+      expect((await push([{ kind: 'sale', payload: {
+        id: saleId, number, cash_session_id: sessionId, operator_id: OPERATOR_ID, customer_id: DEMO_CUSTOMER, sold_at: new Date().toISOString(), fiscal_model: '65',
+        items: [{ id: uuidV7(), line: 1, product_id: DIPIRONA, quantity: 1, unit_price: 12.9, discount: 0, total: 12.9 }],
+        payments: [{ id: uuidV7(), method: 'cash', amount: 12.9, change: 0 }], subtotal: 12.9, discount_total: 0, total: 12.9,
+      } }]).expect(200)).body.results[0]).toMatchObject({ status: 'applied' });
+      const accessKey = `35261111222333000181650${String(series).padStart(3, '0')}${String(number).padStart(9, '0')}1${String(randomInt(1e8)).padStart(8, '0')}`;
+      const xml = '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe>'
+        + `<infNFe Id="NFe${accessKey}" versao="4.00"><ide><serie>${series}</serie><nNF>${number}</nNF><dhEmi>2026-11-28T10:00:00-03:00</dhEmi><tpEmis>1</tpEmis><tpAmb>2</tpAmb></ide>`
+        + '<emit><CNPJ>11222333000181</CNPJ><xNome>FARMACIA TESTE LTDA</xNome><xFant>FARMACIA TESTE</xFant><enderEmit><xLgr>RUA A</xLgr><nro>1</nro><xBairro>CENTRO</xBairro><xMun>SAO PAULO</xMun><UF>SP</UF></enderEmit><IE>110042490114</IE></emit>'
+        + '<det nItem="1"><prod><cProd>27</cProd><xProd>DIPIRONA 500MG</xProd><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>12.90</vUnCom><vProd>12.90</vProd></prod></det>'
+        + '<total><ICMSTot><vProd>12.90</vProd><vDesc>0.00</vDesc><vNF>12.90</vNF></ICMSTot></total><pag><detPag><tPag>01</tPag><vPag>12.90</vPag></detPag></pag></infNFe>'
+        + '<infNFeSupl><qrCode>https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=teste</qrCode><urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl></NFe>'
+        + `<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${accessKey}</chNFe><dhRecbto>2026-11-28T10:00:01-03:00</dhRecbto><nProt>135260000000124</nProt><cStat>100</cStat></infProt></protNFe></nfeProc>`;
+      expect((await push([{ kind: 'nfce', payload: {
+        id: uuidV7(), sale_id: saleId, series, number, access_key: accessKey, environment: 2, emission_type: 1, status: 'authorized',
+        protocol: '135260000000124', status_code: '100', reason: 'Autorizado o uso da NF-e', xml,
+        emitted_at: new Date().toISOString(), authorized_at: new Date().toISOString(),
+      } }]).expect(200)).body.results[0]).toMatchObject({ status: 'applied' });
+
+      const result = await app.get(SaleMailService).tick();
+      expect(result).toMatchObject({ failed: 0 });
+      expect(result.sent).toBeGreaterThanOrEqual(1);
+      const mail = smtp.messages.find((message) => message.to.includes(`RCPT TO:<${clientEmail}>`));
+      expect(mail?.from).toBe(`MAIL FROM:<${account.user}>`);
+      expect(mail?.data).toContain(`DANFE-NFCe-${accessKey}.pdf`);
+      expect(mail?.data).toContain(`NFCe-${accessKey}.xml`);
+      expect(mail?.data).toMatch(/^Subject: .+/m);
+
+      const masked = `c***@exemplo.test`;
+      const detail = (await admin('get', `/sales/${saleId}`).expect(200)).body as Json;
+      expect(detail.email).toMatchObject({
+        can_resend: true, consent: true, address: masked, enabled: true,
+        emails: [{ kind: 'auto', status: 'sent', sent_to: masked, attempts: 1 }],
+      });
+      expect(JSON.stringify(detail.email)).not.toContain(clientEmail);
+      // O operador não reenvia; o administrador reenvia e a rotina manda de novo.
+      expect(codeOf(await admin('post', `/sales/${saleId}/email`, OPERATOR_EMAIL).expect(403))).toBe('FA002');
+      expect((await admin('post', `/sales/${saleId}/email`).expect(200)).body).toMatchObject({ id: expect.any(String) });
+      expect((await app.get(SaleMailService).tick()).sent).toBeGreaterThanOrEqual(1);
+      const again = (await admin('get', `/sales/${saleId}`).expect(200)).body as Json;
+      expect(again.email.emails[0]).toMatchObject({ kind: 'manual', status: 'sent', requested_by_name: expect.any(String) });
+
+      // Consentimento revogado: o reenvio é recusado.
+      await admin('post', `/customers/${DEMO_CUSTOMER}/consents`).send({ purpose: 'purchase_email', granted: false, channel: 'store' }).expect(201);
+      expect(codeOf(await admin('post', `/sales/${saleId}/email`).expect(409))).toBe('FA654');
+    } finally {
+      await admin('post', `/mail/accounts/${CENTRO}`).send(settings(false)).expect(200);
+      await onCentro('UPDATE customer SET email = $2 WHERE id = $3 AND $1::uuid IS NOT NULL', [saved?.email ?? null, DEMO_CUSTOMER]);
+      delete process.env.MAIL_TEST_PLAIN;
+      await close(smtp.server);
+    }
   });
 });
