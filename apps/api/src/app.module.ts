@@ -59,6 +59,7 @@ import { NfceActionsService } from './fiscal/nfce-actions.service.js';
 import { NfeCorrectionController } from './fiscal/nfe-correction.controller.js';
 import { NfeCorrectionService } from './fiscal/nfe-correction.service.js';
 import { PbmAdminController, TerminalPbmController } from './pbm/pbm.controller.js';
+import { TerminalPinController } from './terminals/terminal-pin.controller.js';
 import { PbmService } from './pbm/pbm.service.js';
 import { PurchaseCorrectionController } from './purchases/purchase-correction.controller.js';
 import { CorrectionMailService } from './mail/correction-mail.service.js';
@@ -117,6 +118,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     NfeCorrectionController,
     PbmAdminController,
     TerminalPbmController,
+    TerminalPinController,
     MailAccountController,
     PurchaseCorrectionController,
     DashboardController,

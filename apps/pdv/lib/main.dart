@@ -243,6 +243,12 @@ Future<void> main() async {
         api.pbmConfirm(accessToken: await controller.accessToken(), authorizationId: authorizationId, saleId: saleId),
     pbmUndo: (authorizationId, reason) async =>
         api.pbmUndo(accessToken: await controller.accessToken(), authorizationId: authorizationId, reason: reason),
+    changePin: (userId, currentPin, newPin) async => api.changeUserPin(
+      accessToken: await controller.accessToken(),
+      userId: userId,
+      currentPin: currentPin,
+      newPin: newPin,
+    ),
     logger: logger,
   );
   posRef = pos;

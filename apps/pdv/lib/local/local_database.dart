@@ -654,6 +654,12 @@ const _migrations = <String>[
     archived_at TEXT NOT NULL
   ) STRICT;
   ''',
+  // Regra do PIN do perfil e quando o PIN foi definido (para pedir a troca quando vencer).
+  '''
+  ALTER TABLE app_user ADD COLUMN pin_set_at TEXT;
+  ALTER TABLE app_user ADD COLUMN pin_complexity TEXT NOT NULL DEFAULT 'simple';
+  ALTER TABLE app_user ADD COLUMN pin_max_age_days INTEGER;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -816,6 +822,9 @@ class LocalUser {
     this.pinHash,
     this.authMode = 'pin',
     this.hasFace = false,
+    this.pinSetAt,
+    this.pinComplexity = 'simple',
+    this.pinMaxAgeDays,
   });
 
   final String id;
@@ -833,6 +842,15 @@ class LocalUser {
 
   /// Tem rosto cadastrado neste terminal.
   final bool hasFace;
+
+  /// Quando o PIN atual foi definido (null: desconhecido, não vence).
+  final DateTime? pinSetAt;
+
+  /// Complexidade do PIN pelo perfil: simple, medium ou strong.
+  final String pinComplexity;
+
+  /// Prazo de troca do PIN em dias (null: não vence).
+  final int? pinMaxAgeDays;
 
   bool can(String permission) => isAdmin || permissions.contains(permission);
 }
@@ -1319,12 +1337,14 @@ class LocalDatabase {
           _db.execute('DELETE FROM app_user WHERE id = ?', [id]);
         } else {
           _db.execute(
-            'INSERT INTO app_user (id, code, name, is_admin, roles, permissions, limits, pin_hash, auth_mode, face_model, face_template, seen_generation) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET code = excluded.code, '
+            'INSERT INTO app_user (id, code, name, is_admin, roles, permissions, limits, pin_hash, auth_mode, face_model, face_template, seen_generation, '
+            'pin_set_at, pin_complexity, pin_max_age_days) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET code = excluded.code, '
             'name = excluded.name, is_admin = excluded.is_admin, roles = excluded.roles, '
             'permissions = excluded.permissions, limits = excluded.limits, pin_hash = excluded.pin_hash, auth_mode = excluded.auth_mode, '
             'face_model = excluded.face_model, face_template = excluded.face_template, '
-            'seen_generation = excluded.seen_generation',
+            'seen_generation = excluded.seen_generation, pin_set_at = excluded.pin_set_at, '
+            'pin_complexity = excluded.pin_complexity, pin_max_age_days = excluded.pin_max_age_days',
             [
               id,
               data['code'],
@@ -1337,6 +1357,8 @@ class LocalDatabase {
               const {'any', 'pin', 'face', 'fingerprint'}.contains(data['auth_mode']) ? data['auth_mode'] : 'pin',
               ..._faceColumns(data['face']),
               generation,
+              data['pin_set_at'] is String ? data['pin_set_at'] : null,
+              ..._pinPolicy(data['pin_policy']),
             ],
           );
         }
@@ -1805,6 +1827,23 @@ class LocalDatabase {
     enqueue('face_enrollment', payload, now: now);
   });
 
+  /// Regra do PIN que veio da central: complexidade conhecida e prazo positivo (o resto vira o padrão).
+  static List<Object?> _pinPolicy(Object? policy) {
+    final map = policy is Map ? policy : const {};
+    final complexity = const {'simple', 'medium', 'strong'}.contains(map['complexity']) ? map['complexity'] : 'simple';
+    final days = map['max_age_days'];
+    return [complexity, days is int && days > 0 ? days : null];
+  }
+
+  /// PIN trocado no próprio caixa (a central já gravou): o hash e a data novos valem já, sem esperar a descida.
+  void updateUserPin(String id, {required String pinHash, required DateTime pinSetAt}) {
+    _db.execute('UPDATE app_user SET pin_hash = ?, pin_set_at = ? WHERE id = ?', [
+      pinHash,
+      pinSetAt.toUtc().toIso8601String(),
+      uuidBytes(id),
+    ]);
+  }
+
   LocalUser? userById(String id) {
     final rows = _db.select('SELECT * FROM app_user WHERE id = ?', [uuidBytes(id)]);
     return rows.isEmpty ? null : _user(rows.first);
@@ -1820,6 +1859,9 @@ class LocalDatabase {
     pinHash: row['pin_hash'] as String?,
     authMode: row['auth_mode'] as String? ?? 'pin',
     hasFace: row['face_template'] != null,
+    pinSetAt: row['pin_set_at'] == null ? null : DateTime.tryParse(row['pin_set_at'] as String),
+    pinComplexity: row['pin_complexity'] as String? ?? 'simple',
+    pinMaxAgeDays: row['pin_max_age_days'] as int?,
   );
 
   /// Tentativas erradas e bloqueio do PIN desta pessoa neste terminal.

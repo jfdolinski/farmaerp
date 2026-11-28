@@ -118,7 +118,7 @@ describe('descida para o PDV contra o banco real', () => {
     expect(response.headers['content-encoding']).toBe('gzip');
     expect(response.headers['cache-control']).toBe('no-store');
     const page = response.body as Json;
-    expect(page).toMatchObject({ format: 8, until: expect.stringMatching(/^\d+$/) });
+    expect(page).toMatchObject({ format: 9, until: expect.stringMatching(/^\d+$/) });
     expect(page.items[0]).toMatchObject({ type: 'fiscal', id: BRANCH_CENTRO });
     expect(page.items[0].data.series.map((s: Json) => s.model)).toEqual(['55', '65']);
 
@@ -686,6 +686,33 @@ describe('descida para o PDV contra o banco real', () => {
     }
     expect((await post(`/branches/${BRANCH_CENTRO}/offline-minutes`, { minutes: 50 }, OPERATOR_EMAIL).expect(403)).body).toMatchObject({ code: 'FA002' });
     await post(`/branches/${BRANCH_CENTRO}/offline-minutes`, { minutes: 30 }).expect(200);
+  });
+
+  it('PIN trocado no PDV: confere o atual e a regra do perfil, grava o novo e devolve o hash e a data', async () => {
+    const terminalPin = (userId: string, body: Json) =>
+      request(server()).post(`/terminals/users/${userId}/pin`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`).send(body);
+    const created = (await admin('post', '/users').send({ name: `Troca de PIN ${Date.now()}` }).expect(201)).body as Json;
+    const roles = (await admin('get', '/roles').expect(200)).body as Json[];
+    const role = roles.find((row) => row.system_key === null) as Json;
+    await request(server()).put(`/admin/users/${created.id}/branches`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${session}`)
+      .send({ branchIds: [BRANCH_CENTRO] }).expect(200);
+    await admin('post', `/users/${created.id}/roles`).send({ roleId: role.id, branchId: BRANCH_CENTRO }).expect(201);
+    await admin('post', `/users/${created.id}/pin`).send({ pin: '2580' }).expect(200);
+    // PIN atual errado, novo igual ao atual, formato inválido.
+    const wrong = await terminalPin(created.id as string, { currentPin: '0000', newPin: '1397' });
+    expect([wrong.status, (wrong.body as Json).code, (wrong.body as Json).detail]).toEqual([422, 'FA966', undefined]);
+    expect((await terminalPin(created.id as string, { currentPin: '2580', newPin: '2580' }).expect(422)).body).toMatchObject({ code: 'FA643' });
+    expect((await terminalPin(created.id as string, { currentPin: '2580', newPin: 1397 }).expect(422)).body).toMatchObject({ code: 'FA005' });
+    const changed = (await terminalPin(created.id as string, { currentPin: '2580', newPin: '1397' }).expect(200)).body as Json;
+    expect(changed.pinHash).toMatch(/^pbkdf2-sha256\$/);
+    expect(Date.parse(changed.pinSetAt as string)).toBeGreaterThan(Date.now() - 60_000);
+    // O PIN antigo não vale mais; o novo vale.
+    expect((await terminalPin(created.id as string, { currentPin: '2580', newPin: '4682' }).expect(422)).body).toMatchObject({ code: 'FA966' });
+    // Sem o terminal, não entra.
+    await request(server()).post(`/terminals/users/${created.id}/pin`).set('X-Forwarded-For', ip).send({ currentPin: '1397', newPin: '4682' }).expect(401);
+    // Pessoa sem perfil na filial do terminal: não encontrada.
+    const outside = (await admin('post', '/users').send({ name: `Fora ${Date.now()}` }).expect(201)).body as Json;
+    expect((await terminalPin(outside.id as string, { currentPin: '1', newPin: '2' }).expect(404)).body).toMatchObject({ code: 'FA006' });
   });
 
   it('recusa pedido fora do formato, sem token e de terminal bloqueado', async () => {

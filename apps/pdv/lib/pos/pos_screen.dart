@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
+import '../local/local_database.dart' show LocalUser;
 import '../face/face_service.dart';
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
@@ -167,6 +168,98 @@ class PosScreen extends StatelessWidget {
   }
 }
 
+/// Regra do PIN em palavras, pela complexidade do perfil.
+String _pinRuleText(String complexity) => switch (complexity) {
+  'simple' => 'De 1 a 6 números.',
+  'strong' => '6 números, sem repetir número, sem sequência e diferente dos 3 últimos.',
+  _ => 'De 4 a 6 números, sem repetir o mesmo número e sem sequência.',
+};
+
+/// O PIN venceu pelo prazo do perfil: a pessoa digita o novo duas vezes. Sem internet, dentro do dia
+/// de tolerância, o caixa abre assim mesmo e avisa.
+class _ExpiredPinForm extends StatefulWidget {
+  const _ExpiredPinForm({required this.controller, required this.change});
+
+  final PosController controller;
+  final ({LocalUser user, String currentPin, bool grace}) change;
+
+  @override
+  State<_ExpiredPinForm> createState() => _ExpiredPinFormState();
+}
+
+class _ExpiredPinFormState extends State<_ExpiredPinForm> {
+  final _newPin = TextEditingController();
+  final _confirmation = TextEditingController();
+  final _confirmationFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _newPin.dispose();
+    _confirmation.dispose();
+    _confirmationFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    await widget.controller.changeExpiredPin(_newPin.text, _confirmation.text);
+    if (mounted && widget.controller.pinChange != null) {
+      _newPin.clear();
+      _confirmation.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final user = widget.change.user;
+    final digits = [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Seu PIN venceu', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Text(
+          '${user.name}, crie um PIN novo para entrar. ${_pinRuleText(user.pinComplexity)}',
+          key: const Key('expired-pin-rule'),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 16),
+        if (controller.notice != null) _Notice(notice: controller.notice!),
+        TextField(
+          key: const Key('expired-pin-new'),
+          controller: _newPin,
+          autofocus: true,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: digits,
+          decoration: const InputDecoration(labelText: 'PIN novo'),
+          onSubmitted: (_) => _confirmationFocus.requestFocus(),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('expired-pin-confirmation'),
+          controller: _confirmation,
+          focusNode: _confirmationFocus,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: digits,
+          decoration: const InputDecoration(labelText: 'Repita o PIN novo'),
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          key: const Key('expired-pin-submit'),
+          onPressed: controller.busy ? null : _submit,
+          child: Text(controller.busy ? 'Trocando...' : 'Trocar o PIN e entrar'),
+        ),
+        const SizedBox(height: 8),
+        TextButton(onPressed: controller.busy ? null : controller.cancelPinChange, child: const Text('Voltar')),
+      ],
+    );
+  }
+}
+
 class _Notice extends StatelessWidget {
   const _Notice({required this.notice});
 
@@ -278,6 +371,11 @@ class _LoginViewState extends State<_LoginView> {
     final controller = widget.controller;
     final face = widget.face;
     final useCamera = face != null && !_otherWay;
+    // PIN vencido: a pessoa cria o novo antes de abrir o caixa.
+    final pinChange = controller.pinChange;
+    if (pinChange != null) {
+      return LoginBackdrop(image: widget.image, wide: false, child: _ExpiredPinForm(controller: controller, change: pinChange));
+    }
     return LoginBackdrop(
       image: widget.image,
       wide: useCamera,

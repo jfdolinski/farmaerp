@@ -736,6 +736,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha outro PIN de 6 números, como 285193.',
     retryable: false,
   ),
+  'FA643': ErrorCatalogEntry(
+    code: 'FA643',
+    message: 'O PIN novo precisa ser diferente do atual.',
+    action: 'Escolha outro PIN.',
+    retryable: false,
+  ),
+  'FA644': ErrorCatalogEntry(
+    code: 'FA644',
+    message: 'Sem internet para trocar o PIN vencido.',
+    action: 'O PIN venceu há mais de um dia. Conecte o caixa à internet e entre de novo para trocar o PIN.',
+    retryable: true,
+  ),
+  'FA645': ErrorCatalogEntry(
+    code: 'FA645',
+    message: 'Os dois PINs digitados são diferentes.',
+    action: 'Digite o mesmo PIN novo nos dois campos.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
