@@ -95,10 +95,70 @@ function readEntries(path: string, onEntry: (name: string, content: Buffer | nul
   });
 }
 
+/** Lê só as entradas pedidas, na ordem da lista (o .zip permite ir direto a cada uma). */
+export function readEntriesInOrder(path: string, names: string[], onEntry: (name: string, content: Buffer) => Promise<void>): Promise<void> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(path, { lazyEntries: true, autoClose: false }, (openError, zip) => {
+      if (openError || !zip) {
+        reject(openError ?? new Error('zip'));
+        return;
+      }
+      const wanted = new Set(names);
+      const found = new Map<string, yauzl.Entry>();
+      const read = (entry: yauzl.Entry) =>
+        new Promise<Buffer>((done, fail) => {
+          zip.openReadStream(entry, (streamError, stream) => {
+            if (streamError || !stream) {
+              fail(streamError ?? new Error('zip'));
+              return;
+            }
+            const chunks: Buffer[] = [];
+            stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+            stream.on('error', fail);
+            stream.on('end', () => done(Buffer.concat(chunks)));
+          });
+        });
+      zip.on('error', (error) => {
+        zip.close();
+        reject(error);
+      });
+      zip.on('entry', (entry: yauzl.Entry) => {
+        if (wanted.has(entry.fileName) && !found.has(entry.fileName)) found.set(entry.fileName, entry);
+        zip.readEntry();
+      });
+      zip.on('end', () => {
+        void (async () => {
+          for (const name of names) {
+            const entry = found.get(name);
+            if (entry) await onEntry(name, await read(entry));
+          }
+        })().then(
+          () => {
+            zip.close();
+            resolve();
+          },
+          (error: unknown) => {
+            zip.close();
+            reject(error);
+          },
+        );
+      });
+      zip.readEntry();
+    });
+  });
+}
+
+/** Data de emissão para ordenar (sem data válida, vai para o fim). */
+const emittedTime = (value: string) => {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
+};
+
 /**
- * Processa os arquivos da fila: cada XML vira uma chamada ao banco (uma transação por nota). O
- * arquivo é lido duas vezes: primeiro as NFC-e (que cadastram as filiais do cliente) e o resto;
- * depois as NF-e (modelo 55), que dependem das filiais para saber a direção da nota. Os
+ * Processa os arquivos da fila: cada XML vira uma chamada ao banco (uma transação por nota). A
+ * primeira leitura do arquivo separa tudo e anota a data de cada NFC-e; depois as NFC-e entram da
+ * mais antiga para a mais recente (o preço do produto fica o da nota mais recente, regra no banco),
+ * e só então as NF-e (modelo 55), que dependem das filiais para saber a direção da nota. Os
  * cancelamentos ficam para o fim. Reprocessar é seguro: nota repetida é ignorada pela chave.
  */
 @Injectable()
@@ -192,6 +252,7 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
       }
     };
     let pendingNfe = 0;
+    const nfce: { name: string; time: number }[] = [];
     const progress = (status: string | null, error: string | null) =>
       this.worker((client) =>
         client.query('SELECT app.document_import_progress($1, $2::jsonb, $3, $4)', [id, JSON.stringify(totals), status, error]),
@@ -207,9 +268,9 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
           if (parsed.kind === 'note') {
             const model = parsed.note.model;
             totals.models[model] = (totals.models[model] ?? 0) + 1;
-            // NF-e fica para a segunda passada.
+            // As NFC-e entram depois, em ordem de data; as NF-e, por último.
             if (model === '55') pendingNfe += 1;
-            else await store(name, 'import_nfce', parsed.note);
+            else nfce.push({ name, time: emittedTime(parsed.note.emitted_at) });
           } else if (parsed.kind === 'cancel') {
             cancels.push({ entry: name, key: parsed.accessKey, at: parsed.canceledAt });
           } else if (parsed.kind === 'other') {
@@ -224,7 +285,17 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
         }
         if (totals.entries % PROGRESS_EVERY === 0) await progress(null, null);
       });
-      // Segunda passada: só as NF-e.
+      // NFC-e da mais antiga para a mais recente (empate: a ordem do arquivo).
+      nfce.sort((x, y) => x.time - y.time);
+      let doneNfce = 0;
+      await readEntriesInOrder(importFilePath(dir, id), nfce.map((entry) => entry.name), async (name, content) => {
+        const parsed = parseEntry(decode(content));
+        if (parsed.kind !== 'note' || parsed.note.model === '55') return;
+        await store(name, 'import_nfce', parsed.note);
+        doneNfce += 1;
+        if (doneNfce % PROGRESS_EVERY === 0) await progress(null, null);
+      });
+      // Depois, só as NF-e.
       if (pendingNfe > 0) {
         let done = 0;
         await readEntries(importFilePath(dir, id), async (name, content) => {

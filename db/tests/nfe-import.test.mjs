@@ -290,6 +290,9 @@ describe('notas emitidas pelo cliente', () => {
     expect(customer).toEqual({ document: companyCustomer, name: 'CLINICA EXEMPLO LTDA', person_type: 'company' });
     expect(await balance(await productByCode(), a.branch1.id)).toBe(-4);
     expect(await noteByKey(sale.access_key)).toBeUndefined();
+    // O preço do produto só acompanha as NFC-e (modelo 65), não a venda em NF-e.
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM product_price WHERE imported_sale_id = $1', [row.id])).rows[0].n).toBe(0);
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM product_import_price_mark WHERE last_sale_id = $1', [row.id])).rows[0].n).toBe(0);
   });
 
   it('transferência entre filiais tira de uma e põe na outra; filial nova da mesma raiz espera a plataforma', async () => {
