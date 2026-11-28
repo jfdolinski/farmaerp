@@ -126,7 +126,7 @@ describe('importação das notas contra o banco real', () => {
     ]);
 
     expect(codeOf(await call('post', '/admin/imports', OPERATOR).send({ fileName: 'notas.zip', size: content.length }).expect(403))).toBe('FA002');
-    expect(codeOf(await call('post', '/admin/imports').send({ fileName: 'notas.rar', size: content.length }).expect(422))).toBe('FA740');
+    expect(codeOf(await call('post', '/admin/imports').send({ fileName: 'notas.exe', size: content.length }).expect(422))).toBe('FA740');
     const { id } = (await call('post', '/admin/imports').send({ fileName: 'notas.zip', size: content.length }).expect(201)).body as { id: string };
     const half = Math.floor(content.length / 2);
     const put = (part: number, body: Buffer) =>
@@ -247,6 +247,48 @@ describe('importação das notas contra o banco real', () => {
     }
   });
 
+  it('aceita os outros formatos compactados (.7z e .tar.gz), reconhecidos pelo conteúdo', async () => {
+    const service = app.get(ImportsService);
+    const key = () => `${KEY.slice(0, 25)}${String(randomInt(1e9)).padStart(9, '0')}${KEY.slice(34)}`;
+    const code = `FMT${randomInt(1e9)}`;
+    const note = (k: string) => nfceXml().split(KEY).join(k).replace('<cProd>000123</cProd>', `<cProd>${code}</cProd>`)
+      .replace('<cEAN>7891234567895</cEAN>', '<cEAN>SEM GTIN</cEAN>').replace('<cProd>B-9</cProd>', `<cProd>${code}B</cProd>`);
+    const sevenZip = (await import('7z-wasm')).default as unknown as (opts: object) => Promise<{
+      FS: { writeFile(path: string, data: Uint8Array): void; readFile(path: string): Uint8Array; mkdir(path: string): void };
+      callMain(args: string[]): number;
+    }>;
+    const z = await sevenZip({ print: () => undefined, printErr: () => undefined });
+    z.FS.mkdir('/notas');
+    z.FS.writeFile('/notas/a.xml', new TextEncoder().encode(note(key())));
+    z.FS.writeFile('/notas/b.xml', new TextEncoder().encode(note(key())));
+    z.callMain(['a', '-t7z', '-bd', '/n.7z', '/notas']);
+    z.callMain(['a', '-ttar', '-bd', '/n.tar', '/notas']);
+    z.callMain(['a', '-tgzip', '-bd', '/n.tar.gz', '/n.tar']);
+    // O .tar.gz leva notas novas (as do .7z seriam repetidas).
+    const z2 = await sevenZip({ print: () => undefined, printErr: () => undefined });
+    z2.FS.mkdir('/notas');
+    z2.FS.writeFile('/notas/c.xml', new TextEncoder().encode(note(key())));
+    z2.callMain(['a', '-ttar', '-bd', '/n.tar', '/notas']);
+    z2.callMain(['a', '-tgzip', '-bd', '/n.tar.gz', '/n.tar']);
+
+    for (const [fileName, content, imported] of [
+      ['notas.7z', Buffer.from(z.FS.readFile('/n.7z')), 2],
+      ['notas.tar.gz', Buffer.from(z2.FS.readFile('/n.tar.gz')), 1],
+    ] as const) {
+      const { id } = (await call('post', '/admin/imports').send({ fileName, size: content.length }).expect(201)).body as { id: string };
+      await call('put', `/admin/imports/${id}/parts/1`).set('Content-Type', 'application/octet-stream').send(content).expect(200);
+      await call('post', `/admin/imports/${id}/complete`).expect(200);
+      for (let i = 0; i < 20; i += 1) {
+        await service.tick();
+        if (((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).status === 'done') break;
+      }
+      expect([fileName, ((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).totals])
+        .toEqual([fileName, expect.objectContaining({ imported, failed: 0, models: { '65': imported } })]);
+    }
+    // Nome que não é de arquivo compactado não entra.
+    expect(codeOf(await call('post', '/admin/imports').send({ fileName: 'notas.exe', size: 10 }).expect(422))).toBe('FA740');
+  });
+
   it('NFC-e de empresa nova espera; a plataforma cria pela API e a rotina põe a nota', async () => {
     const cnpj = randomCnpj();
     const key = `${KEY.slice(0, 6)}${cnpj}${KEY.slice(20, 25)}${String(randomInt(1e9)).padStart(9, '0')}${KEY.slice(34)}`;
@@ -283,7 +325,7 @@ describe('importação das notas contra o banco real', () => {
     expect(await service.processReleased()).toBe(0);
   });
 
-  it('arquivo que não é .zip termina com falha e o motivo', async () => {
+  it('arquivo que não é compactado (ou está quebrado) termina com falha e o motivo', async () => {
     const content = Buffer.from('não é um zip');
     const { id } = (await call('post', '/admin/imports').send({ fileName: 'quebrado.zip', size: content.length }).expect(201)).body as { id: string };
     await call('put', `/admin/imports/${id}/parts/1`).set('Content-Type', 'application/octet-stream').send(content).expect(200);
@@ -293,7 +335,7 @@ describe('importação das notas contra o banco real', () => {
       await service.tick();
       if (((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).status !== 'queued') break;
     }
-    expect((await call('get', `/admin/imports/${id}`).expect(200)).body).toMatchObject({ status: 'failed', error: 'Arquivo .zip inválido ou corrompido.' });
+    expect((await call('get', `/admin/imports/${id}`).expect(200)).body).toMatchObject({ status: 'failed', error: 'Arquivo compactado inválido ou corrompido.' });
   });
 
   it('Plataforma: o administrador escolhe o cliente e o arquivo entra no grupo dele, com o mesmo relatório', async () => {

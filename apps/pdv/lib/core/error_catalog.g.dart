@@ -823,7 +823,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA740': ErrorCatalogEntry(
     code: 'FA740',
     message: 'O arquivo de importação é inválido.',
-    action: 'Envie um arquivo .zip de até 1 GB.',
+    action: 'Envie um arquivo compactado (.zip, .rar, .7z, .tar, .tar.gz, .gz ou .bz2) de até 1 GB.',
     retryable: false,
   ),
   'FA741': ErrorCatalogEntry(

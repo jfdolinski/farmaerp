@@ -12,6 +12,8 @@ import { fileSize } from "./labels";
 /** A retaguarda repassa cada parte à API; o proxy do Next aceita até 10 MB por requisição. */
 const MAX_PART = 8 * 1024 * 1024;
 const MAX_FILE = 1024 * 1024 * 1024;
+/** Formatos aceitos (o servidor confere o conteúdo). */
+const ARCHIVE = /\.(zip|7z|rar|tar|tgz|tbz|tbz2|gz|bz2)$/i;
 const ATTEMPTS = 3;
 
 function catalogError(code: string): ApiError {
@@ -67,7 +69,7 @@ export function ImportUploader({ groupId }: { groupId?: string } = {}) {
   async function upload() {
     if (!file) return;
     setError(undefined);
-    if (!/\.zip$/i.test(file.name) || file.size < 1 || file.size > MAX_FILE) {
+    if (!ARCHIVE.test(file.name) || file.size < 1 || file.size > MAX_FILE) {
       setError(catalogError("FA740"));
       return;
     }
@@ -111,10 +113,10 @@ export function ImportUploader({ groupId }: { groupId?: string } = {}) {
     <div className={styles.stack}>
       <div className={styles.inline}>
         <label>
-          Arquivo .zip com os XML (até 1 GB)
+          Arquivo compactado com os XML (.zip, .rar, .7z, .tar, .tar.gz, .gz ou .bz2; até 1 GB)
           <input
             type="file"
-            accept=".zip,application/zip"
+            accept=".zip,.rar,.7z,.tar,.tgz,.gz,.bz2,.tbz2,application/zip,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed,application/x-tar,application/gzip,application/x-bzip2"
             disabled={busy}
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null);

@@ -181,7 +181,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
             <section className={styles.card}>
               <h2>Importação de XML para um cliente</h2>
               <p className={styles.hint}>
-                Escolha o cliente e envie o .zip com os XML do sistema anterior. As notas entram no cliente escolhido,
+                Escolha o cliente e envie o arquivo compactado com os XML do sistema anterior. As notas entram no cliente escolhido,
                 com o mesmo processamento e o mesmo relatório da importação feita por ele: NFC-e e NF-e autorizadas,
                 cada uma na data dela; filiais pelo CNPJ do emitente, produtos pelo código do sistema anterior e
                 clientes pelo CPF ou CNPJ. Enviar o mesmo arquivo de novo é seguro: notas repetidas são ignoradas. CNPJs
