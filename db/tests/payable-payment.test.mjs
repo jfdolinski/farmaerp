@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setUser } from './helpers.mjs';
+import { appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setUser, submitFullCount } from './helpers.mjs';
 
 // Baixa dos títulos a pagar (parcial, total, juros, desconto e estorno) e a parte de a pagar da aba
 // Financeiro do painel.
@@ -53,10 +53,7 @@ async function postedInvoice(client, titles = [{ due_date: dayOffset(-5), amount
     items: [{ number: 1, supplierCode: `T${tag()}`, barcode: product.barcode, description: 'ITEM DOS TITULOS', ncm: '30049099', cfop: '6102', unit: 'UN',
               quantity: '10.0000', unitPrice: '10', productsValue: '100.00', batches: [] }],
   }), xml, createHash('sha256').update(xml).digest('hex')])).rows[0].id;
-  await client.query(
-    `SELECT app.submit_purchase_checkin($1, (SELECT jsonb_agg(jsonb_build_object('item_id', it.id, 'quantity', it.quantity))
-       FROM purchase_invoice_item it WHERE it.invoice_id = $1 AND it.deleted_at IS NULL))`, [id],
-  );
+  await submitFullCount(client, id);
   await client.query('SELECT app.confirm_purchase_payable($1, $2::jsonb)', [id, JSON.stringify(titles)]);
   const payables = (await client.query('SELECT * FROM purchase_payable WHERE invoice_id = $1 AND deleted_at IS NULL ORDER BY line', [id])).rows;
   return { id, payables };

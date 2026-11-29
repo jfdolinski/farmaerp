@@ -1,9 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { Fragment, useActionState, useId, useRef, useState, useTransition } from "react";
+import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { acceptCheckin, CheckinState, submitCheckin } from "./checkin-actions";
+import { acceptCheckin, CheckinState, setCheckinFraction, submitCheckin } from "./checkin-actions";
+import local from "./checkin.module.css";
+import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne } from "./checkin-scan";
+import { BatchForm } from "./ui";
 import { dateTimeText, moneyText, quantityText } from "./format";
 
 export interface CheckinItem {
@@ -17,6 +21,15 @@ export interface CheckinItem {
   divergent?: boolean;
   invoice_quantity?: number;
   counted_quantity?: number;
+  /** Unidades de estoque em 1 unidade da nota (vínculo do fornecedor, código de barras ou produto). */
+  fraction?: number;
+  fraction_editable?: boolean;
+  /** Códigos de barras do produto ligado: o leitor acha o item por eles também. */
+  barcodes?: string[];
+  batch_required?: boolean;
+  batches?: { number: string; quantity: number; expires_on: string; manufactured_on: string | null }[];
+  invoice_stock?: number;
+  counted_stock?: number;
 }
 
 export interface Checkin {
@@ -30,6 +43,8 @@ export interface Checkin {
   accept_reason: string | null;
   can_count: boolean;
   can_accept: boolean;
+  /** Quem liga códigos de fornecedor muda o fracionamento, com a conferência por terminar. */
+  can_edit_fraction?: boolean;
   items: CheckinItem[];
   shortages: { item_number: number; description: string; quantity: number; value: number; status: string }[];
 }
@@ -41,16 +56,112 @@ const BLOCKERS: Record<string, string> = {
   unconfirmed: "Espere a confirmação da Sefaz antes de conferir.",
 };
 
-/** A contagem cega: a lista dos itens sem a quantidade da nota. */
+/** Fracionamento editável da linha: grava no vínculo do fornecedor ao sair do campo (ou Enter). */
+function FractionCell({ invoiceId, item, editable }: { invoiceId: string; item: CheckinItem; editable: boolean }) {
+  const [value, setValue] = useState(String(item.fraction ?? 1).replace(".", ","));
+  const [saving, startSaving] = useTransition();
+  const [error, setError] = useState<ApiError | undefined>();
+  const original = String(item.fraction ?? 1).replace(".", ",");
+  if (!editable) return <>{quantityText(item.fraction ?? 1)}</>;
+  const save = () => {
+    if (value.trim() === original) return;
+    startSaving(async () => {
+      const result = await setCheckinFraction(invoiceId, item.item_id, value);
+      setError(result.error);
+      if (result.error) setValue(original);
+    });
+  };
+  return (
+    <>
+      <input
+        className={local.fractionInput}
+        value={value}
+        inputMode="decimal"
+        disabled={saving}
+        aria-label={`Fracionamento do item ${item.item_number} (unidades de estoque em 1 ${item.unit})`}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            save();
+          }
+        }}
+      />
+      {saving && <small>Salvando...</small>}
+      {error && <small className={styles.warning}>{error.message}</small>}
+    </>
+  );
+}
+
+/**
+ * A contagem cega, com leitor: o campo do topo filtra a lista por qualquer coluna e, quando recebe um
+ * código de barras, soma 1 (unidade de estoque) no item. O item bipado fica em destaque até outro.
+ * A quantidade da nota não aparece.
+ */
 function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin }) {
   const [state, action, pending] = useActionState<CheckinState, FormData>(submitCheckin, {});
   const recount = checkin.status === "divergent";
+  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
+  const [hit, setHit] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "hit" | "miss"; text: string } | null>(null);
+  const [openLots, setOpenLots] = useState<string | null>(null);
+  const rows = useRef<Record<string, HTMLTableRowElement | null>>({});
+  const formId = useId();
+  const [missing, setMissing] = useState(0);
+  const visible = filterItems(checkin.items, search);
+
+  const countOf = (item: CheckinItem) => {
+    const value = parseQuantity(counts[item.item_id] ?? "");
+    return Number.isNaN(value) ? 0 : value;
+  };
+
+  const scan = () => {
+    const code = search.trim();
+    if (!looksLikeBarcode(code)) return;
+    const item = itemForBarcode(checkin.items, code, countOf);
+    if (!item) {
+      setFeedback({ kind: "miss", text: `O código ${code} não está nesta nota.` });
+      setSearch("");
+      return;
+    }
+    const next = plusOne(counts[item.item_id] ?? "");
+    setCounts({ ...counts, [item.item_id]: next });
+    setHit(item.item_id);
+    setFeedback({ kind: "hit", text: `Item ${item.item_number}: ${item.product_name ?? item.description} — contado ${next}.` });
+    setSearch("");
+    rows.current[item.item_id]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+
   return (
-    <form action={action} className={styles.stack} autoComplete="off">
-      <input type="hidden" name="id" value={invoiceId} />
+    <div className={styles.stack}>
+      <div className={local.scanBar}>
+        <label>
+          Buscar ou passar o código de barras
+          <input
+            value={search}
+            autoFocus
+            placeholder="Código de barras, produto, código do fornecedor..."
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                // Enter no leitor não envia a conferência: soma o item.
+                event.preventDefault();
+                scan();
+              }
+            }}
+          />
+        </label>
+        <p className={`${local.scanFeedback} ${feedback ? local[feedback.kind] : ""}`} role="status" aria-live="polite">
+          {feedback?.text ?? "Cada leitura soma 1 unidade de estoque no item. Também dá para digitar a quantidade na linha."}
+        </p>
+      </div>
       <p className={styles.hint}>
-        Conte a mercadoria e digite a quantidade de cada item na unidade da nota (caixa, frasco...). A quantidade da nota não aparece
-        de propósito: a conferência é cega.
+        Conte o que vai entrar no estoque (unidades), não as caixas da nota. O fracionamento diz quantas unidades vêm em 1 unidade
+        da nota; se estiver errado, corrija na linha (vale também para as próximas notas desse fornecedor). A quantidade da nota não
+        aparece de propósito: a conferência é cega. Itens com controle de lote estão em tom claro: clique na linha para os lotes.
       </p>
       {recount && (
         <p className={styles.warning}>
@@ -66,44 +177,104 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
               <th>Produto</th>
               <th>Código do fornecedor</th>
               <th>Código de barras</th>
-              <th>Unidade</th>
-              <th>Contado</th>
+              <th>Unidade da nota</th>
+              <th>Fracionamento</th>
+              <th>Contado (unidades)</th>
             </tr>
           </thead>
           <tbody>
-            {checkin.items.map((item) => (
-              <tr key={item.item_id}>
-                <td>
-                  {item.item_number}
-                  {item.divergent && <small className={styles.warning}>Não bateu</small>}
-                </td>
-                <td>
-                  {item.product_name ?? item.description}
-                  {item.product_name && item.product_name !== item.description && <small>{item.description}</small>}
-                </td>
-                <td>{item.supplier_code}</td>
-                <td>{item.barcode ?? ""}</td>
-                <td>{item.unit}</td>
-                <td>
-                  <input
-                    name={`q-${item.item_id}`}
-                    required
-                    inputMode="decimal"
-                    size={8}
-                    pattern="[0-9.]{1,11}(,[0-9]{1,4})?|[0-9]{1,8}(\.[0-9]{1,4})?"
-                    aria-label={`Quantidade contada do item ${item.item_number}`}
-                  />
-                </td>
-              </tr>
-            ))}
+            {checkin.items.map((item) => {
+              const shown = visible.includes(item);
+              const lots = item.batch_required === true;
+              const className = [hit === item.item_id ? local.hitRow : "", lots ? local.lotRow : ""].filter(Boolean).join(" ");
+              return (
+                <Fragment key={item.item_id}>
+                  <tr
+                    ref={(node) => {
+                      rows.current[item.item_id] = node;
+                    }}
+                    className={className || undefined}
+                    hidden={!shown}
+                    onClick={lots ? () => setOpenLots(openLots === item.item_id ? null : item.item_id) : undefined}
+                  >
+                    <td>
+                      {item.item_number}
+                      {item.divergent && <small className={styles.warning}>Não bateu</small>}
+                    </td>
+                    <td>
+                      {item.product_name ?? item.description}
+                      {item.product_name && item.product_name !== item.description && <small>{item.description}</small>}
+                      {lots && <small>Controle de lote · {openLots === item.item_id ? "fechar" : "clique para os lotes"}</small>}
+                    </td>
+                    <td>{item.supplier_code}</td>
+                    <td>{item.barcode ?? ""}</td>
+                    <td>{item.unit}</td>
+                    <td>
+                      <FractionCell invoiceId={invoiceId} item={item} editable={checkin.can_edit_fraction === true && item.fraction_editable === true} />
+                    </td>
+                    <td>
+                      <input
+                        className={local.countInput}
+                        name={`q-${item.item_id}`}
+                        form={formId}
+                        value={counts[item.item_id] ?? ""}
+                        inputMode="decimal"
+                        pattern="[0-9.]{1,11}(,[0-9]{1,3})?|[0-9]{1,8}(\.[0-9]{1,3})?"
+                        aria-label={`Quantidade contada do item ${item.item_number}, em unidades de estoque`}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={(event) => {
+                          setCounts({ ...counts, [item.item_id]: event.target.value });
+                          setHit(item.item_id);
+                        }}
+                      />
+                    </td>
+                  </tr>
+                  {lots && openLots === item.item_id && shown && (
+                    <tr className={local.lotPanel}>
+                      <td colSpan={7}>
+                        <BatchForm
+                          itemId={item.item_id}
+                          invoiceId={invoiceId}
+                          unit={item.unit}
+                          open
+                          batches={(item.batches ?? []).map((batch) => ({
+                            number: batch.number,
+                            quantity: batch.quantity,
+                            expiresOn: batch.expires_on,
+                            manufacturedOn: batch.manufactured_on,
+                          }))}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <div>
+      {visible.length === 0 && <p className={styles.hint}>Nenhum item combina com &quot;{search}&quot;.</p>}
+      {/* Os campos da contagem apontam para este formulário: os lotes têm o formulário deles na tabela. */}
+      <form
+        id={formId}
+        action={action}
+        autoComplete="off"
+        onSubmit={(event) => {
+          const left = checkin.items.filter((item) => (counts[item.item_id] ?? "").trim() === "").length;
+          setMissing(left);
+          if (left > 0) event.preventDefault();
+        }}
+      >
+        <input type="hidden" name="id" value={invoiceId} />
+        {missing > 0 && (
+          <p className={styles.warning}>
+            {missing === 1 ? "Falta contar 1 item" : `Faltam contar ${missing} itens`}. Item que não veio: digite 0.
+          </p>
+        )}
         <button type="submit" disabled={pending}>
           {pending ? "Conferindo..." : recount ? "Enviar a recontagem" : "Fazer check-in"}
         </button>
-      </div>
+      </form>
       {state.result?.status === "done" && <p className={styles.success}>Check-in feito: a contagem bateu com a nota.</p>}
       {state.result?.status === "divergent" && (
         <p className={styles.warning}>
@@ -111,7 +282,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
         </p>
       )}
       <ErrorNotice error={state.error} />
-    </form>
+    </div>
   );
 }
 
@@ -169,9 +340,10 @@ export function CheckinSection({ invoiceId, checkin }: { invoiceId: string; chec
               <tr>
                 <th>Item</th>
                 <th>Produto</th>
-                <th>Unidade</th>
-                <th>Na nota</th>
-                <th>Contado</th>
+                <th>Unidade da nota</th>
+                <th>Fracionamento</th>
+                <th>Na nota (unidades)</th>
+                <th>Contado (unidades)</th>
               </tr>
             </thead>
             <tbody>
@@ -180,8 +352,15 @@ export function CheckinSection({ invoiceId, checkin }: { invoiceId: string; chec
                   <td>{item.item_number}</td>
                   <td>{item.product_name ?? item.description}</td>
                   <td>{item.unit}</td>
-                  <td>{quantityText(item.invoice_quantity ?? null)}</td>
-                  <td className={item.divergent ? styles.warning : undefined}>{quantityText(item.counted_quantity ?? null)}</td>
+                  <td>{quantityText(item.fraction ?? null)}</td>
+                  <td>
+                    {quantityText(item.invoice_stock ?? null)}
+                    <small>{quantityText(item.invoice_quantity ?? null)} {item.unit}</small>
+                  </td>
+                  <td className={item.divergent ? styles.warning : undefined}>
+                    {quantityText(item.counted_stock ?? item.counted_quantity ?? null)}
+                    {item.counted_stock !== undefined && <small>{quantityText(item.counted_quantity ?? null)} {item.unit}</small>}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -886,6 +886,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o endereço com rua e número e, se tiver, um telefone com DDD.',
     retryable: false,
   ),
+  'FA668': ErrorCatalogEntry(
+    code: 'FA668',
+    message: 'O fracionamento é inválido.',
+    action: 'Informe quantas unidades de estoque vêm em uma unidade da nota (maior que zero, até 3 casas).',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

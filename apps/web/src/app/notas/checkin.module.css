@@ -1,0 +1,77 @@
+/* Conferência com leitor: campo de busca/leitura no topo, item bipado em destaque, lotes em tom claro. */
+
+.scanBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+
+.scanBar input {
+  font-size: 1.15rem;
+  padding: 10px 12px;
+}
+
+.scanFeedback {
+  min-height: 1.3em;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.scanFeedback.miss {
+  color: var(--danger);
+}
+
+.scanFeedback.hit {
+  color: var(--success);
+}
+
+/* Item com controle de lote: linha em tom claro; clicar abre os lotes. */
+.lotRow td {
+  background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
+  cursor: pointer;
+}
+
+.lotRow td small {
+  color: var(--muted);
+}
+
+/* Último item bipado ou alterado: fica em destaque até outro. */
+.hitRow td {
+  background: var(--warning-bg);
+  box-shadow: inset 0 2px 0 var(--warning), inset 0 -2px 0 var(--warning);
+  transition: background var(--normal) var(--ease);
+}
+
+.hitRow td:first-child {
+  box-shadow: inset 4px 0 0 var(--warning), inset 0 2px 0 var(--warning), inset 0 -2px 0 var(--warning);
+}
+
+.countInput {
+  width: 7em;
+  font-size: 1.05rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fractionInput {
+  width: 5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lotPanel td {
+  background: var(--subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hitRow td {
+    transition: none;
+  }
+}

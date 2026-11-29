@@ -29,8 +29,10 @@ describe('limites e liberação de supervisor contra o banco real', () => {
   /** Conferência (check-in) batendo com a nota, como a tela faz antes de lançar. */
   const checkIn = async (invoiceId: string) => {
     const detail = (await call('get', `/admin/purchase-invoices/${invoiceId}`).expect(200)).body as { items: { id: string; quantity: string }[] };
+    const view = (await call('get', `/admin/purchase-invoices/${invoiceId}/checkin`).expect(200)).body as { items: { item_id: string; fraction: number }[] };
+    const fraction = new Map(view.items.map((it) => [it.item_id, it.fraction]));
     await call('post', `/admin/purchase-invoices/${invoiceId}/checkin`)
-      .send({ counts: detail.items.map((it) => ({ itemId: it.id, quantity: Number(it.quantity) })) }).expect(200);
+      .send({ counts: detail.items.map((it) => ({ itemId: it.id, stockQuantity: Math.round(Number(it.quantity) * (fraction.get(it.id) ?? 1) * 1000) / 1000 })) }).expect(200);
   };
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
   const lossBody = (quantity: number, release?: Json) => ({
