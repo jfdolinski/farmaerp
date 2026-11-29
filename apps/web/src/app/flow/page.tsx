@@ -4,7 +4,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { FlowKeyForm, type FlowKeyRow } from "./ui";
+import { FlowKeyForm, type FlowKeyRow, type FlowRejection } from "./ui";
 
 export const metadata: Metadata = { title: "Flow · FarmaERP" };
 
@@ -31,7 +31,7 @@ async function FlowContent() {
       </>
     );
   }
-  const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[] }>("/admin/flow-keys");
+  const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[]; rejections: FlowRejection[] }>("/admin/flow-keys");
   if (!result.ok) redirectIfNeeded(result.error, "/flow");
   return (
     <>
@@ -40,7 +40,8 @@ async function FlowContent() {
       <p className={styles.hint}>
         As vendas do balcão marcadas como entrega vão para o Flow, que cuida da entrega. Cada filial é uma loja no Flow, com a
         própria chave: gere a chave no Flow e cole aqui. Ela é conferida no Flow antes de ser salva. Se a venda for cancelada
-        depois do envio, o FarmaERP avisa o Flow. A situação de cada entrega aparece na venda.
+        depois do envio, o FarmaERP avisa o Flow. A situação de cada entrega aparece na venda. Os pedidos feitos no Flow
+        descem como orçamento F no caixa da loja, que confere, recebe e emite a nota.
       </p>
       {!result.ok && <ErrorNotice error={result.error} />}
       {result.ok && !result.data.configured && (
@@ -54,7 +55,7 @@ async function FlowContent() {
               {row.branch_name}
               <small className={styles.hint}> · {row.company_name}</small>
             </h2>
-            <FlowKeyForm row={row} />
+            <FlowKeyForm row={row} rejections={result.data.rejections.filter((r) => r.branch_id === row.branch_id)} />
           </section>
         ))}
     </>

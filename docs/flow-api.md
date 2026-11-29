@@ -114,6 +114,9 @@ Cada pedido vem no formato abaixo:
   - `X-Flow-Signature: sha256=<hex>`, que é o HMAC-SHA256 de `"{timestamp}.{corpo cru}"` com a chave
     da filial.
 - **Validade:** o FarmaERP recusa assinatura errada e timestamp fora de 5 minutos.
+- **Respostas:** `200 { "status": "ok" }` aceito; `200 { "status": "ignored" }` evento desconhecido ou
+  entrega que não é da filial; `401` assinatura, horário ou filial que não confere (sempre a mesma
+  resposta); `400` evento fora do formato. Só o `5xx` vale nova tentativa.
 
 Eventos:
 

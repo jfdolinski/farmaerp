@@ -279,7 +279,7 @@ O Catálogo do FarmaERP é uma cópia do serviço catalogo-produtos. Cada filial
 
 Sem `CATALOG_URL`, a ligação fica desligada e as telas avisam. Cada chamada com a chave conta na cobrança da filial no Catálogo: a verificação horária só baixa de novo quando o catálogo mudou (ETag), e as imagens (que não pedem chave) vêm só dos itens vinculados a algum produto. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `CATALOG_WORKER=off` desliga só a rotina horária.
 
-## Ligar o Flow (entregas)
+## Ligar o Flow (entregas e pedidos)
 
 As vendas do balcão marcadas como entrega vão para o Flow, pelo contrato em [flow-api.md](flow-api.md). Cada filial é uma loja no Flow, com a própria chave.
 
@@ -287,6 +287,8 @@ As vendas do balcão marcadas como entrega vão para o Flow, pelo contrato em [f
 2. No Flow, gere a chave de cada loja (começa com `flw_`).
 3. Na retaguarda, em **Administração > Flow**, cole a chave de cada filial (quem tem a permissão "Configurar a integração com o Flow"; de início, só o Administrador). A chave é conferida no Flow (`GET /erp/v1/ping`) antes de ser salva e fica cifrada com a `FISCAL_ENCRYPTION_KEY`.
 4. A rotina envia a fila a cada 30 segundos. Entregas de mais de 24 horas antes da primeira chave da filial não vão (ficam recusadas como "fila antiga"). A situação de cada entrega aparece na venda.
+5. Pedidos: a mesma rotina busca os pedidos pendentes de cada filial com chave a cada 2 minutos e os confirma ao Flow. O pedido novo vira orçamento F no caixa da loja; o recusado (produto que a loja não vende, sem preço) aparece na tela do Flow com o motivo.
+6. Avisos: no Flow, configure o aviso (webhook) de cada loja para `{endereço da API do FarmaERP}/integrations/flow/branches/{id da filial}/webhook`. A tela do Flow mostra o caminho de cada filial. Na homologação, o endereço da API é `https://farmaerp-hom-api.b6nhiy.easypanel.host`. O aviso é assinado com a chave da loja; `delivery.status` mostra na venda a situação da entrega e `order.created` antecipa a busca.
 
 Sem `FLOW_URL`, a ligação fica desligada e a tela avisa. Chave recusada pelo Flow (401/403) para a filial por 6 horas, até trocarem a chave. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `FLOW_WORKER=off` desliga só a rotina.
 

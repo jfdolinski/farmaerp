@@ -104,3 +104,25 @@ describe('chamadas ao Flow', () => {
     expect(ping.calls[0]).toMatchObject({ url: `${BASE}/erp/v1/ping`, init: { method: 'GET' } });
   });
 });
+
+describe('pedidos do Flow', () => {
+  it('busca os pendentes com a chave; até 100 por vez; corpo fora do formato tenta de novo', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ id: `PED-${i}` }));
+    const flow = fakeFlow(() => json(200, { orders: many }));
+    const result = await new FlowClient(BASE, KEY, flow.fetcher).listOrders();
+    expect(result.outcome).toBe('ok');
+    expect(result.orders).toHaveLength(100);
+    expect(flow.calls[0]).toMatchObject({ url: `${BASE}/erp/v1/orders?status=pending`, init: { method: 'GET', redirect: 'manual' } });
+    expect((flow.calls[0].init.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`);
+    expect(await new FlowClient(BASE, KEY, fakeFlow(() => json(200, { pedidos: [] })).fetcher).listOrders()).toEqual({ outcome: 'retry', error: 'invalid_response' });
+    expect(await new FlowClient(BASE, KEY, fakeFlow(() => json(401, { code: 'BAD_KEY' })).fetcher).listOrders()).toEqual({ outcome: 'unauthorized', error: 'HTTP 401 BAD_KEY' });
+    expect(await new FlowClient(BASE, KEY, fakeFlow(() => Promise.reject(new TypeError('fetch failed'))).fetcher).listOrders()).toEqual({ outcome: 'retry', error: 'network' });
+  });
+
+  it('confirma o pedido com o código do orçamento; o número vai escapado no caminho', async () => {
+    const flow = fakeFlow(() => json(200, {}));
+    expect(await new FlowClient(BASE, KEY, flow.fetcher).ackOrder('PED/1', { quote_code: 'F000001', result: 'created' })).toEqual({ outcome: 'ok' });
+    expect(flow.calls[0]).toMatchObject({ url: `${BASE}/erp/v1/orders/PED%2F1/ack`, init: { method: 'POST', body: '{"quote_code":"F000001","result":"created"}' } });
+    expect(await new FlowClient(BASE, KEY, fakeFlow(() => json(503, {})).fetcher).ackOrder('PED-1', { quote_code: null, result: 'rejected' })).toEqual({ outcome: 'retry', error: 'HTTP 503' });
+  });
+});

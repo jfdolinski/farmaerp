@@ -3,7 +3,7 @@
 // cancelamento. Nada sai para o Flow de verdade.
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { generateKeyPairSync, randomBytes, randomInt, sign } from 'node:crypto';
+import { createHmac, generateKeyPairSync, randomBytes, randomInt, sign } from 'node:crypto';
 import { createServer, IncomingMessage, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
@@ -12,6 +12,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { FlowDeliveryService } from './../src/flow/flow-delivery.service.js';
+import { FlowOrderService } from './../src/flow/flow-order.service.js';
 import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
 import { challengeMessage, pairingProofMessage } from './../src/terminals/terminal-crypto.js';
 
@@ -59,6 +60,7 @@ describe('entregas para o Flow contra o banco real', () => {
   let flow: Server;
   let base: string;
   let service: FlowDeliveryService;
+  let orders: FlowOrderService;
   let token: string;
   let sessionId: string;
   const sessions = new Map<string, string>();
@@ -76,6 +78,9 @@ describe('entregas para o Flow contra o banco real', () => {
 
   // O Flow falso: o que recebeu e o que responde.
   const received: { method: string; path: string; auth: string | undefined; body: Json | null }[] = [];
+  // Pedidos pendentes que o Flow falso devolve e a resposta à confirmação.
+  let pending: Json[] = [];
+  let ackReply: (path: string) => { status: number; body: unknown } = () => ({ status: 200, body: { ok: true } });
   let reply: (path: string) => { status: number; body: unknown } = () => ({ status: 201, body: { id: `ENT-${randomInt(1e6)}` } });
 
   async function soldWithDelivery() {
@@ -103,7 +108,9 @@ describe('entregas para o Flow contra o banco real', () => {
         received.push({ method: req.method ?? '', path, auth: req.headers.authorization, body: raw ? (JSON.parse(raw) as Json) : null });
         const answer = req.headers.authorization === `Bearer ${REFUSED_KEY}`
           ? { status: 401, body: { code: 'BAD_KEY' } }
-          : path === '/api/erp/v1/ping' ? { status: 200, body: { store: 'Loja Centro' } } : reply(path);
+          : path === '/api/erp/v1/ping' ? { status: 200, body: { store: 'Loja Centro' } }
+          : path === '/api/erp/v1/orders?status=pending' ? { status: 200, body: { orders: pending } }
+          : path.endsWith('/ack') ? ackReply(path) : reply(path);
         res.writeHead(answer.status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(answer.body));
       });
@@ -114,10 +121,12 @@ describe('entregas para o Flow contra o banco real', () => {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(new Writable({ write: (_c, _e, cb) => cb() })))).compile();
     moduleFixture.useLogger(false);
-    app = moduleFixture.createNestApplication();
+    app = moduleFixture.createNestApplication({ rawBody: true });
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
     await app.init();
     service = app.get(FlowDeliveryService);
+    orders = app.get(FlowOrderService);
+    orders.useFlow(base);
     for (const email of [ADMIN_EMAIL, OPERATOR_EMAIL]) {
       sessions.set(email, ((await request(server()).post('/auth/login').set('X-Forwarded-For', ip)
         .send({ email, password: DEV_PASSWORD }).expect(200)).body as Json).token as string);
@@ -142,6 +151,7 @@ describe('entregas para o Flow contra o banco real', () => {
   afterAll(async () => {
     await admin('delete', `/flow-keys/${CENTRO}`);
     service.useFlow(null);
+    orders.useFlow(null);
     await app.close();
     await new Promise((resolve) => flow.close(resolve));
   });
@@ -240,5 +250,108 @@ describe('entregas para o Flow contra o banco real', () => {
     await admin('put', `/flow-keys/${CENTRO}`).send({ key: KEY }).expect(200);
     await service.sendDue();
     expect(await detail(saleId)).toMatchObject({ status: 'sent', external_id: 'ENT-801' });
+  });
+  // ===== 9F-3b: pedidos do Flow e avisos =====
+
+  const due = () => asMigrator('UPDATE branch_flow_key SET orders_due_at = now() WHERE branch_id = $1 AND deleted_at IS NULL', [CENTRO]);
+  const acks = (from: number) => received.slice(from).filter((r) => r.path.endsWith('/ack'));
+  const branchRow = async () => (((await admin('get', '/flow-keys').expect(200)).body as Json).branches as Json[]).find((b) => b.branch_id === CENTRO)!;
+  const quoteOf = async (externalId: string) =>
+    (await asMigrator<{ id: string; code: string; status: string }>("SELECT id, code, status FROM quote WHERE source = 'flow' AND external_id = $1", [externalId]))[0];
+  const order = async (overrides: Json = {}) => {
+    const [product] = await asMigrator<{ code: string }>('SELECT code::text AS code FROM product WHERE id = $1', [DIPIRONA]);
+    return {
+      id: `PED-${randomInt(1e9)}`, status: 'new', fulfillment: 'delivery', delivery_address: 'Rua Exemplo, 50 - Centro', prepaid: false,
+      note: null, customer: { name: 'Cliente Exemplo', document: null, phone: '41988880000', email: null },
+      items: [{ barcode: null, product_code: product.code, quantity: '1', unit_price: '12.90' }],
+      ...overrides,
+    };
+  };
+  const hook = (body: Json | string, options: { key?: string; at?: number; branch?: string; signature?: string } = {}) => {
+    const raw = typeof body === 'string' ? body : JSON.stringify(body);
+    const timestamp = String(options.at ?? Math.floor(Date.now() / 1000));
+    const signature = options.signature ?? `sha256=${createHmac('sha256', options.key ?? KEY).update(`${timestamp}.${raw}`).digest('hex')}`;
+    return request(server()).post(`/integrations/flow/branches/${options.branch ?? CENTRO}/webhook`).set('X-Forwarded-For', ip)
+      .set('Content-Type', 'application/json').set('X-Flow-Timestamp', timestamp).set('X-Flow-Signature', signature).send(raw);
+  };
+
+  it('pedidos pendentes viram orçamento F e são confirmados; recusado vai com o motivo para a tela', async () => {
+    const good = await order();
+    const unknown = await order({ items: [{ barcode: '7890000000000', quantity: '1' }] });
+    pending = [good, unknown, { id: 'SEM-SITUACAO' }];
+    await due();
+    const before = received.length;
+    expect(await orders.pollDue()).toBeGreaterThanOrEqual(1);
+    expect(received.slice(before).find((r) => r.path === '/api/erp/v1/orders?status=pending')).toMatchObject({ method: 'GET', auth: `Bearer ${KEY}` });
+    const quote = await quoteOf(good.id);
+    expect(quote.code).toMatch(/^F\d{6}$/);
+    expect(acks(before)).toEqual([
+      { method: 'POST', path: `/api/erp/v1/orders/${good.id}/ack`, auth: `Bearer ${KEY}`, body: { quote_code: quote.code, result: 'created' } },
+      { method: 'POST', path: `/api/erp/v1/orders/${unknown.id}/ack`, auth: `Bearer ${KEY}`, body: { quote_code: null, result: 'rejected' } },
+    ]);
+    // O pedido sem situação não foi confirmado: a tela mostra que a busca teve problema.
+    expect(await branchRow()).toMatchObject({ orders_error: 'invalid_response' });
+    const list = (await admin('get', '/flow-keys').expect(200)).body as Json;
+    expect((list.rejections as Json[]).find((r) => r.external_id === unknown.id)).toMatchObject({ branch_id: CENTRO, error_code: 'FA663', error_detail: 'Item 1.' });
+
+    // Fora da vez: a rodada não busca de novo.
+    const idle = received.length;
+    await orders.pollDue();
+    expect(received.length).toBe(idle);
+
+    // Confirmação perdida: o pedido volta, o orçamento é o mesmo e a confirmação é refeita.
+    pending = [good];
+    ackReply = () => ({ status: 500, body: {} });
+    await due();
+    await orders.pollDue();
+    expect((await branchRow()).orders_error).toBe('HTTP 500');
+    ackReply = () => ({ status: 200, body: {} });
+    await due();
+    const again = received.length;
+    await orders.pollDue();
+    expect(acks(again).map((r) => r.body)).toEqual([{ quote_code: quote.code, result: 'created' }]);
+    expect((await asMigrator<{ n: number }>('SELECT count(*)::int AS n FROM quote WHERE external_id = $1', [good.id]))[0].n).toBe(1);
+    expect(await branchRow()).toMatchObject({ orders_error: null });
+
+    // Cancelado no Flow: o orçamento aberto é cancelado.
+    pending = [{ ...good, status: 'cancelled' }];
+    await due();
+    const cancel = received.length;
+    await orders.pollDue();
+    expect(acks(cancel).map((r) => r.body)).toEqual([{ quote_code: quote.code, result: 'cancelled' }]);
+    expect((await quoteOf(good.id)).status).toBe('cancelled');
+    pending = [];
+  });
+
+  it('aviso assinado: situação da entrega na venda; pedido novo antecipa a busca', async () => {
+    const { saleId, deliveryId } = await soldWithDelivery();
+    reply = () => ({ status: 201, body: { id: 'ENT-900' } });
+    await service.sendDue();
+    const at = new Date().toISOString();
+    expect((await hook({ event: 'delivery.status', delivery_id: deliveryId, status: 'out_for_delivery', at }).expect(200)).body).toEqual({ status: 'ok' });
+    const shown = await detail(saleId);
+    expect(shown.flow_status).toBe('out_for_delivery');
+    expect(new Date(shown.flow_status_at as string).toISOString()).toBe(at);
+    // Entrega que não é desta filial: aceito, sem mudar nada. Evento novo: ignorado.
+    expect((await hook({ event: 'delivery.status', delivery_id: uuidV7(), status: 'delivered', at }).expect(200)).body).toEqual({ status: 'ignored' });
+    expect((await hook({ event: 'algo.novo' }).expect(200)).body).toEqual({ status: 'ignored' });
+
+    await asMigrator("UPDATE branch_flow_key SET orders_due_at = now() + interval '2 minutes' WHERE branch_id = $1 AND deleted_at IS NULL", [CENTRO]);
+    await hook({ event: 'order.created', order_id: 'PED-9001' }).expect(200);
+    const [row] = await asMigrator<{ due: boolean }>('SELECT orders_due_at <= now() AS due FROM branch_flow_key WHERE branch_id = $1 AND deleted_at IS NULL', [CENTRO]);
+    expect(row.due).toBe(true);
+  });
+
+  it('aviso recusado: assinatura errada, fora do horário, filial sem chave; fora do formato', async () => {
+    const body = { event: 'order.created', order_id: 'PED-1' };
+    expect(codeOf(await hook(body, { key: 'flw_outra_chave_qualquer_01' }).expect(401))).toBe('FA674');
+    expect(codeOf(await hook(body, { at: Math.floor(Date.now() / 1000) - 600 }).expect(401))).toBe('FA674');
+    expect(codeOf(await hook(body, { signature: 'sha256=abc' }).expect(401))).toBe('FA674');
+    expect(codeOf(await hook(body, { branch: uuidV7() }).expect(401))).toBe('FA674');
+    expect(codeOf(await hook(body, { branch: 'nao-e-uuid' }).expect(401))).toBe('FA674');
+    // JSON quebrado não passa nem do leitor do corpo.
+    expect(codeOf(await hook('{quebrado').expect(400))).toBe('FA007');
+    expect(codeOf(await hook({ event: 'delivery.status', delivery_id: uuidV7(), status: 'sumiu', at: new Date().toISOString() }).expect(400))).toBe('FA675');
+    expect(codeOf(await hook({ event: 'delivery.status', delivery_id: 'x', status: 'delivered', at: new Date().toISOString() }).expect(400))).toBe('FA675');
   });
 });
