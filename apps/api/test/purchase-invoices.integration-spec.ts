@@ -180,6 +180,13 @@ describe('notas de compra contra o banco real', () => {
     const view = (await call('get', `/admin/purchase-invoices/${id}/checkin`).expect(200)).body as Json;
     expect((view.items as Json[])[0]).toMatchObject({ fraction: 10, fraction_editable: true });
     expect(view.can_edit_fraction).toBe(true);
+    // A cor da linha: só abaixo, confere ou passou — nunca a quantidade da nota.
+    const compare = `/admin/purchase-invoice-items/${item.id}/checkin-compare`;
+    expect(codeOf(await call('post', compare).send({ stockQuantity: '20' }).expect(422))).toBe('FA629');
+    expect(codeOf(await call('post', compare).send({ stockQuantity: -1 }).expect(422))).toBe('FA629');
+    expect((await call('post', compare).send({ stockQuantity: 19 }).expect(200)).body).toEqual({ status: 'under' });
+    expect((await call('post', compare).send({ stockQuantity: 21 }).expect(200)).body).toEqual({ status: 'over' });
+    expect((await call('post', compare).send({ stockQuantity: 20 }).expect(200)).body).toEqual({ status: 'match', batches: [] });
     expect((await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, stockQuantity: 20 }] }).expect(200)).body)
       .toEqual({ status: 'done', attempt: 1, divergent: [] });
   });

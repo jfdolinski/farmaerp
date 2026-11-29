@@ -1,10 +1,10 @@
 "use client";
 
-import { Fragment, useActionState, useId, useRef, useState, useTransition } from "react";
+import { Fragment, useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { acceptCheckin, CheckinState, setCheckinFraction, submitCheckin } from "./checkin-actions";
+import { acceptCheckin, CheckinComparison, CheckinState, compareCheckin, setCheckinFraction, submitCheckin } from "./checkin-actions";
 import local from "./checkin.module.css";
 import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne } from "./checkin-scan";
 import { BatchForm } from "./ui";
@@ -27,7 +27,8 @@ export interface CheckinItem {
   /** Códigos de barras do produto ligado: o leitor acha o item por eles também. */
   barcodes?: string[];
   batch_required?: boolean;
-  batches?: { number: string; quantity: number; expires_on: string; manufactured_on: string | null }[];
+  /** Os lotes informados; a quantidade só vem com a conferência terminada (a comparação a traz quando confere). */
+  batches?: { number: string; quantity?: number; expires_on: string; manufactured_on?: string | null }[];
   invoice_stock?: number;
   counted_stock?: number;
 }
@@ -112,6 +113,40 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
   const formId = useId();
   const [missing, setMissing] = useState(0);
   const visible = filterItems(checkin.items, search);
+  // A cor da linha vem do servidor (abaixo, confere ou passou), sem a quantidade da nota.
+  const [comparisons, setComparisons] = useState<Record<string, CheckinComparison & { value: string }>>({});
+  const countsRef = useRef<Record<string, string>>({});
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const compare = useCallback(
+    (itemId: string, value: string, delay: number) => {
+      clearTimeout(timers.current[itemId]);
+      if (Number.isNaN(parseQuantity(value))) return;
+      timers.current[itemId] = setTimeout(async () => {
+        const result = await compareCheckin(invoiceId, itemId, value);
+        // Resposta de uma contagem que já mudou: vale a próxima.
+        if (countsRef.current[itemId] !== value) return;
+        setComparisons((previous) => ({ ...previous, [itemId]: { ...result, value } }));
+      }, delay);
+    },
+    [invoiceId],
+  );
+
+  const setCount = (itemId: string, value: string, delay: number) => {
+    countsRef.current = { ...countsRef.current, [itemId]: value };
+    setCounts(countsRef.current);
+    compare(itemId, value, delay);
+  };
+
+  // Fracionamento ou lotes salvos (a tela recarrega): compara de novo o que já foi contado.
+  useEffect(() => {
+    for (const [itemId, value] of Object.entries(countsRef.current)) compare(itemId, value, 0);
+  }, [checkin, compare]);
+
+  const comparisonOf = (item: CheckinItem) => {
+    const comparison = comparisons[item.item_id];
+    return comparison && comparison.value === (counts[item.item_id] ?? "") ? comparison : undefined;
+  };
 
   const countOf = (item: CheckinItem) => {
     const value = parseQuantity(counts[item.item_id] ?? "");
@@ -128,7 +163,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
       return;
     }
     const next = plusOne(counts[item.item_id] ?? "");
-    setCounts({ ...counts, [item.item_id]: next });
+    setCount(item.item_id, next, 0);
     setHit(item.item_id);
     setFeedback({ kind: "hit", text: `Item ${item.item_number}: ${item.product_name ?? item.description} — contado ${next}.` });
     setSearch("");
@@ -161,7 +196,8 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
       <p className={styles.hint}>
         Conte o que vai entrar no estoque (unidades), não as caixas da nota. O fracionamento diz quantas unidades vêm em 1 unidade
         da nota; se estiver errado, corrija na linha (vale também para as próximas notas desse fornecedor). A quantidade da nota não
-        aparece de propósito: a conferência é cega. Itens com controle de lote estão em tom claro: clique na linha para os lotes.
+        aparece de propósito: a conferência é cega. A linha fica verde quando o contado confere com a nota e vermelha quando passa.
+        Itens com controle de lote estão em tom claro: os lotes abrem, com as quantidades, quando a linha fica verde.
       </p>
       {recount && (
         <p className={styles.warning}>
@@ -186,7 +222,17 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
             {checkin.items.map((item) => {
               const shown = visible.includes(item);
               const lots = item.batch_required === true;
-              const className = [hit === item.item_id ? local.hitRow : "", lots ? local.lotRow : ""].filter(Boolean).join(" ");
+              const comparison = comparisonOf(item);
+              const matched = comparison?.status === "match";
+              const over = comparison?.status === "over";
+              // Os lotes só abrem quando a contagem confere.
+              const lotsOpen = lots && matched && openLots === item.item_id;
+              const className = [
+                hit === item.item_id ? local.hitRow : "",
+                lots ? local.lotRow : "",
+                matched ? local.matchRow : "",
+                over ? local.overRow : "",
+              ].filter(Boolean).join(" ");
               return (
                 <Fragment key={item.item_id}>
                   <tr
@@ -195,7 +241,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                     }}
                     className={className || undefined}
                     hidden={!shown}
-                    onClick={lots ? () => setOpenLots(openLots === item.item_id ? null : item.item_id) : undefined}
+                    onClick={lots && matched ? () => setOpenLots(lotsOpen ? null : item.item_id) : undefined}
                   >
                     <td>
                       {item.item_number}
@@ -204,7 +250,12 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                     <td>
                       {item.product_name ?? item.description}
                       {item.product_name && item.product_name !== item.description && <small>{item.description}</small>}
-                      {lots && <small>Controle de lote · {openLots === item.item_id ? "fechar" : "clique para os lotes"}</small>}
+                      {lots && (
+                        <small>
+                          Controle de lote ·{" "}
+                          {matched ? (lotsOpen ? "fechar" : "clique para os lotes") : "os lotes abrem quando a contagem conferir"}
+                        </small>
+                      )}
                     </td>
                     <td>{item.supplier_code}</td>
                     <td>{item.barcode ?? ""}</td>
@@ -223,13 +274,16 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                         aria-label={`Quantidade contada do item ${item.item_number}, em unidades de estoque`}
                         onClick={(event) => event.stopPropagation()}
                         onChange={(event) => {
-                          setCounts({ ...counts, [item.item_id]: event.target.value });
+                          setCount(item.item_id, event.target.value, 350);
                           setHit(item.item_id);
                         }}
                       />
+                      {matched && <small className={local.matchText}>Confere</small>}
+                      {over && <small className={local.overText}>Passou da nota</small>}
+                      {comparison?.error && <small className={styles.warning}>{comparison.error.message}</small>}
                     </td>
                   </tr>
-                  {lots && openLots === item.item_id && shown && (
+                  {lotsOpen && shown && (
                     <tr className={local.lotPanel}>
                       <td colSpan={7}>
                         <BatchForm
@@ -237,7 +291,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                           invoiceId={invoiceId}
                           unit={item.unit}
                           open
-                          batches={(item.batches ?? []).map((batch) => ({
+                          batches={(comparison?.batches ?? []).map((batch) => ({
                             number: batch.number,
                             quantity: batch.quantity,
                             expiresOn: batch.expires_on,

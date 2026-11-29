@@ -53,6 +53,25 @@
   box-shadow: inset 4px 0 0 var(--warning), inset 0 2px 0 var(--warning), inset 0 -2px 0 var(--warning);
 }
 
+/* Contado confere com a nota: verde; passou: vermelho. Vêm depois do tom do lote e do destaque para valer o fundo. */
+.matchRow td {
+  background: var(--success-bg);
+}
+
+.overRow td {
+  background: var(--danger-bg);
+}
+
+.matchText {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.overText {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .countInput {
   width: 7em;
   font-size: 1.05rem;

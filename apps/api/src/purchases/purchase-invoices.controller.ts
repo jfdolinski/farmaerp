@@ -399,6 +399,19 @@ export class PurchaseInvoicesController {
     return { status: 'ok' };
   }
 
+  /** Compara o contado do item com a nota sem revelar a quantidade: under, match (com os lotes) ou over. */
+  @Post('purchase-invoice-items/:id/checkin-compare')
+  @HttpCode(200)
+  compareCheckin(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const itemId = requireUuid(id);
+    const quantity = asBody(rawBody).stockQuantity;
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity)) throw new AppError('FA629');
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ r: unknown }>('SELECT app.purchase_checkin_compare($1, $2) AS r', [itemId, quantity])).rows[0].r,
+    );
+  }
+
   @Post('purchase-invoice-items/:id/release-cost')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
