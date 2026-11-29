@@ -844,6 +844,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela para ver a situação do título.',
     retryable: false,
   ),
+  'FA661': ErrorCatalogEntry(
+    code: 'FA661',
+    message: 'A meta é inválida.',
+    action: 'Informe um valor maior que zero, com até 2 casas, para um mês a partir de 2020 e até o ano que vem.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
