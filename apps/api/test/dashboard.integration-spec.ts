@@ -50,6 +50,9 @@ describe('painel contra o banco real', () => {
     const single = (await get(`/admin/dashboard?from=2026-11-01&to=2026-11-30&single=1`).expect(200)).body as Json;
     expect(single).toMatchObject({ single: true, single_sales: expect.any(Array) });
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
+    // Cada vendedor vem com a meta do período (vazia sem meta) e o % atingido.
+    for (const row of body.tables.sellers as Json[]) expect(row).toHaveProperty('goal');
+    for (const row of body.tables.sellers as Json[]) expect(row).toHaveProperty('goal_pct');
   });
 
   it('aba Estoque: cards, tabelas e a foto do dia; filtros inválidos recusados', async () => {

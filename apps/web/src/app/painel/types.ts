@@ -26,6 +26,9 @@ export interface SellerRow extends Row {
   previous_single: number;
   single_pct: number | null;
   previous_single_pct: number | null;
+  /** Meta do vendedor no período (proporcional aos dias de cada mês) e quanto dela foi atingido. */
+  goal: number | null;
+  goal_pct: number | null;
 }
 
 export interface SingleSale {
