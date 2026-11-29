@@ -86,9 +86,20 @@ export class DashboardController {
       // Só as vendas de um item (um produto, em qualquer quantidade).
       single: single === '1',
     };
-    return this.database.withContext(async (client) =>
-      (await client.query<{ x: unknown }>('SELECT app.dashboard($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
-    );
+    return this.database.withContext(async (client) => {
+      const data = (await client.query<{ x: { tables?: { sellers?: { key: string | null; current: number }[] } } }>(
+        'SELECT app.dashboard($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)],
+      )).rows[0].x;
+      // A meta de cada vendedor no período (proporcional aos dias de cada mês) e quanto dela foi atingido.
+      const goals = (await client.query<{ x: Record<string, number> }>(
+        'SELECT app.dashboard_seller_goals($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify({ branch: filters.branch })],
+      )).rows[0].x;
+      for (const row of data.tables?.sellers ?? []) {
+        const goal = row.key ? goals[row.key] ?? null : null;
+        Object.assign(row, { goal, goal_pct: goal ? Math.round((10000 * row.current) / goal) / 100 : null });
+      }
+      return data;
+    });
   }
 
   /** Aba Estoque: estoque de agora (ou a foto do fim do período), comparado com a foto do fim do período anterior. */

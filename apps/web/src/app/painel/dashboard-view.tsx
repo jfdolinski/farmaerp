@@ -199,11 +199,12 @@ export function RowTable({
   );
 }
 
-type SellerSort = "label" | "current" | "sales" | "avg_ticket" | "items_per_sale" | "single" | "single_pct";
+type SellerSort = "label" | "current" | "goal_pct" | "sales" | "avg_ticket" | "items_per_sale" | "single" | "single_pct";
 
 const SELLER_COLUMNS: { id: SellerSort; label: string }[] = [
   { id: "label", label: "Vendedor" },
   { id: "current", label: "Faturamento" },
+  { id: "goal_pct", label: "Meta" },
   { id: "sales", label: "Vendas" },
   { id: "avg_ticket", label: "Ticket médio" },
   { id: "items_per_sale", label: "Itens por venda" },
@@ -239,8 +240,8 @@ function SellerTable({
       <div className={styles.blockHead}>
         <h2>Vendedores</h2>
         <p className={styles.hint}>
-          Venda de 1 item: a venda com um produto só (o vendedor não sugeriu outro). Clique no título para ordenar e no vendedor para
-          ver as vendas dele.
+          Venda de 1 item: a venda com um produto só (o vendedor não sugeriu outro). Meta: a do mês, proporcional aos dias do
+          período. Clique no título para ordenar e no vendedor para ver as vendas dele.
         </p>
       </div>
       {rows.length === 0 ? (
@@ -281,6 +282,16 @@ function SellerTable({
                     <span className={styles.sub}>
                       <Delta value={change(row.current, row.previous)} />
                     </span>
+                  </td>
+                  <td>
+                    {row.goal === null ? (
+                      <span className={styles.hint}>sem meta</span>
+                    ) : (
+                      <>
+                        {percent(row.goal_pct)}
+                        <span className={styles.sub}>de {brl(row.goal)}</span>
+                      </>
+                    )}
                   </td>
                   <td>
                     {integer(row.sales)}

@@ -722,3 +722,32 @@ describe('painel: metas e horários', () => {
     }
   });
 });
+
+describe('painel: meta do vendedor na tabela de vendedores', () => {
+  const goalsFor = (user, from, to, filters = {}) =>
+    asUser(user, async (c) => (await c.query('SELECT app.dashboard_seller_goals($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x);
+  const put = (branch, month, seller, amount) =>
+    asUser(a.admin, (c) => c.query('SELECT app.set_sales_goal($1, $2::date, $3, $4)', [branch, month, seller, amount]));
+
+  it('proporcional aos dias do período em cada mês, somada nas filiais, sem a meta da filial', async () => {
+    await put(a.branch1.id, '2026-03-01', operator.id, 3100);
+    await put(a.branch2.id, '2026-03-01', operator.id, 310);
+    await put(a.branch1.id, '2026-04-01', operator.id, 3000);
+    await put(a.branch1.id, '2026-03-01', null, 99999);
+    // Março inteiro: 3.100 + 310.
+    expect(await goalsFor(a.admin, '2026-03-01', '2026-03-31')).toMatchObject({ [operator.id]: 3410 });
+    // 10 dias de março (1.100 de 3.410 × 10/31) e 5 de abril (500 de 3.000 × 5/30).
+    expect((await goalsFor(a.admin, '2026-03-22', '2026-04-05'))[operator.id]).toBe(Math.round((3410 * 10 / 31 + 3000 * 5 / 30) * 100) / 100);
+    // Só a filial 1.
+    expect((await goalsFor(a.admin, '2026-03-01', '2026-03-31', { branch: a.branch1.id }))[operator.id]).toBe(3100);
+    // Período sem meta, meta tirada e quem não vê vendas.
+    expect(await goalsFor(a.admin, '2026-05-01', '2026-05-31')).toEqual({});
+    await put(a.branch2.id, '2026-03-01', operator.id, null);
+    expect((await goalsFor(a.admin, '2026-03-01', '2026-03-31'))[operator.id]).toBe(3100);
+    expect(await goalsFor(a.oneBranchUser, '2026-03-01', '2026-03-31')).toEqual({});
+    expect(await goalsFor(b.admin, '2026-03-01', '2026-03-31')).toEqual({});
+    await expect(goalsFor(a.admin, '2026-03-31', '2026-03-01')).rejects.toSatisfy(hasCode('FA620'));
+    await expect(goalsFor(a.admin, '2025-01-01', '2026-03-01')).rejects.toSatisfy(hasCode('FA620'));
+    await expect(goalsFor(a.admin, '2026-03-01', '2026-03-31', { branch: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+  });
+});
