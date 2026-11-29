@@ -1314,13 +1314,16 @@ describe('conferência com leitor: contagem em unidades de estoque e fracionamen
       });
       const [it] = await itemsOf(client, id);
       expect((await checkin(client, id)).items[0]).toMatchObject({
-        batch_required: true, batches: [{ number: 'L7', quantity: 2, expires_on: '2029-06-01' }],
+        batch_required: true, batches: [{ number: 'L7', expires_on: '2029-06-01' }],
       });
+      // Com a conferência por terminar, a quantidade do lote não aparece (revelaria a da nota).
+      expect((await checkin(client, id)).items[0].batches[0]).not.toHaveProperty('quantity');
       expect((await submit(client, id, [{ item_id: it.id, stock_quantity: 15 }])).status).toBe('divergent');
       await accept(client, id);
       const accepted = await checkin(client, id);
       expect(accepted.items[0]).toMatchObject({ invoice_stock: 20, counted_stock: 15, counted_quantity: 1.5, divergent: true });
       expect(accepted.shortages).toEqual([{ item_number: 1, description: 'ITEM DE TESTE', quantity: 0.5, value: 5, status: 'pending' }]);
+      expect(accepted.items[0].batches).toEqual([{ number: 'L7', quantity: 2, expires_on: '2029-06-01' }]);
       // Os lotes do XML somam 2 caixas; entraram 1,5.
       expect((await posting(client, id))[0]).toMatchObject({ batch_status: 'mismatch', stock_quantity: '15.000' });
       await setBatches(client, it.id, [{ number: 'L7', quantity: '1.5', expiresOn: '2029-06-01' }]);
@@ -1398,6 +1401,76 @@ describe('conferência com leitor: contagem em unidades de estoque e fracionamen
       await expectCode(client, () => setFraction(client, looseItem.id, 5), 'FA628');
       await postInvoice(client, id);
       await expectCode(client, () => setFraction(client, it.id, 5), 'FA630');
+    });
+  });
+});
+
+describe('conferência com cores: comparação sem revelar a quantidade', () => {
+  const compare = (client, itemId, quantity) => client.query('SELECT app.purchase_checkin_compare($1, $2) AS r', [itemId, quantity]).then((r) => r.rows[0].r);
+  const submit = (client, id, counts) => client.query('SELECT app.submit_purchase_checkin($1, $2::jsonb) AS r', [id, JSON.stringify(counts)]).then((r) => r.rows[0].r);
+
+  it('abaixo, confere e passou, pelo fracionamento de agora; os lotes (com as quantidades) só quando confere', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client, { fractionQuantity: 10 });
+      await client.query('SELECT app.set_batch_tracking($1, $2, true)', [prod.id, a.branch1.id]);
+      const id = await invoiceFor(client, prod, {
+        quantity: '2', productsValue: '20.00',
+        batches: [{ number: 'B2', quantity: '1.5', expiresOn: '2029-07-01' }, { number: 'B1', quantity: '0.5', expiresOn: '2029-06-01' }],
+      });
+      const [it] = await itemsOf(client, id);
+      expect(await compare(client, it.id, 0)).toEqual({ status: 'under' });
+      expect(await compare(client, it.id, 19.999)).toEqual({ status: 'under' });
+      expect(await compare(client, it.id, 20.001)).toEqual({ status: 'over' });
+      expect(await compare(client, it.id, 20)).toEqual({
+        status: 'match',
+        batches: [
+          { number: 'B1', quantity: 0.5, expires_on: '2029-06-01', manufactured_on: null },
+          { number: 'B2', quantity: 1.5, expires_on: '2029-07-01', manufactured_on: null },
+        ],
+      });
+      // Lotes trocados: os antigos (apagados) não voltam.
+      await setBatches(client, it.id, [{ number: 'B9', quantity: '2', expiresOn: '2029-08-01' }]);
+      expect((await compare(client, it.id, 20)).batches).toEqual([{ number: 'B9', quantity: 2, expires_on: '2029-08-01', manufactured_on: null }]);
+      for (const bad of [-1, 20.0001, 100000000, null]) await expectCode(client, () => compare(client, it.id, bad), 'FA629');
+      // Comparar não grava contagem.
+      expect((await client.query('SELECT count(*)::int AS n FROM purchase_checkin WHERE invoice_id = $1', [id])).rows[0].n).toBe(0);
+      // Fracionamento corrigido: compara com o novo.
+      await client.query('SELECT app.set_purchase_item_fraction($1, 12)', [it.id]);
+      expect((await compare(client, it.id, 20)).status).toBe('under');
+      expect((await compare(client, it.id, 24)).status).toBe('match');
+      // Divergente ainda compara; terminada, não.
+      expect((await submit(client, id, [{ item_id: it.id, stock_quantity: 20 }])).status).toBe('divergent');
+      expect((await compare(client, it.id, 24)).status).toBe('match');
+      expect((await submit(client, id, [{ item_id: it.id, stock_quantity: 24 }])).status).toBe('done');
+      await expectCode(client, () => compare(client, it.id, 24), 'FA630');
+    });
+  });
+
+  it('sem lotes, confere com a lista vazia; só quem confere, do grupo, com a nota pronta', async () => {
+    const roleWith = async (codes) => {
+      const { rows: [role] } = await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Papel ${randomBytes(3).toString('hex')}`]);
+      await ownerPool.query('INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = ANY($2)', [role.id, codes]);
+      const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, 'Usuário de teste']);
+      await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
+      await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role.id, a.branch1.id]);
+      return user.id;
+    };
+    const counter = await roleWith(['purchases.checkin']);
+    const viewer = await roleWith(['purchases.view']);
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      const id = await invoiceFor(client, prod, { quantity: '3', productsValue: '30.00' });
+      const [it] = await itemsOf(client, id);
+      await client.query("SELECT set_config('app.user_id', $1, true)", [counter]);
+      expect(await compare(client, it.id, 3)).toEqual({ status: 'match', batches: [] });
+      await client.query("SELECT set_config('app.user_id', $1, true)", [viewer]);
+      await expectCode(client, () => compare(client, it.id, 3), 'FA002');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
+      await expectCode(client, () => compare(client, it.id, 3), 'FA006');
+      await client.query("SELECT set_config('app.user_id', $1, true)", [a.admin.id]);
+      const loose = await importInvoice(client, invoice());
+      const [looseItem] = await itemsOf(client, loose);
+      await expectCode(client, () => compare(client, looseItem.id, 1), 'FA628');
     });
   });
 });

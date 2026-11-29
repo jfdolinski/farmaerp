@@ -49,6 +49,30 @@ export async function setCheckinFraction(invoiceId: string, itemId: string, raw:
   return {};
 }
 
+export interface CheckinBatch {
+  number: string;
+  quantity: number;
+  expires_on: string;
+  manufactured_on: string | null;
+}
+
+export interface CheckinComparison {
+  status?: "under" | "match" | "over";
+  /** Os lotes do item, com as quantidades: só quando confere. */
+  batches?: CheckinBatch[];
+  error?: ApiError;
+}
+
+/** Compara o contado (unidades de estoque) com a nota sem revelar a quantidade: abaixo, confere ou passou. */
+export async function compareCheckin(invoiceId: string, itemId: string, raw: string): Promise<CheckinComparison> {
+  const result = await apiFetch<CheckinComparison>(`/admin/purchase-invoice-items/${encodeURIComponent(itemId)}/checkin-compare`, {
+    method: "POST",
+    body: { stockQuantity: quantityOf(raw) },
+  });
+  if (!result.ok) return failure(result.error, `/notas/${invoiceId}?aba=conferencia`);
+  return { status: result.data.status, batches: result.data.batches };
+}
+
 export async function acceptCheckin(_previous: CheckinState, form: FormData): Promise<CheckinState> {
   const id = String(form.get("id") ?? "");
   const result = await apiFetch(`/admin/purchase-invoices/${encodeURIComponent(id)}/checkin/accept`, {
