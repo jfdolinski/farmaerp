@@ -892,6 +892,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe quantas unidades de estoque vêm em uma unidade da nota (maior que zero, até 3 casas).',
     retryable: false,
   ),
+  'FA669': ErrorCatalogEntry(
+    code: 'FA669',
+    message: 'A chave do Flow é inválida.',
+    action: 'Cole a chave completa gerada no Flow para esta filial, que começa com flw_.',
+    retryable: false,
+  ),
+  'FA670': ErrorCatalogEntry(
+    code: 'FA670',
+    message: 'A ligação com o Flow não está configurada.',
+    action: 'Informe o endereço do Flow (FLOW_URL) na API e cadastre a chave de cada filial na tela do Flow.',
+    retryable: false,
+  ),
+  'FA671': ErrorCatalogEntry(
+    code: 'FA671',
+    message: 'O Flow recusou esta chave.',
+    action: 'Confira a chave gerada no Flow para esta loja e se a loja está ativa lá.',
+    retryable: false,
+  ),
+  'FA672': ErrorCatalogEntry(
+    code: 'FA672',
+    message: 'O Flow não respondeu para conferir a chave.',
+    action: 'Tente de novo em alguns minutos.',
+    retryable: true,
+  ),
+  'FA673': ErrorCatalogEntry(
+    code: 'FA673',
+    message: 'A resposta do Flow está inconsistente.',
+    action: 'A entrega volta para a fila sozinha. Se continuar, avise o suporte.',
+    retryable: true,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

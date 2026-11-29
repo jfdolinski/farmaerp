@@ -336,7 +336,8 @@
       "dashboard_stock_day_id_uuid_v7_check",
       "purchase_payable_payment_id_uuid_v7_check",
       "sales_goal_id_uuid_v7_check",
-      "sale_delivery_id_uuid_v7_check"
+      "sale_delivery_id_uuid_v7_check",
+      "branch_flow_key_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4859,6 +4860,49 @@
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
+    "dbConstraints": []
+  },
+  "FA669": {
+    "message": "A chave do Flow é inválida.",
+    "action": "Cole a chave completa gerada no Flow para esta filial, que começa com flw_.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_flow_key_encrypted_check",
+      "branch_flow_key_prefix_check"
+    ]
+  },
+  "FA670": {
+    "message": "A ligação com o Flow não está configurada.",
+    "action": "Informe o endereço do Flow (FLOW_URL) na API e cadastre a chave de cada filial na tela do Flow.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA671": {
+    "message": "O Flow recusou esta chave.",
+    "action": "Confira a chave gerada no Flow para esta loja e se a loja está ativa lá.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA672": {
+    "message": "O Flow não respondeu para conferir a chave.",
+    "action": "Tente de novo em alguns minutos.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA673": {
+    "message": "A resposta do Flow está inconsistente.",
+    "action": "A entrega volta para a fila sozinha. Se continuar, avise o suporte.",
+    "httpStatus": 500,
+    "severity": "error",
+    "retryable": true,
     "dbConstraints": []
   }
 }

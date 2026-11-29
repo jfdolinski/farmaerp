@@ -279,6 +279,17 @@ O Catálogo do FarmaERP é uma cópia do serviço catalogo-produtos. Cada filial
 
 Sem `CATALOG_URL`, a ligação fica desligada e as telas avisam. Cada chamada com a chave conta na cobrança da filial no Catálogo: a verificação horária só baixa de novo quando o catálogo mudou (ETag), e as imagens (que não pedem chave) vêm só dos itens vinculados a algum produto. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `CATALOG_WORKER=off` desliga só a rotina horária.
 
+## Ligar o Flow (entregas)
+
+As vendas do balcão marcadas como entrega vão para o Flow, pelo contrato em [flow-api.md](flow-api.md). Cada filial é uma loja no Flow, com a própria chave.
+
+1. No serviço `api`, em **Ambiente**, inclua `FLOW_URL` com o endereço base da API do Flow, sem barra no fim (por exemplo `https://flw.b6nhiy.easypanel.host/api`), e implante a API.
+2. No Flow, gere a chave de cada loja (começa com `flw_`).
+3. Na retaguarda, em **Administração > Flow**, cole a chave de cada filial (quem tem a permissão "Configurar a integração com o Flow"; de início, só o Administrador). A chave é conferida no Flow (`GET /erp/v1/ping`) antes de ser salva e fica cifrada com a `FISCAL_ENCRYPTION_KEY`.
+4. A rotina envia a fila a cada 30 segundos. Entregas de mais de 24 horas antes da primeira chave da filial não vão (ficam recusadas como "fila antiga"). A situação de cada entrega aparece na venda.
+
+Sem `FLOW_URL`, a ligação fica desligada e a tela avisa. Chave recusada pelo Flow (401/403) para a filial por 6 horas, até trocarem a chave. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `FLOW_WORKER=off` desliga só a rotina.
+
 ## Antes de publicar a produção
 
 A produção usa os mesmos passos, em um projeto próprio e com segredos próprios, mas depende destes itens:

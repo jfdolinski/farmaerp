@@ -14,6 +14,7 @@ export default defineConfig({
       APP_ENV: 'development',
       DFE_WORKER: 'off',
       CATALOG_WORKER: 'off',
+      FLOW_WORKER: 'off',
       DASHBOARD_WORKER: 'off',
       PBM_WORKER: 'off',
       MAIL_WORKER: 'off',

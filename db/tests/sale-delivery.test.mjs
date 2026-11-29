@@ -144,7 +144,7 @@ describe('venda do balcão com entrega', () => {
     expect(codes(await push([['sale', fromQuote], ['sale_delivery', delivery(fromQuote.id)]])).map(([s]) => s)).toEqual(['applied', 'applied']);
   });
 
-  it('venda cancelada cancela a entrega que não saiu; a enviada fica', async () => {
+  it('venda cancelada cancela a entrega que não saiu; a enviada vai cancelar no Flow', async () => {
     const pending = sale();
     const sent = sale();
     await push([['sale', pending], ['sale_delivery', delivery(pending.id)], ['sale', sent], ['sale_delivery', delivery(sent.id)]]);
@@ -155,7 +155,8 @@ describe('venda do balcão com entrega', () => {
     await cancel(pending.id);
     await cancel(sent.id);
     expect((await deliveryOf(pending.id))[0].status).toBe('cancelled');
-    expect((await deliveryOf(sent.id))[0].status).toBe('sent');
+    // A já enviada passa a cancelar no Flow (9F-3a).
+    expect((await deliveryOf(sent.id))[0].status).toBe('cancel_pending');
     // Mudança que não é o cancelamento não mexe na entrega.
     const other = sale();
     await push([['sale', other], ['sale_delivery', delivery(other.id)]]);

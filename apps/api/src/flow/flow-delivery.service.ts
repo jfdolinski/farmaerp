@@ -1,0 +1,137 @@
+import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { DatabaseService } from '../database.service.js';
+import { open, seal } from '../fiscal/secret-box.js';
+import { AppError } from '../observability/app-error.js';
+import { AppLogger } from '../observability/app-logger.js';
+import { FLOW_KEY, FlowClient, FlowOutcome, Fetcher, flowUrl } from './flow-client.js';
+
+const WORKER = { worker: 'flow' };
+const EVERY_MS = 30_000;
+const BATCH = 20;
+
+/** A chave de uma filial só abre com o contexto dela: copiada para outra filial no banco, não abre. */
+const keyContext = (branchId: string) => `flow:${branchId}`;
+
+interface Claimed {
+  out_id: string;
+  out_branch_id: string;
+  out_action: 'create' | 'cancel';
+  out_key: Buffer;
+  out_external_id: string | null;
+  out_payload: unknown;
+}
+
+/**
+ * Envio das entregas do balcão ao Flow (9F-3a). A cada 30 s, reserva um lote da fila no banco,
+ * chama o Flow fora de qualquer transação e grava o resultado (o banco decide nova tentativa,
+ * recusa e pausa da filial). Sem FLOW_URL, fica desligada; FLOW_WORKER=off desliga só a rotina.
+ */
+@Injectable()
+export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDestroy {
+  private timer: NodeJS.Timeout | null = null;
+  private url: string | null = flowUrl();
+  private fetcher: Fetcher = fetch;
+  private running = false;
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(AppLogger) private readonly logger: AppLogger,
+  ) {}
+
+  /** Para os testes: outro endereço (ou nenhum) e outro cliente HTTP. */
+  useFlow(url: string | null, fetcher: Fetcher = fetch): void {
+    this.url = url;
+    this.fetcher = fetcher;
+  }
+
+  get configured(): boolean {
+    return this.url !== null;
+  }
+
+  onApplicationBootstrap(): void {
+    if (process.env.FLOW_WORKER === 'off' || !this.url) return;
+    this.timer = setInterval(() => void this.sendDue(), EVERY_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * Confere a chave no Flow e guarda cifrada. A permissão é conferida antes: quem não pode trocar a
+   * chave da filial não chega a falar com o Flow.
+   */
+  async setBranchKey(branchId: string, key: string): Promise<{ keyPrefix: string }> {
+    if (!FLOW_KEY.test(key)) throw new AppError('FA669');
+    if (!this.url) throw new AppError('FA670');
+    await this.database.withContext((db) => db.query("SELECT app.require_branch_permission('flow.manage', $1)", [branchId]));
+    const verdict = await new FlowClient(this.url, key, this.fetcher).verify();
+    if (verdict === 'refused') throw new AppError('FA671');
+    if (verdict !== 'ok') throw new AppError('FA672');
+    const keyPrefix = key.slice(0, 8);
+    await this.database.withContext((db) =>
+      db.query('SELECT app.set_branch_flow_key($1, $2, $3)', [branchId, seal(Buffer.from(key, 'utf8'), keyContext(branchId)), keyPrefix]),
+    );
+    return { keyPrefix };
+  }
+
+  /** Uma rodada: envia o que está na fila (até acabar ou dar o lote vazio). Devolve quantas tratou. */
+  async sendDue(): Promise<number> {
+    if (!this.url || this.running) return 0;
+    this.running = true;
+    let handled = 0;
+    try {
+      for (;;) {
+        const batch = await this.database.withContext(
+          async (db) => (await db.query<Claimed>('SELECT * FROM app.flow_delivery_claim($1)', [BATCH])).rows,
+          WORKER,
+        );
+        if (batch.length === 0) break;
+        for (const item of batch) {
+          await this.sendOne(item);
+          handled += 1;
+        }
+        if (batch.length < BATCH) break;
+      }
+    } catch (error) {
+      this.logger.pino.warn({ context: 'FlowDeliveryService', err: error }, 'Rodada de envio ao Flow falhou');
+    } finally {
+      this.running = false;
+    }
+    return handled;
+  }
+
+  private async sendOne(item: Claimed): Promise<void> {
+    let result: FlowOutcome;
+    try {
+      const key = open(item.out_key, keyContext(item.out_branch_id)).toString('utf8');
+      const client = new FlowClient(this.url as string, key, this.fetcher);
+      result =
+        item.out_action === 'create'
+          ? await client.createDelivery(item.out_payload)
+          : await client.cancelDelivery(item.out_external_id ?? '', item.out_payload);
+    } catch (error) {
+      // Chave que não abre (FISCAL_ENCRYPTION_KEY trocada, por exemplo): tenta mais tarde.
+      this.logger.pino.warn({ context: 'FlowDeliveryService', err: error, delivery_id: item.out_id }, 'Entrega não foi ao Flow');
+      result = { outcome: 'retry', error: 'invalid_response' };
+    }
+    if (result.outcome !== 'ok') {
+      this.logger.pino.info(
+        { context: 'FlowDeliveryService', delivery_id: item.out_id, action: item.out_action, outcome: result.outcome, error: result.error },
+        'Flow não aceitou a entrega',
+      );
+    }
+    await this.database.withContext(
+      (db) =>
+        db.query('SELECT app.flow_delivery_result($1, $2, $3, $4, $5)', [
+          item.out_id,
+          item.out_action,
+          result.outcome,
+          result.externalId ?? null,
+          result.error ?? null,
+        ]),
+      WORKER,
+    );
+  }
+}
