@@ -57,6 +57,13 @@ export class DashboardRefreshService implements OnApplicationBootstrap, OnModule
 const optionalUuid = (value?: string) => (value ? requireUuid(value) : undefined);
 
 /** Painel da retaguarda: vendas e compras do período, com os filtros e o período anterior. Regras e permissões no banco. */
+/** Origem das vendas, compras e devoluções: do sistema ou das notas importadas (vazio: todas). */
+function optionalOrigin(value?: string): 'system' | 'import' | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value !== 'system' && value !== 'import') throw new AppError('FA005');
+  return value;
+}
+
 @Controller('admin/dashboard')
 @UseGuards(SessionGuard)
 export class DashboardController {
@@ -74,6 +81,7 @@ export class DashboardController {
     @Query('supplier') supplier?: string,
     @Query('method') method?: string,
     @Query('single') single?: string,
+    @Query('origin') origin?: string,
   ) {
     if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
       throw new AppError('FA005');
@@ -85,6 +93,7 @@ export class DashboardController {
       supplier: optionalUuid(supplier), manufacturer: manufacturer || undefined, method: method || undefined,
       // Só as vendas de um item (um produto, em qualquer quantidade).
       single: single === '1',
+      origin: optionalOrigin(origin),
     };
     return this.database.withContext(async (client) => {
       const data = (await client.query<{ x: { tables?: { sellers?: { key: string | null; current: number }[] } } }>(
@@ -138,11 +147,17 @@ export class DashboardController {
 
   /** Aba Clientes: identificados, novos, recorrentes, sumidos, curva ABC e os maiores clientes. */
   @Get('customers')
-  customers(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string, @Query('seller') seller?: string) {
+  customers(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('branch') branch?: string,
+    @Query('seller') seller?: string,
+    @Query('origin') origin?: string,
+  ) {
     if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
       throw new AppError('FA005');
     }
-    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller), origin: optionalOrigin(origin) };
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.dashboard_customers($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
@@ -179,11 +194,17 @@ export class DashboardController {
 
   /** Mapa de horários: faturamento e vendas por dia da semana e hora. */
   @Get('hours')
-  hours(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string, @Query('seller') seller?: string) {
+  hours(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('branch') branch?: string,
+    @Query('seller') seller?: string,
+    @Query('origin') origin?: string,
+  ) {
     if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
       throw new AppError('FA005');
     }
-    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller), origin: optionalOrigin(origin) };
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.dashboard_hours($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
