@@ -384,7 +384,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('product-info')), findsOneWidget);
       expect(findText('30049099'), findsOneWidget);
-      await tester.tap(findText('Fechar'));
+      await tester.tap(find.byKey(const Key('product-info-close')));
       await tester.pumpAndSettle();
 
       await tester.testTextInput.receiveAction(TextInputAction.done);

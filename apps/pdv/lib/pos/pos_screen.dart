@@ -67,10 +67,13 @@ class PosScreen extends StatelessWidget {
         final tinted = DisplaySettings.tinted(Theme.of(context), DisplaySettings.colorOf(controller.database), kind);
         final tone = tinted.appBarTheme.backgroundColor!;
         final onTone = tinted.appBarTheme.foregroundColor!;
+        // Tela de entrada: só a imagem e o cartão de login. A barra de cima (com aparência, impressora e
+        // cadastro de rosto), a faixa e a barra de status aparecem depois que alguém entra.
+        final login = !controller.quoteMode && operator == null;
         return Theme(
           data: tinted,
           child: Scaffold(
-          appBar: AppBar(
+          appBar: login ? null : AppBar(
             title: Row(
               key: const Key('terminal-kind'),
               mainAxisSize: MainAxisSize.min,
@@ -160,7 +163,7 @@ class PosScreen extends StatelessWidget {
             (_, null) => _OpenShiftView(controller: controller),
             _ => _SaleView(controller: controller, online: online),
           },
-          bottomNavigationBar: PosStatusBar(controller: controller, online: online, appVersion: appVersion),
+          bottomNavigationBar: login ? null : PosStatusBar(controller: controller, online: online, appVersion: appVersion),
           ),
         );
       },
