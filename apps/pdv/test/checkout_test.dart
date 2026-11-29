@@ -278,6 +278,77 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('seller-name'))).data, caps('Balconista Ana'));
   });
 
+  group('pedido do Flow', () {
+    const flowQuote = '019a0000-0000-7000-8000-0000000000fb';
+    Map<String, dynamic> flow({bool delivery = true, bool prepaid = false}) => {
+      'id': flowQuote, 'code': 'F000012', 'card_number': null, 'seller_id': null, 'customer_id': null, 'total': 20,
+      'source': 'flow', 'fulfillment': delivery ? 'delivery' : 'pickup', 'delivery_address': delivery ? 'Rua das Flores, 10' : null,
+      'prepaid': prepaid, 'customer_note': delivery ? 'Portão azul' : null, 'contact_name': 'Joana', 'contact_phone': '41999990000',
+      'items': [
+        {'line': 1, 'product_id': dipirona, 'quantity': 2, 'unit_price': 10, 'discount': 0, 'total': 20, 'release': null},
+      ],
+    };
+
+    test('entra como orçamento sem vendedor, com a entrega e o pagamento à vista do caixa até concluir', () async {
+      await ready();
+      api.quoteResponse['F000012'] = flow();
+      expect(await controller.loadQuote('F000012'), isTrue);
+      expect([controller.cart.quoteId, controller.cart.quoteCode, controller.cart.customer], [flowQuote, 'F000012', null]);
+      expect(controller.cart.orderNote,
+          'Pedido do Flow F000012 · entregar em Rua das Flores, 10 · pagamento na loja ou na entrega · Joana, (41) 99999-0000 · obs.: Portão azul');
+      expect(controller.cart.lines.single.totalCents, 2000);
+      controller.startPayment();
+      controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: controller.cart.totalCents));
+      await controller.finish();
+      expect(controller.notice, isNull);
+      expect(database.nextOutboxBatch().last.payload['quote_id'], flowQuote);
+      // A venda concluída limpa o resumo do pedido.
+      expect(controller.cart.orderNote, isNull);
+    });
+
+    test('retirada já paga; orçamento do PDV não tem resumo', () async {
+      await ready();
+      api.quoteResponse['F000012'] = flow(delivery: false, prepaid: true);
+      expect(await controller.loadQuote('F000012'), isTrue);
+      expect(controller.cart.orderNote, 'Pedido do Flow F000012 · retirada na loja · já pago no Flow · Joana, (41) 99999-0000');
+      controller.cart.clear();
+      expect(controller.cart.orderNote, isNull);
+      api.quoteResponse['15'] = quoteData();
+      expect(await controller.loadQuote('15'), isTrue);
+      expect(controller.cart.orderNote, isNull);
+    });
+
+    testWidgets('na lista aparece como pedido do Flow, sem vendedor; o código F digitado puxa direto', (tester) async {
+      await tester.runAsync(ready);
+      api.openQuoteList = [
+        {'id': flowQuote, 'code': 'F000012', 'card_number': null, 'seller_name': null, 'customer_name': 'Joana', 'total': 20, 'item_count': 1,
+         'quoted_at': '2026-11-24T12:00:00Z', 'expires_at': '2026-11-25T03:00:00Z', 'source': 'flow', 'fulfillment': 'delivery', 'prepaid': true},
+        {'id': quoteId, 'code': 'O1-000004', 'card_number': 15, 'seller_name': 'Balconista Ana', 'customer_name': null, 'total': 20, 'item_count': 3,
+         'quoted_at': '2026-11-24T12:10:00Z', 'expires_at': '2026-11-25T03:00:00Z', 'source': 'pdv', 'fulfillment': null, 'prepaid': false},
+      ];
+      api.quoteResponse['F000012'] = flow();
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.tap(find.byKey(const Key('scan-field')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.f3);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      final subtitle = find.descendant(of: find.byKey(const Key('quote-F000012')), matching: findTextContaining('Pedido do Flow · entrega · já pago'));
+      expect(subtitle, findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('quote-F000012')), matching: findTextContaining('Vendedor')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('quote-O1-000004')), matching: findTextContaining('Vendedor: Balconista Ana')), findsOneWidget);
+      // Digitar o código F e Enter puxa esse, mesmo com outro marcado na lista.
+      await tester.enterText(find.byKey(const Key('quote-key')), 'f000012');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quote-lookup')), findsNothing);
+      expect(find.byKey(const Key('cart-order-note')), findsOneWidget);
+      expect(controller.cart.quoteCode, 'F000012');
+      await tester.binding.setSurfaceSize(null);
+    });
+  });
+
   group('parte C: orçamentos juntados e estoque negativo', () {
     const secondQuote = '019a0000-0000-7000-8000-0000000000fa';
     Map<String, dynamic> second({String? customer = customerId}) => {

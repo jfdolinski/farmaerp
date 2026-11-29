@@ -14,10 +14,13 @@ interface QuoteRow {
   id: string;
   code: string;
   branch_name: string;
-  terminal_name: string;
-  seller_name: string;
+  /** Vazios no pedido do Flow (sem terminal nem vendedor). */
+  terminal_name: string | null;
+  seller_name: string | null;
   customer_name: string | null;
   card_number: number | null;
+  source: "pdv" | "flow";
+  fulfillment: "pickup" | "delivery" | null;
   status: string;
   quoted_at: string;
   expires_at: string;
@@ -139,6 +142,11 @@ async function QuotesContent({ searchParams }: { searchParams: SearchParams }) {
                     <td>
                       <Link href={`/orcamentos/${row.id}`}>{row.code}</Link>
                       {row.card_number !== null && <small className={styles.hint}>Plaquinha {row.card_number}</small>}
+                      {row.source === "flow" && (
+                        <small className={styles.hint}>
+                          Pedido do Flow · {row.fulfillment === "delivery" ? "entrega" : "retirada na loja"}
+                        </small>
+                      )}
                     </td>
                     <td>
                       {dateTimeText(row.quoted_at)}
@@ -146,9 +154,9 @@ async function QuotesContent({ searchParams }: { searchParams: SearchParams }) {
                     </td>
                     <td>
                       {row.branch_name}
-                      <small className={styles.hint}> · {row.terminal_name}</small>
+                      <small className={styles.hint}> · {row.terminal_name ?? "Flow"}</small>
                     </td>
-                    <td>{row.seller_name}</td>
+                    <td>{row.seller_name ?? "—"}</td>
                     <td>{row.customer_name ?? "Não identificado"}</td>
                     <td>
                       {brl(row.total)}

@@ -10,17 +10,32 @@ import { QUOTE_STATUS_LABELS } from "../labels";
 
 export const metadata: Metadata = { title: "Orçamento · FarmaERP" };
 
+/** Telefone com DDD: (41) 99999-0000 ou (41) 3333-4444. */
+function phoneText(digits: string): string {
+  const match = /^(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
+  return match ? `(${match[1]}) ${match[2]}-${match[3]}` : digits;
+}
+
 type Params = Promise<{ id: string }>;
 
 interface QuoteDetail {
   id: string;
   code: string;
   branch_name: string;
-  terminal_name: string;
-  seller_name: string;
+  /** Vazios no pedido do Flow (sem terminal nem vendedor). */
+  terminal_name: string | null;
+  seller_name: string | null;
   customer_name: string | null;
   customer_code: number | null;
   card_number: number | null;
+  source: "pdv" | "flow";
+  external_id: string | null;
+  fulfillment: "pickup" | "delivery" | null;
+  delivery_address: string | null;
+  prepaid: boolean;
+  customer_note: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
   status: string;
   quoted_at: string;
   expires_at: string;
@@ -90,10 +105,24 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
       <h1>Orçamento {quote.code}</h1>
       <section className={styles.card}>
         <p>
-          {dateTimeText(quote.quoted_at)} · {quote.branch_name} · {quote.terminal_name} · Vendedor: {quote.seller_name}
+          {dateTimeText(quote.quoted_at)} · {quote.branch_name} ·{" "}
+          {quote.source === "flow" ? `Pedido do Flow ${quote.external_id}` : `${quote.terminal_name} · Vendedor: ${quote.seller_name}`}
         </p>
+        {quote.source === "flow" && (
+          <p>
+            {quote.fulfillment === "delivery" ? `Entrega em ${quote.delivery_address}` : "Retirada na loja"} ·{" "}
+            {quote.prepaid ? "já pago no Flow" : "pagamento na loja ou na entrega"}
+            {quote.contact_phone && ` · Telefone ${phoneText(quote.contact_phone)}`}
+            {quote.customer_note && ` · Observação: ${quote.customer_note}`}
+          </p>
+        )}
         <p>
-          Cliente: {quote.customer_name ? `${quote.customer_name} (código ${quote.customer_code})` : "Não identificado"}
+          Cliente:{" "}
+          {quote.customer_name
+            ? quote.customer_code === null
+              ? `${quote.customer_name} (sem cadastro)`
+              : `${quote.customer_name} (código ${quote.customer_code})`
+            : "Não identificado"}
           {quote.card_number !== null && ` · Plaquinha ${quote.card_number}`}
         </p>
         <p>

@@ -239,6 +239,10 @@ class Cart {
   String? quoteId;
   String? quoteCode;
 
+  /// Pedido do Flow puxado: como entregar e pagar, o contato e a observação, para o caixa ver até
+  /// concluir a venda.
+  String? orderNote;
+
   /// Documento fiscal da venda: 65 NFC-e (cupom) ou 55 NF-e (DANFE A4, cliente PJ).
   String fiscalModel = '65';
 
@@ -312,6 +316,7 @@ class Cart {
     seller = null;
     quoteId = null;
     quoteCode = null;
+    orderNote = null;
     fiscalModel = '65';
     pbm = null;
   }

@@ -1143,6 +1143,17 @@ class _TotalsPanel extends StatelessWidget {
                 label: const Text('Receber crediário (F11)'),
               ),
             if (cart.quoteCode != null) Text('Orçamento ${cart.quoteCode}', key: const Key('cart-quote')),
+            if (cart.orderNote != null)
+              Container(
+                key: const Key('cart-order-note'),
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(cart.orderNote!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
             // PBM: aplicar (com itens na venda) ou o que está aplicado, com a economia e como tirar.
             if (!controller.quoteMode && controller.pbmAuthorize != null && cart.pbm == null && !cart.isEmpty)
               OutlinedButton.icon(
