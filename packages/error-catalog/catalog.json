@@ -335,7 +335,8 @@
       "sale_email_id_uuid_v7_check",
       "dashboard_stock_day_id_uuid_v7_check",
       "purchase_payable_payment_id_uuid_v7_check",
-      "sales_goal_id_uuid_v7_check"
+      "sales_goal_id_uuid_v7_check",
+      "sale_delivery_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4808,6 +4809,41 @@
   "FA664": {
     "message": "Um produto do pedido do Flow está sem preço nesta loja.",
     "action": "Cadastre o preço do produto na retaguarda e mande o pedido de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA665": {
+    "message": "A entrega enviada pelo terminal está inconsistente.",
+    "action": "Fica nos conflitos de sincronização, na retaguarda. Atualize o PDV e confira o endereço da entrega na venda.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "sale_delivery_address_check",
+      "sale_delivery_contact_name_check",
+      "sale_delivery_phone_check",
+      "sale_delivery_note_check",
+      "sale_delivery_status_check",
+      "sale_delivery_external_id_check",
+      "sale_delivery_attempts_check",
+      "sale_delivery_error_check",
+      "sale_delivery_sent_check",
+      "sale_delivery_sale_key"
+    ]
+  },
+  "FA666": {
+    "message": "Esta venda veio de um pedido do Flow, que já cuida da entrega.",
+    "action": "Acompanhe a entrega no Flow.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA667": {
+    "message": "Os dados da entrega estão incompletos.",
+    "action": "Informe o endereço com rua e número e, se tiver, um telefone com DDD.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

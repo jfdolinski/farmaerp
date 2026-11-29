@@ -201,7 +201,24 @@ class SaleCustomer {
     this.credit,
     this.abcCurve,
     this.purchaseEmailTo,
+    this.phone,
+    this.address,
   });
+
+  /// Endereço do cadastro numa linha (rua, número, complemento, bairro, cidade/UF), para a entrega.
+  static String? addressOf(Map<String, Object?> data) {
+    String? part(String key) {
+      final value = (data[key] as String?)?.trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    final street = [part('street'), part('street_number')].whereType<String>().join(', ');
+    final city = [part('city'), part('state')].whereType<String>().join('/');
+    final text = [if (street.isNotEmpty) street, part('complement'), part('district'), if (city.isNotEmpty) city]
+        .whereType<String>()
+        .join(' - ');
+    return text.isEmpty ? null : text;
+  }
 
   final String id;
   final String name;
@@ -221,6 +238,41 @@ class SaleCustomer {
 
   /// Para onde a nota vai por e-mail, mascarado (j***@gmail.com). Nulo: a compra não vai por e-mail.
   final String? purchaseEmailTo;
+
+  /// Telefone e endereço do cadastro: preenchem a entrega.
+  final String? phone;
+  final String? address;
+}
+
+/// Entrega pedida no caixa: sobe com a venda e a central manda ao Flow.
+class SaleDelivery {
+  const SaleDelivery({required this.address, this.contactName, this.phone, this.note});
+
+  final String address;
+  final String? contactName;
+
+  /// Só os números, com DDD.
+  final String? phone;
+  final String? note;
+
+  Map<String, Object?> payload(String saleId) => {
+    'sale_id': saleId,
+    'address': address,
+    'contact_name': contactName,
+    'phone': phone,
+    'note': note,
+  };
+
+  /// Para a tela e o comprovante.
+  String get summary {
+    final match = RegExp(r'^(\d{2})(\d{4,5})(\d{4})$').firstMatch(phone ?? '');
+    return [
+      'Entrega: $address',
+      ?contactName,
+      if (match != null) '(${match[1]}) ${match[2]}-${match[3]}',
+      if (note != null) 'obs.: $note',
+    ].join(' · ');
+  }
 }
 
 /// Venda em montagem.
@@ -238,6 +290,9 @@ class Cart {
   /// Orçamento que esta venda fecha.
   String? quoteId;
   String? quoteCode;
+
+  /// Entrega pedida para esta venda (balcão; o pedido do Flow já tem a dele).
+  SaleDelivery? delivery;
 
   /// Pedido do Flow puxado: como entregar e pagar, o contato e a observação, para o caixa ver até
   /// concluir a venda.
@@ -317,6 +372,7 @@ class Cart {
     quoteId = null;
     quoteCode = null;
     orderNote = null;
+    delivery = null;
     fiscalModel = '65';
     pbm = null;
   }
