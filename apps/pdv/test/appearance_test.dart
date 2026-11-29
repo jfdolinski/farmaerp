@@ -8,11 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'caps_finders.dart';
-import 'pos_test.dart' show FakePrinter;
+import 'pos_test.dart' show FakePrinter, hashFor, operatorId, user;
 
 const branchId = '019a0000-0000-7000-8000-000000000005';
 
-LocalDatabase withProfile(String profile) {
+LocalDatabase withProfile(String profile, {String? pin}) {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 3, until: '1', items: [
@@ -22,6 +22,7 @@ LocalDatabase withProfile(String profile) {
         'series': const [],
         'terminal_profile': profile,
       }),
+      if (pin != null) user(operatorId, 3, 'Operador Centro', pin: pin),
     ]),
     now: DateTime(2026, 11, 24, 10),
   );
@@ -63,7 +64,8 @@ void main() {
 
     for (final (profile, title) in [('quote', 'Orçamento 4'), ('cashier', 'Caixa 4'), ('self_service', 'Autoatendimento 4')]) {
       testWidgets('tela do terminal $profile: nome, ícone, faixa e tom próprios', (tester) async {
-        final database = withProfile(profile);
+        final pin = profile == 'quote' ? null : await tester.runAsync(() => hashFor('2468'));
+        final database = withProfile(profile, pin: pin);
         database.setSetting(DisplaySettings.colorKey, 'green');
         final kind = TerminalKind.of(profile);
         final controller = PosController(
@@ -74,7 +76,16 @@ void main() {
         );
         await tester.binding.setSurfaceSize(const Size(1280, 900));
         await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
-        expect(tester.widget<Text>(find.byKey(const Key('terminal-title'))).data, caps_ui.caps(title));
+        if (pin != null) {
+          // Tela de entrada: só a imagem e o login; a barra, a faixa e o status vêm depois de entrar.
+          expect(find.byKey(const Key('login-card')), findsOneWidget);
+          expect(find.byType(AppBar), findsNothing);
+          expect(find.byKey(Key('terminal-band-$profile')), findsNothing);
+          expect(find.byKey(const Key('pos-status-bar')), findsNothing);
+          await tester.runAsync(() => controller.login('3', '2468'));
+          await tester.pump();
+        }
+        expect(tester.widget<Text>(find.byKey(const Key('terminal-title'))).data, caps_ui.caps(pin == null ? title : '$title · Operador Centro'));
         expect(find.descendant(of: find.byKey(const Key('terminal-kind')), matching: find.byIcon(kind.icon)), findsOneWidget);
         expect(find.byKey(Key('terminal-band-$profile')), findsOneWidget);
         expect(find.descendant(of: find.byKey(Key('terminal-band-$profile')), matching: findText(kind.label)), findsOneWidget);

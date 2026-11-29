@@ -665,6 +665,13 @@ const _migrations = <String>[
   '''
   ALTER TABLE customer ADD COLUMN purchase_email_to TEXT;
   ''',
+  // Custo médio da filial, em centavos, para as informações do produto (só quem vê compras vê). O
+  // formato guardado muda para a próxima descida refazer a cópia (sem parar o caixa) e trazer o custo
+  // dos produtos que já estavam aqui.
+  '''
+  ALTER TABLE product ADD COLUMN average_cost_cents INTEGER;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1410,9 +1417,9 @@ class LocalDatabase {
     _db.execute(
       'INSERT INTO product (id, code, name, manufacturer, active_ingredient, controlled_class, ms_registration, '
       'ncm, cest, status, price_cents, fraction_milli, batch_required, seen_generation, max_discount_bp, max_discount_until, '
-      'discount_subject, cashback_bp, unit) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
-      'unit = excluded.unit, '
+      'discount_subject, cashback_bp, unit, average_cost_cents) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'unit = excluded.unit, average_cost_cents = excluded.average_cost_cents, '
       'max_discount_bp = excluded.max_discount_bp, max_discount_until = excluded.max_discount_until, '
       'cashback_bp = excluded.cashback_bp, '
       'discount_subject = excluded.discount_subject, '
@@ -1442,6 +1449,8 @@ class LocalDatabase {
         data['cashback'] == null ? null : ((data['cashback'] as num) * 100).round(),
         // Central antiga (sem a unidade) ou sigla fora do tamanho: UN, como a NFC-e já levava.
         _unit(data['unit']),
+        // Central antiga (sem o custo) ou produto sem entrada por nota: vazio.
+        toCents(data['average_cost']),
       ],
     );
     _db.execute('DELETE FROM product_search WHERE product_id = ?', [id]);
@@ -1970,6 +1979,7 @@ class LocalDatabase {
       'max_discount_bp': row['max_discount_bp'],
       'max_discount_until': row['max_discount_until'],
       'stock_milli': row['stock_milli'],
+      'average_cost_cents': row['average_cost_cents'],
       'barcodes': [
         for (final barcode in _db.select(
           'SELECT code, is_primary, fraction_milli FROM product_barcode WHERE product_id = ? ORDER BY is_primary DESC, code',

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
+  appPool, asOwner, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice, setUser } from './helpers.mjs';
 
 let a;
 let b;
@@ -1236,6 +1236,36 @@ describe('atualização de preços depois da entrada', () => {
       await expectCode(client, () => client.query('SELECT app.set_product_pricing($1, NULL, 10, NULL, NULL)', [prod.id]), 'FA002');
       await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
       await expectCode(client, () => screen(client, id), 'FA006');
+    });
+  });
+});
+
+describe('custo médio no caixa', () => {
+  const pdvData = async (client, productId, branchId = a.branch1.id) =>
+    (await client.query('SELECT data FROM app.pdv_product_data($1, $2)', [branchId, [productId]])).rows[0].data;
+  const marked = (client, productId, branchId) =>
+    client.query(
+      "SELECT count(*)::int AS n FROM sync_change WHERE entity = 'product' AND entity_id = $1 AND branch_id = $2 AND deleted_at IS NULL",
+      [productId, branchId],
+    ).then((r) => r.rows[0].n);
+
+  it('desce com o produto, só o da filial, e o produto desce de novo quando o custo muda', async () => {
+    await asOwner(async (client) => {
+      await setUser(client, a.admin.id);
+      const prod = await product(client);
+      expect((await pdvData(client, prod.id)).average_cost).toBeNull();
+      // A marca do cadastro sai (exclusão lógica, na transação de teste que é desfeita): sobra só a da entrada.
+      await client.query('UPDATE sync_change SET deleted_at = now() WHERE entity_id = $1', [prod.id]);
+      const id = await invoiceFor(client, prod);
+      await post(client, id);
+      expect((await pdvData(client, prod.id)).average_cost).toBe(10.5);
+      expect(await marked(client, prod.id, a.branch1.id)).toBe(1);
+      // Outra filial não tem custo do produto.
+      expect((await pdvData(client, prod.id, a.branch2.id))?.average_cost ?? null).toBeNull();
+      expect(await marked(client, prod.id, a.branch2.id)).toBe(0);
+      // Estorno da primeira entrada: o produto volta a não ter custo.
+      await reverse(client, id);
+      expect((await pdvData(client, prod.id)).average_cost).toBeNull();
     });
   });
 });

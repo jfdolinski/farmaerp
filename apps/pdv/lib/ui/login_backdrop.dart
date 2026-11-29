@@ -8,7 +8,7 @@ import 'pdv_theme.dart';
 
 /// Tela de entrada do caixa: a imagem da plataforma ocupa a tela toda (sem ela, a cor do terminal)
 /// e o cartão de entrada flutua à direita, no meio da altura. Em tela estreita o cartão vai para o
-/// centro. A câmera do rosto abre dentro do próprio cartão.
+/// centro. A câmera do rosto abre dentro do próprio cartão. Nada mais na tela: só a imagem e o login.
 class LoginBackdrop extends StatelessWidget {
   const LoginBackdrop({super.key, required this.child, this.image, this.wide = false});
 
@@ -78,7 +78,6 @@ class LoginBackdrop extends StatelessWidget {
                 ),
               ),
             ],
-            const Positioned(left: 32, top: 24, child: _BrandMark()),
             Align(
               alignment: narrow ? Alignment.center : Alignment.centerRight,
               child: SingleChildScrollView(
@@ -108,26 +107,6 @@ class LoginBackdrop extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-class _BrandMark extends StatelessWidget {
-  const _BrandMark();
-
-  @override
-  Widget build(BuildContext context) {
-    const shadow = [Shadow(color: Color(0x59000000), blurRadius: 8)];
-    return const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.add_box_rounded, color: Colors.white, size: 22, shadows: shadow),
-        SizedBox(width: 8),
-        Text(
-          'FarmaERP',
-          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700, shadows: shadow),
-        ),
-      ],
     );
   }
 }

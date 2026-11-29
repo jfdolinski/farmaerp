@@ -1,0 +1,164 @@
+import 'package:farmaerp_pdv/local/local_database.dart';
+import 'package:farmaerp_pdv/pos/pos_auth.dart';
+import 'package:farmaerp_pdv/pos/pos_controller.dart';
+import 'package:farmaerp_pdv/pos/product_info.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'caps_finders.dart';
+import 'discounts_test.dart' show branchId, dipirona, operatorId, product, rule, soro;
+import 'pos_test.dart' show FakePrinter, hashFor;
+
+// Informações do produto no caixa: preço, oferta (motor de descontos), custo médio (só quem vê
+// compras) e estoque em cartões; cadastro, códigos de barras e lotes em tabelas.
+
+const promotionId = '019b0000-0000-7000-8000-000000000009';
+const buyerId = '019a0000-0000-7000-8000-000000000019';
+
+LocalDatabase seeded(String pin, {String profile = 'cashier'}) {
+  final database = LocalDatabase.inMemory();
+  final withCost = product(dipirona, 1, 'Dipirona 500 mg', '7890000000017', 10, {'id': dipirona, 'manufacturer_id': 'M1'});
+  database.applyPage(
+    PullPage(format: 4, until: '10', items: [
+      PullItem(type: 'fiscal', id: branchId, data: {
+        'branch': {'id': branchId, 'name': 'Loja Centro', 'cnpj': '11222333000181'},
+        'company': {'trade_name': 'Farmácia Demonstração'},
+        'series': const [],
+        'terminal_profile': profile,
+      }),
+      PullItem(type: 'user', id: operatorId, data: {
+        'code': 3, 'name': 'Operador Centro', 'is_admin': false, 'roles': const [], 'permissions': const ['sales.sell'],
+        'limits': const {}, 'pin_hash': pin,
+      }),
+      PullItem(type: 'user', id: buyerId, data: {
+        'code': 8, 'name': 'Comprador Centro', 'is_admin': false, 'roles': const [], 'permissions': const ['sales.sell', 'purchases.view'],
+        'limits': const {}, 'pin_hash': pin,
+      }),
+      PullItem(type: 'product', id: dipirona, data: {...withCost.data!, 'average_cost': 4.1234}),
+      product(soro, 2, 'Soro Fisiológico', '7890000000024', 5, {'id': soro, 'manufacturer_id': 'M2'}),
+      const PullItem(type: 'stock', id: dipirona, data: {
+        'quantity': 7,
+        'batches': [
+          {'id': '019a0000-0000-7000-8000-0000000000b1', 'number': 'L-77', 'expires_on': '2027-03-31', 'quantity': 7},
+        ],
+      }),
+      // Promoção do fabricante M1 até o fim do mês; pagamento em PIX e cupom não contam na oferta.
+      PullItem(type: 'discount_rule', id: promotionId, data: rule(promotionId, 'Promoção M1', {
+        'kind': 'promotion', 'level': 'manufacturer', 'target_id': 'M1', 'percent': 15, 'valid_to': '2026-11-30T15:00:00Z',
+      })),
+      PullItem(type: 'discount_rule', id: '019b0000-0000-7000-8000-00000000000a', data: rule(
+        '019b0000-0000-7000-8000-00000000000a', 'PIX 5%', {'kind': 'payment_method', 'payment_method': 'pix', 'percent': 5})),
+      PullItem(type: 'discount_rule', id: '019b0000-0000-7000-8000-00000000000c', data: rule(
+        '019b0000-0000-7000-8000-00000000000c', 'Compra acima de R\$ 1', {'kind': 'cart_total', 'min_total': 1, 'percent': 20})),
+      PullItem(type: 'discount_rule', id: '019b0000-0000-7000-8000-00000000000b', data: rule(
+        '019b0000-0000-7000-8000-00000000000b', 'Cupom VERAO', {'kind': 'coupon', 'coupon': 'VERAO', 'percent': 10})),
+    ]),
+    now: DateTime.utc(2026, 11, 24, 12),
+  );
+  return database;
+}
+
+void main() {
+  late String pin;
+  final now = DateTime.utc(2026, 11, 24, 13);
+
+  setUpAll(() async {
+    pin = await hashFor('2468');
+  });
+
+  PosController controllerFor(LocalDatabase database) => PosController(
+    database: database,
+    auth: PosAuth(database: database, clock: () => now),
+    printer: FakePrinter.new,
+    terminalNumber: () => 1,
+    clock: () => now,
+  );
+
+  test('oferta: o preço de 1 unidade com as promoções de hoje, sem cliente, pagamento nem cupom', () {
+    final database = seeded(pin);
+    final controller = controllerFor(database);
+    final offer = controller.offerFor(database.saleProductById(dipirona)!)!;
+    expect(offer.priceCents, 850);
+    expect(offer.name, 'Promoção M1');
+    expect(offer.until, DateTime.utc(2026, 11, 30, 15));
+    // Só PIX, cupom e o valor mínimo da compra valeriam: sem oferta.
+    expect(controller.offerFor(database.saleProductById(soro)!), isNull);
+    // O custo médio fica na cópia local, em centavos.
+    expect(database.productDetails(dipirona)!['average_cost_cents'], 412);
+    expect(database.productDetails(soro)!['average_cost_cents'], isNull);
+    // Custo novo (outra entrada) chega na próxima página.
+    final again = product(soro, 2, 'Soro Fisiológico', '7890000000024', 5, {'id': soro, 'manufacturer_id': 'M2'});
+    database.applyPage(PullPage(format: 4, until: '11', items: [PullItem(type: 'product', id: soro, data: {...again.data!, 'average_cost': 2.005})]), now: now);
+    expect(database.productDetails(soro)!['average_cost_cents'], 201);
+    database.close();
+  });
+
+  Future<void> open(WidgetTester tester, LocalDatabase database, PosController controller, String productId) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showProductInfo(context, controller, database.saleProductById(productId)!),
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+  }
+
+  String figure(WidgetTester tester, String key) => find
+      .descendant(of: find.byKey(Key(key)), matching: find.byType(RichText))
+      .evaluate()
+      .map((element) => (element.widget as RichText).text.toPlainText())
+      .join(' | ');
+
+  testWidgets('cartões e tabelas; o custo só para quem vê compras', (tester) async {
+    final database = seeded(pin);
+    final controller = controllerFor(database);
+    await tester.runAsync(() => controller.login('3', '2468'));
+    await open(tester, database, controller, dipirona);
+    expect(find.byKey(const Key('product-info')), findsOneWidget);
+    expect(figure(tester, 'product-info-price'), allOf(contains('PREÇO'), contains('R\$ 10,00')));
+    expect(figure(tester, 'product-info-offer'), allOf(contains('R\$ 8,50'), contains('PROMOÇÃO M1 · ATÉ 30/11/2026')));
+    expect(figure(tester, 'product-info-cost'), contains('SEM PERMISSÃO'));
+    expect(figure(tester, 'product-info-cost'), isNot(contains('4,12')));
+    expect(figure(tester, 'product-info-stock'), contains('7'));
+    // As informações de antes, agora em tabela.
+    expect(find.descendant(of: find.byKey(const Key('product-info-details')), matching: find.byType(DataTable)), findsOneWidget);
+    expect(find.byKey(const Key('info-Fabricante')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('product-info-barcodes')), matching: findText('7890000000017')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('product-info-batches')), matching: findText('L-77')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('product-info-batches')), matching: findText('31/03/2027')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('product-info-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('product-info')), findsNothing);
+
+    // Quem vê compras vê o custo médio; o produto sem entrada por nota fica sem custo e sem oferta.
+    controller.logout();
+    await tester.runAsync(() => controller.login('8', '2468'));
+    await open(tester, database, controller, dipirona);
+    expect(figure(tester, 'product-info-cost'), contains('R\$ 4,12'));
+    await tester.tap(find.byKey(const Key('product-info-close')));
+    await tester.pumpAndSettle();
+    await open(tester, database, controller, soro);
+    expect(figure(tester, 'product-info-cost'), contains('SEM CUSTO'));
+    expect(figure(tester, 'product-info-offer'), contains('SEM OFERTA'));
+    expect(find.descendant(of: find.byKey(const Key('product-info-batches')), matching: findText('Nenhum lote na cópia local.')), findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+    database.close();
+  });
+
+  testWidgets('autoatendimento: quem está na tela é o cliente, o custo não aparece', (tester) async {
+    final database = seeded(pin, profile: 'self_service');
+    final controller = controllerFor(database);
+    await tester.runAsync(() => controller.login('8', '2468'));
+    await open(tester, database, controller, dipirona);
+    expect(figure(tester, 'product-info-cost'), contains('SEM PERMISSÃO'));
+    expect(figure(tester, 'product-info-offer'), contains('R\$ 8,50'));
+    await tester.binding.setSurfaceSize(null);
+    database.close();
+  });
+}

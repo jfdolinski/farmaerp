@@ -684,6 +684,49 @@ class PosController extends ChangeNotifier {
     }
   }
 
+  /// Oferta de agora para 1 unidade do produto, sem cliente, forma de pagamento nem cupom: o preço com
+  /// as promoções e os descontos do produto (o mesmo motor da venda). Regra da venda toda (valor mínimo
+  /// da compra) não é oferta do produto. Sem preço ou sem desconto, nada.
+  static const _offerKinds = {'product', 'promotion', 'quantity'};
+
+  ({int priceCents, String name, DateTime? until})? offerFor(SaleProduct product) {
+    final price = product.priceCents;
+    if (price == null || price <= 0) return null;
+    final now = _clock();
+    final local = now.toLocal();
+    final rules = [
+      for (final rule in database.discountRules)
+        if (_offerKinds.contains(rule['kind'])) rule,
+    ];
+    final result = calculateDiscounts(
+      rules,
+      [
+        DiscountLine(
+          line: 1,
+          quantityMilli: 1000,
+          unitPriceCents: price,
+          subject: product.discountSubject.isEmpty ? {'id': product.id} : product.discountSubject,
+        ),
+      ],
+      DiscountContext(
+        at: now,
+        today: DateTime(local.year, local.month, local.day),
+        branchId: (database.fiscal?['branch'] as Map?)?['id'] as String?,
+      ),
+    ).single;
+    if (result.totalCents <= 0) return null;
+    final applied = result.applied;
+    // Uma regra só: mostra até quando vale; com várias somadas, vale a que acaba primeiro.
+    DateTime? until;
+    for (final item in applied) {
+      final rule = rules.where((rule) => '${rule['id']}' == item.ruleId).firstOrNull;
+      final to = DateTime.tryParse('${rule?['valid_to'] ?? ''}');
+      if (to != null && (until == null || to.isBefore(until))) until = to;
+    }
+    final total = result.totalCents > price ? price : result.totalCents;
+    return (priceCents: price - total, name: applied.map((item) => item.name).join(' + '), until: until);
+  }
+
   /// Quanto falta se o resto for pago nesta forma (o desconto pela forma de pagamento já conta).
   int remainingIfPaidWith(PaymentMethod method) {
     final methods = [for (final payment in cart.payments) payment.method.code, method.code];
