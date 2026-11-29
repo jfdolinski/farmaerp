@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
+import { AppHeader } from "../app-header";
+import { ErrorNotice } from "../error-notice";
+import styles from "../terminais/page.module.css";
+import { FlowKeyForm, type FlowKeyRow } from "./ui";
+
+export const metadata: Metadata = { title: "Flow · FarmaERP" };
+
+export default function FlowPage() {
+  return (
+    <main className={styles.page}>
+      <Suspense fallback={<p className={styles.hint}>Carregando a integração com o Flow...</p>}>
+        <FlowContent />
+      </Suspense>
+    </main>
+  );
+}
+
+async function FlowContent() {
+  const user = await requireUser("/flow");
+  if (!can(user, "flow.manage")) {
+    return (
+      <>
+        <AppHeader user={user} />
+        <h1>Flow</h1>
+        <section className={styles.card}>
+          <p>Você não tem permissão para configurar a integração com o Flow.</p>
+        </section>
+      </>
+    );
+  }
+  const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[] }>("/admin/flow-keys");
+  if (!result.ok) redirectIfNeeded(result.error, "/flow");
+  return (
+    <>
+      <AppHeader user={user} />
+      <h1>Flow</h1>
+      <p className={styles.hint}>
+        As vendas do balcão marcadas como entrega vão para o Flow, que cuida da entrega. Cada filial é uma loja no Flow, com a
+        própria chave: gere a chave no Flow e cole aqui. Ela é conferida no Flow antes de ser salva. Se a venda for cancelada
+        depois do envio, o FarmaERP avisa o Flow. A situação de cada entrega aparece na venda.
+      </p>
+      {!result.ok && <ErrorNotice error={result.error} />}
+      {result.ok && !result.data.configured && (
+        <p className={styles.warning}>A ligação com o Flow ainda não está ligada no servidor (falta o endereço do Flow na API).</p>
+      )}
+      {result.ok && result.data.branches.length === 0 && <p className={styles.hint}>Nenhuma filial para configurar.</p>}
+      {result.ok &&
+        result.data.branches.map((row) => (
+          <section key={row.branch_id} className={styles.card}>
+            <h2>
+              {row.branch_name}
+              <small className={styles.hint}> · {row.company_name}</small>
+            </h2>
+            <FlowKeyForm row={row} />
+          </section>
+        ))}
+    </>
+  );
+}

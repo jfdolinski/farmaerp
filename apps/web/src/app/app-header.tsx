@@ -74,6 +74,7 @@ function menu(user: CurrentUser): NavGroup[] {
         can(user, "releases.view") && { href: "/liberacoes", label: "Liberações" },
         can(user, "sync.view") && { href: "/sincronizacao", label: "Sincronização" },
         can(user, "mail.manage") && { href: "/email", label: "E-mail das filiais" },
+        can(user, "flow.manage") && { href: "/flow", label: "Flow" },
         can(user, "users.view") && { href: "/entradas-pdv", label: "Entradas no PDV" },
         user.platformAdmin && { href: "/plataforma", label: "Plataforma" },
       ],

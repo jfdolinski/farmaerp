@@ -1,0 +1,244 @@
+// Entregas do balcão para o Flow contra o banco real e um Flow falso (HTTP local): chave por filial
+// (conferida e cifrada), envio pela rotina, número do Flow na venda, nova tentativa, recusa e
+// cancelamento. Nada sai para o Flow de verdade.
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { generateKeyPairSync, randomBytes, randomInt, sign } from 'node:crypto';
+import { createServer, IncomingMessage, Server } from 'node:http';
+import { AddressInfo } from 'node:net';
+import { Writable } from 'node:stream';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from './../src/app.module.js';
+import { FlowDeliveryService } from './../src/flow/flow-delivery.service.js';
+import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
+import { challengeMessage, pairingProofMessage } from './../src/terminals/terminal-crypto.js';
+
+const ADMIN_EMAIL = 'admin@farmaerp.test';
+const OPERATOR_EMAIL = 'operador@farmaerp.test';
+const DEV_PASSWORD = 'farmaerp-dev-123';
+const CENTRO = '019a0000-0000-7000-8000-000000000005';
+const DIPIRONA = '019a0000-0000-7000-8000-000000000027';
+const OPERATOR_ID = '019a0000-0000-7000-8000-000000000009';
+const KEY = 'flw_chave_da_loja_centro_01';
+const REFUSED_KEY = 'flw_chave_que_o_flow_recusa';
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+let clockMs = Date.now();
+function uuidV7() {
+  clockMs += 1;
+  const bytes = randomBytes(16);
+  bytes.writeUIntBE(clockMs, 0, 6);
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** Comando direto no banco pela conexão do migrador (para montar o que só o tempo faria). */
+async function asMigrator<T>(sql: string, params: unknown[]): Promise<T[]> {
+  const client = new pg.Client({
+    host: process.env.DB_HOST ?? '127.0.0.1',
+    port: Number(process.env.DB_PORT ?? 5432),
+    user: 'farmaerp_migrator',
+    password: process.env.FARMAERP_MIGRATOR_PASSWORD,
+    database: process.env.DB_NAME,
+  });
+  await client.connect();
+  try {
+    return (await client.query(sql, params)).rows as T[];
+  } finally {
+    await client.end();
+  }
+}
+
+describe('entregas para o Flow contra o banco real', () => {
+  let app: INestApplication<App>;
+  let flow: Server;
+  let base: string;
+  let service: FlowDeliveryService;
+  let token: string;
+  let sessionId: string;
+  const sessions = new Map<string, string>();
+  const ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
+  const server = () => app.getHttpServer();
+  const admin = (method: 'get' | 'put' | 'delete', path: string, email = ADMIN_EMAIL) =>
+    request(server())[method](`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
+  const codeOf = (response: request.Response) => (response.body as Json).code as string;
+  let sequence = 0;
+  const push = (items: Json[]) =>
+    request(server()).post('/terminals/sync/push').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`)
+      .send({ items: items.map((item) => { sequence += 1; return { id: uuidV7(), sequence, ...item }; }) });
+  const number = Math.floor(Date.now() / 1000) % 800000 + 1000;
+  let offset = 0;
+
+  // O Flow falso: o que recebeu e o que responde.
+  const received: { method: string; path: string; auth: string | undefined; body: Json | null }[] = [];
+  let reply: (path: string) => { status: number; body: unknown } = () => ({ status: 201, body: { id: `ENT-${randomInt(1e6)}` } });
+
+  async function soldWithDelivery() {
+    const saleId = uuidV7();
+    const sale = {
+      id: saleId, number: number + offset++, cash_session_id: sessionId, operator_id: OPERATOR_ID, customer_id: null, sold_at: new Date().toISOString(), fiscal_model: '65',
+      items: [{ id: uuidV7(), line: 1, product_id: DIPIRONA, quantity: 2, unit_price: 12.9, discount: 0, total: 25.8 }],
+      payments: [{ id: uuidV7(), method: 'cash', amount: 25.8, change: 0 }], subtotal: 25.8, discount_total: 0, total: 25.8,
+    };
+    const delivery = { sale_id: saleId, address: 'Rua Exemplo, 100 - Centro', contact_name: 'Cliente Teste', phone: '41999990000', note: 'Tocar a campainha' };
+    const results = (await push([{ kind: 'sale', payload: sale }, { kind: 'sale_delivery', payload: delivery }]).expect(200)).body.results as Json[];
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied']);
+    const [row] = await asMigrator<{ id: string }>('SELECT id FROM sale_delivery WHERE sale_id = $1', [saleId]);
+    return { saleId, deliveryId: row.id };
+  }
+  const detail = async (saleId: string) => ((await admin('get', `/sales/${saleId}`).expect(200)).body as Json).delivery as Json;
+
+  beforeAll(async () => {
+    flow = createServer((req: IncomingMessage, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        const path = req.url ?? '';
+        received.push({ method: req.method ?? '', path, auth: req.headers.authorization, body: raw ? (JSON.parse(raw) as Json) : null });
+        const answer = req.headers.authorization === `Bearer ${REFUSED_KEY}`
+          ? { status: 401, body: { code: 'BAD_KEY' } }
+          : path === '/api/erp/v1/ping' ? { status: 200, body: { store: 'Loja Centro' } } : reply(path);
+        res.writeHead(answer.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(answer.body));
+      });
+    });
+    await new Promise<void>((resolve) => flow.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(flow.address() as AddressInfo).port}/api`;
+
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(new Writable({ write: (_c, _e, cb) => cb() })))).compile();
+    moduleFixture.useLogger(false);
+    app = moduleFixture.createNestApplication();
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+    await app.init();
+    service = app.get(FlowDeliveryService);
+    for (const email of [ADMIN_EMAIL, OPERATOR_EMAIL]) {
+      sessions.set(email, ((await request(server()).post('/auth/login').set('X-Forwarded-For', ip)
+        .send({ email, password: DEV_PASSWORD }).expect(200)).body as Json).token as string);
+    }
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const key = publicKey.export({ format: 'jwk' }).x!;
+    const signText = (message: string) => sign(null, Buffer.from(message), privateKey).toString('base64url');
+    const pairing = (await request(server()).post('/terminals/pairing/requests').set('X-Forwarded-For', ip).send({
+      publicKey: key, signature: signText(pairingProofMessage(key)), platform: 'windows', deviceName: 'CAIXA-FLOW', appVersion: '0.2.52', keyStorage: 'system',
+    }).expect(201)).body as Json;
+    const terminalId = ((await request(server()).post(`/admin/pairing/${pairing.code}/claim`).set('X-Forwarded-For', ip)
+      .set('Authorization', `Bearer ${sessions.get(ADMIN_EMAIL)}`).send({ branchId: CENTRO }).expect(201)).body as Json).terminalId as string;
+    await request(server()).post(`/admin/terminals/${terminalId}/approve`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(ADMIN_EMAIL)}`)
+      .send({ name: `Caixa Flow ${Date.now()}`, profile: 'cashier' }).expect(200);
+    const challenge = ((await request(server()).post('/terminals/auth/challenge').set('X-Forwarded-For', ip).send({ terminalId }).expect(200)).body as Json).challenge as string;
+    token = ((await request(server()).post('/terminals/auth/token').set('X-Forwarded-For', ip)
+      .send({ challenge, signature: signText(challengeMessage(challenge)) }).expect(200)).body as Json).accessToken as string;
+    sessionId = uuidV7();
+    await push([{ kind: 'cash_session_open', payload: { id: sessionId, operator_id: OPERATOR_ID, opened_at: new Date().toISOString(), opening_float: 0 } }]).expect(200);
+  });
+
+  afterAll(async () => {
+    await admin('delete', `/flow-keys/${CENTRO}`);
+    service.useFlow(null);
+    await app.close();
+    await new Promise((resolve) => flow.close(resolve));
+  });
+
+  it('chave: formato, permissão e conferência no Flow antes de guardar; a lista mostra só o começo', async () => {
+    service.useFlow(null);
+    expect(((await admin('get', '/flow-keys').expect(200)).body as Json).configured).toBe(false);
+    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}`).send({ key: KEY }).expect(409))).toBe('FA670');
+    service.useFlow(base);
+    const before = received.length;
+    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}`).send({ key: 'flw_curta' }).expect(422))).toBe('FA669');
+    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}`).send({ key: 12 }).expect(422))).toBe('FA669');
+    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}`, OPERATOR_EMAIL).send({ key: KEY }).expect(403))).toBe('FA002');
+    expect(received.length).toBe(before);
+    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}`).send({ key: REFUSED_KEY }).expect(422))).toBe('FA671');
+    service.useFlow('http://127.0.0.1:1');
+    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}`).send({ key: KEY }).expect(503))).toBe('FA672');
+    service.useFlow(base);
+    expect((await admin('put', `/flow-keys/${CENTRO}`).send({ key: ` ${KEY} ` }).expect(200)).body).toEqual({ keyPrefix: 'flw_chav' });
+    expect(received.at(-1)).toMatchObject({ method: 'GET', path: '/api/erp/v1/ping', auth: `Bearer ${KEY}` });
+    const list = (await admin('get', '/flow-keys').expect(200)).body as Json;
+    expect(list.configured).toBe(true);
+    expect(list.branches.find((b: Json) => b.branch_id === CENTRO)).toMatchObject({ key_prefix: 'flw_chav', refused_until: null });
+    expect(JSON.stringify(list)).not.toContain(KEY);
+    expect(((await admin('get', '/flow-keys', OPERATOR_EMAIL).expect(200)).body as Json).branches).toEqual([]);
+    // Cifrada no banco, com o contexto da filial.
+    const [stored] = await asMigrator<{ encrypted_key: Buffer }>('SELECT encrypted_key FROM branch_flow_key WHERE branch_id = $1 AND deleted_at IS NULL', [CENTRO]);
+    expect(stored.encrypted_key.toString('utf8')).not.toContain('flw_');
+  });
+
+  it('a rotina envia a entrega com o id do FarmaERP; o número do Flow aparece na venda', async () => {
+    const { saleId, deliveryId } = await soldWithDelivery();
+    reply = () => ({ status: 201, body: { id: 'ENT-555' } });
+    const before = received.length;
+    expect(await service.sendDue()).toBeGreaterThanOrEqual(1);
+    const sent = received.slice(before).find((r) => r.body?.id === deliveryId)!;
+    expect(sent).toMatchObject({
+      method: 'POST', path: '/api/erp/v1/deliveries', auth: `Bearer ${KEY}`,
+      body: {
+        id: deliveryId, sale: { total: '25.80', items: [{ quantity: '2' }] }, recipient: { name: 'Cliente Teste', phone: '41999990000' },
+        address: 'Rua Exemplo, 100 - Centro', note: 'Tocar a campainha', paid: true, amount_to_collect: '0.00',
+      },
+    });
+    expect(sent.body!.sale.items[0].description).toEqual(expect.any(String));
+    expect(sent.body).not.toHaveProperty('customer');
+    expect(await detail(saleId)).toMatchObject({ status: 'sent', external_id: 'ENT-555', attempts: 1, last_error: null });
+    // Nada mais na fila: a rodada seguinte não chama o Flow de novo para ela.
+    const after = received.length;
+    await service.sendDue();
+    expect(received.slice(after).filter((r) => r.body?.id === deliveryId)).toEqual([]);
+  });
+
+  it('Flow fora do ar tenta de novo; recusa fica na venda com o código curto', async () => {
+    const retry = await soldWithDelivery();
+    reply = () => ({ status: 503, body: { message: 'Rua Exemplo, 100' } });
+    await service.sendDue();
+    expect(await detail(retry.saleId)).toMatchObject({ status: 'pending', attempts: 1, last_error: 'HTTP 503' });
+    const rejected = await soldWithDelivery();
+    reply = () => ({ status: 422, body: { code: 'INVALID_ADDRESS', detail: 'Rua Exemplo' } });
+    await service.sendDue();
+    expect(await detail(rejected.saleId)).toMatchObject({ status: 'failed', last_error: 'HTTP 422 INVALID_ADDRESS' });
+    // A que estava esperando volta quando a espera vence.
+    await asMigrator('UPDATE sale_delivery SET next_attempt_at = now() WHERE id = $1', [retry.deliveryId]);
+    reply = () => ({ status: 200, body: { id: 'ENT-556' } });
+    await service.sendDue();
+    expect(await detail(retry.saleId)).toMatchObject({ status: 'sent', external_id: 'ENT-556', attempts: 2, last_error: null });
+  });
+
+  it('venda cancelada depois do envio: a rotina cancela no Flow', async () => {
+    const { saleId, deliveryId } = await soldWithDelivery();
+    reply = () => ({ status: 201, body: { id: 'ENT/700' } });
+    await service.sendDue();
+    await asMigrator("UPDATE sale SET canceled_at = now(), cancel_reason = 'Cliente desistiu da compra' WHERE id = $1", [saleId]);
+    expect((await detail(saleId)).status).toBe('cancel_pending');
+    reply = () => ({ status: 200, body: { status: 'cancelled' } });
+    const before = received.length;
+    await service.sendDue();
+    expect(received.slice(before)).toContainEqual({ method: 'POST', path: '/api/erp/v1/deliveries/ENT%2F700/cancel', auth: `Bearer ${KEY}`, body: { reason: 'sale_cancelled' } });
+    expect(await detail(saleId)).toMatchObject({ status: 'cancel_sent', external_id: 'ENT/700' });
+    expect(deliveryId).toEqual(expect.any(String));
+  });
+
+  it('chave recusada no envio: a filial para e a lista mostra até quando', async () => {
+    const { saleId } = await soldWithDelivery();
+    reply = () => ({ status: 401, body: { code: 'BAD_KEY' } });
+    await service.sendDue();
+    expect(await detail(saleId)).toMatchObject({ status: 'pending', attempts: 0, last_error: 'HTTP 401 BAD_KEY' });
+    const list = (await admin('get', '/flow-keys').expect(200)).body as Json;
+    expect(list.branches.find((b: Json) => b.branch_id === CENTRO).refused_until).toEqual(expect.any(String));
+    // Parada: a rodada não chama o Flow.
+    const before = received.length;
+    await service.sendDue();
+    expect(received.length).toBe(before);
+    // Chave trocada: volta a enviar.
+    reply = () => ({ status: 201, body: { id: 'ENT-801' } });
+    await admin('put', `/flow-keys/${CENTRO}`).send({ key: KEY }).expect(200);
+    await service.sendDue();
+    expect(await detail(saleId)).toMatchObject({ status: 'sent', external_id: 'ENT-801' });
+  });
+});

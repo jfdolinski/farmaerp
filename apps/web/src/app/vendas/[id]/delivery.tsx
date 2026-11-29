@@ -7,7 +7,7 @@ export interface SaleDeliveryInfo {
   contact_name: string | null;
   phone: string | null;
   note: string | null;
-  status: "pending" | "sent" | "failed" | "cancelled";
+  status: "pending" | "sent" | "failed" | "cancelled" | "cancel_pending" | "cancel_sent" | "cancel_failed";
   external_id: string | null;
   attempts: number;
   last_error: string | null;
@@ -20,7 +20,24 @@ const STATUS: Record<SaleDeliveryInfo["status"], string> = {
   sent: "Enviada ao Flow",
   failed: "O Flow recusou",
   cancelled: "Cancelada com a venda",
+  cancel_pending: "Venda cancelada: avisando o Flow",
+  cancel_sent: "Cancelada no Flow",
+  cancel_failed: "O Flow não cancelou a entrega",
 };
+
+/** Motivos que o FarmaERP grava sozinho, em palavras. */
+const ERRORS: Record<string, string> = {
+  timeout: "o Flow demorou a responder",
+  network: "sem conexão com o Flow",
+  invalid_response: "resposta do Flow fora do formato",
+  "fila antiga": "a venda é anterior à ligação com o Flow",
+  "tentativas esgotadas": "o Flow não respondeu depois de várias tentativas",
+  "HTTP 409 ALREADY_DELIVERED": "a entrega já tinha sido feita",
+};
+const errorText = (value: string) => ERRORS[value] ?? value;
+
+/** Situações em que a entrega já está no Flow (tem o número de lá). */
+const IN_FLOW = new Set<SaleDeliveryInfo["status"]>(["sent", "cancel_pending", "cancel_sent", "cancel_failed"]);
 
 /** Telefone com DDD: (41) 99999-0000 ou (41) 3333-4444. */
 function phoneText(digits: string): string {
@@ -40,10 +57,12 @@ export function SaleDeliverySection({ delivery }: { delivery: SaleDeliveryInfo }
       {delivery.note && <p className={styles.hint}>Observação: {delivery.note}</p>}
       <p>
         <strong>{STATUS[delivery.status]}</strong>
-        {delivery.status === "sent" && delivery.sent_at && ` em ${dateTimeText(delivery.sent_at)} (entrega ${delivery.external_id})`}
-        {delivery.status === "pending" && delivery.attempts > 0 && ` · ${delivery.attempts} tentativa(s)`}
+        {IN_FLOW.has(delivery.status) && delivery.sent_at && ` · enviada em ${dateTimeText(delivery.sent_at)} (entrega ${delivery.external_id} no Flow)`}
+        {(delivery.status === "pending" || delivery.status === "cancel_pending") && delivery.attempts > 0 && ` · ${delivery.attempts} tentativa(s)`}
       </p>
-      {delivery.last_error && delivery.status !== "sent" && <p className={styles.hint}>Último erro: {delivery.last_error}</p>}
+      {delivery.last_error && delivery.status !== "sent" && delivery.status !== "cancel_sent" && (
+        <p className={styles.hint}>Motivo: {errorText(delivery.last_error)}</p>
+      )}
     </section>
   );
 }
