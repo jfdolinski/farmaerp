@@ -35,8 +35,10 @@ describe('notas de compra contra o banco real', () => {
   /** Conferência (check-in) batendo com a nota, como a tela faz antes de lançar. */
   const checkIn = async (invoiceId: string) => {
     const detail = (await call('get', `/admin/purchase-invoices/${invoiceId}`).expect(200)).body as { items: { id: string; quantity: string }[] };
-    await call('post', `/admin/purchase-invoices/${invoiceId}/checkin`)
-      .send({ counts: detail.items.map((it) => ({ itemId: it.id, quantity: Number(it.quantity) })) }).expect(200);
+    const view = (await call('get', `/admin/purchase-invoices/${invoiceId}` + '/checkin').expect(200)).body as { items: { item_id: string; fraction: number }[] };
+    const fraction = new Map(view.items.map((it) => [it.item_id, it.fraction]));
+    await call('post', `/admin/purchase-invoices/${invoiceId}` + '/checkin')
+      .send({ counts: detail.items.map((it) => ({ itemId: it.id, stockQuantity: Math.round(Number(it.quantity) * (fraction.get(it.id) ?? 1) * 1000) / 1000 })) }).expect(200);
   };
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
 
@@ -165,6 +167,23 @@ describe('notas de compra contra o banco real', () => {
     expect((pricing.branches as Json[]).find((row) => row.branch_name === 'Loja Centro')).toMatchObject({ own: true, reference_cost: 10 });
   });
 
+  it('fracionamento na conferência pela API: grava no vínculo; valor inválido e sem permissão não', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `FRAC-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM FRACIONADO' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
+    await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    const path = `/admin/purchase-invoice-items/${item.id}/checkin-fraction`;
+    expect(codeOf(await call('post', path).send({ fraction: '10' }).expect(422))).toBe('FA668');
+    expect(codeOf(await call('post', path).send({ fraction: 0 }).expect(422))).toBe('FA668');
+    expect(codeOf(await call('post', path, OPERATOR).send({ fraction: 10 }).expect(403))).toBe('FA002');
+    await call('post', path).send({ fraction: 10 }).expect(200);
+    const view = (await call('get', `/admin/purchase-invoices/${id}/checkin`).expect(200)).body as Json;
+    expect((view.items as Json[])[0]).toMatchObject({ fraction: 10, fraction_editable: true });
+    expect(view.can_edit_fraction).toBe(true);
+    expect((await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, stockQuantity: 20 }] }).expect(200)).body)
+      .toEqual({ status: 'done', attempt: 1, divergent: [] });
+  });
+
   it('conferência cega pela API: itens sem a quantidade, divergência, aceite e lançamento pelo contado', async () => {
     const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `CONF-${randomInt(1e9)}`, ean: testGtin(), quantity: '4.0000', value: '40.00', description: 'ITEM CONFERIDO' }] });
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
@@ -174,9 +193,9 @@ describe('notas de compra contra o banco real', () => {
     expect(blind).toMatchObject({ status: null, blocker: null, can_count: true });
     expect(blind.items[0]).not.toHaveProperty('invoice_quantity');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/post`).expect(409))).toBe('FA631');
-    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, quantity: '3' }] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, stockQuantity: '3' }] }).expect(422))).toBe('FA005');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [] }).expect(422))).toBe('FA005');
-    expect((await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, quantity: 3 }] }).expect(200)).body)
+    expect((await call('post', `/admin/purchase-invoices/${id}/checkin`).send({ counts: [{ itemId: item.id, stockQuantity: 3 }] }).expect(200)).body)
       .toEqual({ status: 'divergent', attempt: 1, divergent: [item.id] });
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin/accept`, OPERATOR).send({ reason: 'x' }).expect(403))).toBe('FA002');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/checkin/accept`).send({}).expect(422))).toBe('FA632');

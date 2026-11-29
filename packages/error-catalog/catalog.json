@@ -4442,7 +4442,11 @@
       "purchase_shortage_quantity_check",
       "purchase_shortage_value_check",
       "purchase_shortage_status_check",
-      "purchase_shortage_item_key"
+      "purchase_shortage_item_key",
+      "purchase_checkin_count_fraction_check",
+      "purchase_checkin_count_invoice_stock_check",
+      "purchase_checkin_count_counted_stock_check",
+      "purchase_checkin_count_stock_check"
     ]
   },
   "FA630": {
@@ -4844,6 +4848,14 @@
   "FA667": {
     "message": "Os dados da entrega estão incompletos.",
     "action": "Informe o endereço com rua e número e, se tiver, um telefone com DDD.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA668": {
+    "message": "O fracionamento é inválido.",
+    "action": "Informe quantas unidades de estoque vêm em uma unidade da nota (maior que zero, até 3 casas).",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

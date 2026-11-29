@@ -206,7 +206,7 @@ export class PurchaseInvoicesController {
     );
   }
 
-  /** A contagem de todos os itens (na unidade da nota). Devolve a situação e os itens que não bateram. */
+  /** A contagem de todos os itens, em unidades de estoque (o que entra). Devolve a situação e os itens que não bateram. */
   @Post('purchase-invoices/:id/checkin')
   @HttpCode(200)
   submitCheckin(@Param('id') id: string, @RequestBody() rawBody: unknown) {
@@ -215,8 +215,8 @@ export class PurchaseInvoicesController {
     if (!Array.isArray(counts) || counts.length === 0 || counts.length > 990) throw new AppError('FA005');
     const parsed = counts.map((raw) => {
       const entry = asBody(raw);
-      if (typeof entry.quantity !== 'number' || !Number.isFinite(entry.quantity)) throw new AppError('FA005');
-      return { item_id: requireUuid(entry.itemId), quantity: entry.quantity };
+      if (typeof entry.stockQuantity !== 'number' || !Number.isFinite(entry.stockQuantity)) throw new AppError('FA005');
+      return { item_id: requireUuid(entry.itemId), stock_quantity: entry.stockQuantity };
     });
     return this.database.withContext(
       async (client) =>
@@ -388,6 +388,17 @@ export class PurchaseInvoicesController {
   }
 
   /** O banco confere a permissão e a trava; a senha só a API consegue conferir, porque o Argon2 fica aqui. */
+  /** Fracionamento do item na conferência (nota ainda não lançada): grava no vínculo do código do fornecedor. */
+  @Post('purchase-invoice-items/:id/checkin-fraction')
+  @HttpCode(200)
+  async setFraction(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const itemId = requireUuid(id);
+    const fraction = asBody(rawBody).fraction;
+    if (typeof fraction !== 'number' || !Number.isFinite(fraction)) throw new AppError('FA668');
+    await this.database.withContext((client) => client.query('SELECT app.set_purchase_item_fraction($1, $2)', [itemId, fraction]));
+    return { status: 'ok' };
+  }
+
   @Post('purchase-invoice-items/:id/release-cost')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

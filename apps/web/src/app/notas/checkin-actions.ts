@@ -16,19 +16,19 @@ function failure(error: ApiError, path: string): CheckinState {
   return { error };
 }
 
-/** Quantidade digitada no jeito brasileiro (1.234,5) ou com ponto. Vazio ou inválido vai como texto e a API recusa. */
+/** Quantidade digitada no jeito brasileiro (1.234,5) ou com ponto, até 3 casas. Vazio ou inválido vai como texto e a API recusa. */
 function quantityOf(raw: string): number | string {
   const text = raw.trim();
   const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
-  return /^\d{1,8}(\.\d{1,4})?$/.test(normalized) ? Number(normalized) : text;
+  return /^\d{1,8}(\.\d{1,3})?$/.test(normalized) ? Number(normalized) : text;
 }
 
-/** A contagem de todos os itens (campos q-<id do item>). */
+/** A contagem de todos os itens em unidades de estoque (campos q-<id do item>). */
 export async function submitCheckin(_previous: CheckinState, form: FormData): Promise<CheckinState> {
   const id = String(form.get("id") ?? "");
   const counts = [...form.entries()]
     .filter(([key]) => key.startsWith("q-"))
-    .map(([key, value]) => ({ itemId: key.slice(2), quantity: quantityOf(String(value)) }));
+    .map(([key, value]) => ({ itemId: key.slice(2), stockQuantity: quantityOf(String(value)) }));
   const result = await apiFetch<NonNullable<CheckinState["result"]>>(`/admin/purchase-invoices/${encodeURIComponent(id)}/checkin`, {
     method: "POST",
     body: { counts },
@@ -36,6 +36,17 @@ export async function submitCheckin(_previous: CheckinState, form: FormData): Pr
   if (!result.ok) return failure(result.error, `/notas/${id}?aba=conferencia`);
   refresh();
   return { result: result.data };
+}
+
+/** Fracionamento do item na conferência: grava no vínculo do código do fornecedor. */
+export async function setCheckinFraction(invoiceId: string, itemId: string, raw: string): Promise<{ error?: ApiError }> {
+  const result = await apiFetch(`/admin/purchase-invoice-items/${encodeURIComponent(itemId)}/checkin-fraction`, {
+    method: "POST",
+    body: { fraction: quantityOf(raw) },
+  });
+  if (!result.ok) return failure(result.error, `/notas/${invoiceId}?aba=conferencia`);
+  refresh();
+  return {};
 }
 
 export async function acceptCheckin(_previous: CheckinState, form: FormData): Promise<CheckinState> {

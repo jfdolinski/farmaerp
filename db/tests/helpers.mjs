@@ -209,15 +209,26 @@ export const ids = (rows) => rows.map((row) => row.id).sort();
  * lançamento, para o teste ver o erro dele. Quem conta é o usuário da sessão; sem a permissão de
  * conferir, conta o Administrador do grupo da nota (o lançamento continua com o usuário da sessão).
  */
+/**
+ * Conferência que bate com a nota: cada item contado em unidades de estoque (quantidade da nota ×
+ * fracionamento que a própria conferência mostra).
+ */
+export async function submitFullCount(client, invoiceId) {
+  const { rows: [view] } = await client.query('SELECT app.purchase_checkin($1) AS c', [invoiceId]);
+  const { rows: items } = await client.query(
+    'SELECT id, quantity FROM purchase_invoice_item WHERE invoice_id = $1 AND deleted_at IS NULL', [invoiceId],
+  );
+  const fraction = new Map(view.c.items.map((item) => [item.item_id, Number(item.fraction ?? 1)]));
+  const counts = items.map((item) => ({
+    item_id: item.id, stock_quantity: Math.round(Number(item.quantity) * fraction.get(item.id) * 1000) / 1000,
+  }));
+  return (await client.query('SELECT app.submit_purchase_checkin($1, $2::jsonb) AS r', [invoiceId, JSON.stringify(counts)])).rows[0].r;
+}
+
 export async function postInvoice(client, invoiceId) {
   await client.query('SAVEPOINT conferencia');
   try {
-    await client.query(
-      `SELECT app.submit_purchase_checkin($1, (
-         SELECT jsonb_agg(jsonb_build_object('item_id', it.id, 'quantity', it.quantity))
-           FROM purchase_invoice_item it WHERE it.invoice_id = $1 AND it.deleted_at IS NULL))`,
-      [invoiceId],
-    );
+    await submitFullCount(client, invoiceId);
     await client.query('RELEASE SAVEPOINT conferencia');
   } catch (error) {
     await client.query('ROLLBACK TO SAVEPOINT conferencia');
@@ -236,12 +247,7 @@ export async function postInvoice(client, invoiceId) {
         await client.query("SELECT set_config('app.user_id', $1, true)", [admin.id]);
         await client.query('SAVEPOINT conferencia');
         try {
-          await client.query(
-            `SELECT app.submit_purchase_checkin($1, (
-               SELECT jsonb_agg(jsonb_build_object('item_id', it.id, 'quantity', it.quantity))
-                 FROM purchase_invoice_item it WHERE it.invoice_id = $1 AND it.deleted_at IS NULL))`,
-            [invoiceId],
-          );
+          await submitFullCount(client, invoiceId);
           await client.query('RELEASE SAVEPOINT conferencia');
         } catch {
           await client.query('ROLLBACK TO SAVEPOINT conferencia');
