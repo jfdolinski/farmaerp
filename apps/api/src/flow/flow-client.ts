@@ -27,7 +27,14 @@ export interface FlowOutcome {
   error?: string;
 }
 
+/** Pedidos pendentes devolvidos pelo Flow (só na busca deu ok). */
+export interface FlowOrders extends FlowOutcome {
+  orders?: unknown[];
+}
+
 const TIMEOUT_MS = 15_000;
+/** Pedidos tratados por busca; o resto vem na próxima. */
+const MAX_ORDERS = 100;
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
@@ -92,6 +99,23 @@ export class FlowClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    if (!(response instanceof Response)) return response;
+    return response.ok ? { outcome: 'ok' } : classify(response);
+  }
+
+  /** Pedidos pendentes da loja (GET /erp/v1/orders?status=pending). */
+  async listOrders(): Promise<FlowOrders> {
+    const response = await this.call('/erp/v1/orders?status=pending', { method: 'GET' });
+    if (!(response instanceof Response)) return response;
+    if (!response.ok) return classify(response);
+    const body = record(await response.json().catch(() => null));
+    if (!Array.isArray(body.orders)) return { outcome: 'retry', error: 'invalid_response' };
+    return { outcome: 'ok', orders: body.orders.slice(0, MAX_ORDERS) };
+  }
+
+  /** Confirma ao Flow o que foi feito com o pedido (o Flow tira da lista de pendentes). */
+  async ackOrder(orderId: string, body: { quote_code: string | null; result: string }): Promise<FlowOutcome> {
+    const response = await this.call(`/erp/v1/orders/${encodeURIComponent(orderId)}/ack`, { method: 'POST', body: JSON.stringify(body) });
     if (!(response instanceof Response)) return response;
     return response.ok ? { outcome: 'ok' } : classify(response);
   }

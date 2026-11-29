@@ -13,7 +13,11 @@ async function bootstrap() {
 
   assertEnvironment();
 
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true,
+    // O aviso do Flow é conferido pela assinatura do corpo exatamente como chegou.
+    rawBody: true,
+  });
   app.useLogger(app.get(AppLogger));
   if (process.env.TRUST_PROXY === 'true') {
     // Atrás do proxy do EasyPanel, o IP real do limite de tentativas vem do cabeçalho.

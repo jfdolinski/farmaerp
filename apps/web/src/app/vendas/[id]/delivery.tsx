@@ -13,7 +13,18 @@ export interface SaleDeliveryInfo {
   last_error: string | null;
   sent_at: string | null;
   created_at: string;
+  /** Situação contada pelo Flow (aviso delivery.status) e a hora dela. */
+  flow_status: "accepted" | "out_for_delivery" | "delivered" | "failed" | "cancelled" | null;
+  flow_status_at: string | null;
 }
+
+const FLOW_STATUS: Record<NonNullable<SaleDeliveryInfo["flow_status"]>, string> = {
+  accepted: "Aceita pelo Flow",
+  out_for_delivery: "Saiu para entrega",
+  delivered: "Entregue",
+  failed: "O entregador não conseguiu entregar",
+  cancelled: "Cancelada no Flow",
+};
 
 const STATUS: Record<SaleDeliveryInfo["status"], string> = {
   pending: "Aguardando o envio ao Flow",
@@ -60,6 +71,11 @@ export function SaleDeliverySection({ delivery }: { delivery: SaleDeliveryInfo }
         {IN_FLOW.has(delivery.status) && delivery.sent_at && ` · enviada em ${dateTimeText(delivery.sent_at)} (entrega ${delivery.external_id} no Flow)`}
         {(delivery.status === "pending" || delivery.status === "cancel_pending") && delivery.attempts > 0 && ` · ${delivery.attempts} tentativa(s)`}
       </p>
+      {delivery.flow_status && delivery.flow_status_at && (
+        <p className={delivery.flow_status === "failed" ? styles.warning : undefined}>
+          No Flow: <strong>{FLOW_STATUS[delivery.flow_status]}</strong> · {dateTimeText(delivery.flow_status_at)}
+        </p>
+      )}
       {delivery.last_error && delivery.status !== "sent" && delivery.status !== "cancel_sent" && (
         <p className={styles.hint}>Motivo: {errorText(delivery.last_error)}</p>
       )}

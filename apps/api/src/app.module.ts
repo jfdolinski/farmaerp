@@ -52,8 +52,9 @@ import { ImportedNotesController } from './purchases/imported-notes.controller.j
 import { StockCountsController } from './stock/stock-counts.controller.js';
 import { CatalogKeysController, CatalogSyncController } from './catalog/catalog-sync.controller.js';
 import { CatalogSyncService } from './catalog/catalog-sync.service.js';
-import { FlowKeysController } from './flow/flow.controller.js';
+import { FlowKeysController, FlowWebhookController } from './flow/flow.controller.js';
 import { FlowDeliveryService } from './flow/flow-delivery.service.js';
+import { FlowOrderService } from './flow/flow-order.service.js';
 import { CentralNfeController } from './fiscal/central-nfe.controller.js';
 import { CentralNfeService } from './fiscal/central-nfe.service.js';
 import { FiscalDocumentsController } from './fiscal/fiscal-documents.controller.js';
@@ -131,6 +132,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CatalogSyncController,
     CatalogKeysController,
     FlowKeysController,
+    FlowWebhookController,
     TerminalFiscalController,
     ControlledController,
     SngpcController,
@@ -163,6 +165,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     NfceActionsService,
     CatalogSyncService,
     FlowDeliveryService,
+    FlowOrderService,
     CentralNfeService,
     NfeCorrectionService,
     PbmService,

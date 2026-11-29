@@ -10,7 +10,7 @@ const EVERY_MS = 30_000;
 const BATCH = 20;
 
 /** A chave de uma filial só abre com o contexto dela: copiada para outra filial no banco, não abre. */
-const keyContext = (branchId: string) => `flow:${branchId}`;
+export const keyContext = (branchId: string) => `flow:${branchId}`;
 
 interface Claimed {
   out_id: string;

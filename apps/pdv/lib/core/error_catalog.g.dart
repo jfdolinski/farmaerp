@@ -922,6 +922,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A entrega volta para a fila sozinha. Se continuar, avise o suporte.',
     retryable: true,
   ),
+  'FA674': ErrorCatalogEntry(
+    code: 'FA674',
+    message: 'O aviso do Flow não foi aceito.',
+    action: 'Confira se a chave da loja no Flow é a mesma cadastrada no FarmaERP.',
+    retryable: false,
+  ),
+  'FA675': ErrorCatalogEntry(
+    code: 'FA675',
+    message: 'O aviso do Flow está fora do formato.',
+    action: 'Avise o suporte do Flow.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
