@@ -8,6 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { DESTINATION_LABELS, payoutText } from "../../devolucoes/labels";
 import { alertText, brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS } from "../labels";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
+import { SaleDeliverySection, type SaleDeliveryInfo } from "./delivery";
 import { SaleEmailSection, type SaleEmailInfo } from "./email";
 
 export const metadata: Metadata = { title: "Venda · FarmaERP" };
@@ -55,6 +56,8 @@ interface SaleDetail {
   } | null;
   /** Envio da compra ao cliente por e-mail (null quando a pessoa não vê). */
   email: SaleEmailInfo | null;
+  /** Entrega pedida no caixa (null: venda sem entrega). */
+  delivery: SaleDeliveryInfo | null;
   subtotal: number;
   discount_total: number;
   total: number;
@@ -214,6 +217,8 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               </p>
             )}
           </section>
+
+          {sale.delivery && <SaleDeliverySection delivery={sale.delivery} />}
 
           {sale.email && sale.customer_name && <SaleEmailSection saleId={sale.id} info={sale.email} />}
 

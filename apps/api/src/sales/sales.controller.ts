@@ -40,7 +40,9 @@ export class SalesController {
       const fiscal = await client.query<{ d: unknown }>('SELECT app.sale_fiscal_document($1) AS d', [saleId]);
       // Envios da compra ao cliente por e-mail (endereço mascarado).
       const emails = await client.query<{ e: unknown }>('SELECT app.sale_emails($1) AS e', [saleId]);
-      return { ...rows[0].detail, nfce: fiscal.rows[0].d, email: emails.rows[0].e };
+      // Entrega pedida no caixa (vai para o Flow).
+      const delivery = await client.query<{ d: unknown }>('SELECT app.sale_delivery_detail($1) AS d', [saleId]);
+      return { ...rows[0].detail, nfce: fiscal.rows[0].d, email: emails.rows[0].e, delivery: delivery.rows[0].d };
     });
   }
 

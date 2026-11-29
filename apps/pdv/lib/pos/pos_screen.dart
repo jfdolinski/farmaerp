@@ -14,6 +14,7 @@ import '../ui/pdv_motion.dart';
 import '../ui/pdv_window.dart';
 import 'cart.dart';
 import 'cash_dialogs.dart';
+import 'delivery_dialog.dart';
 import 'credit.dart';
 import 'credit_dialogs.dart';
 import 'focus_kit.dart';
@@ -766,6 +767,9 @@ class _SaleViewState extends State<_SaleView> {
         const SingleActivator(LogicalKeyboardKey.f9): () {
           if (!controller.quoteMode) _dialog(() => showReturnDialog(context, controller));
         },
+        const SingleActivator(LogicalKeyboardKey.f5): () {
+          if (controller.canDeliver || controller.cart.orderNote != null) _dialog(() => showDeliveryDialog(context, controller));
+        },
         const SingleActivator(LogicalKeyboardKey.f11): () {
           if (!controller.quoteMode) _dialog(() => showCreditReceiptDialog(context, controller));
         },
@@ -1153,6 +1157,27 @@ class _TotalsPanel extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(cart.orderNote!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            // Entrega pelo Flow: marcar (F5) ou a marcada, com como mudar.
+            if (controller.canDeliver && cart.delivery == null)
+              OutlinedButton.icon(
+                key: const Key('delivery-open'),
+                onPressed: controller.busy ? null : () => dialog(() => showDeliveryDialog(context, controller)),
+                icon: const Icon(Icons.local_shipping_outlined),
+                label: const Text('Entrega (F5)'),
+              ),
+            if (cart.delivery != null)
+              ListTile(
+                key: const Key('cart-delivery'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.local_shipping),
+                title: Text(cart.delivery!.summary),
+                trailing: IconButton(
+                  key: const Key('delivery-edit'),
+                  tooltip: 'MUDAR A ENTREGA',
+                  icon: const Icon(Icons.edit),
+                  onPressed: controller.busy || controller.paying ? null : () => dialog(() => showDeliveryDialog(context, controller)),
+                ),
               ),
             // PBM: aplicar (com itens na venda) ou o que está aplicado, com a economia e como tirar.
             if (!controller.quoteMode && controller.pbmAuthorize != null && cart.pbm == null && !cart.isEmpty)

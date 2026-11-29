@@ -868,6 +868,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Cadastre o preço do produto na retaguarda e mande o pedido de novo.',
     retryable: false,
   ),
+  'FA665': ErrorCatalogEntry(
+    code: 'FA665',
+    message: 'A entrega enviada pelo terminal está inconsistente.',
+    action: 'Fica nos conflitos de sincronização, na retaguarda. Atualize o PDV e confira o endereço da entrega na venda.',
+    retryable: false,
+  ),
+  'FA666': ErrorCatalogEntry(
+    code: 'FA666',
+    message: 'Esta venda veio de um pedido do Flow, que já cuida da entrega.',
+    action: 'Acompanhe a entrega no Flow.',
+    retryable: false,
+  ),
+  'FA667': ErrorCatalogEntry(
+    code: 'FA667',
+    message: 'Os dados da entrega estão incompletos.',
+    action: 'Informe o endereço com rua e número e, se tiver, um telefone com DDD.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

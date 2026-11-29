@@ -918,6 +918,8 @@ class PosController extends ChangeNotifier {
             credit: CreditAccount.fromJson(customer['credit']),
             abcCurve: customer['abc_curve'] as String?,
             purchaseEmailTo: customer['purchase_email_to'] as String?,
+            phone: customer['phone'] as String?,
+            address: SaleCustomer.addressOf(customer),
           );
           reprice();
         } on ApiException {
@@ -940,6 +942,43 @@ class PosController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// Entrega pelo Flow: só no caixa, com itens na venda e quando a venda não veio de pedido do Flow.
+  bool get canDeliver =>
+      !quoteMode && screen == 'cashier' && session != null && !cart.isEmpty && cart.orderNote == null && !paying;
+
+  /// Marca a venda para entrega. Endereço com rua e número (5 a 500 letras); telefone com DDD, se
+  /// informado; contato até 120 e observação até 500.
+  bool setDelivery({required String address, String contactName = '', String phone = '', String note = ''}) {
+    if (cart.orderNote != null) {
+      _fail('FA666');
+      return false;
+    }
+    if (!canDeliver) return false;
+    String? clean(String value) {
+      final text = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+      return text.isEmpty ? null : text;
+    }
+
+    final where = clean(address);
+    final who = clean(contactName);
+    final obs = clean(note);
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (where == null || where.length < 5 || where.length > 500 || (who?.length ?? 0) > 120 || (obs?.length ?? 0) > 500 ||
+        (digits.isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(digits))) {
+      _fail('FA667');
+      return false;
+    }
+    cart.delivery = SaleDelivery(address: where, contactName: who, phone: digits.isEmpty ? null : digits, note: obs);
+    notice = null;
+    notifyListeners();
+    return true;
+  }
+
+  void clearDelivery() {
+    cart.delivery = null;
+    notifyListeners();
   }
 
   /// Resumo do pedido do Flow para o caixa: entrega ou retirada, se já foi pago, contato e observação.
@@ -2081,6 +2120,8 @@ class PosController extends ChangeNotifier {
         credit: CreditAccount.fromJson(data['credit']),
         abcCurve: data['abc_curve'] as String?,
         purchaseEmailTo: data['purchase_email_to'] as String?,
+        phone: data['phone'] as String?,
+        address: SaleCustomer.addressOf(data),
       );
       cart.fiscalModel = _defaultFiscalModel();
       // Cliente novo: o cashback do anterior não vale; reservas dele são liberadas.
@@ -2307,6 +2348,9 @@ class PosController extends ChangeNotifier {
         noticeCode = emitted?.noticeCode;
       }
       if (document != null) database.saveNfce(document, now: now);
+      // Entrega: sobe logo depois da venda e a central manda ao Flow.
+      final delivery = cart.delivery;
+      if (delivery != null) database.enqueue('sale_delivery', delivery.payload(saleId), now: now);
       final lines = buildReceipt(
         fiscal: database.fiscal,
         saleCode: draft.code,
@@ -2338,6 +2382,7 @@ class PosController extends ChangeNotifier {
       info = document?.authorized ?? false
           ? 'Venda ${draft.code} concluída. ${document!.isNfe ? 'NF-e' : 'NFC-e'} ${document.number} autorizada.'
           : 'Venda ${draft.code} concluída.';
+      if (delivery != null) info = '$info Entrega a caminho do Flow.';
       // O cliente autorizou: a central manda a nota por e-mail quando a Sefaz autorizar.
       if (emailTo != null && document != null) info = '$info A nota vai por e-mail para $emailTo.';
       if (noticeCode != null) notice = ErrorDisplay.fromCode(noticeCode);

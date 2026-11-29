@@ -95,6 +95,8 @@ List<ReceiptLine> buildReceipt({
     ReceiptLine('Caixa $terminalNumber · Operador: $operatorName'),
     if (cart.seller != null && cart.seller!.name != operatorName) ReceiptLine('Vendedor: ${cart.seller!.name}'),
     if (cart.quoteCode != null) ReceiptLine('Orçamento ${cart.quoteCode}'),
+    if (cart.delivery != null)
+      for (final text in _wrap(cart.delivery!.summary)) ReceiptLine(text, bold: true),
     if (customer != null)
       for (final text in _wrap('Cliente: ${customer.name}${customer.documentMasked == null ? '' : ' · ${customer.documentMasked}'}'))
         ReceiptLine(text),
