@@ -426,6 +426,17 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
           <input type="checkbox" checked={data.single} onChange={(event) => navigate({ um: event.target.checked ? "1" : null })} />
           Só vendas de 1 item
         </label>
+        <label className={styles.toggle}>
+          Origem
+          <select
+            value={data.origin === "system" ? "sistema" : data.origin === "import" ? "importadas" : ""}
+            onChange={(event) => navigate({ origem: event.target.value || null })}
+          >
+            <option value="">Todas</option>
+            <option value="sistema">Do sistema</option>
+            <option value="importadas">Notas importadas</option>
+          </select>
+        </label>
         {active.map(([param, , name]) => (
           <span key={param} className={styles.chip}>
             {name}: {labelOf(param, params[param])}
@@ -434,8 +445,12 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
             </button>
           </span>
         ))}
-        {(active.length > 0 || data.single) && (
-          <button type="button" className={styles.preset} onClick={() => navigate(Object.fromEntries([...FILTERS.map(([p]) => [p, null]), ["um", null]]))}>
+        {(active.length > 0 || data.single || data.origin) && (
+          <button
+            type="button"
+            className={styles.preset}
+            onClick={() => navigate(Object.fromEntries([...FILTERS.map(([p]) => [p, null]), ["um", null], ["origem", null]]))}
+          >
             Limpar filtros
           </button>
         )}
@@ -536,7 +551,7 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
                   </thead>
                   <tbody>
                     {data.single_sales.map((sale) => (
-                      <tr key={sale.sale_id}>
+                      <tr key={`${sale.code}-${sale.sold_at}`}>
                         <td>{sale.product}</td>
                         <td>{sale.code}</td>
                         <td>{new Date(sale.sold_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}</td>

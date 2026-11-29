@@ -32,7 +32,8 @@ export interface SellerRow extends Row {
 }
 
 export interface SingleSale {
-  sale_id: string;
+  /** Vazio na nota importada (o código é o número da nota). */
+  sale_id: string | null;
   code: string;
   sold_at: string;
   branch: string;
@@ -47,6 +48,8 @@ export interface Dashboard {
   previous: { from: string; to: string };
   refreshed_at: string | null;
   single: boolean;
+  /** Origem filtrada: do sistema, das notas importadas ou todas (null). */
+  origin: "system" | "import" | null;
   can_sales: boolean;
   can_purchases: boolean;
   can_cost: boolean;

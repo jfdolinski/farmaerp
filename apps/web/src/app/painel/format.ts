@@ -36,6 +36,8 @@ export const PAYMENT_LABELS: Record<string, string> = {
   return_credit: "Crédito de devolução",
   store_credit: "Crediário",
   cashback: "Cashback",
+  // Forma da nota importada sem equivalente no sistema (cheque, boleto, vale...).
+  other: "Outros",
 };
 
 /** Dia de hoje em Brasília (aaaa-mm-dd). */

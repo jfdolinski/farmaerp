@@ -57,6 +57,9 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
     if (params[param]) query.set(api, params[param]);
   }
   if (params.um === "1") query.set("single", "1");
+  // Origem: do sistema ou das notas importadas (sem o parâmetro, todas).
+  const origin = ORIGINS[params.origem];
+  if (origin) query.set("origin", origin);
   const tab = activeTab(tabs, params.aba);
   // As outras abas mantêm o período e os filtros.
   const keep = Object.fromEntries(Object.entries(params).filter(([key]) => key !== "aba"));
@@ -75,6 +78,9 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
     </>
   );
 }
+
+/** ?origem= do endereço e o valor que a API usa. */
+const ORIGINS: Record<string, "system" | "import" | undefined> = { sistema: "system", importadas: "import" };
 
 async function SalesTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
   const result = await apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 });
@@ -109,7 +115,7 @@ async function FinanceTab({ query, params, today }: { query: URLSearchParams; pa
 /** Clientes: só a filial e o vendedor valem. */
 async function CustomersTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
   const customers = new URLSearchParams();
-  for (const key of ["from", "to", "branch", "seller"]) {
+  for (const key of ["from", "to", "branch", "seller", "origin"]) {
     const value = query.get(key);
     if (value) customers.set(key, value);
   }
@@ -127,6 +133,8 @@ async function GoalsTab({ query, params, today }: { query: URLSearchParams; para
     if (value) filters.set(key, value);
   }
   const hoursQuery = new URLSearchParams(filters);
+  const origin = query.get("origin");
+  if (origin) hoursQuery.set("origin", origin);
   hoursQuery.set("from", query.get("from") ?? today);
   hoursQuery.set("to", query.get("to") ?? today);
   filters.set("month", month);
