@@ -396,3 +396,71 @@
   margin: 1.25rem 0 0.5rem;
   font-size: 1.05rem;
 }
+
+/* Metas: campo da meta na tabela, barra do atingido (a marca é onde o mês está). */
+.goalForm input {
+  width: 8rem;
+}
+
+.goalBar {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 5rem;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: var(--surface-muted, rgba(127, 127, 127, 0.18));
+  overflow: hidden;
+}
+
+.goalFill {
+  display: block;
+  height: 100%;
+  background: var(--success, #2f855a);
+}
+
+.goalFill[data-behind="true"] {
+  background: var(--warning, #b7791f);
+}
+
+.goalMark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.monthName {
+  align-self: center;
+  padding: 0 0.5rem;
+}
+
+/* Mapa de calor: a cor da célula vem da intensidade (--heat, de 0 a 1). */
+.heatmap {
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 0.75rem;
+}
+
+.heatmap th {
+  font-weight: 500;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.heatmap td {
+  width: 1.75rem;
+  height: 1.5rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent, #2563eb) calc(var(--heat, 0) * 100%), transparent);
+  outline: 1px solid rgba(127, 127, 127, 0.15);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goalFill {
+    transition: width 0.4s ease;
+  }
+}

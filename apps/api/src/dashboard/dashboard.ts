@@ -1,7 +1,7 @@
-import { Controller, Get, Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy, Query, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy, Post, Query, UseGuards } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import { SessionGuard } from '../auth/session.guard.js';
-import { requireUuid } from '../common/parse.js';
+import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
@@ -134,6 +134,47 @@ export class DashboardController {
     const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.dashboard_customers($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
+  /** Metas do mês (aaaa-mm) e o atingido, por filial e vendedor. */
+  @Get('goals')
+  goals(@Query('month') month?: string, @Query('branch') branch?: string, @Query('seller') seller?: string) {
+    if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new AppError('FA005');
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_goals($1::date, $2::jsonb) AS x', [`${month}-01`, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
+  /** Lança, muda ou tira (amount vazio) a meta do mês da filial ou de um vendedor. */
+  @Post('goals')
+  @HttpCode(200)
+  async setGoal(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const branchId = requireUuid(body.branchId);
+    if (typeof body.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(body.month)) throw new AppError('FA661');
+    const sellerId = body.sellerId === undefined || body.sellerId === null || body.sellerId === '' ? null : requireUuid(body.sellerId);
+    let amount: number | null = null;
+    if (body.amount !== undefined && body.amount !== null && body.amount !== '') {
+      amount = typeof body.amount === 'number' ? body.amount : typeof body.amount === 'string' && /^\d{1,9}(\.\d{1,2})?$/.test(body.amount) ? Number(body.amount) : Number.NaN;
+      if (!Number.isFinite(amount)) throw new AppError('FA661');
+    }
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string | null }>('SELECT app.set_sales_goal($1, $2::date, $3, $4) AS id', [branchId, `${body.month as string}-01`, sellerId, amount]);
+      return { id: rows[0].id };
+    });
+  }
+
+  /** Mapa de horários: faturamento e vendas por dia da semana e hora. */
+  @Get('hours')
+  hours(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string, @Query('seller') seller?: string) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_hours($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
   }
 }

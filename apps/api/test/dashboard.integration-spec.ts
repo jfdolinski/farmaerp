@@ -81,6 +81,23 @@ describe('painel contra o banco real', () => {
     expect(((await get('/admin/dashboard/customers?from=2026-11-01&to=2026-11-30&seller=x').expect(422)).body as Json).code).toBe('FA005');
   });
 
+  it('metas e horários: lança a meta da filial, o painel mostra o atingido; mapa por hora', async () => {
+    expect(await app.get(DashboardRefreshService).tick()).toBe(true);
+    const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()).slice(0, 7);
+    const post = (body: Json) => request(app.getHttpServer()).post('/admin/dashboard/goals').set('X-Forwarded-For', ip()).set('Authorization', `Bearer ${token}`).send(body);
+    expect(((await post({ branchId: CENTRO, month, amount: 'muito' }).expect(422)).body as Json).code).toBe('FA661');
+    expect(((await post({ branchId: CENTRO, month: '2026-13', amount: 10 }).expect(422)).body as Json).code).toBe('FA661');
+    expect(((await post({ branchId: CENTRO, month, amount: '15000.50' }).expect(200)).body as Json).id).toEqual(expect.any(String));
+    const goals = (await get(`/admin/dashboard/goals?month=${month}&branch=${CENTRO}`).expect(200)).body as Json;
+    expect(goals).toMatchObject({ month: `${month}-01`, total: { goal: 15000.5, achieved: expect.any(Number) }, branches: [{ goal: 15000.5, can_manage: true }] });
+    expect(((await post({ branchId: CENTRO, month, amount: null }).expect(200)).body as Json).id).toBeNull();
+    expect(((await get(`/admin/dashboard/goals?month=${month}&branch=${CENTRO}`).expect(200)).body as Json).total.goal).toBeNull();
+    expect(((await get('/admin/dashboard/goals?month=2026-1').expect(422)).body as Json).code).toBe('FA005');
+    const hours = (await get(`/admin/dashboard/hours?from=2026-11-01&to=2026-11-30&branch=${CENTRO}`).expect(200)).body as Json;
+    expect(hours).toMatchObject({ period: { from: '2026-11-01', to: '2026-11-30' }, cells: expect.any(Array), weekdays: expect.any(Object) });
+    expect(((await get('/admin/dashboard/hours?from=ontem&to=2026-11-30').expect(422)).body as Json).code).toBe('FA005');
+  });
+
   it('sem sessão, 401; período ou filtro inválido, recusado', async () => {
     await get('/admin/dashboard?from=2026-11-01&to=2026-11-30', false).expect(401);
     expect(((await get('/admin/dashboard?from=ontem&to=2026-11-30').expect(422)).body as Json).code).toBe('FA005');

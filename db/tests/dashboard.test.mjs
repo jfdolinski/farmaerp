@@ -588,3 +588,137 @@ describe('painel: clientes', () => {
     await expect(customersOf(a.admin, dateOf(6), today, { seller: 'x' })).rejects.toSatisfy(hasCode('FA005'));
   });
 });
+
+describe('painel: metas e horários', () => {
+  const month = () => `${today.slice(0, 8)}01`;
+  const goalsOf = (user, m, filters = {}) =>
+    asUser(user, async (c) => (await c.query('SELECT app.dashboard_goals($1::date, $2::jsonb) AS x', [m, JSON.stringify(filters)])).rows[0].x);
+  const hoursOf = (user, from, to, filters = {}) =>
+    asUser(user, async (c) => (await c.query('SELECT app.dashboard_hours($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x);
+  const setGoal = (user, branch, m, seller, amount) =>
+    asUser(user, async (c) => (await c.query('SELECT app.set_sales_goal($1, $2::date, $3, $4) AS id', [branch, m, seller, amount])).rows[0].id);
+  const monthSales = async (seller = null) => Number((await ownerPool.query(
+    `SELECT COALESCE(sum(total), 0) AS s FROM sale WHERE branch_id = $1 AND deleted_at IS NULL AND canceled_at IS NULL
+        AND (sold_at AT TIME ZONE 'America/Sao_Paulo')::date >= $2::date AND ($3::uuid IS NULL OR COALESCE(seller_id, sold_by) = $3)`,
+    [a.branch1.id, month(), seller],
+  )).rows[0].s);
+
+  beforeAll(async () => {
+    await refresh();
+  });
+
+  it('lança, muda e tira a meta da filial e do vendedor; o painel mostra atingido, %, projeção e quanto falta por dia', async () => {
+    const m = month();
+    const id = await setGoal(a.admin, a.branch1.id, `${today.slice(0, 8)}15`, null, 1000);
+    expect(await setGoal(a.admin, a.branch1.id, m, null, 2000)).toBe(id);
+    await setGoal(a.admin, a.branch1.id, m, operator.id, 500);
+    // Meta de outro vendedor (sem vendas): fica fora quando o filtro é o operador.
+    await setGoal(a.admin, a.branch1.id, m, a.admin.id, 300);
+    const row = (await ownerPool.query('SELECT month::text, amount, created_by, seller_id FROM sales_goal WHERE id = $1', [id])).rows[0];
+    expect(row).toEqual({ month: m, amount: '2000.00', created_by: a.admin.id, seller_id: null });
+
+    const g = await goalsOf(a.admin, m, { branch: a.branch1.id });
+    const days = Number((await ownerPool.query("SELECT EXTRACT(DAY FROM (date_trunc('month', $1::date) + interval '1 month - 1 day'))::int AS d", [m])).rows[0].d);
+    const elapsed = Number(today.slice(8, 10));
+    const achieved = await monthSales();
+    expect(g).toMatchObject({ month: m, days, elapsed, today });
+    expect(g.total.goal).toBe(2000);
+    expect(g.total.achieved).toBe(achieved);
+    expect(g.total.pct).toBe(Math.round((10000 * achieved) / 2000) / 100);
+    expect(g.total.projection).toBe(Math.round((100 * achieved * days) / elapsed) / 100);
+    if (days > elapsed) expect(g.total.per_day_left).toBe(Math.max(0, Math.round((100 * (2000 - achieved)) / (days - elapsed)) / 100));
+    expect(g.branches).toEqual([expect.objectContaining({ branch_id: a.branch1.id, goal: 2000, achieved, can_manage: true })]);
+    const seller = g.sellers.find((r) => r.seller_id === operator.id);
+    expect(seller).toMatchObject({ goal: 500, achieved: await monthSales(operator.id), name: operator.name, branch_name: a.branch1.name });
+    // Filtro do vendedor: sem a meta da filial no total.
+    const one = await goalsOf(a.admin, m, { branch: a.branch1.id, seller: operator.id });
+    expect(one.total).toMatchObject({ goal: null, pct: null, achieved: await monthSales(operator.id) });
+    expect(one.sellers.map((r) => r.seller_id)).toEqual([operator.id]);
+    // Vendedor sem vendas: nada atingido.
+    expect((await goalsOf(a.admin, m, { branch: a.branch1.id, seller: salesViewer.id })).total.achieved).toBe(0);
+    expect((await goalsOf(a.admin, m, { branch: a.branch1.id })).sellers.find((r) => r.seller_id === a.admin.id)).toMatchObject({ goal: 300, achieved: 0 });
+
+    // Tirar a meta (valor vazio) é exclusão lógica.
+    expect(await setGoal(a.admin, a.branch1.id, m, operator.id, null)).toBeNull();
+    const gone = (await ownerPool.query('SELECT deleted_at FROM sales_goal WHERE branch_id = $1 AND seller_id = $2', [a.branch1.id, operator.id])).rows;
+    expect(gone).toHaveLength(1);
+    expect(gone[0].deleted_at).not.toBeNull();
+    expect((await goalsOf(a.admin, m, { branch: a.branch1.id })).sellers.find((r) => r.seller_id === operator.id)).toMatchObject({ goal: null });
+
+    // Mês que vem: nada corrido, sem projeção; mês passado: todos os dias corridos.
+    const next = (await ownerPool.query("SELECT (date_trunc('month', $1::date) + interval '1 month')::date::text AS d", [m])).rows[0].d;
+    expect((await goalsOf(a.admin, next, { branch: a.branch1.id }))).toMatchObject({ elapsed: 0, total: { projection: null, achieved: 0 } });
+    const last = (await ownerPool.query("SELECT (date_trunc('month', $1::date) - interval '1 month')::date::text AS d", [m])).rows[0].d;
+    const past = await goalsOf(a.admin, last, { branch: a.branch1.id });
+    expect(past.elapsed).toBe(past.days);
+    // Só as vendas daquele mês.
+    const lastSales = Number((await ownerPool.query(
+      `SELECT COALESCE(sum(total), 0) AS s FROM sale WHERE branch_id = $1 AND deleted_at IS NULL AND canceled_at IS NULL
+          AND date_trunc('month', sold_at AT TIME ZONE 'America/Sao_Paulo')::date = $2::date`, [a.branch1.id, last],
+    )).rows[0].s);
+    expect(past.total.achieved).toBe(lastSales);
+    expect(past.total.per_day_left).toBeNull();
+  });
+
+  it('meta inválida, sem permissão, de outro grupo ou de vendedor de fora; o operador não lança', async () => {
+    const m = month();
+    for (const [mm, amount] of [[m, 0], [m, -1], [m, 10.001], ['2019-12-01', 10], [`${Number(today.slice(0, 4)) + 3}-01-01`, 10], [null, 10]]) {
+      await expect(setGoal(a.admin, a.branch1.id, mm, null, amount)).rejects.toSatisfy(hasCode('FA661'));
+    }
+    await expect(setGoal(a.admin, a.branch1.id, m, b.admin.id, 10)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(setGoal(b.admin, a.branch1.id, m, null, 10)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(setGoal(operator, a.branch1.id, m, null, 10)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(goalsOf(a.oneBranchUser, m)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(goalsOf(a.admin, null)).rejects.toSatisfy(hasCode('FA620'));
+    await expect(goalsOf(a.admin, m, { seller: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+    // Quem só vê vendas vê as metas, sem poder lançar.
+    const g = await goalsOf(salesViewer, m);
+    expect(g.branches.every((r) => r.can_manage === false)).toBe(true);
+    await expect(setGoal(salesViewer, a.branch1.id, m, null, 10)).rejects.toSatisfy(hasCode('FA002'));
+  });
+
+  it('mapa de horários: faturamento e vendas por dia da semana e hora, e quantos dias de cada', async () => {
+    const h = await hoursOf(a.admin, dateOf(6), today);
+    const expected = (await ownerPool.query(
+      `SELECT EXTRACT(ISODOW FROM sold_at AT TIME ZONE 'America/Sao_Paulo')::int AS weekday, EXTRACT(HOUR FROM sold_at AT TIME ZONE 'America/Sao_Paulo')::int AS hour,
+              sum(total)::float AS revenue, count(*)::int AS sales
+         FROM sale WHERE economic_group_id = $1 AND deleted_at IS NULL AND canceled_at IS NULL
+          AND (sold_at AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN $2::date AND $3::date
+        GROUP BY 1, 2 ORDER BY 1, 2`,
+      [a.group.id, dateOf(6), today],
+    )).rows;
+    expect(h.cells).toEqual(expected);
+    expect(Object.values(h.weekdays).reduce((sum, n) => sum + n, 0)).toBe(7);
+    expect(Object.keys(h.weekdays).sort()).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect((await hoursOf(a.admin, dateOf(6), today, { seller: b.admin.id })).cells).toEqual([]);
+    expect((await hoursOf(a.admin, dateOf(6), today, { branch: a.branch2.id })).cells).toEqual([]);
+    await expect(hoursOf(a.oneBranchUser, dateOf(6), today)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(hoursOf(a.admin, today, dateOf(1))).rejects.toSatisfy(hasCode('FA620'));
+    await expect(hoursOf(a.admin, dateOf(400), today)).rejects.toSatisfy(hasCode('FA620'));
+  });
+
+  it('regras da tabela das metas', async () => {
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      const insert = (m, amount) => client.query(
+        'INSERT INTO sales_goal (economic_group_id, branch_id, month, amount) VALUES ($1, $2, $3::date, $4) RETURNING id', [a.group.id, a.branch2.id, m, amount],
+      );
+      for (const [m, amount, constraint] of [['2026-11-02', 10, 'sales_goal_month_check'], ['2026-11-01', 0, 'sales_goal_amount_check']]) {
+        await client.query('SAVEPOINT s');
+        await expect(insert(m, amount)).rejects.toMatchObject({ constraint });
+        await client.query('ROLLBACK TO s');
+      }
+      const { rows: [row] } = await insert('2026-11-01', 10);
+      await client.query('SAVEPOINT s');
+      await expect(insert('2026-11-01', 20)).rejects.toMatchObject({ constraint: 'sales_goal_key' });
+      await client.query('ROLLBACK TO s');
+      await client.query('SAVEPOINT s');
+      await expect(client.query("UPDATE sales_goal SET month = '2026-12-01' WHERE id = $1", [row.id])).rejects.toSatisfy(hasCode('FA104'));
+      await client.query('ROLLBACK TO s');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+});

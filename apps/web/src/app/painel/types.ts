@@ -199,3 +199,28 @@ export interface CustomersDashboard {
   curves: { curve: "A" | "B" | "C"; customers: number; revenue: number }[];
   tables: { top: CustomerRow[]; lost: CustomerRow[] };
 }
+
+export interface GoalRow {
+  goal: number | null;
+  achieved: number;
+  pct: number | null;
+  projection: number | null;
+}
+
+/** Aba Metas e horários: as metas do mês com o atingido, e o mapa de vendas por dia da semana e hora. */
+export interface GoalsDashboard {
+  month: string;
+  days: number;
+  elapsed: number;
+  today: string;
+  refreshed_at: string | null;
+  total: GoalRow & { per_day_left: number | null };
+  branches: (GoalRow & { branch_id: string; name: string; can_manage: boolean })[];
+  sellers: (GoalRow & { branch_id: string; branch_name: string; seller_id: string; name: string | null; sales: number })[];
+}
+
+export interface HoursDashboard {
+  period: { from: string; to: string };
+  cells: { weekday: number; hour: number; revenue: number; sales: number }[];
+  weekdays: Record<string, number> | null;
+}

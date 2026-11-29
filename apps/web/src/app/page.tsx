@@ -7,10 +7,11 @@ import { ErrorNotice } from "./error-notice";
 import { DashboardView } from "./painel/dashboard-view";
 import { CustomersView } from "./painel/customers-view";
 import { FinanceView } from "./painel/finance-view";
+import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, todayInBrazil } from "./painel/format";
-import { CustomersDashboard, Dashboard, FILTERS, FinanceDashboard, StockDashboard } from "./painel/types";
+import { CustomersDashboard, Dashboard, FILTERS, FinanceDashboard, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · FarmaERP" };
@@ -37,6 +38,7 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/");
   const tabs: TabItem[] = [
     ...(can(user, "sales.view") || can(user, "purchases.view") ? [{ id: "vendas", label: "Vendas e compras" }] : []),
+    ...(can(user, "sales.view") || can(user, "goals.manage") ? [{ id: "metas", label: "Metas e horários" }] : []),
     ...(can(user, "stock.view") ? [{ id: "estoque", label: "Estoque" }] : []),
     ...(can(user, "sales.view") && can(user, "customers.view") ? [{ id: "clientes", label: "Clientes" }] : []),
     ...(can(user, "purchases.view") || can(user, "payables.pay") || can(user, "credit.view") ? [{ id: "financeiro", label: "Financeiro" }] : []),
@@ -65,6 +67,7 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
       <h1>Painel</h1>
       <Tabs base="/" items={tabs} active={tab} keep={keep}>
         {tab === "vendas" && <SalesTab query={query} params={params} today={today} />}
+        {tab === "metas" && <GoalsTab query={query} params={params} today={today} />}
         {tab === "estoque" && <StockTab query={query} params={params} today={today} />}
         {tab === "clientes" && <CustomersTab query={query} params={params} today={today} />}
         {tab === "financeiro" && <FinanceTab query={query} params={params} today={today} />}
@@ -113,4 +116,26 @@ async function CustomersTab({ query, params, today }: { query: URLSearchParams; 
   const result = await apiFetch<CustomersDashboard>("/admin/dashboard/customers?" + customers.toString(), { timeoutMs: 30_000 });
   if (!result.ok) redirectIfNeeded(result.error, "/?aba=clientes");
   return result.ok ? <CustomersView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
+}
+
+/** Metas do mês (?mes=aaaa-mm) e mapa de horários do período; filial e vendedor valem. */
+async function GoalsTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
+  const month = params.mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : today.slice(0, 7);
+  const filters = new URLSearchParams();
+  for (const key of ["branch", "seller"]) {
+    const value = query.get(key);
+    if (value) filters.set(key, value);
+  }
+  const hoursQuery = new URLSearchParams(filters);
+  hoursQuery.set("from", query.get("from") ?? today);
+  hoursQuery.set("to", query.get("to") ?? today);
+  filters.set("month", month);
+  const [goals, hours] = await Promise.all([
+    apiFetch<GoalsDashboard>("/admin/dashboard/goals?" + filters.toString(), { timeoutMs: 30_000 }),
+    apiFetch<HoursDashboard>("/admin/dashboard/hours?" + hoursQuery.toString(), { timeoutMs: 30_000 }),
+  ]);
+  if (!goals.ok) redirectIfNeeded(goals.error, "/?aba=metas");
+  if (!goals.ok) return <ErrorNotice error={goals.error} />;
+  if (!hours.ok) return <ErrorNotice error={hours.error} />;
+  return <GoalsView goals={goals.data} hours={hours.data} params={params} today={today} />;
 }
