@@ -924,6 +924,8 @@ class PosController extends ChangeNotifier {
           skipped.add('o cliente (identifique de novo)');
         }
       }
+      final orders = [for (final quote in quotes) if (quote['source'] == 'flow') flowOrderText(quote)];
+      cart.orderNote = orders.isEmpty ? null : orders.join('\n');
       final waiting = linesNeedingStockRelease.length;
       info = '${merged ? 'Orçamentos' : 'Orçamento'} ${cart.quoteCode} ${merged ? 'carregados' : 'carregado'}.'
           '${skipped.isEmpty ? '' : ' Ficou de fora: ${skipped.join('; ')}.'}'
@@ -938,6 +940,23 @@ class PosController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// Resumo do pedido do Flow para o caixa: entrega ou retirada, se já foi pago, contato e observação.
+  static String flowOrderText(Map<String, dynamic> quote) {
+    final phone = '${quote['contact_phone'] ?? ''}';
+    final match = RegExp(r'^(\d{2})(\d{4,5})(\d{4})$').firstMatch(phone);
+    final contact = [
+      if (quote['contact_name'] != null) quote['contact_name'] as String,
+      if (match != null) '(${match[1]}) ${match[2]}-${match[3]}',
+    ].join(', ');
+    return [
+      'Pedido do Flow ${quote['code']}',
+      quote['fulfillment'] == 'delivery' ? 'entregar em ${quote['delivery_address']}' : 'retirada na loja',
+      quote['prepaid'] == true ? 'já pago no Flow' : 'pagamento na loja ou na entrega',
+      if (contact.isNotEmpty) contact,
+      if (quote['customer_note'] != null) 'obs.: ${quote['customer_note']}',
+    ].join(' · ');
   }
 
   /// Itens controlados que ainda não têm a receita (nem a liberação pendente).

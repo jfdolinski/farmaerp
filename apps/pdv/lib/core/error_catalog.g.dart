@@ -850,6 +850,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe um valor maior que zero, com até 2 casas, para um mês a partir de 2020 e até o ano que vem.',
     retryable: false,
   ),
+  'FA662': ErrorCatalogEntry(
+    code: 'FA662',
+    message: 'O pedido do Flow está inconsistente.',
+    action: 'O pedido não entrou. Confira o pedido no Flow e mande de novo.',
+    retryable: false,
+  ),
+  'FA663': ErrorCatalogEntry(
+    code: 'FA663',
+    message: 'Um produto do pedido do Flow não é vendido nesta loja.',
+    action: 'Confira o código de barras no Flow ou o cadastro do produto e a situação dele na loja.',
+    retryable: false,
+  ),
+  'FA664': ErrorCatalogEntry(
+    code: 'FA664',
+    message: 'Um produto do pedido do Flow está sem preço nesta loja.',
+    action: 'Cadastre o preço do produto na retaguarda e mande o pedido de novo.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

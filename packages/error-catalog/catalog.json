@@ -4777,5 +4777,40 @@
       "sales_goal_amount_check",
       "sales_goal_key"
     ]
+  },
+  "FA662": {
+    "message": "O pedido do Flow está inconsistente.",
+    "action": "O pedido não entrou. Confira o pedido no Flow e mande de novo.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "quote_source_check",
+      "quote_external_id_check",
+      "quote_fulfillment_check",
+      "quote_delivery_address_check",
+      "quote_customer_note_check",
+      "quote_contact_name_check",
+      "quote_contact_phone_check",
+      "quote_source_shape_check",
+      "quote_external_key",
+      "quote_flow_number_key"
+    ]
+  },
+  "FA663": {
+    "message": "Um produto do pedido do Flow não é vendido nesta loja.",
+    "action": "Confira o código de barras no Flow ou o cadastro do produto e a situação dele na loja.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA664": {
+    "message": "Um produto do pedido do Flow está sem preço nesta loja.",
+    "action": "Cadastre o preço do produto na retaguarda e mande o pedido de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

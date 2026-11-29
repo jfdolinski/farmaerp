@@ -370,7 +370,8 @@ class _QuoteLookupDialogState extends State<_QuoteLookupDialog> {
   void _submit() {
     final text = _key.text.trim();
     final filtered = _filtered;
-    if (RegExp(r'^\d{1,4}$').hasMatch(text) || RegExp(r'^[Oo]\d+-\d{6,}$').hasMatch(text) || filtered.isEmpty) {
+    if (RegExp(r'^\d{1,4}$').hasMatch(text) || RegExp(r'^[Oo]\d+-\d{6,}$').hasMatch(text) || RegExp(r'^[Ff]\d{6,}$').hasMatch(text) ||
+        filtered.isEmpty) {
       _load(text);
     } else {
       _load(filtered[_highlight.clamp(0, filtered.length - 1)]['code'] as String);
@@ -447,7 +448,7 @@ class _QuoteLookupDialogState extends State<_QuoteLookupDialog> {
                         controller: _key,
                         autofocus: true,
                         decoration: const InputDecoration(
-                          labelText: 'Plaquinha, código do cupom, vendedor ou cliente',
+                          labelText: 'Plaquinha, código do cupom ou do Flow, vendedor ou cliente',
                           helperText: 'A lista filtra enquanto digita; Enter puxa o marcado.',
                         ),
                         onChanged: (_) => setState(() => _highlight = 0),
@@ -506,7 +507,10 @@ class _QuoteLookupDialogState extends State<_QuoteLookupDialog> {
                               style: Theme.of(context).textTheme.titleLarge),
                           title: Text('${quote['code']} · ${formatCents(((quote['total'] as num) * 100).round())}'),
                           subtitle: Text([
-                            'Vendedor: ${quote['seller_name']}',
+                            if (quote['source'] == 'flow')
+                              'Pedido do Flow · ${quote['fulfillment'] == 'delivery' ? 'entrega' : 'retirada'}'
+                                  '${quote['prepaid'] == true ? ' · já pago' : ''}',
+                            if (quote['seller_name'] != null) 'Vendedor: ${quote['seller_name']}',
                             if (quote['customer_name'] != null) 'Cliente: ${quote['customer_name']}',
                             '${quote['item_count']} ${quote['item_count'] == 1 ? 'item' : 'itens'}',
                             _time(quote['quoted_at'] as String?),
