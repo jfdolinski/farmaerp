@@ -34,3 +34,9 @@ export async function clearFlowKey(_previous: FlowFormState, form: FormData): Pr
   const id = encodeURIComponent(text(form, "branchId"));
   return finish(await apiFetch(`/admin/flow-keys/${id}`, { method: "DELETE" }));
 }
+
+/** Produto da taxa de entrega pelo código (vazio: sem produto). */
+export async function setDeliveryFeeProduct(_previous: FlowFormState, form: FormData): Promise<FlowFormState> {
+  const code = text(form, "productCode").trim();
+  return finish(await apiFetch("/admin/delivery-settings", { method: "PUT", body: { productCode: code === "" ? null : code } }));
+}

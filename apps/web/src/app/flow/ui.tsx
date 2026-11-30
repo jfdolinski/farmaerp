@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { ErrorNotice } from "../error-notice";
 import { keepValues } from "../produtos/ui";
 import styles from "../terminais/page.module.css";
-import { clearFlowKey, type FlowFormState, setFlowKey } from "./actions";
+import { clearFlowKey, type FlowFormState, setDeliveryFeeProduct, setFlowKey } from "./actions";
 
 export interface FlowKeyRow {
   branch_id: string;
@@ -136,5 +136,44 @@ export function FlowKeyForm({ row, rejections }: { row: FlowKeyRow; rejections: 
         </form>
       )}
     </>
+  );
+}
+
+/** Produto que cobra a taxa de entrega (configurado uma vez para a rede). */
+export interface DeliverySettings {
+  fee_product_id: string | null;
+  fee_product_code: number | null;
+  fee_product_name: string | null;
+}
+
+/**
+ * Taxa de entrega: um produto de serviço (sem estoque) que o caixa lança com o valor calculado pelo
+ * Flow ou digitado. Só o código do produto.
+ */
+export function DeliveryFeeForm({ settings }: { settings: DeliverySettings }) {
+  const [state, action, pending] = useActionState<FlowFormState, FormData>(setDeliveryFeeProduct, {});
+  return (
+    <form action={action} className={styles.stack}>
+      <p className={settings.fee_product_id ? styles.hint : styles.warning}>
+        {settings.fee_product_id
+          ? `Produto da taxa: ${settings.fee_product_code} · ${settings.fee_product_name}.`
+          : "Sem produto da taxa: a venda com entrega não consegue cobrar a taxa."}
+      </p>
+      <div className={styles.inline}>
+        <label>
+          Código do produto da taxa de entrega
+          <input name="productCode" inputMode="numeric" maxLength={10} defaultValue={settings.fee_product_code ?? ""} />
+        </label>
+        <button type="submit" disabled={pending}>
+          {pending ? "Salvando..." : "Salvar"}
+        </button>
+      </div>
+      <p className={styles.hint}>
+        Use um produto de serviço com a tributação certa para a NFC-e. Ele não baixa estoque; o valor vem do Flow ou é digitado no
+        caixa.
+      </p>
+      <ErrorNotice error={state.error} />
+      {state.done && <p className={styles.hint}>Produto da taxa salvo. Os caixas recebem na próxima sincronização.</p>}
+    </form>
   );
 }

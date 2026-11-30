@@ -341,7 +341,8 @@
       "flow_order_receipt_id_uuid_v7_check",
       "customer_address_id_uuid_v7_check",
       "customer_phone_id_uuid_v7_check",
-      "postal_code_id_uuid_v7_check"
+      "postal_code_id_uuid_v7_check",
+      "delivery_setting_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4839,7 +4840,14 @@
       "sale_delivery_attempts_check",
       "sale_delivery_error_check",
       "sale_delivery_sent_check",
-      "sale_delivery_sale_key"
+      "sale_delivery_sale_key",
+      "sale_delivery_mode_check",
+      "sale_delivery_fee_check",
+      "sale_delivery_fee_source_check",
+      "sale_delivery_change_for_check",
+      "sale_delivery_reference_check",
+      "sale_delivery_schedule_check",
+      "quote_delivery_check"
     ]
   },
   "FA666": {
