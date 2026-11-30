@@ -233,3 +233,34 @@ describe('base de CEPs', () => {
     await expect(asWorker('postal', 'SELECT app.postal_code_save($1::jsonb)', ['"x"'])).rejects.toSatisfy(hasCode('FA678'));
   });
 });
+
+describe('CEPs da cidade no caixa', () => {
+  it('o caixa baixa os CEPs da cidade da loja aos poucos, pelo que mudou', async () => {
+    await ownerPool.query("UPDATE branch SET city_code = '4106902', city = 'Curitiba' WHERE id = $1", [a.branch1.id]);
+    await ownerPool.query("UPDATE branch SET city_code = NULL WHERE id = $1", [a.branch2.id]);
+    const codes = [cep(), cep(), cep()];
+    for (const [i, code] of codes.entries()) {
+      await asWorker('postal', 'SELECT app.postal_code_save($1::jsonb)', [JSON.stringify({ postal_code: code, street: `Rua Caixa ${i}`, city: 'Curitiba', city_code: '4106902', state: 'PR' })]);
+    }
+    await asWorker('postal', 'SELECT app.postal_code_save($1::jsonb)', [JSON.stringify({ postal_code: cep(), street: 'Rua de Outra Cidade', city: 'São Paulo', city_code: '3550308', state: 'SP' })]);
+    const page = (after = null, id = null, limit = 2000) =>
+      asTerminal(a.terminal1, 'SELECT * FROM app.pdv_postal_codes($1, $2, $3)', [after, id, limit]);
+    const all = await page();
+    expect(all.every((p) => p.city_code === '4106902')).toBe(true);
+    expect(codes.every((code) => all.some((p) => p.postal_code === code))).toBe(true);
+    // Em partes: do último devolvido em diante, sem repetir.
+    const first = await page(null, null, 1);
+    expect(first).toHaveLength(1);
+    const rest = await page(first[0].updated_at, first[0].id);
+    expect(rest.length).toBe(all.length - 1);
+    expect(rest.some((p) => p.id === first[0].id)).toBe(false);
+    const last = all.at(-1);
+    expect(await page(last.updated_at, last.id)).toEqual([]);
+    // O que muda volta na próxima vez.
+    await asWorker('postal', 'SELECT app.postal_code_save($1::jsonb)', [JSON.stringify({ postal_code: codes[0], street: 'Rua Renomeada', city: 'Curitiba', city_code: '4106902', state: 'PR' })]);
+    expect((await page(last.updated_at, last.id)).map((p) => [p.postal_code, p.street])).toEqual([[codes[0], 'Rua Renomeada']]);
+    // Loja sem código da cidade: nada; fora do terminal: recusa.
+    expect(await asTerminal(a.terminal2, 'SELECT * FROM app.pdv_postal_codes(NULL, NULL, 10)')).toEqual([]);
+    await expect(asUser(a.admin, 'SELECT * FROM app.pdv_postal_codes(NULL, NULL, 10)')).rejects.toThrow();
+  });
+});

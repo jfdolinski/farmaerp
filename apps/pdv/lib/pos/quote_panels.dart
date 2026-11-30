@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
+import '../customers/contacts_dialog.dart';
+
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_motion.dart';
@@ -278,6 +280,15 @@ class _QuotePanelState extends State<QuotePanel> {
                       onPressed: controller.customers == null
                           ? null
                           : () => (widget.dialog ?? (open) => open())(() => showCustomerHistoryDialog(context, controller)),
+                    ),
+                    IconButton(
+                      key: const Key('customer-contacts-open'),
+                      tooltip: 'ENDEREÇOS E TELEFONES',
+                      icon: const Icon(Icons.home_work_outlined),
+                      onPressed: controller.customers == null
+                          ? null
+                          : () => (widget.dialog ?? (open) => open())(() => showCustomerContactsDialog(context, controller,
+                              customerId: cart.customer!.id, name: cart.customer!.name)),
                     ),
                     IconButton(tooltip: 'TIRAR O CLIENTE', icon: const Icon(Icons.close), onPressed: controller.clearCustomer),
                   ],

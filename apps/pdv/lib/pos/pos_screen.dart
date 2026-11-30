@@ -14,6 +14,7 @@ import '../ui/pdv_motion.dart';
 import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import '../ui/window_chrome.dart';
+import '../customers/contacts_dialog.dart';
 import 'cart.dart';
 import 'cash_dialogs.dart';
 import 'delivery_dialog.dart';
@@ -1165,6 +1166,15 @@ class _TotalsPanel extends StatelessWidget {
                       onPressed: controller.customers == null
                           ? null
                           : () => dialog(() => showCustomerHistoryDialog(context, controller)),
+                    ),
+                    IconButton(
+                      key: const Key('customer-contacts-open'),
+                      tooltip: 'ENDEREÇOS E TELEFONES',
+                      icon: const Icon(Icons.home_work_outlined),
+                      onPressed: controller.customers == null
+                          ? null
+                          : () => dialog(() => showCustomerContactsDialog(context, controller,
+                              customerId: cart.customer!.id, name: cart.customer!.name)),
                     ),
                     IconButton(
                       tooltip: 'TIRAR O CLIENTE',

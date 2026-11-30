@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../core/error_display.dart';
 import '../core/local_logger.dart';
 import '../customers/customer_service.dart';
+import '../customers/postal_service.dart';
 import '../face/face_math.dart' show templateBytes;
 import '../face/face_service.dart';
 import '../fiscal/danfe_a4.dart';
@@ -76,6 +77,7 @@ class PosController extends ChangeNotifier {
     this.onSaleSaved,
     this.onShiftClosed,
     this.customers,
+    this.postal,
     this.networkStock,
     this.openQuotes,
     this.findQuote,
@@ -99,6 +101,9 @@ class PosController extends ChangeNotifier {
 
   /// Busca e escolha de cliente (com internet, ou entre os guardados no terminal).
   final CustomerService? customers;
+
+  /// CEP e rua para os endereços (cadastro de cliente e entrega).
+  final PostalService? postal;
 
   /// Estoque do produto nas filiais do grupo (com internet).
   final Future<List<Map<String, dynamic>>> Function(String productId)? networkStock;
@@ -2044,6 +2049,7 @@ class PosController extends ChangeNotifier {
     DateTime? birthDate,
     CompanyCustomer? company,
     String? email,
+    Map<String, Object?>? address,
     bool cashbackConsent = false,
     bool marketingConsent = false,
     bool purchaseEmailConsent = false,
@@ -2071,6 +2077,7 @@ class PosController extends ChangeNotifier {
         birthDate: birthDate == null ? null : '${birthDate.year}-${two(birthDate.month)}-${two(birthDate.day)}',
         company: company,
         email: email,
+        address: address,
         cashbackConsent: cashbackConsent,
         marketingConsent: marketingConsent,
         purchaseEmailConsent: purchaseEmailConsent,
@@ -2085,6 +2092,37 @@ class PosController extends ChangeNotifier {
     }
     await selectCustomer(id);
     return null;
+  }
+
+  /// Inclui ou altera um endereço ([kind] 'address') ou telefone ('phone') do cliente (com internet).
+  /// Devolve null quando gravou, ou o código do erro (sem internet, FA984). O cliente da venda é
+  /// atualizado com a lista nova.
+  Future<String?> saveCustomerContact({
+    required String customerId,
+    required String kind,
+    String? contactId,
+    required Map<String, Object?> data,
+    String? authorizedBy,
+  }) async {
+    final service = customers;
+    final responsible = authorizedBy ?? actor?.id;
+    if (service == null || responsible == null) return 'FA000';
+    if (authorizedBy == null && !can('pdv.customer_create')) return 'FA002';
+    try {
+      await service.saveContact(customerId: customerId, operatorId: responsible, kind: kind, contactId: contactId, data: data);
+    } on ApiException catch (error) {
+      return const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
+    }
+    notifyListeners();
+    return null;
+  }
+
+  /// Endereços e telefones do cliente guardados aqui (o principal primeiro).
+  ({List<Map<String, Object?>> addresses, List<Map<String, Object?>> phones}) customerContacts(String customerId) {
+    final saved = database.customerById(customerId);
+    List<Map<String, Object?>> list(String key) =>
+        [for (final item in (saved?[key] as List?) ?? const []) (item as Map).cast<String, Object?>()];
+    return (addresses: list('addresses'), phones: list('phones'));
   }
 
   /// Busca os dados públicos do CNPJ para o cadastro de pessoa jurídica (com internet). Devolve os

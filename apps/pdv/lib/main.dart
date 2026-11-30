@@ -22,6 +22,7 @@ import 'fiscal/nfce_retransmitter.dart';
 import 'fiscal/sefaz.dart';
 import 'local/local_database.dart';
 import 'pos/danfe_printer.dart';
+import 'customers/postal_service.dart';
 import 'pos/display_settings.dart';
 import 'pos/pdv_home.dart';
 import 'pos/pos_auth.dart';
@@ -153,6 +154,9 @@ Future<void> main() async {
   final nfceCredentials = NfceCredentialService(api: api, database: database, store: store, logger: logger);
   final sefaz = SefazClient();
   late final TerminalController controller;
+  // CEPs da cidade da loja: descem com internet, no máximo a cada 30 minutos.
+  late final PostalService postal;
+  DateTime? postalSyncedAt;
   // A NF-e de venda que ficou pendente e foi autorizada depois tem o DANFE impresso pelo caixa.
   PosController? posRef;
   final nfceRetransmitter = NfceRetransmitter(
@@ -176,12 +180,18 @@ Future<void> main() async {
       unawaited(loginImage.refresh());
       // Ao abrir, a primeira verificação de versão roda aqui, com o terminal já pronto.
       unawaited(updates.tickIfDue());
+      final now = DateTime.now();
+      if (postalSyncedAt == null || now.difference(postalSyncedAt!) > const Duration(minutes: 30)) {
+        postalSyncedAt = now;
+        unawaited(postal.syncCity().then((_) {}, onError: (Object error) => logger.warn('CEPs da cidade não desceram', fields: {'err': error.toString()})));
+      }
     },
     platform: Platform.operatingSystem,
     deviceName: Platform.localHostname,
     appVersion: _appVersion,
     logger: logger,
   );
+  postal = PostalService(api: api, database: database, accessToken: controller.accessToken);
   // Comprovante em PDF (sem impressora configurada) vai para os documentos do usuário.
   final documents = await getApplicationDocumentsDirectory();
   final pdfDirectory = Directory(
@@ -214,6 +224,7 @@ Future<void> main() async {
       exit(0);
     },
     customers: CustomerService(api: api, database: database, accessToken: controller.accessToken, logger: logger),
+    postal: postal,
     networkStock: (productId) async => api.networkStock(accessToken: await controller.accessToken(), productId: productId),
     openQuotes: () async => api.openQuotes(accessToken: await controller.accessToken()),
     saleForReturn: (code) async => api.saleForReturn(accessToken: await controller.accessToken(), code: code),

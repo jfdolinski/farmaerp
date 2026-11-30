@@ -363,6 +363,76 @@ class FakeApi implements TerminalApi {
     return PullItem(type: 'customer', id: id, data: customerData[id]);
   }
 
+  /// Endereços e telefones gravados pelo caixa, CEPs da central e a falha (sem internet).
+  final savedContacts = <Map<String, Object?>>[];
+  final postalCodes = <String, Map<String, dynamic>>{};
+  final streets = <Map<String, dynamic>>[];
+  final cityCodes = <Map<String, dynamic>>[];
+  ApiException? postalFailure;
+  int postalLookups = 0;
+
+  @override
+  Future<PullItem> saveCustomerContact({
+    required String accessToken,
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    String? contactId,
+    required Map<String, Object?> data,
+  }) async {
+    if (createFailure != null) throw createFailure!;
+    savedContacts.add({'customerId': customerId, 'operatorId': operatorId, 'kind': kind, 'contactId': contactId, 'data': data});
+    final current = Map<String, dynamic>.from(customerData[customerId] ?? {'name': 'Cliente', 'person_type': 'individual'});
+    final key = kind == 'address' ? 'addresses' : 'phones';
+    final list = [for (final item in (current[key] as List? ?? const [])) Map<String, dynamic>.from(item as Map)];
+    final saved = {
+      'id': contactId ?? '019a0000-0000-7000-8000-00000000a${list.length.toString().padLeft(3, '0')}',
+      'is_primary': list.isEmpty || data['isPrimary'] == true,
+      if (kind == 'address') ...{
+        'label': data['label'], 'postal_code': data['postalCode'], 'street': data['street'], 'street_number': data['streetNumber'],
+        'complement': data['complement'], 'district': data['district'], 'city': data['city'], 'city_code': data['cityCode'],
+        'state': data['state'], 'reference': data['reference'],
+      } else ...{'label': data['label'], 'number': data['number'], 'whatsapp': data['whatsapp'] == true},
+    };
+    if (saved['is_primary'] == true) {
+      for (final item in list) {
+        item['is_primary'] = false;
+      }
+    }
+    list.removeWhere((item) => item['id'] == saved['id']);
+    list.insert(saved['is_primary'] == true ? 0 : list.length, saved);
+    current[key] = list;
+    customerData[customerId] = current;
+    return PullItem(type: 'customer', id: customerId, data: current);
+  }
+
+  @override
+  Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode}) async {
+    postalLookups++;
+    if (postalFailure != null) throw postalFailure!;
+    return postalCodes[postalCode] ?? (throw const ApiException('FA680'));
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> searchStreets({
+    required String accessToken,
+    required String state,
+    required String city,
+    required String cityCode,
+    required String query,
+  }) async {
+    if (postalFailure != null) throw postalFailure!;
+    return streets;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> cityPostalCodes({required String accessToken, String? afterAt, String? afterId}) async {
+    if (postalFailure != null) throw postalFailure!;
+    if (afterId == null) return cityCodes;
+    final index = cityCodes.indexWhere((row) => row['id'] == afterId);
+    return cityCodes.sublist(index + 1);
+  }
+
   @override
   Future<void> registerFiscalKey({required String accessToken, required String publicKey, required String signature}) async {}
 

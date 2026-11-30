@@ -1,5 +1,6 @@
 import 'package:farmaerp_pdv/core/text_fold.dart';
 import 'package:farmaerp_pdv/customers/customer_service.dart';
+import 'package:farmaerp_pdv/customers/postal_service.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/display_settings.dart';
@@ -109,6 +110,7 @@ void main() {
       printer: () => printer,
       terminalNumber: () => 3,
       customers: CustomerService(api: api, database: database, accessToken: () async => 't'),
+      postal: PostalService(api: api, database: database, accessToken: () async => 't'),
     );
   });
   tearDown(() => database.close());
@@ -450,6 +452,98 @@ void main() {
       expect(api.createdCustomers.single['consents'], {'cashback': false, 'marketing': true, 'purchaseEmail': false});
       expect(controller.cart.customer?.name, caps('Ana Fictícia'));
       expect(find.byKey(const Key('customer-new-save')), findsNothing);
+    });
+
+    testWidgets('cliente: endereço opcional pelo CEP no cadastro; endereços e telefones do cliente da venda', (tester) async {
+      await tester.runAsync(() => controller.login('3', '2468'));
+      controller.openShift(0);
+      await tester.runAsync(() => controller.identifySeller('3'));
+      await tester.binding.setSurfaceSize(const Size(1500, 1300));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f4);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('customer-query')), '111.444.777-35');
+      await tester.tap(find.byKey(const Key('customer-new')));
+      await tester.pumpAndSettle();
+      String text(String key) => tester.widget<TextField>(find.byKey(Key('customer-new-$key'))).controller!.text;
+      await tester.enterText(find.byKey(const Key('customer-new-name')), 'Ana Fictícia');
+      // O endereço fica recolhido até pedir.
+      expect(find.byKey(const Key('customer-new-postalCode')), findsNothing);
+      await tester.tap(find.byKey(const Key('customer-new-add-address')));
+      await tester.pumpAndSettle();
+      // O CEP preenche rua, bairro, cidade e UF; o cursor vai para o número.
+      api.postalCodes['80010000'] = {
+        'postal_code': '80010000', 'street': 'Rua José Loureiro', 'district': 'Centro', 'city': 'Curitiba', 'city_code': '4106902', 'state': 'PR',
+      };
+      await tester.enterText(find.byKey(const Key('customer-new-postalCode')), '80010000');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(text('street'), 'Rua José Loureiro');
+      expect(text('city'), 'Curitiba');
+      expect(text('uf'), 'PR');
+      expect(text('cityCode'), '4106902');
+      expect(tester.widget<TextField>(find.byKey(const Key('customer-new-streetNumber'))).focusNode!.hasFocus, isTrue);
+      await tester.enterText(find.byKey(const Key('customer-new-streetNumber')), '100');
+      await tester.tap(findText('Trabalho'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('customer-new-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(api.createdCustomers.single, allOf(
+        containsPair('postalCode', '80010000'),
+        containsPair('street', 'Rua José Loureiro'),
+        containsPair('streetNumber', '100'),
+        containsPair('cityCode', '4106902'),
+        containsPair('state', 'PR'),
+      ));
+
+      // CEP que não existe: avisa e deixa preencher a rua (com a busca pelo nome).
+      final id = controller.cart.customer!.id;
+      await tester.tap(find.byKey(const Key('customer-contacts-open')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-contacts')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('contacts-add-phone')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('contacts-phone-number')), '(41) 3333-4444');
+      await tester.tap(find.byKey(const Key('contacts-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(api.savedContacts.last, allOf(containsPair('customerId', id), containsPair('kind', 'phone')));
+      expect((api.savedContacts.last['data']! as Map)['number'], '4133334444');
+      expect(findTextContaining('(41) 3333-4444'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('contacts-add-address')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('contacts-address-postalCode')), '99999999');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('contacts-address-notice')), findsOneWidget);
+      // Sem rua: não grava.
+      await tester.tap(find.byKey(const Key('contacts-save')));
+      await tester.pumpAndSettle();
+      expect(findText('Informe a rua'), findsOneWidget);
+      api.streets.add({
+        'postal_code': '80060000', 'street': 'Rua Amintas de Barros', 'district': 'Centro', 'city': 'Curitiba', 'city_code': '4106902', 'state': 'PR',
+      });
+      await tester.enterText(find.byKey(const Key('contacts-address-city')), 'Curitiba');
+      await tester.enterText(find.byKey(const Key('contacts-address-uf')), 'PR');
+      await tester.enterText(find.byKey(const Key('contacts-address-cityCode')), '4106902');
+      await tester.enterText(find.byKey(const Key('contacts-address-street')), 'amintas');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('contacts-address-streets')), findsOneWidget);
+      await tester.tap(findText('Rua Amintas de Barros'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byKey(const Key('contacts-address-postalCode'))).controller!.text, '80060000');
+      await tester.enterText(find.byKey(const Key('contacts-address-streetNumber')), '50');
+      await tester.tap(find.byKey(const Key('contacts-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(api.savedContacts.last, containsPair('kind', 'address'));
+      expect((api.savedContacts.last['data']! as Map), allOf(containsPair('street', 'Rua Amintas de Barros'), containsPair('label', 'home')));
+      expect(find.byKey(const Key('contacts-no-address')), findsNothing);
     });
 
     testWidgets('cliente: pessoa jurídica pelo CNPJ da busca, com os dados da Receita, inscrição e endereço completo', (tester) async {
