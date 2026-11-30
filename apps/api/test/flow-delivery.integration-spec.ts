@@ -66,7 +66,7 @@ describe('entregas para o Flow contra o banco real', () => {
   const sessions = new Map<string, string>();
   const ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
   const server = () => app.getHttpServer();
-  const admin = (method: 'get' | 'put' | 'delete', path: string, email = ADMIN_EMAIL) =>
+  const admin = (method: 'get' | 'post' | 'put' | 'delete', path: string, email = ADMIN_EMAIL) =>
     request(server())[method](`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
   const codeOf = (response: request.Response) => (response.body as Json).code as string;
   let sequence = 0;
@@ -483,5 +483,88 @@ describe('entregas para o Flow contra o banco real', () => {
     for (const route of [['R-7'], 'R-7', { code: 7 }, { driver: 'x'.repeat(121) }, { code: 'R'.repeat(41) }]) {
       expect(codeOf(await hook({ event: 'delivery.status', delivery_id: deliveryId, status: 'assigned', at, route }).expect(400))).toBe('FA675');
     }
+  });
+
+  describe('lista de produtos para o Flow (seção 6)', () => {
+    const SUL = '019a0000-0000-7000-8000-000000000006';
+    const SUL_KEY = 'flw_chave_da_loja_sul_0001';
+    // Três produtos com preço, além dos do seed, para a paginação.
+    beforeAll(async () => {
+      for (let i = 0; i < 3; i += 1) {
+        const base = String(randomInt(1e11)).padStart(12, '0');
+        const sum = [...base].reverse().reduce((total, c, index) => total + Number(c) * (index % 2 === 0 ? 3 : 1), 0);
+        const created = (await admin('post', '/products').send({ displayName: `Produto Flow ${i} ${randomInt(1e6)}`, barcode: `${base}${(10 - (sum % 10)) % 10}` }).expect(201)).body as Json;
+        await admin('post', `/products/${created.id as string}/prices`).send({ price: 5 + i }).expect(201);
+      }
+    });
+    const products = (options: { query?: string; key?: string; at?: number; branch?: string; signature?: string } = {}) => {
+      const timestamp = String(options.at ?? Math.floor(Date.now() / 1000));
+      const signature = options.signature ?? `sha256=${createHmac('sha256', options.key ?? KEY).update(`${timestamp}.`).digest('hex')}`;
+      return request(server()).get(`/integrations/flow/branches/${options.branch ?? CENTRO}/products${options.query ?? ''}`)
+        .set('X-Forwarded-For', ip).set('X-Flow-Timestamp', timestamp).set('X-Flow-Signature', signature);
+    };
+
+    it('assinatura certa: produtos da filial no formato do contrato, decimais com ponto', async () => {
+      const response = await products({ query: '?limit=1000' }).expect(200);
+      expect(response.headers['content-type']).toMatch(/^application\/json/);
+      expect(response.headers['cache-control']).toBe('no-store');
+      const body = response.body as Json;
+      expect(body.next_cursor).toBeNull();
+      const list = body.products as Json[];
+      expect(list.length).toBeGreaterThan(2);
+      const [dipirona] = await asMigrator<{ code: string }>('SELECT code::text AS code FROM product WHERE id = $1', [DIPIRONA]);
+      expect(list.find((p) => p.code === dipirona.code)).toMatchObject({ code: dipirona.code, name: expect.any(String), price: '12.90' });
+      for (const product of list) {
+        expect(Object.keys(product).every((k) => ['code', 'barcode', 'name', 'price', 'list_price', 'unit', 'category', 'stock', 'manufacturer', 'active_ingredient'].includes(k))).toBe(true);
+        expect(product.code).toMatch(/^[1-9]\d*$/);
+        expect(product.price).toMatch(/^\d+\.\d{2}$/);
+        expect(product.stock).toMatch(/^-?\d+(\.\d+)?$/);
+        if (product.list_price !== undefined) expect(Number(product.list_price)).toBeGreaterThan(Number(product.price));
+      }
+      const codes = list.map((p) => Number(p.code));
+      expect(codes).toEqual([...codes].sort((x, y) => x - y));
+    });
+
+    it('paginação: next_cursor até a última página, sem repetir nem pular', async () => {
+      const all = (((await products().expect(200)).body as Json).products as Json[]).map((p) => p.code as string);
+      const seen: string[] = [];
+      const cursors = new Set<string>();
+      let query = '?limit=2';
+      for (let i = 0; i < 100; i += 1) {
+        const body = (await products({ query }).expect(200)).body as Json;
+        seen.push(...(body.products as Json[]).map((p) => p.code as string));
+        if (body.next_cursor === null) break;
+        expect(cursors.has(body.next_cursor as string)).toBe(false);
+        cursors.add(body.next_cursor as string);
+        query = `?limit=2&cursor=${encodeURIComponent(body.next_cursor as string)}`;
+      }
+      expect(seen).toEqual(all);
+      expect(cursors.size).toBe(Math.ceil(all.length / 2) - 1);
+    });
+
+    it('recusa: assinatura errada, chave de outra filial, horário velho, filial sem chave (401); filial inexistente (404)', async () => {
+      expect(codeOf(await products({ branch: SUL, key: SUL_KEY }).expect(401))).toBe('FA674');
+      service.useFlow(base);
+      await admin('put', `/flow-keys/${SUL}`).send({ key: SUL_KEY }).expect(200);
+      try {
+        await products({ branch: SUL, key: SUL_KEY }).expect(200);
+        expect(codeOf(await products({ key: SUL_KEY }).expect(401))).toBe('FA674');
+        expect(codeOf(await products({ branch: SUL, key: KEY }).expect(401))).toBe('FA674');
+      } finally {
+        await admin('delete', `/flow-keys/${SUL}`).expect(200);
+      }
+      expect(codeOf(await products({ key: 'flw_outra_chave_qualquer_01' }).expect(401))).toBe('FA674');
+      expect(codeOf(await products({ at: Math.floor(Date.now() / 1000) - 600 }).expect(401))).toBe('FA674');
+      expect(codeOf(await products({ signature: 'sha256=abc' }).expect(401))).toBe('FA674');
+      expect(codeOf(await request(server()).get(`/integrations/flow/branches/${CENTRO}/products`).set('X-Forwarded-For', ip).expect(401))).toBe('FA674');
+      expect(codeOf(await products({ branch: uuidV7() }).expect(404))).toBe('FA006');
+      expect(codeOf(await products({ branch: 'nao-e-uuid' }).expect(404))).toBe('FA006');
+    });
+
+    it('limit e cursor fora do formato', async () => {
+      for (const query of ['?limit=0', '?limit=1001', '?limit=abc', '?limit=10&cursor=%21%21', `?cursor=${Buffer.from('abc').toString('base64url')}`, `?cursor=${Buffer.from('0').toString('base64url')}`]) {
+        expect(codeOf(await products({ query }).expect(422))).toBe('FA005');
+      }
+    });
   });
 });

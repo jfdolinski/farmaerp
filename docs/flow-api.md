@@ -198,3 +198,67 @@ Eventos:
   (nome do entregador, até 120). Os dois podem faltar. Um campo que não vem mantém o último recebido.
   O caixa e a venda mostram o romaneio e o entregador.
 - **`order.created`:** só um aviso. O FarmaERP busca o pedido pela rota 4.
+
+## 6. Produtos da filial (Flow → FarmaERP)
+
+O Flow busca a lista de produtos de cada filial para montar a loja online e a venda pelo aplicativo.
+Chama a cada atualização do catálogo (15 minutos por padrão, configurável por filial).
+
+`GET {API do FarmaERP}/integrations/flow/branches/{id da filial no FarmaERP}/products?limit=1000[&cursor=...]`
+
+- **Endereço:** mesmo prefixo e mesmo endereço base do webhook (seção 5). Só HTTPS, sem
+  redirecionamento.
+- **Assinatura:** igual à do webhook, com o corpo vazio:
+  - `X-Flow-Timestamp`: segundos Unix;
+  - `X-Flow-Signature: sha256=<hex>`, que é o HMAC-SHA256 de `"{timestamp}."` (o timestamp seguido
+    de um ponto) com a chave da filial.
+- **Respostas de erro:**
+  - `401`: assinatura que não confere, chave de outra filial, filial sem chave ou timestamp fora de
+    5 minutos (sempre a mesma resposta);
+  - `404`: filial inexistente;
+  - `422`: `limit` ou `cursor` fora do formato.
+
+Resposta `200`:
+
+```json
+{
+  "products": [
+    {
+      "code": "1",
+      "name": "Dipirona Exemplo 500 mg 20 comprimidos",
+      "price": "12.90",
+      "stock": "33",
+      "barcode": "7890000000017",
+      "list_price": "15.00",
+      "unit": "UN",
+      "category": "Medicamentos",
+      "manufacturer": "Laboratório Exemplo",
+      "active_ingredient": "Dipirona"
+    },
+    { "code": "3", "name": "Soro Fisiológico 0,9% 500 ml", "price": "5.00", "stock": "0", "barcode": "7890000000055", "unit": "FR" }
+  ],
+  "next_cursor": "Mw"
+}
+```
+
+- **Sempre vêm:**
+  - `code`: código do produto no FarmaERP, o mesmo que o pedido do Flow manda em
+    `items[].product_code` (seção 4);
+  - `name`: nome do produto;
+  - `price`: preço de venda da filial;
+  - `stock`: estoque da filial (pode ser zero ou negativo; o Flow tira esses da loja).
+- **Opcionais (não vêm quando estão vazios):**
+  - `barcode`: código de barras principal;
+  - `list_price`: preço "de", o PMC da filial, só quando é maior que `price`;
+  - `unit`: unidade (`UN`, `CX`, `FR`...);
+  - `category`: o departamento do produto (1º nível da categoria);
+  - `manufacturer`, `active_ingredient`: fabricante e princípio ativo.
+- **Decimais:** texto com ponto, sem separador de milhar (`"12.90"`, `"2.5"`).
+- **Quais produtos vêm:** os ativos na filial, com preço, sem o bloqueio de venda online do
+  cadastro. Ficam fora os controlados (Portaria 344 e antimicrobianos), que não podem ser vendidos à
+  distância, e o produto da taxa de entrega. Custo, margem e fornecedor nunca vêm.
+- **Páginas:**
+  - `limit`: de 1 a 1000 (sem ele, 1000);
+  - ordem pelo `code`, estável entre as páginas;
+  - `next_cursor`: texto opaco para pedir a página seguinte em `cursor`; `null` na última página.
+    Cada página traz um cursor novo.

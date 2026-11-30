@@ -1,4 +1,4 @@
-import { Body as RequestBody, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Delete, Get, Header, Headers, HttpCode, Inject, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -133,5 +133,20 @@ export class FlowWebhookController {
     @Headers('x-flow-signature') signature: unknown,
   ) {
     return this.orders.webhook(branchId, request.rawBody, timestamp, signature);
+  }
+
+  /** Lista de produtos da filial (contrato, seção 6): leitura assinada como o webhook, corpo vazio. */
+  @Get(':branchId/products')
+  @Header('Cache-Control', 'no-store')
+  // Até 50 páginas por filial, todas as filiais do mesmo endereço do Flow.
+  @Throttle({ default: { limit: 600, ttl: 60_000 } })
+  products(
+    @Param('branchId') branchId: string,
+    @Query('limit') limit: unknown,
+    @Query('cursor') cursor: unknown,
+    @Headers('x-flow-timestamp') timestamp: unknown,
+    @Headers('x-flow-signature') signature: unknown,
+  ) {
+    return this.orders.products(branchId, limit, cursor, timestamp, signature);
   }
 }
