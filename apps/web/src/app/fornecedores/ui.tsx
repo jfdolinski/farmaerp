@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { MouseEvent, useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
-import { StateSelect } from "../produtos/commercial-ui";
+import { AddressFields } from "../address-fields";
 import { keepValues } from "../produtos/ui";
 import styles from "../terminais/page.module.css";
 import {
@@ -98,18 +98,7 @@ function SupplierFields({ values, disabled }: { values: SupplierValues; disabled
         <Field label="Telefone" name="phone" initial={values.phone} maxLength={20} disabled={disabled} />
         <Field label="E-mail" name="email" type="email" initial={values.email} maxLength={200} size={30} disabled={disabled} />
       </div>
-      <div className={styles.inline}>
-        <Field label="CEP" name="postalCode" initial={values.postal_code} maxLength={10} disabled={disabled} />
-        <Field label="Rua" name="street" initial={values.street} maxLength={150} size={30} disabled={disabled} />
-        <Field label="Número" name="streetNumber" initial={values.street_number} maxLength={20} disabled={disabled} />
-        <Field label="Complemento" name="complement" initial={values.complement} maxLength={100} disabled={disabled} />
-      </div>
-      <div className={styles.inline}>
-        <Field label="Bairro" name="district" initial={values.district} maxLength={100} disabled={disabled} />
-        <Field label="Cidade" name="city" initial={values.city} maxLength={100} disabled={disabled} />
-        <Field label="Código IBGE da cidade" name="cityCode" initial={values.city_code} maxLength={7} disabled={disabled} />
-        <StateSelect value={values.state} disabled={disabled} />
-      </div>
+      <AddressFields values={values} disabled={disabled} />
       <p className={styles.hint}>A inscrição estadual é conferida pelo estado: informe os dois juntos.</p>
       {values.correction_by_email !== undefined && (
         <label className={styles.check}>

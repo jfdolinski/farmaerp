@@ -377,3 +377,44 @@ button.danger[type="submit"] {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Sugestões de rua sob o campo (endereço com CEP). */
+.suggestHost {
+  position: relative;
+}
+
+.suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  min-width: 100%;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.suggestions button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.suggestions button:hover,
+.suggestions button:focus-visible {
+  background: var(--brand-soft);
+}

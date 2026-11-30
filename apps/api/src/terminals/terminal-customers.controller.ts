@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { asBody, requireUuid } from '../common/parse.js';
-import { isValidCnpj } from '../customers/customers.controller.js';
+import { addressData, isValidCnpj, phoneData } from '../customers/customers.controller.js';
 import { lookupCnpj } from '../customers/cnpj-lookup.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -86,6 +86,31 @@ export class TerminalCustomersController {
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_create_customer($1, $2::jsonb) AS result', [
         operatorId,
+        JSON.stringify(data),
+      ]);
+      return rows[0].result;
+    });
+  }
+
+  /**
+   * Endereço ou telefone do cliente pelo caixa (com internet): o operador precisa poder cadastrar
+   * cliente na filial. Devolve o cliente atualizado para o caixa guardar.
+   */
+  @Post(':id/contacts')
+  @HttpCode(200)
+  saveContact(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const customerId = requireUuid(id);
+    const operatorId = requireUuid(body.operatorId);
+    const contactId = body.contactId === undefined || body.contactId === null ? null : requireUuid(body.contactId);
+    if (body.kind !== 'address' && body.kind !== 'phone') throw new AppError('FA005');
+    const data = body.kind === 'address' ? addressData(asBody(body.data)) : phoneData(asBody(body.data));
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_save_customer_contact($1, $2, $3, $4, $5::jsonb) AS result', [
+        operatorId,
+        customerId,
+        body.kind,
+        contactId,
         JSON.stringify(data),
       ]);
       return rows[0].result;

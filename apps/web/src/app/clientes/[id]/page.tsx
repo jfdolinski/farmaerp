@@ -8,6 +8,7 @@ import { CustomerGroupSelect } from "../../descontos/ui";
 import { CreditSection } from "../../crediario/section";
 import { CashbackSection } from "../../cashback/section";
 import { CustomerHistorySection } from "../history";
+import { type CustomerContacts, CustomerContactsSection } from "../contacts";
 import { CHANNELS, documentText, PURPOSES } from "../format";
 import {
   AgreementRow,
@@ -105,7 +106,7 @@ async function CustomerContent({ params, searchParams }: { params: Params; searc
     { id: "lgpd", label: "Consentimentos" },
   ];
   const tab = activeTab(tabs, (await searchParams).aba);
-  const [agreements, groups, curves] = await Promise.all([
+  const [agreements, groups, curves, contacts] = await Promise.all([
     tab === "convenios" && canAgree ? apiFetch<AgreementRow[]>("/admin/agreements") : null,
     tab === "cadastro" ? apiFetch<{ id: string; name: string }[]>("/admin/customer-groups") : null,
     tab === "compras"
@@ -113,6 +114,7 @@ async function CustomerContent({ params, searchParams }: { params: Params; searc
           { branch_id: string; branch_name: string; curve: string; sales_count: number; calculated_at: string }[]
         >(`/admin/abc/customers/${encodeURIComponent(customer.id)}`)
       : null,
+    tab === "cadastro" ? apiFetch<CustomerContacts>(`/admin/customers/${encodeURIComponent(customer.id)}/contacts`) : null,
   ]);
   const available = agreements?.ok
     ? agreements.data.filter((agreement) => !customer.agreements.some((link) => link.agreement_id === agreement.id))
@@ -138,6 +140,18 @@ async function CustomerContent({ params, searchParams }: { params: Params; searc
                 {documentText(customer.document)}
               </p>
               <EditCustomerForm values={customer} canManage={canManage} />
+            </section>
+
+            <section className={styles.card}>
+              <h2>Endereços e telefones</h2>
+              <p className={styles.hint}>
+                O principal de cada lista vai para a nota e aparece primeiro na entrega. Digite o CEP para preencher o endereço.
+              </p>
+              {contacts?.ok ? (
+                <CustomerContactsSection customerId={customer.id} contacts={contacts.data} canManage={canManage} />
+              ) : (
+                contacts && <ErrorNotice error={contacts.error} />
+              )}
             </section>
 
             <section className={styles.card}>

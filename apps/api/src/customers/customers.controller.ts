@@ -4,9 +4,11 @@ import {
   Get,
   HttpCode,
   Inject,
+  Delete,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -89,6 +91,45 @@ const customerData = (body: Body) => ({
   stateRegistration: optionalText(body, 'stateRegistration', 20),
   ieIndicator: optionalText(body, 'ieIndicator', 1),
 });
+
+/** Endereço e telefone vêm à parte (listas do cliente): no cadastro, só mexem quando vêm no pedido. */
+const CONTACT_KEYS = ['phone', 'postalCode', 'street', 'streetNumber', 'complement', 'district', 'city', 'cityCode', 'state'] as const;
+
+const ADDRESS_LABELS = new Set(['home', 'work', 'other']);
+const PHONE_LABELS = new Set(['mobile', 'home', 'work', 'other']);
+const optionalFlag = (body: Body, key: string) => {
+  const value = body[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'boolean') throw new AppError('FA005');
+  return value;
+};
+export const addressData = (body: Body) => {
+  const label = optionalText(body, 'label', 10);
+  if (label !== null && !ADDRESS_LABELS.has(label)) throw new AppError('FA676');
+  return {
+    label: label ?? 'home',
+    postalCode: optionalText(body, 'postalCode', 20),
+    street: optionalText(body, 'street', 150),
+    streetNumber: optionalText(body, 'streetNumber', 20),
+    complement: optionalText(body, 'complement', 100),
+    district: optionalText(body, 'district', 100),
+    city: optionalText(body, 'city', 100),
+    cityCode: optionalText(body, 'cityCode', 10),
+    state: optionalText(body, 'state', 2),
+    reference: optionalText(body, 'reference', 200),
+    isPrimary: optionalFlag(body, 'isPrimary'),
+  };
+};
+export const phoneData = (body: Body) => {
+  const label = optionalText(body, 'label', 10);
+  if (label !== null && !PHONE_LABELS.has(label)) throw new AppError('FA677');
+  return {
+    label: label ?? 'mobile',
+    number: optionalText(body, 'number', 30),
+    whatsapp: optionalFlag(body, 'whatsapp'),
+    isPrimary: optionalFlag(body, 'isPrimary'),
+  };
+};
 
 const dependentData = (body: Body) => ({
   name: optionalText(body, 'name', 150),
@@ -215,10 +256,69 @@ export class CustomersController {
   @Patch(':id')
   async update(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const customerId = requireUuid(id);
-    const data = customerData(asBody(rawBody));
+    const body = asBody(rawBody);
+    const data: Record<string, unknown> = customerData(body);
+    for (const key of CONTACT_KEYS) if (!(key in body)) delete data[key];
     await this.database.withContext((client) =>
       client.query('SELECT app.update_customer($1, $2::jsonb)', [customerId, JSON.stringify(data)]),
     );
+    return { status: 'ok' };
+  }
+
+  /** Endereços (Casa, Trabalho, Outro) e telefones do cliente, o principal primeiro. */
+  @Get(':id/contacts')
+  contacts(@Param('id') id: string) {
+    const customerId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ c: unknown }>('SELECT app.customer_contacts($1) AS c', [customerId]);
+      if (!rows[0].c) throw new AppError('FA006');
+      return rows[0].c;
+    });
+  }
+
+  @Post(':id/addresses')
+  addAddress(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    return this.saveContact('address', requireUuid(id), null, rawBody);
+  }
+
+  @Put(':id/addresses/:contactId')
+  updateAddress(@Param('id') id: string, @Param('contactId') contactId: string, @RequestBody() rawBody: unknown) {
+    return this.saveContact('address', requireUuid(id), requireUuid(contactId), rawBody);
+  }
+
+  @Post(':id/phones')
+  addPhone(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    return this.saveContact('phone', requireUuid(id), null, rawBody);
+  }
+
+  @Put(':id/phones/:contactId')
+  updatePhone(@Param('id') id: string, @Param('contactId') contactId: string, @RequestBody() rawBody: unknown) {
+    return this.saveContact('phone', requireUuid(id), requireUuid(contactId), rawBody);
+  }
+
+  @Delete(':id/addresses/:contactId')
+  @HttpCode(200)
+  removeAddress(@Param('contactId') contactId: string) {
+    return this.removeContact('address', requireUuid(contactId));
+  }
+
+  @Delete(':id/phones/:contactId')
+  @HttpCode(200)
+  removePhone(@Param('contactId') contactId: string) {
+    return this.removeContact('phone', requireUuid(contactId));
+  }
+
+  private saveContact(kind: 'address' | 'phone', customerId: string, contactId: string | null, rawBody: unknown) {
+    const data = kind === 'address' ? addressData(asBody(rawBody)) : phoneData(asBody(rawBody));
+    const fn = kind === 'address' ? 'app.save_customer_address' : 'app.save_customer_phone';
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>(`SELECT ${fn}($1, $2, $3::jsonb) AS id`, [customerId, contactId, JSON.stringify(data)]);
+      return { id: rows[0].id };
+    });
+  }
+
+  private async removeContact(kind: 'address' | 'phone', contactId: string) {
+    await this.database.withContext((client) => client.query('SELECT app.remove_customer_contact($1, $2)', [kind, contactId]));
     return { status: 'ok' };
   }
 

@@ -2,7 +2,8 @@
 
 import { MouseEvent, useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
-import { RegionSelect, StateSelect } from "../produtos/commercial-ui";
+import { AddressFields } from "../address-fields";
+import { RegionSelect } from "../produtos/commercial-ui";
 import { keepValues } from "../produtos/ui";
 import styles from "../terminais/page.module.css";
 import {
@@ -96,18 +97,10 @@ export function BranchFields({ values, disabled }: { values: BranchValues; disab
         <Field label="Telefone" name="phone" initial={values.phone} maxLength={20} disabled={disabled} />
       </div>
       <div className={styles.inline}>
-        <Field label="CEP" name="postalCode" initial={values.postal_code} maxLength={10} disabled={disabled} />
-        <Field label="Rua" name="street" initial={values.street} maxLength={150} size={30} disabled={disabled} />
-        <Field label="Número" name="streetNumber" initial={values.street_number} maxLength={20} disabled={disabled} />
-        <Field label="Complemento" name="complement" initial={values.complement} maxLength={100} disabled={disabled} />
       </div>
-      <div className={styles.inline}>
-        <Field label="Bairro" name="district" initial={values.district} maxLength={100} disabled={disabled} />
-        <Field label="Cidade" name="city" initial={values.city} maxLength={100} disabled={disabled} />
-        <Field label="Código IBGE da cidade" name="cityCode" initial={values.city_code} maxLength={7} disabled={disabled} />
-        <StateSelect value={values.state} disabled={disabled} />
+      <AddressFields values={values} disabled={disabled}>
         <RegionSelect value={values.pmc_region} disabled={disabled} />
-      </div>
+      </AddressFields>
     </>
   );
 }

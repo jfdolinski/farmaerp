@@ -57,22 +57,25 @@ function handleFailure(error: ApiError, next: string): CustomerFormState {
   return { error };
 }
 
+/** Campo que não está no formulário não vai (a ficha grava endereços e telefones à parte). */
+const present = (form: FormData, field: string) => (form.has(field) ? optional(form, field) : undefined);
+
 const customerBody = (form: FormData) => ({
   personType: optional(form, "personType"),
   document: optional(form, "document"),
   name: optional(form, "name"),
   tradeName: optional(form, "tradeName"),
   birthDate: optional(form, "birthDate"),
-  phone: optional(form, "phone"),
+  phone: present(form, "phone"),
   email: optional(form, "email"),
-  postalCode: optional(form, "postalCode"),
-  street: optional(form, "street"),
-  streetNumber: optional(form, "streetNumber"),
-  complement: optional(form, "complement"),
-  district: optional(form, "district"),
-  city: optional(form, "city"),
-  cityCode: optional(form, "cityCode"),
-  state: optional(form, "state"),
+  postalCode: present(form, "postalCode"),
+  street: present(form, "street"),
+  streetNumber: present(form, "streetNumber"),
+  complement: present(form, "complement"),
+  district: present(form, "district"),
+  city: present(form, "city"),
+  cityCode: present(form, "cityCode"),
+  state: present(form, "state"),
   stateRegistration: optional(form, "stateRegistration"),
   ieIndicator: optional(form, "ieIndicator"),
 });
@@ -195,4 +198,48 @@ export async function recordConsent(
   if (!result.ok) return handleFailure(result.error, `/clientes/${customer}`);
   refresh();
   return { done: true, unchanged: !result.data.changed };
+}
+
+/** Endereço ou telefone do cliente: inclui (sem contactId) ou altera. */
+export async function saveCustomerContact(_previous: CustomerFormState, form: FormData): Promise<CustomerFormState> {
+  const id = encodeURIComponent(text(form, "customerId"));
+  const kind = text(form, "kind") === "phone" ? "phones" : "addresses";
+  const contactId = text(form, "contactId");
+  const body =
+    kind === "phones"
+      ? {
+          label: optional(form, "label"),
+          number: optional(form, "number"),
+          whatsapp: form.get("whatsapp") === "on",
+          isPrimary: form.get("isPrimary") === "on",
+        }
+      : {
+          label: optional(form, "label"),
+          postalCode: optional(form, "postalCode"),
+          street: optional(form, "street"),
+          streetNumber: optional(form, "streetNumber"),
+          complement: optional(form, "complement"),
+          district: optional(form, "district"),
+          city: optional(form, "city"),
+          cityCode: optional(form, "cityCode"),
+          state: optional(form, "state"),
+          reference: optional(form, "reference"),
+          isPrimary: form.get("isPrimary") === "on",
+        };
+  const path = `/admin/customers/${id}/${kind}${contactId ? `/${encodeURIComponent(contactId)}` : ""}`;
+  const result = await apiFetch(path, { method: contactId ? "PUT" : "POST", body });
+  if (!result.ok) return handleFailure(result.error, `/clientes/${id}`);
+  refresh();
+  return { done: true };
+}
+
+/** Tira o endereço ou o telefone (o próximo vira principal, se era o principal). */
+export async function removeCustomerContact(_previous: CustomerFormState, form: FormData): Promise<CustomerFormState> {
+  const id = encodeURIComponent(text(form, "customerId"));
+  const kind = text(form, "kind") === "phone" ? "phones" : "addresses";
+  const contactId = encodeURIComponent(text(form, "contactId"));
+  const result = await apiFetch(`/admin/customers/${id}/${kind}/${contactId}`, { method: "DELETE" });
+  if (!result.ok) return handleFailure(result.error, `/clientes/${id}`);
+  refresh();
+  return { done: true };
 }

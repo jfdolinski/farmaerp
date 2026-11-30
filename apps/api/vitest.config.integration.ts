@@ -15,6 +15,8 @@ export default defineConfig({
       DFE_WORKER: 'off',
       CATALOG_WORKER: 'off',
       FLOW_WORKER: 'off',
+      // Nunca consulta o ViaCEP de verdade: os testes usam um falso.
+      VIACEP_URL: 'off',
       DASHBOARD_WORKER: 'off',
       PBM_WORKER: 'off',
       MAIL_WORKER: 'off',

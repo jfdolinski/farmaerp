@@ -16,7 +16,8 @@ import {
   recordConsent,
   updateCustomer,
 } from "./actions";
-import { CHANNELS, PURPOSES, RELATIONSHIPS, STATES } from "./format";
+import { AddressFields } from "../address-fields";
+import { CHANNELS, PURPOSES, RELATIONSHIPS } from "./format";
 import styles from "../terminais/page.module.css";
 
 export interface CustomerValues {
@@ -102,10 +103,13 @@ function CustomerFields({
   values,
   personType,
   disabled,
+  withContacts = true,
 }: {
   values: CustomerValues;
   personType: string;
   disabled?: boolean;
+  /** Na ficha, endereços e telefones ficam nas listas próprias; no cadastro novo, o principal vem aqui. */
+  withContacts?: boolean;
 }) {
   const company = personType === "company";
   return (
@@ -148,119 +152,61 @@ function CustomerFields({
         )}
       </div>
       <div className={styles.inline}>
-        <Field
-          label="Telefone"
-          name="phone"
-          initial={values.phone}
-          inputMode="tel"
-          maxLength={20}
-          disabled={disabled}
-        />
-        <Field
-          label="E-mail"
-          name="email"
-          type="email"
-          initial={values.email}
-          maxLength={200}
-          size={30}
-          disabled={disabled}
-        />
-      </div>
-      <div className={styles.inline}>
-        <Field
-          label="CEP"
-          name="postalCode"
-          initial={values.postal_code}
-          inputMode="numeric"
-          maxLength={9}
-          size={10}
-          disabled={disabled}
-        />
-        <Field
-          label="Rua"
-          name="street"
-          initial={values.street}
-          maxLength={150}
-          size={30}
-          disabled={disabled}
-        />
-        <Field
-          label="Número"
-          name="streetNumber"
-          initial={values.street_number}
-          maxLength={20}
-          size={6}
-          disabled={disabled}
-        />
-        <Field
-          label="Complemento"
-          name="complement"
-          initial={values.complement}
-          maxLength={100}
-          disabled={disabled}
-        />
-      </div>
-      <div className={styles.inline}>
-        <Field
-          label="Bairro"
-          name="district"
-          initial={values.district}
-          maxLength={100}
-          disabled={disabled}
-        />
-        <Field
-          label="Cidade"
-          name="city"
-          initial={values.city}
-          maxLength={100}
-          disabled={disabled}
-        />
-        <Field
-          label="Código IBGE do município"
-          name="cityCode"
-          initial={values.city_code}
-          inputMode="numeric"
-          maxLength={7}
-          size={8}
-          disabled={disabled}
-        />
-        {company && (
-          <Field
-            label="Inscrição estadual"
-            name="stateRegistration"
-            initial={values.state_registration}
-            maxLength={20}
-            placeholder="Números ou ISENTO"
-            disabled={disabled}
-          />
+        {withContacts && (
+          <Field label="Telefone" name="phone" initial={values.phone} inputMode="tel" maxLength={20} disabled={disabled} />
         )}
-        {company && (
-          <label>
-            Contribuinte do ICMS (para a NF-e)
-            <select name="ieIndicator" defaultValue={values.ie_indicator ? String(values.ie_indicator) : ""} disabled={disabled}>
-              <option value="">Pela inscrição estadual</option>
-              <option value="1">Contribuinte (com inscrição)</option>
-              <option value="2">Contribuinte isento</option>
-              <option value="9">Não contribuinte</option>
-            </select>
-          </label>
+        <Field label="E-mail" name="email" type="email" initial={values.email} maxLength={200} size={30} disabled={disabled} />
+        {!withContacts && company && (
+          <>
+            {company && (
+              <Field
+                label="Inscrição estadual"
+                name="stateRegistration"
+                initial={values.state_registration}
+                maxLength={20}
+                placeholder="Números ou ISENTO"
+                disabled={disabled}
+              />
+            )}
+            {company && (
+              <label>
+                Contribuinte do ICMS (para a NF-e)
+                <select name="ieIndicator" defaultValue={values.ie_indicator ? String(values.ie_indicator) : ""} disabled={disabled}>
+                  <option value="">Pela inscrição estadual</option>
+                  <option value="1">Contribuinte (com inscrição)</option>
+                  <option value="2">Contribuinte isento</option>
+                  <option value="9">Não contribuinte</option>
+                </select>
+              </label>
+            )}
+          </>
         )}
-        <label>
-          Estado
-          <select
-            name="state"
-            defaultValue={values.state ?? ""}
-            disabled={disabled}
-          >
-            <option value="">Selecione</option>
-            {STATES.map((state) => (
-              <option key={state} value={state}>
-                {state}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
+      {withContacts && (
+        <AddressFields values={values} disabled={disabled}>
+          {company && (
+            <Field
+              label="Inscrição estadual"
+              name="stateRegistration"
+              initial={values.state_registration}
+              maxLength={20}
+              placeholder="Números ou ISENTO"
+              disabled={disabled}
+            />
+          )}
+          {company && (
+            <label>
+              Contribuinte do ICMS (para a NF-e)
+              <select name="ieIndicator" defaultValue={values.ie_indicator ? String(values.ie_indicator) : ""} disabled={disabled}>
+                <option value="">Pela inscrição estadual</option>
+                <option value="1">Contribuinte (com inscrição)</option>
+                <option value="2">Contribuinte isento</option>
+                <option value="9">Não contribuinte</option>
+              </select>
+            </label>
+          )}
+        </AddressFields>
+      )}
     </>
   );
 }
@@ -582,6 +528,7 @@ export function EditCustomerForm({
         values={values}
         personType={values.person_type ?? "individual"}
         disabled={!canManage}
+        withContacts={false}
       />
       {canManage && (
         <div>
