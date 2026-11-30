@@ -6,9 +6,10 @@ import { AppHeader } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { DESTINATION_LABELS, payoutText } from "../../devolucoes/labels";
-import { alertText, brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS } from "../labels";
+import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "../labels";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { getError } from "@farmaerp/error-catalog";
+import { SaleAuditSection, type AuditEvent } from "./audit";
 import { SaleDeliverySection, type SaleDeliveryInfo } from "./delivery";
 import { SaleEmailSection, type SaleEmailInfo } from "./email";
 
@@ -40,6 +41,12 @@ interface SaleDetail {
   customer_code: number | null;
   fiscal_model: string | null;
   fiscal_status: string;
+  /** normal, partially_returned, returned ou canceled. */
+  situation: string;
+  canceled_at: string | null;
+  cancel_reason: string | null;
+  /** Linha do tempo da venda (aba Auditoria). */
+  audit: AuditEvent[];
   /** Por que a nota não saiu, como o caixa mandou (código do catálogo e detalhe técnico). */
   nfce_pending: { code: string; detail: string | null; at: string } | null;
   nfce: {
@@ -140,10 +147,11 @@ async function SaleContent({ params, searchParams }: { params: Params; searchPar
   }
   const sale = result.data;
   const tabs: TabItem[] = [
-    { id: "resumo", label: "Resumo", attention: sale.alerts.length > 0 },
+    { id: "resumo", label: "Resumo" },
     { id: "itens", label: "Itens", count: sale.items.length },
     { id: "pagamento", label: "Pagamento" },
     ...(sale.returns.length > 0 ? [{ id: "devolucoes", label: "Devoluções", count: sale.returns.length }] : []),
+    { id: "auditoria", label: "Auditoria", attention: sale.alerts.length > 0 },
   ];
   const tab = activeTab(tabs, (await searchParams).aba);
 
@@ -172,6 +180,14 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               {dateTimeText(sale.sold_at)} · {sale.branch_name} · {sale.terminal_name} · Operador: {sale.operator_name}
               {sale.seller_name && ` · Vendedor: ${sale.seller_name}`}
             </p>
+            {sale.situation === "canceled" && (
+              <p className={styles.warning}>
+                Venda cancelada{sale.canceled_at ? ` em ${dateTimeText(sale.canceled_at)}` : ""}: {sale.cancel_reason}
+              </p>
+            )}
+            {(sale.situation === "returned" || sale.situation === "partially_returned") && (
+              <p className={styles.warning}>{SITUATION_LABELS[sale.situation]} (veja a aba Devoluções).</p>
+            )}
             {sale.coupon && <p>Cupom: {sale.coupon}</p>}
             <p>
               Cliente:{" "}
@@ -231,19 +247,6 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
 
           {sale.email && sale.customer_name && <SaleEmailSection saleId={sale.id} info={sale.email} />}
 
-          {sale.alerts.length > 0 && (
-            <section className={styles.card}>
-              <h2>Alertas</h2>
-              <ul className={styles.bullets}>
-                {sale.alerts.map((alert, index) => (
-                  <li key={index}>
-                    {alert.line !== null && <strong>Item {alert.line}: </strong>}
-                    {alertText(alert.kind, alert.detail)}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </>
       )}
 
@@ -333,6 +336,8 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
           </ul>
         </section>
       )}
+
+      {tab === "auditoria" && <SaleAuditSection events={sale.audit} />}
 
       {tab === "devolucoes" && (
         <section className={styles.card}>

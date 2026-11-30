@@ -194,6 +194,17 @@ describe('avisos ao Flow', () => {
     expect((await row(d.id)).finished_sent_at).not.toBeNull();
     await due(d.id);
     expect(await noticeOf(d.id)).toEqual([]);
+    // Auditoria da venda: a entrega, o envio ao Flow, a nota, os avisos, a baixa e o motivo do último aviso.
+    const audit = await asUser(a.admin, async (c) => (await c.query('SELECT app.sale_audit($1) AS a', [d.saleId])).rows[0].a);
+    expect(audit.map((e) => e.kind)).toEqual(expect.arrayContaining([
+      'sold', 'received', 'delivery', 'delivery_sent', 'nfce_emitted', 'nfce_authorized', 'flow_accepted', 'flow_finished',
+      'flow_notice_error', 'delivery_settled',
+    ]));
+    expect(audit.find((e) => e.kind === 'flow_notice_error').data).toEqual({ error: 'HTTP 409 ALREADY_FINISHED' });
+    expect(audit.find((e) => e.kind === 'delivery').data).toEqual({ mode: 'normal', on_delivery: true });
+    // Em ordem de tempo; quem não vê as vendas da filial não vê a auditoria.
+    expect(audit.map((e) => e.at)).toEqual([...audit.map((e) => e.at)].sort((x, y) => Date.parse(x) - Date.parse(y)));
+    expect(await asUser(operator, async (c) => (await c.query('SELECT app.sale_audit($1) AS a', [d.saleId])).rows[0].a)).toBeNull();
   });
 
   it('na 24ª tentativa desiste; recusa sem motivo grava resposta fora do formato', async () => {

@@ -5,7 +5,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS } from "./labels";
+import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "./labels";
 
 export const metadata: Metadata = { title: "Vendas · FarmaERP" };
 
@@ -22,9 +22,11 @@ interface SaleRow {
   payment_methods: string[];
   fiscal_status: string;
   alert_count: number;
+  /** normal, partially_returned, returned ou canceled. */
+  situation: string;
 }
 
-type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string }>;
+type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string; situacao?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
@@ -56,14 +58,17 @@ async function SalesContent({ searchParams }: { searchParams: SearchParams }) {
   const to = typeof params.ate === "string" && DAY.test(params.ate) ? params.ate : from;
   const branch = typeof params.filial === "string" ? params.filial : "";
   const onlyAlerts = params.alertas === "1";
-  const query = new URLSearchParams({ from, to, ...(branch ? { branch } : {}) });
+  const situation = typeof params.situacao === "string" && params.situacao in SITUATION_LABELS ? params.situacao : "";
+  const query = new URLSearchParams({ from, to, ...(branch ? { branch } : {}), ...(situation ? { situacao: situation } : {}) });
   const [sales, branches] = await Promise.all([
     apiFetch<SaleRow[]>(`/admin/sales?${query.toString()}`),
     apiFetch<{ id: string; name: string }[]>("/admin/branches"),
   ]);
   if (!sales.ok) redirectIfNeeded(sales.error, "/vendas");
   const rows = sales.ok ? sales.data.filter((row) => !onlyAlerts || row.alert_count > 0) : [];
-  const total = rows.reduce((sum, row) => sum + Number(row.total), 0);
+  // A cancelada aparece na lista, mas não soma.
+  const total = rows.filter((row) => row.situation !== "canceled").reduce((sum, row) => sum + Number(row.total), 0);
+  const canceled = rows.filter((row) => row.situation === "canceled").length;
 
   return (
     <>
@@ -95,6 +100,17 @@ async function SalesContent({ searchParams }: { searchParams: SearchParams }) {
             </select>
           </label>
           <label>
+            Situação
+            <select name="situacao" defaultValue={situation}>
+              <option value="">Todas</option>
+              {Object.entries(SITUATION_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             <input type="checkbox" name="alertas" value="1" defaultChecked={onlyAlerts} />
             Só com alerta
           </label>
@@ -107,6 +123,7 @@ async function SalesContent({ searchParams }: { searchParams: SearchParams }) {
             <p>
               <strong>{rows.length.toLocaleString("pt-BR")}</strong> {rows.length === 1 ? "venda" : "vendas"} ·{" "}
               <strong>{brl(total)}</strong>
+              {canceled > 0 && ` (${canceled === 1 ? "1 cancelada fora do total" : `${canceled} canceladas fora do total`})`}
             </p>
             <div className={styles.tableWrap}>
               <table>
@@ -138,6 +155,9 @@ async function SalesContent({ searchParams }: { searchParams: SearchParams }) {
                       <td>{row.payment_methods.map((method) => PAYMENT_LABELS[method] ?? method).join(", ")}</td>
                       <td>{brl(row.total)}</td>
                       <td>
+                        {row.situation !== "normal" && (
+                          <small className={styles.warning}>{SITUATION_LABELS[row.situation] ?? row.situation}</small>
+                        )}
                         <small>{FISCAL_LABELS[row.fiscal_status] ?? row.fiscal_status}</small>
                         {row.alert_count > 0 && (
                           <small className={styles.warning}>

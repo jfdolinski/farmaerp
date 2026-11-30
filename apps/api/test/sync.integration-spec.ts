@@ -341,9 +341,18 @@ describe('descida para o PDV contra o banco real', () => {
       status: 'authorized', protocol: '135260000000123', status_code: '100', reason: 'Autorizado o uso da NF-e', xml,
       emitted_at: new Date().toISOString(), authorized_at: new Date().toISOString(),
     } }]).expect(200)).body.results[0]).toMatchObject({ status: 'applied', code: null });
-    expect((await asManager(`/sales/${saleId}`).expect(200)).body).toMatchObject({
-      fiscal_status: 'authorized', nfce: { status: 'authorized', access_key: accessKey, protocol: '135260000000123' },
+    const withNote = (await asManager(`/sales/${saleId}`).expect(200)).body as Json;
+    expect(withNote).toMatchObject({
+      fiscal_status: 'authorized', situation: 'normal', nfce: { status: 'authorized', access_key: accessKey, protocol: '135260000000123' },
     });
+    // Aba Auditoria: a linha do tempo da venda.
+    expect((withNote.audit as Json[]).map((event) => event.kind)).toEqual(expect.arrayContaining(['sold', 'received', 'nfce_emitted', 'nfce_authorized']));
+    // Lista com a situação e o filtro.
+    const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    const normal = (await asManager(`/sales?from=${day}&to=${day}&situacao=normal`).expect(200)).body as Json[];
+    expect(normal.find((row) => row.id === saleId)).toMatchObject({ situation: 'normal' });
+    expect(((await asManager(`/sales?from=${day}&to=${day}&situacao=canceled`).expect(200)).body as Json[]).some((row) => row.id === saleId)).toBe(false);
+    expect((await asManager('/sales?situacao=perdida').expect(422)).body).toMatchObject({ code: 'FA005' });
     const download = await asManager(`/sales/${saleId}/nfce.xml`).expect(200);
     expect(download.headers['content-disposition']).toContain(`NFCe-${accessKey}.xml`);
     expect(download.text).toBe(xml);

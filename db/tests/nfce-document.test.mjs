@@ -186,6 +186,8 @@ describe('NFC-e do caixa na central', () => {
     expect(await row()).toMatchObject({ nfce_pending_code: 'FA730', nfce_pending_detail: null });
     expect(await push(a.terminal1, 'nfce_pending', { sale_id: saleId, code: 'FA723', detail: 'x'.repeat(400) })).toMatchObject({ status: 'applied' });
     expect((await row()).nfce_pending_detail).toHaveLength(300);
+    const audit = (await asUser(a.admin, 'SELECT app.sale_audit($1) AS a', [saleId]))[0].a;
+    expect(audit.find((e) => e.kind === 'nfce_pending').data).toMatchObject({ code: 'FA723' });
     for (const payload of [{ sale_id: saleId, code: 'erro' }, { sale_id: saleId }, { sale_id: 'x', code: 'FA723' }, { sale_id: uuidV7(), code: 'FA723' }]) {
       expect(await push(a.terminal1, 'nfce_pending', payload)).toMatchObject({ status: 'conflict', code: 'FA735' });
     }

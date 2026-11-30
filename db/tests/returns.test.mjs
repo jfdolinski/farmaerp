@@ -168,8 +168,18 @@ describe('devolução', () => {
     const afterSale = await batchBalance();
     const first = refund(sold, [[0, 1, 10]]);
     const second = refund(sold, [[0, 1, 10], [1, 1, 10]], { destination: 'credit' });
+    const situation = async () =>
+      (await readAs(a.admin, 'SELECT id, situation FROM app.list_sales($1, NULL, NULL)', [a.branch1.id])).find((r) => r.id === sold.id).situation;
+    expect(await situation()).toBe('normal');
     expect(codes(await push([['sale_return', first], ['sale_return', second]]))).toEqual([['applied', null], ['applied', null]]);
     expect(await batchBalance()).toBe(afterSale + 2);
+    // Devolvida em parte: na lista, no filtro, no detalhe e na auditoria (cada devolução com o código).
+    expect(await situation()).toBe('partially_returned');
+    expect((await readAs(a.admin, "SELECT id FROM app.list_sales($1, NULL, NULL, 'partially_returned')", [a.branch1.id])).map((r) => r.id)).toContain(sold.id);
+    const audit = (await readAs(a.admin, 'SELECT app.sale_audit($1) AS a', [sold.id]))[0].a;
+    expect(audit.filter((e) => e.kind === 'return').map((e) => e.data.code).sort()).toEqual([
+      (await returnRow(first.id)).code, (await returnRow(second.id)).code,
+    ].sort());
     const terminalNumber = (await ownerPool.query('SELECT number FROM terminal WHERE id = $1', [a.terminal1.id])).rows[0].number;
     expect(await returnRow(first.id)).toMatchObject({
       code: `D${terminalNumber}-${String(first.number).padStart(6, '0')}`, destination: 'cash', sale_id: sold.id,
@@ -179,6 +189,7 @@ describe('devolução', () => {
     expect(codes(await push([['sale_return', refund(sold, [[0, 1, 10]])]]))).toEqual([['conflict', 'FA894']]);
     const last = refund(sold, [[0, 1, 9.99]]);
     expect(codes(await push([['sale_return', last]]))).toEqual([['applied', null]]);
+    expect(await situation()).toBe('returned');
     expect(await batchBalance()).toBe(afterSale + 3);
     expect(codes(await push([['sale_return', refund(sold, [[0, 1, 0]])]]))).toEqual([['conflict', 'FA892']]);
     expect(codes(await push([['sale_return', refund(sold, [[1, 1, 0]])]]))).toEqual([['conflict', 'FA892']]);
