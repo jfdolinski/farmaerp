@@ -76,6 +76,32 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
     return { keyPrefix };
   }
 
+  /**
+   * Taxa de entrega para o caixa: pergunta ao Flow com a chave da filial do terminal. O caixa espera
+   * até 60 s; aqui, um pouco menos, para a resposta chegar antes. Sem ligação ou sem chave, FA670;
+   * Flow sem resposta, recusa ou sem a rota, FA684 (o caixa pede a taxa digitada).
+   */
+  async deliveryFee(input: { total: string; paymentType: string; mode: string; address: string; scheduledFor?: string }): Promise<{ fee: string }> {
+    if (!this.url) throw new AppError('FA670');
+    const { branchId, sealed } = await this.database.withContext(async (db) => {
+      const { rows } = await db.query<{ id: string; k: Buffer | null }>(
+        'SELECT branch_id AS id, encrypted_key AS k FROM app.pdv_flow_key()',
+      );
+      return { branchId: rows[0].id, sealed: rows[0].k };
+    });
+    if (!sealed) throw new AppError('FA670');
+    const key = open(sealed, keyContext(branchId)).toString('utf8');
+    const result = await new FlowClient(this.url, key, this.fetcher).deliveryFee(
+      { total: input.total, payment_type: input.paymentType, mode: input.mode, address: input.address, scheduled_for: input.scheduledFor },
+      55_000,
+    );
+    if (result.outcome !== 'ok' || result.feeCents === undefined) {
+      this.logger.pino.info({ context: 'FlowDeliveryService', outcome: result.outcome, error: result.error }, 'Taxa de entrega sem resposta do Flow');
+      throw new AppError('FA684');
+    }
+    return { fee: (result.feeCents / 100).toFixed(2) };
+  }
+
   /** Uma rodada: envia o que está na fila (até acabar ou dar o lote vazio). Devolve quantas tratou. */
   async sendDue(): Promise<number> {
     if (!this.url || this.running) return 0;

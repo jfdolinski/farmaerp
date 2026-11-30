@@ -365,4 +365,26 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(codeOf(await call({ productCode: product.code }, OPERATOR_EMAIL).expect(403))).toBe('FA002');
     expect((await call({ productCode: null }).expect(200)).body).toMatchObject({ fee_product_id: null });
   });
+  it('taxa de entrega para o caixa: o Flow calcula; sem a rota, recusa ou fora do formato, o caixa digita', async () => {
+    const fee = (body: Json) => request(server()).post('/terminals/flow/delivery-fee').set('X-Forwarded-For', ip)
+      .set('Authorization', `Bearer ${token}`).send(body);
+    const body = { total: '57.80', paymentType: 'cash', mode: 'express', address: 'Rua Exemplo, 100 - Centro' };
+    reply = (path) => path === '/api/erp/v1/delivery-fee' ? { status: 200, body: { fee: '7.50' } } : { status: 404, body: {} };
+    const before = received.length;
+    const first = await fee(body);
+    expect(first.body).toEqual({ fee: '7.50' });
+    expect(received.slice(before)).toContainEqual({
+      method: 'POST', path: '/api/erp/v1/delivery-fee', auth: `Bearer ${KEY}`,
+      body: { total: '57.80', payment_type: 'cash', mode: 'express', address: 'Rua Exemplo, 100 - Centro' },
+    });
+    reply = () => ({ status: 404, body: {} });
+    expect(codeOf(await fee(body).expect(503))).toBe('FA684');
+    reply = () => ({ status: 200, body: { fee: 'grátis' } });
+    expect(codeOf(await fee(body).expect(503))).toBe('FA684');
+    expect(codeOf(await fee({ ...body, paymentType: 'fiado' }).expect(422))).toBe('FA005');
+    expect(codeOf(await fee({ ...body, total: '-1' }).expect(422))).toBe('FA005');
+    service.useFlow(null);
+    expect(codeOf(await fee(body).expect(409))).toBe('FA670');
+    service.useFlow(base);
+  });
 });

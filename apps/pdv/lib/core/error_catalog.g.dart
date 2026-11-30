@@ -970,6 +970,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Preencha o endereço à mão ou tente de novo em alguns instantes.',
     retryable: true,
   ),
+  'FA682': ErrorCatalogEntry(
+    code: 'FA682',
+    message: 'O produto da taxa de entrega não está configurado.',
+    action: 'Peça para escolher o produto da taxa na retaguarda (Administração > Flow) e sincronize o caixa.',
+    retryable: false,
+  ),
+  'FA683': ErrorCatalogEntry(
+    code: 'FA683',
+    message: 'A forma de pagamento combinada não fecha com o total da entrega.',
+    action: 'Ajuste os valores (dinheiro, cartão e PIX) para somar o total, e o troco para cobrir o dinheiro.',
+    retryable: false,
+  ),
+  'FA684': ErrorCatalogEntry(
+    code: 'FA684',
+    message: 'O Flow não calculou a taxa de entrega.',
+    action: 'Digite a taxa de entrega.',
+    retryable: true,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

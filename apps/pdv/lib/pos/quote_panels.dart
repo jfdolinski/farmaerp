@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../customers/contacts_dialog.dart';
+import 'delivery_dialog.dart';
 
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
@@ -331,6 +332,27 @@ class _QuotePanelState extends State<QuotePanel> {
                     : () => (widget.dialog ?? (open) => open())(() => showStockReleaseDialog(context, controller)),
                 icon: const Icon(Icons.inventory_2_outlined),
                 label: Text('Liberar estoque negativo (${controller.linesNeedingStockRelease.length})'),
+              ),
+            // Entrega do orçamento (F5): vai junto para o caixa.
+            if (cart.delivery != null)
+              ListTile(
+                key: const Key('cart-delivery'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.local_shipping),
+                title: Text(cart.delivery!.summary),
+                trailing: IconButton(
+                  key: const Key('delivery-edit'),
+                  tooltip: 'MUDAR A ENTREGA',
+                  icon: const Icon(Icons.edit),
+                  onPressed: controller.busy ? null : () => (widget.dialog ?? (open) => open())(() => showDeliveryDialog(context, controller)),
+                ),
+              )
+            else if (controller.canDeliver)
+              OutlinedButton.icon(
+                key: const Key('delivery-open'),
+                onPressed: controller.busy ? null : () => (widget.dialog ?? (open) => open())(() => showDeliveryDialog(context, controller)),
+                icon: const Icon(Icons.local_shipping_outlined),
+                label: const Text('Entrega (F5)'),
               ),
             FilledButton.icon(
               key: const Key('quote-finish'),

@@ -1285,7 +1285,7 @@ class _TotalsPanel extends StatelessWidget {
               key: const Key('pay'),
               onPressed: cart.isEmpty ? null : controller.startPayment,
               icon: const Icon(Icons.payments),
-              label: const Text('Pagamento (F10)'),
+              label: Text((cart.delivery?.onDelivery ?? false) ? 'Finalizar: pagar na entrega (F10)' : 'Pagamento (F10)'),
             ),
             // Descarta a venda (ou o orçamento) em andamento; quem não tem a permissão chama o supervisor.
             if (!cart.isEmpty)
