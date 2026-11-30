@@ -406,6 +406,20 @@ class FakeApi implements TerminalApi {
     return PullItem(type: 'customer', id: customerId, data: current);
   }
 
+  /// Taxa de entrega: o que o Flow responde (ou a falha) e o que foi pedido.
+  Map<String, dynamic>? feeAnswer;
+  ApiException? feeFailure;
+  Completer<void>? feeGate;
+  final feeRequests = <Map<String, Object?>>[];
+
+  @override
+  Future<Map<String, dynamic>> deliveryFee({required String accessToken, required Map<String, Object?> data}) async {
+    feeRequests.add(data);
+    if (feeGate != null) await feeGate!.future;
+    if (feeFailure != null) throw feeFailure!;
+    return feeAnswer ?? (throw const ApiException('FA684'));
+  }
+
   @override
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode}) async {
     postalLookups++;

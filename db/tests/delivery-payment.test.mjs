@@ -220,3 +220,17 @@ describe('orçamento com entrega', () => {
     expect((await ownerPool.query('SELECT delivery FROM quote WHERE id = $1', [q.id])).rows[0].delivery).toBeNull();
   });
 });
+
+describe('chave do Flow para a taxa de entrega', () => {
+  it('o caixa usa a chave da própria filial; recusada pelo Flow ou sem chave, vem vazia', async () => {
+    const keyOf = (terminal) => asTerminal(async (c) => (await c.query('SELECT * FROM app.pdv_flow_key()')).rows[0], terminal);
+    await ownerPool.query('UPDATE branch_flow_key SET deleted_at = now() WHERE branch_id = $1 AND deleted_at IS NULL', [a.branch1.id]);
+    expect(await keyOf(a.terminal1)).toEqual({ branch_id: a.branch1.id, encrypted_key: null });
+    await asUser(a.admin, (c) => c.query('SELECT app.set_branch_flow_key($1, $2, $3)', [a.branch1.id, randomBytes(48), 'flw_taxa']));
+    expect((await keyOf(a.terminal1)).encrypted_key).toBeInstanceOf(Buffer);
+    expect((await keyOf(a.terminal2)).encrypted_key).toBeNull();
+    await ownerPool.query("UPDATE branch_flow_key SET refused_until = now() + interval '1 hour' WHERE branch_id = $1 AND deleted_at IS NULL", [a.branch1.id]);
+    expect((await keyOf(a.terminal1)).encrypted_key).toBeNull();
+    await expect(asUser(a.admin, (c) => c.query('SELECT * FROM app.pdv_flow_key()'))).rejects.toSatisfy(hasCode('FA306'));
+  });
+});

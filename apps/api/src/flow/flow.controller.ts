@@ -3,6 +3,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { SessionGuard } from '../auth/session.guard.js';
+import { TerminalGuard } from '../terminals/terminal.guard.js';
 import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -45,6 +46,38 @@ export class FlowKeysController {
     const id = requireUuid(branchId);
     await this.database.withContext((client) => client.query('SELECT app.clear_branch_flow_key($1)', [id]));
     return { status: 'ok' };
+  }
+}
+
+/** Taxa de entrega para o caixa (o Flow calcula). */
+@Controller('terminals/flow')
+@UseGuards(TerminalGuard)
+export class TerminalFlowController {
+  constructor(@Inject(FlowDeliveryService) private readonly flow: FlowDeliveryService) {}
+
+  @Post('delivery-fee')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  fee(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const total = body.total;
+    const address = body.address;
+    if (
+      typeof total !== 'string' || !/^\d{1,8}(\.\d{1,2})?$/.test(total) ||
+      (body.paymentType !== 'cash' && body.paymentType !== 'term') ||
+      (body.mode !== 'normal' && body.mode !== 'express' && body.mode !== 'scheduled') ||
+      typeof address !== 'string' || address.trim().length < 5 || address.length > 500 ||
+      (body.scheduledFor !== undefined && body.scheduledFor !== null && (typeof body.scheduledFor !== 'string' || Number.isNaN(Date.parse(body.scheduledFor))))
+    ) {
+      throw new AppError('FA005');
+    }
+    return this.flow.deliveryFee({
+      total,
+      paymentType: body.paymentType,
+      mode: body.mode,
+      address: address.trim(),
+      scheduledFor: typeof body.scheduledFor === 'string' ? body.scheduledFor : undefined,
+    });
   }
 }
 

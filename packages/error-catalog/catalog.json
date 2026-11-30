@@ -5017,5 +5017,29 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA682": {
+    "message": "O produto da taxa de entrega não está configurado.",
+    "action": "Peça para escolher o produto da taxa na retaguarda (Administração > Flow) e sincronize o caixa.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA683": {
+    "message": "A forma de pagamento combinada não fecha com o total da entrega.",
+    "action": "Ajuste os valores (dinheiro, cartão e PIX) para somar o total, e o troco para cobrir o dinheiro.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA684": {
+    "message": "O Flow não calculou a taxa de entrega.",
+    "action": "Digite a taxa de entrega.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

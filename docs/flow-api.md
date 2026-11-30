@@ -77,6 +77,26 @@ A venda foi cancelada depois de a entrega já estar no Flow.
 - **Entrega já feita:** `409 { "code": "ALREADY_DELIVERED" }`. O FarmaERP mostra na venda que a
   entrega não pôde ser cancelada.
 
+## 3a. Taxa de entrega (FarmaERP → Flow) — versão 2
+
+O operador marca a venda como entrega e pede a taxa. O FarmaERP espera até 60 segundos; sem
+resposta (ou com erro), o operador digita a taxa.
+
+`POST /erp/v1/delivery-fee`
+
+```json
+{ "total": "57.80", "payment_type": "cash", "mode": "express", "address": "Rua das Flores, 100 - Centro - Curitiba/PR", "scheduled_for": null }
+```
+
+- **`total`:** valor da venda sem a taxa.
+- **`payment_type`:** `cash` (à vista) ou `term` (a prazo).
+- **`mode`:** `normal`, `express` ou `scheduled` (com `scheduled_for`, data e hora).
+
+Resposta: `200 { "fee": "7.50" }`.
+
+**Pagar na entrega:** na criação da entrega (seção 2), `paid` vem `false` e `amount_to_collect` traz o
+total que o entregador recebe.
+
 ## 4. Pedidos do Flow (Flow → FarmaERP) — 9F-3b
 
 `GET /erp/v1/orders?status=pending` → `{ "orders": [ ... ] }`

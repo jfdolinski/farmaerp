@@ -24,6 +24,7 @@ const soro = '019a0000-0000-7000-8000-000000000061';
 const clonazepam = '019a0000-0000-7000-8000-000000000033';
 const diazepam = '019a0000-0000-7000-8000-000000000034';
 const customerId = '019a0000-0000-7000-8000-000000000032';
+const deliveryFee = '019a0000-0000-7000-8000-0000000000e1';
 const quoteId = '019a0000-0000-7000-8000-0000000000f9';
 
 final synced = DateTime(2026, 11, 24, 10);
@@ -57,12 +58,14 @@ LocalDatabase seeded({String profile = 'cashier'}) {
         'series': const [],
         'last_sale_number': null,
         'terminal_profile': profile,
+        'delivery_fee_product_id': deliveryFee,
       }),
       user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'sales.quote'], const {'sale_discount': 5}),
       user(clerkId, 6, 'Balconista Ana', const ['sales.quote'], const {'sale_discount': 5}),
       user(supervisorId, 2, 'Gerente Centro', const ['sales.sell', 'sales.zero_stock_release'], const {'sale_discount': 15}),
       product(dipirona, 1, 'Dipirona 500 mg', '7890000000017', 10),
       product(soro, 2, 'Soro Fisiológico', '7890000000024', 5),
+      product(deliveryFee, 99, 'Taxa de entrega', '2000000000992', 1),
       product(clonazepam, 4, 'Clonazepam 2 mg', '7890000000055', 24.5, controlledClass: 'B1'),
       product(diazepam, 5, 'Diazepam 10 mg', '7890000000062', 18, controlledClass: 'B1'),
       const PullItem(type: 'stock', id: dipirona, data: {'quantity': 10, 'batches': []}),
@@ -305,7 +308,7 @@ void main() {
       expect(controller.notice, isNull);
       final delivery = controller.cart.delivery!;
       expect([delivery.address, delivery.contactName, delivery.phone, delivery.note], ['Rua das Flores, 10', 'Joana', '41999990000', 'Portão azul']);
-      expect(delivery.summary, 'Entrega: Rua das Flores, 10 · Joana · (41) 99999-0000 · obs.: Portão azul');
+      expect(delivery.summary, 'Entrega normal: Rua das Flores, 10 · Joana · (41) 99999-0000 · obs.: Portão azul');
       controller.clearDelivery();
       expect(controller.cart.delivery, isNull);
       expect(controller.setDelivery(address: 'Rua das Flores, 10'), isTrue);
@@ -321,35 +324,77 @@ void main() {
       final deliveryItem = batch.lastWhere((item) => item.kind == 'sale_delivery');
       expect(batch.indexOf(deliveryItem), greaterThan(batch.indexOf(saleItem)));
       expect(deliveryItem.payload, {
-        'sale_id': saleItem.payload['id'], 'address': 'Rua das Flores, 10', 'contact_name': null, 'phone': null, 'note': null,
+        'sale_id': saleItem.payload['id'], 'address': 'Rua das Flores, 10', 'reference': null, 'contact_name': null, 'phone': null,
+        'note': null, 'mode': 'normal', 'fee': '0.00', 'payment_on_delivery': false,
       });
-      expect(printer.printed.values.last.map((l) => l.text), contains('Entrega: Rua das Flores, 10'));
+      expect(printer.printed.values.last.map((l) => l.text), contains('Entrega normal: Rua das Flores, 10'));
       expect(controller.info, contains('Entrega a caminho do Flow.'));
       expect(controller.cart.delivery, isNull);
       // Venda seguinte sem entrega não sobe entrega.
       await controller.identifySeller('3');
       controller.scan('7890000000017');
-      expect(controller.cart.isEmpty, isFalse);
       controller.startPayment();
       controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents));
       await controller.finish();
       expect(database.nextOutboxBatch().where((item) => item.kind == 'sale_delivery'), hasLength(1));
-      expect(controller.notice, isNull);
     });
 
-    test('venda de pedido do Flow e orçamento não marcam entrega', () async {
+    test('taxa vira o item da taxa com o valor da entrega; agendada precisa da hora; sem o produto da taxa, avisa', () async {
       await ready();
-      api.quoteResponse['F000012'] = {
-        'id': '019a0000-0000-7000-8000-0000000000fb', 'code': 'F000012', 'card_number': null, 'seller_id': null, 'customer_id': null,
-        'total': 10, 'source': 'flow', 'fulfillment': 'delivery', 'delivery_address': 'Rua A, 1', 'prepaid': false,
-        'items': [{'line': 1, 'product_id': dipirona, 'quantity': 1, 'unit_price': 10, 'discount': 0, 'total': 10, 'release': null}],
-      };
-      expect(await controller.loadQuote('F000012'), isTrue);
-      expect(controller.canDeliver, isFalse);
-      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isFalse);
-      expect(noticeCode(), 'FA666');
-      expect(controller.cart.delivery, isNull);
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      expect(controller.cart.totalCents, 1000);
+      final when = now.add(const Duration(days: 1));
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', mode: 'scheduled')), isFalse);
+      expect(noticeCode(), 'FA667');
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', mode: 'express', feeCents: 750, feeSource: 'flow')), isTrue);
+      final fee = controller.cart.lines.singleWhere((l) => l.deliveryFee);
+      expect([fee.product.id, fee.unitPriceCents, controller.cart.totalCents], [deliveryFee, 750, 1750]);
+      // O recálculo de preços não mexe na taxa; trocar a taxa troca o item.
+      controller.reprice();
+      expect(fee.unitPriceCents, 750);
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', mode: 'scheduled', scheduledFor: when, feeCents: 500)), isTrue);
+      expect(controller.cart.lines.where((l) => l.deliveryFee).single.unitPriceCents, 500);
+      expect(controller.cart.delivery!.feeSource, 'manual');
+      // Sem taxa: sem o item.
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10')), isTrue);
+      expect(controller.cart.lines.where((l) => l.deliveryFee), isEmpty);
+      // Tirar a entrega tira a taxa.
+      controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', feeCents: 300));
+      controller.clearDelivery();
+      expect(controller.cart.lines.where((l) => l.deliveryFee), isEmpty);
+      expect(controller.cart.totalCents, 1000);
+    });
 
+    test('pagar na entrega: a forma combinada fecha a venda e vai na nota; o dinheiro fica fora da gaveta', () async {
+      await ready();
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      // Forma combinada que não fecha com o total da taxa, método que o entregador não recebe e troco menor.
+      for (final planned in [
+        [(method: PaymentMethod.cash, cents: 1000)],
+        [(method: PaymentMethod.agreement, cents: 1500)],
+      ]) {
+        expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', feeCents: 500, onDelivery: true, planned: planned)), isFalse);
+        expect(noticeCode(), 'FA683');
+      }
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', feeCents: 500, onDelivery: true,
+          planned: const [(method: PaymentMethod.cash, cents: 1500)], changeForCents: 1000)), isFalse);
+      final drawer = database.cashInDrawerCents(controller.session!.id);
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', feeCents: 500, onDelivery: true,
+          planned: const [(method: PaymentMethod.cash, cents: 1000), (method: PaymentMethod.pix, cents: 500)], changeForCents: 5000)), isTrue);
+      controller.startPayment();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.notice, isNull);
+      final batch = database.nextOutboxBatch();
+      final sale = batch.lastWhere((item) => item.kind == 'sale');
+      expect((sale.payload['payments']! as List).map((p) => [(p as Map)['method'], p['amount']]), [['cash', 10.0], ['pix', 5.0]]);
+      expect(batch.lastWhere((item) => item.kind == 'sale_delivery').payload,
+          allOf(containsPair('payment_on_delivery', true), containsPair('change_for', '50.00'), containsPair('fee', '5.00')));
+      expect(database.cashInDrawerCents(controller.session!.id), drawer);
+    });
+
+    test('orçamento marca a entrega e leva ao caixa; o caixa recebe a forma e a taxa combinadas', () async {
       database.close();
       database = seeded(profile: 'quote');
       controller = PosController(
@@ -362,12 +407,41 @@ void main() {
       await controller.login('3', '2468');
       await controller.identifySeller('3');
       controller.scan('7890000000017');
-      expect(controller.cart.isEmpty, isFalse);
-      expect(controller.canDeliver, isFalse);
-      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isFalse);
+      expect(controller.canDeliver, isTrue);
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua das Flores, 10', feeCents: 600, onDelivery: true,
+          planned: const [(method: PaymentMethod.creditCard, cents: 1600)])), isTrue);
+      expect(await controller.finishQuote(printCoupon: false), isTrue);
+      final batch = database.nextOutboxBatch();
+      final quote = batch.lastWhere((item) => item.kind == 'quote');
+      final delivery = batch.lastWhere((item) => item.kind == 'quote_delivery');
+      expect(batch.indexOf(delivery), greaterThan(batch.indexOf(quote)));
+      expect(delivery.payload['quote_id'], quote.payload['id']);
+      expect(delivery.payload['delivery'], allOf(containsPair('fee', '6.00'), containsPair('payment_on_delivery', true),
+          containsPair('payments', [{'method': 'credit_card', 'amount': '16.00'}])));
+      expect((quote.payload['items']! as List).map((i) => (i as Map)['product_id']), [dipirona, deliveryFee]);
     });
 
-    test('autoatendimento não marca entrega', () async {
+    test('caixa puxa o orçamento com entrega: a taxa fica com o valor combinado', () async {
+      await ready();
+      api.quoteResponse['O1-000099'] = {
+        'id': '019a0000-0000-7000-8000-0000000000fd', 'code': 'O1-000099', 'card_number': null, 'seller_id': clerkId, 'customer_id': null,
+        'total': 16, 'source': 'pdv',
+        'delivery': {'address': 'Rua das Flores, 10', 'mode': 'express', 'fee': 6, 'fee_source': 'flow', 'payment_on_delivery': true,
+                     'payments': [{'method': 'credit_card', 'amount': 16}]},
+        'items': [
+          {'line': 1, 'product_id': dipirona, 'quantity': 1, 'unit_price': 10, 'discount': 0, 'total': 10, 'release': null},
+          {'line': 2, 'product_id': deliveryFee, 'quantity': 1, 'unit_price': 6, 'discount': 0, 'total': 6, 'release': null},
+        ],
+      };
+      expect(await controller.loadQuote('O1-000099'), isTrue);
+      expect(controller.cart.delivery, isNotNull);
+      expect(controller.cart.delivery!.mode, 'express');
+      expect(controller.cart.lines.singleWhere((l) => l.deliveryFee).unitPriceCents, 600);
+      expect(controller.cart.totalCents, 1600);
+      expect(controller.cart.delivery!.planned.single.method, PaymentMethod.creditCard);
+    });
+
+    test('autoatendimento também marca entrega', () async {
       database.close();
       database = seeded(profile: 'self_service');
       controller = PosController(
@@ -380,54 +454,95 @@ void main() {
       await ready();
       await controller.identifySeller('3');
       controller.scan('7890000000017');
-      expect([controller.session != null, controller.cart.isEmpty], [true, false]);
-      expect(controller.canDeliver, isFalse);
-      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isFalse);
-      expect(controller.cart.delivery, isNull);
+      expect(controller.canDeliver, isTrue);
+      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isTrue);
     });
 
-    testWidgets('F5 abre a entrega com o endereço e o telefone do cliente; salvar mostra no carrinho', (tester) async {
+    test('pedido do Flow não marca entrega (o Flow já cuida)', () async {
+      await ready();
+      api.quoteResponse['F000012'] = {
+        'id': '019a0000-0000-7000-8000-0000000000fb', 'code': 'F000012', 'card_number': null, 'seller_id': null, 'customer_id': null,
+        'total': 10, 'source': 'flow', 'fulfillment': 'delivery', 'delivery_address': 'Rua A, 1', 'prepaid': false,
+        'items': [{'line': 1, 'product_id': dipirona, 'quantity': 1, 'unit_price': 10, 'discount': 0, 'total': 10, 'release': null}],
+      };
+      expect(await controller.loadQuote('F000012'), isTrue);
+      expect(controller.canDeliver, isFalse);
+      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isFalse);
+      expect(noticeCode(), 'FA666');
+    });
+
+    test('taxa pelo Flow: a resposta vira a taxa; sem resposta, pede a taxa digitada', () async {
+      final asked = <Map<String, Object?>>[];
+      Object? answer;
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => now),
+        printer: () => printer,
+        terminalNumber: () => 1,
+        clock: () => now,
+        deliveryFeeQuote: (data) async {
+          asked.add(data);
+          final current = answer;
+          if (current is ApiException) throw current;
+          return current! as Map<String, dynamic>;
+        },
+      );
+      await ready();
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      answer = {'fee': '7.50'};
+      expect(await controller.quoteDeliveryFee(mode: 'express', address: 'Rua A, 10'), (cents: 750, code: null));
+      expect(asked.single, {'total': '10.00', 'paymentType': 'cash', 'mode': 'express', 'address': 'Rua A, 10', 'scheduledFor': null});
+      answer = const ApiException('FA684');
+      expect(await controller.quoteDeliveryFee(mode: 'normal', address: 'Rua A, 10'), (cents: null, code: 'FA684'));
+      answer = const ApiException('FA670');
+      expect((await controller.quoteDeliveryFee(mode: 'normal', address: 'Rua A, 10')).code, 'FA670');
+      answer = {'fee': 'grátis'};
+      expect((await controller.quoteDeliveryFee(mode: 'normal', address: 'Rua A, 10')).code, 'FA684');
+    });
+
+    testWidgets('F5 abre a entrega com os endereços do cliente; a taxa digitada e pagar na entrega', (tester) async {
       await tester.runAsync(ready);
       api.customerData[customerId] = {
         'code': 7, 'person_type': 'individual', 'name': 'Cliente Demonstração', 'document': '11144477735', 'phone': '41988887777',
-        'street': 'Rua das Flores', 'street_number': '10', 'district': 'Centro', 'city': 'Curitiba', 'state': 'PR',
+        'addresses': [
+          {'id': 'a1', 'label': 'work', 'street': 'Av. Sete', 'street_number': '700', 'city': 'Curitiba', 'state': 'PR', 'is_primary': true},
+        ],
+        'phones': [{'id': 'p1', 'label': 'mobile', 'number': '41988887777', 'whatsapp': true, 'is_primary': true}],
       };
       await tester.runAsync(() => controller.selectCustomer(customerId));
       await tester.runAsync(() => controller.identifySeller('3'));
       controller.scan('7890000000017');
-      await tester.binding.setSurfaceSize(const Size(1400, 1000));
+      await tester.binding.setSurfaceSize(const Size(1500, 1400));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('delivery-open')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('scan-field')));
       await tester.sendKeyEvent(LogicalKeyboardKey.f5);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delivery-dialog')), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('delivery-address'))).controller!.text, 'Rua das Flores, 10 - Centro - Curitiba/PR');
+      // O endereço do cliente já vem escolhido; o telefone também.
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('delivery-address-a1'))).selected, isTrue);
       expect(tester.widget<TextField>(find.byKey(const Key('delivery-phone'))).controller!.text, '41988887777');
-      expect(tester.widget<TextField>(find.byKey(const Key('delivery-contact'))).controller!.text, 'Cliente Demonstração');
-      // Endereço curto: fica na janela com o aviso.
-      await tester.enterText(find.byKey(const Key('delivery-address')), 'Rua');
+      // Sem a taxa decidida, não salva.
       await tester.tap(find.byKey(const Key('delivery-save')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('delivery-notice')), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('delivery-address')), 'Rua das Flores, 10');
-      await tester.enterText(find.byKey(const Key('delivery-note')), 'Portão azul');
+      expect(find.byKey(const Key('delivery-fee-error')), findsOneWidget);
+      // O Flow não responde (sem a ligação neste teste): pede a taxa digitada.
+      await tester.tap(find.byKey(const Key('delivery-fee-flow')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('delivery-fee-message')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('delivery-fee-manual')), '5,00');
+      await tester.tap(find.text(caps('Pagar na entrega')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byKey(const Key('delivery-amount-cash'))).controller!.text, '15,00');
+      await tester.enterText(find.byKey(const Key('delivery-change-for')), '50');
       await tester.tap(find.byKey(const Key('delivery-save')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delivery-dialog')), findsNothing);
-      expect(find.byKey(const Key('cart-delivery')), findsOneWidget);
-      expect(find.byKey(const Key('delivery-open')), findsNothing);
-      // O que se digita no PDV fica em caixa alta.
-      expect(controller.cart.delivery!.summary, 'Entrega: RUA DAS FLORES, 10 · Cliente Demonstração · (41) 98888-7777 · obs.: PORTÃO AZUL');
-      // Mudar: abre preenchida; tirar a entrega volta o botão.
-      await tester.tap(find.byKey(const Key('delivery-edit')));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byKey(const Key('delivery-note'))).controller!.text, 'PORTÃO AZUL');
-      await tester.tap(find.byKey(const Key('delivery-remove')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('cart-delivery')), findsNothing);
-      expect(find.byKey(const Key('delivery-open')), findsOneWidget);
+      expect(controller.cart.delivery!.address, contains('Av. Sete, 700'));
+      expect(controller.cart.delivery!.onDelivery, isTrue);
+      expect(controller.cart.totalCents, 1500);
+      expect(find.text(caps('Finalizar: pagar na entrega (F10)')), findsOneWidget);
       await tester.binding.setSurfaceSize(null);
     });
   });

@@ -67,6 +67,9 @@ class CartLine {
   SaleProduct product;
   int quantityMilli;
 
+  /// Taxa de entrega: o preço é o da entrega (do Flow ou digitado), não o do cadastro.
+  bool deliveryFee = false;
+
   /// Preço atual da loja: muda no recálculo.
   int unitPriceCents;
 
@@ -244,32 +247,120 @@ class SaleCustomer {
   final String? address;
 }
 
-/// Entrega pedida no caixa: sobe com a venda e a central manda ao Flow.
+/// Formas da entrega.
+const deliveryModes = {'normal': 'Normal', 'express': 'Expressa', 'scheduled': 'Agendada'};
+
+/// Forma de pagamento combinada para o entregador receber.
+const deliveryMethods = [PaymentMethod.cash, PaymentMethod.creditCard, PaymentMethod.debitCard, PaymentMethod.pix];
+
+/// Entrega da venda (ou do orçamento): sobe com a venda e a central manda ao Flow.
 class SaleDelivery {
-  const SaleDelivery({required this.address, this.contactName, this.phone, this.note});
+  const SaleDelivery({
+    required this.address,
+    this.reference,
+    this.contactName,
+    this.phone,
+    this.note,
+    this.mode = 'normal',
+    this.scheduledFor,
+    this.feeCents = 0,
+    this.feeSource,
+    this.onDelivery = false,
+    this.planned = const [],
+    this.changeForCents,
+  });
+
+  /// Entrega que veio com o orçamento (como a central guarda).
+  factory SaleDelivery.fromJson(Map<String, dynamic> json) {
+    int cents(Object? value) => value == null ? 0 : ((value as num) * 100).round();
+    return SaleDelivery(
+      address: json['address'] as String,
+      reference: json['reference'] as String?,
+      contactName: json['contact_name'] as String?,
+      phone: json['phone'] as String?,
+      note: json['note'] as String?,
+      mode: json['mode'] as String? ?? 'normal',
+      scheduledFor: json['scheduled_for'] == null ? null : DateTime.parse(json['scheduled_for'] as String),
+      feeCents: cents(json['fee']),
+      feeSource: json['fee_source'] as String?,
+      onDelivery: json['payment_on_delivery'] == true,
+      planned: [
+        for (final p in (json['payments'] as List? ?? const []).cast<Map<String, dynamic>>())
+          (method: PaymentMethod.values.firstWhere((m) => m.code == p['method']), cents: cents(p['amount'])),
+      ],
+      changeForCents: json['change_for'] == null ? null : cents(json['change_for']),
+    );
+  }
 
   final String address;
+
+  /// Ponto de referência para o entregador.
+  final String? reference;
   final String? contactName;
 
   /// Só os números, com DDD.
   final String? phone;
   final String? note;
 
-  Map<String, Object?> payload(String saleId) => {
-    'sale_id': saleId,
+  /// normal, express ou scheduled (com [scheduledFor]).
+  final String mode;
+  final DateTime? scheduledFor;
+
+  /// Taxa de entrega (entra na venda como o produto da taxa) e de onde veio: 'flow' ou 'manual'.
+  final int feeCents;
+  final String? feeSource;
+
+  /// O entregador recebe; [planned] é a forma combinada e [changeForCents], o troco para (dinheiro).
+  final bool onDelivery;
+  final List<({PaymentMethod method, int cents})> planned;
+  final int? changeForCents;
+
+  int get plannedCents => planned.fold(0, (sum, p) => sum + p.cents);
+  int get plannedCashCents => planned.where((p) => p.method == PaymentMethod.cash).fold(0, (sum, p) => sum + p.cents);
+
+  static String _money(int cents) => (cents / 100).toStringAsFixed(2);
+
+  Map<String, Object?> _common() => {
     'address': address,
+    'reference': reference,
     'contact_name': contactName,
     'phone': phone,
     'note': note,
+    'mode': mode,
+    if (scheduledFor != null) 'scheduled_for': scheduledFor!.toUtc().toIso8601String(),
+    'fee': _money(feeCents),
+    'fee_source': ?feeSource,
+    'payment_on_delivery': onDelivery,
+    if (onDelivery && changeForCents != null) 'change_for': _money(changeForCents!),
+  };
+
+  /// Entrega da venda (os pagamentos combinados são os da própria venda).
+  Map<String, Object?> payload(String saleId) => {'sale_id': saleId, ..._common()};
+
+  /// Entrega do orçamento: leva a forma combinada para o caixa.
+  Map<String, Object?> quotePayload(String quoteId) => {
+    'quote_id': quoteId,
+    'delivery': {
+      ..._common(),
+      'payments': [
+        if (onDelivery)
+          for (final p in planned) {'method': p.method.code, 'amount': _money(p.cents)},
+      ],
+    },
   };
 
   /// Para a tela e o comprovante.
   String get summary {
     final match = RegExp(r'^(\d{2})(\d{4,5})(\d{4})$').firstMatch(phone ?? '');
+    String two(int v) => v.toString().padLeft(2, '0');
+    final when = scheduledFor?.toLocal();
     return [
-      'Entrega: $address',
+      'Entrega ${deliveryModes[mode]?.toLowerCase() ?? mode}: $address',
+      if (reference != null) 'ref.: $reference',
+      if (when != null) 'para ${two(when.day)}/${two(when.month)} às ${two(when.hour)}:${two(when.minute)}',
       ?contactName,
       if (match != null) '(${match[1]}) ${match[2]}-${match[3]}',
+      if (onDelivery) 'pagar na entrega',
       if (note != null) 'obs.: $note',
     ].join(' · ');
   }

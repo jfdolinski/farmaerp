@@ -78,6 +78,7 @@ class PosController extends ChangeNotifier {
     this.onShiftClosed,
     this.customers,
     this.postal,
+    this.deliveryFeeQuote,
     this.networkStock,
     this.openQuotes,
     this.findQuote,
@@ -104,6 +105,9 @@ class PosController extends ChangeNotifier {
 
   /// CEP e rua para os endereços (cadastro de cliente e entrega).
   final PostalService? postal;
+
+  /// Consulta da taxa de entrega no Flow (pela central).
+  final Future<Map<String, dynamic>> Function(Map<String, Object?> data)? deliveryFeeQuote;
 
   /// Estoque do produto nas filiais do grupo (com internet).
   final Future<List<Map<String, dynamic>>> Function(String productId)? networkStock;
@@ -593,7 +597,7 @@ class PosController extends ChangeNotifier {
   /// O item deixaria o estoque negativo? Por encomenda, controlado (o lote é conferido na receita) e
   /// sem preço ficam de fora.
   bool _stockShort(SaleProduct product, int quantityMilli) =>
-      product.status != 'on_order' && product.controlledClass == null && product.priceCents != null &&
+      product.id != database.deliveryFeeProductId && product.status != 'on_order' && product.controlledClass == null && product.priceCents != null &&
       product.stockMilli - cart.quantityOf(product.id) - quantityMilli < 0;
 
   /// Minutos sem sincronizar, só quando passa do tempo da filial (o terminal está sem internet).
@@ -684,8 +688,9 @@ class PosController extends ChangeNotifier {
     final result = calculateDiscounts(database.discountRules, _discountLines, _discountContext());
     for (var index = 0; index < cart.lines.length; index += 1) {
       final line = cart.lines[index];
-      line.autoDiscountCents = line.pbm == null ? result[index].totalCents : 0;
-      line.autoApplied = line.pbm == null ? result[index].applied : const [];
+      // A taxa de entrega não entra nos descontos automáticos.
+      line.autoDiscountCents = line.pbm == null && !line.deliveryFee ? result[index].totalCents : 0;
+      line.autoApplied = line.pbm == null && !line.deliveryFee ? result[index].applied : const [];
     }
   }
 
@@ -765,6 +770,8 @@ class PosController extends ChangeNotifier {
   void reprice() {
     final before = cart.totalCents;
     for (final line in cart.lines) {
+      // A taxa de entrega fica com o valor da entrega.
+      if (line.deliveryFee) continue;
       final current = database.saleProductById(line.product.id);
       if (current?.priceCents != null) line.unitPriceCents = current!.priceCents!;
       final rate = line.discountRate;
@@ -933,6 +940,21 @@ class PosController extends ChangeNotifier {
       }
       final orders = [for (final quote in quotes) if (quote['source'] == 'flow') flowOrderText(quote)];
       cart.orderNote = orders.isEmpty ? null : orders.join('\n');
+      // Entrega do orçamento (a do primeiro que tiver): forma, taxa e pagamento combinado. A taxa
+      // volta com o valor combinado (não o do cadastro).
+      final quoteDelivery = quotes.map((quote) => quote['delivery']).whereType<Map<String, dynamic>>().firstOrNull;
+      if (quoteDelivery != null && cart.orderNote == null) {
+        final delivery = SaleDelivery.fromJson(quoteDelivery);
+        final feeProduct = database.deliveryFeeProductId;
+        for (final line in cart.lines) {
+          if (line.product.id == feeProduct) {
+            line.deliveryFee = true;
+            line.unitPriceCents = delivery.feeCents;
+          }
+        }
+        cart.delivery = delivery;
+        applyAutoDiscounts();
+      }
       final waiting = linesNeedingStockRelease.length;
       info = '${merged ? 'Orçamentos' : 'Orçamento'} ${cart.quoteCode} ${merged ? 'carregados' : 'carregado'}.'
           '${skipped.isEmpty ? '' : ' Ficou de fora: ${skipped.join('; ')}.'}'
@@ -949,33 +971,96 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  /// Entrega pelo Flow: só no caixa, com itens na venda e quando a venda não veio de pedido do Flow.
-  bool get canDeliver =>
-      !quoteMode && screen == 'cashier' && session != null && !cart.isEmpty && cart.orderNote == null && !paying;
+  /// Entrega pelo Flow: em qualquer tela de venda (caixa, autoatendimento e orçamento), com itens
+  /// na venda e quando a venda não veio de pedido do Flow.
+  bool get canDeliver => (quoteMode || session != null) && !cart.isEmpty && cart.orderNote == null && !paying;
 
-  /// Marca a venda para entrega. Endereço com rua e número (5 a 500 letras); telefone com DDD, se
-  /// informado; contato até 120 e observação até 500.
+  /// Total da venda sem a taxa de entrega (para conferir a forma combinada com a taxa nova).
+  int get totalWithoutDeliveryFeeCents =>
+      cart.totalCents - cart.lines.where((l) => l.deliveryFee).fold(0, (sum, l) => sum + l.totalCents);
+
+  /// Marca a venda para entrega (só o endereço e o contato; mantém a forma, a taxa e o pagamento).
   bool setDelivery({required String address, String contactName = '', String phone = '', String note = ''}) {
+    final current = cart.delivery;
+    return applyDelivery(SaleDelivery(
+      address: address,
+      contactName: contactName,
+      phone: phone,
+      note: note,
+      reference: current?.reference,
+      mode: current?.mode ?? 'normal',
+      scheduledFor: current?.scheduledFor,
+      feeCents: current?.feeCents ?? 0,
+      feeSource: current?.feeSource,
+      onDelivery: current?.onDelivery ?? false,
+      planned: current?.planned ?? const [],
+      changeForCents: current?.changeForCents,
+    ));
+  }
+
+  /// Marca a venda para entrega, com a forma, a taxa (lançada como o produto da taxa) e o pagamento
+  /// combinado. Endereço com 5 a 500 letras; telefone com DDD, se informado; contato até 120,
+  /// observação até 500 e referência até 200. Agendada precisa da data e hora. Pagar na entrega: a
+  /// forma combinada (dinheiro, cartão e PIX) fecha o total com a taxa, e o troco para cobre o dinheiro.
+  bool applyDelivery(SaleDelivery delivery) {
     if (cart.orderNote != null) {
       _fail('FA666');
       return false;
     }
     if (!canDeliver) return false;
-    String? clean(String value) {
-      final text = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+    String? clean(String? value) {
+      final text = (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
       return text.isEmpty ? null : text;
     }
 
-    final where = clean(address);
-    final who = clean(contactName);
-    final obs = clean(note);
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    final where = clean(delivery.address);
+    final who = clean(delivery.contactName);
+    final obs = clean(delivery.note);
+    final ref = clean(delivery.reference);
+    final digits = (delivery.phone ?? '').replaceAll(RegExp(r'\D'), '');
     if (where == null || where.length < 5 || where.length > 500 || (who?.length ?? 0) > 120 || (obs?.length ?? 0) > 500 ||
-        (digits.isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(digits))) {
+        (ref?.length ?? 0) > 200 || (digits.isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(digits)) ||
+        !deliveryModes.containsKey(delivery.mode) || (delivery.mode == 'scheduled') != (delivery.scheduledFor != null) ||
+        delivery.feeCents < 0) {
       _fail('FA667');
       return false;
     }
-    cart.delivery = SaleDelivery(address: where, contactName: who, phone: digits.isEmpty ? null : digits, note: obs);
+    final feeProduct = delivery.feeCents > 0 ? database.deliveryFeeProductId : null;
+    final feeLine = feeProduct == null ? null : database.saleProductById(feeProduct);
+    if (delivery.feeCents > 0 && feeLine == null) {
+      _fail('FA682');
+      return false;
+    }
+    if (delivery.onDelivery) {
+      final total = totalWithoutDeliveryFeeCents + delivery.feeCents;
+      if (delivery.planned.isEmpty || delivery.planned.any((p) => !deliveryMethods.contains(p.method) || p.cents <= 0) ||
+          delivery.plannedCents != total ||
+          (delivery.changeForCents != null && delivery.changeForCents! < delivery.plannedCashCents)) {
+        _fail('FA683');
+        return false;
+      }
+    }
+    cart.lines.removeWhere((line) => line.deliveryFee);
+    if (feeLine != null) {
+      final line = cart.add(feeLine, quantityMilli: 1000, merge: false);
+      line.deliveryFee = true;
+      line.unitPriceCents = delivery.feeCents;
+    }
+    cart.delivery = SaleDelivery(
+      address: where,
+      reference: ref,
+      contactName: who,
+      phone: digits.isEmpty ? null : digits,
+      note: obs,
+      mode: delivery.mode,
+      scheduledFor: delivery.scheduledFor,
+      feeCents: delivery.feeCents,
+      feeSource: delivery.feeCents > 0 ? delivery.feeSource ?? 'manual' : null,
+      onDelivery: delivery.onDelivery,
+      planned: delivery.onDelivery ? delivery.planned : const [],
+      changeForCents: delivery.onDelivery && delivery.plannedCashCents > 0 ? delivery.changeForCents : null,
+    );
+    applyAutoDiscounts();
     notice = null;
     notifyListeners();
     return true;
@@ -983,7 +1068,53 @@ class PosController extends ChangeNotifier {
 
   void clearDelivery() {
     cart.delivery = null;
+    cart.lines.removeWhere((line) => line.deliveryFee);
+    applyAutoDiscounts();
     notifyListeners();
+  }
+
+  /// Taxa de entrega pelo Flow: o valor da venda (sem a taxa), à vista ou a prazo, a forma e o
+  /// endereço. Espera até 60 s; sem resposta, recusa ou sem ligação, devolve o código para a tela pedir
+  /// a taxa digitada.
+  Future<({int? cents, String? code})> quoteDeliveryFee({
+    required String mode,
+    required String address,
+    DateTime? scheduledFor,
+    bool term = false,
+  }) async {
+    final quote = deliveryFeeQuote;
+    if (quote == null) return (cents: null, code: 'FA684');
+    try {
+      final json = await quote({
+        'total': (totalWithoutDeliveryFeeCents / 100).toStringAsFixed(2),
+        'paymentType': term ? 'term' : 'cash',
+        'mode': mode,
+        'address': address.trim(),
+        'scheduledFor': scheduledFor?.toUtc().toIso8601String(),
+      }).timeout(const Duration(seconds: 60));
+      final fee = json['fee'];
+      final text = fee is num ? fee.toStringAsFixed(2) : '${fee ?? ''}';
+      if (!RegExp(r'^\d{1,6}(\.\d{1,2})?$').hasMatch(text)) return (cents: null, code: 'FA684');
+      return (cents: (double.parse(text) * 100).round(), code: null);
+    } on TimeoutException {
+      return (cents: null, code: 'FA684');
+    } on ApiException catch (error) {
+      return (cents: null, code: error.code == 'FA670' ? 'FA670' : 'FA684');
+    }
+  }
+
+  /// Pagar na entrega: a venda fecha com a forma combinada (ela vai na nota) e o entregador recebe.
+  Future<void> finishOnDelivery() async {
+    final delivery = cart.delivery;
+    if (delivery == null || !delivery.onDelivery || quoteMode) return;
+    if (delivery.plannedCents != cart.totalCents) {
+      _fail('FA683');
+      return;
+    }
+    cart.payments
+      ..clear()
+      ..addAll([for (final p in delivery.planned) Payment(method: p.method, amountCents: p.cents)]);
+    await finish();
   }
 
   /// Resumo do pedido do Flow para o caixa: entrega ou retirada, se já foi pago, contato e observação.
@@ -2278,6 +2409,11 @@ class PosController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // Pagar na entrega: fecha com a forma combinada, sem passar pela tela de pagamento.
+    if (cart.delivery?.onDelivery ?? false) {
+      unawaited(finishOnDelivery());
+      return;
+    }
     paying = true;
     notice = null;
     notifyListeners();
@@ -2388,7 +2524,11 @@ class PosController extends ChangeNotifier {
       if (document != null) database.saveNfce(document, now: now);
       // Entrega: sobe logo depois da venda e a central manda ao Flow.
       final delivery = cart.delivery;
-      if (delivery != null) database.enqueue('sale_delivery', delivery.payload(saleId), now: now);
+      if (delivery != null) {
+        database.enqueue('sale_delivery', delivery.payload(saleId), now: now);
+        // Pagar na entrega: o dinheiro não está na gaveta (a baixa é na volta do entregador).
+        if (delivery.onDelivery) database.markPaymentsOnDelivery(saleId);
+      }
       final lines = buildReceipt(
         fiscal: database.fiscal,
         saleCode: draft.code,
@@ -2456,6 +2596,11 @@ class PosController extends ChangeNotifier {
         cardNumber: cardNumber,
       );
       database.saveQuote(draft.payload, code: draft.code, now: now);
+      // A entrega vai junto: o caixa recebe ao puxar o orçamento.
+      final quoteDelivery = cart.delivery;
+      if (quoteDelivery != null) {
+        database.enqueue('quote_delivery', quoteDelivery.quotePayload(draft.payload['id']! as String), now: now);
+      }
       final local = now.toLocal();
       final validUntil = DateTime(local.year, local.month, local.day).add(Duration(days: database.quoteValidityDays));
       final lines = buildQuoteReceipt(

@@ -60,12 +60,12 @@ export class FlowClient {
     private readonly fetcher: Fetcher = fetch,
   ) {}
 
-  private async call(path: string, init: RequestInit): Promise<Response | FlowOutcome> {
+  private async call(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response | FlowOutcome> {
     try {
       return await this.fetcher(`${this.url}${path}`, {
         ...init,
         redirect: 'manual',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: { Authorization: `Bearer ${this.key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
       });
     } catch (error) {
@@ -101,6 +101,20 @@ export class FlowClient {
     });
     if (!(response instanceof Response)) return response;
     return response.ok ? { outcome: 'ok' } : classify(response);
+  }
+
+  /**
+   * Taxa de entrega calculada pelo Flow (POST /erp/v1/delivery-fee): o valor da venda, à vista ou a
+   * prazo, a forma da entrega e o endereço. Devolve a taxa em centavos, ou o motivo de não ter.
+   */
+  async deliveryFee(body: unknown, timeoutMs: number): Promise<FlowOutcome & { feeCents?: number }> {
+    const response = await this.call('/erp/v1/delivery-fee', { method: 'POST', body: JSON.stringify(body) }, timeoutMs);
+    if (!(response instanceof Response)) return response;
+    if (!response.ok) return classify(response);
+    const fee = record(await response.json().catch(() => null)).fee;
+    const text = typeof fee === 'number' ? fee.toFixed(2) : typeof fee === 'string' ? fee : '';
+    if (!/^\d{1,6}(\.\d{1,2})?$/.test(text)) return { outcome: 'retry', error: 'invalid_response' };
+    return { outcome: 'ok', feeCents: Math.round(Number(text) * 100) };
   }
 
   /** Pedidos pendentes da loja (GET /erp/v1/orders?status=pending). */

@@ -1,12 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
+import '../core/error_display.dart';
+import '../customers/address_editor.dart';
+import '../customers/contacts_dialog.dart' show addressLine, phoneLabels, phoneText;
 import '../ui/caps.dart';
+import '../ui/date_field.dart';
 import '../ui/pdv_window.dart';
+import 'cart.dart';
+import 'money.dart';
 import 'pos_controller.dart';
 
-/// Entrega da venda (F5): endereço, contato, telefone e observação. Com o cliente identificado, vem o
-/// endereço e o telefone do cadastro. A entrega sobe com a venda e a central manda ao Flow.
+/// Entrega da venda (F5), em qualquer tela de venda: endereço (os do cliente ou um novo, pelo CEP),
+/// quem recebe e o telefone, a forma (normal, expressa, agendada), a taxa calculada pelo Flow (sem
+/// resposta em 60 s, digitada) e o pagamento: pago na loja ou pagar na entrega, com a forma combinada
+/// e o troco para. A entrega sobe com a venda e a central manda ao Flow.
 Future<void> showDeliveryDialog(BuildContext context, PosController controller) {
   if (!controller.canDeliver && controller.cart.orderNote == null) return Future.value();
   controller.clearNotice();
@@ -23,125 +33,459 @@ class _DeliveryDialog extends StatefulWidget {
 }
 
 class _DeliveryDialogState extends State<_DeliveryDialog> {
-  late final TextEditingController _address;
+  /// Endereço escolhido: 'current' (o da entrega já marcada), o id de um endereço do cliente ou 'new'.
+  String _choice = 'new';
+  final _address = AddressFields();
+  bool _saveToCustomer = true;
   late final TextEditingController _contact;
   late final TextEditingController _phone;
   late final TextEditingController _note;
-  final _contactFocus = FocusNode();
-  final _phoneFocus = FocusNode();
-  final _noteFocus = FocusNode();
+  final _scheduled = TextEditingController();
+  final _scheduledTime = TextEditingController();
+  String _mode = 'normal';
+
+  // Taxa: do Flow; sem resposta, digitada.
+  int? _feeCents;
+  String? _feeSource;
+  bool _feeLoading = false;
+  bool _feeManual = false;
+  String? _feeMessage;
+  final _feeText = TextEditingController();
+
+  // Pagamento: na loja (como sempre) ou na entrega, com a forma combinada.
+  bool _onDelivery = false;
+  final _amounts = {for (final method in deliveryMethods) method: TextEditingController()};
+  final _changeFor = TextEditingController();
+  bool _tried = false;
+  String? _error;
+
+  PosController get c => widget.controller;
+  List<Map<String, Object?>> get _addresses => c.cart.customer == null ? const [] : c.customerContacts(c.cart.customer!.id).addresses;
+  List<Map<String, Object?>> get _phones => c.cart.customer == null ? const [] : c.customerContacts(c.cart.customer!.id).phones;
 
   @override
   void initState() {
     super.initState();
-    final cart = widget.controller.cart;
-    final current = cart.delivery;
-    final customer = cart.customer;
-    _address = TextEditingController(text: current?.address ?? customer?.address ?? '');
+    final current = c.cart.delivery;
+    final customer = c.cart.customer;
+    final phones = _phones;
     _contact = TextEditingController(text: current?.contactName ?? customer?.name ?? '');
-    _phone = TextEditingController(text: current?.phone ?? customer?.phone ?? '');
+    _phone = TextEditingController(text: current?.phone ?? (phones.isEmpty ? customer?.phone : phones.first['number'] as String?) ?? '');
     _note = TextEditingController(text: current?.note ?? '');
+    if (current != null) {
+      _choice = 'current';
+      _address.reference.text = current.reference ?? '';
+      _mode = current.mode;
+      final when = current.scheduledFor?.toLocal();
+      if (when != null) {
+        String two(int v) => v.toString().padLeft(2, '0');
+        _scheduled.text = '${two(when.day)}/${two(when.month)}/${when.year}';
+        _scheduledTime.text = '${two(when.hour)}:${two(when.minute)}';
+      }
+      if (current.feeSource != null || current.feeCents > 0) {
+        _feeCents = current.feeCents;
+        _feeSource = current.feeSource ?? 'manual';
+        _feeManual = _feeSource == 'manual';
+        _feeText.text = formatCents(current.feeCents).replaceAll('R\$', '').trim();
+      }
+      _onDelivery = current.onDelivery;
+      for (final p in current.planned) {
+        _amounts[p.method]!.text = formatCents(p.cents).replaceAll('R\$', '').trim();
+      }
+      if (current.changeForCents != null) _changeFor.text = formatCents(current.changeForCents!).replaceAll('R\$', '').trim();
+    } else if (_addresses.isNotEmpty) {
+      _choice = _addresses.first['id']! as String;
+    }
   }
 
   @override
   void dispose() {
-    for (final controller in [_address, _contact, _phone, _note]) {
-      controller.dispose();
-    }
-    for (final node in [_contactFocus, _phoneFocus, _noteFocus]) {
-      node.dispose();
+    _address.dispose();
+    for (final field in [_contact, _phone, _note, _scheduled, _scheduledTime, _feeText, _changeFor, ..._amounts.values]) {
+      field.dispose();
     }
     super.dispose();
   }
 
-  void _save() {
-    final ok = widget.controller.setDelivery(
-      address: _address.text,
-      contactName: _contact.text,
-      phone: _phone.text,
-      note: _note.text,
-    );
-    if (ok) {
-      Navigator.pop(context);
-    } else {
-      setState(() {});
+  /// O endereço em uma linha (como vai para o Flow).
+  String get _addressText {
+    if (_choice == 'current') return c.cart.delivery?.address ?? '';
+    if (_choice != 'new') {
+      final chosen = _addresses.firstWhere((a) => a['id'] == _choice);
+      final cep = chosen['postal_code'] as String?;
+      return [addressLine(chosen), if (cep != null && cep.length == 8) 'CEP ${cep.substring(0, 5)}-${cep.substring(5)}'].join(' - ');
     }
+    final data = _address.toJson(withLabel: false);
+    final first = [data['street'], data['streetNumber']].whereType<String>().join(', ');
+    final cep = data['postalCode'] as String?;
+    return [
+      if (data['complement'] != null) '$first, ${data['complement']}' else first,
+      ?data['district'] as String?,
+      if (data['city'] != null) '${data['city']}/${data['state'] ?? ''}',
+      if (cep != null && cep.length == 8) 'CEP ${cep.substring(0, 5)}-${cep.substring(5)}',
+    ].where((part) => part.isNotEmpty).join(' - ');
   }
+
+  String? get _reference {
+    if (_choice != 'new' && _choice != 'current') return _addresses.firstWhere((a) => a['id'] == _choice)['reference'] as String?;
+    final text = _address.reference.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  DateTime? get _when {
+    final date = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(_scheduled.text.trim());
+    final time = RegExp(r'^(\d{2}):?(\d{2})$').firstMatch(_scheduledTime.text.trim());
+    if (date == null || time == null) return null;
+    final value = DateTime(int.parse(date[3]!), int.parse(date[2]!), int.parse(date[1]!), int.parse(time[1]!), int.parse(time[2]!));
+    return value.isBefore(DateTime.now()) || int.parse(time[1]!) > 23 || int.parse(time[2]!) > 59 ? null : value;
+  }
+
+  int get _totalCents => c.totalWithoutDeliveryFeeCents + (_feeCents ?? 0);
+
+  List<({PaymentMethod method, int cents})> get _planned => [
+    for (final entry in _amounts.entries)
+      if ((parseCents(entry.value.text) ?? 0) > 0) (method: entry.key, cents: parseCents(entry.value.text)!),
+  ];
+
+  Map<String, String> get _errors {
+    final planned = _planned;
+    final cash = planned.where((p) => p.method == PaymentMethod.cash).fold(0, (sum, p) => sum + p.cents);
+    final changeFor = parseCents(_changeFor.text);
+    return {
+      if (_choice == 'new') ..._address.errors(),
+      if (_addressText.length < 5) 'address': 'Escolha ou informe o endereço',
+      if (_phone.text.trim().isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(_phone.text.replaceAll(RegExp(r'\D'), '')))
+        'phone': 'Telefone com DDD (10 ou 11 dígitos)',
+      if (_mode == 'scheduled' && _when == null) 'scheduled': 'Data e hora da entrega (no futuro)',
+      if (_feeCents == null) 'fee': _feeManual ? 'Digite a taxa (ou 0)' : 'Calcule a taxa no Flow',
+      if (_onDelivery && planned.fold(0, (sum, p) => sum + p.cents) != _totalCents)
+        'planned': 'A forma combinada precisa somar ${formatCents(_totalCents)}',
+      if (_onDelivery && cash > 0 && changeFor != null && changeFor < cash) 'change': 'Troco para precisa cobrir o dinheiro',
+    };
+  }
+
+  Future<void> _calculateFee() async {
+    if (_addressText.length < 5) {
+      setState(() => _tried = true);
+      return;
+    }
+    setState(() {
+      _feeLoading = true;
+      _feeMessage = null;
+    });
+    final result = await c.quoteDeliveryFee(mode: _mode, address: _addressText, scheduledFor: _mode == 'scheduled' ? _when : null);
+    if (!mounted) return;
+    setState(() {
+      _feeLoading = false;
+      if (result.cents != null) {
+        _feeCents = result.cents;
+        _feeSource = 'flow';
+        _feeManual = false;
+        _feeText.text = formatCents(result.cents!).replaceAll('R\$', '').trim();
+        _fillSingleMethod();
+      } else {
+        // Sem resposta do Flow (ou sem a ligação): a taxa é digitada.
+        final display = ErrorDisplay.fromCode(result.code ?? 'FA684');
+        _feeMessage = '${display.message} ${display.action}';
+        _feeManual = true;
+        _feeCents = parseCents(_feeText.text);
+        _feeSource = 'manual';
+      }
+    });
+  }
+
+  /// Com uma forma só preenchida (ou nenhuma), ela acompanha o total.
+  void _fillSingleMethod() {
+    if (!_onDelivery) return;
+    final filled = _amounts.entries.where((e) => e.value.text.trim().isNotEmpty).toList();
+    final target = filled.length == 1 ? filled.first.value : (filled.isEmpty ? _amounts[PaymentMethod.cash] : null);
+    target?.text = formatCents(_totalCents).replaceAll('R\$', '').trim();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _tried = true;
+      _error = null;
+    });
+    if (_errors.isNotEmpty) return;
+    final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
+    final planned = _planned;
+    final ok = c.applyDelivery(SaleDelivery(
+      address: _addressText,
+      reference: _reference,
+      contactName: _contact.text,
+      phone: digits,
+      note: _note.text,
+      mode: _mode,
+      scheduledFor: _mode == 'scheduled' ? _when : null,
+      feeCents: _feeCents ?? 0,
+      feeSource: _feeSource,
+      onDelivery: _onDelivery,
+      planned: _onDelivery ? planned : const [],
+      changeForCents: _onDelivery && planned.any((p) => p.method == PaymentMethod.cash) ? parseCents(_changeFor.text) : null,
+    ));
+    if (!ok) {
+      setState(() {});
+      return;
+    }
+    // Endereço novo do cliente identificado: fica no cadastro (com internet; sem, a entrega segue).
+    final customer = c.cart.customer;
+    if (_choice == 'new' && _saveToCustomer && customer != null) {
+      final code = await c.saveCustomerContact(customerId: customer.id, kind: 'address', data: _address.toJson());
+      if (code != null && mounted) {
+        final display = ErrorDisplay.fromCode(code);
+        setState(() => _error = 'A entrega foi marcada, mas o endereço não ficou no cadastro: ${display.message}');
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Widget _section(String title, List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [Text(title, style: Theme.of(context).textTheme.titleMedium), ...children],
+  );
 
   @override
   Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final notice = controller.notice;
-    final flow = controller.cart.orderNote != null;
+    final notice = c.notice;
+    final flow = c.cart.orderNote != null;
+    final errors = _tried ? _errors : const <String, String>{};
+    Widget money(String key, String label, TextEditingController controller, {String? error, ValueChanged<String>? onChanged}) => TextField(
+      key: Key(key),
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d,.]'))],
+      decoration: InputDecoration(labelText: label, prefixText: 'R\$ ', errorText: error),
+      onChanged: (value) {
+        onChanged?.call(value);
+        setState(() {});
+      },
+    );
     return PdvWindow(
       key: const Key('delivery-dialog'),
-      size: PdvWindowSize.compact,
       title: 'Entrega',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 10,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (flow)
-            const Text('Esta venda veio de um pedido do Flow, que já cuida da entrega.', key: Key('delivery-flow'))
-          else
-            const Text('A entrega vai com a venda para o Flow, que chama o entregador.'),
-          if (notice != null)
-            Container(
-              key: const Key('delivery-notice'),
-              padding: const EdgeInsets.all(8),
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Text('${notice.message} ${notice.action}'),
+      subtitle: flow ? null : 'A entrega vai com a venda para o Flow, que chama o entregador.',
+      tags: [if (!flow) 'Total com a taxa: ${formatCents(_totalCents)}'],
+      content: flow
+          ? const Text('Esta venda veio de um pedido do Flow, que já cuida da entrega.', key: Key('delivery-flow'))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 18,
+              children: [
+                if (notice != null)
+                  Container(
+                    key: const Key('delivery-notice'),
+                    padding: const EdgeInsets.all(8),
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Text('${notice.message} ${notice.action}'),
+                  ),
+                _section('Endereço', [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (c.cart.delivery != null)
+                        ChoiceChip(
+                          key: const Key('delivery-address-current'),
+                          label: Text('Atual: ${c.cart.delivery!.address}'),
+                          selected: _choice == 'current',
+                          onSelected: (_) => setState(() => _choice = 'current'),
+                        ),
+                      for (final a in _addresses)
+                        ChoiceChip(
+                          key: Key('delivery-address-${a['id']}'),
+                          avatar: const Icon(Icons.home_outlined, size: 18),
+                          label: Text('${addressLabels[a['label']] ?? 'Endereço'}: ${addressLine(a)}'),
+                          selected: _choice == a['id'],
+                          onSelected: (_) => setState(() => _choice = a['id']! as String),
+                        ),
+                      ChoiceChip(
+                        key: const Key('delivery-address-new'),
+                        avatar: const Icon(Icons.add_location_alt_outlined, size: 18),
+                        label: const Text('Novo endereço'),
+                        selected: _choice == 'new',
+                        onSelected: (_) => setState(() => _choice = 'new'),
+                      ),
+                    ],
+                  ),
+                  if (_choice == 'new') ...[
+                    AddressEditor(
+                      fields: _address,
+                      postal: c.postal,
+                      errors: errors,
+                      keyPrefix: 'delivery-address',
+                      onChanged: () => setState(() {}),
+                    ),
+                    if (c.cart.customer != null)
+                      CheckboxListTile(
+                        key: const Key('delivery-save-address'),
+                        contentPadding: EdgeInsets.zero,
+                        value: _saveToCustomer,
+                        onChanged: (value) => setState(() => _saveToCustomer = value ?? false),
+                        title: const Text('Guardar o endereço no cadastro do cliente'),
+                      ),
+                  ],
+                  if (errors['address'] != null) Text(errors['address']!, key: const Key('delivery-address-error')),
+                ]),
+                _section('Quem recebe', [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 10,
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          key: const Key('delivery-contact'),
+                          controller: _contact,
+                          maxLength: 120,
+                          decoration: const InputDecoration(labelText: 'Nome'),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          key: const Key('delivery-phone'),
+                          controller: _phone,
+                          keyboardType: TextInputType.phone,
+                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9() -]')), LengthLimitingTextInputFormatter(16)],
+                          decoration: InputDecoration(labelText: 'Telefone com DDD', errorText: errors['phone']),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_phones.length > 1)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final p in _phones)
+                          ActionChip(
+                            key: Key('delivery-phone-${p['id']}'),
+                            label: Text('${phoneLabels[p['label']] ?? ''} ${phoneText(p['number']! as String)}'),
+                            onPressed: () => setState(() => _phone.text = p['number']! as String),
+                          ),
+                      ],
+                    ),
+                  TextField(
+                    key: const Key('delivery-note'),
+                    controller: _note,
+                    maxLength: 500,
+                    decoration: const InputDecoration(labelText: 'Observação (portão, horário, interfone)'),
+                  ),
+                ]),
+                _section('Forma da entrega', [
+                  SegmentedButton<String>(
+                    key: const Key('delivery-mode'),
+                    segments: [for (final entry in deliveryModes.entries) ButtonSegment(value: entry.key, label: Text(entry.value))],
+                    selected: {_mode},
+                    onSelectionChanged: (value) => setState(() {
+                      _mode = value.first;
+                      // A taxa depende da forma: muda a forma, calcula de novo.
+                      if (_feeSource == 'flow') _feeCents = null;
+                    }),
+                  ),
+                  if (_mode == 'scheduled')
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        Expanded(
+                          child: DateField(
+                            key: const Key('delivery-scheduled-date'),
+                            controller: _scheduled,
+                            label: 'Data',
+                            firstDate: DateTime.now(),
+                            errorText: errors['scheduled'],
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            key: const Key('delivery-scheduled-time'),
+                            controller: _scheduledTime,
+                            keyboardType: TextInputType.datetime,
+                            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d:]')), LengthLimitingTextInputFormatter(5)],
+                            decoration: const InputDecoration(labelText: 'Hora (hh:mm)'),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      ],
+                    ),
+                ]),
+                _section('Taxa de entrega', [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    spacing: 12,
+                    children: [
+                      FilledButton.icon(
+                        key: const Key('delivery-fee-flow'),
+                        onPressed: _feeLoading ? null : _calculateFee,
+                        icon: const Icon(Icons.calculate_outlined),
+                        label: Text(_feeLoading ? 'Consultando o Flow (até 60 s)...' : 'Calcular taxa no Flow'),
+                      ),
+                      if (_feeCents != null && _feeSource == 'flow')
+                        Text('Taxa do Flow: ${formatCents(_feeCents!)}', key: const Key('delivery-fee-value')),
+                    ],
+                  ),
+                  if (_feeMessage != null) Text(_feeMessage!, key: const Key('delivery-fee-message')),
+                  if (_feeManual)
+                    money('delivery-fee-manual', 'Taxa digitada', _feeText, error: errors['fee'], onChanged: (value) {
+                      _feeCents = parseCents(value);
+                      _feeSource = 'manual';
+                    }),
+                  if (!_feeManual && errors['fee'] != null) Text(errors['fee']!, key: const Key('delivery-fee-error')),
+                ]),
+                _section('Pagamento', [
+                  SegmentedButton<bool>(
+                    key: const Key('delivery-payment'),
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Pago na loja')),
+                      ButtonSegment(value: true, label: Text('Pagar na entrega')),
+                    ],
+                    selected: {_onDelivery},
+                    onSelectionChanged: (value) => setState(() {
+                      _onDelivery = value.first;
+                      _fillSingleMethod();
+                    }),
+                  ),
+                  if (_onDelivery) ...[
+                    Text('Como o cliente vai pagar ao entregador (soma ${formatCents(_totalCents)}):'),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final method in deliveryMethods)
+                          SizedBox(
+                            width: 200,
+                            child: money('delivery-amount-${method.code}', method.label, _amounts[method]!),
+                          ),
+                      ],
+                    ),
+                    if (errors['planned'] != null) Text(errors['planned']!, key: const Key('delivery-planned-error')),
+                    if (_planned.any((p) => p.method == PaymentMethod.cash))
+                      SizedBox(
+                        width: 240,
+                        child: money('delivery-change-for', 'Troco para', _changeFor, error: errors['change']),
+                      ),
+                  ],
+                ]),
+                if (_error != null) Text(_error!, key: const Key('delivery-error')),
+              ],
             ),
-          if (!flow) ...[
-            TextField(
-              key: const Key('delivery-address'),
-              controller: _address,
-              autofocus: true,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Endereço (rua, número, complemento e bairro)'),
-              onSubmitted: (_) => _contactFocus.requestFocus(),
-            ),
-            TextField(
-              key: const Key('delivery-contact'),
-              controller: _contact,
-              focusNode: _contactFocus,
-              maxLength: 120,
-              decoration: const InputDecoration(labelText: 'Quem recebe'),
-              onSubmitted: (_) => _phoneFocus.requestFocus(),
-            ),
-            TextField(
-              key: const Key('delivery-phone'),
-              controller: _phone,
-              focusNode: _phoneFocus,
-              keyboardType: TextInputType.phone,
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9() -]')), LengthLimitingTextInputFormatter(16)],
-              decoration: const InputDecoration(labelText: 'Telefone com DDD'),
-              onSubmitted: (_) => _noteFocus.requestFocus(),
-            ),
-            TextField(
-              key: const Key('delivery-note'),
-              controller: _note,
-              focusNode: _noteFocus,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Observação (troco, portão, horário)'),
-              onSubmitted: (_) => _save(),
-            ),
-          ],
-        ],
-      ),
       actions: [
-        if (!flow && controller.cart.delivery != null)
+        if (!flow && c.cart.delivery != null)
           TextButton(
             key: const Key('delivery-remove'),
             onPressed: () {
-              controller.clearDelivery();
+              c.clearDelivery();
               Navigator.pop(context);
             },
             child: const Text('Tirar a entrega'),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
-        if (!flow) FilledButton(key: const Key('delivery-save'), onPressed: _save, child: const Text('Salvar a entrega')),
+        if (!flow) FilledButton(key: const Key('delivery-save'), onPressed: () => unawaited(_save()), child: const Text('Salvar a entrega')),
       ],
     );
   }

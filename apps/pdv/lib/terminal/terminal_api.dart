@@ -112,6 +112,10 @@ abstract class TerminalApi {
     required Map<String, Object?> data,
   });
 
+  /// Taxa de entrega calculada pelo Flow (com internet): o valor da venda, à vista ('cash') ou a prazo
+  /// ('term'), a forma da entrega e o endereço. Devolve {fee: "7.50"}; FA684 quando o Flow não calcula.
+  Future<Map<String, dynamic>> deliveryFee({required String accessToken, required Map<String, Object?> data});
+
   /// Endereço do CEP pela central (base da rede ou ViaCEP). FA680 quando não existe.
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode});
 
@@ -603,6 +607,10 @@ class HttpTerminalApi implements TerminalApi {
     );
     return PullItem(type: 'customer', id: customerId, data: json);
   }
+
+  @override
+  Future<Map<String, dynamic>> deliveryFee({required String accessToken, required Map<String, Object?> data}) =>
+      _post('/terminals/flow/delivery-fee', data, accessToken: accessToken, requestTimeout: const Duration(seconds: 60));
 
   @override
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode}) async {

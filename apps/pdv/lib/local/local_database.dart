@@ -690,6 +690,11 @@ const _migrations = <String>[
   CREATE INDEX postal_code_city_idx ON postal_code (city_code);
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Pagamento combinado da venda com entrega: o entregador recebe, e o valor fica fora do dinheiro
+  // da gaveta até a baixa.
+  '''
+  ALTER TABLE sale_payment ADD COLUMN on_delivery INTEGER NOT NULL DEFAULT 0;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2342,6 +2347,15 @@ class LocalDatabase {
   /// Dias de validade do orçamento (0: até o fim do dia).
   int get quoteValidityDays => (fiscal?['quote_validity_days'] as num?)?.toInt() ?? 0;
 
+  /// Produto que cobra a taxa de entrega (configurado na retaguarda, na tela do Flow).
+  String? get deliveryFeeProductId => fiscal?['delivery_fee_product_id'] as String?;
+
+  /// Os pagamentos da venda ficam com o entregador (pagar na entrega).
+  void markPaymentsOnDelivery(String saleId) => _db.execute(
+    "UPDATE sale_payment SET on_delivery = 1 WHERE sale_id = ? AND method IN ('cash', 'credit_card', 'debit_card', 'pix')",
+    [uuidBytes(saleId)],
+  );
+
   /// Vendedor fixo do terminal (autoatendimento).
   String? get fixedSellerId => fiscal?['fixed_seller_id'] as String?;
 
@@ -2596,7 +2610,7 @@ class LocalDatabase {
       'SELECT '
       '(SELECT opening_float_cents FROM cash_session WHERE id = ?) '
       "+ COALESCE((SELECT SUM(p.amount_cents - p.change_cents) FROM sale_payment p JOIN sale s ON s.id = p.sale_id "
-      "WHERE s.cash_session_id = ? AND p.method = 'cash'), 0) "
+      "WHERE s.cash_session_id = ? AND p.method = 'cash' AND p.on_delivery = 0), 0) "
       "+ COALESCE((SELECT SUM(amount_cents) FROM cash_movement WHERE cash_session_id = ? AND kind = 'supply'), 0) "
       "- COALESCE((SELECT SUM(amount_cents) FROM cash_movement WHERE cash_session_id = ? AND kind = 'withdrawal'), 0) "
       r"+ COALESCE((SELECT SUM(CAST(round(json_extract(payload, '$.amount') * 100) AS INTEGER)) FROM outbox "
