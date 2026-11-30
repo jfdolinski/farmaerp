@@ -436,6 +436,8 @@ class Cart {
   CartLine add(SaleProduct product, {int quantityMilli = 1000, ControlledRelease? controlled, bool quote = false, bool merge = true}) {
     // O controlado entra sem a receita: ela é pedida ao finalizar (e conferida em buildSale).
     if (!quote && controlled != null && product.controlledClass == null) throw const PosException('FA986');
+    // Consumo interno, brinde e imobilizado não são vendidos no caixa.
+    if (!product.sellable) throw const PosException('FA694');
     if (product.priceCents == null) throw const PosException('FA974');
     if (quantityMilli <= 0) throw const PosException('FA975');
     // Código lido com fracionamento (caixa com 10, por exemplo) vale a fração. No controlado, a

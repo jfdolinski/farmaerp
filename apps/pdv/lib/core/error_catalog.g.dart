@@ -1042,6 +1042,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha um dos tipos da lista: revenda, consumo interno, brinde, imobilizado ou serviço.',
     retryable: false,
   ),
+  'FA694': ErrorCatalogEntry(
+    code: 'FA694',
+    message: 'Este produto não é vendido no caixa.',
+    action: 'Consumo interno, brinde e imobilizado não são vendidos. Confira o tipo no cadastro do produto.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
