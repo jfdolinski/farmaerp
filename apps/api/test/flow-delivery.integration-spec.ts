@@ -354,4 +354,15 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(codeOf(await hook({ event: 'delivery.status', delivery_id: uuidV7(), status: 'sumiu', at: new Date().toISOString() }).expect(400))).toBe('FA675');
     expect(codeOf(await hook({ event: 'delivery.status', delivery_id: 'x', status: 'delivered', at: new Date().toISOString() }).expect(400))).toBe('FA675');
   });
+  it('produto da taxa de entrega pelo código; código errado ou que não existe é recusado', async () => {
+    const [product] = await asMigrator<{ code: string }>('SELECT code::text AS code FROM product WHERE id = $1', [DIPIRONA]);
+    const call = (body: Json, email = ADMIN_EMAIL) => request(server()).put('/admin/delivery-settings').set('X-Forwarded-For', ip)
+      .set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
+    expect((await call({ productCode: product.code }).expect(200)).body).toMatchObject({ fee_product_id: DIPIRONA, fee_product_code: Number(product.code) });
+    expect(((await admin('get', '/delivery-settings').expect(200)).body as Json).fee_product_id).toBe(DIPIRONA);
+    expect(codeOf(await call({ productCode: 'abc' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call({ productCode: '9999999999' }).expect(404))).toBe('FA006');
+    expect(codeOf(await call({ productCode: product.code }, OPERATOR_EMAIL).expect(403))).toBe('FA002');
+    expect((await call({ productCode: null }).expect(200)).body).toMatchObject({ fee_product_id: null });
+  });
 });

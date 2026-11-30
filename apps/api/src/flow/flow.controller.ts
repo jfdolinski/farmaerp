@@ -49,6 +49,40 @@ export class FlowKeysController {
 }
 
 /**
+ * Produto da taxa de entrega do grupo (quem configura o Flow escolhe pelo código do produto). Vai
+ * para os caixas nos dados da filial.
+ */
+@Controller('admin/delivery-settings')
+@UseGuards(SessionGuard)
+export class DeliverySettingsController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  get() {
+    return this.database.withContext(async (client) => (await client.query('SELECT app.delivery_settings() AS s')).rows[0].s);
+  }
+
+  @Put()
+  set(@RequestBody() rawBody: unknown) {
+    const code = asBody(rawBody).productCode;
+    if (code !== null && (typeof code !== 'string' || !/^\d{1,10}$/.test(code.trim()))) throw new AppError('FA005');
+    return this.database.withContext(async (client) => {
+      // Sem a permissão, nem procura o produto (quem não vê produtos receberia "não encontrado").
+      const { rows: allowed } = await client.query<{ ok: boolean }>("SELECT app.has_permission_anywhere('flow.manage') AS ok");
+      if (!allowed[0].ok) throw new AppError('FA002');
+      let productId: string | null = null;
+      if (code !== null) {
+        const { rows } = await client.query<{ id: string }>('SELECT id FROM v_product WHERE code = $1', [Number(code.trim())]);
+        if (rows.length === 0) throw new AppError('FA006');
+        productId = rows[0].id;
+      }
+      await client.query('SELECT app.set_delivery_fee_product($1)', [productId]);
+      return (await client.query('SELECT app.delivery_settings() AS s')).rows[0].s;
+    });
+  }
+}
+
+/**
  * Avisos do Flow (contrato, seção 5): sem sessão, autenticados pela assinatura com a chave da filial.
  * Precisa do corpo cru da requisição (rawBody ligado no main.ts).
  */

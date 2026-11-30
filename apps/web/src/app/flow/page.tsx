@@ -4,7 +4,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { FlowKeyForm, type FlowKeyRow, type FlowRejection } from "./ui";
+import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection } from "./ui";
 
 export const metadata: Metadata = { title: "Flow · FarmaERP" };
 
@@ -33,6 +33,7 @@ async function FlowContent() {
   }
   const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[]; rejections: FlowRejection[] }>("/admin/flow-keys");
   if (!result.ok) redirectIfNeeded(result.error, "/flow");
+  const delivery = await apiFetch<DeliverySettings>("/admin/delivery-settings");
   return (
     <>
       <AppHeader user={user} />
@@ -46,6 +47,12 @@ async function FlowContent() {
       {!result.ok && <ErrorNotice error={result.error} />}
       {result.ok && !result.data.configured && (
         <p className={styles.warning}>A ligação com o Flow ainda não está ligada no servidor (falta o endereço do Flow na API).</p>
+      )}
+      {delivery.ok && (
+        <section className={styles.card}>
+          <h2>Taxa de entrega</h2>
+          <DeliveryFeeForm settings={delivery.data} />
+        </section>
       )}
       {result.ok && result.data.branches.length === 0 && <p className={styles.hint}>Nenhuma filial para configurar.</p>}
       {result.ok &&
