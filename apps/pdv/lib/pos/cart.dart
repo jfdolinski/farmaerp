@@ -208,6 +208,22 @@ class SaleCustomer {
     this.address,
   });
 
+  /// Cliente a partir do cadastro como a central manda (e o banco local guarda).
+  factory SaleCustomer.fromData(String id, Map<String, dynamic> data) => SaleCustomer(
+    id: id,
+    name: data['name']! as String,
+    code: data['code']! as int,
+    documentMasked: maskDocument(data['document'] as String?),
+    agreements: ((data['agreements'] as List?) ?? const []).cast<Map<String, dynamic>>(),
+    groupId: data['customer_group_id'] as String?,
+    birthDate: data['birth_date'] as String?,
+    credit: CreditAccount.fromJson(data['credit']),
+    abcCurve: data['abc_curve'] as String?,
+    purchaseEmailTo: data['purchase_email_to'] as String?,
+    phone: data['phone'] as String?,
+    address: SaleCustomer.addressOf(data),
+  );
+
   /// Endereço do cadastro numa linha (rua, número, complemento, bairro, cidade/UF), para a entrega.
   static String? addressOf(Map<String, Object?> data) {
     String? part(String key) {
