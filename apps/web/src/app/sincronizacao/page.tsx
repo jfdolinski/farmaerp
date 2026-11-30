@@ -16,6 +16,8 @@ interface ConflictRow {
   terminal_name: string;
   kind: string;
   error_code: string;
+  /** Motivo técnico do banco (qual conferência recusou), sem dado pessoal. */
+  detail: string | null;
   payload: Record<string, unknown>;
   status: "open" | "resolved";
   created_at: string;
@@ -138,6 +140,7 @@ async function SyncContent({ searchParams }: { searchParams: SearchParams }) {
                           {" "}
                           {reason.action} · Código {row.error_code}
                         </small>
+                        {row.detail && <small className={styles.hint}> Detalhe técnico: {row.detail}</small>}
                         {row.status === "open" && row.last_retry_at && row.last_retry_code && (
                           <small className={styles.warning}>
                             {" "}
