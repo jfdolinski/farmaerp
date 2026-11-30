@@ -395,6 +395,32 @@ void main() {
       expect(database.cashInDrawerCents(controller.session!.id), drawer - 4000);
     });
 
+    test('pagar na entrega: item depois da entrega; uma forma acompanha o total, duas pedem ajuste', () async {
+      await ready();
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      // Duas formas: o total mudou, o caixa ajusta.
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', feeCents: 500, onDelivery: true,
+          planned: const [(method: PaymentMethod.cash, cents: 1000), (method: PaymentMethod.pix, cents: 500)])), isTrue);
+      controller.scan('7890000000017');
+      controller.startPayment();
+      await Future<void>.delayed(Duration.zero);
+      expect(noticeCode(), 'FA683');
+      // Uma forma (dinheiro, troco para R$ 20): passa a ser o total novo, e o troco para continua.
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua A, 10', feeCents: 500, onDelivery: true,
+          planned: const [(method: PaymentMethod.cash, cents: 2500)], changeForCents: 3000)), isTrue);
+      controller.scan('7890000000017');
+      expect(controller.cart.totalCents, 3500);
+      controller.startPayment();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.notice, isNull);
+      final batch = database.nextOutboxBatch();
+      final sale = batch.lastWhere((item) => item.kind == 'sale');
+      expect((sale.payload['payments']! as List).map((p) => [(p as Map)['method'], p['amount']]), [['cash', 35.0]]);
+      // O troco para (R$ 30) não cobre mais o dinheiro (R$ 35): sai da entrega.
+      expect(batch.lastWhere((item) => item.kind == 'sale_delivery').payload.containsKey('change_for'), isFalse);
+    });
+
     test('baixa: como combinado ou com o que mudou; o troco e o dinheiro voltam à gaveta; de outro turno, inicia na central', () async {
       final claims = <String>[];
       Object? claimAnswer;
@@ -623,19 +649,23 @@ void main() {
       // O endereço do cliente já vem escolhido; o telefone também.
       expect(tester.widget<ChoiceChip>(find.byKey(const Key('delivery-address-a1'))).selected, isTrue);
       expect(tester.widget<TextField>(find.byKey(const Key('delivery-phone'))).controller!.text, '41988887777');
-      // Sem a taxa decidida, não salva.
+      // Pagar na entrega é o padrão, em dinheiro pelo total.
+      expect(tester.widget<SegmentedButton<bool>>(find.byKey(const Key('delivery-payment'))).selected, {true});
+      expect(tester.widget<TextField>(find.byKey(const Key('delivery-amount-cash'))).controller!.text, '10,00');
+      // Sem a taxa decidida, não salva, e o que falta aparece no alto.
       await tester.tap(find.byKey(const Key('delivery-save')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delivery-fee-error')), findsOneWidget);
-      // O Flow não responde (sem a ligação neste teste): pede a taxa digitada.
+      expect(tester.widget<Text>(find.byKey(const Key('delivery-missing'))).data, contains(caps('Calcule a taxa no Flow')));
+      // O Flow não responde (sem a ligação neste teste): pede a taxa digitada, e o dinheiro acompanha.
       await tester.tap(find.byKey(const Key('delivery-fee-flow')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delivery-fee-message')), findsOneWidget);
       await tester.enterText(find.byKey(const Key('delivery-fee-manual')), '5,00');
-      await tester.tap(find.text(caps('Pagar na entrega')));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(find.byKey(const Key('delivery-amount-cash'))).controller!.text, '15,00');
+      expect(find.byKey(const Key('delivery-missing')), findsNothing);
       await tester.enterText(find.byKey(const Key('delivery-change-for')), '50');
       await tester.tap(find.byKey(const Key('delivery-save')));
       await tester.pumpAndSettle();
@@ -644,6 +674,26 @@ void main() {
       expect(controller.cart.delivery!.onDelivery, isTrue);
       expect(controller.cart.totalCents, 1500);
       expect(find.text(caps('Finalizar: pagar na entrega (F10)')), findsOneWidget);
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets('a entrega cabe na tela sem rolagem (1366 x 768), com o endereço novo aberto', (tester) async {
+      await tester.runAsync(ready);
+      await tester.runAsync(() => controller.identifySeller('3'));
+      controller.scan('7890000000017');
+      await tester.binding.setSurfaceSize(const Size(1366, 768));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('delivery-address-new')), findsOneWidget);
+      final body = find.descendant(of: find.byKey(const Key('pdv-window')), matching: find.byType(Scrollable)).first;
+      expect(tester.state<ScrollableState>(body).position.maxScrollExtent, 0);
+      // Com a mensagem do que falta, ainda cabe.
+      await tester.tap(find.byKey(const Key('delivery-save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('delivery-missing')), findsOneWidget);
+      expect(tester.state<ScrollableState>(body).position.maxScrollExtent, 0);
       await tester.binding.setSurfaceSize(null);
     });
   });

@@ -52,8 +52,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
   String? _feeMessage;
   final _feeText = TextEditingController();
 
-  // Pagamento: na loja (como sempre) ou na entrega, com a forma combinada.
-  bool _onDelivery = false;
+  // Pagamento: na entrega (o padrão), com a forma combinada, ou já pago na loja.
+  bool _onDelivery = true;
   final _amounts = {for (final method in deliveryMethods) method: TextEditingController()};
   final _changeFor = TextEditingController();
   bool _tried = false;
@@ -93,8 +93,10 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         _amounts[p.method]!.text = formatCents(p.cents).replaceAll('R\$', '').trim();
       }
       if (current.changeForCents != null) _changeFor.text = formatCents(current.changeForCents!).replaceAll('R\$', '').trim();
-    } else if (_addresses.isNotEmpty) {
-      _choice = _addresses.first['id']! as String;
+    } else {
+      if (_addresses.isNotEmpty) _choice = _addresses.first['id']! as String;
+      // Entrega nova: pagar na entrega, em dinheiro pelo total (acompanha a taxa).
+      _fillSingleMethod();
     }
   }
 
@@ -190,6 +192,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         _feeManual = true;
         _feeCents = parseCents(_feeText.text);
         _feeSource = 'manual';
+        _fillSingleMethod();
       }
     });
   }
@@ -243,7 +246,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
 
   Widget _section(String title, List<Widget> children) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 10,
+    spacing: 8,
     children: [Text(title, style: Theme.of(context).textTheme.titleMedium), ...children],
   );
 
@@ -263,25 +266,42 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         setState(() {});
       },
     );
+    // O que falta para salvar (e os avisos) fica no rodapé, ao lado dos botões, sempre à vista.
+    // "Escolha ou informe o endereço" sobra quando já diz o que falta no endereço novo.
+    final missing = [
+      for (final entry in errors.entries)
+        if (entry.key != 'address' || errors.length == 1 || !errors.keys.any((k) => const {'postalCode', 'street', 'city', 'uf', 'cityCode'}.contains(k)))
+          entry.value,
+    ];
+    final alert = flow || (notice == null && missing.isEmpty && _error == null)
+        ? null
+        : Container(
+            key: const Key('delivery-problems'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                if (notice != null) Text('${notice.message} ${notice.action}', key: const Key('delivery-notice')),
+                if (missing.isNotEmpty)
+                  Text('Para salvar a entrega: ${missing.join(' · ')}', key: const Key('delivery-missing'), maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (_error != null) Text(_error!, key: const Key('delivery-error')),
+              ],
+            ),
+          );
     return PdvWindow(
       key: const Key('delivery-dialog'),
       title: 'Entrega',
-      subtitle: flow ? null : 'A entrega vai com a venda para o Flow, que chama o entregador.',
       tags: [if (!flow) 'Total com a taxa: ${formatCents(_totalCents)}'],
+      status: alert,
+      // Sem barra de rolagem: as partes lado a lado (três colunas; duas em tela estreita).
       content: flow
           ? const Text('Esta venda veio de um pedido do Flow, que já cuida da entrega.', key: Key('delivery-flow'))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 18,
-              children: [
-                if (notice != null)
-                  Container(
-                    key: const Key('delivery-notice'),
-                    padding: const EdgeInsets.all(8),
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    child: Text('${notice.message} ${notice.action}'),
-                  ),
-                _section('Endereço', [
+          : LayoutBuilder(
+              builder: (context, box) {
+                final address = _section('Endereço', [
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -314,7 +334,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                     AddressEditor(
                       fields: _address,
                       postal: c.postal,
-                      errors: errors,
+                      // Os erros do endereço vão no rodapé (o que falta), sem crescer a coluna.
+                      errors: const {},
                       keyPrefix: 'delivery-address',
                       onChanged: () => setState(() {}),
                     ),
@@ -322,14 +343,14 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                       CheckboxListTile(
                         key: const Key('delivery-save-address'),
                         contentPadding: EdgeInsets.zero,
+                        dense: true,
                         value: _saveToCustomer,
                         onChanged: (value) => setState(() => _saveToCustomer = value ?? false),
                         title: const Text('Guardar o endereço no cadastro do cliente'),
                       ),
                   ],
-                  if (errors['address'] != null) Text(errors['address']!, key: const Key('delivery-address-error')),
-                ]),
-                _section('Quem recebe', [
+                ]);
+                final receiver = _section('Quem recebe', [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 10,
@@ -340,7 +361,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                           key: const Key('delivery-contact'),
                           controller: _contact,
                           maxLength: 120,
-                          decoration: const InputDecoration(labelText: 'Nome'),
+                          decoration: const InputDecoration(labelText: 'Nome', counterText: ''),
                         ),
                       ),
                       Expanded(
@@ -359,6 +380,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                   if (_phones.length > 1)
                     Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       children: [
                         for (final p in _phones)
                           ActionChip(
@@ -372,10 +394,10 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                     key: const Key('delivery-note'),
                     controller: _note,
                     maxLength: 500,
-                    decoration: const InputDecoration(labelText: 'Observação (portão, horário, interfone)'),
+                    decoration: const InputDecoration(labelText: 'Observação (portão, horário, interfone)', counterText: ''),
                   ),
-                ]),
-                _section('Forma da entrega', [
+                ]);
+                final mode = _section('Forma da entrega', [
                   SegmentedButton<String>(
                     key: const Key('delivery-mode'),
                     segments: [for (final entry in deliveryModes.entries) ButtonSegment(value: entry.key, label: Text(entry.value))],
@@ -413,11 +435,12 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                         ),
                       ],
                     ),
-                ]),
-                _section('Taxa de entrega', [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                ]);
+                final fee = _section('Taxa de entrega', [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 12,
+                    runSpacing: 6,
                     children: [
                       FilledButton.icon(
                         key: const Key('delivery-fee-flow'),
@@ -434,15 +457,25 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                     money('delivery-fee-manual', 'Taxa digitada', _feeText, error: errors['fee'], onChanged: (value) {
                       _feeCents = parseCents(value);
                       _feeSource = 'manual';
+                      // A forma combinada acompanha o total com a taxa nova.
+                      _fillSingleMethod();
                     }),
                   if (!_feeManual && errors['fee'] != null) Text(errors['fee']!, key: const Key('delivery-fee-error')),
-                ]),
-                _section('Pagamento', [
+                ]);
+                Widget pair(PaymentMethod first, PaymentMethod second) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    for (final method in [first, second])
+                      Expanded(child: money('delivery-amount-${method.code}', method.label, _amounts[method]!)),
+                  ],
+                );
+                final payment = _section('Pagamento', [
                   SegmentedButton<bool>(
                     key: const Key('delivery-payment'),
                     segments: const [
-                      ButtonSegment(value: false, label: Text('Pago na loja')),
                       ButtonSegment(value: true, label: Text('Pagar na entrega')),
+                      ButtonSegment(value: false, label: Text('Pago na loja')),
                     ],
                     selected: {_onDelivery},
                     onSelectionChanged: (value) => setState(() {
@@ -452,27 +485,25 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                   ),
                   if (_onDelivery) ...[
                     Text('Como o cliente vai pagar ao entregador (soma ${formatCents(_totalCents)}):'),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (final method in deliveryMethods)
-                          SizedBox(
-                            width: 200,
-                            child: money('delivery-amount-${method.code}', method.label, _amounts[method]!),
-                          ),
-                      ],
-                    ),
+                    pair(deliveryMethods[0], deliveryMethods[1]),
+                    pair(deliveryMethods[2], deliveryMethods[3]),
                     if (errors['planned'] != null) Text(errors['planned']!, key: const Key('delivery-planned-error')),
                     if (_planned.any((p) => p.method == PaymentMethod.cash))
-                      SizedBox(
-                        width: 240,
-                        child: money('delivery-change-for', 'Troco para', _changeFor, error: errors['change']),
-                      ),
-                  ],
-                ]),
-                if (_error != null) Text(_error!, key: const Key('delivery-error')),
-              ],
+                      money('delivery-change-for', 'Troco para', _changeFor, error: errors['change']),
+                  ] else
+                    const Text('O cliente já pagou no caixa: o entregador não cobra nada.'),
+                ]);
+                Widget column(List<Widget> parts) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 18, children: parts);
+                final columns = box.maxWidth >= 1000
+                    ? [(address, 5), (column([receiver, mode, fee]), 4), (payment, 4)]
+                    : [(column([address, receiver]), 1), (column([mode, fee, payment]), 1)];
+                return Row(
+                  key: const Key('delivery-columns'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 28,
+                  children: [for (final (child, flex) in columns) Expanded(flex: flex, child: child)],
+                );
+              },
             ),
       actions: [
         if (!flow && c.cart.delivery != null)
