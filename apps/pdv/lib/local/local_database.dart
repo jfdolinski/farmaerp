@@ -953,6 +953,27 @@ class SaleProduct {
   /// Código lido, quando o produto veio pela leitura.
   final String? barcodeId;
   final int? barcodeFractionMilli;
+
+  /// O mesmo produto com outro preço (a taxa de entrega vale o que foi combinado, com ou sem preço
+  /// no cadastro).
+  SaleProduct withPrice(int cents) => SaleProduct(
+    id: id,
+    code: code,
+    name: name,
+    status: status,
+    priceCents: cents,
+    stockMilli: stockMilli,
+    fractionMilli: fractionMilli,
+    manufacturer: manufacturer,
+    activeIngredient: activeIngredient,
+    controlledClass: controlledClass,
+    barcodeId: barcodeId,
+    barcodeFractionMilli: barcodeFractionMilli,
+    maxDiscountBp: maxDiscountBp,
+    maxDiscountUntil: maxDiscountUntil,
+    discountSubject: discountSubject,
+    cashbackBp: cashbackBp,
+  );
 }
 
 /// Turno aberto neste terminal.
