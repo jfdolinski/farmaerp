@@ -111,7 +111,7 @@ describe('rotina do Flow', () => {
       ['SELECT * FROM app.flow_order_claim(10)', []],
       ['SELECT app.flow_order_apply($1, $2::jsonb)', [a.branch1.id, JSON.stringify(order())]],
       ["SELECT app.flow_poll_result($1, 'ok', NULL)", [a.branch1.id]],
-      ['SELECT app.flow_webhook_key($1)', [a.branch1.id]],
+      ['SELECT * FROM app.flow_branch_key($1)', [a.branch1.id]],
       ['SELECT app.flow_order_request($1)', [a.branch1.id]],
       ["SELECT app.flow_delivery_status($1, $2, 'delivered', now(), NULL)", [a.branch1.id, uuidV7()]],
     ];

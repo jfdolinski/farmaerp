@@ -29,6 +29,28 @@ function routeOf(value: unknown): { code: string | null; driver: string | null }
   return route.code === undefined || route.driver === undefined ? undefined : (route as { code: string | null; driver: string | null });
 }
 
+/** O Flow pede 1000 produtos por página; é o máximo aceito. */
+const PRODUCTS_LIMIT = 1000;
+const OPTIONAL_PRODUCT_FIELDS = ['barcode', 'list_price', 'unit', 'category', 'manufacturer', 'active_ingredient'] as const;
+
+interface FlowProductRow {
+  code: string;
+  barcode: string | null;
+  name: string;
+  price: string;
+  list_price: string | null;
+  unit: string | null;
+  category: string | null;
+  stock: string;
+  manufacturer: string | null;
+  active_ingredient: string | null;
+}
+
+export interface FlowProductsPage {
+  products: Record<string, string>[];
+  next_cursor: string | null;
+}
+
 interface ClaimedBranch {
   out_branch_id: string;
   out_key: Buffer;
@@ -158,33 +180,80 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   /**
-   * Aviso do Flow para a filial. A assinatura é o HMAC-SHA256 de "{timestamp}.{corpo cru}" com a
-   * chave da filial; horário fora de 5 minutos, assinatura errada, filial sem chave ou inexistente
-   * têm a mesma resposta (FA674), sem dizer qual foi o caso.
+   * Confere a assinatura do Flow: HMAC-SHA256 de "{timestamp}.{corpo}" com a chave da filial,
+   * comparado em tempo constante, e o horário dentro de 5 minutos. Horário fora, assinatura errada
+   * ou filial sem chave têm a mesma resposta (FA674), sem dizer qual foi o caso. Filial inexistente
+   * também é FA674, ou FA006 com notFound (lista de produtos, contrato seção 6).
    */
-  async webhook(branchId: string, rawBody: Buffer | undefined, timestamp: unknown, signature: unknown): Promise<{ status: string }> {
+  private async verifySignature(
+    branchId: string,
+    body: Buffer | undefined,
+    timestamp: unknown,
+    signature: unknown,
+    notFound = false,
+  ): Promise<Buffer> {
     const refused = () => new AppError('FA674');
-    if (!UUID.test(branchId) || typeof timestamp !== 'string' || !/^\d{1,12}$/.test(timestamp)) throw refused();
-    if (Math.abs(Date.now() - Number(timestamp) * 1000) > WEBHOOK_WINDOW_MS) throw refused();
-    const match = typeof signature === 'string' ? /^sha256=([0-9a-f]{64})$/.exec(signature) : null;
-    if (!match || !Buffer.isBuffer(rawBody)) throw refused();
-    const sealed = await this.database.withContext(
-      async (db) => (await db.query<{ k: Buffer | null }>('SELECT app.flow_webhook_key($1) AS k', [branchId])).rows[0].k,
+    const missing = () => (notFound ? new AppError('FA006') : refused());
+    if (!UUID.test(branchId)) throw missing();
+    const branch = await this.database.withContext(
+      async (db) => (await db.query<{ known: boolean; sealed: Buffer | null }>('SELECT * FROM app.flow_branch_key($1)', [branchId])).rows[0],
       WORKER,
     );
-    if (!sealed) throw refused();
+    if (!branch.known) throw missing();
+    if (typeof timestamp !== 'string' || !/^\d{1,12}$/.test(timestamp)) throw refused();
+    if (Math.abs(Date.now() - Number(timestamp) * 1000) > WEBHOOK_WINDOW_MS) throw refused();
+    const match = typeof signature === 'string' ? /^sha256=([0-9a-f]{64})$/.exec(signature) : null;
+    if (!match || !Buffer.isBuffer(body) || !branch.sealed) throw refused();
     let key: string;
     try {
-      key = open(sealed, keyContext(branchId)).toString('utf8');
+      key = open(branch.sealed, keyContext(branchId)).toString('utf8');
     } catch {
       throw refused();
     }
-    const expected = createHmac('sha256', key).update(`${timestamp}.`).update(rawBody).digest();
+    const expected = createHmac('sha256', key).update(`${timestamp}.`).update(body).digest();
     if (!timingSafeEqual(expected, Buffer.from(match[1], 'hex'))) throw refused();
+    return body;
+  }
+
+  /**
+   * Lista de produtos da filial para o Flow (contrato, seção 6), em páginas pela ordem do código.
+   * Assinada como o webhook, com corpo vazio. O cursor é o último código da página, em base64url.
+   * Campo opcional vazio não vai.
+   */
+  async products(branchId: string, limit: unknown, cursor: unknown, timestamp: unknown, signature: unknown): Promise<FlowProductsPage> {
+    await this.verifySignature(branchId, Buffer.alloc(0), timestamp, signature, true);
+    const size = limit === undefined ? PRODUCTS_LIMIT : typeof limit === 'string' && /^[1-9]\d{0,3}$/.test(limit) ? Number(limit) : 0;
+    if (size < 1 || size > PRODUCTS_LIMIT) throw new AppError('FA005');
+    let after: string | null = null;
+    if (cursor !== undefined) {
+      after = typeof cursor === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : '';
+      if (!/^[1-9]\d{0,17}$/.test(after)) throw new AppError('FA005');
+    }
+    const rows = await this.database.withContext(
+      async (db) => (await db.query<FlowProductRow>('SELECT * FROM app.flow_products($1, $2, $3)', [branchId, after, size + 1])).rows,
+      WORKER,
+    );
+    const page = rows.slice(0, size);
+    return {
+      products: page.map((row) => {
+        const product: Record<string, string> = { code: String(row.code), name: row.name, price: row.price, stock: row.stock };
+        for (const field of OPTIONAL_PRODUCT_FIELDS) {
+          const value = row[field];
+          if (value !== null) product[field] = value;
+        }
+        return product;
+      }),
+      next_cursor: rows.length > size ? Buffer.from(String(page[page.length - 1].code)).toString('base64url') : null,
+    };
+  }
+
+  /** Aviso do Flow para a filial (contrato, seção 5). */
+  async webhook(branchId: string, rawBody: Buffer | undefined, timestamp: unknown, signature: unknown): Promise<{ status: string }> {
+    const signed = await this.verifySignature(branchId, rawBody, timestamp, signature);
 
     let body: Record<string, unknown>;
     try {
-      body = record(JSON.parse(rawBody.toString('utf8')));
+      body = record(JSON.parse(signed.toString('utf8')));
     } catch {
       throw new AppError('FA675');
     }
