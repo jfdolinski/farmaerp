@@ -165,7 +165,15 @@ export class PurchaseInvoicesController {
       if (rows.length === 0) {
         throw new AppError('FA006');
       }
-      const items = await client.query<{ id: string }>('SELECT * FROM app.purchase_invoice_items($1)', [invoiceId]);
+      const items = await client.query<{ id: string; product_id: string | null }>('SELECT * FROM app.purchase_invoice_items($1)', [invoiceId]);
+      // Tipo do produto ligado: consumo interno e brinde entram sem estoque.
+      const linked = [...new Set(items.rows.map((item) => item.product_id).filter((id): id is string => id !== null))];
+      const kinds = new Map(
+        linked.length === 0
+          ? []
+          : (await client.query<{ id: string; kind: string }>('SELECT id, kind FROM v_product WHERE id = ANY($1::uuid[])', [linked])).rows
+              .map((row) => [row.id, row.kind]),
+      );
       const posting = await client.query<{ item_id: string }>('SELECT * FROM app.purchase_invoice_posting($1)', [invoiceId]);
       const byItem = new Map(posting.rows.map(({ item_id: itemId, ...rest }) => [itemId, rest]));
       const events = await client.query(
@@ -184,7 +192,11 @@ export class PurchaseInvoicesController {
       const returnNfes = await client.query<{ x: unknown[] }>('SELECT app.purchase_invoice_return_nfes($1) AS x', [invoiceId]);
       return {
         ...rows[0],
-        items: items.rows.map((item) => ({ ...item, posting: byItem.get(item.id) ?? null })),
+        items: items.rows.map((item) => ({
+          ...item,
+          product_kind: item.product_id ? (kinds.get(item.product_id) ?? null) : null,
+          posting: byItem.get(item.id) ?? null,
+        })),
         events: events.rows,
         content: extra.rows[0]?.x?.content ?? null,
         content_read_at: extra.rows[0]?.x?.content_read_at ?? null,

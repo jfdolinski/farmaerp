@@ -42,6 +42,8 @@ const productBody = (form: FormData) => ({
   onlineSaleBlocked: checked(form, "onlineSaleBlocked"),
   fractionQuantity: fraction(form, "fractionQuantity"),
   unit: optional(form, "unit"),
+  // Travado (já movimentou): o campo vem vazio e o tipo fica como está.
+  kind: optional(form, "kind"),
   // Se o item do Catálogo veio da busca automática pelo código de barras (auditoria do produto).
   catalogSource: optional(form, "catalogSource"),
 });

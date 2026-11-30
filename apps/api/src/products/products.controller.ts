@@ -114,6 +114,14 @@ function catalogLookup(body: Body): { kind: 'search' | 'lookup'; query: string; 
   return { kind: searchKind(lookup.kind), query: requireText(lookup, 'query', 200), resultCount };
 }
 
+/** Tipos do produto (o banco confere e trava o tipo depois da primeira movimentação). */
+const PRODUCT_KINDS = ['resale', 'internal_use', 'gift', 'fixed_asset', 'service'];
+function productKind(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || !PRODUCT_KINDS.includes(value)) throw new AppError('FA693');
+  return value;
+}
+
 const productData = (body: Body) => ({
   catalogProductId: optionalUuid(body, 'catalogProductId'),
   displayName: requireText(body, 'displayName', 200),
@@ -127,6 +135,8 @@ const productData = (body: Body) => ({
   fractionQuantity: optionalFraction(body, 'fractionQuantity'),
   // Sigla da lista fixa (UN, CX, KG...); o banco confere. Vazia: UN no cadastro, a atual na alteração.
   unit: optionalText(body, 'unit', 10),
+  // Vazio: revenda no cadastro, o atual na alteração.
+  kind: productKind(body.kind),
   catalogSource: catalogSource(body),
 });
 
@@ -161,14 +171,15 @@ export class ProductsController {
   }
 
   @Get('products')
-  search(@Query('q') query?: string, @Query('inativos') inactive?: string) {
+  search(@Query('q') query?: string, @Query('inativos') inactive?: string, @Query('tipo') kind?: string) {
     if (query !== undefined && (typeof query !== 'string' || query.length > 200)) {
       throw new AppError('FA005');
     }
+    const kindFilter = productKind(kind) ?? null;
     return this.database.withContext(async (client) => {
       const { rows } = await client.query(
-        'SELECT * FROM app.search_products($1, 50, $2)',
-        [query ?? '', inactive === '1'],
+        'SELECT * FROM app.search_products($1, 50, $2, $3)',
+        [query ?? '', inactive === '1', kindFilter],
       );
       return withMainImage(client, rows, 'catalog_product_id');
     });
@@ -181,7 +192,8 @@ export class ProductsController {
       const { rows } = await client.query(
         `SELECT p.id, p.code, p.display_name, p.catalog_product_id, p.own_manufacturer, p.category_id,
                 p.commission_group_id, p.pricing_group_id, p.price_family_id, p.uses_pmc,
-                p.online_sale_blocked, p.fraction_quantity, p.unit,
+                p.online_sale_blocked, p.fraction_quantity, p.unit, p.kind,
+                app.product_kind_locked(p.id) AS kind_locked,
                 cp.name AS catalog_name, cp.active_ingredient, m.name AS catalog_manufacturer,
                 cp.brand AS catalog_brand, cp.department AS catalog_department,
                 cp.ms_registration, cp.controlled_class, cp.ncm, cp.cest
