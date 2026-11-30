@@ -1,5 +1,8 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -26,6 +29,40 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // Barra de título no tema do PDV (Windows 11; nas versões antigas o pedido é ignorado).
+  window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "farmaerp/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() != "setCaptionColors") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+        if (!args) {
+          result->Error("bad_args", "Cores ausentes.");
+          return;
+        }
+        auto color = [args](const char* key) -> std::optional<COLORREF> {
+          auto it = args->find(flutter::EncodableValue(key));
+          if (it == args->end()) return std::nullopt;
+          int64_t argb = it->second.LongValue();
+          return RGB((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
+        };
+        HWND hwnd = GetHandle();
+        // DWMWA_BORDER_COLOR = 34, DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36.
+        if (auto caption = color("caption")) {
+          DwmSetWindowAttribute(hwnd, 35, &*caption, sizeof(COLORREF));
+          DwmSetWindowAttribute(hwnd, 34, &*caption, sizeof(COLORREF));
+        }
+        if (auto text = color("text")) {
+          DwmSetWindowAttribute(hwnd, 36, &*text, sizeof(COLORREF));
+        }
+        result->Success();
+      });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();

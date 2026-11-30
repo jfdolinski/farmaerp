@@ -278,6 +278,12 @@ void main() {
       expect(find.byKey(const Key('seller-lock')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('seller-lock-change'))).data, caps('R\$ 10,00'));
       expect(find.byKey(const Key('seller-lock-info')), findsOneWidget);
+      // Escurece só 10% (a venda aparece atrás); o troco e o vendedor ficam num cartão escuro.
+      expect(tester.widget<Material>(find.byKey(const Key('seller-lock'))).color, Colors.black.withValues(alpha: 0.10));
+      expect(find.descendant(of: find.byKey(const Key('seller-lock-card')), matching: find.byKey(const Key('seller-panel'))), findsOneWidget);
+      // Os botões da barra de cima têm ícone.
+      expect(find.descendant(of: find.byKey(const Key('cash-withdrawal')), matching: find.byIcon(Icons.outbox_outlined)), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('close-shift')), matching: find.byIcon(Icons.point_of_sale_outlined)), findsOneWidget);
       // Cobre a tela toda, inclusive a barra de cima.
       expect(tester.getRect(find.byKey(const Key('seller-lock'))), tester.getRect(find.byType(MaterialApp)));
       expect(tester.getRect(find.byType(MaterialApp)).size, const Size(1500, 1000));
