@@ -14,7 +14,7 @@ export interface SaleDeliveryInfo {
   sent_at: string | null;
   created_at: string;
   /** Situação contada pelo Flow (aviso delivery.status) e a hora dela. */
-  flow_status: "accepted" | "out_for_delivery" | "delivered" | "failed" | "cancelled" | null;
+  flow_status: "assigned" | "accepted" | "out_for_delivery" | "delivered" | "failed" | "cancelled" | null;
   flow_status_at: string | null;
   /** Forma da entrega, taxa e pagamento na entrega (com a baixa no caixa). */
   mode?: "normal" | "express" | "scheduled";
@@ -25,6 +25,12 @@ export interface SaleDeliveryInfo {
   due?: number;
   settled_at?: string | null;
   receipts?: { method: string; amount: number }[];
+  /** Romaneio e entregador contados pelo Flow; avisos do FarmaERP ao Flow (nota autorizada, baixa). */
+  route_code?: string | null;
+  driver_name?: string | null;
+  accepted_sent_at?: string | null;
+  finished_sent_at?: string | null;
+  notice_error?: string | null;
 }
 
 const MODES = { normal: "Normal", express: "Expressa", scheduled: "Agendada" } as const;
@@ -32,6 +38,7 @@ const METHODS: Record<string, string> = { cash: "dinheiro", credit_card: "crédi
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const FLOW_STATUS: Record<NonNullable<SaleDeliveryInfo["flow_status"]>, string> = {
+  assigned: "No romaneio, aguardando a saída",
   accepted: "Aceita pelo Flow",
   out_for_delivery: "Saiu para entrega",
   delivered: "Entregue",
@@ -107,6 +114,25 @@ export function SaleDeliverySection({ delivery }: { delivery: SaleDeliveryInfo }
           No Flow: <strong>{FLOW_STATUS[delivery.flow_status]}</strong> · {dateTimeText(delivery.flow_status_at)}
         </p>
       )}
+      {(delivery.route_code || delivery.driver_name) && (
+        <p>
+          {[delivery.route_code && `Romaneio ${delivery.route_code}`, delivery.driver_name && `entregador: ${delivery.driver_name}`]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
+      {(delivery.accepted_sent_at || delivery.finished_sent_at) && (
+        <p className={styles.hint}>
+          Flow avisado:{" "}
+          {[
+            delivery.accepted_sent_at && `nota autorizada em ${dateTimeText(delivery.accepted_sent_at)}`,
+            delivery.finished_sent_at && `baixa em ${dateTimeText(delivery.finished_sent_at)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
+      {delivery.notice_error && <p className={styles.hint}>Último aviso ao Flow: {errorText(delivery.notice_error)}</p>}
       {delivery.last_error && delivery.status !== "sent" && delivery.status !== "cancel_sent" && (
         <p className={styles.hint}>Motivo: {errorText(delivery.last_error)}</p>
       )}

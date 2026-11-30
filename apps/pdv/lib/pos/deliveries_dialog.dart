@@ -11,6 +11,8 @@ import 'pos_controller.dart';
 /// Situação da entrega contada pelo Flow (ou, antes, a do envio).
 String deliveryStatusText(Map<String, dynamic> d) {
   switch (d['flow_status']) {
+    case 'assigned':
+      return 'No romaneio, aguardando a saída';
     case 'accepted':
       return 'Aceita pelo Flow';
     case 'out_for_delivery':
@@ -152,6 +154,14 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
             ),
             Text('${deliveryModes[item['mode']] ?? 'Normal'}: ${item['address']}${item['reference'] == null ? '' : ' · ref.: ${item['reference']}'}'),
             Text(deliveryStatusText(item), key: Key('deliveries-status-${item['id']}')),
+            if (item['route_code'] != null || item['driver_name'] != null)
+              Text(
+                [
+                  if (item['route_code'] != null) 'Romaneio ${item['route_code']}',
+                  if (item['driver_name'] != null) 'entregador: ${item['driver_name']}',
+                ].join(' · '),
+                key: Key('deliveries-route-${item['id']}'),
+              ),
             if (onDelivery)
               Text(
                 'A receber: ${formatCents(_cents(item['due']))} (${planned.map((p) => '${p.method.label} ${formatCents(p.cents)}').join(', ')})'

@@ -13,7 +13,21 @@ const BATCH = 20;
 /** O aviso do Flow vale por 5 minutos a partir do horário assinado. */
 const WEBHOOK_WINDOW_MS = 5 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DELIVERY_STATUS = new Set(['accepted', 'out_for_delivery', 'delivered', 'failed', 'cancelled']);
+const DELIVERY_STATUS = new Set(['assigned', 'accepted', 'out_for_delivery', 'delivered', 'failed', 'cancelled']);
+
+/**
+ * Romaneio do aviso delivery.status (opcional): { code, driver }, textos curtos. Devolve o objeto
+ * limpo, null sem romaneio, ou undefined fora do formato.
+ */
+function routeOf(value: unknown): { code: string | null; driver: string | null } | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { code, driver } = value as Record<string, unknown>;
+  const text = (v: unknown, max: number) =>
+    v === undefined || v === null ? null : typeof v === 'string' && v.trim().length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() || null : undefined;
+  const route = { code: text(code, 40), driver: text(driver, 120) };
+  return route.code === undefined || route.driver === undefined ? undefined : (route as { code: string | null; driver: string | null });
+}
 
 interface ClaimedBranch {
   out_branch_id: string;
@@ -176,13 +190,22 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
     }
     if (body.event === 'delivery.status') {
       const at = typeof body.at === 'string' ? new Date(body.at) : null;
-      if (typeof body.delivery_id !== 'string' || !UUID.test(body.delivery_id) || typeof body.status !== 'string'
+      const route = routeOf(body.route);
+      if (route === undefined || typeof body.delivery_id !== 'string' || !UUID.test(body.delivery_id) || typeof body.status !== 'string'
         || !DELIVERY_STATUS.has(body.status) || !at || Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 86_400_000) {
         throw new AppError('FA675');
       }
       const found = await this.database.withContext(
         async (db) =>
-          (await db.query<{ r: boolean }>('SELECT app.flow_delivery_status($1, $2, $3, $4) AS r', [branchId, body.delivery_id, body.status, at])).rows[0].r,
+          (
+            await db.query<{ r: boolean }>('SELECT app.flow_delivery_status($1, $2, $3, $4, $5::jsonb) AS r', [
+              branchId,
+              body.delivery_id,
+              body.status,
+              at,
+              route === null ? null : JSON.stringify(route),
+            ])
+          ).rows[0].r,
         WORKER,
       );
       return { status: found ? 'ok' : 'ignored' };

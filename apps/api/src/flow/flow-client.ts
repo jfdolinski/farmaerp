@@ -104,6 +104,22 @@ export class FlowClient {
   }
 
   /**
+   * Avisa o Flow do andamento no FarmaERP (POST /erp/v1/deliveries/{id}/status): "accepted" quando a
+   * nota da venda foi autorizada, "finished" quando o caixa baixou a entrega. 404 e 405 tentam de
+   * novo: o Flow pode ainda não ter a rota (o FarmaERP é publicado antes).
+   */
+  async updateStatus(externalId: string, body: { status: 'accepted' | 'finished'; at: string }): Promise<FlowOutcome> {
+    const response = await this.call(`/erp/v1/deliveries/${encodeURIComponent(externalId)}/status`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (!(response instanceof Response)) return response;
+    if (response.ok) return { outcome: 'ok' };
+    const result = await classify(response);
+    return response.status === 404 || response.status === 405 ? { ...result, outcome: 'retry' } : result;
+  }
+
+  /**
    * Taxa de entrega calculada pelo Flow (POST /erp/v1/delivery-fee): o valor da venda, à vista ou a
    * prazo, a forma da entrega e o endereço. Devolve a taxa em centavos, ou o motivo de não ter.
    */

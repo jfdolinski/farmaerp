@@ -193,6 +193,7 @@ describe('entregas para o Flow contra o banco real', () => {
       body: {
         id: deliveryId, sale: { total: '25.80', items: [{ quantity: '2' }] }, recipient: { name: 'Cliente Teste', phone: '41999990000' },
         address: 'Rua Exemplo, 100 - Centro', note: 'Tocar a campainha', paid: true, amount_to_collect: '0.00',
+        mode: 'normal', fee: '0.00', payment: { on_delivery: false, methods: [], change_out: '0.00' },
       },
     });
     expect(sent.body!.sale.items[0].description).toEqual(expect.any(String));
@@ -413,5 +414,74 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(settled.map((r) => r.status)).toEqual(['applied']);
     expect(await detail(saleId)).toMatchObject({ payment_on_delivery: true, due: 25.8, receipts: [{ method: 'pix', amount: 25.8 }] });
     expect(codeOf(await terminal('post', `/${item.id}/claim`).send({ cashSessionId: sessionId }).expect(409))).toBe('FA687');
+  });
+
+  it('avisos ao Flow: aceita com a nota autorizada, finalizada com a baixa; sem resposta tenta de novo', async () => {
+    // Esvazia a fila (as entregas dos outros testes vão com números próprios).
+    reply = () => ({ status: 201, body: { id: `ENT-${randomInt(1e9)}` } });
+    await service.sendDue();
+    const external = `ENT-${Date.now()}`;
+    const saleId = uuidV7();
+    const sale = {
+      id: saleId, number: number + offset++, cash_session_id: sessionId, operator_id: OPERATOR_ID, customer_id: null,
+      sold_at: new Date().toISOString(), fiscal_model: '65',
+      items: [{ id: uuidV7(), line: 1, product_id: DIPIRONA, quantity: 1, unit_price: 30, discount: 0, total: 30 }],
+      payments: [{ id: uuidV7(), method: 'cash', amount: 20, change: 0 }, { id: uuidV7(), method: 'debit_card', amount: 10, change: 0 }],
+      subtotal: 30, discount_total: 0, total: 30,
+    };
+    const delivery = { sale_id: saleId, address: 'Rua Exemplo, 100 - Centro', payment_on_delivery: true, change_for: '50.00', mode: 'express', fee: '0.00', reference: 'Casa azul' };
+    expect(((await push([{ kind: 'sale', payload: sale }, { kind: 'sale_delivery', payload: delivery }]).expect(200)).body.results as Json[])
+      .map((r) => r.status)).toEqual(['applied', 'applied']);
+    const [{ id: deliveryId }] = await asMigrator<{ id: string }>('SELECT id FROM sale_delivery WHERE sale_id = $1', [saleId]);
+    reply = () => ({ status: 201, body: { id: external } });
+    let before = received.length;
+    await service.sendDue();
+    // Vai com o pagamento combinado e o troco que o entregador leva.
+    expect(received.slice(before).find((r) => r.body?.id === deliveryId)!.body).toMatchObject({
+      paid: false, amount_to_collect: '30.00', mode: 'express', reference: 'Casa azul',
+      payment: { on_delivery: true, change_for: '50.00', change_out: '30.00', methods: [{ method: 'cash', amount: '20.00' }, { method: 'debit_card', amount: '10.00' }] },
+    });
+    // Sem nota autorizada, nada a avisar.
+    const statusCalls = (from: number) => received.slice(from).filter((r) => r.path === `/api/erp/v1/deliveries/${external}/status`);
+    expect(statusCalls(before)).toEqual([]);
+    const authorizedAt = new Date(Date.now() - 30_000);
+    await asMigrator(
+      `INSERT INTO fiscal_document (economic_group_id, branch_id, terminal_id, sale_id, model, series, number, access_key, environment, emission_type, status, xml, emitted_at, protocol, authorized_at)
+       SELECT s.economic_group_id, s.branch_id, s.terminal_id, s.id, '65', 1, $2, $3, 2, 1, 'authorized', $4, $5, '135260000000009', $5 FROM sale s WHERE s.id = $1`,
+      [saleId, randomInt(1, 999_999_999), Array.from({ length: 44 }, () => randomInt(10)).join(''), `<nfeProc versao="4.00">${'x'.repeat(200)}</nfeProc>`, authorizedAt],
+    );
+    before = received.length;
+    await service.sendDue();
+    expect(statusCalls(before)).toEqual([{ method: 'POST', path: `/api/erp/v1/deliveries/${external}/status`, auth: `Bearer ${KEY}`, body: { status: 'accepted', at: authorizedAt.toISOString() } }]);
+    expect((await detail(saleId)).accepted_sent_at).toEqual(expect.any(String));
+    // Baixada no caixa; o Flow fora do ar: fica para depois, com o motivo.
+    expect(((await push([{ kind: 'delivery_settlement', payload: {
+      sale_delivery_id: deliveryId, cash_session_id: sessionId, operator_id: OPERATOR_ID, settled_at: new Date().toISOString(),
+      receipts: [{ method: 'cash', amount: '20.00' }, { method: 'debit_card', amount: '10.00' }],
+    } }]).expect(200)).body.results as Json[]).map((r) => r.status)).toEqual(['applied']);
+    reply = (path) => path.endsWith('/status') ? { status: 503, body: {} } : { status: 201, body: { id: 'ENT-x' } };
+    before = received.length;
+    await service.sendDue();
+    expect(statusCalls(before).map((r) => r.body)).toEqual([{ status: 'finished', at: expect.any(String) }]);
+    expect(await detail(saleId)).toMatchObject({ finished_sent_at: null, notice_error: 'HTTP 503' });
+    await asMigrator('UPDATE sale_delivery SET notice_next_at = now() WHERE id = $1', [deliveryId]);
+    reply = () => ({ status: 200, body: { ok: true } });
+    await service.sendDue();
+    expect(await detail(saleId)).toMatchObject({ finished_sent_at: expect.any(String), notice_error: null });
+  });
+
+  it('romaneio no aviso: código e entregador na venda e no caixa; fora do formato é recusado', async () => {
+    const { saleId, deliveryId } = await soldWithDelivery();
+    reply = () => ({ status: 201, body: { id: 'ENT-901' } });
+    await service.sendDue();
+    const at = new Date().toISOString();
+    expect((await hook({ event: 'delivery.status', delivery_id: deliveryId, status: 'assigned', at, route: { code: ' R-7 ', driver: 'Carlos' } }).expect(200)).body)
+      .toEqual({ status: 'ok' });
+    expect(await detail(saleId)).toMatchObject({ flow_status: 'assigned', route_code: 'R-7', driver_name: 'Carlos' });
+    const list = (await request(server()).get('/terminals/deliveries').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`).expect(200)).body as Json;
+    expect((list.deliveries as Json[]).find((d) => d.id === deliveryId)).toMatchObject({ route_code: 'R-7', driver_name: 'Carlos' });
+    for (const route of [['R-7'], 'R-7', { code: 7 }, { driver: 'x'.repeat(121) }, { code: 'R'.repeat(41) }]) {
+      expect(codeOf(await hook({ event: 'delivery.status', delivery_id: deliveryId, status: 'assigned', at, route }).expect(400))).toBe('FA675');
+    }
   });
 });
