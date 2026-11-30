@@ -290,7 +290,7 @@ void main() {
       // O cupom diz qual é a nota; não é o DANFE da NFC-e.
       final receipt = controller.lastSale!.lines.map((line) => line.text);
       expect(receipt, containsAll(['NF-e nº 1 Série 1', 'Documento fiscal: DANFE em folha A4.']));
-      expect(receipt, isNot(contains('DANFE NFC-e')));
+      expect(receipt, isNot(contains('DANFE NFC-e - Documento Auxiliar da Nota Fiscal')));
       expect(controller.lastSale!.lines.where((line) => line.qr), isEmpty);
       // A série da NFC-e não andou; a da NF-e, sim.
       expect(database.nextFiscalNumber('55'), (series: 1, number: 2));

@@ -51,6 +51,12 @@ List<String> _wrap(String text) {
   return lines;
 }
 
+/// Partes numa linha só (separadas por " · ") quando cabem; senão, cada parte na sua linha.
+List<String> _joinOrSplit(List<String> parts) {
+  final joined = parts.join(' · ');
+  return joined.length <= receiptWidth ? [joined] : [for (final part in parts) ..._wrap(part)];
+}
+
 /// Comprovante não fiscal da venda. A nota fiscal fica pendente até a emissão (Etapa 8).
 List<ReceiptLine> buildReceipt({
   required Map<String, dynamic>? fiscal,
@@ -87,18 +93,18 @@ List<ReceiptLine> buildReceipt({
     ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true),
     ReceiptLine('${branch['name'] ?? ''} · CNPJ ${_cnpj(branch['cnpj'] as String?)}', center: true),
     if (address.isNotEmpty) for (final line in _wrap(address)) ReceiptLine(line, center: true),
-    const ReceiptLine(''),
-    if (nfce != null && nfce.printable && !nfce.isNfe) ...[
-      const ReceiptLine('DANFE NFC-e', bold: true, center: true),
-      for (final line in _wrap('Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica')) ReceiptLine(line, center: true),
-    ] else ...[
-      const ReceiptLine('COMPROVANTE DE VENDA', bold: true, center: true),
-      const ReceiptLine('NÃO É DOCUMENTO FISCAL', center: true),
-    ],
-    const ReceiptLine(''),
+    // Papel curto: sem linhas em branco entre os blocos, e o que cabe numa linha vai junto.
+    if (nfce != null && nfce.printable && !nfce.isNfe)
+      for (final (index, line) in _wrap('DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica').indexed)
+        ReceiptLine(line, bold: index == 0, center: true)
+    else
+      const ReceiptLine('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL', bold: true, center: true),
     ReceiptLine(_twoColumns('Venda $saleCode', when)),
-    ReceiptLine('Caixa $terminalNumber · Operador: $operatorName'),
-    if (cart.seller != null && cart.seller!.name != operatorName) ReceiptLine('Vendedor: ${cart.seller!.name}'),
+    for (final text in _joinOrSplit([
+      'Caixa $terminalNumber · Operador: $operatorName',
+      if (cart.seller != null && cart.seller!.name != operatorName) 'Vendedor: ${cart.seller!.name}',
+    ]))
+      ReceiptLine(text),
     if (cart.quoteCode != null) ReceiptLine('Orçamento ${cart.quoteCode}'),
     if (cart.delivery != null)
       for (final text in _wrap(cart.delivery!.summary)) ReceiptLine(text, bold: true),
@@ -158,14 +164,12 @@ List<ReceiptLine> buildReceipt({
       if (payment.creditRelease != null) ReceiptLine('  Liberado por ${payment.creditRelease!.supervisorName}'),
     ],
     if (cart.changeCents > 0) ReceiptLine(_twoColumns('Troco', formatCents(cart.changeCents))),
-    const ReceiptLine(''),
     // Comprovante do PBM: o programa, a autorização e a economia.
     if (pbm != null) ...[
       ReceiptLine('PBM ${pbm.programName}', bold: true),
       ReceiptLine(_twoColumns('Economia do programa', formatCents(pbm.benefitCents))),
       if (pbm.externalId != null) ReceiptLine('  Autorização ${pbm.externalId}'),
       ReceiptLine('  Beneficiário ${pbm.beneficiary}'),
-      const ReceiptLine(''),
     ],
     if (cashbackEarnedCents > 0) ...[
       ReceiptLine(_twoColumns('Cashback ganho', formatCents(cashbackEarnedCents)), bold: true),
@@ -225,8 +229,7 @@ List<ReceiptLine> nfceReceiptLines(LocalNfce nfce, {SaleCustomer? customer}) {
       const ReceiptLine('Protocolo de autorização:', center: true),
       ReceiptLine('${nfce.protocol} ${moment(nfce.authorizedAt!)}', center: true),
     ],
-    const ReceiptLine('Consulte pela chave de acesso em', center: true),
-    for (final line in _wrap(nfce.consultUrl)) ReceiptLine(line, center: true),
+    for (final line in _wrap('Consulte pela chave de acesso em ${nfce.consultUrl}')) ReceiptLine(line, center: true),
     for (final line in _wrap(key)) ReceiptLine(line, center: true),
     ReceiptLine.qr(nfce.qrCode),
   ];
@@ -429,7 +432,7 @@ Uint8List encodeEscPos(List<ReceiptLine> lines) {
       final size = data.length + 3;
       bytes.add([0x1B, 0x61, 1]);
       bytes.add([0x1D, 0x28, 0x6B, 4, 0, 0x31, 0x41, 0x32, 0x00]); // modelo 2
-      bytes.add([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x43, 5]); // tamanho do módulo
+      bytes.add([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x43, 4]); // módulo 4: uns 25 a 30 mm, o mínimo do DANFE NFC-e
       bytes.add([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x45, 0x31]); // correção M
       bytes.add([0x1D, 0x28, 0x6B, size & 0xFF, size >> 8, 0x31, 0x50, 0x30, ...data]); // guarda o conteúdo
       bytes.add([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x51, 0x30]); // imprime
@@ -459,6 +462,9 @@ Uint8List encodeEscPos(List<ReceiptLine> lines) {
   return bytes.toBytes();
 }
 
+/// Tamanho da letra do PDF: as 48 colunas cabem na largura útil da bobina de 80 mm.
+const _pdfFontSize = 7.0;
+
 /// Salva o comprovante em PDF, para testar sem impressora ou guardar a segunda via.
 class PdfReceiptPrinter implements ReceiptPrinter {
   PdfReceiptPrinter(this.directory);
@@ -477,13 +483,9 @@ class PdfReceiptPrinter implements ReceiptPrinter {
     final font = pw.Font.courier();
     final bold = pw.Font.courierBold();
     document.addPage(pw.Page(
-      // Bobina de 80 mm, altura conforme o conteúdo.
-      pageFormat: PdfPageFormat(
-        80 * PdfPageFormat.mm,
-        (lines.length * 4.2 + lines.where((line) => line.barcode).length * 14 + lines.where((line) => line.qr).length * 34 + 20) *
-            PdfPageFormat.mm,
-        marginAll: 4 * PdfPageFormat.mm,
-      ),
+      // Bobina de 80 mm com a altura do conteúdo (sem sobra). As 48 colunas cabem na largura: Courier
+      // tem 0,6 do tamanho da fonte por caractere (48 × 0,6 × 7 pt = 201,6 pt de 209,8 pt úteis).
+      pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, double.infinity, marginAll: 3 * PdfPageFormat.mm),
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
@@ -491,8 +493,8 @@ class PdfReceiptPrinter implements ReceiptPrinter {
             if (line.qr)
               pw.Center(
                 child: pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 2 * PdfPageFormat.mm),
-                  child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: line.text, width: 30 * PdfPageFormat.mm, height: 30 * PdfPageFormat.mm),
+                  padding: const pw.EdgeInsets.symmetric(vertical: 1 * PdfPageFormat.mm),
+                  child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: line.text, width: 25 * PdfPageFormat.mm, height: 25 * PdfPageFormat.mm),
                 ),
               )
             else if (line.barcode)
@@ -502,14 +504,14 @@ class PdfReceiptPrinter implements ReceiptPrinter {
                   barcode: pw.Barcode.code128(),
                   data: line.text,
                   height: 12 * PdfPageFormat.mm,
-                  textStyle: pw.TextStyle(font: font, fontSize: 7.2),
+                  textStyle: pw.TextStyle(font: font, fontSize: _pdfFontSize),
                 ),
               )
             else
             pw.Text(
               line.text,
               textAlign: line.center ? pw.TextAlign.center : pw.TextAlign.left,
-              style: pw.TextStyle(font: line.bold ? bold : font, fontSize: 7.2),
+              style: pw.TextStyle(font: line.bold ? bold : font, fontSize: _pdfFontSize, lineSpacing: 0),
             ),
         ],
       ),

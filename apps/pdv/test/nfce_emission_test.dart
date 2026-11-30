@@ -197,8 +197,8 @@ void main() {
     expect(payload, containsPair('series', 1));
 
     final receipt = controller.lastSale!.lines;
-    expect(receipt.map((line) => line.text), containsAll(['DANFE NFC-e', 'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', 'CONSUMIDOR NÃO IDENTIFICADO']));
-    expect(receipt.map((line) => line.text), isNot(contains('NÃO É DOCUMENTO FISCAL')));
+    expect(receipt.map((line) => line.text), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', 'CONSUMIDOR NÃO IDENTIFICADO']));
+    expect(receipt.map((line) => line.text), isNot(contains('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL')));
     expect(receipt.singleWhere((line) => line.qr).text, nfce.qrCode);
     expect(receipt.map((line) => line.text), contains('NFC-e nº 42 Série 1 ${_moment(nfce.emittedAt)}'));
 
@@ -226,7 +226,7 @@ void main() {
     final nfce = database.nfceOfSale(saleId)!;
     expect([nfce.status, nfce.statusCode, nfce.reason, nfce.protocol], ['rejected', '539', 'Duplicidade de NF-e', null]);
     expect(nfce.xml, startsWith('<NFe xmlns="http://www.portalfiscal.inf.br/nfe">'));
-    expect(controller.lastSale!.lines.map((line) => line.text), containsAll(['NÃO É DOCUMENTO FISCAL', 'Nota fiscal pendente de emissão.']));
+    expect(controller.lastSale!.lines.map((line) => line.text), containsAll(['COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL', 'Nota fiscal pendente de emissão.']));
     expect(controller.lastSale!.lines.where((line) => line.qr), isEmpty);
     expect(controller.info, 'Venda ${controller.lastSale!.code} concluída.');
   });
@@ -243,7 +243,7 @@ void main() {
     expect(nfce.xml, contains('<xJust>Sem comunicacao com a Sefaz no momento da venda</xJust>'));
     expect(nfce.xml, contains('<dhCont>'));
     final receipt = controller.lastSale!.lines;
-    expect(receipt.map((line) => line.text), containsAll(['DANFE NFC-e', 'EMITIDA EM CONTINGÊNCIA', 'Pendente de autorização']));
+    expect(receipt.map((line) => line.text), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM CONTINGÊNCIA', 'Pendente de autorização']));
     expect(receipt.singleWhere((line) => line.qr).text, nfce.qrCode);
     final payload = database.nextOutboxBatch().lastWhere((item) => item.kind == 'nfce').payload;
     expect([payload['status'], payload['emission_type']], ['contingency', 9]);
@@ -488,7 +488,7 @@ void main() {
     final sale = database.nextOutboxBatch().where((item) => item.kind == 'sale').last.payload;
     expect(sale['total'], 17.9);
     final receipt = controller.lastSale!.lines.map((line) => line.text).toList();
-    expect(receipt, containsAll(['DANFE NFC-e', 'Serviços (fora da nota fiscal):']));
+    expect(receipt, containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'Serviços (fora da nota fiscal):']));
     expect(receipt.any((text) => text.contains('Total da nota fiscal') && text.contains('12,90')), isTrue);
     expect(receipt.any((text) => text.contains('Taxa de entrega')), isTrue);
   });
@@ -510,7 +510,7 @@ void main() {
     expect(noticeCode(), isNull);
     expect(database.nfceOfSale(saleId), isNull);
     expect(transport.calls, isEmpty);
-    expect(controller.lastSale!.lines.map((line) => line.text), contains('NÃO É DOCUMENTO FISCAL'));
+    expect(controller.lastSale!.lines.map((line) => line.text), contains('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL'));
     expect(database.nextNfceNumber(), (series: 1, number: 42));
     expect(pendingOf(saleId)?['code'], 'FA695');
   });
