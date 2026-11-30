@@ -8,6 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { DESTINATION_LABELS, payoutText } from "../../devolucoes/labels";
 import { alertText, brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS } from "../labels";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
+import { getError } from "@farmaerp/error-catalog";
 import { SaleDeliverySection, type SaleDeliveryInfo } from "./delivery";
 import { SaleEmailSection, type SaleEmailInfo } from "./email";
 
@@ -39,6 +40,8 @@ interface SaleDetail {
   customer_code: number | null;
   fiscal_model: string | null;
   fiscal_status: string;
+  /** Por que a nota não saiu, como o caixa mandou (código do catálogo e detalhe técnico). */
+  nfce_pending: { code: string; detail: string | null; at: string } | null;
   nfce: {
     id: string;
     model: string;
@@ -178,6 +181,12 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               {FISCAL_LABELS[sale.fiscal_status] ?? sale.fiscal_status}
               {sale.fiscal_model && ` · modelo ${sale.fiscal_model === "65" ? "NFC-e" : "NF-e"}`}
             </p>
+            {!sale.nfce && sale.nfce_pending && (
+              <p className={styles.warning} id="nota-pendente-motivo">
+                Motivo: {getError(sale.nfce_pending.code).message} {getError(sale.nfce_pending.code).action}
+                {sale.nfce_pending.detail && ` (${sale.nfce_pending.detail})`} · código {sale.nfce_pending.code}
+              </p>
+            )}
             {sale.nfce && (
               <>
                 <p>

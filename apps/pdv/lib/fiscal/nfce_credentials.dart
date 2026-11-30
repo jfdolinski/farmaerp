@@ -141,17 +141,43 @@ NfceReadiness nfceReadiness(LocalDatabase database, DateTime now) {
   return stored.validTo.isAfter(now) ? NfceReadiness.ready : NfceReadiness.expired;
 }
 
-/// Texto da barra de situação. Null quando a filial não emite NFC-e.
+/// Aviso do vencimento do certificado: a partir de 30 dias antes.
+const certificateWarningDays = 30;
+
+/// Texto da barra de situação, com a validade do certificado. Null sem os dados da filial.
 String? nfceStatusText(LocalDatabase database, DateTime now) {
+  if (database.fiscal == null) return null;
   final settings = (database.fiscal?['nfce'] as Map?)?.cast<String, dynamic>();
   final homologation = settings?['environment'] != 1 ? ' (homologação)' : '';
+  final validTo = database.nfceCredential?.validTo;
+  String day(DateTime value) {
+    final local = value.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(local.day)}/${two(local.month)}/${local.year}';
+  }
+
   return switch (nfceReadiness(database, now)) {
-    NfceReadiness.off => null,
+    NfceReadiness.off => 'NFC-e desligada nesta filial',
     NfceReadiness.waiting => 'NFC-e$homologation: aguardando o certificado',
-    NfceReadiness.ready => 'NFC-e$homologation: pronta',
-    NfceReadiness.expired => 'NFC-e: certificado vencido',
+    NfceReadiness.ready => switch (validTo!.difference(now).inDays) {
+      0 => 'NFC-e$homologation: o certificado vence hoje (${day(validTo)})',
+      final days when days <= certificateWarningDays =>
+        'NFC-e$homologation: o certificado vence em $days ${days == 1 ? 'dia' : 'dias'} (${day(validTo)})',
+      _ => 'NFC-e$homologation: pronta · certificado até ${day(validTo)}',
+    },
+    NfceReadiness.expired => 'NFC-e: certificado vencido em ${day(validTo!)}',
   };
 }
+
+/// O certificado venceu ou vence em até 30 dias (a barra destaca).
+bool nfceCertificateWarning(LocalDatabase database, DateTime now) => switch (nfceReadiness(database, now)) {
+  NfceReadiness.expired => true,
+  NfceReadiness.ready => database.nfceCredential!.validTo.difference(now).inDays <= certificateWarningDays,
+  _ => false,
+};
+
+/// A NFC-e está desligada na filial (a barra destaca: as vendas saem sem nota).
+bool nfceOff(LocalDatabase database, DateTime now) => database.fiscal != null && nfceReadiness(database, now) == NfceReadiness.off;
 
 /// Busca o certificado e o CSC quando a filial liga a NFC-e ou quando eles mudam, e guarda a
 /// entrega ainda cifrada. Nunca derruba a sincronização: o erro fica registrado e a próxima

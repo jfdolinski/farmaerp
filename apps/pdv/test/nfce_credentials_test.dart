@@ -114,7 +114,7 @@ void main() {
     expect(api.credentialDeliveries, 1);
     expect(service.readiness, NfceReadiness.ready);
     expect(service.lastError, isNull);
-    expect(nfceStatusText(database, DateTime.utc(2026, 11, 26)), 'NFC-e (homologação): pronta');
+    expect(nfceStatusText(database, DateTime.utc(2026, 11, 26)), 'NFC-e (homologação): pronta · certificado até ${_day(database.nfceCredential!.validTo)}');
     // O banco local guarda a entrega como veio: o CSC não aparece aberto.
     expect(jsonEncode(database.nfceCredential!.envelope), isNot(contains('CSC-DE-TESTE')));
     expect((await service.credentials(terminalId: _terminalId))!.csc, 'CSC-DE-TESTE-0000000000000000000001');
@@ -141,7 +141,8 @@ void main() {
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
     expect(database.nfceCredential, isNull);
     expect(service.readiness, NfceReadiness.off);
-    expect(nfceStatusText(database, DateTime.now()), isNull);
+    expect(nfceStatusText(database, DateTime.now()), 'NFC-e desligada nesta filial');
+    expect(nfceOff(database, DateTime.now()), isTrue);
   });
 
   test('sem internet não marca erro; recusa da central e entrega que não abre ficam registradas', () async {
@@ -172,6 +173,28 @@ void main() {
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
     final validTo = database.nfceCredential!.validTo;
     expect(nfceReadiness(database, validTo.add(const Duration(seconds: 1))), NfceReadiness.expired);
-    expect(nfceStatusText(database, validTo.add(const Duration(seconds: 1))), 'NFC-e: certificado vencido');
+    expect(nfceStatusText(database, validTo.add(const Duration(seconds: 1))), 'NFC-e: certificado vencido em ${_day(validTo)}');
+    expect(nfceCertificateWarning(database, validTo.add(const Duration(seconds: 1))), isTrue);
   });
+
+  test('vencimento do certificado: a data na barra e o aviso a partir de 30 dias', () async {
+    final database = _database(enabled: true);
+    final service = NfceCredentialService(api: _Api(), database: database, store: _Store()..values['terminal_fiscal_seed'] = seed);
+    await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
+    final validTo = database.nfceCredential!.validTo;
+    final day = _day(validTo);
+    expect(nfceCertificateWarning(database, validTo.subtract(const Duration(days: 31, hours: 1))), isFalse);
+    expect(nfceStatusText(database, validTo.subtract(const Duration(days: 30, hours: 1))), 'NFC-e (homologação): o certificado vence em 30 dias ($day)');
+    expect(nfceCertificateWarning(database, validTo.subtract(const Duration(days: 30, hours: 1))), isTrue);
+    expect(nfceStatusText(database, validTo.subtract(const Duration(days: 1, hours: 1))), 'NFC-e (homologação): o certificado vence em 1 dia ($day)');
+    expect(nfceStatusText(database, validTo.subtract(const Duration(hours: 2))), 'NFC-e (homologação): o certificado vence hoje ($day)');
+    expect(nfceOff(database, validTo), isFalse);
+  });
+}
+
+/// Data como a barra mostra (dd/mm/aaaa, no fuso do caixa).
+String _day(DateTime value) {
+  final local = value.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(local.day)}/${two(local.month)}/${local.year}';
 }

@@ -1,8 +1,12 @@
 import { request } from 'node:https';
+import { rootCertificates } from 'node:tls';
+import { ICP_BRASIL_ROOTS } from './icp-brasil-roots.js';
 import { AppError } from '../observability/app-error.js';
 
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
+/** Raízes do Node e as da ICP-Brasil (a Sefaz-PR, por exemplo, usa certificado da ICP-Brasil). */
+const SEFAZ_CA = [...rootCertificates, ...ICP_BRASIL_ROOTS];
 
 export interface ClientCertificate {
   pfx: Buffer;
@@ -46,7 +50,7 @@ export function httpsCall(
         method: options.method,
         pfx: certificate.pfx,
         passphrase: certificate.passphrase,
-        ...(ca ? { ca } : {}),
+        ca: ca ?? SEFAZ_CA,
         minVersion: 'TLSv1.2',
         timeout: TIMEOUT_MS,
         headers: { ...options.headers, ...(body ? { 'Content-Length': body.length } : {}) },

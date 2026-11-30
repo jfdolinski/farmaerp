@@ -1048,6 +1048,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Consumo interno, brinde e imobilizado não são vendidos. Confira o tipo no cadastro do produto.',
     retryable: false,
   ),
+  'FA695': ErrorCatalogEntry(
+    code: 'FA695',
+    message: 'Venda só de serviço: não há nota fiscal.',
+    action: 'A NFC-e é só de mercadorias; o serviço fica no comprovante.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

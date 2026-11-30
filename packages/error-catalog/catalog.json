@@ -3569,7 +3569,9 @@
       "fiscal_document_authorized_check",
       "fiscal_document_sale_key",
       "fiscal_document_access_key_key",
-      "fiscal_document_number_key"
+      "fiscal_document_number_key",
+      "sale_nfce_pending_code_check",
+      "sale_nfce_pending_detail_check"
     ]
   },
   "FA736": {
@@ -5128,6 +5130,14 @@
   "FA694": {
     "message": "Este produto não é vendido no caixa.",
     "action": "Consumo interno, brinde e imobilizado não são vendidos. Confira o tipo no cadastro do produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA695": {
+    "message": "Venda só de serviço: não há nota fiscal.",
+    "action": "A NFC-e é só de mercadorias; o serviço fica no comprovante.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

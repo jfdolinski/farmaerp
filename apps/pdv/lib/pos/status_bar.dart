@@ -53,6 +53,9 @@ class _PosStatusBarState extends State<PosStatusBar> {
     final pending = database.outboxPending;
     final colors = Theme.of(context).colorScheme;
     final nfce = controller.quoteMode ? null : nfceStatusText(database, now);
+    // Certificado vencido ou perto de vencer, e NFC-e desligada (vendas sem nota): em destaque.
+    final nfceWarning = !controller.quoteMode && (nfceCertificateWarning(database, now) || nfceOff(database, now));
+    final nfceExpired = !controller.quoteMode && nfceReadiness(database, now) == NfceReadiness.expired;
     final contingency = controller.quoteMode ? null : nfceContingencyAlert(database, now, limit: contingencyLimitOf(database));
     final parts = <(String, String)>[
       ('loja', '${branch ?? 'Loja'} · ${TerminalKind.of(database.terminalProfile).label} ${number ?? '-'}'),
@@ -86,8 +89,12 @@ class _PosStatusBarState extends State<PosStatusBar> {
                 Text(
                   text,
                   key: Key('status-$key'),
-                  style: (key == 'internet' && !widget.online) || (key == 'nfce-contingencia' && contingency!.warning)
-                      ? TextStyle(fontWeight: FontWeight.bold, color: key == 'nfce-contingencia' && contingency!.overdue ? colors.error : null)
+                  style: (key == 'internet' && !widget.online) || (key == 'nfce-contingencia' && contingency!.warning) ||
+                          (key == 'nfce' && nfceWarning)
+                      ? TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: (key == 'nfce-contingencia' && contingency!.overdue) || (key == 'nfce' && nfceExpired) ? colors.error : null,
+                        )
                       : null,
                 ),
             ],
