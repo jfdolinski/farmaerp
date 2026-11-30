@@ -14,6 +14,9 @@ function optionalDay(value?: string): string | null {
   return value;
 }
 
+/** Situações da venda para o filtro da lista. */
+const SITUATIONS = ['normal', 'partially_returned', 'returned', 'canceled'];
+
 /** Vendas que chegaram dos PDVs. Quem vê o quê é decidido no banco. */
 @Controller('admin/sales')
 @UseGuards(SessionGuard)
@@ -23,10 +26,12 @@ export class SalesController {
   ) {}
 
   @Get()
-  list(@Query('branch') branch?: string, @Query('from') from?: string, @Query('to') to?: string) {
-    const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to)];
+  list(@Query('branch') branch?: string, @Query('from') from?: string, @Query('to') to?: string, @Query('situacao') situation?: string) {
+    // Situação: normal, devolvida em parte, devolvida ou cancelada (vazio: todas).
+    if (situation !== undefined && situation !== '' && !SITUATIONS.includes(situation)) throw new AppError('FA005');
+    const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to), situation || null];
     return this.database.withContext(
-      async (client) => (await client.query('SELECT * FROM app.list_sales($1, $2, $3)', params)).rows,
+      async (client) => (await client.query('SELECT * FROM app.list_sales($1, $2, $3, $4)', params)).rows,
     );
   }
 
@@ -48,7 +53,16 @@ export class SalesController {
         [saleId],
       );
       const reason = pending.rows[0]?.code ? pending.rows[0] : null;
-      return { ...rows[0].detail, nfce: fiscal.rows[0].d, email: emails.rows[0].e, delivery: delivery.rows[0].d, nfce_pending: reason };
+      // Linha do tempo da venda (aba Auditoria).
+      const audit = await client.query<{ a: unknown }>('SELECT app.sale_audit($1) AS a', [saleId]);
+      return {
+        ...rows[0].detail,
+        nfce: fiscal.rows[0].d,
+        email: emails.rows[0].e,
+        delivery: delivery.rows[0].d,
+        nfce_pending: reason,
+        audit: audit.rows[0].a ?? [],
+      };
     });
   }
 

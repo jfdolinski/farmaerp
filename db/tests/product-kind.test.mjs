@@ -233,6 +233,8 @@ describe('tipo do produto', () => {
     expect([await movements(service), await movements(gift), await movements(resale)]).toEqual([0, 0, 1]);
     expect(await alertsOf(sales[0].id)).toEqual([]);
     expect(await alertsOf(sales[1].id)).toEqual([{ kind: 'product_kind', detail: { kind: 'gift' } }]);
+    const audit = await asUser(a.admin, async (c) => (await c.query('SELECT app.sale_audit($1) AS a', [sales[1].id])).rows[0].a);
+    expect(audit.find((e) => e.kind === 'alert').data).toEqual({ alert: 'product_kind', line: 1, detail: { kind: 'gift' } });
     expect((await alertsOf(sales[2].id)).map((x) => x.kind)).toEqual(['negative_stock']);
     // A venda trava o tipo do serviço.
     await expect(setKind(service, 'resale')).rejects.toSatisfy(hasCode('FA690'));

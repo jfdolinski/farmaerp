@@ -181,8 +181,18 @@ describe('cancelamento da NFC-e com a venda', () => {
     const event = (await ownerPool.query('SELECT * FROM fiscal_event WHERE fiscal_document_id = $1', [doc.id])).rows[0];
     expect(event).toMatchObject({ kind: 'cancellation', protocol: '135260000000888', status_code: '135', requested_by: a.admin.id, xml: EVENT_XML });
     expect((await ownerPool.query('SELECT status FROM fiscal_document WHERE id = $1', [doc.id])).rows[0].status).toBe('canceled');
-    // Fora da lista de vendas; o XML do cancelamento junto com a nota.
-    expect((await asUser(a.admin, 'SELECT id FROM app.list_sales($1, NULL, NULL)', [a.branch1.id])).map((r) => r.id)).not.toContain(id);
+    // Na lista de vendas como cancelada (e no filtro), no detalhe com o motivo e os pagamentos que tinha, e na
+    // auditoria; o XML do cancelamento junto com a nota.
+    const listed = (await asUser(a.admin, 'SELECT id, situation FROM app.list_sales($1, NULL, NULL)', [a.branch1.id])).find((r) => r.id === id);
+    expect(listed).toMatchObject({ situation: 'canceled' });
+    expect((await asUser(a.admin, "SELECT id FROM app.list_sales($1, NULL, NULL, 'normal')", [a.branch1.id])).map((r) => r.id)).not.toContain(id);
+    expect((await asUser(a.admin, "SELECT id FROM app.list_sales($1, NULL, NULL, 'canceled')", [a.branch1.id])).map((r) => r.id)).toContain(id);
+    const detail = (await asUser(a.admin, 'SELECT app.sale_detail($1) AS d', [id]))[0].d;
+    expect(detail).toMatchObject({ situation: 'canceled', cancel_reason: 'Cliente desistiu da compra no caixa', fiscal_status: 'canceled' });
+    expect(detail.payments.length).toBeGreaterThan(0);
+    const audit = (await asUser(a.admin, 'SELECT app.sale_audit($1) AS a', [id]))[0].a;
+    expect(audit.map((e) => e.kind)).toEqual(expect.arrayContaining(['sold', 'received', 'nfce_emitted', 'nfce_authorized', 'nfce_canceled', 'canceled']));
+    expect(audit.find((e) => e.kind === 'canceled').data).toMatchObject({ reason: 'Cliente desistiu da compra no caixa', by: a.admin.name });
     const files = (await asUser(a.admin, 'SELECT app.fiscal_document_files($1) AS f', [doc.id]))[0].f;
     expect(files).toMatchObject({ status: 'canceled', xml: XML, cancellation: { protocol: '135260000000888', xml: EVENT_XML } });
     // De novo: nada muda.

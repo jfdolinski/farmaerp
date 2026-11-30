@@ -20,6 +20,14 @@ export const FISCAL_LABELS: Record<string, string> = {
   canceled: "NFC-e cancelada",
 };
 
+/** Situação da venda na lista e no detalhe. */
+export const SITUATION_LABELS: Record<string, string> = {
+  normal: "Normal",
+  partially_returned: "Devolvida em parte",
+  returned: "Devolvida",
+  canceled: "Cancelada",
+};
+
 export const ALERT_LABELS: Record<string, string> = {
   price_divergence: "Preço diferente do da central",
   discount_above_rule: "Desconto acima do máximo do produto",

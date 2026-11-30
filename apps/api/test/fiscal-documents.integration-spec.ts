@@ -223,7 +223,7 @@ describe('notas fiscais pela central contra o banco real', () => {
     const file = await admin('get', `/fiscal-documents/${note.id}/xml?kind=cancel`).expect(200);
     expect(file.headers['content-disposition']).toContain(`Cancelamento-NFCe-${note.accessKey}.xml`);
     expect(file.text).toContain('<procEventoNFe');
-    expect(((await admin('get', '/sales').expect(200)).body as Json[]).some((row) => row.id === note.saleId)).toBe(false);
+    expect(((await admin('get', '/sales').expect(200)).body as Json[]).find((row) => row.id === note.saleId)).toMatchObject({ situation: 'canceled' });
     expect(codeOf(await admin('post', `/fiscal-documents/${note.id}/cancel`).send({ reason: 'Cliente desistiu da compra' }).expect(409))).toBe('FA753');
   });
 
@@ -431,7 +431,7 @@ describe('notas fiscais pela central contra o banco real', () => {
     expect(event.body).toContain(`<chNFe>${nfe.key}</chNFe>`);
     expect(event.body).toContain('<nProt>135260000000124</nProt>');
     expect(event.body).toContain('<cOrgao>35</cOrgao>');
-    expect(((await admin('get', '/sales').expect(200)).body as Json[]).some((row) => row.id === saleId)).toBe(false);
+    expect(((await admin('get', '/sales').expect(200)).body as Json[]).find((row) => row.id === saleId)).toMatchObject({ situation: 'canceled' });
     const cancelFile = await admin('get', `/fiscal-documents/${id}/xml?kind=cancel`).expect(200);
     expect(cancelFile.headers['content-disposition']).toContain(`Cancelamento-NFe-${nfe.key}.xml`);
     expect(codeOf(await admin('post', `/fiscal-documents/${id}/cancel`).send({ reason: 'Cliente pediu nota com outro CNPJ' }).expect(409))).toBe('FA787');
@@ -535,7 +535,7 @@ describe('notas fiscais pela central contra o banco real', () => {
     expect(done).toMatchObject({ cash_refund: 'same_session', sefaz: '135 Evento registrado' });
     expect(received.at(-1)).toMatchObject({ path: '/nfe/event', clientCertificate: true });
     expect(received.at(-1)!.body).toContain(`<chNFe>${nfe.key}</chNFe>`);
-    expect(((await admin('get', '/sales').expect(200)).body as Json[]).some((row) => row.id === saleId)).toBe(false);
+    expect(((await admin('get', '/sales').expect(200)).body as Json[]).find((row) => row.id === saleId)).toMatchObject({ situation: 'canceled' });
   });
 
   it('compra do cliente por e-mail: com o consentimento, sai pela conta da filial com o DANFE e o XML; a venda mostra e reenvia', async () => {
