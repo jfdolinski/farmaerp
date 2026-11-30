@@ -11,6 +11,7 @@ import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { getError } from "@farmaerp/error-catalog";
 import { SaleAuditSection, type AuditEvent } from "./audit";
 import { SaleDeliverySection, type SaleDeliveryInfo } from "./delivery";
+import { NfceResendSection, type NfceResendInfo } from "./nfce-resend";
 import { SaleEmailSection, type SaleEmailInfo } from "./email";
 
 export const metadata: Metadata = { title: "Venda · FarmaERP" };
@@ -47,6 +48,8 @@ interface SaleDetail {
   cancel_reason: string | null;
   /** Linha do tempo da venda (aba Auditoria). */
   audit: AuditEvent[];
+  /** Pedido ao caixa para reenviar a nota. */
+  nfce_resend: NfceResendInfo | null;
   /** Por que a nota não saiu, como o caixa mandou (código do catálogo e detalhe técnico). */
   nfce_pending: { code: string; detail: string | null; at: string } | null;
   nfce: {
@@ -231,6 +234,7 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
                 </p>
               </>
             )}
+            {sale.nfce_resend && <NfceResendSection saleId={sale.id} info={sale.nfce_resend} />}
             {sale.quote_id && (
               <p>
                 Veio do orçamento <Link href={`/orcamentos/${sale.quote_id}`}>{sale.quote_code}</Link>

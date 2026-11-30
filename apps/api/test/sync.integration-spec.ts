@@ -353,6 +353,12 @@ describe('descida para o PDV contra o banco real', () => {
     expect(normal.find((row) => row.id === saleId)).toMatchObject({ situation: 'normal' });
     expect(((await asManager(`/sales?from=${day}&to=${day}&situacao=canceled`).expect(200)).body as Json[]).some((row) => row.id === saleId)).toBe(false);
     expect((await asManager('/sales?situacao=perdida').expect(422)).body).toMatchObject({ code: 'FA005' });
+    // Nota autorizada: não há o que pedir ao caixa; o detalhe diz que não pode.
+    expect(withNote.nfce_resend).toMatchObject({ can_request: false, last: null });
+    const resend = await request(server()).post(`/admin/sales/${saleId}/nfce-resend`).set('X-Forwarded-For', ip)
+      .set('Authorization', `Bearer ${sessions.get(ADMIN_EMAIL)}`).send({});
+    expect(resend.status).toBe(409);
+    expect(resend.body).toMatchObject({ code: 'FA696' });
     const download = await asManager(`/sales/${saleId}/nfce.xml`).expect(200);
     expect(download.headers['content-disposition']).toContain(`NFCe-${accessKey}.xml`);
     expect(download.text).toBe(xml);

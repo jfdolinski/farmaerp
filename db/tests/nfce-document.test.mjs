@@ -202,6 +202,57 @@ describe('NFC-e do caixa na central', () => {
     expect((await row()).nfce_pending_code).toBe('FA723');
   });
 
+  it('pedido de reenvio ao caixa: desce nos dados fiscais do caixa da venda, o resultado volta e fica na auditoria', async () => {
+    const saleId = await newSale();
+    const request = (user = a.admin) => asUser(user, 'SELECT app.request_nfce_resend($1) AS id', [saleId]);
+    const state = async () => (await asUser(a.admin, 'SELECT app.sale_nfce_resend($1) AS r', [saleId]))[0].r;
+    const requests = async (terminal) =>
+      (await ownerPool.query('SELECT app.pdv_fiscal_data($1, $2) AS f', [terminal.branch_id, terminal.id])).rows[0].f.nfce_requests;
+    // Quem vê as vendas, mas não tem a permissão nova, não pede.
+    const { rows: [manager] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Gerente ${randomInt(1e6)}`]);
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [manager.id, a.branch1.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [manager.id, a.managerRole.id]);
+    await expect(request(manager)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(request(b.admin)).rejects.toSatisfy(hasCode('FA006'));
+
+    expect(await state()).toMatchObject({ can_request: true, last: null });
+    // Sem a permissão nova, o botão não aparece.
+    expect((await asUser(manager, 'SELECT app.sale_nfce_resend($1) AS r', [saleId]))[0].r.can_request).toBe(false);
+    const changed = async () => (await ownerPool.query(
+      "SELECT xid::text AS x FROM sync_change WHERE entity = 'fiscal' AND entity_id = $1 AND deleted_at IS NULL", [a.branch1.id],
+    )).rows[0]?.x;
+    const before = await changed();
+    const [{ id }] = await request();
+    // O pedido marca os dados fiscais da filial para descer ao caixa.
+    expect(await changed()).not.toBe(before);
+    await expect(request()).rejects.toSatisfy(hasCode('FA697'));
+    expect(await state()).toMatchObject({ can_request: false, last: { status: 'pending', requested_by: a.admin.name, finished_at: null } });
+    expect(await requests(a.terminal1)).toEqual([{ id, sale_id: saleId, requested_at: expect.any(String) }]);
+    expect(await requests(a.terminal2)).toEqual([]);
+
+    // O resultado só vale do caixa da venda; fora do formato, recusa.
+    expect(await push(a.terminal2, 'nfce_resend_result', { request_id: id, status: 'done' })).toMatchObject({ status: 'conflict', code: 'FA735' });
+    for (const payload of [{ request_id: 'x', status: 'done' }, { request_id: id, status: 'feito' }, { request_id: id, status: 'failed', code: 'erro' }]) {
+      expect(await push(a.terminal1, 'nfce_resend_result', payload)).toMatchObject({ status: 'conflict', code: 'FA735' });
+    }
+    expect(await push(a.terminal1, 'nfce_resend_result', { request_id: id, status: 'failed', code: 'FA723', detail: ' Produto 9 sem tributação. ' }))
+      .toMatchObject({ status: 'applied' });
+    // Repetido (o caixa reenviou): nada muda.
+    expect(await push(a.terminal1, 'nfce_resend_result', { request_id: id, status: 'done' })).toMatchObject({ status: 'applied' });
+    expect(await state()).toMatchObject({
+      can_request: true, last: { status: 'failed', result_code: 'FA723', result_detail: 'Produto 9 sem tributação.', finished_at: expect.any(String) },
+    });
+    expect(await requests(a.terminal1)).toEqual([]);
+    const audit = (await asUser(a.admin, 'SELECT app.sale_audit($1) AS a', [saleId]))[0].a;
+    expect(audit.find((e) => e.kind === 'nfce_resend_requested').data).toEqual({ by: a.admin.name });
+    expect(audit.find((e) => e.kind === 'nfce_resend_result').data).toEqual({ status: 'failed', code: 'FA723', detail: 'Produto 9 sem tributação.' });
+
+    // Nota autorizada: não há o que reenviar.
+    expect(await push(a.terminal1, 'nfce', nfce(saleId))).toMatchObject({ status: 'applied' });
+    await expect(request()).rejects.toSatisfy(hasCode('FA696'));
+    expect((await state()).can_request).toBe(false);
+  });
+
   it('a API não grava nem lê o XML direto', async () => {
     await expect(asUser(a.admin, 'SELECT xml FROM v_fiscal_document LIMIT 1')).rejects.toThrow();
     await expect(asUser(a.admin, "UPDATE fiscal_document SET status = 'rejected'")).rejects.toThrow();

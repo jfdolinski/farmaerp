@@ -114,6 +114,31 @@ List<NfcePayment> fiscalPayments(Cart cart) {
 /// Grupo IBS/CBS da reforma tributária ligado na empresa (a central manda nos dados fiscais).
 bool ibsCbsEnabled(Map<String, dynamic>? fiscal) => (fiscal?['company'] as Map?)?['ibs_cbs'] == true;
 
+/// Carrinho da venda já gravada, para montar a nota de novo (pedido de reenvio): os itens com o preço
+/// e o desconto da venda, os pagamentos e o cliente. Null se a venda não é deste caixa ou um produto
+/// saiu do cadastro.
+Cart? cartForSale(LocalDatabase database, String saleId) {
+  final sale = database.saleForNote(saleId);
+  if (sale == null) return null;
+  final cart = Cart()..fiscalModel = sale.fiscalModel;
+  for (final item in sale.items) {
+    final product = database.saleProductById(item.productId);
+    if (product == null) return null;
+    cart.lines.add(CartLine(product: product.withPrice(item.unitPriceCents), quantityMilli: item.quantityMilli, unitPriceCents: item.unitPriceCents)
+      ..manualDiscountCents = item.discountCents);
+  }
+  for (final payment in sale.payments) {
+    final method = PaymentMethod.values.where((m) => m.code == payment.method).firstOrNull;
+    if (method == null) return null;
+    cart.payments.add(Payment(
+      method: method, amountCents: payment.amountCents, cardBrand: payment.cardBrand, authorizationCode: payment.authorizationCode,
+    ));
+  }
+  final customer = sale.customerId;
+  if (customer != null) cart.customer = SaleCustomer(id: customer, name: '', code: 0);
+  return cart;
+}
+
 /// A venda tem mercadoria para a nota? Só serviços: não há nota.
 bool hasFiscalItems(Cart cart) => cart.lines.any((line) => !line.product.isService);
 
@@ -148,7 +173,8 @@ class NfceEmitter {
   /// A filial emite NFC-e neste caixa.
   bool get enabled => credentials.enabled;
 
-  Future<NfceOutcome?> emit({required String saleId, required Cart cart}) async {
+  /// [reuse]: a nota recusada desta venda, refeita com o mesmo id, série e número (pedido de reenvio).
+  Future<NfceOutcome?> emit({required String saleId, required Cart cart, LocalNfce? reuse}) async {
     if (!enabled || !hasFiscalItems(cart)) return null;
     final now = _clock();
     final terminal = terminalId();
@@ -183,7 +209,7 @@ class NfceEmitter {
     late final ({int series, int number}) numbering;
     try {
       if (database.fiscal == null) throw const FiscalException('FA724', 'Sem dados fiscais da filial.');
-      final next = database.nextNfceNumber();
+      final next = reuse == null ? database.nextNfceNumber() : (series: reuse.series, number: reuse.number);
       if (next == null) throw const FiscalException('FA724', 'Caixa sem série do modelo 65.');
       numbering = next;
       document = build(numbering: next);
@@ -200,7 +226,7 @@ class NfceEmitter {
     );
     LocalNfce nfce({required String status, String? protocol, String? statusCode, String? reason, String? xml, DateTime? authorizedAt, int emissionType = 1}) =>
         LocalNfce(
-          id: const Uuid().v7(),
+          id: reuse?.id ?? const Uuid().v7(),
           saleId: saleId,
           series: numbering.series,
           number: numbering.number,

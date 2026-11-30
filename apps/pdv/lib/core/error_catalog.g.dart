@@ -1054,6 +1054,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A NFC-e é só de mercadorias; o serviço fica no comprovante.',
     retryable: false,
   ),
+  'FA696': ErrorCatalogEntry(
+    code: 'FA696',
+    message: 'Esta nota não precisa ser reenviada.',
+    action: 'Só a NFC-e pendente, recusada ou em contingência de uma venda não cancelada pode ser pedida de novo ao caixa.',
+    retryable: false,
+  ),
+  'FA697': ErrorCatalogEntry(
+    code: 'FA697',
+    message: 'Já há um pedido de reenvio esperando o caixa.',
+    action: 'Aguarde o caixa responder: o resultado aparece na aba Auditoria da venda.',
+    retryable: false,
+  ),
+  'FA698': ErrorCatalogEntry(
+    code: 'FA698',
+    message: 'O caixa não conseguiu montar a nota desta venda.',
+    action: 'Confira se a venda é deste caixa e se os produtos ainda estão no cadastro com tributação.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

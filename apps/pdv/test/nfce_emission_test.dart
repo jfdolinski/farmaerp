@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:farmaerp_pdv/core/secret_store.dart';
 import 'package:farmaerp_pdv/fiscal/nfce_credentials.dart';
 import 'package:farmaerp_pdv/fiscal/nfce_emitter.dart';
+import 'package:farmaerp_pdv/fiscal/nfce_resend.dart';
 import 'package:farmaerp_pdv/fiscal/nfce_retransmitter.dart';
 import 'package:farmaerp_pdv/fiscal/sefaz.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
@@ -120,6 +121,8 @@ void main() {
   late String pin;
   late LocalDatabase database;
   late FakeTransport transport;
+  /// Resposta da Sefaz falsa para as vendas (muda no meio do teste).
+  late String Function() sefazReply;
   late PosController controller;
 
   setUpAll(() async => pin = await hashFor('2468'));
@@ -140,7 +143,8 @@ void main() {
     if (withCredentials) {
       await credentials.refresh(accessToken: 't', terminalId: _terminalId, sign: (m) async => 'assinado');
     }
-    transport = FakeTransport(() => response());
+    sefazReply = () => response();
+    transport = FakeTransport(() => sefazReply());
     controller = PosController(
       nfce: NfceEmitter(
         database: database,
@@ -519,6 +523,55 @@ void main() {
     await setUpPos();
     await sell('7890000000017');
     expect(transport.calls.single.$2, isNot(contains('IBSCBS')));
+  });
+
+  test('pedido de reenvio da retaguarda: a recusada é refeita com o mesmo número; sem tributação volta com o motivo', () async {
+    await setUpPos();
+    sefazReply = () => response(status: '1115', reason: 'IBS/CBS nao informado. [nItem:1]');
+    final rejected = await sell('7890000000017');
+    expect(noticeCode(), 'FA736');
+    final before = database.nfceOfSale(rejected)!;
+    expect([before.status, before.number], ['rejected', 42]);
+    final untaxed = await sell('7890000000024');
+    expect(database.nfceOfSale(untaxed), isNull);
+
+    // O pedido desce nos dados fiscais (com um de venda que não é deste caixa).
+    database.applyPage(
+      PullPage(format: 8, until: '11', items: [
+        PullItem(type: 'fiscal', id: branchId, data: {
+          ...database.fiscal!,
+          'nfce_requests': [
+            {'id': 'r1', 'sale_id': rejected, 'requested_at': '2026-11-30T20:00:00Z'},
+            {'id': 'r2', 'sale_id': untaxed, 'requested_at': '2026-11-30T20:00:01Z'},
+            {'id': 'r3', 'sale_id': '019a0000-0000-7000-8000-0000000000aa', 'requested_at': '2026-11-30T20:00:02Z'},
+          ],
+        }),
+      ]),
+      now: DateTime(2026, 11, 26, 12, 30),
+    );
+    final emitter = controller.nfce!;
+    final processor = NfceResendProcessor(
+      database: database,
+      emitter: emitter,
+      retransmitter: NfceRetransmitter(
+        database: database, credentials: emitter.credentials, sefaz: SefazClient(transport: transport), terminalId: emitter.terminalId,
+      ),
+    );
+    sefazReply = () => response();
+    expect(await processor.tick(), 3);
+    final after = database.nfceOfSale(rejected)!;
+    expect([after.id, after.number, after.status], [before.id, 42, 'authorized']);
+    final results = {
+      for (final item in database.nextOutboxBatch().where((item) => item.kind == 'nfce_resend_result'))
+        item.payload['request_id']: item.payload,
+    };
+    expect(results['r1'], {'request_id': 'r1', 'status': 'done'});
+    expect(results['r2'], {'request_id': 'r2', 'status': 'failed', 'code': 'FA723', 'detail': 'Produto 2 sem tributação.'});
+    expect(results['r3'], {'request_id': 'r3', 'status': 'failed', 'code': 'FA698'});
+    // A nota refeita sobe de novo, autorizada, com o mesmo id.
+    expect(database.nextOutboxBatch().where((item) => item.kind == 'nfce' && item.payload['id'] == before.id).last.payload['status'], 'authorized');
+    // Atendidos: não atende de novo enquanto a central ainda manda o pedido.
+    expect(await processor.tick(), 0);
   });
 
   test('NFC-e desligada na filial: a venda conclui sem aviso e sobe com o motivo FA730', () async {

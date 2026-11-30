@@ -724,6 +724,14 @@ const _migrations = <String>[
     updated_at TEXT NOT NULL
   ) STRICT;
   ''',
+  // Pedidos da retaguarda para reenviar a nota de uma venda: os já atendidos aqui (o resultado sobe
+  // pela outbox), para não atender de novo enquanto a central ainda manda o pedido.
+  '''
+  CREATE TABLE nfce_request_done (
+    id TEXT PRIMARY KEY,
+    finished_at TEXT NOT NULL
+  ) STRICT;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2187,6 +2195,58 @@ class LocalDatabase {
   ];
 
   /// Dados da filial e da empresa (para o comprovante) e o último número que a central conhece.
+  /// Pedido de reenvio da nota já atendido neste caixa?
+  bool nfceRequestDone(String id) => _db.select('SELECT 1 FROM nfce_request_done WHERE id = ?', [id]).isNotEmpty;
+
+  void markNfceRequestDone(String id, {required DateTime now}) => _db.execute(
+    'INSERT INTO nfce_request_done (id, finished_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING',
+    [id, now.toUtc().toIso8601String()],
+  );
+
+  /// Venda deste caixa como foi gravada, para montar a nota de novo: cliente, modelo, itens (com o
+  /// preço e o desconto da venda) e pagamentos (com o troco). Null se a venda não é deste caixa.
+  ({
+    String? customerId,
+    String fiscalModel,
+    List<({String productId, int quantityMilli, int unitPriceCents, int discountCents})> items,
+    List<({String method, int amountCents, int changeCents, String? cardBrand, String? authorizationCode})> payments,
+  })? saleForNote(String saleId) {
+    final sale = _db.select('SELECT customer_id, fiscal_model FROM sale WHERE id = ?', [uuidBytes(saleId)]);
+    if (sale.isEmpty) return null;
+    final customer = sale.first['customer_id'] as List<int>?;
+    return (
+      customerId: customer == null ? null : uuidText(customer),
+      fiscalModel: sale.first['fiscal_model'] as String? ?? '65',
+      items: [
+        for (final row in _db.select(
+          'SELECT product_id, quantity_milli, unit_price_cents, discount_cents FROM sale_item '
+          'WHERE sale_id = ? AND deleted_at IS NULL ORDER BY line',
+          [uuidBytes(saleId)],
+        ))
+          (
+            productId: uuidText(row['product_id'] as List<int>),
+            quantityMilli: row['quantity_milli'] as int,
+            unitPriceCents: row['unit_price_cents'] as int,
+            discountCents: row['discount_cents'] as int,
+          ),
+      ],
+      payments: [
+        for (final row in _db.select(
+          'SELECT method, amount_cents, change_cents, card_brand, authorization_code FROM sale_payment '
+          'WHERE sale_id = ? AND deleted_at IS NULL ORDER BY created_at, id',
+          [uuidBytes(saleId)],
+        ))
+          (
+            method: row['method'] as String,
+            amountCents: row['amount_cents'] as int,
+            changeCents: row['change_cents'] as int,
+            cardBrand: row['card_brand'] as String?,
+            authorizationCode: row['authorization_code'] as String?,
+          ),
+      ],
+    );
+  }
+
   /// Venda em andamento guardada (ou nada).
   Map<String, dynamic>? get openCart {
     final rows = _db.select('SELECT data FROM open_cart WHERE id = 1');
@@ -2259,10 +2319,15 @@ class LocalDatabase {
   /// Guarda a nota, gasta o número da série e põe a nota na outbox, na mesma transação.
   void saveNfce(LocalNfce nfce, {required DateTime now}) => _transaction(() {
     final stamp = now.toUtc().toIso8601String();
+    // A nota recusada refeita (mesmo id e número) grava por cima da anterior.
     _db.execute(
       'INSERT INTO nfce_document (id, sale_id, model, series, number, access_key, environment, emission_type, status, protocol, '
       'status_code, reason, xml, qr_code, consult_url, emitted_at, authorized_at, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'access_key = excluded.access_key, environment = excluded.environment, emission_type = excluded.emission_type, '
+      'status = excluded.status, protocol = excluded.protocol, status_code = excluded.status_code, reason = excluded.reason, '
+      'xml = excluded.xml, qr_code = excluded.qr_code, consult_url = excluded.consult_url, emitted_at = excluded.emitted_at, '
+      'authorized_at = excluded.authorized_at, updated_at = excluded.updated_at',
       [
         uuidBytes(nfce.id), uuidBytes(nfce.saleId), nfce.model, nfce.series, nfce.number, nfce.accessKey, nfce.environment,
         nfce.emissionType, nfce.status, nfce.protocol, nfce.statusCode, nfce.reason, nfce.xml, nfce.qrCode,
