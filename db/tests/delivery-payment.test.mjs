@@ -142,7 +142,8 @@ describe('pagar na entrega', () => {
     });
     expect((await ownerPool.query('SELECT method, on_delivery FROM sale_payment WHERE sale_id = $1 ORDER BY method', [sold.id])).rows)
       .toEqual([{ method: 'cash', on_delivery: true }, { method: 'credit_card', on_delivery: true }]);
-    expect(await expected(session)).toEqual(before);
+    // O troco que o entregador levou (R$ 50 para R$ 10 em dinheiro) sai do turno da venda.
+    expect(await expected(session)).toEqual({ ...before, cash: before.cash - 40 });
     // O Flow recebe que não está paga e quanto cobrar.
     await ownerPool.query('UPDATE branch_flow_key SET deleted_at = now() WHERE branch_id = $1 AND deleted_at IS NULL', [a.branch1.id]);
     await asUser(a.admin, (c) => c.query('SELECT app.set_branch_flow_key($1, $2, $3)', [a.branch1.id, randomBytes(48), 'flw_d2']));

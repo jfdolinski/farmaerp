@@ -116,6 +116,12 @@ abstract class TerminalApi {
   /// ('term'), a forma da entrega e o endereço. Devolve {fee: "7.50"}; FA684 quando o Flow não calcula.
   Future<Map<String, dynamic>> deliveryFee({required String accessToken, required Map<String, Object?> data});
 
+  /// Entregas da loja (com internet): as que esperam a baixa e as do dia, e os pedidos do Flow vendidos.
+  Future<Map<String, dynamic>> deliveries({required String accessToken});
+
+  /// Inicia a baixa: prende a entrega ao turno deste terminal (FA685 quando está com outro caixa).
+  Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId});
+
   /// Endereço do CEP pela central (base da rede ou ViaCEP). FA680 quando não existe.
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode});
 
@@ -611,6 +617,17 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Map<String, dynamic>> deliveryFee({required String accessToken, required Map<String, Object?> data}) =>
       _post('/terminals/flow/delivery-fee', data, accessToken: accessToken, requestTimeout: const Duration(seconds: 60));
+
+  @override
+  Future<Map<String, dynamic>> deliveries({required String accessToken}) async {
+    final json = await _request('/terminals/deliveries', accessToken: accessToken);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId}) =>
+      _post('/terminals/deliveries/${Uri.encodeComponent(deliveryId)}/claim', {'cashSessionId': cashSessionId}, accessToken: accessToken);
 
   @override
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode}) async {

@@ -406,6 +406,24 @@ class FakeApi implements TerminalApi {
     return PullItem(type: 'customer', id: customerId, data: current);
   }
 
+  /// Entregas da loja e os pedidos para iniciar a baixa (e a falha, quando houver).
+  Map<String, dynamic> deliveryList = {'deliveries': <Map<String, dynamic>>[], 'flow_orders': <Map<String, dynamic>>[]};
+  ApiException? deliveryFailure;
+  final claims = <Map<String, String>>[];
+
+  @override
+  Future<Map<String, dynamic>> deliveries({required String accessToken}) async {
+    if (deliveryFailure != null) throw deliveryFailure!;
+    return deliveryList;
+  }
+
+  @override
+  Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId}) async {
+    if (deliveryFailure != null) throw deliveryFailure!;
+    claims.add({'deliveryId': deliveryId, 'cashSessionId': cashSessionId});
+    return {'id': deliveryId, 'settle_session_id': cashSessionId};
+  }
+
   /// Taxa de entrega: o que o Flow responde (ou a falha) e o que foi pedido.
   Map<String, dynamic>? feeAnswer;
   ApiException? feeFailure;

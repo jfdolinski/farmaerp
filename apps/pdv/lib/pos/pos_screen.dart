@@ -17,6 +17,7 @@ import '../ui/window_chrome.dart';
 import '../customers/contacts_dialog.dart';
 import 'cart.dart';
 import 'cash_dialogs.dart';
+import 'deliveries_dialog.dart';
 import 'delivery_dialog.dart';
 import 'credit.dart';
 import 'credit_dialogs.dart';
@@ -147,6 +148,14 @@ class PosScreen extends StatelessWidget {
                   shortcut: 'F7',
                   onPressed: () => showCashMovementDialog(context, controller, withdrawal: false),
                 ),
+                if (controller.fetchDeliveries != null)
+                  _BarButton(
+                    key: const Key('deliveries-open'),
+                    icon: Icons.local_shipping_outlined,
+                    label: 'Entregas',
+                    shortcut: 'Ctrl+E',
+                    onPressed: () => showDeliveriesDialog(context, controller),
+                  ),
                 _BarButton(
                   key: const Key('return-open'),
                   icon: Icons.assignment_return_outlined,
@@ -807,6 +816,9 @@ class _SaleViewState extends State<_SaleView> {
             _dialog(() => showCashMovementDialog(context, controller, withdrawal: false)),
         const SingleActivator(LogicalKeyboardKey.f8): () =>
             _dialog(() => showCloseShiftDialog(context, controller)),
+        // Controle de entregas: o entregador pode voltar entre um atendimento e outro.
+        const SingleActivator(LogicalKeyboardKey.keyE, control: true): () =>
+            _dialog(() => showDeliveriesDialog(context, controller)),
       },
     };
     return CallbackShortcuts(
@@ -835,6 +847,9 @@ class _SaleViewState extends State<_SaleView> {
         },
         const SingleActivator(LogicalKeyboardKey.f11): () {
           if (!controller.quoteMode) _dialog(() => showCreditReceiptDialog(context, controller));
+        },
+        const SingleActivator(LogicalKeyboardKey.keyE, control: true): () {
+          if (!controller.quoteMode && controller.fetchDeliveries != null) _dialog(() => showDeliveriesDialog(context, controller));
         },
         const SingleActivator(LogicalKeyboardKey.f12): () {
           if (!controller.quoteMode && !controller.paying && !controller.cart.isEmpty && controller.pbmAuthorize != null) {

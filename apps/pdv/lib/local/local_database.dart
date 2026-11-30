@@ -695,6 +695,20 @@ const _migrations = <String>[
   '''
   ALTER TABLE sale_payment ADD COLUMN on_delivery INTEGER NOT NULL DEFAULT 0;
   ''',
+  // Dinheiro das entregas no turno: o troco que o entregador levou (sai), o troco que voltou e o que
+  // ele trouxe na baixa (entram). Só para a conta da gaveta; a central tem a própria.
+  '''
+  CREATE TABLE delivery_cash (
+    id INTEGER PRIMARY KEY,
+    cash_session_id BLOB NOT NULL,
+    sale_delivery_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('change_out', 'change_back', 'receipt')),
+    method TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX delivery_cash_session_idx ON delivery_cash (cash_session_id);
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2350,6 +2364,15 @@ class LocalDatabase {
   /// Produto que cobra a taxa de entrega (configurado na retaguarda, na tela do Flow).
   String? get deliveryFeeProductId => fiscal?['delivery_fee_product_id'] as String?;
 
+  /// Dinheiro de entrega no turno: troco que saiu, troco que voltou ou o recebido na baixa.
+  void addDeliveryCash(String sessionId, {required String kind, String method = 'cash', required int cents, String? deliveryId}) {
+    if (cents <= 0) return;
+    _db.execute(
+      'INSERT INTO delivery_cash (cash_session_id, sale_delivery_id, kind, method, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [uuidBytes(sessionId), deliveryId, kind, method, cents, DateTime.now().toUtc().toIso8601String()],
+    );
+  }
+
   /// Os pagamentos da venda ficam com o entregador (pagar na entrega).
   void markPaymentsOnDelivery(String saleId) => _db.execute(
     "UPDATE sale_payment SET on_delivery = 1 WHERE sale_id = ? AND method IN ('cash', 'credit_card', 'debit_card', 'pix')",
@@ -2613,9 +2636,11 @@ class LocalDatabase {
       "WHERE s.cash_session_id = ? AND p.method = 'cash' AND p.on_delivery = 0), 0) "
       "+ COALESCE((SELECT SUM(amount_cents) FROM cash_movement WHERE cash_session_id = ? AND kind = 'supply'), 0) "
       "- COALESCE((SELECT SUM(amount_cents) FROM cash_movement WHERE cash_session_id = ? AND kind = 'withdrawal'), 0) "
+      "- COALESCE((SELECT SUM(amount_cents) FROM delivery_cash WHERE cash_session_id = ? AND kind = 'change_out'), 0) "
+      "+ COALESCE((SELECT SUM(amount_cents) FROM delivery_cash WHERE cash_session_id = ? AND method = 'cash' AND kind IN ('change_back', 'receipt')), 0) "
       r"+ COALESCE((SELECT SUM(CAST(round(json_extract(payload, '$.amount') * 100) AS INTEGER)) FROM outbox "
       r"WHERE kind = 'credit_payment' AND json_extract(payload, '$.cash_session_id') = ? AND json_extract(payload, '$.method') = 'cash'), 0) AS cents",
-      [id, id, id, id, sessionId],
+      [id, id, id, id, id, id, sessionId],
     ).first;
     return row['cents'] as int? ?? 0;
   }

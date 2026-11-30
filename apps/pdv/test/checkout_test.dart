@@ -391,7 +391,103 @@ void main() {
       expect((sale.payload['payments']! as List).map((p) => [(p as Map)['method'], p['amount']]), [['cash', 10.0], ['pix', 5.0]]);
       expect(batch.lastWhere((item) => item.kind == 'sale_delivery').payload,
           allOf(containsPair('payment_on_delivery', true), containsPair('change_for', '50.00'), containsPair('fee', '5.00')));
-      expect(database.cashInDrawerCents(controller.session!.id), drawer);
+      // O dinheiro a receber não entra; o troco (R$ 50 para R$ 10) sai com o entregador.
+      expect(database.cashInDrawerCents(controller.session!.id), drawer - 4000);
+    });
+
+    test('baixa: como combinado ou com o que mudou; o troco e o dinheiro voltam à gaveta; de outro turno, inicia na central', () async {
+      final claims = <String>[];
+      Object? claimAnswer;
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => now),
+        printer: () => printer,
+        terminalNumber: () => 1,
+        clock: () => now,
+        fetchDeliveries: () async => {'deliveries': [], 'flow_orders': []},
+        claimDelivery: (id, session) async {
+          claims.add('$id@$session');
+          final answer = claimAnswer;
+          if (answer is ApiException) throw answer;
+          return {'id': id};
+        },
+      );
+      await ready();
+      final session = controller.session!.id;
+      final drawer = database.cashInDrawerCents(session);
+      Map<String, dynamic> item(String id, {String? saleSession, String? settleSession}) => {
+        'id': id, 'sale_code': '1-000001', 'due': 23, 'change_out': 77, 'sale_session_id': saleSession ?? session,
+        'settle_session_id': settleSession, 'settled_at': null, 'payment_on_delivery': true,
+        'planned': [{'method': 'cash', 'amount': 23}],
+      };
+      // Soma errada ou forma que o entregador não recebe.
+      expect(await controller.settleDelivery(item('d1'), const [(method: PaymentMethod.cash, cents: 2000)]), 'FA689');
+      expect(await controller.settleDelivery(item('d1'), const [(method: PaymentMethod.agreement, cents: 2300)]), 'FA689');
+      // Do próprio turno: baixa direto, sem pedir à central.
+      expect(await controller.settleDelivery(item('d1'), const [(method: PaymentMethod.cash, cents: 2300)]), isNull);
+      expect(claims, isEmpty);
+      final settled = database.nextOutboxBatch().lastWhere((i) => i.kind == 'delivery_settlement');
+      expect(settled.payload, {
+        'sale_delivery_id': 'd1', 'cash_session_id': session, 'operator_id': controller.operator!.id,
+        'settled_at': now.toUtc().toIso8601String(), 'receipts': [{'method': 'cash', 'amount': '23.00'}],
+      });
+      expect(database.cashInDrawerCents(session), drawer + 7700 + 2300);
+      // De outro turno (fechado): inicia na central; com outro caixa, a central recusa.
+      expect(await controller.settleDelivery(item('d2', saleSession: 'outro'), const [(method: PaymentMethod.pix, cents: 2300)]), isNull);
+      expect(claims, ['d2@$session']);
+      expect(database.cashInDrawerCents(session), drawer + 7700 + 2300 + 7700);
+      claimAnswer = const ApiException('FA685');
+      expect(await controller.settleDelivery(item('d3', saleSession: 'outro'), const [(method: PaymentMethod.cash, cents: 2300)]), 'FA685');
+      claimAnswer = const ApiException('FA001');
+      expect(await controller.settleDelivery(item('d4', saleSession: 'outro'), const [(method: PaymentMethod.cash, cents: 2300)]), 'FA984');
+      // Já baixada.
+      expect(await controller.settleDelivery({...item('d5'), 'settled_at': '2026-11-30T10:00:00Z'}, const [(method: PaymentMethod.cash, cents: 2300)]), 'FA687');
+    });
+
+    testWidgets('tela de entregas (Ctrl+E): situação do Flow, a receber e baixar como combinado', (tester) async {
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => now),
+        printer: () => printer,
+        terminalNumber: () => 1,
+        clock: () => now,
+        fetchDeliveries: () async => {
+          'deliveries': [
+            {'id': 'd1', 'sale_code': '1-000010', 'total': 23, 'customer_name': 'Cliente Demonstração', 'address': 'Rua A, 10',
+             'mode': 'express', 'status': 'sent', 'flow_status': 'out_for_delivery', 'payment_on_delivery': true, 'due': 23,
+             'change_out': 77, 'planned': [{'method': 'cash', 'amount': 23}], 'sale_session_id': null, 'settle_session_id': null,
+             'settled_at': null, 'receipts': []},
+            {'id': 'd2', 'sale_code': '1-000011', 'total': 15, 'address': 'Rua B, 20', 'mode': 'normal', 'status': 'sent',
+             'payment_on_delivery': false, 'due': 0, 'change_out': 0, 'planned': [], 'settled_at': null},
+          ],
+          'flow_orders': [
+            {'sale_id': 's9', 'sale_code': '1-000012', 'order': 'PED-9', 'total': 30, 'prepaid': true, 'address': 'Rua C, 3'},
+          ],
+        },
+        claimDelivery: (id, session) async => {'id': id},
+      );
+      await tester.runAsync(ready);
+      await tester.binding.setSurfaceSize(const Size(1500, 1200));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deliveries-dialog')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('deliveries-status-d1'))).data, caps('Saiu para entrega'));
+      expect(findTextContaining('Troco com o entregador: R\$ 77,00'), findsOneWidget);
+      expect(findText('Pago na loja'), findsOneWidget);
+      expect(findTextContaining('Pago no Flow'), findsOneWidget);
+      // Turno da venda fechado (outro): a baixa inicia na central e conclui.
+      await tester.tap(find.byKey(const Key('deliveries-settle-d1')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deliveries-done')), findsOneWidget);
+      expect(find.byKey(const Key('deliveries-settle-d1')), findsNothing);
+      expect(database.nextOutboxBatch().where((i) => i.kind == 'delivery_settlement'), hasLength(1));
+      await tester.binding.setSurfaceSize(null);
     });
 
     test('orçamento marca a entrega e leva ao caixa; o caixa recebe a forma e a taxa combinadas', () async {
