@@ -16,7 +16,20 @@ export interface SaleDeliveryInfo {
   /** Situação contada pelo Flow (aviso delivery.status) e a hora dela. */
   flow_status: "accepted" | "out_for_delivery" | "delivered" | "failed" | "cancelled" | null;
   flow_status_at: string | null;
+  /** Forma da entrega, taxa e pagamento na entrega (com a baixa no caixa). */
+  mode?: "normal" | "express" | "scheduled";
+  scheduled_for?: string | null;
+  fee?: number;
+  payment_on_delivery?: boolean;
+  change_for?: number | null;
+  due?: number;
+  settled_at?: string | null;
+  receipts?: { method: string; amount: number }[];
 }
+
+const MODES = { normal: "Normal", express: "Expressa", scheduled: "Agendada" } as const;
+const METHODS: Record<string, string> = { cash: "dinheiro", credit_card: "crédito", debit_card: "débito", pix: "PIX" };
+const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const FLOW_STATUS: Record<NonNullable<SaleDeliveryInfo["flow_status"]>, string> = {
   accepted: "Aceita pelo Flow",
@@ -66,6 +79,24 @@ export function SaleDeliverySection({ delivery }: { delivery: SaleDeliveryInfo }
         {delivery.phone && ` · ${phoneText(delivery.phone)}`}
       </p>
       {delivery.note && <p className={styles.hint}>Observação: {delivery.note}</p>}
+      {delivery.mode && (
+        <p>
+          {MODES[delivery.mode]}
+          {delivery.scheduled_for && ` · para ${dateTimeText(delivery.scheduled_for)}`}
+          {delivery.fee ? ` · taxa ${money(delivery.fee)}` : ""}
+        </p>
+      )}
+      {delivery.payment_on_delivery && (
+        <p>
+          <strong>Pagar na entrega:</strong> {money(delivery.due ?? 0)}
+          {delivery.change_for ? ` · troco para ${money(delivery.change_for)}` : ""}
+          {delivery.settled_at
+            ? ` · baixada em ${dateTimeText(delivery.settled_at)} (${(delivery.receipts ?? [])
+                .map((r) => `${METHODS[r.method] ?? r.method} ${money(r.amount)}`)
+                .join(", ")})`
+            : " · aguardando a baixa no caixa"}
+        </p>
+      )}
       <p>
         <strong>{STATUS[delivery.status]}</strong>
         {IN_FLOW.has(delivery.status) && delivery.sent_at && ` · enviada em ${dateTimeText(delivery.sent_at)} (entrega ${delivery.external_id} no Flow)`}

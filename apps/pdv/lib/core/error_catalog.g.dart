@@ -988,6 +988,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Digite a taxa de entrega.',
     retryable: true,
   ),
+  'FA685': ErrorCatalogEntry(
+    code: 'FA685',
+    message: 'Esta entrega está com outro caixa.',
+    action: 'A baixa é feita no caixa que iniciou (ou no caixa da venda, enquanto ele estiver aberto).',
+    retryable: false,
+  ),
+  'FA686': ErrorCatalogEntry(
+    code: 'FA686',
+    message: 'Abra o caixa antes de baixar a entrega.',
+    action: 'Abra o turno neste terminal e tente de novo.',
+    retryable: false,
+  ),
+  'FA687': ErrorCatalogEntry(
+    code: 'FA687',
+    message: 'Esta entrega já foi baixada.',
+    action: 'Confira a lista de entregas: ela aparece como finalizada.',
+    retryable: false,
+  ),
+  'FA688': ErrorCatalogEntry(
+    code: 'FA688',
+    message: 'A baixa da entrega está inconsistente.',
+    action: 'Avise o suporte.',
+    retryable: false,
+  ),
+  'FA689': ErrorCatalogEntry(
+    code: 'FA689',
+    message: 'O recebido não fecha com o valor a receber da entrega.',
+    action: 'Confira os valores de cada forma: a soma precisa ser o valor a receber.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

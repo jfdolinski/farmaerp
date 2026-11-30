@@ -342,7 +342,8 @@
       "customer_address_id_uuid_v7_check",
       "customer_phone_id_uuid_v7_check",
       "postal_code_id_uuid_v7_check",
-      "delivery_setting_id_uuid_v7_check"
+      "delivery_setting_id_uuid_v7_check",
+      "delivery_receipt_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -5040,6 +5041,50 @@
     "httpStatus": 503,
     "severity": "warning",
     "retryable": true,
+    "dbConstraints": []
+  },
+  "FA685": {
+    "message": "Esta entrega está com outro caixa.",
+    "action": "A baixa é feita no caixa que iniciou (ou no caixa da venda, enquanto ele estiver aberto).",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA686": {
+    "message": "Abra o caixa antes de baixar a entrega.",
+    "action": "Abra o turno neste terminal e tente de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA687": {
+    "message": "Esta entrega já foi baixada.",
+    "action": "Confira a lista de entregas: ela aparece como finalizada.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA688": {
+    "message": "A baixa da entrega está inconsistente.",
+    "action": "Avise o suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "sale_delivery_settle_check",
+      "delivery_receipt_method_check",
+      "delivery_receipt_amount_check"
+    ]
+  },
+  "FA689": {
+    "message": "O recebido não fecha com o valor a receber da entrega.",
+    "action": "Confira os valores de cada forma: a soma precisa ser o valor a receber.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
     "dbConstraints": []
   }
 }

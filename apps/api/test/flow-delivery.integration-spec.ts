@@ -387,4 +387,31 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(codeOf(await fee(body).expect(409))).toBe('FA670');
     service.useFlow(base);
   });
+  it('controle de entregas no caixa: lista, iniciar a baixa e concluir pela sincronização', async () => {
+    const saleId = uuidV7();
+    const sale = {
+      id: saleId, number: number + offset++, cash_session_id: sessionId, operator_id: OPERATOR_ID, customer_id: null,
+      sold_at: new Date().toISOString(), fiscal_model: '65',
+      items: [{ id: uuidV7(), line: 1, product_id: DIPIRONA, quantity: 2, unit_price: 12.9, discount: 0, total: 25.8 }],
+      payments: [{ id: uuidV7(), method: 'cash', amount: 25.8, change: 0 }], subtotal: 25.8, discount_total: 0, total: 25.8,
+    };
+    const delivery = { sale_id: saleId, address: 'Rua Exemplo, 100 - Centro', payment_on_delivery: true, change_for: '50.00', mode: 'express', fee: '0.00' };
+    expect(((await push([{ kind: 'sale', payload: sale }, { kind: 'sale_delivery', payload: delivery }]).expect(200)).body.results as Json[])
+      .map((r) => r.status)).toEqual(['applied', 'applied']);
+    const terminal = (method: 'get' | 'post', path: string) =>
+      request(server())[method](`/terminals/deliveries${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`);
+    const list = (await terminal('get', '').expect(200)).body as Json;
+    const item = (list.deliveries as Json[]).find((d) => d.sale_id === saleId)!;
+    expect(item).toMatchObject({ payment_on_delivery: true, due: 25.8, change_out: 24.2, mode: 'express', settled_at: null });
+    expect((await terminal('post', `/${item.id}/claim`).send({ cashSessionId: sessionId }).expect(200)).body)
+      .toMatchObject({ id: item.id, settle_session_id: sessionId, due: 25.8 });
+    expect(codeOf(await terminal('post', `/${item.id}/claim`).send({ cashSessionId: 'x' }).expect(422))).toBe('FA005');
+    const settled = (await push([{ kind: 'delivery_settlement', payload: {
+      sale_delivery_id: item.id, cash_session_id: sessionId, operator_id: OPERATOR_ID, settled_at: new Date().toISOString(),
+      receipts: [{ method: 'pix', amount: '25.80' }],
+    } }]).expect(200)).body.results as Json[];
+    expect(settled.map((r) => r.status)).toEqual(['applied']);
+    expect(await detail(saleId)).toMatchObject({ payment_on_delivery: true, due: 25.8, receipts: [{ method: 'pix', amount: 25.8 }] });
+    expect(codeOf(await terminal('post', `/${item.id}/claim`).send({ cashSessionId: sessionId }).expect(409))).toBe('FA687');
+  });
 });

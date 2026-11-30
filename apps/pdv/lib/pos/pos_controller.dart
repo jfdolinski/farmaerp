@@ -79,6 +79,8 @@ class PosController extends ChangeNotifier {
     this.customers,
     this.postal,
     this.deliveryFeeQuote,
+    this.fetchDeliveries,
+    this.claimDelivery,
     this.networkStock,
     this.openQuotes,
     this.findQuote,
@@ -108,6 +110,10 @@ class PosController extends ChangeNotifier {
 
   /// Consulta da taxa de entrega no Flow (pela central).
   final Future<Map<String, dynamic>> Function(Map<String, Object?> data)? deliveryFeeQuote;
+
+  /// Entregas da loja (com internet) e o início da baixa (prende a entrega ao turno deste caixa).
+  final Future<Map<String, dynamic>> Function()? fetchDeliveries;
+  final Future<Map<String, dynamic>> Function(String deliveryId, String cashSessionId)? claimDelivery;
 
   /// Estoque do produto nas filiais do grupo (com internet).
   final Future<List<Map<String, dynamic>>> Function(String productId)? networkStock;
@@ -1101,6 +1107,70 @@ class PosController extends ChangeNotifier {
     } on ApiException catch (error) {
       return (cents: null, code: error.code == 'FA670' ? 'FA670' : 'FA684');
     }
+  }
+
+  /// Entregas da loja para a tela de controle (com internet). Devolve os dados ou o código do erro
+  /// (sem internet, FA984).
+  Future<({Map<String, dynamic>? data, String? code})> loadDeliveries() async {
+    final fetch = fetchDeliveries;
+    if (fetch == null) return (data: null, code: 'FA984');
+    try {
+      return (data: await fetch(), code: null);
+    } on ApiException catch (error) {
+      return (data: null, code: const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code);
+    }
+  }
+
+  /// Pode baixar sem pedir à central: já presa a este turno, ou a venda é deste turno (aberto).
+  bool deliveryIsMine(Map<String, dynamic> item) {
+    final open = session;
+    if (open == null) return false;
+    return item['settle_session_id'] == open.id || (item['settle_session_id'] == null && item['sale_session_id'] == open.id);
+  }
+
+  /// Baixa da entrega: o que o entregador trouxe, por forma (soma o valor a receber). Inicia a baixa
+  /// na central quando a entrega não é deste turno (precisa de internet); a conclusão sobe pela
+  /// sincronização. O troco volta para a gaveta junto. Devolve null quando gravou, ou o código.
+  Future<String?> settleDelivery(Map<String, dynamic> item, List<({PaymentMethod method, int cents})> receipts) async {
+    final open = session;
+    final current = operator;
+    if (open == null || current == null) return 'FA686';
+    if (item['settled_at'] != null) return 'FA687';
+    int cents(Object? value) => value == null ? 0 : ((value as num) * 100).round();
+    final due = cents(item['due']);
+    if (receipts.isEmpty || receipts.any((r) => !deliveryMethods.contains(r.method) || r.cents <= 0) ||
+        receipts.fold(0, (sum, r) => sum + r.cents) != due) {
+      return 'FA689';
+    }
+    final deliveryId = item['id'] as String;
+    if (!deliveryIsMine(item)) {
+      final claim = claimDelivery;
+      if (claim == null) return 'FA984';
+      try {
+        await claim(deliveryId, open.id);
+      } on ApiException catch (error) {
+        return const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
+      }
+    }
+    final now = _clock();
+    database.enqueue('delivery_settlement', {
+      'sale_delivery_id': deliveryId,
+      'cash_session_id': open.id,
+      'operator_id': current.id,
+      'settled_at': now.toUtc().toIso8601String(),
+      'receipts': [
+        for (final r in receipts) {'method': r.method.code, 'amount': (r.cents / 100).toStringAsFixed(2)},
+      ],
+    }, now: now);
+    // A gaveta: o troco volta e entra o que foi recebido.
+    database.addDeliveryCash(open.id, kind: 'change_back', cents: cents(item['change_out']), deliveryId: deliveryId);
+    for (final r in receipts) {
+      database.addDeliveryCash(open.id, kind: 'receipt', method: r.method.code, cents: r.cents, deliveryId: deliveryId);
+    }
+    logger?.info('Entrega baixada no caixa', fields: {'methods': receipts.length, 'changed': receipts.length != (item['planned'] as List? ?? const []).length});
+    onSaleSaved?.call();
+    notifyListeners();
+    return null;
   }
 
   /// Pagar na entrega: a venda fecha com a forma combinada (ela vai na nota) e o entregador recebe.
@@ -2526,8 +2596,13 @@ class PosController extends ChangeNotifier {
       final delivery = cart.delivery;
       if (delivery != null) {
         database.enqueue('sale_delivery', delivery.payload(saleId), now: now);
-        // Pagar na entrega: o dinheiro não está na gaveta (a baixa é na volta do entregador).
-        if (delivery.onDelivery) database.markPaymentsOnDelivery(saleId);
+        // Pagar na entrega: o dinheiro não está na gaveta (a baixa é na volta do entregador), e o troco
+        // que o entregador leva sai dela agora.
+        if (delivery.onDelivery) {
+          database.markPaymentsOnDelivery(saleId);
+          final changeOut = (delivery.changeForCents ?? 0) - delivery.plannedCashCents;
+          if (changeOut > 0) database.addDeliveryCash(open.id, kind: 'change_out', cents: changeOut);
+        }
       }
       final lines = buildReceipt(
         fiscal: database.fiscal,

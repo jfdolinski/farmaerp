@@ -28,7 +28,7 @@ class _Store implements SecretStore {
 
 class _Api implements TerminalApi {
   final registered = <(String, String)>[];
-  int deliveries = 0;
+  int credentialDeliveries = 0;
   Object? failure;
 
   @override
@@ -39,7 +39,7 @@ class _Api implements TerminalApi {
   @override
   Future<Map<String, dynamic>> nfceCredentials({required String accessToken}) async {
     if (failure != null) throw failure!;
-    deliveries += 1;
+    credentialDeliveries += 1;
     return {'credentialVersion': _version, 'validTo': '2030-01-01T00:00:00Z', 'envelope': _envelope};
   }
 
@@ -111,7 +111,7 @@ void main() {
 
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
     expect(api.registered, [(_fixture['publicKey'], 'assinatura:${fiscalKeyMessage(_terminalId, _fixture['publicKey'] as String)}')]);
-    expect(api.deliveries, 1);
+    expect(api.credentialDeliveries, 1);
     expect(service.readiness, NfceReadiness.ready);
     expect(service.lastError, isNull);
     expect(nfceStatusText(database, DateTime.utc(2026, 11, 26)), 'NFC-e (homologação): pronta');
@@ -121,7 +121,7 @@ void main() {
 
     // Mesma versão: não busca de novo.
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
-    expect(api.deliveries, 1);
+    expect(api.credentialDeliveries, 1);
   });
 
   test('certificado trocado na central: busca de novo; desligada: apaga do caixa', () async {
@@ -130,12 +130,12 @@ void main() {
     final database = _database(enabled: true);
     final service = NfceCredentialService(api: api, database: database, store: store);
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
-    expect(api.deliveries, 1);
+    expect(api.credentialDeliveries, 1);
 
     _setFiscal(database, {'enabled': true, 'environment': 2, 'contingency_hours': 24, 'credential_version': 'nova:versao'});
     expect(service.readiness, NfceReadiness.waiting);
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
-    expect(api.deliveries, 2);
+    expect(api.credentialDeliveries, 2);
 
     _setFiscal(database, {'enabled': false, 'environment': 2, 'contingency_hours': 24, 'credential_version': null});
     await service.refresh(accessToken: 't', terminalId: _terminalId, sign: _sign);
