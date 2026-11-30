@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:xml/xml.dart';
 
+import 'icp_brasil_roots.dart';
 import 'nfce_credentials.dart';
 
 const _nfeNamespace = 'http://www.portalfiscal.inf.br/nfe';
@@ -229,7 +230,9 @@ abstract class SefazTransport {
 class HttpSefazTransport implements SefazTransport {
   @override
   Future<String> post(Uri url, String body, {required NfceCredentials credentials, required Duration timeout}) async {
+    // Raízes do sistema e as da ICP-Brasil (a Sefaz-PR, por exemplo, usa certificado da ICP-Brasil).
     final context = SecurityContext(withTrustedRoots: true)
+      ..setTrustedCertificatesBytes(utf8.encode(icpBrasilRootsPem))
       ..useCertificateChainBytes(utf8.encode(credentials.certificatePem))
       ..usePrivateKeyBytes(utf8.encode(credentials.privateKeyPem));
     final client = HttpClient(context: context)..connectionTimeout = timeout;
@@ -242,7 +245,7 @@ class HttpSefazTransport implements SefazTransport {
       } on SocketException catch (error) {
         throw SefazNotReached('Sem conexão com a Sefaz: ${error.message}');
       } on HandshakeException catch (error) {
-        throw SefazNotReached('Falha no TLS com a Sefaz: ${error.message}');
+        throw SefazNotReached('Falha no TLS com a Sefaz: ${_handshakeText(error)}');
       }
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/soap+xml; charset=utf-8');
       request.add(utf8.encode(body));
@@ -349,7 +352,7 @@ class SefazClient {
     } on SocketException catch (error) {
       return SefazUnavailable('Sem conexão com a Sefaz: ${error.message}');
     } on HandshakeException catch (error) {
-      return SefazUnavailable('Falha no TLS com a Sefaz: ${error.message}', sent: false);
+      return SefazUnavailable('Falha no TLS com a Sefaz: ${_handshakeText(error)}', sent: false);
     } on HttpException catch (error) {
       return SefazUnavailable(error.message);
     }
@@ -377,9 +380,14 @@ class SefazClient {
     } on SocketException catch (error) {
       return SefazUnavailable('Sem conexão com a Sefaz: ${error.message}');
     } on HandshakeException catch (error) {
-      return SefazUnavailable('Falha no TLS com a Sefaz: ${error.message}', sent: false);
+      return SefazUnavailable('Falha no TLS com a Sefaz: ${_handshakeText(error)}', sent: false);
     } on HttpException catch (error) {
       return SefazUnavailable(error.message);
     }
   }
 }
+
+/// Motivo da falha de TLS com o detalhe do sistema (certificado não confiável, protocolo...), sem o
+/// certificado.
+String _handshakeText(HandshakeException error) =>
+    error.osError == null ? error.message : '${error.message}: ${error.osError!.message}';

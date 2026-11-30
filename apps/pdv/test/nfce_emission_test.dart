@@ -68,7 +68,7 @@ PullItem product(String id, int code, String name, String barcode, {List<Map<Str
   },
 );
 
-Future<LocalDatabase> seeded(String pin, {String? credentialVersion}) async {
+Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true}) async {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 8, until: '10', items: [
@@ -79,7 +79,7 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion}) async {
           'postal_code': '01001000',
         },
         'company': {'legal_name': 'FARMACIA DEMONSTRACAO LTDA', 'trade_name': 'Farmácia Demonstração', 'tax_regime': 1},
-        'nfce': {'enabled': true, 'environment': 2, 'contingency_hours': 24, 'credential_version': credentialVersion ?? _fixture['credentialVersion']},
+        'nfce': {'enabled': enabled, 'environment': 2, 'contingency_hours': 24, 'credential_version': credentialVersion ?? _fixture['credentialVersion']},
         'series': [{'id': seriesId, 'model': '65', 'series': 1, 'initial_number': 1, 'last_used_number': 41}],
         'last_sale_number': null,
         'fixed_seller_id': operatorId,
@@ -119,11 +119,12 @@ void main() {
   Future<void> setUpPos({
     String? credentialVersion,
     bool withCredentials = true,
+    bool enabled = true,
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
     DateTime Function()? clock,
   }) async {
-    database = await seeded(pin, credentialVersion: credentialVersion);
+    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled);
     addTearDown(database.close);
     final store = _Store()..values['terminal_fiscal_seed'] = _fixture['seed'] as String;
     final credentials = NfceCredentialService(api: _Api(), database: database, store: store);
@@ -161,11 +162,15 @@ void main() {
   }
 
   String? noticeCode() => controller.notice?.reference.replaceFirst('Código ', '');
+  /// O motivo da nota pendente que subiu para a central, da venda.
+  Map<String, dynamic>? pendingOf(String saleId) =>
+      database.nextOutboxBatch().where((item) => item.kind == 'nfce_pending' && item.payload['sale_id'] == saleId).firstOrNull?.payload;
 
   test('autorizada: guarda o nfeProc, sobe depois da venda, imprime o DANFE com o QR Code e a série anda', () async {
     await setUpPos();
     final saleId = await sell('7890000000017');
     expect(noticeCode(), isNull);
+    expect(pendingOf(saleId), isNull);
     final nfce = database.nfceOfSale(saleId)!;
     expect([nfce.status, nfce.series, nfce.number, nfce.protocol], ['authorized', 1, 42, '135260000000123']);
     expect(nfce.accessKey, matches(RegExp(r'^35\d{4}11222333000181650010000000421\d{9}$')));
@@ -448,11 +453,14 @@ void main() {
     expect(noticeCode(), 'FA738');
     expect(database.nfceOfSale(saleId), isNull);
     expect(transport.calls, isEmpty);
+    expect(pendingOf(saleId), {'sale_id': saleId, 'code': 'FA738'});
 
     await setUpPos();
     final other = await sell('7890000000024');
     expect(noticeCode(), 'FA723');
     expect(database.nfceOfSale(other), isNull);
+    // O motivo sobe com o detalhe (o produto, nada de dado pessoal); a nota autorizada não manda motivo.
+    expect(pendingOf(other), {'sale_id': other, 'code': 'FA723', 'detail': 'Produto 2 sem tributação.'});
     expect(transport.calls, isEmpty);
     // O número não foi gasto.
     expect(database.nextNfceNumber(), (series: 1, number: 42));
@@ -485,6 +493,14 @@ void main() {
     expect(receipt.any((text) => text.contains('Taxa de entrega')), isTrue);
   });
 
+  test('NFC-e desligada na filial: a venda conclui sem aviso e sobe com o motivo FA730', () async {
+    await setUpPos(enabled: false, withCredentials: false);
+    final saleId = await sell('7890000000017');
+    expect(noticeCode(), isNull);
+    expect(transport.calls, isEmpty);
+    expect(pendingOf(saleId), {'sale_id': saleId, 'code': 'FA730'});
+  });
+
   test('venda só de serviço não tem nota; brinde não entra na venda (FA694)', () async {
     await setUpPos();
     controller.scan('7890000000048');
@@ -496,6 +512,7 @@ void main() {
     expect(transport.calls, isEmpty);
     expect(controller.lastSale!.lines.map((line) => line.text), contains('NÃO É DOCUMENTO FISCAL'));
     expect(database.nextNfceNumber(), (series: 1, number: 42));
+    expect(pendingOf(saleId)?['code'], 'FA695');
   });
 
   test('a nota da venda em contingência passa no schema oficial da NF-e', () async {

@@ -176,6 +176,23 @@ describe('NFC-e do caixa na central', () => {
     expect(await fiscalStatus(other)).toBe('pending');
   });
 
+  it('motivo da nota pendente: o caixa manda o código e o detalhe; fora do formato ou de outro terminal, recusa', async () => {
+    const saleId = await newSale();
+    expect(await push(a.terminal1, 'nfce_pending', { sale_id: saleId, code: 'FA723', detail: '  Produto 9 sem tributação.  ' })).toMatchObject({ status: 'applied' });
+    const row = async () => (await ownerPool.query('SELECT nfce_pending_code, nfce_pending_detail, nfce_pending_at FROM sale WHERE id = $1', [saleId])).rows[0];
+    expect(await row()).toMatchObject({ nfce_pending_code: 'FA723', nfce_pending_detail: 'Produto 9 sem tributação.', nfce_pending_at: expect.any(Date) });
+    // Sem detalhe (NFC-e desligada): o detalhe fica vazio; o detalhe longo é cortado em 300.
+    expect(await push(a.terminal1, 'nfce_pending', { sale_id: saleId, code: 'FA730' })).toMatchObject({ status: 'applied' });
+    expect(await row()).toMatchObject({ nfce_pending_code: 'FA730', nfce_pending_detail: null });
+    expect(await push(a.terminal1, 'nfce_pending', { sale_id: saleId, code: 'FA723', detail: 'x'.repeat(400) })).toMatchObject({ status: 'applied' });
+    expect((await row()).nfce_pending_detail).toHaveLength(300);
+    for (const payload of [{ sale_id: saleId, code: 'erro' }, { sale_id: saleId }, { sale_id: 'x', code: 'FA723' }, { sale_id: uuidV7(), code: 'FA723' }]) {
+      expect(await push(a.terminal1, 'nfce_pending', payload)).toMatchObject({ status: 'conflict', code: 'FA735' });
+    }
+    expect(await push(a.terminal2, 'nfce_pending', { sale_id: saleId, code: 'FA738' })).toMatchObject({ status: 'conflict', code: 'FA735' });
+    expect((await row()).nfce_pending_code).toBe('FA723');
+  });
+
   it('a API não grava nem lê o XML direto', async () => {
     await expect(asUser(a.admin, 'SELECT xml FROM v_fiscal_document LIMIT 1')).rejects.toThrow();
     await expect(asUser(a.admin, "UPDATE fiscal_document SET status = 'rejected'")).rejects.toThrow();

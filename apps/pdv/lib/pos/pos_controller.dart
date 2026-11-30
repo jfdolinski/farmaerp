@@ -2623,6 +2623,15 @@ class PosController extends ChangeNotifier {
         final emitted = await nfce?.emit(saleId: saleId, cart: cart);
         document = emitted?.nfce;
         noticeCode = emitted?.noticeCode;
+        // Sem nota: o motivo sobe para a central e aparece na venda da retaguarda (NFC-e desligada,
+        // venda só de serviço, sem certificado, dado fiscal que falta). Nada de dado pessoal.
+        final emitter = nfce;
+        if (document == null && emitter != null) {
+          final (String code, String? detail) = emitted == null
+              ? (!emitter.enabled ? 'FA730' : 'FA695', null)
+              : (emitted.noticeCode ?? 'FA000', emitted.detail);
+          database.enqueue('nfce_pending', {'sale_id': saleId, 'code': code, 'detail': ?detail}, now: now);
+        }
       }
       if (document != null) database.saveNfce(document, now: now);
       // Entrega: sobe logo depois da venda e a central manda ao Flow.

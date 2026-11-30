@@ -42,7 +42,13 @@ export class SalesController {
       const emails = await client.query<{ e: unknown }>('SELECT app.sale_emails($1) AS e', [saleId]);
       // Entrega pedida no caixa (vai para o Flow).
       const delivery = await client.query<{ d: unknown }>('SELECT app.sale_delivery_detail($1) AS d', [saleId]);
-      return { ...rows[0].detail, nfce: fiscal.rows[0].d, email: emails.rows[0].e, delivery: delivery.rows[0].d };
+      // Por que a nota não saiu, quando o caixa mandou o motivo (código do catálogo e o detalhe técnico).
+      const pending = await client.query<{ code: string | null; detail: string | null; at: string | null }>(
+        'SELECT nfce_pending_code AS code, nfce_pending_detail AS detail, nfce_pending_at AS at FROM v_sale WHERE id = $1',
+        [saleId],
+      );
+      const reason = pending.rows[0]?.code ? pending.rows[0] : null;
+      return { ...rows[0].detail, nfce: fiscal.rows[0].d, email: emails.rows[0].e, delivery: delivery.rows[0].d, nfce_pending: reason };
     });
   }
 
