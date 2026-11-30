@@ -281,6 +281,9 @@ void main() {
       // Escurece só 10% (a venda aparece atrás); o troco e o vendedor ficam num cartão escuro.
       expect(tester.widget<Material>(find.byKey(const Key('seller-lock'))).color, Colors.black.withValues(alpha: 0.10));
       expect(find.descendant(of: find.byKey(const Key('seller-lock-card')), matching: find.byKey(const Key('seller-panel'))), findsOneWidget);
+      // O cartão é opaco: o texto da venda atrás não aparece por ele.
+      final card = tester.widget<Container>(find.byKey(const Key('seller-lock-card')));
+      expect((card.decoration! as BoxDecoration).color!.a, 1.0);
       // Os botões da barra de cima têm ícone.
       expect(find.descendant(of: find.byKey(const Key('cash-withdrawal')), matching: find.byIcon(Icons.outbox_outlined)), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('close-shift')), matching: find.byIcon(Icons.point_of_sale_outlined)), findsOneWidget);

@@ -18,8 +18,8 @@ class SellerLockScreen extends StatelessWidget {
   final FocusNode sellerFocus;
   final VoidCallback onIdentified;
 
-  /// Fundo do cartão: escuro e quase opaco, para o texto claro ler bem sobre qualquer tela.
-  static const cardColor = Color(0xF2141A22);
+  /// Fundo do cartão: escuro e opaco (o que está atrás não aparece por ele), para o texto claro ler bem.
+  static const cardColor = Color(0xFF141A22);
 
   @override
   Widget build(BuildContext context) {
