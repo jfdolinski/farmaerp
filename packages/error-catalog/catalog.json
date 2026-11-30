@@ -5124,5 +5124,13 @@
     "dbConstraints": [
       "product_kind_check"
     ]
+  },
+  "FA694": {
+    "message": "Este produto não é vendido no caixa.",
+    "action": "Consumo interno, brinde e imobilizado não são vendidos. Confira o tipo no cadastro do produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

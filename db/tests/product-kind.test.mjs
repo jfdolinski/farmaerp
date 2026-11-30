@@ -238,6 +238,14 @@ describe('tipo do produto', () => {
     await expect(setKind(service, 'resale')).rejects.toSatisfy(hasCode('FA690'));
   });
 
+  it('o caixa recebe o tipo do produto', async () => {
+    const service = await product('service');
+    const resale = await product();
+    const data = async (p) => (await ownerPool.query('SELECT data FROM app.pdv_product_data($1, $2)', [a.branch1.id, [p.id]])).rows[0].data;
+    expect((await data(service)).kind).toBe('service');
+    expect((await data(resale)).kind).toBe('resale');
+  });
+
   it('busca da retaguarda mostra e filtra o tipo; a lista do Flow só leva revenda', async () => {
     const gift = await product('gift');
     const resale = await product();

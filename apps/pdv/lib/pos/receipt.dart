@@ -77,6 +77,11 @@ List<ReceiptLine> buildReceipt({
     branch['city'],
     branch['state'],
   ].where((part) => part != null && '$part'.isNotEmpty).join(', ');
+  // Com nota fiscal impressa, os serviços ficam fora dela: os itens da nota primeiro e os serviços à
+  // parte, com o total de cada um.
+  final split = nfce != null && nfce.printable && cart.lines.any((line) => line.product.isService);
+  final shown = split ? cart.lines.where((line) => !line.product.isService).toList() : cart.lines;
+  final services = split ? cart.lines.where((line) => line.product.isService).toList() : const <CartLine>[];
 
   return [
     ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true),
@@ -101,18 +106,18 @@ List<ReceiptLine> buildReceipt({
       for (final text in _wrap('Cliente: ${customer.name}${customer.documentMasked == null ? '' : ' · ${customer.documentMasked}'}'))
         ReceiptLine(text),
     ReceiptLine('-' * receiptWidth),
-    for (var index = 0; index < cart.lines.length; index += 1) ...[
-      for (final text in _wrap('${index + 1} ${cart.lines[index].product.code} ${cart.lines[index].product.name}')) ReceiptLine(text),
+    for (var index = 0; index < shown.length; index += 1) ...[
+      for (final text in _wrap('${index + 1} ${shown[index].product.code} ${shown[index].product.name}')) ReceiptLine(text),
       ReceiptLine(_twoColumns(
-        '  ${formatMilli(cart.lines[index].quantityMilli)} x ${formatCents(cart.lines[index].unitPriceCents)}',
-        formatCents(cart.lines[index].totalCents),
+        '  ${formatMilli(shown[index].quantityMilli)} x ${formatCents(shown[index].unitPriceCents)}',
+        formatCents(shown[index].totalCents),
       )),
-      for (final applied in cart.lines[index].autoApplied)
+      for (final applied in shown[index].autoApplied)
         ReceiptLine(_twoColumns('  ${_cut(applied.name, receiptWidth - 14)}', '-${formatCents(applied.amountCents)}')),
-      if (cart.lines[index].manualDiscountCents > 0)
-        ReceiptLine(_twoColumns('  desconto', '-${formatCents(cart.lines[index].manualDiscountCents)}')),
+      if (shown[index].manualDiscountCents > 0)
+        ReceiptLine(_twoColumns('  desconto', '-${formatCents(shown[index].manualDiscountCents)}')),
       // Controlado: lote e receita. O documento do comprador não sai no papel.
-      if (cart.lines[index].controlled case final controlled?) ...[
+      if (shown[index].controlled case final controlled?) ...[
         for (final text in _wrap(controlled.isPending
             ? '  Controlado: dados da receita pendentes'
             : '  Lote ${controlled.batch!.number} · ${controlled.form!.type.label}'
@@ -122,6 +127,15 @@ List<ReceiptLine> buildReceipt({
       ],
     ],
     ReceiptLine('-' * receiptWidth),
+    if (split) ...[
+      ReceiptLine(_twoColumns('Total da nota fiscal', formatCents(shown.fold(0, (sum, line) => sum + line.totalCents)))),
+      const ReceiptLine('Serviços (fora da nota fiscal):'),
+      for (final line in services) ...[
+        for (final text in _wrap('  ${line.product.code} ${line.product.name}')) ReceiptLine(text),
+        ReceiptLine(_twoColumns('  ${formatMilli(line.quantityMilli)} x ${formatCents(line.unitPriceCents)}', formatCents(line.totalCents))),
+      ],
+      ReceiptLine('-' * receiptWidth),
+    ],
     if (cart.discountCents > 0) ReceiptLine(_twoColumns('Descontos', '-${formatCents(cart.discountCents)}')),
     ReceiptLine(_twoColumns('TOTAL', formatCents(cart.totalCents)), bold: true),
     for (final payment in cart.payments) ...[

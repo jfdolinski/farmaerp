@@ -28,6 +28,8 @@ const operatorId = '019a0000-0000-7000-8000-000000000009';
 const supervisorId = '019a0000-0000-7000-8000-0000000000c7';
 const dipirona = '019a0000-0000-7000-8000-000000000017';
 const semTributacao = '019a0000-0000-7000-8000-000000000027';
+const servico = '019a0000-0000-7000-8000-000000000031';
+const brinde = '019a0000-0000-7000-8000-000000000032';
 const seriesId = '019a0000-0000-7000-8000-0000000000e1';
 
 class _Store implements SecretStore {
@@ -54,7 +56,7 @@ class _Api implements TerminalApi {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-PullItem product(String id, int code, String name, String barcode, {List<Map<String, dynamic>> taxes = const []}) => PullItem(
+PullItem product(String id, int code, String name, String barcode, {List<Map<String, dynamic>> taxes = const [], Map<String, dynamic> extra = const {}}) => PullItem(
   type: 'product',
   id: id,
   data: {
@@ -62,6 +64,7 @@ PullItem product(String id, int code, String name, String barcode, {List<Map<Str
     'ncm': '30049099', 'cest': '1300100', 'unit': 'FR',
     'barcodes': [{'id': id.replaceFirst('7000', '7001'), 'code': barcode, 'is_primary': true, 'fraction_quantity': null}],
     'taxes': taxes,
+    ...extra,
   },
 );
 
@@ -94,6 +97,9 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion}) async {
          'pis_cst': '04', 'cofins_cst': '04'},
       ]),
       product(semTributacao, 2, 'Produto sem tributação', '7890000000024'),
+      // Serviço (taxa de entrega): sem NCM nem tributação de mercadoria, fica fora da nota.
+      product(servico, 3, 'Taxa de entrega', '7890000000031', extra: {'kind': 'service', 'price': 5, 'ncm': null, 'cest': null}),
+      product(brinde, 4, 'Brinde da loja', '7890000000048', extra: {'kind': 'gift'}),
       const PullItem(type: 'stock', id: dipirona, data: {'quantity': 50, 'batches': []}),
       const PullItem(type: 'stock', id: semTributacao, data: {'quantity': 50, 'batches': []}),
     ]),
@@ -449,6 +455,46 @@ void main() {
     expect(database.nfceOfSale(other), isNull);
     expect(transport.calls, isEmpty);
     // O número não foi gasto.
+    expect(database.nextNfceNumber(), (series: 1, number: 42));
+  });
+
+  test('serviço fica fora da NFC-e: a nota leva só a mercadoria e o pagamento sem o serviço; o cupom mostra à parte', () async {
+    await setUpPos();
+    controller.scan('7890000000017');
+    controller.scan('7890000000031');
+    expect(controller.cart.totalCents, 1790);
+    // Serviço sem estoque não pede liberação de estoque negativo.
+    expect(controller.pendingZeroStock, isNull);
+    controller.startPayment();
+    controller.addPayment(Payment(method: PaymentMethod.creditCard, amountCents: 1000));
+    controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 2000));
+    await controller.finish();
+    expect(noticeCode(), isNull);
+    final sent = transport.calls.single.$2;
+    expect(sent, contains('<vNF>12.90</vNF>'));
+    expect(sent, isNot(contains('Taxa de entrega')));
+    // R$ 5 do serviço saem do último pagamento (dinheiro): cartão 10, dinheiro 15, troco 12,10.
+    expect(sent, contains('<tPag>03</tPag><vPag>10.00</vPag>'));
+    expect(sent, contains('<tPag>01</tPag><vPag>15.00</vPag>'));
+    expect(sent, contains('<vTroco>12.10</vTroco>'));
+    final sale = database.nextOutboxBatch().where((item) => item.kind == 'sale').last.payload;
+    expect(sale['total'], 17.9);
+    final receipt = controller.lastSale!.lines.map((line) => line.text).toList();
+    expect(receipt, containsAll(['DANFE NFC-e', 'Serviços (fora da nota fiscal):']));
+    expect(receipt.any((text) => text.contains('Total da nota fiscal') && text.contains('12,90')), isTrue);
+    expect(receipt.any((text) => text.contains('Taxa de entrega')), isTrue);
+  });
+
+  test('venda só de serviço não tem nota; brinde não entra na venda (FA694)', () async {
+    await setUpPos();
+    controller.scan('7890000000048');
+    expect(noticeCode(), 'FA694');
+    expect(controller.cart.isEmpty, isTrue);
+    final saleId = await sell('7890000000031');
+    expect(noticeCode(), isNull);
+    expect(database.nfceOfSale(saleId), isNull);
+    expect(transport.calls, isEmpty);
+    expect(controller.lastSale!.lines.map((line) => line.text), contains('NÃO É DOCUMENTO FISCAL'));
     expect(database.nextNfceNumber(), (series: 1, number: 42));
   });
 

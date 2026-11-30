@@ -541,6 +541,8 @@ class PosController extends ChangeNotifier {
   void add(SaleProduct product, {int quantityMilli = 1000}) {
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
+    // Consumo interno, brinde e imobilizado não são vendidos (antes de conferir o estoque).
+    if (!product.sellable) return _fail('FA694');
     try {
       final quantity = product.barcodeFractionMilli == null
           ? quantityMilli
@@ -600,10 +602,10 @@ class PosController extends ChangeNotifier {
   /// Tempo mínimo sem sincronizar para aceitar a venda sem estoque (filial ou terminal).
   int get offlineZeroStockMinutes => (database.fiscal?['offline_zero_stock_minutes'] as num?)?.toInt() ?? 30;
 
-  /// O item deixaria o estoque negativo? Por encomenda, controlado (o lote é conferido na receita) e
-  /// sem preço ficam de fora.
+  /// O item deixaria o estoque negativo? Por encomenda, controlado (o lote é conferido na receita),
+  /// serviço (sem estoque) e sem preço ficam de fora.
   bool _stockShort(SaleProduct product, int quantityMilli) =>
-      product.id != database.deliveryFeeProductId && product.status != 'on_order' && product.controlledClass == null && product.priceCents != null &&
+      product.id != database.deliveryFeeProductId && !product.isService && product.status != 'on_order' && product.controlledClass == null && product.priceCents != null &&
       product.stockMilli - cart.quantityOf(product.id) - quantityMilli < 0;
 
   /// Minutos sem sincronizar, só quando passa do tempo da filial (o terminal está sem internet).
@@ -864,6 +866,10 @@ class PosController extends ChangeNotifier {
         }
         if (product.priceCents == null) {
           skipped.add('${product.name}, sem preço');
+          continue;
+        }
+        if (!product.sellable) {
+          skipped.add('${product.name}, que não é vendido no caixa');
           continue;
         }
         // Sem estoque: a liberação do orçamento vale; sem ela, quem tem a permissão libera agora e os

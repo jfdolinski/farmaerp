@@ -709,6 +709,12 @@ const _migrations = <String>[
   ) STRICT;
   CREATE INDEX delivery_cash_session_idx ON delivery_cash (cash_session_id);
   ''',
+  // Tipo do produto (revenda, consumo interno, brinde, imobilizado, serviço). A cópia é refeita na
+  // próxima descida para trazer o tipo dos produtos que já estavam aqui.
+  '''
+  ALTER TABLE product ADD COLUMN kind TEXT NOT NULL DEFAULT 'resale';
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -905,6 +911,9 @@ class LocalUser {
 }
 
 /// Produto para a venda, com o que o caixa precisa para avisar e cobrar.
+/// Tipos do produto. Só revenda e serviço são vendidos no caixa; serviço não controla estoque.
+const productKinds = {'resale', 'internal_use', 'gift', 'fixed_asset', 'service'};
+
 class SaleProduct {
   const SaleProduct({
     required this.id,
@@ -923,7 +932,17 @@ class SaleProduct {
     this.maxDiscountUntil,
     this.discountSubject = const {},
     this.cashbackBp,
+    this.kind = 'resale',
   });
+
+  /// Tipo do produto (revenda, consumo interno, brinde, imobilizado ou serviço).
+  final String kind;
+
+  /// Serviço: sem estoque e fora da NFC-e.
+  bool get isService => kind == 'service';
+
+  /// Vendido no caixa: revenda e serviço.
+  bool get sellable => kind == 'resale' || kind == 'service';
 
   /// Cashback do produto em centésimos de ponto (500 = 5%), pelo motor de regras; vazio é sem regra.
   final int? cashbackBp;
@@ -973,6 +992,7 @@ class SaleProduct {
     maxDiscountUntil: maxDiscountUntil,
     discountSubject: discountSubject,
     cashbackBp: cashbackBp,
+    kind: kind,
   );
 }
 
@@ -1475,9 +1495,9 @@ class LocalDatabase {
     _db.execute(
       'INSERT INTO product (id, code, name, manufacturer, active_ingredient, controlled_class, ms_registration, '
       'ncm, cest, status, price_cents, fraction_milli, batch_required, seen_generation, max_discount_bp, max_discount_until, '
-      'discount_subject, cashback_bp, unit, average_cost_cents) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
-      'unit = excluded.unit, average_cost_cents = excluded.average_cost_cents, '
+      'discount_subject, cashback_bp, unit, average_cost_cents, kind) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'unit = excluded.unit, average_cost_cents = excluded.average_cost_cents, kind = excluded.kind, '
       'max_discount_bp = excluded.max_discount_bp, max_discount_until = excluded.max_discount_until, '
       'cashback_bp = excluded.cashback_bp, '
       'discount_subject = excluded.discount_subject, '
@@ -1509,6 +1529,8 @@ class LocalDatabase {
         _unit(data['unit']),
         // Central antiga (sem o custo) ou produto sem entrada por nota: vazio.
         toCents(data['average_cost']),
+        // Central antiga (sem o tipo) ou tipo desconhecido: revenda.
+        productKinds.contains(data['kind']) ? data['kind'] : 'resale',
       ],
     );
     _db.execute('DELETE FROM product_search WHERE product_id = ?', [id]);
@@ -2136,6 +2158,7 @@ class LocalDatabase {
     cashbackBp: row['cashback_bp'] as int?,
     maxDiscountUntil: DateTime.tryParse(row['max_discount_until'] as String? ?? ''),
     discountSubject: _subject(row['discount_subject'] as String?, uuidText(row['id'] as List<int>)),
+    kind: row['kind'] as String? ?? 'resale',
   );
 
   /// Onde o produto está na hierarquia do motor; sem a informação (carga antiga), só o próprio id.

@@ -92,6 +92,28 @@ NfcePayment nfcePayment(Payment payment) => switch (payment.method) {
   PaymentMethod.cashback => NfcePayment(type: '99', cents: payment.amountCents, description: 'Cashback'),
 };
 
+/// Pagamentos que vão na nota. Os serviços ficam fora dela (a NFC-e e a NF-e são de mercadoria): o
+/// valor deles sai dos pagamentos a partir do último, e o troco fica como foi.
+List<NfcePayment> fiscalPayments(Cart cart) {
+  var left = cart.lines.where((line) => line.product.isService).fold(0, (sum, line) => sum + line.totalCents);
+  final amounts = [for (final payment in cart.payments) payment.amountCents];
+  for (var index = amounts.length - 1; index >= 0 && left > 0; index -= 1) {
+    final cut = amounts[index] < left ? amounts[index] : left;
+    amounts[index] -= cut;
+    left -= cut;
+  }
+  return [
+    for (var index = 0; index < amounts.length; index += 1)
+      if (amounts[index] > 0)
+        switch (nfcePayment(cart.payments[index])) {
+          final payment => NfcePayment(type: payment.type, cents: amounts[index], description: payment.description),
+        },
+  ];
+}
+
+/// A venda tem mercadoria para a nota? Só serviços: não há nota.
+bool hasFiscalItems(Cart cart) => cart.lines.any((line) => !line.product.isService);
+
 /// Motivo da contingência SVC da NF-e 55 (xJust, 15 a 256 caracteres).
 const nfeContingencyReason = 'Sefaz da UF sem comunicacao no momento da emissao';
 
@@ -124,7 +146,7 @@ class NfceEmitter {
   bool get enabled => credentials.enabled;
 
   Future<NfceOutcome?> emit({required String saleId, required Cart cart}) async {
-    if (!enabled) return null;
+    if (!enabled || !hasFiscalItems(cart)) return null;
     final now = _clock();
     final terminal = terminalId();
     final opened = terminal == null ? null : await _credentials(terminal);
@@ -134,8 +156,8 @@ class NfceEmitter {
       return buildNfce(
         NfceInput(
           issuer: issuer,
-          items: [for (final line in cart.lines) _item(line, now)],
-          payments: [for (final payment in cart.payments) nfcePayment(payment)],
+          items: [for (final line in cart.lines) if (!line.product.isService) _item(line, now)],
+          payments: fiscalPayments(cart),
           changeCents: cart.changeCents,
           series: numbering.series,
           number: numbering.number,
@@ -255,7 +277,7 @@ class NfceEmitter {
         issuer: NfceIssuer.fromFiscal(database.fiscal!),
         recipient: recipient,
         items: items,
-        payments: [for (final payment in cart.payments) nfcePayment(payment)],
+        payments: fiscalPayments(cart),
         series: numbering.series,
         number: numbering.number,
         emittedAt: now,
@@ -276,7 +298,8 @@ class NfceEmitter {
       if (next == null) throw const FiscalException('FA724', 'Caixa sem série do modelo 55.');
       numbering = next;
       numericCode = randomNumericCode(next.number);
-      items = [for (final line in cart.lines) _item(line, now)];
+      if (!hasFiscalItems(cart)) throw const FiscalException('FA726', 'Venda só de serviços: sem NF-e.');
+      items = [for (final line in cart.lines) if (!line.product.isService) _item(line, now)];
       document = build(1);
     } on FiscalException catch (error) {
       logger?.warn('NF-e não montada', fields: {'error_code': error.code, 'err': error.detail});
