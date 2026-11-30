@@ -934,6 +934,42 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Avise o suporte do Flow.',
     retryable: false,
   ),
+  'FA676': ErrorCatalogEntry(
+    code: 'FA676',
+    message: 'O endereço do cliente está incompleto ou inválido.',
+    action: 'Confira rua, cidade e UF (o CEP preenche esses campos) e o tamanho do número e do complemento.',
+    retryable: false,
+  ),
+  'FA677': ErrorCatalogEntry(
+    code: 'FA677',
+    message: 'O telefone do cliente é inválido.',
+    action: 'Informe o DDD e o número, com 10 ou 11 dígitos.',
+    retryable: false,
+  ),
+  'FA678': ErrorCatalogEntry(
+    code: 'FA678',
+    message: 'A consulta de CEP devolveu dados inconsistentes.',
+    action: 'Preencha o endereço à mão. Se continuar, avise o suporte.',
+    retryable: true,
+  ),
+  'FA679': ErrorCatalogEntry(
+    code: 'FA679',
+    message: 'Este telefone já está no cadastro do cliente.',
+    action: 'Altere o telefone que já existe em vez de incluir de novo.',
+    retryable: false,
+  ),
+  'FA680': ErrorCatalogEntry(
+    code: 'FA680',
+    message: 'CEP não encontrado.',
+    action: 'Confira o CEP ou procure a rua pelo nome.',
+    retryable: false,
+  ),
+  'FA681': ErrorCatalogEntry(
+    code: 'FA681',
+    message: 'A consulta de CEP não respondeu.',
+    action: 'Preencha o endereço à mão ou tente de novo em alguns instantes.',
+    retryable: true,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

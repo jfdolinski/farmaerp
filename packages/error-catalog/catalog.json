@@ -338,7 +338,10 @@
       "sales_goal_id_uuid_v7_check",
       "sale_delivery_id_uuid_v7_check",
       "branch_flow_key_id_uuid_v7_check",
-      "flow_order_receipt_id_uuid_v7_check"
+      "flow_order_receipt_id_uuid_v7_check",
+      "customer_address_id_uuid_v7_check",
+      "customer_phone_id_uuid_v7_check",
+      "postal_code_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -4930,6 +4933,81 @@
     "httpStatus": 400,
     "severity": "warning",
     "retryable": false,
+    "dbConstraints": []
+  },
+  "FA676": {
+    "message": "O endereço do cliente está incompleto ou inválido.",
+    "action": "Confira rua, cidade e UF (o CEP preenche esses campos) e o tamanho do número e do complemento.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "customer_address_label_check",
+      "customer_address_postal_code_check",
+      "customer_address_street_check",
+      "customer_address_number_check",
+      "customer_address_complement_check",
+      "customer_address_district_check",
+      "customer_address_city_check",
+      "customer_address_city_code_check",
+      "customer_address_state_check",
+      "customer_address_reference_check",
+      "customer_address_primary_key"
+    ]
+  },
+  "FA677": {
+    "message": "O telefone do cliente é inválido.",
+    "action": "Informe o DDD e o número, com 10 ou 11 dígitos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "customer_phone_label_check",
+      "customer_phone_number_check",
+      "customer_phone_primary_key"
+    ]
+  },
+  "FA678": {
+    "message": "A consulta de CEP devolveu dados inconsistentes.",
+    "action": "Preencha o endereço à mão. Se continuar, avise o suporte.",
+    "httpStatus": 502,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": [
+      "postal_code_code_check",
+      "postal_code_street_check",
+      "postal_code_district_check",
+      "postal_code_city_check",
+      "postal_code_city_code_check",
+      "postal_code_state_check",
+      "postal_code_source_check",
+      "postal_code_code_key"
+    ]
+  },
+  "FA679": {
+    "message": "Este telefone já está no cadastro do cliente.",
+    "action": "Altere o telefone que já existe em vez de incluir de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "customer_phone_number_key"
+    ]
+  },
+  "FA680": {
+    "message": "CEP não encontrado.",
+    "action": "Confira o CEP ou procure a rua pelo nome.",
+    "httpStatus": 404,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA681": {
+    "message": "A consulta de CEP não respondeu.",
+    "action": "Preencha o endereço à mão ou tente de novo em alguns instantes.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
     "dbConstraints": []
   }
 }

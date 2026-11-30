@@ -79,6 +79,8 @@ import { ImportsController, PlatformImportsController } from './imports/imports.
 import { ImportsService } from './imports/imports.service.js';
 import { TerminalCashbackController } from './terminals/terminal-cashback.controller.js';
 import { TerminalCustomersController } from './terminals/terminal-customers.controller.js';
+import { PostalCodesController, TerminalPostalCodesController } from './postal/postal-code.controller.js';
+import { PostalCodeService } from './postal/postal-code.service.js';
 import { TerminalSyncController } from './terminals/terminal-sync.controller.js';
 import { TerminalGuard } from './terminals/terminal.guard.js';
 
@@ -133,6 +135,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CatalogKeysController,
     FlowKeysController,
     FlowWebhookController,
+    PostalCodesController,
+    TerminalPostalCodesController,
     TerminalFiscalController,
     ControlledController,
     SngpcController,
@@ -166,6 +170,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CatalogSyncService,
     FlowDeliveryService,
     FlowOrderService,
+    PostalCodeService,
     CentralNfeService,
     NfeCorrectionService,
     PbmService,
