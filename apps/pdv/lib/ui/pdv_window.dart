@@ -29,6 +29,7 @@ class PdvWindow extends StatelessWidget {
     this.scroll = true,
     this.closeKey,
     this.onClose,
+    this.status,
   });
 
   /// Parte da tela que a janela grande ocupa, na largura e na altura.
@@ -54,6 +55,9 @@ class PdvWindow extends StatelessWidget {
 
   /// O que o X faz. Vazio: fecha a janela.
   final VoidCallback? onClose;
+
+  /// Aviso no rodapé, à esquerda dos botões (o que falta para salvar): fica à vista sem ocupar o corpo.
+  final Widget? status;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +106,7 @@ class PdvWindow extends StatelessWidget {
                       fit: large ? FlexFit.tight : FlexFit.loose,
                       child: scroll ? SingleChildScrollView(child: body) : body,
                     ),
-                    if (actions.isNotEmpty) _Footer(actions: actions),
+                    if (actions.isNotEmpty || status != null) _Footer(actions: actions, status: status),
                   ],
                 ),
               ),
@@ -215,9 +219,10 @@ class _Header extends StatelessWidget {
 }
 
 class _Footer extends StatelessWidget {
-  const _Footer({required this.actions});
+  const _Footer({required this.actions, this.status});
 
   final List<Widget> actions;
+  final Widget? status;
 
   @override
   Widget build(BuildContext context) {
@@ -236,18 +241,24 @@ class _Footer extends StatelessWidget {
       ),
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
       // As teclas (Enter e Esc) à esquerda; os botões à direita, o principal por último.
+      // Com aviso: ele ocupa o meio e os botões ficam numa linha só, à direita.
       child: Row(
         children: [
           ...hints,
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: buttons,
+          if (status != null) ...[
+            Expanded(child: status!),
+            const SizedBox(width: 12),
+            Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: buttons),
+          ] else
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: buttons,
+              ),
             ),
-          ),
         ],
       ),
     );

@@ -1177,13 +1177,35 @@ class PosController extends ChangeNotifier {
   Future<void> finishOnDelivery() async {
     final delivery = cart.delivery;
     if (delivery == null || !delivery.onDelivery || quoteMode) return;
-    if (delivery.plannedCents != cart.totalCents) {
+    // O total mudou depois de marcar a entrega (item novo, desconto automático): com uma forma só,
+    // ela acompanha o total; com mais de uma, o caixa ajusta na entrega (F5).
+    final single = delivery.planned.length == 1 ? delivery.planned.single : null;
+    if (delivery.plannedCents != cart.totalCents && single != null) {
+      final cash = single.method == PaymentMethod.cash ? cart.totalCents : 0;
+      final changeFor = delivery.changeForCents;
+      cart.delivery = SaleDelivery(
+        address: delivery.address,
+        reference: delivery.reference,
+        contactName: delivery.contactName,
+        phone: delivery.phone,
+        note: delivery.note,
+        mode: delivery.mode,
+        scheduledFor: delivery.scheduledFor,
+        feeCents: delivery.feeCents,
+        feeSource: delivery.feeSource,
+        onDelivery: true,
+        planned: [(method: single.method, cents: cart.totalCents)],
+        changeForCents: cash > 0 && changeFor != null && changeFor >= cash ? changeFor : null,
+      );
+    }
+    final current = cart.delivery!;
+    if (current.plannedCents != cart.totalCents) {
       _fail('FA683');
       return;
     }
     cart.payments
       ..clear()
-      ..addAll([for (final p in delivery.planned) Payment(method: p.method, amountCents: p.cents)]);
+      ..addAll([for (final p in current.planned) Payment(method: p.method, amountCents: p.cents)]);
     await finish();
   }
 
