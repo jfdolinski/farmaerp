@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/document.dart';
+import '../customers/address_editor.dart';
 import '../customers/customer_service.dart';
 import '../core/error_display.dart';
 import '../face/face_widgets.dart';
@@ -393,24 +394,19 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   final _tradeName = TextEditingController();
   final _stateRegistration = TextEditingController();
   final _email = TextEditingController();
-  final _postalCode = TextEditingController();
-  final _street = TextEditingController();
-  final _streetNumber = TextEditingController();
-  final _complement = TextEditingController();
-  final _district = TextEditingController();
-  final _city = TextEditingController();
-  final _cityCode = TextEditingController();
-  final _uf = TextEditingController();
+
+  /// Endereço: obrigatório e completo na pessoa jurídica (NF-e); opcional na física (entrega).
+  final _address = AddressFields();
+
+  /// Pessoa física: o operador abriu o endereço.
+  bool _withAddress = false;
 
   /// 1 contribuinte, 2 isento, 9 não contribuinte; null segue a inscrição.
   int? _ieIndicator;
   bool _lookingUp = false;
   String? _lookupMessage;
 
-  List<TextEditingController> get _companyFields => [
-    _cnpj, _legalName, _tradeName, _stateRegistration, _email, _postalCode, _street, _streetNumber, _complement, _district, _city,
-    _cityCode, _uf,
-  ];
+  List<TextEditingController> get _companyFields => [_cnpj, _legalName, _tradeName, _stateRegistration, _email];
 
   @override
   void dispose() {
@@ -418,6 +414,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     for (final field in [_query, _newName, _newDocument, _newPhone, _newBirth, _newEmail, ..._companyFields]) {
       field.dispose();
     }
+    _address.dispose();
     super.dispose();
   }
 
@@ -472,6 +469,8 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     if (_newBirth.text.trim().isNotEmpty && _birth == null) 'birth': 'Data inválida (dd/mm/aaaa)',
     if (_newEmail.text.trim().isNotEmpty && !_validEmail(_newEmail.text)) 'email': 'E-mail inválido',
     if (_purchaseEmailConsent && _newEmail.text.trim().isEmpty) 'email': 'Informe o e-mail para receber as compras',
+    // Endereço da pessoa física é opcional; começado, precisa fechar (rua, cidade e UF).
+    if (_withAddress && !_address.isEmpty) ..._address.errors(),
   };
 
   static bool _validEmail(String value) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
@@ -491,13 +490,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       if (_email.text.trim().isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim())) 'email': 'E-mail inválido',
       if (_purchaseEmailConsent && _email.text.trim().isEmpty) 'email': 'Informe o e-mail para receber as compras',
       if (_newPhone.text.trim().isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(_digits(_newPhone))) 'phone': 'Telefone com DDD (10 ou 11 dígitos)',
-      if (_digits(_postalCode).length != 8) 'postalCode': 'CEP com 8 dígitos',
-      if (_street.text.trim().isEmpty) 'street': 'Informe a rua',
-      if (_streetNumber.text.trim().isEmpty) 'streetNumber': 'Informe o número (ou S/N)',
-      if (_district.text.trim().isEmpty) 'district': 'Informe o bairro',
-      if (_city.text.trim().isEmpty) 'city': 'Informe o município',
-      if (_digits(_cityCode).length != 7) 'cityCode': 'Código IBGE com 7 dígitos',
-      if (!RegExp(r'^[A-Za-z]{2}$').hasMatch(_uf.text.trim())) 'uf': 'UF com 2 letras',
+      ..._address.errors(complete: true),
     };
   }
 
@@ -509,14 +502,14 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     ieIndicator: _ieIndicator,
     email: _email.text,
     phone: _newPhone.text,
-    postalCode: _postalCode.text,
-    street: _street.text,
-    streetNumber: _streetNumber.text,
-    complement: _complement.text,
-    district: _district.text,
-    city: _city.text,
-    cityCode: _cityCode.text,
-    state: _uf.text,
+    postalCode: _address.postalCode.text,
+    street: _address.street.text,
+    streetNumber: _address.number.text,
+    complement: _address.complement.text,
+    district: _address.district.text,
+    city: _address.city.text,
+    cityCode: _address.cityCode.text,
+    state: _address.state.text,
   );
 
   /// Preenche o cadastro pelo CNPJ (com internet). O que vier substitui o que está nos campos.
@@ -547,14 +540,15 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       put(_tradeName, data.tradeName);
       put(_email, data.email);
       put(_newPhone, data.phone);
-      put(_postalCode, data.postalCode);
-      put(_street, data.street);
-      put(_streetNumber, data.streetNumber);
-      put(_complement, data.complement);
-      put(_district, data.district);
-      put(_city, data.city);
-      put(_cityCode, data.cityCode);
-      put(_uf, data.state);
+      put(_address.postalCode, data.postalCode);
+      put(_address.street, data.street);
+      put(_address.number, data.streetNumber);
+      put(_address.complement, data.complement);
+      put(_address.district, data.district);
+      put(_address.city, data.city);
+      put(_address.cityCode, data.cityCode);
+      put(_address.state, data.state);
+      _addressVersion++;
       _lookupMessage = 'Dados da Receita preenchidos. Confira e informe a inscrição estadual.';
     });
   }
@@ -573,6 +567,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       birthDate: _company ? null : _birth,
       company: _company ? _companyData : null,
       email: _company ? null : _newEmail.text,
+      address: _company || !_withAddress || _address.isEmpty ? null : _address.toJson(),
       cashbackConsent: _cashbackConsent,
       marketingConsent: _marketingConsent,
       purchaseEmailConsent: _purchaseEmailConsent,
@@ -648,12 +643,23 @@ class _CustomerDialogState extends State<_CustomerDialog> {
         field('email', 'E-mail para a NF-e (opcional)', _email, keyboard: TextInputType.emailAddress),
         field('phone', 'Telefone com DDD (opcional)', _newPhone, keyboard: TextInputType.phone),
       ),
-      pair(field('street', 'Rua', _street), field('streetNumber', 'Número', _streetNumber), flex: 3),
-      pair(field('complement', 'Complemento (opcional)', _complement), field('postalCode', 'CEP', _postalCode, keyboard: TextInputType.number)),
-      pair(field('district', 'Bairro', _district), field('uf', 'UF', _uf)),
-      pair(field('city', 'Município', _city), field('cityCode', 'Código IBGE do município', _cityCode, keyboard: TextInputType.number)),
+      Text('Endereço (vai na NF-e)', style: Theme.of(context).textTheme.titleSmall),
+      _addressEditor(errors, withLabel: false),
     ];
   }
+
+  /// Muda quando a consulta do CNPJ preenche o endereço: o editor recomeça com o que veio.
+  int _addressVersion = 0;
+
+  Widget _addressEditor(Map<String, String> errors, {bool withLabel = true}) => AddressEditor(
+    key: ValueKey('customer-address-$_addressVersion'),
+    fields: _address,
+    postal: widget.controller.postal,
+    errors: errors,
+    withLabel: withLabel,
+    keyPrefix: 'customer-new',
+    onChanged: () => _tried ? setState(() {}) : null,
+  );
 
   Widget _createForm() {
     final errors = !_tried ? const <String, String>{} : _company ? _companyErrors : _newErrors;
@@ -696,6 +702,20 @@ class _CustomerDialogState extends State<_CustomerDialog> {
           lastDate: DateTime.now(),
           onChanged: (_) => _tried ? setState(() {}) : null,
         ),
+        // Endereço da pessoa física é opcional: fica recolhido (o Enter na data continua cadastrando).
+        if (_withAddress) ...[
+          Text('Endereço (para entrega)', style: Theme.of(context).textTheme.titleSmall),
+          _addressEditor(errors),
+        ] else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('customer-new-add-address'),
+              onPressed: () => setState(() => _withAddress = true),
+              icon: const Icon(Icons.add_home_outlined),
+              label: const Text('Incluir endereço (para entrega)'),
+            ),
+          ),
         ],
         CheckboxListTile(
           key: const Key('customer-new-cashback'),

@@ -127,6 +127,7 @@ class CustomerService {
     String? birthDate,
     CompanyCustomer? company,
     String? email,
+    Map<String, Object?>? address,
     bool cashbackConsent = false,
     bool marketingConsent = false,
     bool purchaseEmailConsent = false,
@@ -140,13 +141,46 @@ class CustomerService {
         'phone': (phone ?? '').trim().isEmpty ? null : phone!.trim(),
         'email': (email ?? '').trim().isEmpty ? null : email!.trim(),
         'birthDate': birthDate,
+        if (address != null)
+          for (final key in const ['postalCode', 'street', 'streetNumber', 'complement', 'district', 'city', 'cityCode', 'state'])
+            key: address[key],
       },
       'consents': {'cashback': cashbackConsent, 'marketing': marketingConsent, 'purchaseEmail': purchaseEmailConsent},
     });
     database.saveCustomer(item);
+    // O endereço entrou como "Casa" e sem referência: o tipo e a referência escolhidos vão para ele.
+    final first = ((item.data?['addresses'] as List?)?.firstOrNull as Map?)?.cast<String, Object?>();
+    if (company == null && address != null && first != null && (address['label'] != 'home' || address['reference'] != null)) {
+      await saveContact(customerId: item.id, operatorId: operatorId, kind: 'address', contactId: first['id'] as String?, data: {
+        ...address,
+        'isPrimary': true,
+      });
+    }
     // Sem dados pessoais no log.
     logger?.info('Cliente cadastrado no caixa');
     return item.id;
+  }
+
+  /// Endereço ou telefone do cliente (com internet). O cliente atualizado fica guardado aqui; devolve
+  /// os dados dele.
+  Future<Map<String, Object?>> saveContact({
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    String? contactId,
+    required Map<String, Object?> data,
+  }) async {
+    final item = await api.saveCustomerContact(
+      accessToken: await accessToken(),
+      customerId: customerId,
+      operatorId: operatorId,
+      kind: kind,
+      contactId: contactId,
+      data: data,
+    );
+    database.saveCustomer(item);
+    logger?.info(kind == 'address' ? 'Endereço do cliente gravado no caixa' : 'Telefone do cliente gravado no caixa');
+    return database.customerById(customerId) ?? (throw const ApiException('FA006'));
   }
 
   /// Dados públicos do CNPJ para preencher o cadastro (com internet). Nada da resposta vai para o log.

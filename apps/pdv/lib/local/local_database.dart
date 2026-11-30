@@ -672,6 +672,24 @@ const _migrations = <String>[
   ALTER TABLE product ADD COLUMN average_cost_cents INTEGER;
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Endereços (Casa, Trabalho, Outro) e telefones do cliente, como a central manda (o principal
+  // primeiro), e os CEPs da cidade da loja para preencher o endereço sem internet. A cópia é refeita
+  // na próxima descida para trazer os endereços dos clientes que já estavam aqui.
+  '''
+  ALTER TABLE customer ADD COLUMN addresses TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE customer ADD COLUMN phones TEXT NOT NULL DEFAULT '[]';
+  CREATE TABLE postal_code (
+    postal_code TEXT PRIMARY KEY,
+    street TEXT,
+    district TEXT,
+    city TEXT NOT NULL,
+    city_code TEXT,
+    state TEXT NOT NULL,
+    street_search TEXT NOT NULL DEFAULT ''
+  ) STRICT;
+  CREATE INDEX postal_code_city_idx ON postal_code (city_code);
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1738,6 +1756,7 @@ class LocalDatabase {
       'code', 'person_type', 'name', 'trade_name', 'document', 'birth_date', 'phone', 'email', 'postal_code',
       'street', 'street_number', 'complement', 'district', 'city', 'city_code', 'state', 'agreements',
       'customer_group_id', 'credit', 'abc_curve', 'state_registration', 'ie_indicator', 'purchase_email_to',
+      'addresses', 'phones',
     ];
     final search = normalizeSearch('${data['name'] ?? ''} ${data['trade_name'] ?? ''}');
     _db.execute(
@@ -1747,7 +1766,7 @@ class LocalDatabase {
       [
         id,
         for (final c in columns)
-          c == 'agreements'
+          c == 'agreements' || c == 'addresses' || c == 'phones'
               ? jsonEncode(data[c] ?? const [])
               : c == 'credit'
               ? (data[c] == null ? null : jsonEncode(data[c]))
@@ -1769,7 +1788,60 @@ class LocalDatabase {
     row['id'] = id;
     row['agreements'] = jsonDecode(row['agreements'] as String? ?? '[]');
     row['credit'] = row['credit'] == null ? null : jsonDecode(row['credit']! as String);
+    row['addresses'] = jsonDecode(row['addresses'] as String? ?? '[]');
+    row['phones'] = jsonDecode(row['phones'] as String? ?? '[]');
     return row;
+  }
+
+  // ===== CEPs da cidade da loja =====
+
+  /// Guarda os CEPs que vieram da central (ou de uma consulta) e o ponto de onde continuar.
+  void savePostalCodes(List<Map<String, dynamic>> rows, {String? cursorAt, String? cursorId}) => _transaction(() {
+        for (final row in rows) {
+          final code = row['postal_code'];
+          final city = row['city'];
+          final state = row['state'];
+          if (code is! String || !RegExp(r'^\d{8}$').hasMatch(code) || city is! String || state is! String) continue;
+          _db.execute(
+            'INSERT INTO postal_code (postal_code, street, district, city, city_code, state, street_search) VALUES (?, ?, ?, ?, ?, ?, ?) '
+            'ON CONFLICT (postal_code) DO UPDATE SET street = excluded.street, district = excluded.district, city = excluded.city, '
+            'city_code = excluded.city_code, state = excluded.state, street_search = excluded.street_search',
+            [code, row['street'], row['district'], city, row['city_code'], state, normalizeSearch(row['street'] as String? ?? '')],
+          );
+        }
+        if (cursorAt != null && cursorId != null) {
+          _setState('postal_cursor_at', cursorAt);
+          _setState('postal_cursor_id', cursorId);
+        }
+      });
+
+  /// De onde continuar a baixar os CEPs da cidade (vazio: do começo).
+  ({String? at, String? id}) get postalCursor => (at: _state('postal_cursor_at'), id: _state('postal_cursor_id'));
+
+  /// Endereço do CEP guardado aqui (ou nada).
+  Map<String, Object?>? postalCodeLocal(String postalCode) {
+    final digits = postalCode.replaceAll(RegExp(r'\D'), '');
+    final rows = _db.select(
+      'SELECT postal_code, street, district, city, city_code, state FROM postal_code WHERE postal_code = ?',
+      [digits],
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  /// Ruas da cidade pelo nome (cada palavra precisa aparecer), entre os CEPs guardados aqui.
+  List<Map<String, Object?>> searchStreetsLocal(String cityCode, String query) {
+    final words = normalizeSearch(query).split(' ').where((w) => w.isNotEmpty).toList();
+    if (normalizeSearch(query).trim().length < 3 || words.isEmpty) return const [];
+    final rows = _db.select(
+      'SELECT postal_code, street, district, city, city_code, state FROM postal_code '
+      "WHERE city_code = ? AND street IS NOT NULL AND ${words.map((_) => "street_search LIKE ? ESCAPE '\\'").join(' AND ')} "
+      'ORDER BY street, postal_code LIMIT 20',
+      [
+        cityCode,
+        for (final word in words) '%${word.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%',
+      ],
+    );
+    return [for (final row in rows) Map<String, Object?>.from(row)];
   }
 
   /// Busca sem internet, só entre os clientes já guardados: nome, código ou CPF/CNPJ.

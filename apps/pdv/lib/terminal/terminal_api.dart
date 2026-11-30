@@ -101,6 +101,32 @@ abstract class TerminalApi {
   /// Dados públicos do CNPJ, para preencher o cadastro de pessoa jurídica (com internet).
   Future<Map<String, dynamic>> lookupCnpj({required String accessToken, required String operatorId, required String cnpj});
 
+  /// Endereço ou telefone do cliente (com internet): inclui (sem [contactId]) ou altera. Devolve o
+  /// cliente atualizado, como na escolha.
+  Future<PullItem> saveCustomerContact({
+    required String accessToken,
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    String? contactId,
+    required Map<String, Object?> data,
+  });
+
+  /// Endereço do CEP pela central (base da rede ou ViaCEP). FA680 quando não existe.
+  Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode});
+
+  /// Ruas da cidade pelo nome, pela central.
+  Future<List<Map<String, dynamic>>> searchStreets({
+    required String accessToken,
+    required String state,
+    required String city,
+    required String cityCode,
+    required String query,
+  });
+
+  /// CEPs da cidade da loja que mudaram depois de ([afterAt], [afterId]), em partes.
+  Future<List<Map<String, dynamic>>> cityPostalCodes({required String accessToken, String? afterAt, String? afterId});
+
   /// Estoque do produto em cada filial do grupo (com internet).
   Future<List<Map<String, dynamic>>> networkStock({
     required String accessToken,
@@ -560,6 +586,52 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Map<String, dynamic>> lookupCnpj({required String accessToken, required String operatorId, required String cnpj}) =>
       _post('/terminals/customers/cnpj', {'operatorId': operatorId, 'cnpj': cnpj}, accessToken: accessToken);
+
+  @override
+  Future<PullItem> saveCustomerContact({
+    required String accessToken,
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    String? contactId,
+    required Map<String, Object?> data,
+  }) async {
+    final json = await _post(
+      '/terminals/customers/${Uri.encodeComponent(customerId)}/contacts',
+      {'operatorId': operatorId, 'kind': kind, 'contactId': contactId, 'data': data},
+      accessToken: accessToken,
+    );
+    return PullItem(type: 'customer', id: customerId, data: json);
+  }
+
+  @override
+  Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode}) async {
+    final json = await _request('/terminals/postal-codes/${Uri.encodeComponent(postalCode)}', accessToken: accessToken);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> searchStreets({
+    required String accessToken,
+    required String state,
+    required String city,
+    required String cityCode,
+    required String query,
+  }) async {
+    final params = Uri(queryParameters: {'state': state, 'city': city, 'cityCode': cityCode, 'q': query}).query;
+    final json = await _request('/terminals/postal-codes?$params', accessToken: accessToken);
+    if (json is! List) throw const ApiException('FA000');
+    return json.whereType<Map<String, dynamic>>().toList();
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> cityPostalCodes({required String accessToken, String? afterAt, String? afterId}) async {
+    final params = afterAt == null || afterId == null ? '' : '?${Uri(queryParameters: {'afterAt': afterAt, 'afterId': afterId}).query}';
+    final json = await _request('/terminals/postal-codes/city$params', accessToken: accessToken);
+    if (json is! List) throw const ApiException('FA000');
+    return json.whereType<Map<String, dynamic>>().toList();
+  }
 
   @override
   Future<Map<String, dynamic>> customerHistory({required String accessToken, required String id}) async {
