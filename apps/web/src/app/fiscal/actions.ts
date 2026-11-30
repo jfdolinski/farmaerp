@@ -38,7 +38,7 @@ export async function setRegime(_previous: FiscalFormState, form: FormData): Pro
   return finish(
     await apiFetch(`/admin/fiscal/companies/${id}/regime`, {
       method: "PATCH",
-      body: { regime: Number(text(form, "regime")) },
+      body: { regime: Number(text(form, "regime")), ibsCbs: form.get("ibsCbs") === "on" },
     }),
   );
 }

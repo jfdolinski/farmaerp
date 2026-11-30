@@ -67,6 +67,28 @@ describe('regime tributário', () => {
     });
   });
 
+  it('IBS/CBS da reforma na nota: muda com o regime, vazio mantém, e desce para o caixa', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const flag = async () => (await client.query('SELECT ibs_cbs_enabled FROM v_company WHERE id = $1', [a.company.id])).rows[0].ibs_cbs_enabled;
+      await client.query('SELECT app.set_company_tax_regime($1, $2::smallint, true)', [a.company.id, 3]);
+      expect(await flag()).toBe(true);
+      await client.query('SELECT app.set_company_tax_regime($1, $2::smallint)', [a.company.id, 3]);
+      expect(await flag()).toBe(true);
+      const overview = (await client.query('SELECT branch_id, ibs_cbs FROM app.fiscal_overview()')).rows.find((r) => r.branch_id === a.branch1.id);
+      expect(overview.ibs_cbs).toBe(true);
+      await client.query('SELECT app.set_company_tax_regime($1, $2::smallint, false)', [a.company.id, 1]);
+      expect(await flag()).toBe(false);
+    });
+  });
+
+  it('o caixa recebe a opção do IBS/CBS nos dados fiscais', async () => {
+    const fiscal = async () => (await ownerPool.query('SELECT app.pdv_fiscal_data($1, $2) AS f', [a.branch1.id, a.terminal1.id])).rows[0].f;
+    await ownerPool.query('UPDATE company SET ibs_cbs_enabled = true WHERE id = $1', [a.company.id]);
+    expect((await fiscal()).company.ibs_cbs).toBe(true);
+    await ownerPool.query('UPDATE company SET ibs_cbs_enabled = false WHERE id = $1', [a.company.id]);
+    expect((await fiscal()).company.ibs_cbs).toBe(false);
+  });
+
   it('não altera empresa de outro grupo', async () => {
     await asUser(a.admin.id, async (client) => {
       await expect(client.query('SELECT app.set_company_tax_regime($1, $2::smallint)', [b.company.id, 3])).rejects.toSatisfy(hasCode('FA002'));

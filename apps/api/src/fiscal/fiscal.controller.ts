@@ -109,12 +109,14 @@ export class FiscalController {
   @Patch('companies/:id/regime')
   async setRegime(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const companyId = requireUuid(id);
-    const { regime } = asBody(rawBody);
+    const { regime, ibsCbs } = asBody(rawBody);
     if (typeof regime !== 'number' || !Number.isInteger(regime) || Math.abs(regime) > 32767) {
       throw new AppError('FA917');
     }
+    // IBS/CBS da reforma na nota: vazio mantém o que está.
+    if (ibsCbs !== undefined && typeof ibsCbs !== 'boolean') throw new AppError('FA005');
     await this.database.withContext((client) =>
-      client.query('SELECT app.set_company_tax_regime($1, $2::smallint)', [companyId, regime]),
+      client.query('SELECT app.set_company_tax_regime($1, $2::smallint, $3)', [companyId, regime, ibsCbs ?? null]),
     );
     return { status: 'ok' };
   }

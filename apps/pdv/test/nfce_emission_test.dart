@@ -30,6 +30,7 @@ const dipirona = '019a0000-0000-7000-8000-000000000017';
 const semTributacao = '019a0000-0000-7000-8000-000000000027';
 const servico = '019a0000-0000-7000-8000-000000000031';
 const brinde = '019a0000-0000-7000-8000-000000000032';
+const semReforma = '019a0000-0000-7000-8000-000000000033';
 const seriesId = '019a0000-0000-7000-8000-0000000000e1';
 
 class _Store implements SecretStore {
@@ -68,7 +69,7 @@ PullItem product(String id, int code, String name, String barcode, {List<Map<Str
   },
 );
 
-Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true}) async {
+Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true, bool ibsCbs = false}) async {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 8, until: '10', items: [
@@ -78,7 +79,7 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
           'street': 'Rua das Flores', 'street_number': '100', 'district': 'Centro', 'city': 'São Paulo', 'city_code': '3550308',
           'postal_code': '01001000',
         },
-        'company': {'legal_name': 'FARMACIA DEMONSTRACAO LTDA', 'trade_name': 'Farmácia Demonstração', 'tax_regime': 1},
+        'company': {'legal_name': 'FARMACIA DEMONSTRACAO LTDA', 'trade_name': 'Farmácia Demonstração', 'tax_regime': 1, 'ibs_cbs': ibsCbs},
         'nfce': {'enabled': enabled, 'environment': 2, 'contingency_hours': 24, 'credential_version': credentialVersion ?? _fixture['credentialVersion']},
         'series': [{'id': seriesId, 'model': '65', 'series': 1, 'initial_number': 1, 'last_used_number': 41}],
         'last_sale_number': null,
@@ -94,6 +95,12 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
       }),
       product(dipirona, 1, 'Dipirona Sódica 500 mg', '7890000000017', taxes: [
         {'id': '019a0000-0000-7000-8000-0000000000d1', 'valid_from': '2026-01-01', 'cfop': '5405', 'origin': 0, 'icms_csosn': '500',
+         'pis_cst': '04', 'cofins_cst': '04', 'ibs_cbs_cst': '000', 'class_trib': '000001', 'ibs_state_rate': 0.1, 'ibs_city_rate': 0,
+         'cbs_rate': 0.9},
+      ]),
+      // Tributado sem o IBS/CBS no Catálogo.
+      product(semReforma, 5, 'Produto sem reforma', '7890000000055', taxes: [
+        {'id': '019a0000-0000-7000-8000-0000000000d5', 'valid_from': '2026-01-01', 'cfop': '5405', 'origin': 0, 'icms_csosn': '500',
          'pis_cst': '04', 'cofins_cst': '04'},
       ]),
       product(semTributacao, 2, 'Produto sem tributação', '7890000000024'),
@@ -102,6 +109,7 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
       product(brinde, 4, 'Brinde da loja', '7890000000048', extra: {'kind': 'gift'}),
       const PullItem(type: 'stock', id: dipirona, data: {'quantity': 50, 'batches': []}),
       const PullItem(type: 'stock', id: semTributacao, data: {'quantity': 50, 'batches': []}),
+      const PullItem(type: 'stock', id: semReforma, data: {'quantity': 50, 'batches': []}),
     ]),
     now: DateTime(2026, 11, 26, 12),
   );
@@ -120,11 +128,12 @@ void main() {
     String? credentialVersion,
     bool withCredentials = true,
     bool enabled = true,
+    bool ibsCbs = false,
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
     DateTime Function()? clock,
   }) async {
-    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled);
+    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled, ibsCbs: ibsCbs);
     addTearDown(database.close);
     final store = _Store()..values['terminal_fiscal_seed'] = _fixture['seed'] as String;
     final credentials = NfceCredentialService(api: _Api(), database: database, store: store);
@@ -491,6 +500,25 @@ void main() {
     expect(receipt, containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'Serviços (fora da nota fiscal):']));
     expect(receipt.any((text) => text.contains('Total da nota fiscal') && text.contains('12,90')), isTrue);
     expect(receipt.any((text) => text.contains('Taxa de entrega')), isTrue);
+  });
+
+  test('IBS/CBS ligado na empresa: o item e o total levam o grupo; produto sem o IBS/CBS no Catálogo fica com a nota pendente', () async {
+    await setUpPos(ibsCbs: true);
+    await sell('7890000000017');
+    expect(noticeCode(), isNull);
+    final sent = transport.calls.single.$2;
+    expect(sent, contains('<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>12.90</vBC>'));
+    expect(sent, contains('<gCBS><pCBS>0.9000</pCBS><vCBS>0.12</vCBS></gCBS>'));
+    expect(sent, contains('<IBSCBSTot><vBCIBSCBS>12.90</vBCIBSCBS>'));
+    final other = await sell('7890000000055');
+    expect(noticeCode(), 'FA723');
+    expect(pendingOf(other), {'sale_id': other, 'code': 'FA723', 'detail': 'Produto sem CST ou cClassTrib do IBS/CBS (item 5).'});
+  });
+
+  test('IBS/CBS desligado: a nota sai sem o grupo', () async {
+    await setUpPos();
+    await sell('7890000000017');
+    expect(transport.calls.single.$2, isNot(contains('IBSCBS')));
   });
 
   test('NFC-e desligada na filial: a venda conclui sem aviso e sobe com o motivo FA730', () async {

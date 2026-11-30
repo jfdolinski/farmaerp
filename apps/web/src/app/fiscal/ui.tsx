@@ -24,6 +24,8 @@ export interface FiscalRow {
   company_name: string;
   cnpj_root: string;
   tax_regime: number | null;
+  /** Grupo IBS/CBS da reforma tributária na nota (por empresa). */
+  ibs_cbs: boolean;
   branch_id: string;
   branch_name: string;
   branch_cnpj: string;
@@ -87,12 +89,20 @@ export function RegimeForm({ row }: { row: FiscalRow }) {
             ))}
           </select>
         </label>
+        <label className={styles.check}>
+          <input type="checkbox" name="ibsCbs" defaultChecked={row.ibs_cbs} disabled={!row.can_regime} />
+          Informar IBS/CBS na nota (reforma tributária)
+        </label>
         {row.can_regime && (
           <button type="submit" disabled={pending}>
             Salvar regime
           </button>
         )}
       </div>
+      <p className={styles.hint}>
+        No regime normal a Sefaz já exige o IBS/CBS na nota; no Simples Nacional, em 2026, fica desligado. A tributação
+        vem do Catálogo (CST, classificação e alíquotas de cada produto).
+      </p>
       {!row.can_regime && (
         <p className={styles.hint}>O regime vale para a empresa toda e só muda com permissão em todas as filiais.</p>
       )}

@@ -111,6 +111,9 @@ List<NfcePayment> fiscalPayments(Cart cart) {
   ];
 }
 
+/// Grupo IBS/CBS da reforma tributária ligado na empresa (a central manda nos dados fiscais).
+bool ibsCbsEnabled(Map<String, dynamic>? fiscal) => (fiscal?['company'] as Map?)?['ibs_cbs'] == true;
+
 /// A venda tem mercadoria para a nota? Só serviços: não há nota.
 bool hasFiscalItems(Cart cart) => cart.lines.any((line) => !line.product.isService);
 
@@ -156,6 +159,7 @@ class NfceEmitter {
       return buildNfce(
         NfceInput(
           issuer: issuer,
+          ibsCbs: ibsCbsEnabled(database.fiscal),
           items: [for (final line in cart.lines) if (!line.product.isService) _item(line, now)],
           payments: fiscalPayments(cart),
           changeCents: cart.changeCents,
@@ -275,6 +279,7 @@ class NfceEmitter {
     NfeDocument build(int emissionType) => buildNfe(
       NfeInput(
         issuer: NfceIssuer.fromFiscal(database.fiscal!),
+        ibsCbs: ibsCbsEnabled(database.fiscal),
         recipient: recipient,
         items: items,
         payments: fiscalPayments(cart),

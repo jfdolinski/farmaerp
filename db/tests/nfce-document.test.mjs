@@ -133,6 +133,13 @@ describe('NFC-e do caixa na central', () => {
     expect(await push(a.terminal1, 'nfce', nfce(rejectedSale, { status: 'rejected', protocol: null, authorized_at: null, status_code: '539', reason: 'Duplicidade de NF-e' })))
       .toMatchObject({ status: 'applied' });
     expect(await fiscalStatus(rejectedSale)).toBe('rejected');
+    // Código novo da Sefaz com 4 dígitos (reforma tributária): a nota recusada fica na central.
+    const reformSale = await newSale();
+    expect(await push(a.terminal1, 'nfce', nfce(reformSale, { status: 'rejected', protocol: null, authorized_at: null, status_code: '1115', reason: 'IBS/CBS nao informado. [nItem:1]' })))
+      .toMatchObject({ status: 'applied' });
+    expect(await fiscalStatus(reformSale)).toBe('rejected');
+    expect(await push(a.terminal1, 'nfce', nfce(await newSale(), { status: 'rejected', protocol: null, authorized_at: null, status_code: '11150' })))
+      .toMatchObject({ status: 'conflict', code: 'FA735' });
   });
 
   it('recusa nota de venda de outro terminal, série errada, chave repetida e dados inválidos', async () => {
