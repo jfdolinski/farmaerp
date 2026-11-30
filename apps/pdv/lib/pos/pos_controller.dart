@@ -16,6 +16,7 @@ import '../fiscal/nfce_emitter.dart';
 import '../local/local_database.dart';
 import '../terminal/terminal_api.dart';
 import 'cart.dart';
+import 'cart_snapshot.dart';
 import 'cash.dart';
 import 'controlled.dart';
 import 'credit.dart';
@@ -100,7 +101,58 @@ class PosController extends ChangeNotifier {
     this.syncNow,
     this.logger,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now {
+    _restoreOpenCart();
+  }
+
+  /// A venda em andamento como está guardada no banco local (para não gravar sem mudança).
+  String? _savedCart;
+  bool _cartReady = false;
+
+  /// Venda (ou orçamento) em andamento que ficou guardada: fechar a janela, reiniciar ou cair a energia
+  /// não perde nada. Volta como estava, com o aviso; produto que saiu do caixa fica de fora.
+  void _restoreOpenCart() {
+    final saved = database.openCart;
+    if (saved != null) {
+      try {
+        final restored = restoreCartSnapshot(saved, cart, database);
+        if (!cart.isEmpty || cart.customer != null) {
+          paying = restored.paying;
+          applyAutoDiscounts();
+          info = restored.missing == 0
+              ? 'Venda em andamento recuperada.'
+              : 'Venda em andamento recuperada; ${restored.missing} item(ns) não estão mais neste caixa e ficaram de fora.';
+          logger?.info('Venda em andamento recuperada', fields: {'items': cart.lines.length, 'missing': restored.missing});
+        }
+      } on Object catch (error) {
+        // Guardada por uma versão que não se lê mais: o caixa segue com a tela limpa e registra.
+        cart.clear();
+        logger?.warn('Venda em andamento não recuperada', fields: {'err': '$error'});
+      }
+    }
+    _cartReady = true;
+    _persistCart();
+  }
+
+  /// Guarda a venda a cada mudança (só a parte que muda a venda); vazia, apaga a guardada.
+  void _persistCart() {
+    if (!_cartReady) return;
+    if (cart.isEmpty && cart.customer == null) {
+      if (_savedCart != null || database.openCart != null) database.clearOpenCart();
+      _savedCart = null;
+      return;
+    }
+    final json = jsonEncode(cartSnapshot(cart, paying: paying));
+    if (json == _savedCart) return;
+    database.saveOpenCart(json, now: _clock());
+    _savedCart = json;
+  }
+
+  @override
+  void notifyListeners() {
+    _persistCart();
+    super.notifyListeners();
+  }
 
   /// Busca e escolha de cliente (com internet, ou entre os guardados no terminal).
   final CustomerService? customers;
@@ -475,17 +527,14 @@ class PosController extends ChangeNotifier {
     }
   }
 
+  /// Sai do caixa. A venda em andamento fica (guardada) para quem entrar depois: só sai da tela
+  /// concluída ou cancelada.
   void logout() {
     operator = null;
     sellerLock = false;
     pendingControlled = null;
     _payAfterControlled = false;
     pendingZeroStock = null;
-    _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
-    _undoPbm('Operador saiu do caixa');
-    saleCashback = null;
-    cart.clear();
-    paying = false;
     results = const [];
     notice = null;
     info = null;
@@ -935,20 +984,7 @@ class PosController extends ChangeNotifier {
       if (customerId != null && service != null) {
         try {
           final customer = await service.select(customerId);
-          cart.customer = SaleCustomer(
-            id: customerId,
-            name: customer['name']! as String,
-            code: customer['code']! as int,
-            documentMasked: maskDocument(customer['document'] as String?),
-            agreements: ((customer['agreements'] as List?) ?? const []).cast<Map<String, dynamic>>(),
-            groupId: customer['customer_group_id'] as String?,
-            birthDate: customer['birth_date'] as String?,
-            credit: CreditAccount.fromJson(customer['credit']),
-            abcCurve: customer['abc_curve'] as String?,
-            purchaseEmailTo: customer['purchase_email_to'] as String?,
-            phone: customer['phone'] as String?,
-            address: SaleCustomer.addressOf(customer),
-          );
+          cart.customer = SaleCustomer.fromData(customerId, customer);
           reprice();
         } on ApiException {
           skipped.add('o cliente (identifique de novo)');
@@ -2381,20 +2417,7 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       final data = await service.select(id);
-      cart.customer = SaleCustomer(
-        id: id,
-        name: data['name']! as String,
-        code: data['code']! as int,
-        documentMasked: maskDocument(data['document'] as String?),
-        agreements: ((data['agreements'] as List?) ?? const []).cast<Map<String, dynamic>>(),
-        groupId: data['customer_group_id'] as String?,
-        birthDate: data['birth_date'] as String?,
-        credit: CreditAccount.fromJson(data['credit']),
-        abcCurve: data['abc_curve'] as String?,
-        purchaseEmailTo: data['purchase_email_to'] as String?,
-        phone: data['phone'] as String?,
-        address: SaleCustomer.addressOf(data),
-      );
+      cart.customer = SaleCustomer.fromData(id, data);
       cart.fiscalModel = _defaultFiscalModel();
       // Cliente novo: o cashback do anterior não vale; reservas dele são liberadas.
       _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));

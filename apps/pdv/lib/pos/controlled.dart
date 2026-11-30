@@ -228,6 +228,64 @@ class ControlledRelease {
 
   bool get isPending => pendingReason != null;
 
+  /// Para guardar a venda em andamento no caixa (e recuperar depois de fechar ou cair): tudo, com o
+  /// lote e o farmacêutico. Fica só no banco local, como a venda.
+  Map<String, Object?> toSnapshot() {
+    final data = form;
+    return {
+      'id': id,
+      'pharmacist_id': pharmacistId,
+      'pharmacist_name': pharmacistName,
+      'pending_reason': pendingReason,
+      if (batch case final b?) 'batch': {'id': b.id, 'number': b.number, 'expires_on': b.expiresOn, 'available': b.availableMilli},
+      if (data != null)
+        'form': {
+          'type': data.type.code, 'number': data.number, 'date': data.date?.toIso8601String(),
+          'prescriber_name': data.prescriberName, 'prescriber_council': data.prescriberCouncil,
+          'prescriber_number': data.prescriberNumber, 'prescriber_state': data.prescriberState,
+          'buyer_name': data.buyerName, 'buyer_document_type': data.buyerDocumentType, 'buyer_document': data.buyerDocument,
+          'buyer_issuer': data.buyerIssuer, 'buyer_state': data.buyerState, 'patient_name': data.patientName,
+          'patient_age': data.patientAge, 'patient_sex': data.patientSex,
+        },
+    };
+  }
+
+  /// A liberação como foi guardada (sem conferir de novo: já foi conferida quando o farmacêutico liberou).
+  factory ControlledRelease.fromSnapshot(Map<String, dynamic> json) {
+    final batch = (json['batch'] as Map?)?.cast<String, dynamic>();
+    final form = (json['form'] as Map?)?.cast<String, dynamic>();
+    return ControlledRelease._(
+      id: json['id']! as String,
+      pharmacistId: json['pharmacist_id']! as String,
+      pharmacistName: json['pharmacist_name']! as String,
+      pendingReason: json['pending_reason'] as String?,
+      batch: batch == null
+          ? null
+          : ControlledBatch(
+              id: batch['id']! as String, number: batch['number']! as String,
+              expiresOn: batch['expires_on']! as String, availableMilli: batch['available']! as int),
+      form: form == null
+          ? null
+          : PrescriptionForm(
+              type: PrescriptionType.values.firstWhere((t) => t.code == form['type']),
+              number: form['number'] as String? ?? '',
+              date: DateTime.tryParse(form['date'] as String? ?? ''),
+              prescriberName: form['prescriber_name'] as String? ?? '',
+              prescriberCouncil: form['prescriber_council'] as String? ?? 'CRM',
+              prescriberNumber: form['prescriber_number'] as String? ?? '',
+              prescriberState: form['prescriber_state'] as String? ?? '',
+              buyerName: form['buyer_name'] as String? ?? '',
+              buyerDocumentType: form['buyer_document_type'] as String? ?? 'rg',
+              buyerDocument: form['buyer_document'] as String? ?? '',
+              buyerIssuer: form['buyer_issuer'] as String? ?? '',
+              buyerState: form['buyer_state'] as String? ?? '',
+              patientName: form['patient_name'] as String? ?? '',
+              patientAge: form['patient_age'] as int?,
+              patientSex: form['patient_sex'] as String?,
+            ),
+    );
+  }
+
   /// Objeto que sobe com o item da venda. Tem dados pessoais: vai só pela outbox, nunca para o log.
   Map<String, Object?> toJson() {
     final data = form;

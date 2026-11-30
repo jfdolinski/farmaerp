@@ -715,6 +715,15 @@ const _migrations = <String>[
   ALTER TABLE product ADD COLUMN kind TEXT NOT NULL DEFAULT 'resale';
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Venda (ou orçamento) em andamento: guardada a cada mudança, para não se perder ao fechar a janela,
+  // reiniciar ou cair a energia. Uma por caixa; sai só quando a venda é concluída ou cancelada.
+  '''
+  CREATE TABLE open_cart (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2178,6 +2187,20 @@ class LocalDatabase {
   ];
 
   /// Dados da filial e da empresa (para o comprovante) e o último número que a central conhece.
+  /// Venda em andamento guardada (ou nada).
+  Map<String, dynamic>? get openCart {
+    final rows = _db.select('SELECT data FROM open_cart WHERE id = 1');
+    return rows.isEmpty ? null : (jsonDecode(rows.first['data'] as String) as Map).cast<String, dynamic>();
+  }
+
+  void saveOpenCart(String json, {required DateTime now}) => _db.execute(
+    'INSERT INTO open_cart (id, data, updated_at) VALUES (1, ?, ?) '
+    'ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+    [json, now.toUtc().toIso8601String()],
+  );
+
+  void clearOpenCart() => _db.execute('DELETE FROM open_cart');
+
   Map<String, dynamic>? get fiscal {
     final rows = _db.select('SELECT data FROM fiscal LIMIT 1');
     return rows.isEmpty ? null : jsonDecode(rows.first['data'] as String) as Map<String, dynamic>;
