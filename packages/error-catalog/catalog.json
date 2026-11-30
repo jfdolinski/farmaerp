@@ -5090,5 +5090,39 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA690": {
+    "message": "O tipo deste produto não pode mais mudar.",
+    "action": "O tipo trava na primeira movimentação (entrada, estoque ou venda). Para outro tipo, cadastre um produto novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA691": {
+    "message": "Este tipo de produto não tem estoque.",
+    "action": "Consumo interno, brinde e serviço não entram em ajuste, transferência nem inventário. Confira o tipo no cadastro do produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA692": {
+    "message": "Serviço não entra por nota de compra.",
+    "action": "Ligue o item da nota a um produto de outro tipo, ou confira o tipo no cadastro do produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA693": {
+    "message": "Tipo de produto inválido.",
+    "action": "Escolha um dos tipos da lista: revenda, consumo interno, brinde, imobilizado ou serviço.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_kind_check"
+    ]
   }
 }

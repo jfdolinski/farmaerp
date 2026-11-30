@@ -6,6 +6,7 @@ import { AppHeader } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { cnpjText } from "../../fornecedores/format";
 import styles from "../../terminais/page.module.css";
+import { kindLabel } from "../../produtos/kinds";
 import {
   costText,
   dateTimeText,
@@ -93,6 +94,8 @@ interface InvoiceItem {
   product_code: string | null;
   product_name: string | null;
   match_source: string | null;
+  /** Tipo do produto ligado (consumo interno e brinde entram sem estoque). */
+  product_kind: string | null;
   fraction: string | null;
   stock_quantity: string | null;
   catalog_ms: string | null;
@@ -439,6 +442,13 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
                       {SOURCE_LABELS[item.match_source ?? ""] ?? ""} · Fracionamento {quantityText(item.fraction)} ·{" "}
                       Quantidade no estoque: {quantityText(item.stock_quantity)}
                     </small>
+                    {item.product_kind && item.product_kind !== "resale" && (
+                      <small className={styles.warning}>
+                        {" "}
+                        {kindLabel(item.product_kind)}
+                        {item.product_kind === "internal_use" || item.product_kind === "gift" ? ": entra com custo, sem somar estoque" : ""}
+                      </small>
+                    )}
                   </p>
                 ) : (
                   <p className={styles.warning}>Sem produto ligado.</p>

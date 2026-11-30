@@ -6,8 +6,10 @@ import {
   useActionState,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import { ErrorNotice } from "../error-notice";
+import { PRODUCT_KINDS, type ProductKind } from "./kinds";
 import {
   addBarcode,
   changeBarcode,
@@ -64,6 +66,37 @@ export interface ProductValues {
   online_sale_blocked?: boolean;
   fraction_quantity?: string | number;
   unit?: string;
+  kind?: ProductKind;
+  /** O tipo trava na primeira movimentação (entrada, estoque ou venda). */
+  kind_locked?: boolean;
+}
+
+function KindSelect({ value, locked, disabled }: { value?: ProductKind; locked?: boolean; disabled?: boolean }) {
+  const [kind, setKind] = useState<ProductKind>(value ?? "resale");
+  const hint = PRODUCT_KINDS.find((k) => k.value === kind)?.hint;
+  return (
+    <div className={styles.inline}>
+      <label>
+        Tipo
+        <select
+          name="kind"
+          value={kind}
+          onChange={(event) => setKind(event.target.value as ProductKind)}
+          disabled={disabled || locked}
+        >
+          {PRODUCT_KINDS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className={styles.hint}>
+        {hint}
+        {locked && " O tipo não muda mais: o produto já teve entrada, estoque ou venda."}
+      </p>
+    </div>
+  );
 }
 
 export interface BarcodeRow {
@@ -154,6 +187,7 @@ function ProductFields({
 }) {
   return (
     <>
+      <KindSelect value={values.kind} locked={values.kind_locked} disabled={disabled} />
       <div className={styles.inline}>
         <label>
           Nome de exibição

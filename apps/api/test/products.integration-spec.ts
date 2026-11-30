@@ -117,6 +117,25 @@ describe('produtos contra o banco real', () => {
       expect(Number(product.barcodes[0].effective_fraction)).toBe(2.5);
     });
 
+    it('tipo: revenda por padrão, escolhido no cadastro, filtro na busca e mantido na alteração sem o tipo', async () => {
+      const resale = await newProduct();
+      expect(await detail(resale.id)).toMatchObject({ kind: 'resale', kind_locked: false });
+      const displayName = name();
+      const gift = await newProduct({ displayName, kind: 'gift' });
+      expect((await detail(gift.id)).kind).toBe('gift');
+      const search = async (kind: string) =>
+        ((await call('get', `/admin/products?q=${encodeURIComponent(displayName)}&tipo=${kind}`).expect(200)).body as Json[]).map((r) => r.id);
+      expect(await search('gift')).toEqual([gift.id]);
+      expect(await search('resale')).toEqual([]);
+      expect(codeOf(await call('get', '/admin/products?tipo=outro').expect(422))).toBe('FA693');
+      expect(codeOf(await call('post', '/admin/products').send({ displayName: name(), barcode: gtin(), kind: 'venda' }).expect(422))).toBe('FA693');
+      // Sem o tipo na alteração, fica o atual; outro tipo antes da movimentação, muda.
+      await call('patch', `/admin/products/${gift.id}`).send({ displayName }).expect(200);
+      expect((await detail(gift.id)).kind).toBe('gift');
+      await call('patch', `/admin/products/${gift.id}`).send({ displayName, kind: 'service' }).expect(200);
+      expect((await detail(gift.id)).kind).toBe('service');
+    });
+
     it('produto do Catálogo mostra os dados do Catálogo', async () => {
       const product = await detail(SEED_PRODUCT);
       expect(product.catalog_name).toContain('Dipirona');

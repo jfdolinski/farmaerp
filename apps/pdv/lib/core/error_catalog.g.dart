@@ -1018,6 +1018,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira os valores de cada forma: a soma precisa ser o valor a receber.',
     retryable: false,
   ),
+  'FA690': ErrorCatalogEntry(
+    code: 'FA690',
+    message: 'O tipo deste produto não pode mais mudar.',
+    action: 'O tipo trava na primeira movimentação (entrada, estoque ou venda). Para outro tipo, cadastre um produto novo.',
+    retryable: false,
+  ),
+  'FA691': ErrorCatalogEntry(
+    code: 'FA691',
+    message: 'Este tipo de produto não tem estoque.',
+    action: 'Consumo interno, brinde e serviço não entram em ajuste, transferência nem inventário. Confira o tipo no cadastro do produto.',
+    retryable: false,
+  ),
+  'FA692': ErrorCatalogEntry(
+    code: 'FA692',
+    message: 'Serviço não entra por nota de compra.',
+    action: 'Ligue o item da nota a um produto de outro tipo, ou confira o tipo no cadastro do produto.',
+    retryable: false,
+  ),
+  'FA693': ErrorCatalogEntry(
+    code: 'FA693',
+    message: 'Tipo de produto inválido.',
+    action: 'Escolha um dos tipos da lista: revenda, consumo interno, brinde, imobilizado ou serviço.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',

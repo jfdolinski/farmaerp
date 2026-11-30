@@ -48,6 +48,7 @@ export const ALERT_LABELS: Record<string, string> = {
   cashback_use: "Cashback usado sem reserva válida ou acima do máximo",
   agreement_limit: "Convênio acima do limite do cliente",
   pbm: "Desconto do PBM que não confere com a autorização do programa",
+  product_kind: "Vendido um produto que não é para venda (consumo interno, brinde ou imobilizado)",
 };
 
 export const brl = (value: number | string | null) =>

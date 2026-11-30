@@ -6,6 +6,7 @@ import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { CatalogThumb } from "./images";
+import { PRODUCT_KINDS, kindLabel } from "./kinds";
 
 export const metadata: Metadata = { title: "Produtos · FarmaERP" };
 
@@ -22,9 +23,10 @@ interface ProductRow {
   main_image_id: string | null;
   online_sale_blocked: boolean;
   all_inactive: boolean;
+  kind: string;
 }
 
-type SearchParams = Promise<{ q?: string | string[]; inativos?: string | string[] }>;
+type SearchParams = Promise<{ q?: string | string[]; inativos?: string | string[]; tipo?: string | string[] }>;
 
 export default function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -52,11 +54,12 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
     );
   }
 
-  const { q, inativos } = await searchParams;
+  const { q, inativos, tipo } = await searchParams;
   const query = typeof q === "string" ? q.trim() : "";
   const showInactive = inativos === "1";
+  const kind = PRODUCT_KINDS.find((k) => k.value === tipo)?.value ?? "";
   const products = await apiFetch<ProductRow[]>(
-    `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}`,
+    `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}`,
   );
   if (!products.ok) redirectIfNeeded(products.error, "/produtos");
 
@@ -83,6 +86,17 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
               placeholder="Nome, código, código de barras, princípio ativo ou fabricante"
             />
           </label>
+          <label>
+            Tipo
+            <select name="tipo" defaultValue={kind}>
+              <option value="">Todos</option>
+              {PRODUCT_KINDS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className={styles.check}>
             <input type="checkbox" name="inativos" value="1" defaultChecked={showInactive} />
             Mostrar inativos
@@ -92,7 +106,7 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
         {!products.ok && <ErrorNotice error={products.error} />}
         {products.ok && products.data.length === 0 && (
           <p className={styles.hint}>
-            {query ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
+            {query || kind ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
           </p>
         )}
         {products.ok && products.data.length > 0 && (
@@ -117,6 +131,7 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
                     <td>
                       <Link href={`/produtos/${product.id}`}>{product.display_name}</Link>
                       {product.active_ingredient && <small>{product.active_ingredient}</small>}
+                      {product.kind !== "resale" && <small>{kindLabel(product.kind)}</small>}
                       {!product.catalog_product_id && (
                         <small className={styles.warning}>Sem Catálogo</small>
                       )}
