@@ -546,7 +546,8 @@ describe('descida para o PDV contra o banco real', () => {
     expect((await asTerminal('/9999').expect(404)).body).toMatchObject({ code: 'FA885' });
     const shift = uuidV7();
     await push([{ kind: 'cash_session_open', payload: { id: shift, operator_id: operatorId, opened_at: new Date().toISOString(), opening_float: 0 } }]).expect(200);
-    const saleNumber = Math.floor(Date.now() / 1000) % 900000 + 300001;
+    // Até 6 dígitos: o código do documento usa 6 casas do número.
+    const saleNumber = Math.floor(Date.now() / 1000) % 190000 + 300001;
     const fromQuote = {
       id: uuidV7(), number: saleNumber, cash_session_id: shift, operator_id: operatorId, customer_id: DEMO_CUSTOMER, seller_id: operatorId,
       quote_id: second.id, sold_at: new Date().toISOString(), fiscal_model: '65',
@@ -595,7 +596,8 @@ describe('descida para o PDV contra o banco real', () => {
     const managerId = '019a0000-0000-7000-8000-00000000000d';
     const shift = uuidV7();
     await push([{ kind: 'cash_session_open', payload: { id: shift, operator_id: operatorId, opened_at: new Date().toISOString(), opening_float: 100 } }]).expect(200);
-    const saleNumber = Math.floor(Date.now() / 1000) % 900000 + 500001;
+    // Até 6 dígitos: o código do documento usa 6 casas do número.
+    const saleNumber = Math.floor(Date.now() / 1000) % 490000 + 500001;
     const sold = {
       id: uuidV7(), number: saleNumber, cash_session_id: shift, operator_id: operatorId, customer_id: null, seller_id: operatorId,
       sold_at: new Date().toISOString(), fiscal_model: '65',
