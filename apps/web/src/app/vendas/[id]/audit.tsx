@@ -76,6 +76,12 @@ export function auditText(event: AuditEvent): string {
       return `Entrega baixada no caixa${d.by ? ` por ${text(d.by)}` : ""}.`;
     case "email":
       return `E-mail da compra ${EMAIL_STATUS[text(d.status)] ?? text(d.status)}${d.to ? ` para ${text(d.to)}` : ""}${d.error ? `: ${text(d.error)}` : ""}.`;
+    case "nfce_resend_requested":
+      return `Pedido ao caixa para reenviar a nota${d.by ? ` por ${text(d.by)}` : ""}.`;
+    case "nfce_resend_result":
+      return d.status === "done"
+        ? "O caixa reenviou a nota."
+        : `O caixa não conseguiu reenviar a nota: ${d.code ? getError(text(d.code)).message : ""}${d.detail ? ` (${text(d.detail)})` : ""}.`;
     case "canceled":
       return `Venda cancelada${d.by ? ` por ${text(d.by)}` : ""}: ${text(d.reason)}.`;
     case "return":

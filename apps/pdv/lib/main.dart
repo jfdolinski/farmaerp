@@ -18,6 +18,7 @@ import 'face/face_engine.dart';
 import 'face/face_service.dart';
 import 'fiscal/nfce_credentials.dart';
 import 'fiscal/nfce_emitter.dart';
+import 'fiscal/nfce_resend.dart';
 import 'fiscal/nfce_retransmitter.dart';
 import 'fiscal/sefaz.dart';
 import 'local/local_database.dart';
@@ -167,6 +168,21 @@ Future<void> main() async {
     logger: logger,
     onNfeAuthorized: (nfe) async => posRef?.printDanfe(nfe),
   );
+  // Um emissor só: o do caixa e o dos pedidos de reenvio da retaguarda.
+  final nfceEmitter = NfceEmitter(
+    database: database,
+    credentials: nfceCredentials,
+    sefaz: sefaz,
+    terminalId: () => controller.terminalId,
+    appVersion: _appVersion,
+    logger: logger,
+  );
+  final nfceResend = NfceResendProcessor(
+    database: database,
+    emitter: nfceEmitter,
+    retransmitter: nfceRetransmitter,
+    logger: logger,
+  );
 
   controller = terminal = TerminalController(
     api: api,
@@ -174,8 +190,12 @@ Future<void> main() async {
     sync: SyncService(api: api, database: database, logger: logger),
     afterSync: (accessToken, terminalId, sign) async {
       await nfceCredentials.refresh(accessToken: accessToken, terminalId: terminalId, sign: sign);
-      // Com internet: transmite as notas em contingência ou pendentes.
-      unawaited(nfceRetransmitter.tick());
+      // Com internet: transmite as notas em contingência ou pendentes e, depois, atende os pedidos de
+      // reenvio da retaguarda.
+      unawaited(() async {
+        await nfceRetransmitter.tick();
+        await nfceResend.tick();
+      }());
       // Com internet: confere se a imagem da tela de entrada mudou.
       unawaited(loginImage.refresh());
       // Ao abrir, a primeira verificação de versão roda aqui, com o terminal já pronto.
@@ -198,14 +218,7 @@ Future<void> main() async {
     '${documents.path}${Platform.pathSeparator}FarmaERP${Platform.pathSeparator}comprovantes',
   );
   final pos = PosController(
-    nfce: NfceEmitter(
-      database: database,
-      credentials: nfceCredentials,
-      sefaz: sefaz,
-      terminalId: () => controller.terminalId,
-      appVersion: _appVersion,
-      logger: logger,
-    ),
+    nfce: nfceEmitter,
     database: database,
     auth: PosAuth(database: database, logger: logger),
     printer: () => configuredPrinter(database, pdfDirectory),

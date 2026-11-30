@@ -343,7 +343,8 @@
       "customer_phone_id_uuid_v7_check",
       "postal_code_id_uuid_v7_check",
       "delivery_setting_id_uuid_v7_check",
-      "delivery_receipt_id_uuid_v7_check"
+      "delivery_receipt_id_uuid_v7_check",
+      "nfce_resend_request_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -3571,7 +3572,11 @@
       "fiscal_document_access_key_key",
       "fiscal_document_number_key",
       "sale_nfce_pending_code_check",
-      "sale_nfce_pending_detail_check"
+      "sale_nfce_pending_detail_check",
+      "nfce_resend_request_status_check",
+      "nfce_resend_request_result_code_check",
+      "nfce_resend_request_result_detail_check",
+      "nfce_resend_request_finished_check"
     ]
   },
   "FA736": {
@@ -5138,6 +5143,32 @@
   "FA695": {
     "message": "Venda só de serviço: não há nota fiscal.",
     "action": "A NFC-e é só de mercadorias; o serviço fica no comprovante.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA696": {
+    "message": "Esta nota não precisa ser reenviada.",
+    "action": "Só a NFC-e pendente, recusada ou em contingência de uma venda não cancelada pode ser pedida de novo ao caixa.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA697": {
+    "message": "Já há um pedido de reenvio esperando o caixa.",
+    "action": "Aguarde o caixa responder: o resultado aparece na aba Auditoria da venda.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "nfce_resend_request_open_key"
+    ]
+  },
+  "FA698": {
+    "message": "O caixa não conseguiu montar a nota desta venda.",
+    "action": "Confira se a venda é deste caixa e se os produtos ainda estão no cadastro com tributação.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

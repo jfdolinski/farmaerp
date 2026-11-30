@@ -55,6 +55,8 @@ export class SalesController {
       const reason = pending.rows[0]?.code ? pending.rows[0] : null;
       // Linha do tempo da venda (aba Auditoria).
       const audit = await client.query<{ a: unknown }>('SELECT app.sale_audit($1) AS a', [saleId]);
+      // Pedido ao caixa para reenviar a nota: o último e se pode pedir de novo.
+      const resend = await client.query<{ r: unknown }>('SELECT app.sale_nfce_resend($1) AS r', [saleId]);
       return {
         ...rows[0].detail,
         nfce: fiscal.rows[0].d,
@@ -62,7 +64,20 @@ export class SalesController {
         delivery: delivery.rows[0].d,
         nfce_pending: reason,
         audit: audit.rows[0].a ?? [],
+        nfce_resend: resend.rows[0].r,
       };
+    });
+  }
+
+  /** Pede ao caixa da venda que reenvie (ou emita) a NFC-e; o pedido desce na próxima sincronização. */
+  @Post(':id/nfce-resend')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  requestNfceResend(@Param('id') id: string) {
+    const saleId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.request_nfce_resend($1) AS id', [saleId]);
+      return { id: rows[0].id };
     });
   }
 
