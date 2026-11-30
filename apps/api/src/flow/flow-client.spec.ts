@@ -90,6 +90,21 @@ describe('chamadas ao Flow', () => {
     expect(await new FlowClient(BASE, KEY, delivered.fetcher).cancelDelivery('ENT-9', {})).toEqual({ outcome: 'rejected', error: 'HTTP 409 ALREADY_DELIVERED' });
   });
 
+  it('avisa o andamento pelo número do Flow; erro passageiro tenta de novo', async () => {
+    const flow = fakeFlow(() => json(200, {}));
+    const body = { status: 'accepted' as const, at: '2026-11-30T12:00:00.000Z' };
+    expect(await new FlowClient(BASE, KEY, flow.fetcher).updateStatus('ENT/9', body)).toEqual({ outcome: 'ok' });
+    expect(flow.calls[0].url).toBe(`${BASE}/erp/v1/deliveries/ENT%2F9/status`);
+    expect(flow.calls[0].init).toMatchObject({ method: 'POST', body: JSON.stringify(body) });
+    const down = fakeFlow(() => json(502, {}));
+    expect(await new FlowClient(BASE, KEY, down.fetcher).updateStatus('ENT-9', body)).toEqual({ outcome: 'retry', error: 'HTTP 502' });
+    // Flow sem a rota ainda: tenta de novo; outra recusa encerra.
+    const old = fakeFlow(() => json(404, {}));
+    expect(await new FlowClient(BASE, KEY, old.fetcher).updateStatus('ENT-9', body)).toEqual({ outcome: 'retry', error: 'HTTP 404' });
+    const refused = fakeFlow(() => json(422, { code: 'BAD_STATUS' }));
+    expect(await new FlowClient(BASE, KEY, refused.fetcher).updateStatus('ENT-9', body)).toEqual({ outcome: 'rejected', error: 'HTTP 422 BAD_STATUS' });
+  });
+
   it('confere a chave no ping', async () => {
     const verdict = (status: number) => new FlowClient(BASE, KEY, fakeFlow(() => json(status, { store: 'Loja' })).fetcher).verify();
     expect(await verdict(200)).toBe('ok');

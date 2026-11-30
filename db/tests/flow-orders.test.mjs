@@ -72,7 +72,7 @@ const order = (overrides = {}) => ({
   ...overrides,
 });
 const deliveryStatus = (branch, id, status, at) =>
-  asWorker(async (c) => (await c.query('SELECT app.flow_delivery_status($1, $2, $3, $4) AS r', [branch.id, id, status, at])).rows[0].r);
+  asWorker(async (c) => (await c.query('SELECT app.flow_delivery_status($1, $2, $3, $4, NULL) AS r', [branch.id, id, status, at])).rows[0].r);
 /** Entrega de venda do balcão já enviada ao Flow. */
 async function sentDelivery() {
   const sold = {
@@ -113,7 +113,7 @@ describe('rotina do Flow', () => {
       ["SELECT app.flow_poll_result($1, 'ok', NULL)", [a.branch1.id]],
       ['SELECT app.flow_webhook_key($1)', [a.branch1.id]],
       ['SELECT app.flow_order_request($1)', [a.branch1.id]],
-      ["SELECT app.flow_delivery_status($1, $2, 'delivered', now())", [a.branch1.id, uuidV7()]],
+      ["SELECT app.flow_delivery_status($1, $2, 'delivered', now(), NULL)", [a.branch1.id, uuidV7()]],
     ];
     for (const [sql, params] of calls) {
       await expect(asUser(a.admin, (c) => c.query(sql, params))).rejects.toSatisfy(hasCode('FA002'));

@@ -21,6 +21,15 @@ interface Claimed {
   out_payload: unknown;
 }
 
+interface ClaimedNotice {
+  out_id: string;
+  out_branch_id: string;
+  out_key: Buffer;
+  out_external_id: string;
+  out_status: 'accepted' | 'finished';
+  out_at: Date;
+}
+
 /**
  * Envio das entregas do balcão ao Flow (9F-3a). A cada 30 s, reserva um lote da fila no banco,
  * chama o Flow fora de qualquer transação e grava o resultado (o banco decide nova tentativa,
@@ -120,12 +129,53 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
         }
         if (batch.length < BATCH) break;
       }
+      handled += await this.notifyDue();
     } catch (error) {
       this.logger.pino.warn({ context: 'FlowDeliveryService', err: error }, 'Rodada de envio ao Flow falhou');
     } finally {
       this.running = false;
     }
     return handled;
+  }
+
+  /** Avisos ao Flow (nota autorizada, entrega baixada) que estão na vez. Devolve quantos tratou. */
+  private async notifyDue(): Promise<number> {
+    let handled = 0;
+    for (;;) {
+      const batch = await this.database.withContext(
+        async (db) => (await db.query<ClaimedNotice>('SELECT * FROM app.flow_notice_claim($1)', [BATCH])).rows,
+        WORKER,
+      );
+      for (const item of batch) {
+        await this.notifyOne(item);
+        handled += 1;
+      }
+      if (batch.length < BATCH) return handled;
+    }
+  }
+
+  private async notifyOne(item: ClaimedNotice): Promise<void> {
+    let result: FlowOutcome;
+    try {
+      const key = open(item.out_key, keyContext(item.out_branch_id)).toString('utf8');
+      result = await new FlowClient(this.url as string, key, this.fetcher).updateStatus(item.out_external_id, {
+        status: item.out_status,
+        at: new Date(item.out_at).toISOString(),
+      });
+    } catch (error) {
+      this.logger.pino.warn({ context: 'FlowDeliveryService', err: error, delivery_id: item.out_id }, 'Aviso não foi ao Flow');
+      result = { outcome: 'retry', error: 'invalid_response' };
+    }
+    if (result.outcome !== 'ok') {
+      this.logger.pino.info(
+        { context: 'FlowDeliveryService', delivery_id: item.out_id, status: item.out_status, outcome: result.outcome, error: result.error },
+        'Flow não aceitou o aviso da entrega',
+      );
+    }
+    await this.database.withContext(
+      (db) => db.query('SELECT app.flow_notice_result($1, $2, $3, $4)', [item.out_id, item.out_status, result.outcome, result.error ?? null]),
+      WORKER,
+    );
   }
 
   private async sendOne(item: Claimed): Promise<void> {

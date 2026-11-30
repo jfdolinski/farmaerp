@@ -454,10 +454,12 @@ void main() {
         fetchDeliveries: () async => {
           'deliveries': [
             {'id': 'd1', 'sale_code': '1-000010', 'total': 23, 'customer_name': 'Cliente Demonstração', 'address': 'Rua A, 10',
-             'mode': 'express', 'status': 'sent', 'flow_status': 'out_for_delivery', 'payment_on_delivery': true, 'due': 23,
+             'mode': 'express', 'status': 'sent', 'flow_status': 'out_for_delivery', 'route_code': 'R-7', 'driver_name': 'Carlos',
+             'payment_on_delivery': true, 'due': 23,
              'change_out': 77, 'planned': [{'method': 'cash', 'amount': 23}], 'sale_session_id': null, 'settle_session_id': null,
              'settled_at': null, 'receipts': []},
             {'id': 'd2', 'sale_code': '1-000011', 'total': 15, 'address': 'Rua B, 20', 'mode': 'normal', 'status': 'sent',
+             'flow_status': 'assigned', 'driver_name': 'Ana',
              'payment_on_delivery': false, 'due': 0, 'change_out': 0, 'planned': [], 'settled_at': null},
           ],
           'flow_orders': [
@@ -477,6 +479,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('deliveries-dialog')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('deliveries-status-d1'))).data, caps('Saiu para entrega'));
+      expect(tester.widget<Text>(find.byKey(const Key('deliveries-route-d1'))).data, caps('Romaneio R-7 · entregador: Carlos'));
+      expect(tester.widget<Text>(find.byKey(const Key('deliveries-status-d2'))).data, caps('No romaneio, aguardando a saída'));
+      expect(tester.widget<Text>(find.byKey(const Key('deliveries-route-d2'))).data, caps('entregador: Ana'));
       expect(findTextContaining('Troco com o entregador: R\$ 77,00'), findsOneWidget);
       expect(findText('Pago na loja'), findsOneWidget);
       expect(findTextContaining('Pago no Flow'), findsOneWidget);

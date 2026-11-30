@@ -4925,7 +4925,11 @@
       "flow_order_receipt_result_check",
       "flow_order_receipt_error_code_check",
       "flow_order_receipt_error_detail_check",
-      "flow_order_receipt_rejected_check"
+      "flow_order_receipt_rejected_check",
+      "sale_delivery_route_code_check",
+      "sale_delivery_driver_name_check",
+      "sale_delivery_notice_attempts_check",
+      "sale_delivery_notice_error_check"
     ]
   },
   "FA674": {

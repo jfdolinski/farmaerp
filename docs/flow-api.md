@@ -1,4 +1,4 @@
-# Contrato FarmaERP ↔ Flow (versão 1)
+# Contrato FarmaERP ↔ Flow (versão 2)
 
 O FarmaERP define este contrato e o Flow o implementa. Tudo é HTTPS com JSON em UTF-8. Os exemplos
 usam só dados fictícios.
@@ -33,7 +33,8 @@ e esse `code` (até 40 caracteres de `[A-Z0-9_]`), nunca o corpo inteiro.
 
 ## 2. Entrega de venda do balcão (FarmaERP → Flow)
 
-A venda foi feita e paga no caixa; o operador marcou "Entrega". Só sobem vendas com entrega.
+A venda foi feita no caixa e o operador marcou "Entrega". Só sobem vendas com entrega. A venda pode
+estar paga na loja ou ficar para pagar na entrega.
 
 `POST /erp/v1/deliveries`
 
@@ -43,26 +44,52 @@ A venda foi feita e paga no caixa; o operador marcou "Entrega". Só sobem vendas
   "sale": {
     "code": "3-000042",
     "sold_at": "2026-11-29T14:03:00-03:00",
-    "total": "57.80",
+    "total": "65.30",
     "items": [
       { "description": "DIPIRONA 500MG C/10 COMP", "quantity": "2" },
-      { "description": "SORO FISIOLOGICO 0,9% 500ML", "quantity": "1" }
+      { "description": "SORO FISIOLOGICO 0,9% 500ML", "quantity": "1" },
+      { "description": "TAXA DE ENTREGA", "quantity": "1" }
     ]
   },
   "recipient": { "name": "Maria Exemplo", "phone": "41999990000" },
   "address": "Rua das Flores, 100, ap. 12 - Centro - Curitiba/PR",
+  "reference": "Portão azul",
   "note": "Interfone quebrado, ligar ao chegar",
-  "paid": true,
-  "amount_to_collect": "0.00"
+  "mode": "express",
+  "fee": "7.50",
+  "paid": false,
+  "amount_to_collect": "65.30",
+  "payment": {
+    "on_delivery": true,
+    "methods": [
+      { "method": "cash", "amount": "35.30" },
+      { "method": "credit_card", "amount": "30.00" }
+    ],
+    "change_for": "50.00",
+    "change_out": "14.70"
+  }
 }
 ```
 
 - **Idempotência:** `id` é o identificador da entrega no FarmaERP. Se o mesmo `id` chegar de novo,
   o Flow devolve a entrega que já existe (200), sem duplicar.
-- **Campos opcionais:** `recipient.name`, `recipient.phone` e `note` podem faltar.
-- **O que não vai:** CPF e dados de pagamento.
-- **Venda já paga:** por enquanto a venda do balcão sempre vai paga (`paid: true`,
-  `amount_to_collect: "0.00"`). Os campos já existem para quando houver cobrança na entrega.
+- **Campos opcionais:** `recipient.name`, `recipient.phone`, `reference`, `note`,
+  `scheduled_for` e `payment.change_for` podem faltar.
+- **`mode`:** `normal`, `express` ou `scheduled`. Agendada traz `scheduled_for` (data e hora).
+- **`fee`:** taxa de entrega cobrada na venda (`"0.00"` sem taxa).
+- **Pagamento:**
+  - **Paga na loja:** `paid: true`, `amount_to_collect: "0.00"`, `payment.on_delivery: false` e
+    `payment.methods` vazio.
+  - **Pagar na entrega:** `paid: false` e `amount_to_collect` traz o total que o entregador recebe.
+  - **`payment.methods`:** quanto o cliente combinou pagar em cada forma: `cash` (dinheiro),
+    `credit_card`, `debit_card` ou `pix`.
+  - **`payment.change_for`:** a nota com que o cliente vai pagar o dinheiro ("troco para").
+  - **`payment.change_out`:** o troco que o entregador leva da loja.
+  - **Para o entregador:** o Flow mostra o combinado em palavras, por exemplo: "O cliente vai pagar
+    R$ 35,30 em dinheiro e R$ 30,00 no cartão de crédito. Leve R$ 14,70 de troco (troco para R$ 50,00)."
+- **O que não vai:** CPF e dados de cartão.
+- **Campos novos:** o Flow ignora campos que não conhece. O FarmaERP pode acrescentar campos sem
+  mudar a versão.
 
 Resposta: `200` ou `201` com `{ "id": "ENT-123" }`. O `id` da resposta é o número da entrega no Flow
 (1 a 100 caracteres), que aparece na tela da venda.
@@ -94,8 +121,26 @@ resposta (ou com erro), o operador digita a taxa.
 
 Resposta: `200 { "fee": "7.50" }`.
 
-**Pagar na entrega:** na criação da entrega (seção 2), `paid` vem `false` e `amount_to_collect` traz o
-total que o entregador recebe.
+## 3b. Andamento no FarmaERP (FarmaERP → Flow) — versão 2
+
+O FarmaERP avisa o Flow de dois momentos da venda:
+
+- **`accepted`:** a nota da venda (NFC-e ou NF-e) foi autorizada. Pode sair para a entrega.
+- **`finished`:** o caixa recebeu o retorno do entregador e baixou a entrega. Só acontece com
+  pagamento na entrega.
+
+`POST /erp/v1/deliveries/{id do Flow}/status`
+
+```json
+{ "status": "accepted", "at": "2026-11-29T14:05:00.000Z" }
+```
+
+- **`at`:** a hora da autorização da nota ou da baixa.
+- **Resposta:** `200`. O Flow também responde `200` se o aviso repetir.
+- **Novas tentativas:** sem resposta, o FarmaERP tenta de novo em 1, 5 e 15 minutos e depois de hora
+  em hora, até 24 vezes. Outro `4xx` encerra o aviso.
+- **Ordem:** `finished` pode chegar sem `accepted` quando a nota ainda não foi autorizada. Depois de
+  `finished`, `accepted` não vem mais.
 
 ## 4. Pedidos do Flow (Flow → FarmaERP) — 9F-3b
 
@@ -141,11 +186,15 @@ Cada pedido vem no formato abaixo:
 Eventos:
 
 ```json
-{ "event": "delivery.status", "delivery_id": "0195f3a0-0000-7000-8000-000000000001", "status": "out_for_delivery", "at": "2026-11-29T14:30:00-03:00" }
+{ "event": "delivery.status", "delivery_id": "0195f3a0-0000-7000-8000-000000000001", "status": "out_for_delivery", "at": "2026-11-29T14:30:00-03:00", "route": { "code": "R-12", "driver": "Carlos Exemplo" } }
 { "event": "order.created", "order_id": "PED-9001" }
 ```
 
 - **`delivery_id`:** o `id` que o FarmaERP enviou ao criar a entrega.
-- **`status` de `delivery.status`:** `accepted`, `out_for_delivery`, `delivered`, `failed` ou
-  `cancelled`.
+- **`status` de `delivery.status`:** `assigned` (entrou num romaneio), `accepted`,
+  `out_for_delivery`, `delivered`, `failed` ou `cancelled`. Avisos mais antigos que o último
+  recebido são ignorados.
+- **`route` (opcional, versão 2):** o romaneio da entrega: `code` (até 40 caracteres) e `driver`
+  (nome do entregador, até 120). Os dois podem faltar. Um campo que não vem mantém o último recebido.
+  O caixa e a venda mostram o romaneio e o entregador.
 - **`order.created`:** só um aviso. O FarmaERP busca o pedido pela rota 4.
