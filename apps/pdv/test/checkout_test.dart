@@ -35,7 +35,7 @@ PullItem user(String id, int code, String name, List<String> permissions, Map<St
       'code': code, 'name': name, 'is_admin': false, 'roles': const [], 'permissions': permissions, 'limits': limits, 'pin_hash': pin,
     });
 
-PullItem product(String id, int code, String name, String barcode, num price, {String? controlledClass, num? maxDiscount = 20}) => PullItem(
+PullItem product(String id, int code, String name, String barcode, num? price, {String? controlledClass, num? maxDiscount = 20}) => PullItem(
   type: 'product',
   id: id,
   data: {
@@ -65,7 +65,8 @@ LocalDatabase seeded({String profile = 'cashier'}) {
       user(supervisorId, 2, 'Gerente Centro', const ['sales.sell', 'sales.zero_stock_release'], const {'sale_discount': 15}),
       product(dipirona, 1, 'Dipirona 500 mg', '7890000000017', 10),
       product(soro, 2, 'Soro Fisiológico', '7890000000024', 5),
-      product(deliveryFee, 99, 'Taxa de entrega', '2000000000992', 1),
+      // Sem preço no cadastro, como na loja: vale o valor combinado da entrega.
+      product(deliveryFee, 99, 'Taxa de entrega', '2000000000992', null),
       product(clonazepam, 4, 'Clonazepam 2 mg', '7890000000055', 24.5, controlledClass: 'B1'),
       product(diazepam, 5, 'Diazepam 10 mg', '7890000000062', 18, controlledClass: 'B1'),
       const PullItem(type: 'stock', id: dipirona, data: {'quantity': 10, 'batches': []}),

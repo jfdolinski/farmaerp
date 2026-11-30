@@ -11,6 +11,7 @@ import '../ui/date_field.dart';
 import '../ui/pdv_window.dart';
 import 'cart.dart';
 import 'money.dart';
+import 'pos_auth.dart' show PosException;
 import 'pos_controller.dart';
 
 /// Entrega da venda (F5), em qualquer tela de venda: endereço (os do cliente ou um novo, pelo CEP),
@@ -57,6 +58,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
   final _amounts = {for (final method in deliveryMethods) method: TextEditingController()};
   final _changeFor = TextEditingController();
   bool _tried = false;
+  bool _saving = false;
   String? _error;
 
   PosController get c => widget.controller;
@@ -213,7 +215,9 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     if (_errors.isNotEmpty) return;
     final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
     final planned = _planned;
-    final ok = c.applyDelivery(SaleDelivery(
+    final bool ok;
+    try {
+      ok = c.applyDelivery(SaleDelivery(
       address: _addressText,
       reference: _reference,
       contactName: _contact.text,
@@ -226,7 +230,13 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
       onDelivery: _onDelivery,
       planned: _onDelivery ? planned : const [],
       changeForCents: _onDelivery && planned.any((p) => p.method == PaymentMethod.cash) ? parseCents(_changeFor.text) : null,
-    ));
+      ));
+    } on Object catch (error) {
+      // Nada falha calado: o motivo aparece no rodapé.
+      final display = ErrorDisplay.fromCode(error is PosException ? error.code : 'FA000');
+      setState(() => _error = '${display.message} ${display.action}');
+      return;
+    }
     if (!ok) {
       setState(() {});
       return;
@@ -234,10 +244,19 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     // Endereço novo do cliente identificado: fica no cadastro (com internet; sem, a entrega segue).
     final customer = c.cart.customer;
     if (_choice == 'new' && _saveToCustomer && customer != null) {
-      final code = await c.saveCustomerContact(customerId: customer.id, kind: 'address', data: _address.toJson());
-      if (code != null && mounted) {
+      setState(() => _saving = true);
+      String? code;
+      try {
+        code = await c.saveCustomerContact(customerId: customer.id, kind: 'address', data: _address.toJson());
+      } on Object {
+        code = 'FA984';
+      }
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (code != null) {
         final display = ErrorDisplay.fromCode(code);
-        setState(() => _error = 'A entrega foi marcada, mas o endereço não ficou no cadastro: ${display.message}');
+        setState(() => _error = 'A entrega foi marcada, mas o endereço não ficou no cadastro: ${display.message} '
+            'Feche com Voltar para seguir a venda.');
         return;
       }
     }
@@ -516,7 +535,12 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
             child: const Text('Tirar a entrega'),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
-        if (!flow) FilledButton(key: const Key('delivery-save'), onPressed: () => unawaited(_save()), child: const Text('Salvar a entrega')),
+        if (!flow)
+          FilledButton(
+            key: const Key('delivery-save'),
+            onPressed: _saving ? null : () => unawaited(_save()),
+            child: Text(_saving ? 'Guardando o endereço...' : 'Salvar a entrega'),
+          ),
       ],
     );
   }

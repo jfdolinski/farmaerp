@@ -852,7 +852,11 @@ class PosController extends ChangeNotifier {
       for (final data in quotes) {
       final seller = data['seller_id'] == null ? null : database.userById(data['seller_id'] as String);
       for (final item in ((data['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
-        final product = database.saleProductById(item['product_id'] as String);
+        final found = database.saleProductById(item['product_id'] as String);
+        // A taxa de entrega vem com o valor combinado, mesmo sem preço no cadastro.
+        final product = found != null && found.priceCents == null && found.id == database.deliveryFeeProductId
+            ? found.withPrice((((item['unit_price'] as num?) ?? 0) * 100).round())
+            : found;
         final quantity = ((item['quantity'] as num) * 1000).round();
         if (product == null) {
           skipped.add('item ${item['line']}, que não está neste terminal');
@@ -1048,7 +1052,8 @@ class PosController extends ChangeNotifier {
     }
     cart.lines.removeWhere((line) => line.deliveryFee);
     if (feeLine != null) {
-      final line = cart.add(feeLine, quantityMilli: 1000, merge: false);
+      // A taxa entra pelo valor combinado, mesmo com o produto da taxa sem preço no cadastro.
+      final line = cart.add(feeLine.withPrice(delivery.feeCents), quantityMilli: 1000, merge: false);
       line.deliveryFee = true;
       line.unitPriceCents = delivery.feeCents;
     }
