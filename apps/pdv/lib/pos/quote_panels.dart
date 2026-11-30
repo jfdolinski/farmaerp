@@ -103,20 +103,36 @@ class _SellerPanelState extends State<SellerPanel> {
       );
     }
     final pinRequired = controller.database.sellerPinRequired;
+    final scheme = Theme.of(context).colorScheme;
+    // Campos e botão com a mesma altura, rótulo sempre em cima do campo (não encosta no título).
+    const fieldStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.5);
+    const fieldPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 16);
     return Card(
       key: const Key('seller-panel'),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              controller.quoteMode ? 'Novo orçamento: quem está atendendo?' : 'Nova venda: quem atendeu o cliente?',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
             Row(
               children: [
+                Icon(Icons.badge_outlined, color: scheme.primary, size: 26),
+                const SizedBox(width: 10),
                 Expanded(
+                  child: Text(
+                    controller.quoteMode ? 'Novo orçamento: quem está atendendo?' : 'Nova venda: quem atendeu o cliente?',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: 1.25),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  flex: 3,
                   child: TextField(
                     key: const Key('seller-code'),
                     controller: _code,
@@ -124,13 +140,19 @@ class _SellerPanelState extends State<SellerPanel> {
                     autofocus: widget.focusNode == null,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: 'Código do vendedor'),
+                    style: fieldStyle,
+                    decoration: const InputDecoration(
+                      labelText: 'Código do vendedor',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      contentPadding: fieldPadding,
+                    ),
                     onSubmitted: (_) => pinRequired ? _pinFocus.requestFocus() : _confirm(),
                   ),
                 ),
                 if (pinRequired) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 12),
                   Expanded(
+                    flex: 2,
                     child: TextField(
                       key: const Key('seller-pin'),
                       controller: _pin,
@@ -138,10 +160,16 @@ class _SellerPanelState extends State<SellerPanel> {
                       obscureText: true,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                      decoration: const InputDecoration(labelText: 'PIN'),
+                      style: fieldStyle,
+                      decoration: const InputDecoration(
+                        labelText: 'PIN',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        contentPadding: fieldPadding,
+                      ),
                       onSubmitted: (_) => _confirm(),
                     ),
                   ),
+                  const SizedBox(width: 4),
                   FaceApproveButton(
                     controller: widget.controller,
                     onApproved: (code) {
@@ -151,11 +179,15 @@ class _SellerPanelState extends State<SellerPanel> {
                     },
                   ),
                 ],
-                const SizedBox(width: 8),
-                FilledButton(
-                  key: const Key('seller-confirm'),
-                  onPressed: controller.busy ? null : _confirm,
-                  child: const Text('Confirmar'),
+                const SizedBox(width: 12),
+                SizedBox(
+                  height: 58,
+                  child: FilledButton.icon(
+                    key: const Key('seller-confirm'),
+                    onPressed: controller.busy ? null : _confirm,
+                    icon: const Icon(Icons.check),
+                    label: const Text('Confirmar'),
+                  ),
                 ),
               ],
             ),

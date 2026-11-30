@@ -11,7 +11,9 @@ import '../ui/caps.dart';
 import '../ui/login_backdrop.dart';
 import '../ui/login_image.dart';
 import '../ui/pdv_motion.dart';
+import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
+import '../ui/window_chrome.dart';
 import 'cart.dart';
 import 'cash_dialogs.dart';
 import 'delivery_dialog.dart';
@@ -68,6 +70,8 @@ class PosScreen extends StatelessWidget {
         final tinted = DisplaySettings.tinted(Theme.of(context), DisplaySettings.colorOf(controller.database), kind);
         final tone = tinted.appBarTheme.backgroundColor!;
         final onTone = tinted.appBarTheme.foregroundColor!;
+        // A barra de título do Windows acompanha a cor do terminal.
+        WindowChrome.paint(tone, onTone);
         // Tela de entrada: só a imagem e o cartão de login. A barra de cima (com aparência, impressora e
         // cadastro de rosto), a faixa e a barra de status aparecem depois que alguém entra.
         final login = !controller.quoteMode && operator == null;
@@ -128,33 +132,43 @@ class PosScreen extends StatelessWidget {
                   onPressed: onPrinterSettings,
                 ),
               if (operator != null && controller.session != null) ...[
-                TextButton(
+                _BarButton(
                   key: const Key('cash-withdrawal'),
+                  icon: Icons.outbox_outlined,
+                  label: 'Sangria',
+                  shortcut: 'F6',
                   onPressed: () => showCashMovementDialog(context, controller, withdrawal: true),
-                  child: const Text('Sangria (F6)'),
                 ),
-                TextButton(
+                _BarButton(
                   key: const Key('cash-supply'),
+                  icon: Icons.move_to_inbox_outlined,
+                  label: 'Suprimento',
+                  shortcut: 'F7',
                   onPressed: () => showCashMovementDialog(context, controller, withdrawal: false),
-                  child: const Text('Suprimento (F7)'),
                 ),
-                TextButton(
+                _BarButton(
                   key: const Key('return-open'),
+                  icon: Icons.assignment_return_outlined,
+                  label: 'Devolução',
+                  shortcut: 'F9',
                   onPressed: () => showReturnDialog(context, controller),
-                  child: const Text('Devolução (F9)'),
                 ),
-                TextButton(
+                _BarButton(
                   key: const Key('close-shift'),
+                  icon: Icons.point_of_sale_outlined,
+                  label: 'Fechar caixa',
+                  shortcut: 'F8',
                   onPressed: () => showCloseShiftDialog(context, controller),
-                  child: const Text('Fechar caixa (F8)'),
                 ),
               ],
               if (operator != null)
-                TextButton(
+                _BarButton(
                   key: const Key('logout'),
+                  icon: Icons.logout,
+                  label: 'Sair',
                   onPressed: controller.logout,
-                  child: const Text('Sair'),
                 ),
+              const SizedBox(width: 8),
             ],
           ),
           body: controller.quoteMode
@@ -168,6 +182,54 @@ class PosScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Botão da barra de cima: ícone, nome e a tecla de atalho, no tom do terminal.
+class _BarButton extends StatelessWidget {
+  const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.shortcut});
+
+  final IconData icon;
+  final String label;
+  final String? shortcut;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final onTone = Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: Tooltip(
+        message: shortcut == null ? label : '$label ($shortcut)',
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: onTone,
+            backgroundColor: onTone.withValues(alpha: 0.12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PdvShape.button)),
+          ),
+          onPressed: onPressed,
+          icon: Icon(icon, size: 20),
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (shortcut != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: onTone.withValues(alpha: 0.5)),
+                  ),
+                  child: Text(shortcut!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

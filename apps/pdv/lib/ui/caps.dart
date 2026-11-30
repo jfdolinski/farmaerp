@@ -54,6 +54,7 @@ class InputDecoration extends material.InputDecoration {
     super.isDense,
     super.filled,
     super.contentPadding,
+    super.floatingLabelBehavior,
   });
 
   static String? _caps(String? value) => value == null ? null : caps(value);
