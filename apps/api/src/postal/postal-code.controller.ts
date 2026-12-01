@@ -27,6 +27,19 @@ export class PostalCodesController {
 }
 
 /** O mesmo para o caixa (o PDV usa a base local sem internet e esta consulta com internet). */
+/**
+ * Horário do cursor como o banco devolve (texto do PostgreSQL, "2026-11-30 02:24:47.849322+00") ou em
+ * ISO. O fuso de duas casas ("+00") não é aceito pelo Date.parse do JavaScript: confere o formato e a
+ * data com o fuso completo.
+ */
+export function isCursorTime(text: string): boolean {
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(text);
+  if (!match) return false;
+  const zone = match[3] ?? 'Z';
+  const offset = zone === 'Z' ? zone : `${zone.slice(0, 3)}:${zone.slice(3).replace(':', '') || '00'}`;
+  return !Number.isNaN(Date.parse(`${match[1]}T${match[2].slice(0, 12)}${offset}`));
+}
+
 @Controller('terminals/postal-codes')
 @UseGuards(TerminalGuard)
 @Throttle({ default: { limit: 120, ttl: 60_000 } })
@@ -48,7 +61,7 @@ export class TerminalPostalCodesController {
   @Get('city')
   city(@Query('afterAt') afterAt?: string, @Query('afterId') afterId?: string) {
     if (
-      (afterAt && (afterAt.length > 40 || Number.isNaN(Date.parse(afterAt.replace(' ', 'T'))))) ||
+      (afterAt && !isCursorTime(afterAt)) ||
       (afterAt && !afterId) ||
       (afterId && !UUID.test(afterId))
     ) {
