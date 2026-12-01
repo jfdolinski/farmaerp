@@ -567,10 +567,17 @@ void _ibsCbs(XmlBuilder b, Map<String, dynamic> tax, int base, _Taxes totals, Nf
   final cityRate = (tax['ibs_city_rate'] as num?) ?? 0;
   final cbsRate = (tax['cbs_rate'] as num?) ?? 0;
   // Redução de alíquota (gRed, NT 2025.002): cada tributo com a sua; sem a própria, vale a única antiga.
+  // CST 2xx (alíquota reduzida) exige o grupo nos três (rejeições 1033 estadual, 1074 municipal e 1079
+  // CBS): o que o Catálogo deixou em branco usa a redução informada nos outros.
   final common = tax['ibs_cbs_reduction'] as num?;
-  final stateReduction = (tax['ibs_state_reduction'] as num?) ?? common;
-  final cityReduction = (tax['ibs_city_reduction'] as num?) ?? common;
-  final cbsReduction = (tax['cbs_reduction'] as num?) ?? common;
+  final ownState = (tax['ibs_state_reduction'] as num?) ?? common;
+  final ownCity = (tax['ibs_city_reduction'] as num?) ?? common;
+  final ownCbs = (tax['cbs_reduction'] as num?) ?? common;
+  final reduced = cst.startsWith('2');
+  final fallback = reduced ? (ownState ?? ownCity ?? ownCbs) : null;
+  final stateReduction = ownState ?? fallback;
+  final cityReduction = ownCity ?? fallback;
+  final cbsReduction = ownCbs ?? fallback;
   final stateEffective = _effectiveRate(stateRate, stateReduction);
   final cityEffective = _effectiveRate(cityRate, cityReduction);
   final cbsEffective = _effectiveRate(cbsRate, cbsReduction);

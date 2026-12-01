@@ -159,10 +159,15 @@ void main() {
     expect(await schemaErrors(doc.xml), isEmpty);
     final xml = XmlDocument.parse(doc.xml);
     final item = xml.findAllElements('IBSCBS').first;
-    // IBS estadual 0,1% com 60% de redução = 0,04%; CBS 0,9% = 0,36%; o municipal (sem redução) não tem gRed.
-    expect(item.findAllElements('gRed').map((g) => g.getElement('pAliqEfet')!.innerText), ['0.0400', '0.3600']);
-    expect(item.findAllElements('gRed').first.getElement('pRedAliq')!.innerText, '60.0000');
-    expect(item.getElement('gIBSCBS')!.getElement('gIBSMun')!.findElements('gRed'), isEmpty);
+    // IBS estadual 0,1% com 60% de redução = 0,04%; CBS 0,9% = 0,36%. CST 200 exige o grupo nos três
+    // (1033, 1074, 1079): o municipal, sem redução no Catálogo, usa a dos outros (60%).
+    expect(item.findAllElements('gRed').map((g) => g.getElement('pAliqEfet')!.innerText), ['0.0400', '0.0000', '0.3600']);
+    expect(item.findAllElements('gRed').map((g) => g.getElement('pRedAliq')!.innerText), ['60.0000', '60.0000', '60.0000']);
+    expect(item.getElement('gIBSCBS')!.getElement('gIBSMun')!.findElements('gRed'), hasLength(1));
+    // Outro CST: só o tributo com redução própria leva o grupo.
+    final partial = buildNfce(input(issuer: normal, tax: {...normalTax, 'ibs_state_reduction': 60}, ibsCbs: true), testCredential());
+    expect(await schemaErrors(partial.xml), isEmpty);
+    expect(XmlDocument.parse(partial.xml).findAllElements('IBSCBS').first.findAllElements('gRed'), hasLength(1));
     // CBS: 0,36% de 25,00 (0,09) + de 5,00 (0,02).
     expect(xml.findAllElements('vCBS').last.innerText, '0.11');
     // A redução única antiga vale para os três.
