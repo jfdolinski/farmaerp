@@ -185,6 +185,7 @@
       "catalog_service_tax_id_uuid_v7_check",
       "technical_responsible_id_uuid_v7_check",
       "technical_responsible_csrt_id_uuid_v7_check",
+      "product_label_event_id_uuid_v7_check",
       "catalog_product_barcode_id_uuid_v7_check",
       "product_category_id_uuid_v7_check",
       "product_group_id_uuid_v7_check",
@@ -1131,7 +1132,8 @@
       "product_catalog_event_source_check",
       "product_catalog_event_query_check",
       "product_catalog_event_result_count_check",
-      "product_catalog_event_shape_check"
+      "product_catalog_event_shape_check",
+      "product_label_event_field_check"
     ]
   },
   "FA610": {

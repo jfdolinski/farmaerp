@@ -31,7 +31,28 @@ function routeOf(value: unknown): { code: string | null; driver: string | null }
 
 /** O Flow pede 1000 produtos por página; é o máximo aceito. */
 const PRODUCTS_LIMIT = 1000;
-const OPTIONAL_PRODUCT_FIELDS = ['barcode', 'list_price', 'unit', 'category', 'manufacturer', 'active_ingredient'] as const;
+const OPTIONAL_PRODUCT_FIELDS = ['barcode', 'list_price', 'previous_price', 'unit', 'category', 'manufacturer', 'active_ingredient'] as const;
+
+/** ISO 8601 com data, hora e fuso (Z ou ±hh:mm); segundos e fração opcionais. */
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
+
+/**
+ * Hora do filtro updated_since (contrato, seção 6). Devolve o próprio texto, que o banco converte sem
+ * perder os microssegundos; null sem o parâmetro; undefined fora do formato, com data que não existe
+ * (31/02) ou com o parâmetro repetido.
+ */
+export function parseUpdatedSince(value: unknown): string | null | undefined {
+  if (value === undefined) return null;
+  const match = typeof value === 'string' ? ISO_DATE_TIME.exec(value) : null;
+  if (!match) return undefined;
+  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = match.slice(1).map((v) => (v === undefined ? 0 : Number(v)));
+  const lastDay = month >= 1 && month <= 12 ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
+  // Fusos reais vão de -12:00 a +14:00; o banco recusa a partir de 16 horas.
+  if (year < 1 || day < 1 || day > lastDay || hour > 23 || minute > 59 || second > 59 || offsetMinute > 59 || offsetHour * 60 + offsetMinute > 14 * 60) {
+    return undefined;
+  }
+  return match[0];
+}
 
 interface FlowProductRow {
   code: string;
@@ -44,6 +65,8 @@ interface FlowProductRow {
   stock: string;
   manufacturer: string | null;
   active_ingredient: string | null;
+  updated_at: Date;
+  previous_price: string | null;
 }
 
 export interface FlowProductsPage {
@@ -218,9 +241,16 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
   /**
    * Lista de produtos da filial para o Flow (contrato, seção 6), em páginas pela ordem do código.
    * Assinada como o webhook, com corpo vazio. O cursor é o último código da página, em base64url.
-   * Campo opcional vazio não vai.
+   * Campo opcional vazio não vai. Com updated_since, só os produtos alterados a partir da hora.
    */
-  async products(branchId: string, limit: unknown, cursor: unknown, timestamp: unknown, signature: unknown): Promise<FlowProductsPage> {
+  async products(
+    branchId: string,
+    limit: unknown,
+    cursor: unknown,
+    timestamp: unknown,
+    signature: unknown,
+    updatedSince?: unknown,
+  ): Promise<FlowProductsPage> {
     await this.verifySignature(branchId, Buffer.alloc(0), timestamp, signature, true);
     const size = limit === undefined ? PRODUCTS_LIMIT : typeof limit === 'string' && /^[1-9]\d{0,3}$/.test(limit) ? Number(limit) : 0;
     if (size < 1 || size > PRODUCTS_LIMIT) throw new AppError('FA005');
@@ -229,14 +259,23 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
       after = typeof cursor === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : '';
       if (!/^[1-9]\d{0,17}$/.test(after)) throw new AppError('FA005');
     }
+    const since = parseUpdatedSince(updatedSince);
+    if (since === undefined) throw new AppError('FA005');
     const rows = await this.database.withContext(
-      async (db) => (await db.query<FlowProductRow>('SELECT * FROM app.flow_products($1, $2, $3)', [branchId, after, size + 1])).rows,
+      async (db) =>
+        (await db.query<FlowProductRow>('SELECT * FROM app.flow_products($1, $2, $3, $4::timestamptz)', [branchId, after, size + 1, since])).rows,
       WORKER,
     );
     const page = rows.slice(0, size);
     return {
       products: page.map((row) => {
-        const product: Record<string, string> = { code: String(row.code), name: row.name, price: row.price, stock: row.stock };
+        const product: Record<string, string> = {
+          code: String(row.code),
+          name: row.name,
+          price: row.price,
+          stock: row.stock,
+          updated_at: row.updated_at.toISOString(),
+        };
         for (const field of OPTIONAL_PRODUCT_FIELDS) {
           const value = row[field];
           if (value !== null) product[field] = value;

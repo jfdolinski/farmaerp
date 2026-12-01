@@ -202,9 +202,11 @@ Eventos:
 ## 6. Produtos da filial (Flow → FarmaERP)
 
 O Flow busca a lista de produtos de cada filial para montar a loja online e a venda pelo aplicativo.
-Chama a cada atualização do catálogo (15 minutos por padrão, configurável por filial).
+Chama a cada atualização do catálogo (15 minutos por padrão, configurável por filial). A mesma rota
+alimenta as etiquetas, os posts e as telas de preço; a lista do dia das etiquetas usa o filtro
+`updated_since`.
 
-`GET {API do FarmaERP}/integrations/flow/branches/{id da filial no FarmaERP}/products?limit=1000[&cursor=...]`
+`GET {API do FarmaERP}/integrations/flow/branches/{id da filial no FarmaERP}/products?limit=1000[&updated_since=...][&cursor=...]`
 
 - **Endereço:** mesmo prefixo e mesmo endereço base do webhook (seção 5). Só HTTPS, sem
   redirecionamento.
@@ -216,7 +218,7 @@ Chama a cada atualização do catálogo (15 minutos por padrão, configurável p
   - `401`: assinatura que não confere, chave de outra filial, filial sem chave ou timestamp fora de
     5 minutos (sempre a mesma resposta);
   - `404`: filial inexistente;
-  - `422`: `limit` ou `cursor` fora do formato.
+  - `422 { "code": "FA005" }`: `limit`, `cursor` ou `updated_since` fora do formato.
 
 Resposta `200`:
 
@@ -233,9 +235,11 @@ Resposta `200`:
       "unit": "UN",
       "category": "Medicamentos",
       "manufacturer": "Laboratório Exemplo",
-      "active_ingredient": "Dipirona"
+      "active_ingredient": "Dipirona",
+      "previous_price": "13.90",
+      "updated_at": "2026-12-01T09:14:00.000Z"
     },
-    { "code": "3", "name": "Soro Fisiológico 0,9% 500 ml", "price": "5.00", "stock": "0", "barcode": "7890000000055", "unit": "FR" }
+    { "code": "3", "name": "Soro Fisiológico 0,9% 500 ml", "price": "5.00", "stock": "0", "barcode": "7890000000055", "unit": "FR", "updated_at": "2026-10-20T13:02:41.517Z" }
   ],
   "next_cursor": "Mw"
 }
@@ -246,10 +250,15 @@ Resposta `200`:
     `items[].product_code` (seção 4);
   - `name`: nome do produto;
   - `price`: preço de venda da filial;
-  - `stock`: estoque da filial (pode ser zero ou negativo; o Flow tira esses da loja).
+  - `stock`: estoque da filial (pode ser zero ou negativo; o Flow tira esses da loja);
+  - `updated_at`: hora da última alteração que entra no filtro `updated_since` (abaixo), em UTC com
+    milissegundos. Produto sem alteração desde o cadastro tem a hora do cadastro.
 - **Opcionais (não vêm quando estão vazios):**
   - `barcode`: código de barras principal;
   - `list_price`: preço "de", o PMC da filial, só quando é maior que `price`;
+  - `previous_price`: o preço da filial antes da última mudança de preço, para a etiqueta "de/por"
+    (pode ser maior ou menor que `price`). Com `updated_since`, só vem quando essa mudança foi a
+    partir da hora pedida;
   - `unit`: unidade (`UN`, `CX`, `FR`...);
   - `category`: o departamento do produto (1º nível da categoria);
   - `manufacturer`, `active_ingredient`: fabricante e princípio ativo.
@@ -262,3 +271,23 @@ Resposta `200`:
   - ordem pelo `code`, estável entre as páginas;
   - `next_cursor`: texto opaco para pedir a página seguinte em `cursor`; `null` na última página.
     Cada página traz um cursor novo.
+  - Com `updated_since`, todas as páginas repetem o mesmo valor; a paginação e a assinatura não mudam.
+- **`updated_since` (opcional):** só os produtos alterados a partir dessa hora (inclusive). Sem ele,
+  a filial inteira.
+  - **Formato:** ISO 8601 com data, hora e fuso: `2026-12-01T03:00:00.000Z` ou
+    `2026-12-01T00:00:00-03:00`. Segundos e fração (até 6 casas) são opcionais. O fuso vai até
+    14 horas para mais ou para menos (`-14:00` a `+14:00`); na URL, o `+` vai codificado (`%2B`), senão chega como espaço. Data
+    inexistente, sem fuso, fuso fora da faixa ou o parâmetro repetido: `422 { "code": "FA005" }`.
+  - **O que conta como alteração:** mudança de fato, nesta filial, em `price`, no PMC que forma o
+    `list_price`, em `name`, em `barcode` (código principal) ou em `unit`, a troca do item do
+    Catálogo ligado ao produto (que pode mudar o PMC) e o produto cadastrado depois da hora.
+  - **O que não conta:**
+    - gravar o mesmo preço de novo;
+    - mudar o preço da rede quando a filial tem preço próprio;
+    - mudar o preço de outra filial;
+    - mudar o PMC de outro estado;
+    - estoque e os demais campos.
+  - **Produto que voltou à loja:** o que volta à lista sem mudar esses campos (reativado na filial
+    ou sem o bloqueio de venda online) não entra no filtro.
+  - **Uso:** a lista do dia das etiquetas chama uma vez por ciclo com o início do dia no fuso da loja,
+    por exemplo `updated_since=2026-12-01T03:00:00.000Z`.

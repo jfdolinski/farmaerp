@@ -144,9 +144,10 @@ export class FlowWebhookController {
     @Param('branchId') branchId: string,
     @Query('limit') limit: unknown,
     @Query('cursor') cursor: unknown,
+    @Query('updated_since') updatedSince: unknown,
     @Headers('x-flow-timestamp') timestamp: unknown,
     @Headers('x-flow-signature') signature: unknown,
   ) {
-    return this.orders.products(branchId, limit, cursor, timestamp, signature);
+    return this.orders.products(branchId, limit, cursor, timestamp, signature, updatedSince);
   }
 }
