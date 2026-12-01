@@ -232,6 +232,13 @@ void main() {
       launch: (installer, arguments) async => launched.add([installer, arguments]),
     );
     await updates.load();
+    // Ao abrir, não pergunta antes da primeira sincronização (o acesso ainda não foi renovado).
+    ready = true;
+    updates.start();
+    await Future<void>.delayed(Duration.zero);
+    expect(api.checks, 0);
+    updates.stop();
+    ready = false;
     await updates.tick();
     expect(api.checks, 0);
     // Terminal pronto: a sincronização chama e a verificação acontece na hora.
