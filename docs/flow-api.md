@@ -275,11 +275,12 @@ Resposta `200`:
 - **`updated_since` (opcional):** só os produtos alterados a partir dessa hora (inclusive). Sem ele,
   a filial inteira.
   - **Formato:** ISO 8601 com data, hora e fuso: `2026-12-01T03:00:00.000Z` ou
-    `2026-12-01T00:00:00-03:00`. Segundos e fração (até 6 casas) são opcionais. Data inexistente,
-    sem fuso ou o parâmetro repetido: `422 { "code": "FA005" }`.
+    `2026-12-01T00:00:00-03:00`. Segundos e fração (até 6 casas) são opcionais. O fuso vai até
+    14 horas para mais ou para menos (`-14:00` a `+14:00`); na URL, o `+` vai codificado (`%2B`), senão chega como espaço. Data
+    inexistente, sem fuso, fuso fora da faixa ou o parâmetro repetido: `422 { "code": "FA005" }`.
   - **O que conta como alteração:** mudança de fato, nesta filial, em `price`, no PMC que forma o
-    `list_price`, em `name`, em `barcode` (código principal) ou em `unit`, e o produto cadastrado
-    depois da hora.
+    `list_price`, em `name`, em `barcode` (código principal) ou em `unit`, a troca do item do
+    Catálogo ligado ao produto (que pode mudar o PMC) e o produto cadastrado depois da hora.
   - **O que não conta:**
     - gravar o mesmo preço de novo;
     - mudar o preço da rede quando a filial tem preço próprio;

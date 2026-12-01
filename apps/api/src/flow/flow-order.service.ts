@@ -47,7 +47,8 @@ export function parseUpdatedSince(value: unknown): string | null | undefined {
   if (!match) return undefined;
   const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = match.slice(1).map((v) => (v === undefined ? 0 : Number(v)));
   const lastDay = month >= 1 && month <= 12 ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
-  if (year < 1 || day < 1 || day > lastDay || hour > 23 || minute > 59 || second > 59 || offsetHour > 23 || offsetMinute > 59) {
+  // Fusos reais vão de -12:00 a +14:00; o banco recusa a partir de 16 horas.
+  if (year < 1 || day < 1 || day > lastDay || hour > 23 || minute > 59 || second > 59 || offsetMinute > 59 || offsetHour * 60 + offsetMinute > 14 * 60) {
     return undefined;
   }
   return match[0];

@@ -157,6 +157,30 @@ AS $$
    LIMIT 1
 $$;
 
+-- Hora da última alteração do produto na filial que entra no filtro (a maior entre o cadastro, o
+-- preço, o PMC, o nome/unidade/código de barras e o vínculo com o Catálogo), mais a hora da última
+-- mudança de preço e o preço de antes dela.
+CREATE FUNCTION app.flow_product_change(
+  p_product_id uuid, p_branch_id uuid, p_state text, p_region text, p_created_at timestamptz,
+  OUT changed_at timestamptz, OUT price_changed_at timestamptz, OUT previous_price numeric
+)
+LANGUAGE sql STABLE
+SET search_path = ''
+AS $$
+  SELECT GREATEST(
+           p_created_at, pc.changed_at, app.flow_pmc_changed_at(p_product_id, p_state, p_region),
+           (SELECT e.created_at FROM public.product_label_event e
+             WHERE e.product_id = p_product_id AND e.deleted_at IS NULL
+             ORDER BY e.created_at DESC LIMIT 1),
+           (SELECT e.occurred_at FROM public.product_catalog_event e
+             WHERE e.product_id = p_product_id AND e.deleted_at IS NULL AND e.kind IN ('linked', 'changed', 'unlinked')
+             ORDER BY e.occurred_at DESC LIMIT 1)
+         ),
+         pc.changed_at, pc.previous_price
+    FROM (SELECT NULL) AS one
+    LEFT JOIN LATERAL app.flow_price_change(p_product_id, p_branch_id) AS pc ON true
+$$;
+
 -- A lista ganha o filtro (p_since) e dois campos: updated_at (a última alteração que entra no
 -- filtro) e previous_price (o preço antes da última mudança de preço; com o filtro, só quando essa
 -- mudança caiu dentro do período). O tipo de retorno muda: a função é recriada.
@@ -213,17 +237,18 @@ BEGIN
     );
   END IF;
 
+  -- A hora da alteração custa uma volta no histórico por produto: sem o filtro, é calculada só
+  -- para os produtos da página (depois do LIMIT); com ele, também para conferir os candidatos.
   RETURN QUERY
   SELECT q.code, q.barcode, q.name, q.price::text,
          CASE WHEN q.pmc > q.price THEN q.pmc::text END,
          q.unit, q.category, pg_catalog.trim_scale(q.stock)::text, q.manufacturer, q.active_ingredient,
-         q.changed_at,
-         CASE WHEN q.price_changed_at >= COALESCE(p_since, '-infinity') THEN q.previous_price::text END
+         ch.changed_at,
+         CASE WHEN ch.price_changed_at >= COALESCE(p_since, '-infinity') THEN ch.previous_price::text END
     FROM (
-      SELECT r.*,
-             GREATEST(r.created_at, r.price_changed_at, r.pmc_changed_at, r.label_changed_at, r.catalog_changed_at) AS changed_at
+      SELECT r.*
         FROM (
-          SELECT p.code, pb.code AS barcode, p.display_name AS name,
+          SELECT p.id, p.code, pb.code AS barcode, p.display_name AS name,
                  app.effective_price(p.id, b.id) AS price,
                  app.effective_pmc(p.id, b.state, b.pmc_region) AS pmc,
                  p.unit,
@@ -231,16 +256,7 @@ BEGIN
                  app.branch_stock_quantity(p.id, b.id) AS stock,
                  COALESCE(m.name, p.own_manufacturer) AS manufacturer,
                  cp.active_ingredient,
-                 p.created_at,
-                 pc.changed_at AS price_changed_at,
-                 pc.previous_price,
-                 app.flow_pmc_changed_at(p.id, b.state, b.pmc_region) AS pmc_changed_at,
-                 (SELECT e.created_at FROM public.product_label_event e
-                   WHERE e.product_id = p.id AND e.deleted_at IS NULL
-                   ORDER BY e.created_at DESC LIMIT 1) AS label_changed_at,
-                 (SELECT e.occurred_at FROM public.product_catalog_event e
-                   WHERE e.product_id = p.id AND e.deleted_at IS NULL AND e.kind IN ('linked', 'changed', 'unlinked')
-                   ORDER BY e.occurred_at DESC LIMIT 1) AS catalog_changed_at
+                 p.created_at
             FROM (
               -- Sem o filtro, a filial inteira; com ele, só os candidatos (pela chave primária).
               SELECT x.* FROM public.product x WHERE p_since IS NULL AND x.economic_group_id = group_id
@@ -255,7 +271,6 @@ BEGIN
             LEFT JOIN public.product_category c0 ON c0.id = p.category_id AND c0.deleted_at IS NULL
             LEFT JOIN public.product_category c1 ON c1.id = c0.parent_id AND c1.deleted_at IS NULL
             LEFT JOIN public.product_category c2 ON c2.id = c1.parent_id AND c2.deleted_at IS NULL
-            LEFT JOIN LATERAL app.flow_price_change(p.id, b.id) pc ON true
            WHERE p.economic_group_id = group_id
              AND p.deleted_at IS NULL
              AND NOT p.online_sale_blocked
@@ -265,10 +280,13 @@ BEGIN
              AND p.code > COALESCE(p_after, 0)
         ) AS r
        WHERE r.price IS NOT NULL
+         AND (p_since IS NULL
+              OR (app.flow_product_change(r.id, b.id, b.state, b.pmc_region, r.created_at)).changed_at >= p_since)
+       ORDER BY r.code
+       LIMIT p_limit
     ) AS q
-   WHERE p_since IS NULL OR q.changed_at >= p_since
-   ORDER BY q.code
-   LIMIT p_limit;
+    CROSS JOIN LATERAL app.flow_product_change(q.id, b.id, b.state, b.pmc_region, q.created_at) AS ch
+   ORDER BY q.code;
 END;
 $$;
 

@@ -567,8 +567,16 @@ describe('entregas para o Flow contra o banco real', () => {
         '?limit=0', '?limit=1001', '?limit=abc', '?limit=10&cursor=%21%21', `?cursor=${Buffer.from('abc').toString('base64url')}`, `?cursor=${Buffer.from('0').toString('base64url')}`,
         '?updated_since=ontem', '?updated_since=2026-12-01', '?updated_since=2026-02-30T00:00:00Z', '?updated_since=2026-12-01T03:00:00',
         '?updated_since=infinity', '?updated_since=2026-12-01T03:00:00Z&updated_since=2026-12-02T03:00:00Z',
+        '?updated_since=2026-12-01T00%3A00%3A00%2B16%3A00', '?updated_since=2026-12-01T00:00:00-23:59',
+        // "+" sem codificar chega como espaço.
+        '?updated_since=2026-12-01T00:00:00+03:00',
       ]) {
         expect(codeOf(await products({ query }).expect(422)), query).toBe('FA005');
+      }
+      // Tudo o que a leitura aceita, o banco também aceita.
+      for (const since of ['2026-12-01T03:00:00.000Z', '2026-12-01T03:00Z', '2026-12-01T00:00:00-03:00', '2026-12-01T00:00:00.123456+05:30',
+        '2026-12-01T00:00:00+14:00', '2026-12-01T00:00:00-12:00', '0001-01-01T00:00:00Z', '9999-12-31T23:59:59.999999Z']) {
+        await products({ query: `?limit=1&updated_since=${encodeURIComponent(since)}` }).expect(200);
       }
     });
 
