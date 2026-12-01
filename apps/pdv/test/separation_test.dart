@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:farmaerp_pdv/core/local_logger.dart';
 import 'package:farmaerp_pdv/customers/customer_service.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
@@ -114,8 +117,11 @@ void main() {
     late FakeApi api;
     late LocalDatabase database;
     late PosController controller;
+    late List<Map<String, Object?>> logged;
 
     setUp(() {
+      logged = [];
+      final logger = LocalLogger(directory: Directory.systemTemp.createTempSync('separacao-log'))..onEntry = logged.add;
       api = FakeApi();
       database = base.seeded();
       database.applyPage(
@@ -133,6 +139,7 @@ void main() {
         customers: CustomerService(api: api, database: database, accessToken: () async => 't'),
         findQuote: (key) => api.quote(accessToken: 't', key: key),
         separationCall: (path, body) => api.separation(accessToken: 't', path: path, body: body),
+        logger: logger,
         clock: () => base.synced.add(const Duration(minutes: 5)),
       );
     });
@@ -232,6 +239,18 @@ void main() {
         'userId': separatorId,
       });
       expect(findTextContaining('ENVIADO AO CLIENTE'), findsOneWidget);
+      // Log do caixa: o que a separação fez, sem dados do cliente.
+      final separation = [for (final entry in logged) if ('${entry['msg']}'.contains('epara')) entry];
+      expect(separation.map((e) => e['msg']).toList(), ['Separação aberta', 'Pedido pego para separar', 'Separação concluída']);
+      expect(separation.last, containsPair('quote_code', 'F000021'));
+      expect(separation.last, containsPair('status', 'awaiting_customer'));
+      expect(separation.last, containsPair('released', true));
+      expect(separation.last, containsPair('supervisor_code', 9));
+      expect(separation.last, containsPair('changed', true));
+      expect(separation.last, containsPair('pending', 1));
+      expect(separation.last['level'], 'warn');
+      expect(logged.toString(), isNot(contains('Joana')));
+      expect(logged.toString(), isNot(contains('Rua A')));
     });
 
     testWidgets('outra pessoa separando: tomar o pedido; pronto mostra os itens separados', (tester) async {

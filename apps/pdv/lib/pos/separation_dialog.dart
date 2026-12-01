@@ -92,6 +92,17 @@ class _SeparationDialogState extends State<SeparationDialog> {
     _say('${display.message} ${display.action}', error: true);
   }
 
+  /// Log do caixa: o que a separação fez e o que deu errado (sem dados do cliente nem o motivo digitado).
+  void _log(String message, Map<String, Object?> fields, {bool warn = false}) {
+    final logger = _controller.logger;
+    if (logger == null) return;
+    final code = _detail?['code'];
+    final all = {'quote_code': ?code, ...fields};
+    warn ? logger.warn(message, fields: all) : logger.info(message, fields: all);
+  }
+
+  bool _opened = false;
+
   Future<void> _load({String? keep}) async {
     setState(() {
       _loading = true;
@@ -102,6 +113,12 @@ class _SeparationDialogState extends State<SeparationDialog> {
       (user) => '?${Uri(queryParameters: {'userId': user, if (statuses.isNotEmpty) 'statuses': statuses}).query}',
     );
     if (!mounted) return;
+    if (result.code != null) {
+      _log('Lista da separação sem resposta da central', {'error_code': result.code}, warn: true);
+    } else if (!_opened) {
+      _opened = true;
+      _log('Separação aberta', {'orders': ((result.data as List?) ?? const []).length, 'statuses': statuses});
+    }
     setState(() {
       _loading = false;
       if (result.code != null) {
@@ -125,7 +142,10 @@ class _SeparationDialogState extends State<SeparationDialog> {
     });
     final result = await _controller.separationRequest((user) => '/$id?${Uri(queryParameters: {'userId': user}).query}');
     if (!mounted) return;
-    if (result.code != null) return _fail(result.code!);
+    if (result.code != null) {
+      _log('Pedido da separação sem resposta da central', {'quote_code': _rows[index]['code'], 'error_code': result.code}, warn: true);
+      return _fail(result.code!);
+    }
     final detail = (result.data as Map).cast<String, dynamic>();
     setState(() => _detail = detail);
     if (_mine(detail) && !_works.containsKey(id)) {
@@ -141,13 +161,27 @@ class _SeparationDialogState extends State<SeparationDialog> {
     return detail == null || !_mine(detail) ? null : _works[detail['id']];
   }
 
-  Future<void> _post(String action, [Map<String, Object?> body = const {}, String? done]) async {
+  Future<void> _post(String action, [Map<String, Object?> body = const {}, String? done, Map<String, Object?> logged = const {}]) async {
     final detail = _detail;
     if (detail == null) return;
     final id = detail['id'] as String;
     final result = await _controller.separationRequest((_) => '/$id/$action', body);
     if (!mounted) return;
-    if (result.code != null) return _fail(result.code!);
+    if (result.code != null) {
+      _log('Separação: a central recusou a ação', {'action': action, 'error_code': result.code}, warn: true);
+      return _fail(result.code!);
+    }
+    final answer = result.data is Map ? (result.data as Map).cast<String, Object?>() : const <String, Object?>{};
+    switch (action) {
+      case 'claim':
+        _log(answer['taken_over'] == true ? 'Pedido tomado na separação' : 'Pedido pego para separar', {'taken_over': answer['taken_over'] == true});
+      case 'unclaim':
+        _log('Pedido devolvido para a lista da separação', const {});
+      case 'conclude':
+        _log('Separação concluída', {'status': answer['status'], ...logged}, warn: logged['released'] == true);
+      case 'cancel':
+        _log('Pedido cancelado na separação', const {}, warn: true);
+    }
     if (action != 'claim') _works.remove(id);
     _say(done);
     await _load(keep: id);
@@ -160,9 +194,15 @@ class _SeparationDialogState extends State<SeparationDialog> {
     _scanFocus.requestFocus();
     if (work == null || code.isEmpty) return;
     final product = _controller.database.saleProductByCode(code);
-    if (product == null) return _fail('FA970');
+    if (product == null) {
+      _log('Leitura recusada na separação', {'error_code': 'FA970'});
+      return _fail('FA970');
+    }
     final error = work.read(product, 1);
-    if (error != null) return _fail(error);
+    if (error != null) {
+      _log('Leitura recusada na separação', {'product_code': product.code, 'error_code': error});
+      return _fail(error);
+    }
     _say(work.info);
   }
 
@@ -174,7 +214,11 @@ class _SeparationDialogState extends State<SeparationDialog> {
     final product = _controller.database.saleProductByCode(answer.code);
     if (product == null) return _fail('FA970');
     final error = work.read(product, answer.reads, typed: true);
-    if (error != null) return _fail(error);
+    if (error != null) {
+      _log('Quantidade recusada na separação', {'product_code': product.code, 'reads': answer.reads, 'error_code': error});
+      return _fail(error);
+    }
+    _log('Quantidade conferida à mão na separação', {'product_code': product.code, 'reads': answer.reads});
     _say(work.info);
   }
 
@@ -182,6 +226,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
     final work = _work;
     if (work == null) return;
     setState(work.reset);
+    _log('Conferência da separação reiniciada', {'items': work.kept.length});
     _say(work.info);
   }
 
@@ -198,6 +243,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
     if (work == null) return;
     if (work.kept.isEmpty) return _fail('FA718');
     String? releaseUserId;
+    int? releaseCode;
     if (!work.complete) {
       final pending = [for (final line in work.kept) if (line.uncheckedMilli > 0) line];
       final released = await showDialog<bool>(
@@ -215,6 +261,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
           onConfirm: (code, pin) async {
             final user = await _controller.authorizeCheckoutRelease(code, pin);
             releaseUserId = user?.id;
+            releaseCode = user?.code;
             return user != null;
           },
         ),
@@ -228,6 +275,13 @@ class _SeparationDialogState extends State<SeparationDialog> {
       work.changed
           ? 'Pedido ${detail['code']} enviado ao cliente: a alteração espera o aceite no app.'
           : 'Pedido ${detail['code']} pronto: puxe no caixa pelo código.',
+      {
+        'items': work.kept.length,
+        'changed': work.changed,
+        'released': releaseUserId != null,
+        'supervisor_code': ?releaseCode,
+        'pending': work.kept.where((line) => line.uncheckedMilli > 0).length,
+      },
     );
   }
 
