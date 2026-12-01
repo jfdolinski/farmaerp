@@ -67,6 +67,11 @@ describe('cópia do Catálogo externo contra o banco real', () => {
       if (req.headers['if-none-match'] === etag()) return { status: 304, headers: { ETag: etag() } };
       return { status: 200, body: { generated_at: new Date().toISOString(), total: items.length, items }, headers: { ETag: etag() } };
     }
+    const productOf = /^\/api\/v1\/products\/(\d+)$/.exec(url.pathname)?.[1];
+    if (productOf) {
+      const found = items.find((item) => String(item.id) === productOf);
+      return found ? { status: 200, body: found } : { status: 404, body: { error: 'Produto não encontrado' } };
+    }
     const taxOf = /^\/api\/v1\/products\/(\d+)\/tax$/.exec(url.pathname)?.[1];
     if (taxOf) {
       if (!items.some((item) => String(item.id) === taxOf)) return { status: 404, body: { error: 'Produto não encontrado' } };
@@ -308,6 +313,72 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     const coverage = (await admin('get', '/admin/fiscal/tax-coverage').expect(200)).body as Json[];
     expect(coverage.find((r) => r.branch_id === CENTRO)).toMatchObject({ has_catalog_key: true });
     expect((await admin('get', `/admin/fiscal/branches/${CENTRO}/catalog-tax-problems`).expect(200)).body).toEqual([]);
+  });
+
+  it('controle por produto: atualizar, bloquear (a cópia só muda a pedido), voltar a seguir, desvincular e a auditoria', async () => {
+    // Item novo lá, achado na busca e vinculado a um produto (um produto por item no grupo).
+    const code = gtin();
+    items = [...items, { ...items[0], id: run + 7, name: `Controle C/20 ${run}`, actives: [], barcodes: [{ code }] }];
+    const dorflex = (await find(code))[0];
+    const productId = ((await admin('post', '/admin/products').send({ displayName: `Controle ${run}`, barcode: gtin(), catalogProductId: dorflex.id }).expect(201)).body as Json).id as string;
+    const detail = async () => (await admin('get', `/admin/products/${productId}`).expect(200)).body as Json;
+    expect((await detail()).catalog_state).toMatchObject({ mode: 'linked', external_id: String(run + 7) });
+
+    // Atualizar o vinculado: busca o item lá e a tributação de novo.
+    let before = requests.length;
+    expect((await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(200)).body).toEqual({ status: 'ok', mode: 'linked' });
+    expect(requests.slice(before).map((r) => r.path)).toEqual(expect.arrayContaining([`/api/v1/products/${run + 7}`, `/api/v1/products/${run + 7}/tax?uf=SP`]));
+
+    // Bloquear: o Catálogo muda o nome, a rotina do dia atualiza o item, mas o produto fica como estava.
+    await admin('post', `/admin/products/${productId}/catalog/block`).expect(200);
+    expect((await detail()).catalog_state.mode).toBe('blocked');
+    const kept = (await detail()).catalog_name as string;
+    version += 1;
+    items = items.map((item) => (item.id === run + 7 ? { ...item, name: `Controle Novo Nome ${run}` } : item));
+    expect(await service.sync('manual')).toBe('updated');
+    expect((await detail()).catalog_name).toBe(kept);
+    // Atualizar a pedido: a cópia recebe o nome novo e a tributação dela vem por estado.
+    before = requests.length;
+    expect((await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(200)).body).toEqual({ status: 'ok', mode: 'blocked' });
+    expect((await detail()).catalog_name).toBe(`Controle Novo Nome ${run}`);
+    expect(requests.slice(before).some((r) => r.path === `/api/v1/products/${run + 7}/tax?uf=SP`)).toBe(true);
+    expect(((await admin('get', `/admin/products/${productId}/tax`).expect(200)).body as Json[]).find((r) => r.branch_id === CENTRO)).toMatchObject({ status: 'ok', cfop: '5405' });
+
+    // Catálogo fora do ar: FA235; item que não está mais lá: FA234. O produto continua como estava.
+    await offline(async () => {
+      expect(codeOf(await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(503))).toBe('FA235');
+    });
+    const saved = items;
+    items = items.filter((item) => item.id !== run + 7);
+    expect(codeOf(await admin('post', `/admin/products/${productId}/catalog/unblock`).expect(409))).toBe('FA234');
+    items = saved;
+    expect((await detail()).catalog_state.mode).toBe('blocked');
+
+    // Voltar a seguir o Catálogo.
+    await admin('post', `/admin/products/${productId}/catalog/unblock`).expect(200);
+    expect((await detail()).catalog_state).toMatchObject({ mode: 'linked', item_id: dorflex.id });
+
+    // Desvincular: fica com os dados como próprios; atualizar não vale mais.
+    await admin('post', `/admin/products/${productId}/catalog/detach`).expect(200);
+    expect((await detail()).catalog_state).toMatchObject({ mode: 'detached', external_id: null });
+    expect(codeOf(await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(409))).toBe('FA232');
+    expect(codeOf(await admin('post', `/admin/products/${productId}/catalog/block`).expect(409))).toBe('FA232');
+    // Sem permissão de cadastrar produto: FA002.
+    expect(codeOf(await admin('post', `/admin/products/${productId}/catalog/detach`, OPERATOR).expect(403))).toBe('FA002');
+
+    const history = (await admin('get', `/admin/products/${productId}/catalog-history`).expect(200)).body as Json[];
+    expect(history.map((h) => h.kind)).toEqual(['detached', 'unblocked', 'refreshed', 'blocked', 'refreshed', 'linked']);
+  });
+
+  it('atualizar em lote: registra nos vinculados e busca a lista do Catálogo em segundo plano', async () => {
+    const before = requests.length;
+    const body = (await admin('post', '/admin/catalog/refresh-linked').expect(202)).body as Json;
+    expect(body.products).toBeGreaterThanOrEqual(1);
+    await service.lastRefresh;
+    expect(requests.slice(before).filter((r) => r.path === '/api/v1/catalog.json')).toHaveLength(1);
+    const history = (await admin('get', `/admin/products/${linkedProduct}/catalog-history`).expect(200)).body as Json[];
+    expect(history[0].kind).toBe('refreshed');
+    expect(codeOf(await admin('post', '/admin/catalog/refresh-linked', OPERATOR).expect(403))).toBe('FA002');
   });
 
   it('salvar a chave da filial começa a cópia na hora, sem esperar a próxima hora', async () => {

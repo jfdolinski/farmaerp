@@ -196,7 +196,8 @@ export class ProductsController {
                 app.product_kind_locked(p.id) AS kind_locked,
                 cp.name AS catalog_name, cp.active_ingredient, m.name AS catalog_manufacturer,
                 cp.brand AS catalog_brand, cp.department AS catalog_department,
-                cp.ms_registration, cp.controlled_class, cp.ncm, cp.cest
+                cp.ms_registration, cp.controlled_class, cp.ncm, cp.cest,
+                app.product_catalog_state(p.id) AS catalog_state
            FROM v_product p
            LEFT JOIN v_catalog_product cp ON cp.id = p.catalog_product_id
            LEFT JOIN v_catalog_manufacturer m ON m.id = cp.manufacturer_id
@@ -511,6 +512,43 @@ export class ProductsController {
       }
       return withMainImage(client, rows, 'id');
     });
+  }
+
+  /** Bloquear a atualização pelo Catálogo: o produto fica com a cópia do item de hoje. */
+  @Post('products/:id/catalog/block')
+  @HttpCode(200)
+  blockCatalog(@Param('id') id: string) {
+    return this.call('SELECT app.product_catalog_block($1)', [requireUuid(id)]);
+  }
+
+  /** Desvincular do Catálogo: os dados e a tributação de hoje ficam como próprios do produto. */
+  @Post('products/:id/catalog/detach')
+  @HttpCode(200)
+  detachCatalog(@Param('id') id: string) {
+    return this.call('SELECT app.product_catalog_detach($1)', [requireUuid(id)]);
+  }
+
+  /** Atualizar pelo Catálogo agora (vinculado ou bloqueado), direto na API do Catálogo. */
+  @Post('products/:id/catalog/refresh')
+  @HttpCode(200)
+  async refreshCatalog(@Param('id') id: string) {
+    const { mode } = await this.catalogSync.refreshProduct(requireUuid(id));
+    return { status: 'ok', mode };
+  }
+
+  /** Voltar a seguir o Catálogo (o bloqueado volta ao item de lá). */
+  @Post('products/:id/catalog/unblock')
+  @HttpCode(200)
+  async unblockCatalog(@Param('id') id: string) {
+    await this.catalogSync.unblockProduct(requireUuid(id));
+    return { status: 'ok' };
+  }
+
+  /** Atualizar pelo Catálogo todos os produtos vinculados do grupo (em segundo plano). */
+  @Post('catalog/refresh-linked')
+  @HttpCode(202)
+  async refreshLinked() {
+    return { products: await this.catalogSync.refreshLinked() };
   }
 
   /** Auditoria do Catálogo no produto: buscas e vínculos, do mais novo para o mais antigo. */

@@ -30,6 +30,7 @@ import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { CatalogSearchButton } from "../catalog-search";
 import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
+import { CatalogControl, CatalogState } from "../catalog-control";
 
 interface AverageCostRow {
   branch_id: string;
@@ -55,6 +56,7 @@ interface ProductDetail extends ProductValues {
   controlled_class: string | null;
   ncm: string | null;
   cest: string | null;
+  catalog_state: CatalogState | null;
   barcodes: BarcodeRow[];
   grid: BranchRow[];
   pmc: PmcRow[];
@@ -241,6 +243,9 @@ async function ProductContent({ params, searchParams }: { params: Params; search
                       .join(" · ")}
                   </p>
                   <p className={styles.hint}>Estes dados vêm do Catálogo e não são editados pela loja.</p>
+                  {product.catalog_state && (
+                    <CatalogControl productId={product.id} state={product.catalog_state} canManage={canManage} />
+                  )}
                 </>
               ) : (
                 <>

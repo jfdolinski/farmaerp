@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RefreshLinkedButton } from "./catalog-control";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
@@ -70,6 +71,7 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
         <h1>Produtos</h1>
         <div className={styles.nav}>
           {canManage && <Link href="/produtos/novo">Novo produto</Link>}
+          {canManage && <RefreshLinkedButton />}
           <Link href="/produtos/estrutura">Estrutura</Link>
         </div>
       </div>

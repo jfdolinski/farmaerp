@@ -130,6 +130,14 @@ describe('cliente HTTP do Catálogo', () => {
     await expect(client(() => new Response('x', { status: 500 })).barcode('1')).rejects.toBeInstanceOf(CatalogUnavailable);
   });
 
+  it('item pelo número: 404 é null; resposta sem objeto lança', async () => {
+    expect(await client(() => Response.json({ id: 9, name: 'Item' })).product('9')).toEqual({ id: 9, name: 'Item' });
+    expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/products/9`, headers: { 'X-Api-Key': 'cat_segredo' } });
+    expect(await client(() => new Response('{}', { status: 404 })).product('9')).toBeNull();
+    await expect(client(() => new Response('null')).product('9')).rejects.toBeInstanceOf(CatalogUnavailable);
+    await expect(client(() => new Response('x', { status: 500 })).product('9')).rejects.toBeInstanceOf(CatalogUnavailable);
+  });
+
   it('busca por texto: vai codificada, até 20, com a chave no cabeçalho; resposta sem lista ou com erro lança', async () => {
     expect(await client(() => Response.json({ total: 1, items: [{ id: 5, name: 'Dorflex' }] })).search('dor & flex')).toEqual([{ id: 5, name: 'Dorflex' }]);
     expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/products?q=dor%20%26%20flex&limit=20`, headers: { 'X-Api-Key': 'cat_segredo' } });
