@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:farmaerp_pdv/core/error_display.dart';
 import 'package:farmaerp_pdv/core/secret_store.dart';
 import 'package:farmaerp_pdv/fiscal/nfce_credentials.dart';
 import 'package:farmaerp_pdv/fiscal/nfce_emitter.dart';
@@ -14,6 +15,8 @@ import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
+import 'package:farmaerp_pdv/pos/sale_search_dialog.dart';
+import 'package:farmaerp_pdv/ui/caps.dart' show caps;
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -71,7 +74,15 @@ PullItem product(String id, int code, String name, String barcode, {List<Map<Str
   },
 );
 
-Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true, bool ibsCbs = false, int regime = 1, Map<String, dynamic>? responsible}) async {
+Future<LocalDatabase> seeded(
+  String pin, {
+  String? credentialVersion,
+  bool enabled = true,
+  bool ibsCbs = false,
+  int regime = 1,
+  Map<String, dynamic>? responsible,
+  List<String> operatorPermissions = const ['sales.sell'],
+}) async {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 8, until: '10', items: [
@@ -91,7 +102,7 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
         'fixed_seller_id': operatorId,
       }),
       PullItem(type: 'user', id: operatorId, data: {
-        'code': 3, 'name': 'Operador Centro', 'is_admin': false, 'roles': const [], 'permissions': const ['sales.sell'],
+        'code': 3, 'name': 'Operador Centro', 'is_admin': false, 'roles': const [], 'permissions': operatorPermissions,
         'limits': const {}, 'pin_hash': pin,
       }),
       PullItem(type: 'user', id: supervisorId, data: {
@@ -142,8 +153,20 @@ void main() {
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
     DateTime Function()? clock,
+    List<String> operatorPermissions = const ['sales.sell'],
+    Future<Map<String, dynamic>> Function(String userId, Map<String, String> filter)? searchSales,
+    Future<Map<String, dynamic>> Function(String userId, String kind, String id)? fetchSaleDetail,
+    FakePrinter? printer,
   }) async {
-    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled, ibsCbs: ibsCbs, regime: regime, responsible: responsible);
+    database = await seeded(
+      pin,
+      credentialVersion: credentialVersion,
+      enabled: enabled,
+      ibsCbs: ibsCbs,
+      regime: regime,
+      responsible: responsible,
+      operatorPermissions: operatorPermissions,
+    );
     addTearDown(database.close);
     final store = _Store()..values['terminal_fiscal_seed'] = _fixture['seed'] as String;
     final credentials = NfceCredentialService(api: _Api(), database: database, store: store);
@@ -163,9 +186,11 @@ void main() {
       ),
       database: database,
       auth: PosAuth(database: database),
-      printer: () => FakePrinter(),
+      printer: () => printer ?? FakePrinter(),
       terminalNumber: () => 1,
       cancelNfce: cancelNfce,
+      searchSales: searchSales,
+      fetchSaleDetail: fetchSaleDetail,
       syncNow: syncNow,
       clock: clock,
     );
@@ -434,6 +459,239 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('cancel-sale')), findsNothing);
     expect(find.byKey(const Key('reprint')), findsNothing);
+  });
+
+  group('consulta de vendas', () {
+    Future<void> markSent() async {
+      final batch = database.nextOutboxBatch();
+      database.markSent(batch, [for (final item in batch) PushResult(id: item.id, status: 'applied', result: 'applied')], now: DateTime.now());
+    }
+
+    test('só com a permissão: passa quem está no caixa e o filtro; sem internet vira o aviso de conexão', () async {
+      final asked = <(String, Map<String, String>)>[];
+      Object? failure;
+      Future<Map<String, dynamic>> search(String userId, Map<String, String> filter) async {
+        asked.add((userId, filter));
+        if (failure != null) throw failure;
+        return {'rows': const [], 'truncated': false};
+      }
+
+      await setUpPos(searchSales: search);
+      expect(controller.canSearchSales, isFalse);
+      expect((await controller.loadSaleSearch({'from': 'a'})).code, 'FA002');
+      expect(asked, isEmpty);
+
+      await setUpPos(searchSales: search, operatorPermissions: const ['sales.sell', 'pdv.sales_search']);
+      expect(controller.canSearchSales, isTrue);
+      final result = await controller.loadSaleSearch({'from': 'a', 'to': 'b'});
+      expect(result.code, isNull);
+      expect(asked.single.$1, operatorId);
+      expect(asked.single.$2, {'from': 'a', 'to': 'b'});
+      failure = const ApiException('FA001');
+      expect((await controller.loadSaleSearch({'from': 'a'})).code, 'FA984');
+      failure = const ApiException('FA709');
+      expect((await controller.loadSaleSearch({'from': 'a'})).code, 'FA709');
+    });
+
+    test('cancela uma venda anterior deste caixa; venda de outro caixa não se cancela daqui', () async {
+      final asked = <String>[];
+      final now = DateTime.parse('2026-11-26T15:10:00-03:00');
+      await setUpPos(
+        cancelNfce: (documentId, reason, supervisorId) async {
+          asked.add(documentId);
+          return const {'cash': 10, 'cash_refund': 'same_session'};
+        },
+        clock: () => now,
+        syncNow: markSent,
+      );
+      final first = await sell('7890000000017');
+      final firstCode = controller.lastSale!.code;
+      await sell('7890000000017');
+      // O botão da última venda não alcança a primeira; a consulta sim.
+      expect(controller.cancelableDocument(first), isNotNull);
+      expect(controller.cancelableDocument('019a0000-0000-7000-8000-00000000ffff'), isNull);
+      expect(
+        await controller.cancelSale(saleId: first, saleCode: firstCode, reason: 'Cliente desistiu da compra', supervisorCode: '7', supervisorPin: '2468'),
+        isTrue,
+      );
+      expect(asked.single, database.nfceOfSale(first)!.id);
+      expect(database.nfceOfSale(first)!.status, 'canceled');
+      expect(controller.info, contains('Venda $firstCode cancelada'));
+      // A última venda continua cancelável pelo botão de sempre.
+      expect(controller.lastSaleCanceled, isFalse);
+      expect(controller.cancelableNfce, isNotNull);
+      expect(controller.cancelableDocument(first), isNull);
+    });
+
+    test('reimprime a nota de uma venda deste caixa', () async {
+      final printer = FakePrinter();
+      await setUpPos(printer: printer);
+      final saleId = await sell('7890000000017');
+      final code = controller.lastSale!.code;
+      printer.printed.clear();
+      expect(await controller.reprintSale(saleId, code), isTrue);
+      expect(printer.printed[code]!.singleWhere((line) => line.qr).text, database.nfceOfSale(saleId)!.qrCode);
+      expect(await controller.reprintSale('019a0000-0000-7000-8000-00000000ffff', 'X'), isFalse);
+    });
+
+    testWidgets('tela: filtros, lista, detalhe com o lote do item e as ações da venda deste caixa', (tester) async {
+      final now = DateTime.parse('2026-11-26T15:10:00-03:00');
+      final searched = <Map<String, String>>[];
+      late String saleId;
+      late String code;
+      await tester.runAsync(() async {
+        await setUpPos(
+          operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
+          cancelNfce: (documentId, reason, supervisorId) async => const {'cash': 10, 'cash_refund': 'same_session'},
+          clock: () => now,
+          syncNow: markSent,
+          searchSales: (userId, filter) async {
+            searched.add(filter);
+            return {
+              'truncated': false,
+              'rows': [
+                {
+                  'kind': 'sale', 'id': saleId, 'type': 'nfce', 'code': code, 'at': '2026-11-26T18:00:00Z', 'status': 'authorized',
+                  'total': 12.9, 'mine': true, 'terminal': 'Caixa 1', 'customer_name': null, 'seller_name': 'Operador Centro',
+                  'operator_name': 'Operador Centro', 'payments': ['cash'], 'series': 1, 'number': 42, 'simulated': false,
+                },
+                {
+                  'kind': 'quote', 'id': '019a0000-0000-7000-8000-0000000000aa', 'type': 'quote', 'code': 'O-7', 'at': '2026-11-26T17:00:00Z',
+                  'status': 'open', 'total': 10, 'mine': false, 'terminal': 'Caixa 2', 'payments': null,
+                },
+              ],
+            };
+          },
+          fetchSaleDetail: (userId, kind, id) async => {
+            'kind': 'sale', 'id': saleId, 'code': code, 'at': '2026-11-26T18:00:00Z', 'status': 'authorized', 'type': 'nfce', 'mine': true,
+            'subtotal': 12.9, 'discount_total': 0, 'total': 12.9,
+            'document': {'model': '65', 'series': 1, 'number': 42, 'access_key': '3526', 'status': 'authorized', 'protocol': '1352', 'simulated': false},
+            'items': [
+              {'line': 1, 'product_code': '1', 'product_name': 'Dipirona Sódica 500 mg', 'quantity': 1, 'unit_price': 12.9, 'discount': 0, 'total': 12.9,
+               'returned_quantity': 0, 'batches': [{'batch_number': 'LT77', 'expires_on': '2090-01-31', 'quantity': 1}]},
+              {'line': 2, 'product_code': '2', 'product_name': 'Produto sem lote', 'quantity': 2, 'unit_price': 1, 'discount': 0, 'total': 2,
+               'returned_quantity': 0, 'batches': const []},
+            ],
+            'payments': [{'method': 'cash', 'amount': 20, 'change': 7.1}],
+            'returns': const [],
+          },
+        );
+        saleId = await sell('7890000000017');
+        code = controller.lastSale!.code;
+      });
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaleSearchDialog(controller: controller, now: () => DateTime(2026, 11, 26, 15, 10)))));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      // Abre buscando hoje, das 00:00 até o minuto atual (inteiro).
+      expect(searched.single, {
+        'from': DateTime(2026, 11, 26).toUtc().toIso8601String(),
+        'to': DateTime(2026, 11, 26, 15, 11).toUtc().toIso8601String(),
+      });
+      expect(find.byKey(Key('sales-row-$saleId')), findsOneWidget);
+      expect(find.text('CAIXA 2'), findsOneWidget);
+      expect(find.byKey(const Key('sales-detail')), findsNothing);
+
+      // Filtros de tipo e situação vão juntos.
+      await tester.tap(find.byKey(const Key('sales-type-nfce')));
+      await tester.tap(find.byKey(const Key('sales-status-canceled')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('sales-search')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(searched.last, containsPair('types', 'nfce'));
+      expect(searched.last, containsPair('statuses', 'canceled'));
+
+      // Período inválido: avisa sem perguntar à central.
+      await tester.enterText(find.byKey(const Key('sales-to-time')), '99:99');
+      await tester.tap(find.byKey(const Key('sales-search')));
+      await tester.pump();
+      expect(find.byKey(const Key('sales-error')), findsOneWidget);
+      expect(searched, hasLength(2));
+      await tester.enterText(find.byKey(const Key('sales-to-time')), '15:10');
+      await tester.tap(find.byKey(const Key('sales-search')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+
+      // Clicar na venda: detalhe embaixo, com o lote do primeiro item à esquerda.
+      await tester.tap(find.byKey(Key('sales-row-$saleId')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sales-detail')), findsOneWidget);
+      expect(find.byKey(const Key('sales-batch-LT77')), findsOneWidget);
+      expect(find.text('LOTES DO ITEM 1'), findsOneWidget);
+      // Clicar no item sem lote.
+      await tester.ensureVisible(find.byKey(const Key('sales-item-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sales-item-2')));
+      await tester.pump();
+      expect(find.text('LOTES DO ITEM 2'), findsOneWidget);
+      expect(find.text('SEM LOTE NESTE ITEM.'), findsOneWidget);
+      // Venda deste caixa, no prazo: cancelar e reimprimir.
+      expect(find.byKey(const Key('sales-cancel')), findsOneWidget);
+      expect(find.byKey(const Key('sales-reprint')), findsOneWidget);
+    });
+
+    testWidgets('tela: venda de outro caixa não tem cancelar nem reimprimir; sem internet mostra o aviso', (tester) async {
+      await tester.runAsync(() async {
+        await setUpPos(
+          operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
+          cancelNfce: (documentId, reason, supervisorId) async => const {},
+          searchSales: (userId, filter) async => {
+            'truncated': true,
+            'rows': [
+              {'kind': 'sale', 'id': '019a0000-0000-7000-8000-0000000000bb', 'type': 'nfce', 'code': '2-000001', 'at': '2026-11-26T18:00:00Z',
+               'status': 'authorized', 'total': 5, 'mine': false, 'terminal': 'Caixa 2', 'payments': ['pix']},
+            ],
+          },
+          fetchSaleDetail: (userId, kind, id) async => {
+            'kind': 'sale', 'id': id, 'code': '2-000001', 'status': 'authorized', 'mine': false, 'items': const [], 'payments': const [], 'returns': const [],
+          },
+        );
+      });
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaleSearchDialog(controller: controller))));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('DIMINUA O PERÍODO'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sales-row-019a0000-0000-7000-8000-0000000000bb')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sales-detail')), findsOneWidget);
+      expect(find.byKey(const Key('sales-cancel')), findsNothing);
+      expect(find.byKey(const Key('sales-reprint')), findsNothing);
+
+      await tester.runAsync(() async {
+        await setUpPos(
+          operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
+          searchSales: (userId, filter) async => throw const ApiException('FA001'),
+        );
+      });
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaleSearchDialog(key: UniqueKey(), controller: controller))));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sales-error')), findsOneWidget);
+      expect(find.textContaining(caps(ErrorDisplay.fromCode('FA984').message)), findsOneWidget);
+    });
+
+    testWidgets('barra: botão Vendas só com a permissão, apagado sem internet', (tester) async {
+      await tester.runAsync(() => setUpPos(searchSales: (userId, filter) async => const {}));
+      await tester.binding.setSurfaceSize(const Size(1600, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      expect(find.byKey(const Key('sales-open')), findsNothing);
+      await tester.runAsync(() => setUpPos(
+        operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
+        searchSales: (userId, filter) async => const {},
+      ));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller, online: false)));
+      final button = find.descendant(of: find.byKey(const Key('sales-open')), matching: find.byType(TextButton));
+      expect(tester.widget<TextButton>(button).onPressed, isNull);
+      await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller)));
+      expect(tester.widget<TextButton>(button).onPressed, isNotNull);
+    });
   });
 
   test('mensagem do cancelamento: sempre lembra da devolução; venda mantida pede a devolução', () {

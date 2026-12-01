@@ -1313,6 +1313,14 @@
       "fiscal_document_simulated_check"
     ]
   },
+  "FA709": {
+    "message": "O período da consulta de vendas não é válido.",
+    "action": "Informe o início antes do fim, com no máximo 31 dias entre eles.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA801": {
     "message": "A quantidade é maior que o saldo disponível.",
     "action": "Confira o saldo e a quantidade informada.",

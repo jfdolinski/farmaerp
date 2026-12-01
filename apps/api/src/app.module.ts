@@ -45,6 +45,7 @@ import { CashSessionsController } from './sales/cash-sessions.controller.js';
 import { QuotesController } from './sales/quotes.controller.js';
 import { TerminalQuotesController } from './terminals/terminal-quotes.controller.js';
 import { TerminalReturnsController } from './terminals/terminal-returns.controller.js';
+import { TerminalSaleSearchController } from './terminals/terminal-sale-search.controller.js';
 import { ReturnsController } from './sales/returns.controller.js';
 import { PdvAuthEventsController } from './auth/pdv-auth-events.controller.js';
 import { SalesController } from './sales/sales.controller.js';
@@ -153,6 +154,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     QuotesController,
     TerminalQuotesController,
     TerminalReturnsController,
+    TerminalSaleSearchController,
     PdvAuthEventsController,
     ReturnsController,
     OfflineRulesController,
