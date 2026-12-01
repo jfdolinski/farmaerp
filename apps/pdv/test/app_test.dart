@@ -298,6 +298,18 @@ class FakeApi implements TerminalApi {
     return openQuoteList;
   }
 
+  /// Separação: o que o caixa pediu e a resposta (por caminho, ou a função).
+  final separationCalls = <({String path, Map<String, Object?>? body})>[];
+  Object? Function(String path, Map<String, Object?>? body) separationReply = (_, _) => null;
+
+  @override
+  Future<Object?> separation({required String accessToken, required String path, Map<String, Object?>? body}) async {
+    separationCalls.add((path: path, body: body));
+    final reply = separationReply(path, body);
+    if (reply is ApiException) throw reply;
+    return reply;
+  }
+
   @override
   Future<Map<String, dynamic>> saleSearch({required String accessToken, required String userId, required Map<String, String> filter}) async {
     _maybeFail();

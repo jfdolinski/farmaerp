@@ -99,6 +99,7 @@ class PosController extends ChangeNotifier {
     this.cancelNfce,
     this.searchSales,
     this.fetchSaleDetail,
+    this.separationCall,
     this.danfePrinter,
     this.syncNow,
     this.logger,
@@ -211,6 +212,9 @@ class PosController extends ChangeNotifier {
 
   /// Detalhe da venda ou do orçamento da consulta (quem está no caixa, sale|quote, id). Com internet.
   final Future<Map<String, dynamic>> Function(String userId, String kind, String id)? fetchSaleDetail;
+
+  /// Separação dos pedidos de canais na central (caminho depois de /terminals/separation; com corpo, POST).
+  final Future<Object?> Function(String path, Map<String, Object?>? body)? separationCall;
 
   /// Impressão do DANFE A4 da NF-e de venda (null: o caixa não imprime A4).
   final DanfePrinter? danfePrinter;
@@ -1101,6 +1105,20 @@ class PosController extends ChangeNotifier {
       }
       final orders = [for (final quote in quotes) if (quote['source'] == 'flow') flowOrderText(quote)];
       cart.orderNote = orders.isEmpty ? null : orders.join('\n');
+      // Pedido de entrega de canal: a venda já sai como entrega, com o endereço e o contato do pedido
+      // (o caixa ajusta a forma e o pagamento no F5). Retirada fica como venda de balcão.
+      final channelDelivery = quotes
+          .where((quote) => quote['source'] != null && quote['source'] != 'pdv' && quote['fulfillment'] == 'delivery')
+          .firstOrNull;
+      final channelAddress = '${channelDelivery?['delivery_address'] ?? ''}'.trim();
+      if (channelDelivery != null && channelAddress.length >= 5) {
+        cart.delivery = SaleDelivery(
+          address: channelAddress,
+          contactName: channelDelivery['contact_name'] as String?,
+          phone: channelDelivery['contact_phone'] as String?,
+          note: channelDelivery['customer_note'] as String?,
+        );
+      }
       // Entrega do orçamento (a do primeiro que tiver): forma, taxa e pagamento combinado. A taxa
       // volta com o valor combinado (não o do cadastro).
       final quoteDelivery = quotes.map((quote) => quote['delivery']).whereType<Map<String, dynamic>>().firstOrNull;
@@ -1139,9 +1157,9 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  /// Entrega pelo Flow: em qualquer tela de venda (caixa, autoatendimento e orçamento), com itens
-  /// na venda e quando a venda não veio de pedido do Flow.
-  bool get canDeliver => (quoteMode || session != null) && !cart.isEmpty && cart.orderNote == null && !paying;
+  /// Entrega: em qualquer tela de venda (caixa, autoatendimento e orçamento), com itens na venda.
+  /// Pedido de entrega do Flow já vem marcado; o caixa pode ajustar (a entrega fica só no FarmaERP).
+  bool get canDeliver => (quoteMode || session != null) && !cart.isEmpty && !paying;
 
   /// Total da venda sem a taxa de entrega (para conferir a forma combinada com a taxa nova).
   int get totalWithoutDeliveryFeeCents =>
@@ -1171,10 +1189,6 @@ class PosController extends ChangeNotifier {
   /// observação até 500 e referência até 200. Agendada precisa da data e hora. Pagar na entrega: a
   /// forma combinada (dinheiro, cartão e PIX) fecha o total com a taxa, e o troco para cobre o dinheiro.
   bool applyDelivery(SaleDelivery delivery) {
-    if (cart.orderNote != null) {
-      _fail('FA666');
-      return false;
-    }
     if (!canDeliver) return false;
     String? clean(String? value) {
       final text = (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -3144,6 +3158,26 @@ class PosController extends ChangeNotifier {
 
   /// A consulta de vendas aparece para quem está no caixa com a permissão (e com a central ligada).
   bool get canSearchSales => searchSales != null && can('pdv.sales_search');
+
+  /// Separação dos pedidos: só com a permissão e a ligação com a central.
+  bool get canSeparate => separationCall != null && can('pdv.separation');
+
+  /// Chamada da separação com quem está no terminal ([path] recebe o id dele; o corpo leva userId).
+  /// Devolve a resposta ou o código do erro (sem internet: FA984).
+  Future<({Object? data, String? code})> separationRequest(String Function(String userId) path, [Map<String, Object?>? body]) async {
+    final call = separationCall;
+    final user = actor;
+    if (call == null) return (data: null, code: 'FA984');
+    if (user == null || !user.can('pdv.separation')) return (data: null, code: 'FA002');
+    try {
+      return (data: await call(path(user.id), body == null ? null : {...body, 'userId': user.id}), code: null);
+    } on ApiException catch (error) {
+      return (data: null, code: _onlineCode(error.code));
+    }
+  }
+
+  /// Quem libera a separação sem conferir tudo: código e PIN de quem tem a permissão (pode ser quem separa).
+  Future<LocalUser?> authorizeCheckoutRelease(String code, String pin) => authorize('pdv.checkout_release', code, pin, allowSelf: true);
 
   static String _onlineCode(String code) => const {'FA001', 'FA008', 'FA009'}.contains(code) ? 'FA984' : code;
 

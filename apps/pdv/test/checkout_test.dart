@@ -595,17 +595,37 @@ void main() {
       expect(controller.setDelivery(address: 'Rua das Flores, 10'), isTrue);
     });
 
-    test('pedido do Flow não marca entrega (o Flow já cuida)', () async {
+    test('pedido de entrega do Flow já entra como entrega, com o endereço e o contato; o caixa ajusta; retirada não', () async {
       await ready();
       api.quoteResponse['F000012'] = {
         'id': '019a0000-0000-7000-8000-0000000000fb', 'code': 'F000012', 'card_number': null, 'seller_id': null, 'customer_id': null,
-        'total': 10, 'source': 'flow', 'fulfillment': 'delivery', 'delivery_address': 'Rua A, 1', 'prepaid': false,
+        'total': 10, 'source': 'flow', 'fulfillment': 'delivery', 'delivery_address': 'Rua A, 100', 'prepaid': false,
+        'contact_name': 'Joana', 'contact_phone': '41999990000', 'customer_note': 'Portão azul',
         'items': [{'line': 1, 'product_id': dipirona, 'quantity': 1, 'unit_price': 10, 'discount': 0, 'total': 10, 'release': null}],
       };
       expect(await controller.loadQuote('F000012'), isTrue);
-      expect(controller.canDeliver, isFalse);
-      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isFalse);
-      expect(noticeCode(), 'FA666');
+      final delivery = controller.cart.delivery!;
+      expect([delivery.address, delivery.contactName, delivery.phone, delivery.note, delivery.onDelivery], ['Rua A, 100', 'Joana', '41999990000', 'Portão azul', false]);
+      expect(controller.canDeliver, isTrue);
+      expect(controller.setDelivery(address: 'Rua das Flores, 10'), isTrue);
+      expect(controller.cart.delivery!.address, 'Rua das Flores, 10');
+      for (final line in controller.cart.lines) {
+        if (line.checkedMilli != null) line.checkedMilli = line.quantityMilli;
+      }
+      controller.startPayment();
+      controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: controller.cart.totalCents));
+      await controller.finish();
+      expect(controller.notice, isNull);
+      final sent = database.nextOutboxBatch();
+      expect(sent.map((item) => item.kind), containsAllInOrder(['sale', 'sale_delivery']));
+      expect(sent.firstWhere((item) => item.kind == 'sale_delivery').payload['address'], 'Rua das Flores, 10');
+      // Retirada: venda de balcão.
+      api.quoteResponse['F000013'] = {
+        ...api.quoteResponse['F000012']! as Map<String, dynamic>,
+        'id': '019a0000-0000-7000-8000-0000000000fc', 'code': 'F000013', 'fulfillment': 'pickup', 'delivery_address': null,
+      };
+      expect(await controller.loadQuote('F000013'), isTrue);
+      expect(controller.cart.delivery, isNull);
     });
 
     test('taxa pelo Flow: a resposta vira a taxa; sem resposta, pede a taxa digitada', () async {
