@@ -5,6 +5,7 @@ import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
 import 'receipt.dart';
+import 'receipt_raster.dart';
 
 /// Impressoras instaladas no Windows (fila de impressão). Fora do Windows, lista vazia.
 List<String> windowsPrinters() {
@@ -33,7 +34,7 @@ class WindowsEscPosPrinter implements ReceiptPrinter {
 
   @override
   Future<void> print(String saleCode, List<ReceiptLine> lines) async {
-    final data = encodeEscPos(lines);
+    final data = await escPosWithImages(lines);
     using((arena) {
       final handlePointer = arena<Pointer>();
       if (!OpenPrinter(printerName.toPcwstr(allocator: arena), handlePointer, null).value) {

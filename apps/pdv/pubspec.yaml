@@ -7,6 +7,7 @@ environment:
   sdk: ^3.13.7
 
 dependencies:
+  barcode: 2.2.9
   cryptography: ^2.9.0
   ffi: 2.2.0
   flutter:

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:xml/xml.dart';
 
 import '../local/local_database.dart' show LocalNfce;
 import 'cart.dart';
@@ -12,20 +13,100 @@ import 'money.dart';
 /// Colunas da bobina de 80 mm em fonte normal.
 const receiptWidth = 48;
 
+/// Colunas na letra menor (fonte B da térmica). Linha maior que [receiptWidth] sai nela, inteira:
+/// o comprovante nunca quebra uma linha para caber.
+const receiptSmallWidth = 64;
+
 /// Linha do comprovante, com destaque opcional. [barcode] imprime o texto como código de barras
 /// (Code 128), centralizado e com o texto embaixo.
 class ReceiptLine {
-  const ReceiptLine(this.text, {this.bold = false, this.center = false}) : barcode = false, qr = false;
-  const ReceiptLine.barcode(this.text) : bold = false, center = true, barcode = true, qr = false;
+  const ReceiptLine(this.text, {this.bold = false, this.center = false}) : barcode = false, qr = false, side = const [];
+  const ReceiptLine.barcode(this.text) : bold = false, center = true, barcode = true, qr = false, side = const [];
 
   /// QR Code (o da consulta da NFC-e).
-  const ReceiptLine.qr(this.text) : bold = false, center = true, barcode = false, qr = true;
+  const ReceiptLine.qr(this.text) : bold = false, center = true, barcode = false, qr = true, side = const [];
+
+  /// QR Code à esquerda e as linhas [side] à direita (bloco fiscal do DANFE NFC-e). Na térmica o
+  /// bloco sai como imagem; cada linha do lado diminui a letra até caber.
+  const ReceiptLine.qrBlock(this.text, this.side) : bold = false, center = true, barcode = false, qr = true;
 
   final String text;
   final bool bold;
   final bool center;
   final bool barcode;
   final bool qr;
+
+  /// Linhas ao lado do QR Code (vazio: QR sozinho).
+  final List<ReceiptLine> side;
+
+  /// Não cabe na letra normal: sai na letra menor, sem quebrar.
+  bool get small => !qr && !barcode && text.length > receiptWidth;
+}
+
+/// Todos os textos do comprovante, inclusive os do lado do QR Code (para conferir e testar).
+List<String> receiptTexts(List<ReceiptLine> lines) => [
+  for (final line in lines) ...[
+    if (!line.qr) line.text,
+    for (final item in line.side) item.text,
+  ],
+];
+
+/// Item do cupom: código, descrição, quantidade, preço, desconto e total do item.
+typedef ReceiptItem = ({String code, String name, int quantityMilli, int unitPriceCents, int discountCents, int totalCents});
+
+String _plainMoney(int cents) => formatCents(cents).replaceFirst('R\$', '').trim();
+
+/// Descrição no tamanho da coluna: no máximo [max] caracteres, terminando em "..." quando corta.
+String receiptName(String name, int max) {
+  final text = name.trim();
+  if (text.length <= max) return text;
+  if (max <= 3) return text.substring(0, max);
+  return '${text.substring(0, max - 3).trimRight()}...';
+}
+
+/// Limite da descrição do item no cupom.
+const receiptNameMax = 15;
+
+/// Itens em colunas, um por linha: o cabeçalho, a linha tracejada e os itens. As colunas de código,
+/// quantidade e valores têm a largura do maior valor; a descrição fica com o que sobra (até
+/// [receiptNameMax], com "..." quando corta, e no mínimo 5). Se nem assim couber, a linha sai na
+/// letra menor, sem quebrar.
+List<ReceiptLine> receiptItemTable(List<ReceiptItem> items) {
+  String quantity(ReceiptItem item) => formatMilli(item.quantityMilli);
+  String discount(ReceiptItem item) => item.discountCents > 0 ? _plainMoney(item.discountCents) : '';
+  int widest(String label, Iterable<String> values) => values.fold(label.length, (max, value) => value.length > max ? value.length : max);
+  final indexWidth = widest('#', [for (var i = 1; i <= items.length; i += 1) '$i']);
+  final codeWidth = widest('CÓD', items.map((item) => item.code));
+  final quantityWidth = widest('QTD', items.map(quantity));
+  final unitWidth = widest('UNIT', items.map((item) => _plainMoney(item.unitPriceCents)));
+  final discountWidth = widest('DESC', items.map(discount));
+  final totalWidth = widest('TOTAL', items.map((item) => _plainMoney(item.totalCents)));
+  final fixed = indexWidth + codeWidth + quantityWidth + unitWidth + discountWidth + totalWidth + 6;
+  final nameWidth = receiptWidth - fixed < 5 ? 5 : receiptWidth - fixed;
+  final nameMax = nameWidth < receiptNameMax ? nameWidth : receiptNameMax;
+  String row(String index, String code, String name, String qty, String unit, String disc, String total) => [
+    index.padRight(indexWidth),
+    code.padRight(codeWidth),
+    name.padRight(nameWidth),
+    qty.padLeft(quantityWidth),
+    unit.padLeft(unitWidth),
+    disc.padLeft(discountWidth),
+    total.padLeft(totalWidth),
+  ].join(' ');
+  return [
+    ReceiptLine(row('#', 'CÓD', receiptName('DESCRIÇÃO', nameWidth).replaceAll('...', ''), 'QTD', 'UNIT', 'DESC', 'TOTAL')),
+    ReceiptLine('-' * receiptWidth),
+    for (final (index, item) in items.indexed)
+      ReceiptLine(row(
+        '${index + 1}',
+        item.code,
+        receiptName(item.name, nameMax),
+        quantity(item),
+        _plainMoney(item.unitPriceCents),
+        discount(item),
+        _plainMoney(item.totalCents),
+      )),
+  ];
 }
 
 String _cnpj(String? value) => value == null || value.length != 14
@@ -51,11 +132,27 @@ List<String> _wrap(String text) {
   return lines;
 }
 
-/// Partes numa linha só (separadas por " · ") quando cabem; senão, cada parte na sua linha.
-List<String> _joinOrSplit(List<String> parts) {
+/// Partes numa linha só (separadas por " · ") quando cabem; senão, cada parte na sua linha (que,
+/// com [wrap] falso, não quebra: sai na letra menor se não couber).
+List<String> _joinOrSplit(List<String> parts, {bool wrap = true}) {
   final joined = parts.join(' · ');
-  return joined.length <= receiptWidth ? [joined] : [for (final part in parts) ..._wrap(part)];
+  return joined.length <= receiptWidth ? [joined] : [for (final part in parts) ...(wrap ? _wrap(part) : [part])];
 }
+
+/// Título do DANFE NFC-e, em duas linhas de propósito (como no modelo do manual).
+const danfeNfceTitle = [
+  ReceiptLine('DANFE NFC-e - Documento Auxiliar da Nota Fiscal', bold: true, center: true),
+  ReceiptLine('de Consumidor Eletrônica', center: true),
+];
+
+ReceiptItem _cartItem(CartLine line) => (
+  code: '${line.product.code}',
+  name: line.product.name,
+  quantityMilli: line.quantityMilli,
+  unitPriceCents: line.unitPriceCents,
+  discountCents: line.discountCents,
+  totalCents: line.totalCents,
+);
 
 /// Comprovante não fiscal da venda. A nota fiscal fica pendente até a emissão (Etapa 8).
 List<ReceiptLine> buildReceipt({
@@ -88,47 +185,38 @@ List<ReceiptLine> buildReceipt({
   final split = nfce != null && nfce.printable && cart.lines.any((line) => line.product.isService);
   final shown = split ? cart.lines.where((line) => !line.product.isService).toList() : cart.lines;
   final services = split ? cart.lines.where((line) => line.product.isService).toList() : const <CartLine>[];
+  final table = receiptItemTable([for (final line in shown) _cartItem(line)]);
 
   return [
     ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true),
     ReceiptLine('${branch['name'] ?? ''} · CNPJ ${_cnpj(branch['cnpj'] as String?)}', center: true),
-    if (address.isNotEmpty) for (final line in _wrap(address)) ReceiptLine(line, center: true),
+    // Nenhuma linha quebra: a que não cabe sai na letra menor.
+    if (address.isNotEmpty) ReceiptLine(address, center: true),
     // Papel curto: sem linhas em branco entre os blocos, e o que cabe numa linha vai junto.
-    if (nfce != null && nfce.printable && !nfce.isNfe)
-      for (final (index, line) in _wrap('DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica').indexed)
-        ReceiptLine(line, bold: index == 0, center: true)
+    if (nfce != null && nfce.printable && !nfce.isNfe) ...danfeNfceTitle
     else
       const ReceiptLine('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL', bold: true, center: true),
     ReceiptLine(_twoColumns('Venda $saleCode', when)),
     for (final text in _joinOrSplit([
       'Caixa $terminalNumber · Operador: $operatorName',
       if (cart.seller != null && cart.seller!.name != operatorName) 'Vendedor: ${cart.seller!.name}',
-    ]))
+    ], wrap: false))
       ReceiptLine(text),
     if (cart.quoteCode != null) ReceiptLine('Orçamento ${cart.quoteCode}'),
-    if (cart.delivery != null)
-      for (final text in _wrap(cart.delivery!.summary)) ReceiptLine(text, bold: true),
+    if (cart.delivery != null) ReceiptLine(cart.delivery!.summary, bold: true),
     if (customer != null)
-      for (final text in _wrap('Cliente: ${customer.name}${customer.documentMasked == null ? '' : ' · ${customer.documentMasked}'}'))
-        ReceiptLine(text),
-    ReceiptLine('-' * receiptWidth),
+      ReceiptLine('Cliente: ${customer.name}${customer.documentMasked == null ? '' : ' · ${customer.documentMasked}'}'),
+    // Itens numa linha só, com o nome das colunas acima da linha tracejada; o desconto do item vai
+    // na coluna DESC.
+    ...table.take(2),
     for (var index = 0; index < shown.length; index += 1) ...[
-      for (final text in _wrap('${index + 1} ${shown[index].product.code} ${shown[index].product.name}')) ReceiptLine(text),
-      ReceiptLine(_twoColumns(
-        '  ${formatMilli(shown[index].quantityMilli)} x ${formatCents(shown[index].unitPriceCents)}',
-        formatCents(shown[index].totalCents),
-      )),
-      for (final applied in shown[index].autoApplied)
-        ReceiptLine(_twoColumns('  ${_cut(applied.name, receiptWidth - 14)}', '-${formatCents(applied.amountCents)}')),
-      if (shown[index].manualDiscountCents > 0)
-        ReceiptLine(_twoColumns('  desconto', '-${formatCents(shown[index].manualDiscountCents)}')),
+      table[index + 2],
       // Controlado: lote e receita. O documento do comprador não sai no papel.
       if (shown[index].controlled case final controlled?) ...[
-        for (final text in _wrap(controlled.isPending
+        ReceiptLine(controlled.isPending
             ? '  Controlado: dados da receita pendentes'
             : '  Lote ${controlled.batch!.number} · ${controlled.form!.type.label}'
-              '${controlled.form!.number.trim().isEmpty ? '' : ' nº ${controlled.form!.number.trim()}'}'))
-          ReceiptLine(text),
+              '${controlled.form!.number.trim().isEmpty ? '' : ' nº ${controlled.form!.number.trim()}'}'),
         ReceiptLine('  Farmacêutico: ${controlled.pharmacistName}'),
       ],
     ],
@@ -136,10 +224,7 @@ List<ReceiptLine> buildReceipt({
     if (split) ...[
       ReceiptLine(_twoColumns('Total da nota fiscal', formatCents(shown.fold(0, (sum, line) => sum + line.totalCents)))),
       const ReceiptLine('Serviços (fora da nota fiscal):'),
-      for (final line in services) ...[
-        for (final text in _wrap('  ${line.product.code} ${line.product.name}')) ReceiptLine(text),
-        ReceiptLine(_twoColumns('  ${formatMilli(line.quantityMilli)} x ${formatCents(line.unitPriceCents)}', formatCents(line.totalCents))),
-      ],
+      ...receiptItemTable([for (final line in services) _cartItem(line)]).skip(2),
       ReceiptLine('-' * receiptWidth),
     ],
     if (cart.discountCents > 0) ReceiptLine(_twoColumns('Descontos', '-${formatCents(cart.discountCents)}')),
@@ -191,13 +276,87 @@ List<ReceiptLine> buildReceipt({
   ];
 }
 
+String _xmlText(XmlElement? parent, String name) => parent?.findElements(name).firstOrNull?.innerText.trim() ?? '';
+int _xmlCents(XmlElement? parent, String name) => ((double.tryParse(_xmlText(parent, name)) ?? 0) * 100).round();
+
+/// Forma de pagamento da NFC-e (tPag) no cupom.
+String _paymentLabel(String code, String other) => switch (code) {
+  '01' => 'Dinheiro',
+  '02' => 'Cheque',
+  '03' => 'Cartão de crédito',
+  '04' => 'Cartão de débito',
+  '05' => 'Crediário',
+  '10' => 'Vale-alimentação',
+  '11' => 'Vale-refeição',
+  '12' => 'Vale-presente',
+  '13' => 'Vale-combustível',
+  '15' => 'Boleto',
+  '16' => 'Depósito',
+  '17' => 'PIX',
+  '90' => 'Sem pagamento',
+  _ => other.isEmpty ? 'Outros' : other,
+};
+
+/// Segunda via do cupom da NFC-e montada da nota guardada (o XML autorizado): empresa, itens no
+/// mesmo layout do cupom da venda, totais, pagamentos e o bloco fiscal com o QR Code.
+List<ReceiptLine> buildNfceReprint(LocalNfce nfce, {required String saleCode}) {
+  final document = XmlDocument.parse(nfce.xml);
+  final inf = document.findAllElements('infNFe').first;
+  final emit = inf.getElement('emit');
+  final address = emit?.getElement('enderEmit');
+  final total = inf.findAllElements('ICMSTot').firstOrNull;
+  final pag = inf.findAllElements('pag').firstOrNull;
+  final emitted = nfce.emittedAt.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  final when = '${two(emitted.day)}/${two(emitted.month)}/${emitted.year} ${two(emitted.hour)}:${two(emitted.minute)}';
+  final street = [
+    _xmlText(address, 'xLgr'),
+    _xmlText(address, 'nro'),
+    _xmlText(address, 'xBairro'),
+    _xmlText(address, 'xMun'),
+    _xmlText(address, 'UF'),
+  ].where((part) => part.isNotEmpty).join(', ');
+  final items = <ReceiptItem>[
+    for (final det in inf.findElements('det'))
+      if (det.getElement('prod') case final prod?)
+        (
+          code: _xmlText(prod, 'cProd'),
+          name: _xmlText(prod, 'xProd'),
+          quantityMilli: ((double.tryParse(_xmlText(prod, 'qCom')) ?? 0) * 1000).round(),
+          unitPriceCents: _xmlCents(prod, 'vUnCom'),
+          discountCents: _xmlCents(prod, 'vDesc'),
+          totalCents: _xmlCents(prod, 'vProd') - _xmlCents(prod, 'vDesc'),
+        ),
+  ];
+  final discount = _xmlCents(total, 'vDesc');
+  final change = _xmlCents(pag, 'vTroco');
+  final name = _xmlText(emit, 'xFant').isEmpty ? _xmlText(emit, 'xNome') : _xmlText(emit, 'xFant');
+  return [
+    ReceiptLine(name, bold: true, center: true),
+    ReceiptLine('CNPJ ${_cnpj(_xmlText(emit, 'CNPJ'))}', center: true),
+    if (street.isNotEmpty) ReceiptLine(street, center: true),
+    ...danfeNfceTitle,
+    ReceiptLine(_twoColumns('Venda $saleCode', when)),
+    const ReceiptLine('2ª via (reimpressão)', center: true),
+    ...receiptItemTable(items),
+    ReceiptLine('-' * receiptWidth),
+    if (discount > 0) ReceiptLine(_twoColumns('Descontos', '-${formatCents(discount)}')),
+    ReceiptLine(_twoColumns('TOTAL', formatCents(_xmlCents(total, 'vNF'))), bold: true),
+    for (final payment in inf.findAllElements('detPag'))
+      ReceiptLine(_twoColumns(_paymentLabel(_xmlText(payment, 'tPag'), _xmlText(payment, 'xPag')), formatCents(_xmlCents(payment, 'vPag')))),
+    if (change > 0) ReceiptLine(_twoColumns('Troco', formatCents(change))),
+    ...nfceReceiptLines(nfce),
+    const ReceiptLine('Obrigado pela preferência!', center: true),
+  ];
+}
+
 /// Parte fiscal do DANFE NFC-e: número, série, protocolo, consulta pela chave e o QR Code.
 /// NF-e de venda (modelo 55): o documento fiscal é o DANFE A4; o cupom só diz qual é a nota.
 List<ReceiptLine> nfeReceiptLines(LocalNfce nfe) {
   final key = nfe.accessKey.replaceAllMapped(RegExp(r'(\d{4})(?=\d)'), (match) => '${match[1]} ');
   return [
     ReceiptLine('NF-e nº ${nfe.number} Série ${nfe.series}', bold: true, center: true),
-    for (final line in _wrap(key)) ReceiptLine(line, center: true),
+    ReceiptLine(key, center: true),
     if (nfe.environment == 2) const ReceiptLine('EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL', center: true),
     ReceiptLine(
       nfe.authorized ? 'Documento fiscal: DANFE em folha A4.' : 'NF-e enviada à Sefaz; aguardando a autorização.',
@@ -213,26 +372,31 @@ List<ReceiptLine> nfceReceiptLines(LocalNfce nfce, {SaleCustomer? customer}) {
     return '${two(local.day)}/${two(local.month)}/${local.year} ${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
   }
 
-  final key = nfce.accessKey.replaceAllMapped(RegExp(r'(\d{4})(?=\d)'), (match) => '${match[1]} ');
+  // Chave em grupos de quatro, em duas linhas (seis grupos e cinco), como no modelo.
+  final groups = RegExp(r'\d{1,4}').allMatches(nfce.accessKey).map((match) => match[0]!).toList();
+  final keyLines = groups.length <= 6 ? [groups.join(' ')] : [groups.take(6).join(' '), groups.skip(6).join(' ')];
+  // QR Code à esquerda e os dados da nota à direita; cada linha do lado diminui a letra até caber.
   return [
-    if (nfce.status == 'contingency') ...[
-      const ReceiptLine('EMITIDA EM CONTINGÊNCIA', bold: true, center: true),
-      const ReceiptLine('Pendente de autorização', center: true),
-    ],
-    if (nfce.environment == 2) ...[
-      const ReceiptLine('EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', bold: true, center: true),
-      const ReceiptLine('SEM VALOR FISCAL', bold: true, center: true),
-    ],
-    if (nfce.simulated) const ReceiptLine('NOTA SIMULADA, NÃO ENVIADA À SEFAZ', bold: true, center: true),
-    ReceiptLine(customer == null ? 'CONSUMIDOR NÃO IDENTIFICADO' : 'CONSUMIDOR: ${customer.documentMasked ?? customer.name}', center: true),
-    ReceiptLine('NFC-e nº ${nfce.number} Série ${nfce.series} ${moment(nfce.emittedAt)}', center: true),
-    if (nfce.protocol != null && nfce.authorizedAt != null) ...[
-      const ReceiptLine('Protocolo de autorização:', center: true),
-      ReceiptLine('${nfce.protocol} ${moment(nfce.authorizedAt!)}', center: true),
-    ],
-    for (final line in _wrap('Consulte pela chave de acesso em ${nfce.consultUrl}')) ReceiptLine(line, center: true),
-    for (final line in _wrap(key)) ReceiptLine(line, center: true),
-    ReceiptLine.qr(nfce.qrCode),
+    ReceiptLine.qrBlock(nfce.qrCode, [
+      if (nfce.status == 'contingency') ...[
+        const ReceiptLine('EMITIDA EM CONTINGÊNCIA', bold: true, center: true),
+        const ReceiptLine('Pendente de autorização', center: true),
+      ],
+      if (nfce.environment == 2) ...[
+        const ReceiptLine('EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', bold: true, center: true),
+        const ReceiptLine('SEM VALOR FISCAL', bold: true, center: true),
+      ],
+      if (nfce.simulated) const ReceiptLine('NOTA SIMULADA, NÃO ENVIADA À SEFAZ', bold: true, center: true),
+      ReceiptLine(customer == null ? 'CONSUMIDOR NÃO IDENTIFICADO' : 'CONSUMIDOR: ${customer.documentMasked ?? customer.name}', center: true),
+      ReceiptLine('NFC-e nº ${nfce.number} Série ${nfce.series} ${moment(nfce.emittedAt)}', center: true),
+      if (nfce.protocol != null && nfce.authorizedAt != null) ...[
+        const ReceiptLine('Protocolo de autorização:', center: true),
+        ReceiptLine('${nfce.protocol} ${moment(nfce.authorizedAt!)}', center: true),
+      ],
+      const ReceiptLine('Consulte pela chave de acesso em', center: true),
+      ReceiptLine(nfce.consultUrl, center: true),
+      for (final line in keyLines) ReceiptLine(line, center: true),
+    ]),
   ];
 }
 
@@ -422,13 +586,51 @@ const _cp860 = {
   'í': 0xA1, 'ó': 0xA2, 'ú': 0xA3, 'ñ': 0xA4, 'Ñ': 0xA5, 'ª': 0xA6, 'º': 0xA7, 'Ò': 0xA9, '·': 0xFA,
 };
 
-/// Comandos ESC/POS: inicia, escolhe a página 860, escreve as linhas e corta o papel.
-Uint8List encodeEscPos(List<ReceiptLine> lines) {
+/// Imagem de 1 bit para a térmica: [bits] com as linhas em sequência, [width] / 8 bytes cada,
+/// bit 1 = ponto preto.
+class MonoImage {
+  const MonoImage({required this.width, required this.height, required this.bits});
+
+  final int width;
+  final int height;
+  final Uint8List bits;
+}
+
+/// Comandos ESC/POS: inicia, escolhe a página 860, escreve as linhas e corta o papel. Linha que não
+/// cabe sai na fonte menor (fonte B), inteira. O bloco do QR com texto ao lado sai como imagem
+/// quando [images] traz a imagem dele (pelo índice da linha); sem a imagem, sai o texto centralizado
+/// e o QR embaixo.
+Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = const {}}) {
   final bytes = BytesBuilder();
   bytes.add([0x1B, 0x40]); // ESC @: reinicia
   bytes.add([0x1B, 0x74, 0x03]); // ESC t 3: página 860
-  for (final line in lines) {
+  void text(ReceiptLine line) {
+    bytes.add([0x1B, 0x61, line.center ? 1 : 0]); // ESC a: alinhamento
+    bytes.add([0x1B, 0x45, line.bold ? 1 : 0]); // ESC E: negrito
+    bytes.add([0x1B, 0x4D, line.small ? 1 : 0]); // ESC M: fonte A (48 colunas) ou B (64)
+    final content = line.text.length > receiptSmallWidth ? line.text.substring(0, receiptSmallWidth) : line.text;
+    for (final char in content.split('')) {
+      final code = char.codeUnitAt(0);
+      bytes.addByte(code < 0x80 ? code : (_cp860[char] ?? 0x3F));
+    }
+    bytes.addByte(0x0A);
+  }
+
+  for (final (index, line) in lines.indexed) {
+    if (line.qr && images[index] != null) {
+      final image = images[index]!;
+      final rowBytes = image.width ~/ 8;
+      bytes.add([0x1B, 0x61, 1]);
+      // GS v 0: imagem de bits, largura em bytes e altura em pontos.
+      bytes.add([0x1D, 0x76, 0x30, 0x00, rowBytes & 0xFF, rowBytes >> 8, image.height & 0xFF, image.height >> 8]);
+      bytes.add(image.bits);
+      bytes.addByte(0x0A);
+      continue;
+    }
     if (line.qr) {
+      for (final item in line.side) {
+        text(item);
+      }
       final data = line.text.codeUnits.where((code) => code < 0x80).toList();
       final size = data.length + 3;
       bytes.add([0x1B, 0x61, 1]);
@@ -450,13 +652,7 @@ Uint8List encodeEscPos(List<ReceiptLine> lines) {
       bytes.addByte(0x0A);
       continue;
     }
-    bytes.add([0x1B, 0x61, line.center ? 1 : 0]); // ESC a: alinhamento
-    bytes.add([0x1B, 0x45, line.bold ? 1 : 0]); // ESC E: negrito
-    for (final char in line.text.split('')) {
-      final code = char.codeUnitAt(0);
-      bytes.addByte(code < 0x80 ? code : (_cp860[char] ?? 0x3F));
-    }
-    bytes.addByte(0x0A);
+    text(line);
   }
   bytes.add([0x1B, 0x64, 0x04]); // avança 4 linhas
   bytes.add([0x1D, 0x56, 0x42, 0x00]); // GS V B 0: corte parcial
@@ -491,7 +687,25 @@ class PdfReceiptPrinter implements ReceiptPrinter {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           for (final line in lines)
-            if (line.qr)
+            if (line.qr && line.side.isNotEmpty)
+              // QR à esquerda e os dados da nota à direita, cada linha encolhendo até caber.
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 1 * PdfPageFormat.mm),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: line.text, width: 25 * PdfPageFormat.mm, height: 25 * PdfPageFormat.mm),
+                    pw.SizedBox(width: 2 * PdfPageFormat.mm),
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                        children: [for (final item in line.side) _pdfLine(item, font, bold, width: _pdfSideWidth)],
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (line.qr)
               pw.Center(
                 child: pw.Padding(
                   padding: const pw.EdgeInsets.symmetric(vertical: 1 * PdfPageFormat.mm),
@@ -509,11 +723,7 @@ class PdfReceiptPrinter implements ReceiptPrinter {
                 ),
               )
             else
-            pw.Text(
-              line.text,
-              textAlign: line.center ? pw.TextAlign.center : pw.TextAlign.left,
-              style: pw.TextStyle(font: line.bold ? bold : font, fontSize: _pdfFontSize, lineSpacing: 0),
-            ),
+              _pdfLine(line, font, bold),
         ],
       ),
     ));
@@ -524,8 +734,23 @@ class PdfReceiptPrinter implements ReceiptPrinter {
   }
 }
 
-/// Corta o texto no tamanho da coluna do papel.
-String _cut(String text, int max) => text.length <= max ? text : text.substring(0, max);
+/// Largura útil da bobina no PDF (80 mm menos as margens) e a da coluna ao lado do QR Code.
+const _pdfWidth = 74 * PdfPageFormat.mm;
+const _pdfSideWidth = _pdfWidth - 27 * PdfPageFormat.mm;
+
+/// Linha de texto do PDF: nunca quebra; a que não cabe diminui a letra até caber na largura
+/// (Courier tem 0,6 do tamanho da letra por caractere).
+pw.Widget _pdfLine(ReceiptLine line, pw.Font font, pw.Font bold, {double width = _pdfWidth}) {
+  final fits = line.text.isEmpty ? _pdfFontSize : width / (line.text.length * 0.6);
+  return pw.Text(
+    line.text.isEmpty ? ' ' : line.text,
+    softWrap: false,
+    maxLines: 1,
+    textAlign: line.center ? pw.TextAlign.center : pw.TextAlign.left,
+    style: pw.TextStyle(font: line.bold ? bold : font, fontSize: fits < _pdfFontSize ? fits : _pdfFontSize, lineSpacing: 0),
+  );
+}
+
 
 String _brDay(String day) => day.split('-').reversed.join('/');
 

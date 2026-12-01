@@ -167,8 +167,10 @@ void main() {
     ]);
     expect(payload, containsPair('discount_total', 3.0));
     final receipt = printer.printed[controller.lastSale!.code]!.map((l) => l.text).join('\n');
-    expect(receipt, contains('Fabricante M1 10%'));
-    expect(receipt, contains('PIX 5%'));
+    // O desconto do item vai na coluna DESC, na mesma linha do item; o total dos descontos embaixo.
+    expect(receipt, contains('# CÓD DESCRIÇÃO             QTD  UNIT DESC TOTAL\n'));
+    expect(receipt, contains('1 1   Dipirona 500 mg         2 10,00 3,00 17,00\n'));
+    expect(receipt, contains('Descontos                               -R\$ 3,00'));
   });
 
   test('pagamento misto tira o desconto do PIX; tirar o pagamento refaz a conta', () {

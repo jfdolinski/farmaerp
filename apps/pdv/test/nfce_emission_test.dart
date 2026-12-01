@@ -243,10 +243,10 @@ void main() {
     expect(payload, containsPair('series', 1));
 
     final receipt = controller.lastSale!.lines;
-    expect(receipt.map((line) => line.text), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', 'CONSUMIDOR NÃO IDENTIFICADO']));
-    expect(receipt.map((line) => line.text), isNot(contains('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL')));
+    expect(receiptTexts(receipt), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', 'CONSUMIDOR NÃO IDENTIFICADO']));
+    expect(receiptTexts(receipt), isNot(contains('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL')));
     expect(receipt.singleWhere((line) => line.qr).text, nfce.qrCode);
-    expect(receipt.map((line) => line.text), contains('NFC-e nº 42 Série 1 ${_moment(nfce.emittedAt)}'));
+    expect(receiptTexts(receipt), contains('NFC-e nº 42 Série 1 ${_moment(nfce.emittedAt)}'));
 
     // Próxima venda: número seguinte.
     final next = await sell('7890000000017');
@@ -289,7 +289,7 @@ void main() {
     expect(nfce.xml, contains('<xJust>Sem comunicacao com a Sefaz no momento da venda</xJust>'));
     expect(nfce.xml, contains('<dhCont>'));
     final receipt = controller.lastSale!.lines;
-    expect(receipt.map((line) => line.text), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM CONTINGÊNCIA', 'Pendente de autorização']));
+    expect(receiptTexts(receipt), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM CONTINGÊNCIA', 'Pendente de autorização']));
     expect(receipt.singleWhere((line) => line.qr).text, nfce.qrCode);
     final payload = database.nextOutboxBatch().lastWhere((item) => item.kind == 'nfce').payload;
     expect([payload['status'], payload['emission_type']], ['contingency', 9]);
@@ -531,6 +531,15 @@ void main() {
       printer.printed.clear();
       expect(await controller.reprintSale(saleId, code), isTrue);
       expect(printer.printed[code]!.singleWhere((line) => line.qr).text, database.nfceOfSale(saleId)!.qrCode);
+      // Segunda via completa, da nota guardada: empresa, itens em colunas, total, pagamento e o bloco fiscal.
+      final again = receiptTexts(printer.printed[code]!);
+      expect(again, containsAll(['Farmácia Demonstração', '2ª via (reimpressão)', 'DANFE NFC-e - Documento Auxiliar da Nota Fiscal']));
+      expect(again, contains(startsWith('# CÓD DESCRIÇÃO')));
+      // Em homologação o primeiro item da nota leva o nome exigido pela Sefaz (a 2ª via lê o XML).
+      expect(again, contains('1 1   NOTA FISCAL...          1 12,90      12,90'));
+      expect(again, contains(allOf(startsWith('TOTAL'), endsWith(r'R$ 12,90'))));
+      expect(again, contains(allOf(startsWith('Dinheiro'), endsWith(r'R$ 20,00'))));
+      expect(again, contains(allOf(startsWith('Troco'), endsWith(r'R$ 7,10'))));
       expect(await controller.reprintSale('019a0000-0000-7000-8000-00000000ffff', 'X'), isFalse);
     });
 
@@ -766,7 +775,7 @@ void main() {
     expect(sent, contains('<vTroco>12.10</vTroco>'));
     final sale = database.nextOutboxBatch().where((item) => item.kind == 'sale').last.payload;
     expect(sale['total'], 17.9);
-    final receipt = controller.lastSale!.lines.map((line) => line.text).toList();
+    final receipt = receiptTexts(controller.lastSale!.lines);
     expect(receipt, containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'Serviços (fora da nota fiscal):']));
     expect(receipt.any((text) => text.contains('Total da nota fiscal') && text.contains('12,90')), isTrue);
     expect(receipt.any((text) => text.contains('Taxa de entrega')), isTrue);
@@ -889,7 +898,7 @@ void main() {
     expect([payload['simulated'], payload['series']], [true, 999]);
     expect(database.nextNfceNumber(), (series: 1, number: 42));
     // O cupom avisa.
-    expect(nfceReceiptLines(nfce).map((line) => line.text), contains('NOTA SIMULADA, NÃO ENVIADA À SEFAZ'));
+    expect(receiptTexts(nfceReceiptLines(nfce)), contains('NOTA SIMULADA, NÃO ENVIADA À SEFAZ'));
   });
 
   test('a simulada só vale com a NFC-e desligada; ligada, a nota vai à Sefaz como sempre', () async {

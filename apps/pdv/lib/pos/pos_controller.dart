@@ -2990,7 +2990,7 @@ class PosController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
-      final lines = document.isNfe ? nfeReceiptLines(document) : nfceReceiptLines(document);
+      final lines = document.isNfe ? nfeReceiptLines(document) : buildNfceReprint(document, saleCode: saleCode);
       await printer().print(saleCode, lines);
       logger?.info('Comprovante reimpresso pela consulta', fields: {'sale_code': saleCode});
       return true;
