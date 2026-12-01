@@ -183,6 +183,8 @@
       "catalog_manufacturer_id_uuid_v7_check",
       "catalog_product_id_uuid_v7_check",
       "catalog_service_tax_id_uuid_v7_check",
+      "technical_responsible_id_uuid_v7_check",
+      "technical_responsible_csrt_id_uuid_v7_check",
       "catalog_product_barcode_id_uuid_v7_check",
       "product_category_id_uuid_v7_check",
       "product_group_id_uuid_v7_check",
@@ -1263,6 +1265,41 @@
       "discount_rule_payment_check",
       "discount_rule_reason_check"
     ]
+  },
+  "FA705": {
+    "message": "Os dados do responsável técnico estão incompletos.",
+    "action": "Confira o CNPJ, o contato, o e-mail e o telefone (com DDD).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "technical_responsible_cnpj_check",
+      "technical_responsible_contact_check",
+      "technical_responsible_email_check",
+      "technical_responsible_phone_check",
+      "technical_responsible_single_key"
+    ]
+  },
+  "FA706": {
+    "message": "O CSRT informado é inválido.",
+    "action": "Informe a UF, o identificador (1 a 99) e o código como a Sefaz forneceu.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "technical_responsible_csrt_state_check",
+      "technical_responsible_csrt_id_check",
+      "technical_responsible_csrt_token_check",
+      "technical_responsible_csrt_state_key"
+    ]
+  },
+  "FA707": {
+    "message": "Cadastre antes o responsável técnico.",
+    "action": "Preencha o CNPJ, o contato, o e-mail e o telefone e salve; depois informe o CSRT.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   },
   "FA801": {
     "message": "A quantidade é maior que o saldo disponível.",

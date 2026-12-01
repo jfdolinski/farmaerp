@@ -112,6 +112,10 @@ List<NfcePayment> fiscalPayments(Cart cart) {
 }
 
 /// Grupo IBS/CBS da reforma tributária ligado na empresa (a central manda nos dados fiscais).
+/// Responsável técnico da nota: os dados públicos descem com a filial; o CSRT da UF, no envelope.
+TechnicalResponsible? technicalResponsibleOf(Map<String, dynamic>? fiscal, NfceCredentials credentials) =>
+    TechnicalResponsible.fromJson((fiscal?['nfce'] as Map?)?['technical_responsible'], csrtId: credentials.csrtId, csrt: credentials.csrt);
+
 bool ibsCbsEnabled(Map<String, dynamic>? fiscal) => (fiscal?['company'] as Map?)?['ibs_cbs'] == true;
 
 /// Carrinho da venda já gravada, para montar a nota de novo (pedido de reenvio): os itens com o preço
@@ -200,6 +204,7 @@ class NfceEmitter {
           appVersion: appVersion,
           customerCpf: _customerCpf(cart),
           csc: Csc(id: opened.cscId, token: opened.csc),
+          technicalResponsible: technicalResponsibleOf(database.fiscal, opened),
         ),
         SigningCredential.fromPem(privateKeyPem: opened.privateKeyPem, certificatePem: opened.certificatePem),
       );
@@ -319,6 +324,7 @@ class NfceEmitter {
         emissionType: emissionType,
         contingencyAt: emissionType == 1 ? null : now,
         contingencyReason: emissionType == 1 ? null : nfeContingencyReason,
+        technicalResponsible: technicalResponsibleOf(database.fiscal, opened),
       ),
       SigningCredential.fromPem(privateKeyPem: opened.privateKeyPem, certificatePem: opened.certificatePem),
     );

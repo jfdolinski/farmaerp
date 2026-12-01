@@ -70,7 +70,7 @@ PullItem product(String id, int code, String name, String barcode, {List<Map<Str
   },
 );
 
-Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true, bool ibsCbs = false}) async {
+Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true, bool ibsCbs = false, Map<String, dynamic>? responsible}) async {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 8, until: '10', items: [
@@ -81,7 +81,10 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
           'postal_code': '01001000',
         },
         'company': {'legal_name': 'FARMACIA DEMONSTRACAO LTDA', 'trade_name': 'Farmácia Demonstração', 'tax_regime': 1, 'ibs_cbs': ibsCbs},
-        'nfce': {'enabled': enabled, 'environment': 2, 'contingency_hours': 24, 'credential_version': credentialVersion ?? _fixture['credentialVersion']},
+        'nfce': {
+          'enabled': enabled, 'environment': 2, 'contingency_hours': 24, 'credential_version': credentialVersion ?? _fixture['credentialVersion'],
+          'technical_responsible': ?responsible,
+        },
         'series': [{'id': seriesId, 'model': '65', 'series': 1, 'initial_number': 1, 'last_used_number': 41}],
         'last_sale_number': null,
         'fixed_seller_id': operatorId,
@@ -132,11 +135,12 @@ void main() {
     bool withCredentials = true,
     bool enabled = true,
     bool ibsCbs = false,
+    Map<String, dynamic>? responsible,
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
     DateTime Function()? clock,
   }) async {
-    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled, ibsCbs: ibsCbs);
+    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled, ibsCbs: ibsCbs, responsible: responsible);
     addTearDown(database.close);
     final store = _Store()..values['terminal_fiscal_seed'] = _fixture['seed'] as String;
     final credentials = NfceCredentialService(api: _Api(), database: database, store: store);
@@ -519,10 +523,22 @@ void main() {
     expect(pendingOf(other), {'sale_id': other, 'code': 'FA723', 'detail': 'Produto sem CST ou cClassTrib do IBS/CBS (item 5).'});
   });
 
+  test('responsável técnico da central: a nota leva o infRespTec; sem cadastro, não leva', () async {
+    await setUpPos(responsible: {'cnpj': '11222333000181', 'contact': 'Equipe FarmaERP', 'email': 'suporte@exemplo.com.br', 'phone': '4133334444'});
+    await sell('7890000000017');
+    expect(noticeCode(), isNull);
+    // A entrega de teste não tem CSRT: só a identificação (UF sem CSRT).
+    expect(transport.calls.single.$2, contains(
+      '<infRespTec><CNPJ>11222333000181</CNPJ><xContato>Equipe FarmaERP</xContato><email>suporte@exemplo.com.br</email>'
+      '<fone>4133334444</fone></infRespTec></infNFe>',
+    ));
+  });
+
   test('IBS/CBS desligado: a nota sai sem o grupo', () async {
     await setUpPos();
     await sell('7890000000017');
     expect(transport.calls.single.$2, isNot(contains('IBSCBS')));
+    expect(transport.calls.single.$2, isNot(contains('infRespTec')));
   });
 
   test('pedido de reenvio da retaguarda: a recusada é refeita com o mesmo número; sem tributação volta com o motivo', () async {

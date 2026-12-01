@@ -76,6 +76,18 @@ export interface NfeInput {
   contingencyAt?: string;
   /** Motivo da contingência (15 a 256 caracteres). */
   contingencyReason?: string;
+  /** Responsável técnico (infRespTec, NT 2018.005); com o CSRT da UF quando ela exige. */
+  technicalResponsible?: TechnicalResponsible | null;
+}
+
+export interface TechnicalResponsible {
+  cnpj: string;
+  contact: string;
+  email: string;
+  phone: string;
+  /** idCSRT (1 a 99) e o CSRT aberto: os dois juntos ou nenhum. */
+  csrtId?: number | null;
+  csrt?: string | null;
 }
 
 /** Sefaz Virtual de Contingência da UF: 6 SVC-AN, 7 SVC-RS; null se a UF não estiver na tabela. */

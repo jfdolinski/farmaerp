@@ -49,6 +49,7 @@ NfceInput input({
   String? cpf,
   bool ibsCbs = false,
   String firstUnit = 'UN',
+  TechnicalResponsible? responsible,
 }) => NfceInput(
   issuer: issuer,
   items: [
@@ -73,6 +74,7 @@ NfceInput input({
   customerCpf: cpf,
   csc: const Csc(id: '000001', token: 'CSC-SO-DE-TESTE-0123456789'),
   ibsCbs: ibsCbs,
+  technicalResponsible: responsible,
 );
 
 /// Valida com os schemas oficiais (PL_010h) pelo .NET do PowerShell. Sem PowerShell, o teste avisa e passa.
@@ -105,6 +107,54 @@ void main() {
     expect(key.substring(0, 6), '352611');
     expect(int.parse(key[43]), accessKeyDigit(key.substring(0, 43)));
     expect(randomNumericCode(12345678), isNot('12345678'));
+  });
+
+  test('hashCSRT: o exemplo da NT 2018.005 (SHA-1 do CSRT com a chave, em Base64)', () {
+    expect(csrtHash('G8063VRTNDMO886SFNK5LDUDEI24XJ22YIPO', '41180678393592000146558900000006041028190697'), 'aWv6LeEM4X6u4+qBI2OYZ8grigw=');
+  });
+
+  test('responsável técnico: infRespTec no fim do infNFe, com o CSRT da UF; valida no schema oficial', () async {
+    const responsible = TechnicalResponsible(
+      cnpj: '99999999999999', contact: 'Nome do Contato', email: 'email@empresaficticia.com.br', phone: '(41) 99999-9999',
+      csrtId: 1, csrt: 'G8063VRTNDMO886SFNK5LDUDEI24XJ22YIPO',
+    );
+    final doc = buildNfce(input(responsible: responsible), testCredential());
+    expect(await schemaErrors(doc.xml), isEmpty);
+    final info = XmlDocument.parse(doc.xml).findAllElements('infNFe').single;
+    final group = info.childElements.last;
+    expect(group.name.local, 'infRespTec');
+    expect([for (final e in group.childElements) '${e.name.local}=${e.innerText}'], [
+      'CNPJ=99999999999999', 'xContato=Nome do Contato', 'email=email@empresaficticia.com.br', 'fone=41999999999',
+      'idCSRT=01', 'hashCSRT=${csrtHash('G8063VRTNDMO886SFNK5LDUDEI24XJ22YIPO', doc.accessKey)}',
+    ]);
+
+    // UF sem CSRT: só a identificação. Sem responsável cadastrado: o grupo não vai.
+    const plain = TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444');
+    final noCsrt = XmlDocument.parse(buildNfce(input(responsible: plain), testCredential()).xml);
+    expect(noCsrt.findAllElements('idCSRT'), isEmpty);
+    expect(noCsrt.findAllElements('infRespTec').single.childElements.length, 4);
+    expect(XmlDocument.parse(buildNfce(input(), testCredential()).xml).findAllElements('infRespTec'), isEmpty);
+  });
+
+  test('responsável técnico fora do leiaute não monta a nota (FA726)', () {
+    const ok = TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444');
+    expect(XmlDocument.parse(buildNfce(input(responsible: ok), testCredential()).xml).findAllElements('infRespTec'), hasLength(1));
+    final bad = <String, TechnicalResponsible>{
+      'cnpj': const TechnicalResponsible(cnpj: '123', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444'),
+      'contato': const TechnicalResponsible(cnpj: '99999999999999', contact: 'C', email: 'a@b.com.br', phone: '4133334444'),
+      'contato longo': TechnicalResponsible(cnpj: '99999999999999', contact: 'C' * 61, email: 'a@b.com.br', phone: '4133334444'),
+      'email': const TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b', phone: '4133334444'),
+      'email longo': TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: '${'a' * 55}@b.com', phone: '4133334444'),
+      'fone': const TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '12345'),
+      'idCSRT 100': const TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444', csrtId: 100, csrt: 'X'),
+      'idCSRT 0': const TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444', csrtId: 0, csrt: 'X'),
+      'id sem CSRT': const TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444', csrtId: 1),
+      'CSRT sem id': const TechnicalResponsible(cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444', csrt: 'X'),
+    };
+    bad.forEach((reason, responsible) {
+      expect(() => buildNfce(input(responsible: responsible), testCredential()),
+          throwsA(isA<FiscalException>().having((e) => e.code, 'code', 'FA726')), reason: reason);
+    });
   });
 
   test('canonicalização: namespace herdado no elemento, atributos em ordem e texto escapado', () {

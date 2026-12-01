@@ -11,6 +11,7 @@ import { ClientCertificate, notReached, postSoap } from '../sefaz/soap.js';
 import { signingMaterial } from './certificate.js';
 import { EventContext, NfceActionsService } from './nfce-actions.service.js';
 import { open } from './secret-box.js';
+import { csrtContext } from './technical-responsible.controller.js';
 
 interface Prepared {
   state: string | null;
@@ -24,6 +25,26 @@ interface Sealed {
   company_id: string;
   encrypted_pfx: Buffer | null;
   encrypted_password: Buffer | null;
+}
+
+/** Responsável técnico como o banco devolve: o CSRT da UF ainda cifrado. */
+interface ResponsibleRow {
+  cnpj: string;
+  contact: string;
+  email: string;
+  phone: string;
+  csrt_state?: string;
+  csrt_id?: number;
+  encrypted_csrt?: string;
+}
+
+/** Responsável técnico da nota (infRespTec, NT 2018.005), com o CSRT aberto só em memória. */
+export function technicalResponsible(row: ResponsibleRow | null): NfeInput['technicalResponsible'] {
+  if (!row) return null;
+  const base = { cnpj: row.cnpj, contact: row.contact, email: row.email, phone: row.phone };
+  if (!row.encrypted_csrt || !row.csrt_state || !row.csrt_id) return base;
+  const csrt = open(Buffer.from(row.encrypted_csrt, 'base64'), csrtContext(row.csrt_state)).toString('utf8');
+  return { ...base, csrtId: row.csrt_id, csrt };
 }
 
 export type CentralNfeStatus = 'pending' | 'authorized' | 'rejected' | 'canceled';
@@ -133,7 +154,10 @@ export class CentralNfeService {
       // Chave em PKCS#8, como o motor (o mesmo do caixa) espera.
       const pem = signingMaterial(certificate.pfx, certificate.passphrase);
       const emittedAt = new Date().toISOString();
-      const base = { ...prepared.input, emittedAt, environment, numericCode: String(randomInt(10_000_000, 99_999_999)), appVersion: 'central' };
+      const responsible = prepared.state
+        ? (await client.query<{ r: ResponsibleRow | null }>('SELECT app.technical_responsible_for($1) AS r', [prepared.state])).rows[0].r
+        : null;
+      const base = { ...prepared.input, technicalResponsible: technicalResponsible(responsible), emittedAt, environment, numericCode: String(randomInt(10_000_000, 99_999_999)), appVersion: 'central' };
       const nfe = buildNfe(base, pem.privateKey, pem.certificate);
       if (nfe.error) {
         // O código vai para a tela; o detalhe técnico só para o log.

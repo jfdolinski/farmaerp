@@ -51,7 +51,7 @@ NfceItem item({Map<String, dynamic> tax = normalTax, int freight = 0, int insura
   freightCents: freight, insuranceCents: insurance, otherCents: other, ipiReturnedCents: ipiReturned, returnPercent: percent,
 );
 
-NfeInput sale({NfeRecipient recipient = company, List<NfceItem>? items, int environment = 2, NfceIssuer issuer = const NfceIssuer(
+NfeInput sale({NfeRecipient recipient = company, List<NfceItem>? items, int environment = 2, TechnicalResponsible? responsible, NfceIssuer issuer = const NfceIssuer(
   cnpj: '11222333000181', stateRegistration: '110042490114', legalName: 'FARMACIA DEMONSTRACAO LTDA', tradeName: 'Farmácia Demonstração',
   street: 'Rua das Flores & Cia', number: '100', district: 'Centro', cityCode: '3550308', city: 'São Paulo', uf: 'SP',
   postalCode: '01001000', phone: '(11) 3333-4444', taxRegime: 3,
@@ -67,6 +67,7 @@ NfeInput sale({NfeRecipient recipient = company, List<NfceItem>? items, int envi
   numericCode: '87654321',
   appVersion: '0.3.0',
   operation: 'VENDA',
+  technicalResponsible: responsible,
 );
 
 NfeInput devolution({List<NfceItem>? items, List<String> references = const [purchaseKey]}) => NfeInput(
@@ -124,6 +125,18 @@ void main() {
     expect(signature.findAllElements('DigestValue').single.innerText, digestOf(doc.findAllElements('infNFe').single));
     expect(signature.findAllElements('Reference').single.getAttribute('URI'), '#NFe${nfe.accessKey}');
     expect(await schemaErrors(nfe.xml), isEmpty);
+  });
+
+  test('NF-e com responsável técnico e CSRT: infRespTec depois do infAdic; válida no schema oficial', () async {
+    const responsible = TechnicalResponsible(
+      cnpj: '99999999999999', contact: 'Contato', email: 'a@b.com.br', phone: '4133334444', csrtId: 3, csrt: 'CSRT-SO-DE-TESTE-0123',
+    );
+    final nfe = buildNfe(sale(responsible: responsible), testCredential());
+    expect(await schemaErrors(nfe.xml), isEmpty);
+    final info = XmlDocument.parse(nfe.xml).findAllElements('infNFe').single;
+    expect(info.childElements.last.name.local, 'infRespTec');
+    expect(info.findAllElements('idCSRT').single.innerText, '03');
+    expect(info.findAllElements('hashCSRT').single.innerText, csrtHash('CSRT-SO-DE-TESTE-0123', nfe.accessKey));
   });
 
   test('contingência SVC: tpEmis na chave e na nota, com a hora e o motivo no lugar certo; válida no schema oficial', () async {

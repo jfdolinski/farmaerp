@@ -72,6 +72,12 @@ NfceItem _item(Map<String, dynamic> m) => NfceItem(
   tax: (m['tax'] as Map).cast<String, dynamic>(),
 );
 
+/// Responsável técnico da central, com o CSRT da UF já aberto (só em memória).
+TechnicalResponsible? _technicalResponsible(Object? json) {
+  if (json is! Map) return null;
+  return TechnicalResponsible.fromJson(json, csrtId: (json['csrtId'] as num?)?.toInt(), csrt: json['csrt'] as String?);
+}
+
 String _buildNfe(String inputJson, String keyPem, String certPem) {
   try {
     final m = (jsonDecode(inputJson) as Map).cast<String, dynamic>();
@@ -100,6 +106,7 @@ String _buildNfe(String inputJson, String keyPem, String certPem) {
       emissionType: (m['emissionType'] as num? ?? 1).toInt(),
       contingencyAt: m['contingencyAt'] == null ? null : DateTime.parse(m['contingencyAt'] as String),
       contingencyReason: m['contingencyReason'] as String?,
+      technicalResponsible: _technicalResponsible(m['technicalResponsible']),
     );
     final credential = SigningCredential.fromPem(privateKeyPem: keyPem, certificatePem: certPem);
     final nfe = buildNfe(input, credential);

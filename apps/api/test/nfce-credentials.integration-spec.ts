@@ -32,7 +32,7 @@ describe('NFC-e no caixa contra o banco real', () => {
   let signText: (message: string) => string;
   const sessions = new Map<string, string>();
   const server = () => app.getHttpServer();
-  const as = (email: string, method: 'get' | 'post' | 'put' | 'patch', path: string) =>
+  const as = (email: string, method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string) =>
     request(server())[method](path).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
   const asTerminal = (method: 'post', path: string) =>
     request(server())[method](path).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`);
@@ -131,6 +131,47 @@ describe('NFC-e no caixa contra o banco real', () => {
     // Outra chave não abre.
     expect(() => openForTerminal(delivered.envelope, fiscalKey().seed, envelopeContext(terminalId, delivered.credentialVersion))).toThrow();
     expect((await nfceRow())!.terminals_ready).toBeGreaterThanOrEqual(1);
+  });
+
+  it('responsável técnico e CSRT da UF: só a plataforma cadastra; o CSRT desce no envelope e nunca volta à tela', async () => {
+    const CSRT = 'CSRTDOTESTEDAAPI0123';
+    const responsible = { cnpj: '11.222.333/0001-81', contact: 'Equipe FarmaERP', email: 'suporte@exemplo.com.br', phone: '(41) 3333-4444' };
+    expect(codeOf(await as(OPERATOR_EMAIL, 'put', '/platform/technical-responsible').send(responsible).expect(403))).toBe('FA002');
+    expect(codeOf(await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible').send({ ...responsible, phone: '12' }).expect(422))).toBe('FA705');
+    await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible').send(responsible).expect(200);
+
+    // CSRT fora do formato da NT nem chega ao banco; quem não é da plataforma não grava.
+    for (const bad of [{ state: 'SP', csrtId: 1, csrt: 'curto' }, { state: 'SP', csrtId: 100, csrt: CSRT }, { state: 'S', csrtId: 1, csrt: CSRT },
+      { state: 'SP', csrtId: 1, csrt: `${CSRT}!` }]) {
+      expect(codeOf(await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible/csrt').send(bad).expect(422))).toBe('FA706');
+    }
+    expect(codeOf(await as(OPERATOR_EMAIL, 'put', '/platform/technical-responsible/csrt').send({ state: 'SP', csrtId: 2, csrt: CSRT }).expect(403))).toBe('FA002');
+    await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible/csrt').send({ state: 'sp', csrtId: '2', csrt: CSRT }).expect(200);
+    const screen = (await as(ADMIN_EMAIL, 'get', '/platform/technical-responsible').expect(200)).body as Json;
+    expect(screen.responsible).toEqual({ cnpj: '11222333000181', contact: 'Equipe FarmaERP', email: 'suporte@exemplo.com.br', phone: '4133334444' });
+    expect(screen.csrt).toEqual([expect.objectContaining({ state: 'SP', csrt_id: 2 })]);
+    expect(JSON.stringify(screen)).not.toContain(CSRT);
+
+    // O caixa da filial de SP recebe o CSRT com a versão nova.
+    const own = fiscalKey();
+    await asTerminal('post', '/terminals/nfce/key')
+      .send({ publicKey: own.publicKey, signature: signText(fiscalKeyMessage(terminalId, own.publicKey)) }).expect(200);
+    const delivered = (await asTerminal('post', '/terminals/nfce/credentials').expect(200)).body as {
+      credentialVersion: string; envelope: CredentialEnvelope;
+    };
+    expect(delivered.credentialVersion).toMatch(/^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f-]{36}$/);
+    expect(JSON.stringify(delivered)).not.toContain(CSRT);
+    const plain = JSON.parse(openForTerminal(
+      delivered.envelope, own.seed, envelopeContext(terminalId, delivered.credentialVersion),
+    ).toString('utf8')) as Json;
+    expect(plain).toMatchObject({ csrtId: 2, csrt: CSRT });
+
+    // Retirado: a entrega volta a ser só certificado e CSC.
+    await as(ADMIN_EMAIL, 'delete', '/platform/technical-responsible/csrt/SP').expect(200);
+    const after = (await asTerminal('post', '/terminals/nfce/credentials').expect(200)).body as { credentialVersion: string; envelope: CredentialEnvelope };
+    expect(after.credentialVersion).toMatch(/^[0-9a-f-]{36}:[0-9a-f-]{36}$/);
+    expect(JSON.parse(openForTerminal(after.envelope, own.seed, envelopeContext(terminalId, after.credentialVersion)).toString('utf8')))
+      .not.toHaveProperty('csrt');
   });
 
   it('filial desligada não entrega', async () => {

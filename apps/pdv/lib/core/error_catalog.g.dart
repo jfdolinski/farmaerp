@@ -1120,6 +1120,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela e tente novamente.',
     retryable: false,
   ),
+  'FA705': ErrorCatalogEntry(
+    code: 'FA705',
+    message: 'Os dados do responsável técnico estão incompletos.',
+    action: 'Confira o CNPJ, o contato, o e-mail e o telefone (com DDD).',
+    retryable: false,
+  ),
+  'FA706': ErrorCatalogEntry(
+    code: 'FA706',
+    message: 'O CSRT informado é inválido.',
+    action: 'Informe a UF, o identificador (1 a 99) e o código como a Sefaz forneceu.',
+    retryable: false,
+  ),
+  'FA707': ErrorCatalogEntry(
+    code: 'FA707',
+    message: 'Cadastre antes o responsável técnico.',
+    action: 'Preencha o CNPJ, o contato, o e-mail e o telefone e salve; depois informe o CSRT.',
+    retryable: false,
+  ),
   'FA720': ErrorCatalogEntry(
     code: 'FA720',
     message: 'Esta remessa do SNGPC não pode mais ser alterada.',

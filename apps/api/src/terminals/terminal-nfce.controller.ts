@@ -11,6 +11,7 @@ import { asBody } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { signingMaterial } from '../fiscal/certificate.js';
 import { open } from '../fiscal/secret-box.js';
+import { csrtContext } from '../fiscal/technical-responsible.controller.js';
 import { AppError } from '../observability/app-error.js';
 import { currentContext } from '../observability/request-context.js';
 import { envelopeContext, sealForTerminal } from './credential-envelope.js';
@@ -35,6 +36,10 @@ interface DeliveryRow {
   encrypted_password: string;
   csc_id: string;
   encrypted_csc: string;
+  /** CSRT da UF da filial (NT 2018.005), quando ela exige. */
+  csrt_state: string | null;
+  csrt_id: number | null;
+  encrypted_csrt: string | null;
 }
 
 function terminalId(): string {
@@ -67,7 +72,7 @@ export class TerminalNfceController {
   }
 
   /**
-   * Abre o certificado e o CSC só durante esta chamada e devolve tudo cifrado para o caixa.
+   * Abre o certificado, o CSC e o CSRT da UF só durante esta chamada e devolve tudo cifrado para o caixa.
    * Se algo falhar depois do registro da entrega, a transação desfaz o registro.
    */
   @Post('credentials')
@@ -81,6 +86,9 @@ export class TerminalNfceController {
       const pfx = open(Buffer.from(row.encrypted_pfx, 'base64'), certificateContext);
       const password = open(Buffer.from(row.encrypted_password, 'base64'), certificateContext).toString('utf8');
       const csc = open(Buffer.from(row.encrypted_csc, 'base64'), `csc:${row.branch_id}`).toString('utf8');
+      const csrt = row.encrypted_csrt && row.csrt_state && row.csrt_id
+        ? { csrtId: row.csrt_id, csrt: open(Buffer.from(row.encrypted_csrt, 'base64'), csrtContext(row.csrt_state)).toString('utf8') }
+        : {};
       const material = signingMaterial(pfx, password);
       const plain = Buffer.from(JSON.stringify({
         credentialVersion: row.credential_version,
@@ -88,6 +96,7 @@ export class TerminalNfceController {
         validTo: row.valid_to,
         cscId: row.csc_id,
         csc,
+        ...csrt,
         privateKey: material.privateKey,
         certificate: material.certificate,
       }), 'utf8');

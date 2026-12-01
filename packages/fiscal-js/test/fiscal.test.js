@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildCorrectionPdf, buildDanfe, buildLetterPdf, buildNfe } from '../index.js';
@@ -40,6 +41,15 @@ describe('motor fiscal em JavaScript (o mesmo do PDV)', () => {
     expect(nfe.xml).toContain('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">');
     // O mesmo dado dá a mesma nota (assinatura RSA determinística).
     expect(buildNfe(devolution, key, cert).xml).toBe(nfe.xml);
+  });
+
+  it('leva o responsável técnico com o hash do CSRT (NT 2018.005); sem o CSRT, só a identificação', () => {
+    const responsible = { cnpj: '11222333000181', contact: 'Equipe', email: 'a@b.com.br', phone: '4133334444' };
+    const nfe = buildNfe({ ...devolution, technicalResponsible: { ...responsible, csrtId: 2, csrt: 'CSRTDETESTE0123456' } }, key, cert);
+    const hash = createHash('sha1').update(`CSRTDETESTE0123456${nfe.accessKey}`).digest('base64');
+    expect(nfe.xml).toContain(`<infRespTec><CNPJ>11222333000181</CNPJ><xContato>Equipe</xContato><email>a@b.com.br</email><fone>4133334444</fone><idCSRT>02</idCSRT><hashCSRT>${hash}</hashCSRT></infRespTec></infNFe>`);
+    expect(buildNfe({ ...devolution, technicalResponsible: responsible }, key, cert).xml).not.toContain('idCSRT');
+    expect(buildNfe({ ...devolution, technicalResponsible: { ...responsible, phone: '1' } }, key, cert).error.code).toBe('FA726');
   });
 
   it('recusa com o código do catálogo; dado fora do formato também vira código', () => {
