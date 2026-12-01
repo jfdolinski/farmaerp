@@ -1096,6 +1096,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira se a venda é deste caixa e se os produtos ainda estão no cadastro com tributação.',
     retryable: false,
   ),
+  'FA699': ErrorCatalogEntry(
+    code: 'FA699',
+    message: 'O pedido da separação está inconsistente.',
+    action: 'Atualize a tela da separação e tente de novo; se continuar, chame o suporte com o código.',
+    retryable: false,
+  ),
+  'FA700': ErrorCatalogEntry(
+    code: 'FA700',
+    message: 'Este produto não pode entrar no pedido.',
+    action: 'O produto não é vendido nesta loja ou está sem preço. Escolha outro ou ajuste o cadastro.',
+    retryable: false,
+  ),
   'FA701': ErrorCatalogEntry(
     code: 'FA701',
     message: 'O valor da regra está fora da faixa permitida.',
@@ -1178,6 +1190,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     code: 'FA714',
     message: 'Este produto está no orçamento e precisa ser conferido pela leitura.',
     action: 'Passe o código de barras do produto, ou use Conferir quantidade.',
+    retryable: false,
+  ),
+  'FA715': ErrorCatalogEntry(
+    code: 'FA715',
+    message: 'Este pedido não está nesta etapa da separação.',
+    action: 'Atualize a lista: o pedido pode ter sido concluído, vendido, cancelado ou estar com outra pessoa.',
+    retryable: false,
+  ),
+  'FA716': ErrorCatalogEntry(
+    code: 'FA716',
+    message: 'Este pedido já está sendo separado por outra pessoa.',
+    action: 'Confirme com quem está separando, ou use Tomar o pedido para continuar daqui.',
+    retryable: false,
+  ),
+  'FA717': ErrorCatalogEntry(
+    code: 'FA717',
+    message: 'Pedido já pago: na separação só dá para diminuir ou tirar itens.',
+    action: 'Volte o item ao que o cliente pediu; para trocar ou acrescentar, o cliente faz um pedido novo.',
+    retryable: false,
+  ),
+  'FA718': ErrorCatalogEntry(
+    code: 'FA718',
+    message: 'O pedido ficou sem itens.',
+    action: 'Para não atender o pedido, use Cancelar pedido, com o motivo.',
+    retryable: false,
+  ),
+  'FA719': ErrorCatalogEntry(
+    code: 'FA719',
+    message: 'Este pedido ainda está na separação.',
+    action: 'Termine a separação (e espere o cliente aceitar, se houve mudança) antes de puxar no caixa.',
     retryable: false,
   ),
   'FA720': ErrorCatalogEntry(
