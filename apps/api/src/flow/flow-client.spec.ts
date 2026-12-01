@@ -105,6 +105,23 @@ describe('chamadas ao Flow', () => {
     expect(await new FlowClient(BASE, KEY, refused.fetcher).updateStatus('ENT-9', body)).toEqual({ outcome: 'rejected', error: 'HTTP 422 BAD_STATUS' });
   });
 
+  it('avisos do pedido (v3): andamento em /status, alteração em /changes; sem a rota tenta de novo', async () => {
+    const flow = fakeFlow(() => json(200, {}));
+    const client = new FlowClient(BASE, KEY, flow.fetcher);
+    expect(await client.orderNotice('PED/1', 'separating', { status: 'separating' })).toEqual({ outcome: 'ok' });
+    expect(await client.orderNotice('PED-1', 'change', { change_id: 'c' })).toEqual({ outcome: 'ok' });
+    expect(flow.calls.map((c) => [c.url, c.init.method, c.init.body])).toEqual([
+      [`${BASE}/erp/v1/orders/PED%2F1/status`, 'POST', JSON.stringify({ status: 'separating' })],
+      [`${BASE}/erp/v1/orders/PED-1/changes`, 'POST', JSON.stringify({ change_id: 'c' })],
+    ]);
+    const old = fakeFlow(() => json(405, {}));
+    expect(await new FlowClient(BASE, KEY, old.fetcher).orderNotice('PED-1', 'ready', {})).toEqual({ outcome: 'retry', error: 'HTTP 405' });
+    const refused = fakeFlow(() => json(422, { code: 'ORDER_CLOSED' }));
+    expect(await new FlowClient(BASE, KEY, refused.fetcher).orderNotice('PED-1', 'cancelled', {})).toEqual({ outcome: 'rejected', error: 'HTTP 422 ORDER_CLOSED' });
+    const key = fakeFlow(() => json(401, {}));
+    expect(await new FlowClient(BASE, KEY, key.fetcher).orderNotice('PED-1', 'ready', {})).toEqual({ outcome: 'unauthorized', error: 'HTTP 401' });
+  });
+
   it('confere a chave no ping', async () => {
     const verdict = (status: number) => new FlowClient(BASE, KEY, fakeFlow(() => json(status, { store: 'Loja' })).fetcher).verify();
     expect(await verdict(200)).toBe('ok');

@@ -120,6 +120,20 @@ export class FlowClient {
   }
 
   /**
+   * Avisos do pedido (contrato v3): o andamento na loja (POST /erp/v1/orders/{id}/status, com
+   * separating, ready ou cancelled) e a alteração para o cliente aceitar (POST
+   * /erp/v1/orders/{id}/changes). 404 e 405 tentam de novo: o Flow pode ainda não ter a rota.
+   */
+  async orderNotice(orderId: string, kind: 'separating' | 'ready' | 'cancelled' | 'change', body: unknown): Promise<FlowOutcome> {
+    const path = kind === 'change' ? 'changes' : 'status';
+    const response = await this.call(`/erp/v1/orders/${encodeURIComponent(orderId)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    if (!(response instanceof Response)) return response;
+    if (response.ok) return { outcome: 'ok' };
+    const result = await classify(response);
+    return response.status === 404 || response.status === 405 ? { ...result, outcome: 'retry' } : result;
+  }
+
+  /**
    * Taxa de entrega calculada pelo Flow (POST /erp/v1/delivery-fee): o valor da venda, à vista ou a
    * prazo, a forma da entrega e o endereço. Devolve a taxa em centavos, ou o motivo de não ter.
    */

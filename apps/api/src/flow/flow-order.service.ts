@@ -324,6 +324,20 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
       if (this.timer) setTimeout(() => void this.pollDue(), 0).unref();
       return { status: 'ok' };
     }
+    // Resposta do cliente à alteração da separação (contrato v3).
+    if (body.event === 'order.change_answered') {
+      if (typeof body.order_id !== 'string' || body.order_id.length < 1 || body.order_id.length > 100 || typeof body.change_id !== 'string'
+        || !UUID.test(body.change_id) || typeof body.accepted !== 'boolean') {
+        throw new AppError('FA675');
+      }
+      const outcome = await this.database.withContext(
+        async (db) =>
+          (await db.query<{ r: string }>('SELECT app.channel_answer_change($1, $2, $3, $4) AS r', [branchId, body.order_id, body.change_id, body.accepted]))
+            .rows[0].r,
+        WORKER,
+      );
+      return { status: outcome === 'ignored' ? 'ignored' : 'ok' };
+    }
     // Evento que esta versão não conhece: aceito e ignorado.
     return { status: 'ignored' };
   }

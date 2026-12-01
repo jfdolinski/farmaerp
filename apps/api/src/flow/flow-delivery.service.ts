@@ -30,6 +30,25 @@ interface ClaimedNotice {
   out_at: Date;
 }
 
+interface ClaimedOrderNotice {
+  out_id: string;
+  out_branch_id: string;
+  out_key: Buffer;
+  out_order_id: string;
+  out_kind: 'separating' | 'ready' | 'cancelled' | 'change';
+  out_payload: Record<string, unknown>;
+  out_at: Date;
+}
+
+/**
+ * Corpo do aviso do pedido (contrato v3): o andamento vai com status e hora; a alteração, com o
+ * número dela, os itens antes e depois e os totais.
+ */
+export function orderNoticeBody(kind: ClaimedOrderNotice['out_kind'], payload: Record<string, unknown>, at: Date): Record<string, unknown> {
+  const when = new Date(at).toISOString();
+  return kind === 'change' ? { ...payload, at: when } : { status: kind, ...payload, at: when };
+}
+
 /**
  * Envio das entregas do balcão ao Flow (9F-3a). A cada 30 s, reserva um lote da fila no banco,
  * chama o Flow fora de qualquer transação e grava o resultado (o banco decide nova tentativa,
@@ -130,6 +149,7 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
         if (batch.length < BATCH) break;
       }
       handled += await this.notifyDue();
+      handled += await this.notifyOrdersDue();
     } catch (error) {
       this.logger.pino.warn({ context: 'FlowDeliveryService', err: error }, 'Rodada de envio ao Flow falhou');
     } finally {
@@ -148,6 +168,43 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
       );
       for (const item of batch) {
         await this.notifyOne(item);
+        handled += 1;
+      }
+      if (batch.length < BATCH) return handled;
+    }
+  }
+
+  /** Avisos dos pedidos (separação, alteração, pronto, cancelado) na vez. Devolve quantos tratou. */
+  private async notifyOrdersDue(): Promise<number> {
+    let handled = 0;
+    for (;;) {
+      const batch = await this.database.withContext(
+        async (db) => (await db.query<ClaimedOrderNotice>('SELECT * FROM app.channel_notice_claim($1)', [BATCH])).rows,
+        WORKER,
+      );
+      for (const item of batch) {
+        let result: FlowOutcome;
+        try {
+          const key = open(item.out_key, keyContext(item.out_branch_id)).toString('utf8');
+          result = await new FlowClient(this.url as string, key, this.fetcher).orderNotice(
+            item.out_order_id,
+            item.out_kind,
+            orderNoticeBody(item.out_kind, item.out_payload, item.out_at),
+          );
+        } catch (error) {
+          this.logger.pino.warn({ context: 'FlowDeliveryService', err: error, notice_id: item.out_id }, 'Aviso do pedido não foi ao Flow');
+          result = { outcome: 'retry', error: 'invalid_response' };
+        }
+        if (result.outcome !== 'ok') {
+          this.logger.pino.info(
+            { context: 'FlowDeliveryService', notice_id: item.out_id, kind: item.out_kind, outcome: result.outcome, error: result.error },
+            'Flow não aceitou o aviso do pedido',
+          );
+        }
+        await this.database.withContext(
+          (db) => db.query('SELECT app.channel_notice_result($1, $2, $3)', [item.out_id, result.outcome, result.error ?? null]),
+          WORKER,
+        );
         handled += 1;
       }
       if (batch.length < BATCH) return handled;
