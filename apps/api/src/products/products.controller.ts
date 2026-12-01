@@ -404,7 +404,7 @@ export class ProductsController {
   }
 
   @Post('products')
-  createProduct(@RequestBody() rawBody: unknown) {
+  async createProduct(@RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
     const data = {
       ...productData(body),
@@ -412,19 +412,24 @@ export class ProductsController {
       barcodeIsInternal: optionalBoolean(body, 'barcodeIsInternal'),
       catalogLookup: catalogLookup(body),
     };
-    return this.create('SELECT app.create_product($1::jsonb) AS id', [
+    const created = await this.create('SELECT app.create_product($1::jsonb) AS id', [
       JSON.stringify(data),
     ]);
+    // Vinculado ao Catálogo: a tributação e as imagens vêm já, sem esperar a volta da rotina.
+    if (data.catalogProductId) this.catalogSync.taxesSoon();
+    return created;
   }
 
   @Patch('products/:id')
-  updateProduct(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+  async updateProduct(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const productId = requireUuid(id);
     const data = productData(asBody(rawBody));
-    return this.call('SELECT app.update_product($1, $2::jsonb)', [
+    const result = await this.call('SELECT app.update_product($1, $2::jsonb)', [
       productId,
       JSON.stringify(data),
     ]);
+    if (data.catalogProductId) this.catalogSync.taxesSoon();
+    return result;
   }
 
   @Post('products/:id/barcodes')
@@ -475,15 +480,22 @@ export class ProductsController {
     }
     const product = productId === undefined ? null : requireUuid(productId);
     const searchType = product ? searchKind(kind ?? 'search') : null;
-    const search = (client: DbClient) =>
-      client.query<{ id: string; barcodes: string[] }>('SELECT * FROM app.search_catalog($1)', [query ?? '']).then((r) => r.rows);
-    // Código de barras que a cópia do Catálogo não tem: consulta o Catálogo na hora (fora da
-    // transação da busca) e procura de novo. Só quem está logado chega aqui.
-    const code = query?.trim() ?? '';
-    if (/^\d{8,14}$/.test(code) && this.catalogSync.configured) {
-      const found = await this.database.withContext(async (client) => (await search(client)).length > 0);
-      if (!found) await this.catalogSync.lookup(code);
+    // Busca direta no Catálogo (fora da transação da busca); sem ligação, sem chave ou sem resposta,
+    // procura no que já está guardado aqui (os vinculados e os achados hoje).
+    const text = query?.trim() ?? '';
+    let keys: string[] | null = null;
+    if (text.length >= 2 && this.catalogSync.configured) {
+      try {
+        keys = await this.catalogSync.search(text);
+      } catch {
+        keys = null;
+      }
     }
+    const search = (client: DbClient) =>
+      (keys
+        ? client.query<{ id: string; barcodes: string[] }>('SELECT * FROM app.catalog_items($1)', [keys])
+        : client.query<{ id: string; barcodes: string[] }>('SELECT * FROM app.search_catalog($1)', [query ?? ''])
+      ).then((r) => r.rows);
     return this.database.withContext(async (client) => {
       const rows = await search(client);
       if (product && searchType && query?.trim()) {

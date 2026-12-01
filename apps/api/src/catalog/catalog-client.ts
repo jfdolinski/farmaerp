@@ -188,6 +188,15 @@ export class CatalogClient {
     return values;
   }
 
+  /** Busca por texto (nome, marca, princípio ativo...), direto no Catálogo: até 20 itens ativos. */
+  async search(query: string): Promise<ExternalItem[]> {
+    const response = await this.call(`/api/v1/products?q=${encodeURIComponent(query)}&limit=20`, { headers: this.headers() }, 15_000);
+    if (!response.ok) throw refused(response.status);
+    const body = record(await response.json().catch(() => null));
+    if (!Array.isArray(body.items)) throw offFormat();
+    return body.items as ExternalItem[];
+  }
+
   /** Um código de barras. Desconhecido lá vira cadastro pendente; código inválido ou inativo: null. */
   async barcode(code: string): Promise<ExternalItem | null> {
     const response = await this.call(`/api/v1/barcodes/${encodeURIComponent(code)}`, { headers: this.headers() }, 10_000);

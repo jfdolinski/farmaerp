@@ -18,6 +18,7 @@ export interface CatalogSyncRun {
   changed: number | null;
   failed: number | null;
   removed: number | null;
+  pruned: number | null;
   message: string | null;
 }
 
@@ -43,7 +44,7 @@ const number = (value: number | null) => (value ?? 0).toLocaleString("pt-BR");
 const when = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
-/** Cópia do Catálogo externo: números, últimas cópias e "Atualizar agora". */
+/** Ligação direta com o Catálogo externo: números, últimas atualizações e "Atualizar agora". */
 export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
   const [state, action, pending] = useActionState<CatalogSyncState>(runCatalogSync, {});
   const running = status.runs[0]?.status === "running";
@@ -52,7 +53,7 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
     <>
       {running && <AutoRefresh />}
       <section className={styles.card}>
-        <h2>Cópia do Catálogo</h2>
+        <h2>Ligação com o Catálogo</h2>
         {!status.configured ? (
           <p className={styles.warning}>
             A ligação com o Catálogo não está configurada. Informe o endereço do Catálogo na variável CATALOG_URL da API e
@@ -60,14 +61,15 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
           </p>
         ) : (
           <p className={styles.hint}>
-            De hora em hora, cada filial com chave verifica o Catálogo com a própria chave (os dados do produto ficam
-            gravados uma vez só); o código de barras que ainda não está na cópia é consultado na hora, com a chave da filial
-            de quem cadastra. {lastGood ? `Última verificação boa: ${when(lastGood.startedAt)}.` : "Ainda não houve cópia."}
+            A busca do cadastro vai direto ao Catálogo, com a chave da filial de quem cadastra. Uma vez ao dia, uma chamada
+            à lista do Catálogo atualiza só os produtos vinculados aqui (e os achados na busca do dia); o resto da lista é
+            descartado, e o que não foi vinculado sai no dia seguinte.{" "}
+            {lastGood ? `Última atualização boa: ${when(lastGood.startedAt)}.` : "Ainda não houve atualização."}
           </p>
         )}
         <dl className={own.facts}>
           <div>
-            <dt>Itens do Catálogo</dt>
+            <dt>Itens guardados</dt>
             <dd>{number(status.items)}</dd>
           </div>
           <div>
@@ -98,17 +100,17 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
         {status.configured && (
           <form action={action}>
             <button type="submit" disabled={pending || running}>
-              {running ? "Cópia em andamento..." : pending ? "Começando..." : "Atualizar agora"}
+              {running ? "Atualização em andamento..." : pending ? "Começando..." : "Atualizar agora"}
             </button>
           </form>
         )}
-        {state.started && !running && <p className={styles.hint}>Cópia iniciada. A situação aparece abaixo.</p>}
+        {state.started && !running && <p className={styles.hint}>Atualização iniciada. A situação aparece abaixo.</p>}
         <ErrorNotice error={state.error} />
       </section>
       <section className={styles.card}>
-        <h2>Últimas verificações</h2>
+        <h2>Últimas atualizações</h2>
         {status.runs.length === 0 ? (
-          <p className={styles.hint}>Nenhuma cópia ainda.</p>
+          <p className={styles.hint}>Nenhuma atualização ainda.</p>
         ) : (
           <div className={styles.tableWrap}>
             <table>
@@ -118,10 +120,11 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
                   <th>Filial</th>
                   <th>Origem</th>
                   <th>Situação</th>
-                  <th>Itens</th>
+                  <th>Mudaram lá</th>
                   <th>Gravados</th>
                   <th>Recusados</th>
                   <th>Saíram</th>
+                  <th>Sem vínculo, retirados</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,6 +141,7 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
                     <td>{run.status === "updated" ? number(run.changed) : "—"}</td>
                     <td>{run.status === "updated" ? number(run.failed) : "—"}</td>
                     <td>{run.status === "updated" ? number(run.removed) : "—"}</td>
+                    <td>{run.status === "updated" || run.status === "unchanged" ? number(run.pruned) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

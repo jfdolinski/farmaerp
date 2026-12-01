@@ -8,6 +8,7 @@ import { PreparedImage, prepareImage } from './catalog-images.js';
 
 const WORKER = { worker: 'catalog' };
 const BATCH = 500;
+/** A rotina confere de hora em hora; o banco só libera a busca da lista uma vez ao dia. */
 const SYNC_EVERY_MS = 60 * 60_000;
 const IMAGES_EVERY_MS = 5 * 60_000;
 const TAXES_EVERY_MS = 5 * 60_000;
@@ -19,12 +20,13 @@ type SyncResult = 'busy' | 'unchanged' | 'updated' | 'failed' | 'no_key';
 const keyContext = (branchId: string) => `catalog:${branchId}`;
 
 /**
- * Cópia do Catálogo externo para o Catálogo do FarmaERP. Cada filial é uma empresa no Catálogo,
- * com a própria chave: de hora em hora, cada filial com chave faz a própria verificação (com a
- * ETag; os dados são os mesmos para todas e ficam gravados uma vez só, e só os itens que mudaram vão
- * ao banco). As imagens dos itens vinculados vêm aos poucos. O código de barras que a cópia não tem
- * é consultado na hora, com a chave da filial principal do usuário. Sem CATALOG_URL, fica
- * desligada; CATALOG_WORKER=off desliga só a rotina.
+ * Ligação direta com o Catálogo externo. Cada filial é uma empresa no Catálogo, com a própria chave.
+ * * A busca do cadastro vai direto à API do Catálogo (com a chave da filial principal do usuário);
+ *   os itens achados ficam guardados para poder vincular (a limpeza diária tira os não vinculados).
+ * * Uma vez ao dia, uma chamada à lista do Catálogo (com ETag) atualiza só os itens guardados; o
+ *   resto da lista é descartado.
+ * * As imagens e a tributação dos itens vinculados vêm aos poucos.
+ * Sem CATALOG_URL, fica desligada; CATALOG_WORKER=off desliga só a rotina.
  */
 @Injectable()
 export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -136,7 +138,10 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
     return { changed, failures };
   }
 
-  /** Verificação de todas as filiais com chave, uma depois da outra. */
+  /**
+   * Atualização do dia: uma chamada só, com a chave de uma filial (a lista é a mesma para todas). Se
+   * a chave falhar, tenta a da filial seguinte.
+   */
   async sync(trigger: 'schedule' | 'manual'): Promise<SyncResult> {
     if (!this.url) return 'failed';
     const keys = await this.database.withContext(
@@ -144,12 +149,12 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       WORKER,
     );
     if (keys.length === 0) return 'no_key';
-    const results: SyncResult[] = [];
-    for (const key of keys) results.push(await this.syncBranch(trigger, key.branch_id, key.encrypted_key));
-    for (const result of ['updated', 'unchanged', 'failed', 'busy'] as const) {
-      if (results.includes(result)) return result;
+    let result: SyncResult = 'failed';
+    for (const key of keys) {
+      result = await this.syncBranch(trigger, key.branch_id, key.encrypted_key);
+      if (result !== 'failed') return result;
     }
-    return 'failed';
+    return result;
   }
 
   private async syncBranch(trigger: 'schedule' | 'manual', branchId: string, encrypted: Buffer): Promise<SyncResult> {
@@ -183,7 +188,8 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
         .filter((item) => item.active !== false)
         .map((item) => mapItem(item, client.baseUrl))
         .filter((item): item is MappedItem => item !== null);
-      const changedItems = mapped.filter((item) => start.hashes[item.sourceKey] !== item.hash);
+      // Só os itens guardados aqui (vinculados ou achados na busca); o resto da lista é descartado.
+      const changedItems = mapped.filter((item) => item.sourceKey in start.hashes && start.hashes[item.sourceKey] !== item.hash);
       const { changed, failures } = await this.apply(changedItems);
       const message = failures.length
         ? `${failures.length} item(ns) recusado(s). ${failures.slice(0, 3).map((f) => `${f.sourceKey}: ${f.reason}`).join('; ')}`
@@ -191,7 +197,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       // Item recusado não conta como visto: o que já estava aqui continua como estava.
       const refused = new Set(failures.map((f) => f.sourceKey));
       const seen = mapped.map((item) => item.sourceKey).filter((key) => !refused.has(key) || start.hashes[key] !== undefined);
-      await finish({ status: 'updated', etag: response.etag, items: mapped.length, changed, failed: failures.length, message }, seen);
+      await finish({ status: 'updated', etag: response.etag, items: changedItems.length, changed, failed: failures.length, message }, seen);
       this.logger.pino.info({ context: 'CatalogSyncService', branchId, items: mapped.length, changed, failed: failures.length }, 'Cópia do Catálogo concluída');
       return 'updated';
     } catch (error) {
@@ -282,26 +288,41 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   /**
-   * Código de barras que a cópia não tem: consulta o Catálogo com a chave da filial principal de
-   * quem está cadastrando (no contexto da requisição) e grava o item (pendente, se o Catálogo
-   * acabou de criar o cadastro provisório). Sem chave ou sem resposta, a busca segue sem ele.
+   * Busca do cadastro direto no Catálogo, com a chave da filial principal de quem está cadastrando
+   * (no contexto da requisição). Código de barras vai à rota do código (desconhecido lá vira cadastro
+   * pendente); texto, à busca. Os itens achados são gravados para poder vincular e voltam as chaves,
+   * na ordem do Catálogo. Sem ligação ou sem chave: null (a tela busca no que já está guardado).
+   * Sem resposta: lança CatalogUnavailable.
    */
-  async lookup(code: string): Promise<boolean> {
-    if (!this.url) return false;
+  async search(query: string): Promise<string[] | null> {
+    if (!this.url) return null;
+    const keys = await this.database.withContext(
+      async (db) => (await db.query<{ branch_id: string; encrypted_key: Buffer }>('SELECT * FROM app.user_catalog_key()')).rows,
+    );
+    if (keys.length === 0) return null;
+    let key: string;
     try {
-      const keys = await this.database.withContext(
-        async (db) => (await db.query<{ branch_id: string; encrypted_key: Buffer }>('SELECT * FROM app.user_catalog_key()')).rows,
-      );
-      if (keys.length === 0) return false;
-      const client = this.client(open(keys[0].encrypted_key, keyContext(keys[0].branch_id)).toString('utf8'));
-      const external = await client.barcode(code);
-      const mapped = external && external.active !== false ? mapItem(external, client.baseUrl) : null;
-      if (!mapped) return false;
-      const { changed } = await this.apply([mapped]);
-      return changed > 0;
-    } catch (error) {
-      this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Consulta ao Catálogo falhou');
-      return false;
+      key = open(keys[0].encrypted_key, keyContext(keys[0].branch_id)).toString('utf8');
+    } catch {
+      throw new CatalogUnavailable('A chave desta filial não abre. Cadastre a chave de novo em Fiscal, na aba Catálogo.');
     }
+    const client = this.client(key);
+    const code = query.trim();
+    const found = /^\d{8,14}$/.test(code) ? [await client.barcode(code)].filter((item) => item !== null) : await client.search(code);
+    const mapped = found
+      .filter((item) => item.active !== false)
+      .map((item) => mapItem(item, client.baseUrl))
+      .filter((item): item is MappedItem => item !== null);
+    if (mapped.length) {
+      const { failures } = await this.apply(mapped);
+      if (failures.length) this.logger.pino.warn({ context: 'CatalogSyncService', failed: failures.length }, 'Itens da busca no Catálogo recusados');
+    }
+    return mapped.map((item) => item.sourceKey);
+  }
+
+  /** Produto acabou de ser vinculado: a tributação dele vem já (em segundo plano), sem esperar a volta. */
+  taxesSoon(): void {
+    if (!this.url || process.env.CATALOG_WORKER === 'off') return;
+    void this.syncTaxes().then(() => this.syncImages()).catch(() => undefined);
   }
 }

@@ -130,6 +130,13 @@ describe('cliente HTTP do Catálogo', () => {
     await expect(client(() => new Response('x', { status: 500 })).barcode('1')).rejects.toBeInstanceOf(CatalogUnavailable);
   });
 
+  it('busca por texto: vai codificada, até 20, com a chave no cabeçalho; resposta sem lista ou com erro lança', async () => {
+    expect(await client(() => Response.json({ total: 1, items: [{ id: 5, name: 'Dorflex' }] })).search('dor & flex')).toEqual([{ id: 5, name: 'Dorflex' }]);
+    expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/products?q=dor%20%26%20flex&limit=20`, headers: { 'X-Api-Key': 'cat_segredo' } });
+    await expect(client(() => Response.json({ total: 0 })).search('x')).rejects.toBeInstanceOf(CatalogUnavailable);
+    await expect(client(() => new Response('x', { status: 401 })).search('x')).rejects.toBeInstanceOf(CatalogUnavailable);
+  });
+
   it('imagem só do próprio Catálogo e de até 5 MB, sem a chave', async () => {
     const small = client(() => new Response(Buffer.from('abc')));
     expect((await small.image(`${BASE}/files/a.webp`)).toString()).toBe('abc');
