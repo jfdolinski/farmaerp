@@ -90,6 +90,8 @@ class NfceCredentials {
     required this.cscId,
     required this.csc,
     required this.validTo,
+    this.csrtId,
+    this.csrt,
   });
 
   final String credentialVersion;
@@ -99,6 +101,10 @@ class NfceCredentials {
   final String csc;
   final DateTime validTo;
 
+  /// CSRT da UF da filial (NT 2018.005), quando ela exige: id e código, juntos.
+  final int? csrtId;
+  final String? csrt;
+
   static NfceCredentials parse(List<int> plain) {
     final json = jsonDecode(utf8.decode(plain));
     if (json is! Map<String, dynamic>) throw const NfceCredentialException('FA732');
@@ -106,6 +112,9 @@ class NfceCredentials {
     if (values.any((value) => value is! String || value.isEmpty)) throw const NfceCredentialException('FA732');
     final validTo = DateTime.tryParse(json['validTo'] as String);
     if (validTo == null) throw const NfceCredentialException('FA732');
+    final csrtId = json['csrtId'], csrt = json['csrt'];
+    final hasCsrt = csrtId is int && csrt is String && csrt.isNotEmpty;
+    if (!hasCsrt && (csrtId != null || csrt != null)) throw const NfceCredentialException('FA732');
     return NfceCredentials(
       credentialVersion: json['credentialVersion'] as String,
       privateKeyPem: json['privateKey'] as String,
@@ -113,6 +122,8 @@ class NfceCredentials {
       cscId: json['cscId'] as String,
       csc: json['csc'] as String,
       validTo: validTo,
+      csrtId: hasCsrt ? csrtId : null,
+      csrt: hasCsrt ? csrt : null,
     );
   }
 }

@@ -106,3 +106,40 @@ export async function runCatalogSync(): Promise<CatalogSyncState> {
   refresh();
   return { started: true };
 }
+
+export interface TechnicalResponsibleState {
+  error?: ApiError;
+  saved?: string;
+}
+
+const RESPONSIBLE_PATH = "/login?next=/plataforma%3Faba%3Dresponsavel&expired=1";
+
+async function responsibleCall(path: string, init: { method: "PUT" | "DELETE"; body?: unknown }, saved: string): Promise<TechnicalResponsibleState> {
+  const result = await apiFetch<{ status: string }>(path, init);
+  if (!result.ok) {
+    if (result.error.code === "FA402") redirect(RESPONSIBLE_PATH);
+    if (result.error.code === "FA403") redirect("/trocar-senha");
+    return { error: result.error };
+  }
+  refresh();
+  return { saved };
+}
+
+/** Responsável técnico das notas (infRespTec): CNPJ, contato, e-mail e telefone. */
+export async function saveTechnicalResponsible(_previous: TechnicalResponsibleState, form: FormData): Promise<TechnicalResponsibleState> {
+  const body = { cnpj: text(form, "cnpj"), contact: text(form, "contact"), email: text(form, "email"), phone: text(form, "phone") };
+  return responsibleCall("/platform/technical-responsible", { method: "PUT", body }, "Responsável técnico salvo.");
+}
+
+/** CSRT de uma UF: o código vai direto para a API, que cifra; nunca volta para a tela. */
+export async function saveCsrt(_previous: TechnicalResponsibleState, form: FormData): Promise<TechnicalResponsibleState> {
+  const state = text(form, "state").toUpperCase();
+  const body = { state, csrtId: text(form, "csrtId"), csrt: text(form, "csrt") };
+  return responsibleCall("/platform/technical-responsible/csrt", { method: "PUT", body }, `CSRT de ${state} salvo.`);
+}
+
+/** Tira o CSRT da UF: as notas dela saem só com a identificação do responsável. */
+export async function clearCsrt(_previous: TechnicalResponsibleState, form: FormData): Promise<TechnicalResponsibleState> {
+  const state = text(form, "state").toUpperCase();
+  return responsibleCall(`/platform/technical-responsible/csrt/${encodeURIComponent(state)}`, { method: "DELETE" }, `CSRT de ${state} retirado.`);
+}

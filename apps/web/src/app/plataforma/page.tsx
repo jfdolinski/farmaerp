@@ -9,6 +9,7 @@ import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { LoginImageForm } from "./login-image";
 import { CatalogSyncPanel, type CatalogSyncStatus } from "./catalog-sync";
+import { TechnicalResponsiblePanel, type TechnicalResponsibleData } from "./responsavel-tecnico";
 import { type ImportRow, RUNNING } from "../importacoes/labels";
 import { ImportList } from "../importacoes/list";
 import { AutoRefresh, ImportUploader } from "../importacoes/ui";
@@ -69,6 +70,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
     { id: "entrada", label: "Tela de entrada" },
     { id: "importacao", label: "Importação de XML" },
     { id: "catalogo", label: "Catálogo" },
+    { id: "responsavel", label: "Responsável técnico" },
   ];
   const params = await searchParams;
   const tab = activeTab(tabs, params.aba);
@@ -84,6 +86,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
   const importRows = imports?.ok ? imports.data : [];
   const loginImage = tab === "entrada" ? await apiFetch<{ sha256: string | null }>("/public/login-image/info") : null;
   const catalogSync = tab === "catalogo" ? await apiFetch<CatalogSyncStatus>("/platform/catalog-sync") : null;
+  const responsible = tab === "responsavel" ? await apiFetch<TechnicalResponsibleData>("/platform/technical-responsible") : null;
 
   return (
     <>
@@ -232,6 +235,15 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
           ) : (
             <section className={styles.card}>
               <ErrorNotice error={catalogSync.error} />
+            </section>
+          )
+        )}
+        {tab === "responsavel" && responsible && (
+          responsible.ok ? (
+            <TechnicalResponsiblePanel data={responsible.data} />
+          ) : (
+            <section className={styles.card}>
+              <ErrorNotice error={responsible.error} />
             </section>
           )
         )}

@@ -73,6 +73,21 @@ Future<String> _sign(String message) async => 'assinatura:$message';
 void main() {
   final seed = _fixture['seed'] as String;
 
+  test('CSRT da UF no envelope: id e código juntos; só um dos dois é entrega inválida (FA732)', () {
+    List<int> plain(Map<String, dynamic> extra) => utf8.encode(jsonEncode({
+      'credentialVersion': 'a:b:c', 'privateKey': 'chave', 'certificate': 'cert', 'cscId': '000001', 'csc': 'CSC',
+      'validTo': '2030-01-01T00:00:00Z', ...extra,
+    }));
+    final withCsrt = NfceCredentials.parse(plain({'csrtId': 2, 'csrt': 'CSRTDETESTE0123'}));
+    expect((withCsrt.csrtId, withCsrt.csrt), (2, 'CSRTDETESTE0123'));
+    final without = NfceCredentials.parse(plain({}));
+    expect((without.csrtId, without.csrt), (null, null));
+    for (final bad in [{'csrtId': 2}, {'csrt': 'CSRTDETESTE0123'}, {'csrtId': '2', 'csrt': 'X'}, {'csrtId': 2, 'csrt': ''}]) {
+      expect(() => NfceCredentials.parse(plain(bad)), throwsA(isA<NfceCredentialException>().having((e) => e.code, 'code', 'FA732')),
+          reason: '$bad');
+    }
+  });
+
   test('a chave do caixa abre a entrega da central; outro terminal, versão ou chave não', () async {
     final key = await FiscalKey.fromSeed(base64Url.decode(base64Url.normalize(seed)));
     expect(key.publicKey, _fixture['publicKey']);

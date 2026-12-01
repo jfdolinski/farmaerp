@@ -26,6 +26,75 @@ class FiscalException implements Exception {
   String toString() => 'FiscalException($code, $detail)';
 }
 
+/// Responsável técnico pelo sistema emissor (grupo infRespTec, NT 2018.005 v1.52): a empresa do
+/// FarmaERP. O CSRT (código da Sefaz para o responsável técnico) vai só nas UFs que o exigem — no PR é
+/// obrigatório desde 19/01/2026 em homologação e 23/02/2026 em produção (rejeições 972 e 975).
+class TechnicalResponsible {
+  const TechnicalResponsible({
+    required this.cnpj,
+    required this.contact,
+    required this.email,
+    required this.phone,
+    this.csrtId,
+    this.csrt,
+  });
+
+  final String cnpj;
+  final String contact;
+  final String email;
+  final String phone;
+
+  /// idCSRT (1 a 99) e o código; os dois juntos ou nenhum.
+  final int? csrtId;
+  final String? csrt;
+
+  /// Dados públicos como descem da central (`technical_responsible`); vazio: sem responsável cadastrado.
+  static TechnicalResponsible? fromJson(Object? json, {int? csrtId, String? csrt}) {
+    if (json is! Map) return null;
+    final cnpj = json['cnpj'], contact = json['contact'], email = json['email'], phone = json['phone'];
+    if (cnpj is! String || contact is! String || email is! String || phone is! String) return null;
+    return TechnicalResponsible(cnpj: cnpj, contact: contact, email: email, phone: phone, csrtId: csrtId, csrt: csrt);
+  }
+}
+
+/// hashCSRT: SHA-1 do CSRT seguido da chave de acesso, em Base64 (NT 2018.005, item 2.3).
+String csrtHash(String csrt, String accessKey) =>
+    base64.encode(SHA1Digest().process(Uint8List.fromList(utf8.encode('$csrt$accessKey'))));
+
+/// Grupo infRespTec, no fim do infNFe. Dado fora do leiaute é FA726 (a nota não sai errada).
+void _technicalResponsible(XmlBuilder b, TechnicalResponsible? responsible, String accessKey) {
+  if (responsible == null) return;
+  final cnpj = responsible.cnpj.trim().toUpperCase();
+  final contact = responsible.contact.trim();
+  final email = responsible.email.trim();
+  final phone = responsible.phone.replaceAll(RegExp(r'\D'), '');
+  final csrt = responsible.csrt?.trim() ?? '';
+  final id = responsible.csrtId;
+  if (!RegExp(r'^[0-9A-Z]{12}[0-9]{2}$').hasMatch(cnpj) ||
+      contact.length < 2 || contact.length > 60 ||
+      email.length < 6 || email.length > 60 ||
+      !RegExp(r'^[0-9]{6,14}$').hasMatch(phone) ||
+      (id != null && (id < 1 || id > 99 || csrt.isEmpty)) ||
+      (id == null && csrt.isNotEmpty)) {
+    throw const FiscalException('FA726', 'Responsável técnico fora do leiaute (infRespTec).');
+  }
+  b.element('infRespTec', nest: () {
+    b.element('CNPJ', nest: cnpj);
+    b.element('xContato', nest: contact);
+    b.element('email', nest: email);
+    b.element('fone', nest: phone);
+    if (id != null) {
+      b.element('idCSRT', nest: id.toString().padLeft(2, '0'));
+      b.element('hashCSRT', nest: csrtHash(csrt, accessKey));
+    }
+  });
+}
+
+/// Grupo IBS/CBS na nota: ligado na empresa e só no regime normal (CRT 3). Simples (CRT 1 e 2) e MEI
+/// (CRT 4) entram na reforma só em 2027 (NT 2025.002 v1.53, cronograma; LC 214/2025, art. 348), com os
+/// campos próprios da NT 2026.005 (cAtivSN, gTribSN), ainda não montados.
+bool reformGroup(bool enabled, NfceIssuer issuer) => enabled && issuer.taxRegime == 3;
+
 /// Emitente: a filial e a empresa, como descem da central.
 class NfceIssuer {
   const NfceIssuer({
@@ -177,6 +246,7 @@ class NfceInput {
     this.customerCpf,
     required this.csc,
     this.ibsCbs = false,
+    this.technicalResponsible,
   });
 
   final NfceIssuer issuer;
@@ -201,6 +271,9 @@ class NfceInput {
 
   /// Grupo IBS/CBS da reforma tributária (ligado por empresa quando o contador confirmar).
   final bool ibsCbs;
+
+  /// Responsável técnico (infRespTec); vazio: o grupo não vai.
+  final TechnicalResponsible? technicalResponsible;
 }
 
 /// Nota montada e assinada.
@@ -364,7 +437,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
         final item = input.items[index];
         productsCents += item.grossCents;
         discountCents += item.discountCents;
-        _item(b, index + 1, item, issuer, (ibsCbs: input.ibsCbs), homologation && index == 0, totals);
+        _item(b, index + 1, item, issuer, (ibsCbs: reformGroup(input.ibsCbs, issuer)), homologation && index == 0, totals);
       }
       b.element('total', nest: () {
         b.element('ICMSTot', nest: () {
@@ -388,7 +461,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
           b.element('vOutro', nest: '0.00');
           b.element('vNF', nest: money(productsCents - discountCents));
         });
-        if (input.ibsCbs) _ibsCbsTotal(b, totals);
+        if (reformGroup(input.ibsCbs, issuer)) _ibsCbsTotal(b, totals);
       });
       b.element('transp', nest: () => b.element('modFrete', nest: '9'));
       b.element('pag', nest: () {
@@ -404,6 +477,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
         }
         if (input.changeCents > 0) b.element('vTroco', nest: money(input.changeCents));
       });
+      _technicalResponsible(b, input.technicalResponsible, key);
     });
   });
 

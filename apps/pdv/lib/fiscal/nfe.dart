@@ -64,6 +64,7 @@ class NfeInput {
     this.emissionType = 1,
     this.contingencyAt,
     this.contingencyReason,
+    this.technicalResponsible,
   });
 
   final NfceIssuer issuer;
@@ -109,6 +110,9 @@ class NfeInput {
 
   /// xJust: de 15 a 256 caracteres.
   final String? contingencyReason;
+
+  /// Responsável técnico (infRespTec); vazio: o grupo não vai.
+  final TechnicalResponsible? technicalResponsible;
 }
 
 /// Sefaz Virtual de Contingência da UF: 6 SVC-AN ou 7 SVC-RS (NT 2013.007). Null: UF fora da tabela.
@@ -285,7 +289,7 @@ NfeDocument buildNfe(NfeInput input, SigningCredential credential) {
         insuranceCents += item.insuranceCents;
         otherCents += item.otherCents;
         ipiReturnedCents += item.ipiReturnedCents;
-        _item(b, index + 1, item, issuer, (ibsCbs: input.ibsCbs), false, totals);
+        _item(b, index + 1, item, issuer, (ibsCbs: reformGroup(input.ibsCbs, issuer)), false, totals);
       }
       b.element('total', nest: () {
         b.element('ICMSTot', nest: () {
@@ -309,7 +313,7 @@ NfeDocument buildNfe(NfeInput input, SigningCredential credential) {
           b.element('vOutro', nest: money(otherCents));
           b.element('vNF', nest: money(_nfeTotal(productsCents, discountCents, freightCents, insuranceCents, otherCents, ipiReturnedCents)));
         });
-        if (input.ibsCbs) _ibsCbsTotal(b, totals);
+        if (reformGroup(input.ibsCbs, issuer)) _ibsCbsTotal(b, totals);
       });
       b.element('transp', nest: () => b.element('modFrete', nest: '${input.freightMode}'));
       b.element('pag', nest: () {
@@ -334,6 +338,7 @@ NfeDocument buildNfe(NfeInput input, SigningCredential credential) {
       if (info.isNotEmpty) {
         b.element('infAdic', nest: () => b.element('infCpl', nest: info.length > 5000 ? info.substring(0, 5000) : info));
       }
+      _technicalResponsible(b, input.technicalResponsible, key);
     });
   });
 
