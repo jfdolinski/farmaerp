@@ -4547,11 +4547,12 @@ _.e=e
 _.f=f},
 wf:function wf(a,b){this.a=a
 this.b=b},
-wl:function wl(a,b,c,d){var _=this
+wl:function wl(a,b,c,d,e){var _=this
 _.a=a
 _.b=b
 _.c=c
-_.d=d},
+_.d=d
+_.e=e},
 we:function we(a,b,c){this.a=a
 this.b=b
 this.c=c},
@@ -13067,30 +13068,30 @@ r.cX("xmlns","http://www.portalfiscal.inf.br/nfe")
 r.k("infNFe",new B.wp(s.a,r,s.c,s.d,s.e,s.f,s.r,s.w,s.x,s.y,s.z,s.Q,s.as))},
 $S:0}
 B.wp.prototype={
-$0(){var s,r,q,p,o,n,m,l,k,j=this,i=j.b,h=j.c
-i.cX("Id","NFe"+h)
-i.cX("versao","4.00")
-s=j.d
-r=j.e
-i.k("ide",new B.wi(i,s,r,j.f,h,j.r))
-i.k("emit",new B.wj(i,s))
-i.k("dest",new B.wk(j.w,i,j.x,j.y,j.z,j.Q))
-for(q=r.c,p=j.a,o=r.CW,n=j.as,m=0;m<q.length;){l=q[m]
-p.f=p.f+l.x
-p.e=p.e+l.y
-p.d=p.d+l.Q
-p.c=p.c+l.as
-p.b=p.b+l.at
-p.a=p.a+l.ax;++m
-B.HK(i,m,l,s,new B.kh(o),!1,n)}i.k("total",new B.wl(p,i,n,r))
-i.k("transp",new B.wm(i,r))
-i.k("pag",new B.wn(r,i))
+$0(){var s,r,q,p,o,n,m,l,k,j,i=this,h=i.b,g=i.c
+h.cX("Id","NFe"+g)
+h.cX("versao","4.00")
+s=i.d
+r=i.e
+h.k("ide",new B.wi(h,s,r,i.f,g,i.r))
+h.k("emit",new B.wj(h,s))
+h.k("dest",new B.wk(i.w,h,i.x,i.y,i.z,i.Q))
+for(q=r.c,p=i.as,o=i.a,n=r.CW,m=s.at===3,l=0;l<q.length;){k=q[l]
+o.f=o.f+k.x
+o.e=o.e+k.y
+o.d=o.d+k.Q
+o.c=o.c+k.as
+o.b=o.b+k.at
+o.a=o.a+k.ax;++l
+B.HK(h,l,k,s,new B.kh(n&&m),!1,p)}h.k("total",new B.wl(o,h,p,r,s))
+h.k("transp",new B.wm(h,r))
+h.k("pag",new B.wn(r,h))
 s=r.ch
 if(s==null)s=""
 q=B.a6("\\s+",!0)
-k=A.z.a6(B.U(s,q," "))
-if(k.length!==0)i.k("infAdic",new B.wo(i,k))
-B.Ic(i,r.dx,h)},
+j=A.z.a6(B.U(s,q," "))
+if(j.length!==0)h.k("infAdic",new B.wo(h,j))
+B.Ic(h,r.dx,g)},
 $S:0}
 B.wi.prototype={
 $0(){var s,r,q=this,p=q.a,o=q.b
@@ -13185,7 +13186,7 @@ $S:0}
 B.wl.prototype={
 $0(){var s=this,r=s.b,q=s.c
 r.k("ICMSTot",new B.we(s.a,r,q))
-if(s.d.CW)B.Hs(r,q)},
+if(s.d.CW&&s.e.at===3)B.Hs(r,q)},
 $S:0}
 B.we.prototype={
 $0(){var s,r="0.00",q=this.b,p=this.c

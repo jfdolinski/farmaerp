@@ -70,7 +70,7 @@ PullItem product(String id, int code, String name, String barcode, {List<Map<Str
   },
 );
 
-Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true, bool ibsCbs = false, Map<String, dynamic>? responsible}) async {
+Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enabled = true, bool ibsCbs = false, int regime = 1, Map<String, dynamic>? responsible}) async {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 8, until: '10', items: [
@@ -80,7 +80,7 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
           'street': 'Rua das Flores', 'street_number': '100', 'district': 'Centro', 'city': 'São Paulo', 'city_code': '3550308',
           'postal_code': '01001000',
         },
-        'company': {'legal_name': 'FARMACIA DEMONSTRACAO LTDA', 'trade_name': 'Farmácia Demonstração', 'tax_regime': 1, 'ibs_cbs': ibsCbs},
+        'company': {'legal_name': 'FARMACIA DEMONSTRACAO LTDA', 'trade_name': 'Farmácia Demonstração', 'tax_regime': regime, 'ibs_cbs': ibsCbs},
         'nfce': {
           'enabled': enabled, 'environment': 2, 'contingency_hours': 24, 'credential_version': credentialVersion ?? _fixture['credentialVersion'],
           'technical_responsible': ?responsible,
@@ -98,13 +98,13 @@ Future<LocalDatabase> seeded(String pin, {String? credentialVersion, bool enable
         'limits': const {}, 'pin_hash': pin,
       }),
       product(dipirona, 1, 'Dipirona Sódica 500 mg', '7890000000017', taxes: [
-        {'id': '019a0000-0000-7000-8000-0000000000d1', 'valid_from': '2026-01-01', 'cfop': '5405', 'origin': 0, 'icms_csosn': '500',
+        {'id': '019a0000-0000-7000-8000-0000000000d1', 'valid_from': '2026-01-01', 'cfop': '5405', 'origin': 0, 'icms_csosn': '500', 'icms_cst': '60',
          'pis_cst': '04', 'cofins_cst': '04', 'ibs_cbs_cst': '000', 'class_trib': '000001', 'ibs_state_rate': 0.1, 'ibs_city_rate': 0,
          'cbs_rate': 0.9},
       ]),
       // Tributado sem o IBS/CBS no Catálogo.
       product(semReforma, 5, 'Produto sem reforma', '7890000000055', taxes: [
-        {'id': '019a0000-0000-7000-8000-0000000000d5', 'valid_from': '2026-01-01', 'cfop': '5405', 'origin': 0, 'icms_csosn': '500',
+        {'id': '019a0000-0000-7000-8000-0000000000d5', 'valid_from': '2026-01-01', 'cfop': '5405', 'origin': 0, 'icms_csosn': '500', 'icms_cst': '60',
          'pis_cst': '04', 'cofins_cst': '04'},
       ]),
       product(semTributacao, 2, 'Produto sem tributação', '7890000000024'),
@@ -135,12 +135,13 @@ void main() {
     bool withCredentials = true,
     bool enabled = true,
     bool ibsCbs = false,
+    int regime = 1,
     Map<String, dynamic>? responsible,
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
     DateTime Function()? clock,
   }) async {
-    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled, ibsCbs: ibsCbs, responsible: responsible);
+    database = await seeded(pin, credentialVersion: credentialVersion, enabled: enabled, ibsCbs: ibsCbs, regime: regime, responsible: responsible);
     addTearDown(database.close);
     final store = _Store()..values['terminal_fiscal_seed'] = _fixture['seed'] as String;
     final credentials = NfceCredentialService(api: _Api(), database: database, store: store);
@@ -511,7 +512,7 @@ void main() {
   });
 
   test('IBS/CBS ligado na empresa: o item e o total levam o grupo; produto sem o IBS/CBS no Catálogo fica com a nota pendente', () async {
-    await setUpPos(ibsCbs: true);
+    await setUpPos(ibsCbs: true, regime: 3);
     await sell('7890000000017');
     expect(noticeCode(), isNull);
     final sent = transport.calls.single.$2;
@@ -532,6 +533,13 @@ void main() {
       '<infRespTec><CNPJ>11222333000181</CNPJ><xContato>Equipe FarmaERP</xContato><email>suporte@exemplo.com.br</email>'
       '<fone>4133334444</fone></infRespTec></infNFe>',
     ));
+  });
+
+  test('Simples Nacional com o IBS/CBS ligado: em 2026 a nota sai sem o grupo (NT 2025.002)', () async {
+    await setUpPos(ibsCbs: true);
+    await sell('7890000000055');
+    expect(noticeCode(), isNull);
+    expect(transport.calls.single.$2, isNot(contains('IBSCBS')));
   });
 
   test('IBS/CBS desligado: a nota sai sem o grupo', () async {

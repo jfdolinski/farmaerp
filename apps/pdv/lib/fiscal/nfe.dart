@@ -289,7 +289,7 @@ NfeDocument buildNfe(NfeInput input, SigningCredential credential) {
         insuranceCents += item.insuranceCents;
         otherCents += item.otherCents;
         ipiReturnedCents += item.ipiReturnedCents;
-        _item(b, index + 1, item, issuer, (ibsCbs: input.ibsCbs), false, totals);
+        _item(b, index + 1, item, issuer, (ibsCbs: reformGroup(input.ibsCbs, issuer)), false, totals);
       }
       b.element('total', nest: () {
         b.element('ICMSTot', nest: () {
@@ -313,7 +313,7 @@ NfeDocument buildNfe(NfeInput input, SigningCredential credential) {
           b.element('vOutro', nest: money(otherCents));
           b.element('vNF', nest: money(_nfeTotal(productsCents, discountCents, freightCents, insuranceCents, otherCents, ipiReturnedCents)));
         });
-        if (input.ibsCbs) _ibsCbsTotal(b, totals);
+        if (reformGroup(input.ibsCbs, issuer)) _ibsCbsTotal(b, totals);
       });
       b.element('transp', nest: () => b.element('modFrete', nest: '${input.freightMode}'));
       b.element('pag', nest: () {

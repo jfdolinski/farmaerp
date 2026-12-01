@@ -83,6 +83,8 @@ describe('NFC-e no caixa contra o banco real', () => {
   });
 
   afterAll(async () => {
+    // O CSRT vale para todas as filiais da UF: não fica para os outros testes, mesmo se este falhar no meio.
+    await as(ADMIN_EMAIL, 'delete', '/platform/technical-responsible/csrt/SP');
     await setNfce({ enabled: false, environment: 2, contingencyHours: 24 });
     await app.close();
   });

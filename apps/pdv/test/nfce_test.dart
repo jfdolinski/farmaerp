@@ -109,6 +109,36 @@ void main() {
     expect(randomNumericCode(12345678), isNot('12345678'));
   });
 
+  test('IBS/CBS só no regime normal: Simples (CRT 1 e 2) e MEI (CRT 4) não levam o grupo em 2026, mesmo ligado', () {
+    const reform = {...simplesTax, 'ibs_cbs_cst': '000', 'class_trib': '000001', 'ibs_state_rate': 0.1, 'cbs_rate': 0.9};
+    for (final regime in [1, 2, 4]) {
+      final issuer = NfceIssuer(
+        cnpj: issuerSimples.cnpj, stateRegistration: issuerSimples.stateRegistration, legalName: issuerSimples.legalName,
+        tradeName: issuerSimples.tradeName, street: issuerSimples.street, number: issuerSimples.number, district: issuerSimples.district,
+        cityCode: issuerSimples.cityCode, city: issuerSimples.city, uf: issuerSimples.uf, postalCode: issuerSimples.postalCode,
+        taxRegime: regime,
+      );
+      if (regime == 2) continue; // CRT 2 calcula o ICMS como o regime normal: coberto pelo teste do regime 3.
+      final xml = buildNfce(input(issuer: issuer, tax: reform, ibsCbs: true), testCredential()).xml;
+      expect(xml, isNot(contains('IBSCBS')), reason: 'CRT $regime');
+    }
+    expect(reformGroup(true, issuerSimples), isFalse);
+    expect(reformGroup(false, const NfceIssuer(
+      cnpj: '11222333000181', stateRegistration: '1', legalName: 'A', tradeName: 'A', street: 'R', number: '1', district: 'C',
+      cityCode: '3550308', city: 'São Paulo', uf: 'SP', postalCode: '01001000', taxRegime: 3,
+    )), isFalse);
+    for (final regime in [1, 2, 4]) {
+      expect(reformGroup(true, NfceIssuer(
+        cnpj: '11222333000181', stateRegistration: '1', legalName: 'A', tradeName: 'A', street: 'R', number: '1', district: 'C',
+        cityCode: '3550308', city: 'São Paulo', uf: 'SP', postalCode: '01001000', taxRegime: regime,
+      )), isFalse, reason: 'CRT $regime');
+    }
+    expect(reformGroup(true, const NfceIssuer(
+      cnpj: '11222333000181', stateRegistration: '1', legalName: 'A', tradeName: 'A', street: 'R', number: '1', district: 'C',
+      cityCode: '3550308', city: 'São Paulo', uf: 'SP', postalCode: '01001000', taxRegime: 3,
+    )), isTrue);
+  });
+
   test('hashCSRT: o exemplo da NT 2018.005 (SHA-1 do CSRT com a chave, em Base64)', () {
     expect(csrtHash('G8063VRTNDMO886SFNK5LDUDEI24XJ22YIPO', '41180678393592000146558900000006041028190697'), 'aWv6LeEM4X6u4+qBI2OYZ8grigw=');
   });

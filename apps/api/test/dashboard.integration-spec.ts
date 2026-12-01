@@ -63,9 +63,13 @@ describe('painel contra o banco real', () => {
 
   it('aba Estoque: cards, tabelas e a foto do dia; filtros inválidos recusados', async () => {
     expect(await app.get(DashboardRefreshService).tick()).toBe(true);
-    const body = (await get(`/admin/dashboard/stock?from=2026-11-01&to=2026-11-30&branch=${CENTRO}`).expect(200)).body as Json;
+    // Os cards do estoque são a foto de hoje: o período precisa chegar até hoje (fixo em novembro, o teste
+    // quebrou na virada para dezembro).
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const from = `${today.slice(0, 7)}-01`;
+    const body = (await get(`/admin/dashboard/stock?from=${from}&to=${today}&branch=${CENTRO}`).expect(200)).body as Json;
     expect(body).toMatchObject({
-      period: { from: '2026-11-01', to: '2026-11-30' }, previous: { from: '2026-10-02', to: '2026-10-31' }, can_cost: true,
+      period: { from, to: today }, can_cost: true,
       cards: { price_value: { current: expect.any(Number) }, products_with_stock: { current: expect.any(Number) }, expiring: expect.any(Object) },
     });
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'expiring', 'manufacturers', 'rupture', 'stopped', 'stopped_bands']);

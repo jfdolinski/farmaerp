@@ -100,7 +100,8 @@ export function RegimeForm({ row }: { row: FiscalRow }) {
         )}
       </div>
       <p className={styles.hint}>
-        No regime normal a Sefaz já exige o IBS/CBS na nota; no Simples Nacional, em 2026, fica desligado. A tributação
+        No regime normal a Sefaz já exige o IBS/CBS na nota. No Simples Nacional e no MEI a reforma começa em 2027: até lá a
+        nota sai sem o grupo, mesmo com a opção marcada. A tributação
         vem do Catálogo (CST, classificação e alíquotas de cada produto).
       </p>
       {!row.can_regime && (

@@ -90,6 +90,11 @@ void _technicalResponsible(XmlBuilder b, TechnicalResponsible? responsible, Stri
   });
 }
 
+/// Grupo IBS/CBS na nota: ligado na empresa e só no regime normal (CRT 3). Simples (CRT 1 e 2) e MEI
+/// (CRT 4) entram na reforma só em 2027 (NT 2025.002 v1.53, cronograma; LC 214/2025, art. 348), com os
+/// campos próprios da NT 2026.005 (cAtivSN, gTribSN), ainda não montados.
+bool reformGroup(bool enabled, NfceIssuer issuer) => enabled && issuer.taxRegime == 3;
+
 /// Emitente: a filial e a empresa, como descem da central.
 class NfceIssuer {
   const NfceIssuer({
@@ -432,7 +437,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
         final item = input.items[index];
         productsCents += item.grossCents;
         discountCents += item.discountCents;
-        _item(b, index + 1, item, issuer, (ibsCbs: input.ibsCbs), homologation && index == 0, totals);
+        _item(b, index + 1, item, issuer, (ibsCbs: reformGroup(input.ibsCbs, issuer)), homologation && index == 0, totals);
       }
       b.element('total', nest: () {
         b.element('ICMSTot', nest: () {
@@ -456,7 +461,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
           b.element('vOutro', nest: '0.00');
           b.element('vNF', nest: money(productsCents - discountCents));
         });
-        if (input.ibsCbs) _ibsCbsTotal(b, totals);
+        if (reformGroup(input.ibsCbs, issuer)) _ibsCbsTotal(b, totals);
       });
       b.element('transp', nest: () => b.element('modFrete', nest: '9'));
       b.element('pag', nest: () {
