@@ -62,7 +62,9 @@ class NfceResendProcessor {
       if (after != null && after.authorized) return (code: null, detail: null);
       return (code: 'FA737', detail: after?.reason);
     }
-    if (!emitter.enabled) return (code: 'FA730', detail: null);
+    // NFC-e desligada: só a venda sem nota sai com a simulada (caixa de homologação). A recusada de
+    // verdade fica como está (a central não troca a série nem o número de uma nota já registrada).
+    if (!emitter.enabled && !(emitter.simulating && current == null)) return (code: 'FA730', detail: null);
     final cart = cartForSale(database, saleId);
     if (cart == null) return (code: 'FA698', detail: null);
     if (!hasFiscalItems(cart)) return (code: 'FA695', detail: null);

@@ -176,6 +176,8 @@ Future<void> main() async {
     terminalId: () => controller.terminalId,
     appVersion: _appVersion,
     logger: logger,
+    // Homologação: com a NFC-e desligada na filial, a venda sai com a nota simulada (sem Sefaz).
+    simulate: appEnvironment == 'homologation',
   );
   final nfceResend = NfceResendProcessor(
     database: database,

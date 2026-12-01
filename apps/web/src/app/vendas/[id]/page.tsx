@@ -210,7 +210,8 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               <>
                 <p>
                   {sale.nfce.model === "55" ? "NF-e" : "NFC-e"} série {sale.nfce.series} nº {sale.nfce.number}
-                  {sale.nfce.environment === 2 && " (homologação, sem valor fiscal)"} · chave{" "}
+                  {sale.nfce.environment === 2 && " (homologação, sem valor fiscal)"}
+                  {sale.nfce.model !== "55" && sale.nfce.series === 999 && " · simulada, não enviada à Sefaz"} · chave{" "}
                   <code>{sale.nfce.access_key.replace(/(\d{4})(?=\d)/g, "$1 ")}</code>
                 </p>
                 {sale.nfce.protocol && sale.nfce.authorized_at && (

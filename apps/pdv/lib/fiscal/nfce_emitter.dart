@@ -6,6 +6,7 @@ import '../pos/cart.dart';
 import 'access_key.dart';
 import 'nfce.dart';
 import 'nfce_credentials.dart';
+import 'nfce_simulation.dart';
 import 'sefaz.dart';
 import 'xml_signer.dart';
 
@@ -163,6 +164,7 @@ class NfceEmitter {
     required this.terminalId,
     required this.appVersion,
     this.logger,
+    this.simulate = false,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -172,14 +174,21 @@ class NfceEmitter {
   final String? Function() terminalId;
   final String appVersion;
   final LocalLogger? logger;
+
+  /// Caixa de homologação: com a NFC-e desligada na filial, a venda sai com a nota simulada.
+  final bool simulate;
   final DateTime Function() _clock;
 
   /// A filial emite NFC-e neste caixa.
   bool get enabled => credentials.enabled;
 
+  /// A venda sem nota sai com a simulada (homologação e NFC-e desligada).
+  bool get simulating => simulate && !enabled;
+
   /// [reuse]: a nota recusada desta venda, refeita com o mesmo id, série e número (pedido de reenvio).
   Future<NfceOutcome?> emit({required String saleId, required Cart cart, LocalNfce? reuse}) async {
-    if (!enabled || !hasFiscalItems(cart)) return null;
+    if (!hasFiscalItems(cart)) return null;
+    if (!enabled) return simulating && reuse == null ? _simulated(saleId, cart) : null;
     final now = _clock();
     final terminal = terminalId();
     final opened = terminal == null ? null : await _credentials(terminal);
@@ -422,6 +431,60 @@ class NfceEmitter {
           nfe: nfe(status: 'pending', reason: 'Enviada à Sefaz sem resposta; o caixa consulta depois.'),
           noticeCode: 'FA785',
         );
+    }
+  }
+
+  /// Nota simulada (ver nfce_simulation.dart): montada como a de verdade, sem assinatura nem Sefaz.
+  NfceOutcome _simulated(String saleId, Cart cart) {
+    final now = _clock();
+    try {
+      if (database.fiscal == null) throw const FiscalException('FA724', 'Sem dados fiscais da filial.');
+      final numbering = nextSimulatedNumber(database);
+      if (numbering == null) throw const FiscalException('FA724', 'Caixa sem série do modelo 65 para a nota simulada.');
+      final document = buildNfce(
+        NfceInput(
+          issuer: NfceIssuer.fromFiscal(database.fiscal!),
+          ibsCbs: ibsCbsEnabled(database.fiscal),
+          items: [for (final line in cart.lines) if (!line.product.isService) _item(line, now)],
+          payments: fiscalPayments(cart),
+          changeCents: cart.changeCents,
+          series: numbering.series,
+          number: numbering.number,
+          emittedAt: now,
+          environment: 2,
+          numericCode: randomNumericCode(numbering.number),
+          appVersion: appVersion,
+          customerCpf: _customerCpf(cart),
+          csc: simulatedCsc,
+          technicalResponsible: TechnicalResponsible.fromJson((database.fiscal?['nfce'] as Map?)?['technical_responsible']),
+        ),
+        null,
+      );
+      final protocol = simulatedProtocol(now);
+      logger?.info('NFC-e simulada (homologação, sem Sefaz)', fields: {'number': numbering.number, 'series': numbering.series});
+      return NfceOutcome(
+        nfce: LocalNfce(
+          id: const Uuid().v7(),
+          saleId: saleId,
+          series: numbering.series,
+          number: numbering.number,
+          accessKey: document.accessKey,
+          environment: 2,
+          emissionType: 1,
+          status: 'authorized',
+          protocol: protocol,
+          statusCode: '100',
+          reason: simulatedReason,
+          xml: simulatedProcXml(nfeXml: document.xml, accessKey: document.accessKey, protocol: protocol, at: now),
+          qrCode: document.qrCode,
+          consultUrl: document.consultUrl,
+          emittedAt: now,
+          authorizedAt: now,
+        ),
+      );
+    } on FiscalException catch (error) {
+      logger?.warn('NFC-e simulada não montada', fields: {'error_code': error.code, 'err': error.detail});
+      return NfceOutcome(noticeCode: error.code, detail: error.detail);
     }
   }
 

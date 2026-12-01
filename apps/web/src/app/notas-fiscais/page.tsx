@@ -66,6 +66,7 @@ function Row({ row, canCancel, canResend }: { row: FiscalRow; canCancel: boolean
       <td>
         {row.model === "55" ? "NF-e" : "NFC-e"} {row.series}/{row.number}
         {row.environment === 2 && <small className={styles.hint}> · homologação</small>}
+        {row.model !== "55" && row.series === 999 && <small className={styles.hint}> · simulada (sem Sefaz)</small>}
         <br />
         <small className={styles.hint}>{row.access_key}</small>
       </td>

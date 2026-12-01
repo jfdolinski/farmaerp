@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
+import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,6 +138,7 @@ void main() {
     bool ibsCbs = false,
     int regime = 1,
     Map<String, dynamic>? responsible,
+    bool simulate = false,
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
     DateTime Function()? clock,
@@ -157,6 +159,7 @@ void main() {
         sefaz: SefazClient(transport: transport),
         terminalId: () => _terminalId,
         appVersion: '0.2.4',
+        simulate: simulate,
       ),
       database: database,
       auth: PosAuth(database: database),
@@ -604,6 +607,70 @@ void main() {
     expect(noticeCode(), isNull);
     expect(transport.calls, isEmpty);
     expect(pendingOf(saleId), {'sale_id': saleId, 'code': 'FA730'});
+  });
+
+  test('homologação com a NFC-e desligada: nota simulada na série 999, sem Sefaz; a série real não anda', () async {
+    await setUpPos(enabled: false, withCredentials: false, simulate: true);
+    final first = await sell('7890000000017');
+    final second = await sell('7890000000017');
+    expect(noticeCode(), isNull);
+    expect(transport.calls, isEmpty);
+    expect(pendingOf(first), isNull);
+    final nfce = database.nfceOfSale(first)!;
+    expect([nfce.series, nfce.number, nfce.status, nfce.environment, nfce.simulated], [999, 1000001, 'authorized', 2, true]);
+    expect(database.nfceOfSale(second)!.number, 1000002);
+    expect(nfce.protocol, matches(RegExp(r'^999\d{12}$')));
+    expect(nfce.accessKey.substring(22, 25), '999');
+    // XML com o protocolo fictício, sem assinatura.
+    expect(nfce.xml, contains('<nProt>${nfce.protocol}</nProt><cStat>100</cStat>'));
+    expect(nfce.xml, contains('SIMULADA'));
+    expect(nfce.xml, isNot(contains('Signature')));
+    expect(nfce.xml, contains('<tpAmb>2</tpAmb>'));
+    // Sobe marcada; a série de verdade continua no 42.
+    final payload = database.nextOutboxBatch().where((item) => item.kind == 'nfce' && item.payload['sale_id'] == first).single.payload;
+    expect([payload['simulated'], payload['series']], [true, 999]);
+    expect(database.nextNfceNumber(), (series: 1, number: 42));
+    // O cupom avisa.
+    expect(nfceReceiptLines(nfce).map((line) => line.text), contains('NOTA SIMULADA, NÃO ENVIADA À SEFAZ'));
+  });
+
+  test('a simulada só vale com a NFC-e desligada; ligada, a nota vai à Sefaz como sempre', () async {
+    await setUpPos(simulate: true);
+    final saleId = await sell('7890000000017');
+    final nfce = database.nfceOfSale(saleId)!;
+    expect([nfce.series, nfce.simulated], [1, false]);
+    expect(transport.calls, hasLength(1));
+  });
+
+  test('pedido de reenvio da venda sem nota (FA730): no caixa de homologação sai a simulada', () async {
+    await setUpPos(enabled: false, withCredentials: false);
+    final saleId = await sell('7890000000017');
+    expect(pendingOf(saleId), {'sale_id': saleId, 'code': 'FA730'});
+    final old = controller.nfce!;
+    final emitter = NfceEmitter(
+      database: database, credentials: old.credentials, sefaz: SefazClient(transport: transport), terminalId: old.terminalId,
+      appVersion: '0.2.4', simulate: true,
+    );
+    database.applyPage(
+      PullPage(format: 8, until: '11', items: [
+        PullItem(type: 'fiscal', id: branchId, data: {
+          ...database.fiscal!,
+          'nfce_requests': [{'id': 'r1', 'sale_id': saleId, 'requested_at': '2026-11-30T20:00:00Z'}],
+        }),
+      ]),
+      now: DateTime(2026, 11, 26, 12, 30),
+    );
+    final processor = NfceResendProcessor(
+      database: database,
+      emitter: emitter,
+      retransmitter: NfceRetransmitter(
+        database: database, credentials: emitter.credentials, sefaz: SefazClient(transport: transport), terminalId: emitter.terminalId,
+      ),
+    );
+    expect(await processor.tick(), 1);
+    expect(database.nfceOfSale(saleId)!.simulated, isTrue);
+    expect(transport.calls, isEmpty);
+    expect(database.nextOutboxBatch().where((item) => item.kind == 'nfce_resend_result').single.payload, {'request_id': 'r1', 'status': 'done'});
   });
 
   test('venda só de serviço não tem nota; brinde não entra na venda (FA694)', () async {

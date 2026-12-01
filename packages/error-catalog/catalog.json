@@ -1301,6 +1301,16 @@
     "retryable": false,
     "dbConstraints": []
   },
+  "FA708": {
+    "message": "A nota simulada só vale na homologação.",
+    "action": "Na produção a nota é emitida na Sefaz: ligue a emissão de NFC-e na filial.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "fiscal_document_simulated_check"
+    ]
+  },
   "FA801": {
     "message": "A quantidade é maior que o saldo disponível.",
     "action": "Confira o saldo e a quantidade informada.",
