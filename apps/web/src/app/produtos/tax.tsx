@@ -75,6 +75,36 @@ function missingLink(status: TaxRow["status"]) {
   return null;
 }
 
+/**
+ * IBS/CBS como vai na nota: CST, cClassTrib e cada tributo na sua linha (alíquota, redução e a
+ * alíquota efetiva do gRed). Com CST 2xx, o tributo sem redução própria usa a dos outros, como o caixa.
+ */
+function ibsCbsLines(row: TaxRow): [string, string][] {
+  if (!row.ibs_cbs_cst) return [["IBS/CBS", "Não informado"]];
+  const own = {
+    state: row.ibs_state_reduction ?? row.ibs_cbs_reduction,
+    city: row.ibs_city_reduction ?? row.ibs_cbs_reduction,
+    cbs: row.cbs_reduction ?? row.ibs_cbs_reduction,
+  };
+  const fallback = row.ibs_cbs_cst.startsWith("2") ? (own.state ?? own.city ?? own.cbs) : null;
+  const line = (rate: string | null, reduction: string | null) => {
+    const value = Number(rate ?? 0);
+    const cut = Number(reduction ?? 0);
+    const effective = cut > 0 ? Math.round(value * (100 - cut) * 100) / 10_000 : null;
+    return join([
+      percent("Alíquota", rate ?? "0"),
+      cut > 0 && percent("Redução", reduction),
+      effective !== null && percent("Efetiva", String(effective)),
+    ]);
+  };
+  return [
+    ["IBS/CBS", `CST ${row.ibs_cbs_cst} · cClassTrib ${row.class_trib}`],
+    ["IBS estadual", line(row.ibs_state_rate, own.state ?? fallback)],
+    ["IBS municipal", line(row.ibs_city_rate, own.city ?? fallback)],
+    ["CBS", line(row.cbs_rate, own.cbs ?? fallback)],
+  ];
+}
+
 function TaxDetails({ row }: { row: TaxRow }) {
   const icmsCode = row.icms_cst ? `CST ${row.icms_cst}` : `CSOSN ${row.icms_csosn}`;
   const hasSt = row.st_base_mode !== null || row.st_rate !== null;
@@ -108,21 +138,7 @@ function TaxDetails({ row }: { row: TaxRow }) {
     ],
     ["PIS", join([`CST ${row.pis_cst}`, percent("Alíquota", row.pis_rate)])],
     ["COFINS", join([`CST ${row.cofins_cst}`, percent("Alíquota", row.cofins_rate)])],
-    [
-      "IBS/CBS",
-      row.ibs_cbs_cst
-        ? join([
-            `CST ${row.ibs_cbs_cst}`,
-            `cClassTrib ${row.class_trib}`,
-            percent("IBS UF", row.ibs_state_rate),
-            percent("IBS municipal", row.ibs_city_rate),
-            percent("CBS", row.cbs_rate),
-            percent("Redução IBS UF", row.ibs_state_reduction ?? row.ibs_cbs_reduction),
-            percent("Redução IBS municipal", row.ibs_city_reduction ?? row.ibs_cbs_reduction),
-            percent("Redução CBS", row.cbs_reduction ?? row.ibs_cbs_reduction),
-          ])
-        : "Não informado",
-    ],
+    ...ibsCbsLines(row),
   ];
   return (
     <div className={styles.tableWrap}>
