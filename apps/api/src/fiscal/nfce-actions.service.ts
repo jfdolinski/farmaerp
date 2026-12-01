@@ -26,6 +26,7 @@ import { nfeUrl } from '../sefaz/nfe-sefaz.js';
 import { sefazEndpoints, sefazEnvironment } from '../sefaz/sefaz-config.js';
 import { ClientCertificate, postSoap } from '../sefaz/soap.js';
 import { open } from './secret-box.js';
+import { appEnvironment } from '../config/environment.js';
 
 /** O reenvio automático roda de hora em hora (o banco limita a 30 notas por grupo por rodada). */
 const TICK_MS = 60 * 60 * 1000;
@@ -46,6 +47,27 @@ export interface EventContext extends Sealed {
   environment: number;
   protocol: string | null;
   cnpj: string;
+  /** Modelo e série: NFC-e na série 999 é a nota simulada da homologação. */
+  model?: string;
+  series?: number;
+}
+
+/** Nota simulada da homologação: NFC-e na série 999 (o banco só aceita assim e fora da produção). */
+export const isSimulated = (context: EventContext) => context.model === '65' && Number(context.series) === 999;
+
+/**
+ * Cancelamento da nota simulada: não vai à Sefaz. O evento é registrado com protocolo fictício (999...)
+ * e um XML que diz o que é; na produção, nunca (FA708).
+ */
+export function simulatedCancel(context: EventContext, now = new Date()): CancelResult {
+  if (appEnvironment() === 'production') throw new AppError('FA708');
+  const protocol = `999${String(now.getTime() % 1_000_000_000_000).padStart(12, '0')}`;
+  const registeredAt = now.toISOString();
+  const xml = '<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><retEvento versao="1.00"><infEvento>'
+    + `<tpAmb>2</tpAmb><verAplic>FARMAERP-SIMULADA</verAplic><cStat>135</cStat>`
+    + `<xMotivo>Evento registrado (SIMULADO: homologacao, nao enviado a Sefaz)</xMotivo><chNFe>${context.access_key}</chNFe>`
+    + `<tpEvento>110111</tpEvento><dhRegEvento>${registeredAt}</dhRegEvento><nProt>${protocol}</nProt></infEvento></retEvento></procEventoNFe>`;
+  return { protocol, status: '135', xml, registeredAt, sefaz: 'Simulado (sem Sefaz)' };
 }
 
 export interface DocumentContext extends EventContext {
@@ -297,6 +319,7 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
    * evento que a Sefaz guardou, com o protocolo do cancelamento.
    */
   async sendCancel(context: EventContext, reason: string): Promise<CancelResult> {
+    if (isSimulated(context)) return simulatedCancel(context);
     const certificate = this.certificate(context);
     const { envelope, event } = cancellationEnvelope({
       environment: context.environment as 1 | 2, uf: context.state ?? '', cnpj: context.cnpj, accessKey: context.access_key,

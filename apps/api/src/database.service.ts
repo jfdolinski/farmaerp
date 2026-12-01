@@ -54,8 +54,10 @@ export class DatabaseService implements OnModuleDestroy {
                 set_config('app.trace_id', $2, true),
                 set_config('app.terminal_id', $3, true),
                 set_config('application_name', $4, true),
-                set_config('app.worker', $5, true)`,
-        [userId, traceId, terminalId, traceId ? `api:${traceId}` : 'api', worker],
+                set_config('app.worker', $5, true),
+                set_config('app.environment', $6, true)`,
+        // O ambiente (APP_ENV) vai junto: a nota simulada só entra fora da produção.
+        [userId, traceId, terminalId, traceId ? `api:${traceId}` : 'api', worker, process.env.APP_ENV ?? ''],
       );
       const result = await fn(client);
       await client.query('COMMIT');

@@ -1138,6 +1138,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Preencha o CNPJ, o contato, o e-mail e o telefone e salve; depois informe o CSRT.',
     retryable: false,
   ),
+  'FA708': ErrorCatalogEntry(
+    code: 'FA708',
+    message: 'A nota simulada só vale na homologação.',
+    action: 'Na produção a nota é emitida na Sefaz: ligue a emissão de NFC-e na filial.',
+    retryable: false,
+  ),
   'FA720': ErrorCatalogEntry(
     code: 'FA720',
     message: 'Esta remessa do SNGPC não pode mais ser alterada.',

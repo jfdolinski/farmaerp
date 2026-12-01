@@ -223,6 +223,7 @@ List<ReceiptLine> nfceReceiptLines(LocalNfce nfce, {SaleCustomer? customer}) {
       const ReceiptLine('EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', bold: true, center: true),
       const ReceiptLine('SEM VALOR FISCAL', bold: true, center: true),
     ],
+    if (nfce.simulated) const ReceiptLine('NOTA SIMULADA, NÃO ENVIADA À SEFAZ', bold: true, center: true),
     ReceiptLine(customer == null ? 'CONSUMIDOR NÃO IDENTIFICADO' : 'CONSUMIDOR: ${customer.documentMasked ?? customer.name}', center: true),
     ReceiptLine('NFC-e nº ${nfce.number} Série ${nfce.series} ${moment(nfce.emittedAt)}', center: true),
     if (nfce.protocol != null && nfce.authorizedAt != null) ...[

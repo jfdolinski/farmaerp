@@ -750,6 +750,9 @@ enum TerminalBinding {
 typedef TerminalBindResult = ({TerminalBinding binding, int archived});
 
 /// NFC-e (ou NF-e de venda, modelo 55) do caixa, para guardar, imprimir o DANFE e subir à central.
+/// Série da nota simulada da homologação (NFC-e desligada; não vai à Sefaz). Ver fiscal/nfce_simulation.dart.
+const simulatedNfceSeries = 999;
+
 class LocalNfce {
   const LocalNfce({
     required this.id,
@@ -797,6 +800,9 @@ class LocalNfce {
 
   bool get authorized => status == 'authorized';
 
+  /// Nota simulada da homologação: autorizada sem ir à Sefaz.
+  bool get simulated => model == '65' && series == simulatedNfceSeries;
+
   LocalNfce copyWith({required String status, String? protocol, String? statusCode, String? reason, String? xml, DateTime? authorizedAt}) =>
       LocalNfce(
         id: id,
@@ -838,6 +844,7 @@ class LocalNfce {
     'xml': xml,
     'emitted_at': emittedAt.toUtc().toIso8601String(),
     'authorized_at': authorizedAt?.toUtc().toIso8601String(),
+    if (simulated) 'simulated': true,
   };
 }
 
@@ -2298,6 +2305,12 @@ class LocalDatabase {
   /// Série e próximo número da NFC-e deste caixa: depois do maior entre o inicial, o que a
   /// central conhece e o que este caixa já usou. Null sem série do modelo 65.
   ({int series, int number})? nextNfceNumber() => nextFiscalNumber('65');
+
+  /// Maior número de NFC-e da série neste caixa, dentro da faixa (null: nenhum).
+  int? lastNfceNumber({required int series, required int from, required int to}) => _db.select(
+    "SELECT max(number) AS n FROM nfce_document WHERE model = '65' AND series = ? AND number BETWEEN ? AND ?",
+    [series, from, to],
+  ).first['n'] as int?;
 
   /// Série e próximo número do modelo (65 NFC-e, 55 NF-e) neste caixa. Null sem série do modelo.
   ({int series, int number})? nextFiscalNumber(String model) {

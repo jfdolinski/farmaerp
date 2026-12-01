@@ -350,7 +350,8 @@ class _Taxes {
 }
 
 /// Monta a NFC-e (leiaute 4.00), assina e gera o QR Code.
-NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
+/// [credential] vazio: a nota simulada da homologação (não vai à Sefaz), sem assinatura.
+NfceDocument buildNfce(NfceInput input, SigningCredential? credential) {
   final issuer = input.issuer;
   final urls = nfceUrls(issuer.uf, input.environment);
   if (urls == null || !ufCodes.containsKey(issuer.uf)) throw FiscalException('FA725', 'UF ${issuer.uf} ainda não atendida.');
@@ -499,7 +500,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential credential) {
     XmlElement(XmlName.parts('qrCode'), [], [XmlText(qrCode)]),
     XmlElement(XmlName.parts('urlChave'), [], [XmlText(urls.consult)]),
   ]));
-  signEnveloped(parent: nfe, signed: infNFe, credential: credential);
+  if (credential != null) signEnveloped(parent: nfe, signed: infNFe, credential: credential);
   return NfceDocument(
     accessKey: key,
     xml: document.toXmlString(),
