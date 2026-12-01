@@ -251,6 +251,10 @@ Future<void> main() async {
     cancelNfce: (documentId, reason, supervisorId) async => api.cancelNfce(
       accessToken: await controller.accessToken(), documentId: documentId, reason: reason, supervisorId: supervisorId,
     ),
+    searchSales: (userId, filter) async =>
+        api.saleSearch(accessToken: await controller.accessToken(), userId: userId, filter: filter),
+    fetchSaleDetail: (userId, kind, id) async =>
+        api.saleSearchDetail(accessToken: await controller.accessToken(), userId: userId, kind: kind, id: id),
     syncNow: controller.syncNow,
     returnCredit: (code) async => api.returnCredit(accessToken: await controller.accessToken(), code: code),
     cashbackBalance: (customerId) async => api.cashback(accessToken: await controller.accessToken(), customerId: customerId),

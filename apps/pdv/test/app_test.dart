@@ -299,6 +299,18 @@ class FakeApi implements TerminalApi {
   }
 
   @override
+  Future<Map<String, dynamic>> saleSearch({required String accessToken, required String userId, required Map<String, String> filter}) async {
+    _maybeFail();
+    return {'rows': <Map<String, dynamic>>[], 'truncated': false};
+  }
+
+  @override
+  Future<Map<String, dynamic>> saleSearchDetail({required String accessToken, required String userId, required String kind, required String id}) async {
+    _maybeFail();
+    return {};
+  }
+
+  @override
   Future<Map<String, dynamic>> quote({required String accessToken, required String key}) async {
     _maybeFail();
     quoteKeys.add(key);

@@ -169,6 +169,13 @@ abstract class TerminalApi {
   /// Orçamentos abertos e válidos da loja (com internet).
   Future<List<Map<String, dynamic>>> openQuotes({required String accessToken});
 
+  /// Consulta de vendas: vendas e orçamentos da filial no período, com os filtros (com internet).
+  /// [userId] é quem está no caixa; a central confere a permissão.
+  Future<Map<String, dynamic>> saleSearch({required String accessToken, required String userId, required Map<String, String> filter});
+
+  /// Detalhe da venda ou do orçamento da consulta ([kind]: sale ou quote).
+  Future<Map<String, dynamic>> saleSearchDetail({required String accessToken, required String userId, required String kind, required String id});
+
   /// PBM: programas de benefício ligados na loja (com internet).
   Future<List<Map<String, dynamic>>> pbmPrograms({required String accessToken});
 
@@ -531,6 +538,25 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<void> pbmUndo({required String accessToken, required String authorizationId, required String reason}) async {
     await _request('/terminals/pbm/${Uri.encodeComponent(authorizationId)}/undo', accessToken: accessToken, body: {'reason': reason});
+  }
+
+  @override
+  Future<Map<String, dynamic>> saleSearch({required String accessToken, required String userId, required Map<String, String> filter}) async {
+    final params = Uri(queryParameters: {'userId': userId, ...filter}).query;
+    final json = await _request('/terminals/sale-search?$params', accessToken: accessToken);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> saleSearchDetail({required String accessToken, required String userId, required String kind, required String id}) async {
+    final params = Uri(queryParameters: {'userId': userId}).query;
+    final json = await _request(
+      '/terminals/sale-search/${Uri.encodeComponent(kind)}/${Uri.encodeComponent(id)}?$params',
+      accessToken: accessToken,
+    );
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
   }
 
   @override

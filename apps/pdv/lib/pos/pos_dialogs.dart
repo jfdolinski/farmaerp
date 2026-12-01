@@ -884,16 +884,23 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   }
 }
 
-/// Cancelar a última venda: motivo (vai para a Sefaz) e a liberação do supervisor. A central
-/// cancela a NFC-e e desfaz a venda.
-Future<void> showCancelSaleDialog(BuildContext context, PosController controller) {
-  return showDialog<void>(context: context, builder: (_) => _CancelSaleDialog(controller: controller));
+/// Cancelar uma venda deste caixa (a última, ou a escolhida na consulta de vendas: [saleId] e
+/// [saleCode]): motivo (vai para a Sefaz) e a liberação do supervisor. A central cancela a nota e
+/// desfaz a venda. Devolve true quando cancelou.
+Future<bool> showCancelSaleDialog(BuildContext context, PosController controller, {String? saleId, String? saleCode}) async {
+  final done = await showDialog<bool>(
+    context: context,
+    builder: (_) => _CancelSaleDialog(controller: controller, saleId: saleId, saleCode: saleCode),
+  );
+  return done ?? false;
 }
 
 class _CancelSaleDialog extends StatefulWidget {
-  const _CancelSaleDialog({required this.controller});
+  const _CancelSaleDialog({required this.controller, this.saleId, this.saleCode});
 
   final PosController controller;
+  final String? saleId;
+  final String? saleCode;
 
   @override
   State<_CancelSaleDialog> createState() => _CancelSaleDialogState();
@@ -922,10 +929,19 @@ class _CancelSaleDialogState extends State<_CancelSaleDialog> {
       setState(() => _error = 'Escreva o motivo com pelo menos 15 letras.');
       return;
     }
-    final ok = await widget.controller.cancelLastSale(reason: _reason.text, supervisorCode: _code.text, supervisorPin: _pin.text);
+    final saleId = widget.saleId;
+    final ok = saleId == null
+        ? await widget.controller.cancelLastSale(reason: _reason.text, supervisorCode: _code.text, supervisorPin: _pin.text)
+        : await widget.controller.cancelSale(
+            saleId: saleId,
+            saleCode: widget.saleCode ?? '',
+            reason: _reason.text,
+            supervisorCode: _code.text,
+            supervisorPin: _pin.text,
+          );
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      Navigator.pop(context, true);
       return;
     }
     setState(() {
@@ -939,17 +955,18 @@ class _CancelSaleDialogState extends State<_CancelSaleDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final sale = widget.controller.lastSale;
+    final code = widget.saleId == null ? widget.controller.lastSale?.code : widget.saleCode;
+    final document = widget.saleId == null ? widget.controller.cancelableNfce : widget.controller.cancelableDocument(widget.saleId!);
     return PdvWindow(
       size: PdvWindowSize.compact,
-      title: 'Cancelar a venda ${sale?.code ?? ''}',
+      title: 'Cancelar a venda ${code ?? ''}',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         // Folga entre os campos: o rótulo de cima não encosta no texto.
         spacing: 10,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('A ${(widget.controller.cancelableNfce?.isNfe ?? false) ? 'NF-e' : 'NFC-e'} é cancelada na Sefaz e a venda é desfeita '
+          Text('A ${(document?.isNfe ?? false) ? 'NF-e' : 'NFC-e'} é cancelada na Sefaz e a venda é desfeita '
               '(estoque, pagamentos, cashback e crediário). Precisa de internet e da liberação de um supervisor.'),
           TextField(
             key: const Key('cancel-reason'),
@@ -983,7 +1000,7 @@ class _CancelSaleDialogState extends State<_CancelSaleDialog> {
       ),
       actions: [
         const KeysHint(),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
         FilledButton(
           key: const Key('cancel-confirm'),
           onPressed: widget.controller.busy ? null : _confirm,
