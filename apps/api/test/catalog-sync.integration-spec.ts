@@ -1,6 +1,6 @@
-// Cópia do Catálogo externo contra o banco real e um Catálogo falso (HTTP local): chave por filial
-// (conferida e cifrada), verificação de cada filial com a ETag, só o que mudou, item que saiu,
-// imagens dos vinculados, consulta na hora com a chave da filial do usuário e a tela da Plataforma.
+// Catálogo externo direto, contra o banco real e um Catálogo falso (HTTP local): chave por filial
+// (conferida e cifrada), busca direta com a chave da filial do usuário, atualização do dia (uma
+// chamada, só os itens guardados), item que saiu, imagens e tributação dos vinculados e a Plataforma.
 // Nada sai para o Catálogo de verdade.
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -71,6 +71,11 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     if (taxOf) {
       if (!items.some((item) => String(item.id) === taxOf)) return { status: 404, body: { error: 'Produto não encontrado' } };
       return { status: 200, body: { product_id: Number(taxOf), uf: url.searchParams.get('uf'), values: { cfop: '5405', cst_icms: '60', cst_pis: '04', pis_rate: '0', cst_cofins: '04', cofins_rate: '0' } } };
+    }
+    if (url.pathname === '/api/v1/products') {
+      const words = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      const found = items.filter((item) => words.every((w) => String(item.name).toLowerCase().includes(w)));
+      return { status: 200, body: { total: found.length, page: 1, limit: 20, items: found } };
     }
     const barcode = /^\/api\/v1\/barcodes\/(\d+)$/.exec(url.pathname)?.[1];
     if (barcode) {
@@ -159,77 +164,99 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     service.useCatalog(base);
   });
 
-  it('cada filial verifica com a própria chave: a primeira copia, a outra recebe 304; a busca acha pelo código e pelo nome', async () => {
-    const before = requests.length;
-    expect(await service.sync('manual')).toBe('updated');
-    const copies = requests.slice(before).filter((r) => r.path === '/api/v1/catalog.json');
-    expect(copies).toHaveLength(2);
-    expect(new Set(copies.map((r) => r.key))).toEqual(new Set([KEY_CENTRO, KEY_SUL]));
-    expect(copies[1].etag).toBe(etag());
-    const byCode = (await admin('get', `/admin/catalog?q=${codes.dorflex}`).expect(200)).body as Json[];
-    expect(byCode).toHaveLength(1);
-    expect(byCode[0]).toMatchObject({ name: `Dorflex C/10 Comp ${run}`, manufacturer: 'Sanofi', brand: 'Dorflex', department: 'Medicamento', active_ingredient: 'dipirona 300 mg', ncm: '30049099', pending: false });
-    expect(((await admin('get', `/admin/catalog?q=rivotril ${run}`).expect(200)).body as Json[])[0]).toMatchObject({ controlled_class: 'B1', manufacturer: 'Roche' });
-
-    expect(await service.sync('schedule')).toBe('unchanged');
-    const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
-    expect(status).toMatchObject({ configured: true });
-    expect(status.runs.slice(0, 2).map((r: Json) => r.status)).toEqual(['unchanged', 'unchanged']);
-    expect(status.runs.slice(0, 4).map((r: Json) => r.branch)).toEqual(
-      expect.arrayContaining([expect.stringContaining('Loja Centro'), expect.stringContaining('Loja Sul')]),
-    );
-    expect(status.runs.find((r: Json) => r.status === 'updated')).toMatchObject({ trigger: 'manual', changed: 3, failed: 0 });
-  });
-
-  it('nova versão: só o que mudou é gravado; o que saiu some da busca', async () => {
-    version += 1;
-    items = [{ ...items[0], name: `Dorflex C/30 Comp ${run}` }, items[1]];
-    expect(await service.sync('schedule')).toBe('updated');
-    const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
-    const updated = status.runs.find((r: Json) => r.status === 'updated');
-    expect(updated).toMatchObject({ items: 2, changed: 1 });
-    expect(updated.removed).toBeGreaterThanOrEqual(1);
-    expect((await admin('get', `/admin/catalog?q=${codes.saiu}`).expect(200)).body).toEqual([]);
-    expect(((await admin('get', `/admin/catalog?q=${codes.dorflex}`).expect(200)).body as Json[])[0].name).toBe(`Dorflex C/30 Comp ${run}`);
-  });
-
-  it('Catálogo fora do ar: as verificações ficam como falha, sem marcar nada como fora', async () => {
+  const offline = async (fn: () => Promise<void>) => {
     service.useCatalog('http://127.0.0.1:1');
-    expect(await service.sync('manual')).toBe('failed');
-    const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
-    expect(status.runs[0]).toMatchObject({ status: 'failed', message: 'O Catálogo não respondeu.' });
-    expect(JSON.stringify(status)).not.toContain(KEY_CENTRO);
-    expect(((await admin('get', `/admin/catalog?q=${codes.dorflex}`).expect(200)).body as Json[])).toHaveLength(1);
-    service.useCatalog(base);
+    try {
+      await fn();
+    } finally {
+      service.useCatalog(base);
+    }
+  };
+  const find = async (q: string) => (await admin('get', `/admin/catalog?q=${encodeURIComponent(q)}`).expect(200)).body as Json[];
+
+  it('busca direta: texto vai à busca do Catálogo e código à rota do código, com a chave da filial do usuário', async () => {
+    const before = requests.length;
+    const byName = await find(`dorflex ${run}`);
+    expect(byName).toHaveLength(1);
+    expect(byName[0]).toMatchObject({ name: `Dorflex C/10 Comp ${run}`, manufacturer: 'Sanofi', brand: 'Dorflex', department: 'Medicamento', active_ingredient: 'dipirona 300 mg', ncm: '30049099', pending: false });
+    const search = requests.slice(before).find((r) => r.path.startsWith('/api/v1/products?'));
+    expect(search?.path).toContain('limit=20');
+    expect([KEY_CENTRO, KEY_SUL]).toContain(search?.key);
+    // A lista inteira não é baixada na busca.
+    expect(requests.slice(before).some((r) => r.path === '/api/v1/catalog.json')).toBe(false);
+    const byCode = await find(codes.rivotril);
+    expect(byCode[0]).toMatchObject({ controlled_class: 'B1', manufacturer: 'Roche' });
+    expect(requests.at(-1)?.path).toBe(`/api/v1/barcodes/${codes.rivotril}`);
+    // A mesma busca vai de novo ao Catálogo (é sempre direta); uma letra só não sai.
+    const again = requests.length;
+    await find(codes.rivotril);
+    expect(requests.length).toBe(again + 1);
+    await find('d');
+    expect(requests.length).toBe(again + 1);
   });
 
-  it('código que a cópia não tem é consultado na hora com a chave da filial do usuário; desconhecido lá volta pendente e não vincula', async () => {
-    version += 1;
-    items = [...items, { id: run + 4, name: `Novo depois da cópia ${run}`, barcodes: [{ code: codes.novo }], images: [], pending: false, active: true }];
-    const found = (await admin('get', `/admin/catalog?q=${codes.novo}`).expect(200)).body as Json[];
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ name: `Novo depois da cópia ${run}`, pending: false });
-    expect(requests.at(-1)?.path).toBe(`/api/v1/barcodes/${codes.novo}`);
-    expect([KEY_CENTRO, KEY_SUL]).toContain(requests.at(-1)?.key);
-
-    const unknown = (await admin('get', `/admin/catalog?q=${codes.desconhecido}`).expect(200)).body as Json[];
+  it('código desconhecido lá volta pendente e não vincula', async () => {
+    const unknown = await find(codes.desconhecido);
     expect(unknown).toEqual([expect.objectContaining({ name: `PRODUTO NÃO CADASTRADO ${codes.desconhecido}`, pending: true })]);
-    const before = requests.length;
-    // Já guardado: não consulta de novo.
-    await admin('get', `/admin/catalog?q=${codes.desconhecido}`).expect(200);
-    expect(requests.length).toBe(before);
     const refused = await admin('post', '/admin/products').send({ displayName: `Teste pendente ${run}`, barcode: gtin(), catalogProductId: unknown[0].id }).expect(409);
     expect(codeOf(refused)).toBe('FA226');
-    // Nome não é consultado fora (só código de barras).
-    await admin('get', `/admin/catalog?q=nada-${run}`).expect(200);
+  });
+
+  it('Catálogo fora do ar na busca: procura no que já está guardado aqui', async () => {
+    await offline(async () => {
+      expect((await find(codes.rivotril))[0]).toMatchObject({ manufacturer: 'Roche' });
+      expect(await find(codes.novo)).toEqual([]);
+    });
+  });
+
+  it('atualização do dia: uma chamada com uma chave só; muda só o que está guardado; o resto da lista é descartado; o que saiu some', async () => {
+    version += 1;
+    // Novo na lista e nunca buscado: não entra.
+    items = [{ ...items[0], name: `Dorflex C/30 Comp ${run}` }, items[1], { id: run + 4, name: `Novo nunca buscado ${run}`, barcodes: [{ code: codes.novo }], images: [], pending: false, active: true }];
+    const before = requests.length;
+    expect(await service.sync('manual')).toBe('updated');
+    expect(requests.slice(before).filter((r) => r.path === '/api/v1/catalog.json')).toHaveLength(1);
+    const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
+    // Dorflex mudou lá; Rivotril igual; o novo não é guardado.
+    expect(status.runs[0]).toMatchObject({ trigger: 'manual', status: 'updated', items: 1, changed: 1 });
+    await offline(async () => {
+      expect(await find(codes.rivotril)).toHaveLength(1);
+      expect(await find(codes.novo)).toEqual([]);
+      expect((await find(`dorflex ${run}`))[0].name).toBe(`Dorflex C/30 Comp ${run}`);
+    });
+    // Lista igual: 304, nada muda.
+    expect(await service.sync('manual')).toBe('unchanged');
+    // Saiu da lista: some da busca daqui.
+    version += 1;
+    items = [items[0], items[2]];
+    expect(await service.sync('manual')).toBe('updated');
+    await offline(async () => {
+      expect(await find(codes.rivotril)).toEqual([]);
+    });
+  });
+
+  it('a automática não busca de novo no mesmo dia', async () => {
+    const before = requests.length;
+    expect(await service.sync('schedule')).toBe('busy');
     expect(requests.length).toBe(before);
   });
 
-  it('sem chave nas filiais, a consulta na hora não sai e a verificação não começa', async () => {
+  it('Catálogo fora do ar na atualização: tenta a chave da outra filial e fica como falha, sem marcar nada como fora', async () => {
+    await offline(async () => {
+      expect(await service.sync('manual')).toBe('failed');
+      const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
+      expect(status.runs.slice(0, 2).map((r: Json) => r.status)).toEqual(['failed', 'failed']);
+      expect(status.runs[0]).toMatchObject({ message: 'O Catálogo não respondeu.' });
+      expect(JSON.stringify(status)).not.toContain(KEY_CENTRO);
+      expect(await find(codes.dorflex)).toHaveLength(1);
+    });
+  });
+
+  it('sem chave nas filiais, a busca não sai e a atualização não começa', async () => {
     await admin('delete', `/admin/catalog-keys/${CENTRO}`).expect(200);
     await admin('delete', `/admin/catalog-keys/${SUL}`).expect(200);
     const before = requests.length;
-    expect((await admin('get', `/admin/catalog?q=${gtin()}`).expect(200)).body).toEqual([]);
+    expect(await find(gtin())).toEqual([]);
     expect(await service.sync('manual')).toBe('no_key');
     expect(requests.length).toBe(before);
     const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
@@ -237,7 +264,6 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     await admin('put', `/admin/catalog-keys/${CENTRO}`).send({ key: KEY_CENTRO }).expect(200);
     await admin('put', `/admin/catalog-keys/${SUL}`).send({ key: KEY_SUL }).expect(200);
   });
-
   it('imagens: só do item vinculado, reduzidas para o caixa, sem a chave', async () => {
     const dorflex = ((await admin('get', `/admin/catalog?q=${codes.dorflex}`).expect(200)).body as Json[])[0];
     expect(await service.syncImages()).toBe(0);
@@ -305,8 +331,8 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect((await admin('post', '/platform/catalog-sync/run').expect(202)).body).toEqual({ started: true });
     for (let i = 0; i < 50; i += 1) {
       const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
-      const manual = status.runs.filter((r: Json) => r.trigger === 'manual').slice(0, 2);
-      if (manual.length === 2 && manual.every((r: Json) => r.status !== 'running') && manual.some((r: Json) => r.status === 'updated')) return;
+      const manual = status.runs.find((r: Json) => r.trigger === 'manual' && r.status !== 'running');
+      if (manual && status.runs[0].status !== 'running' && manual.status === 'updated') return;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error('A verificação manual não terminou');

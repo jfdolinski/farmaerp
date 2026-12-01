@@ -651,6 +651,7 @@
       "catalog_sync_run_changed_check",
       "catalog_sync_run_failed_check",
       "catalog_sync_run_removed_check",
+      "catalog_sync_run_pruned_check",
       "catalog_sync_run_message_check",
       "catalog_sync_run_finished_check",
       "catalog_product_origin_check",

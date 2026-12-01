@@ -7,6 +7,7 @@ import { appPool, closePools, createFixtures, hasCode, ownerPool, setUser } from
 // do Catálogo; pendente não vincula; o que saiu do catálogo some da busca.
 
 let a;
+let b;
 let platform;
 
 async function run(setup, sql, params = []) {
@@ -61,7 +62,7 @@ const newProduct = (catalogProductId) => asUser(a.admin, 'SELECT app.create_prod
 ]).then((r) => r[0].id);
 
 beforeAll(async () => {
-  ({ a } = await createFixtures());
+  ({ a, b } = await createFixtures());
   platform = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, 'Plataforma'])).rows[0];
   await ownerPool.query('INSERT INTO platform_admin (user_id) VALUES ($1)', [platform.id]);
   await setKey(a.admin, a.branch1);
@@ -206,7 +207,7 @@ describe('rotina do Catálogo', () => {
       .rejects.toSatisfy(hasCode('FA006'));
 
     // A próxima cópia recebe a ETag; o item que voltou ao catálogo volta à busca.
-    const next = (await start('schedule'));
+    const next = (await start('manual'));
     expect(next.etag).toBe('W/"abc"');
     expect(next.hashes[leaves]).toBeUndefined();
     await apply([{ sourceKey: leaves, name: 'Sai do catálogo', barcodes: [leaveCode], hash: hash() }]);
@@ -216,12 +217,98 @@ describe('rotina do Catálogo', () => {
     expect((await row(leaves)).external_removed_at).toBeNull();
   });
 
+  it('uma vez ao dia: a automática não busca 23 horas depois de uma boa; a manual sempre; falha não conta', async () => {
+    // As verificações dos outros testes ficam para trás.
+    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '3 days' WHERE status <> 'running'");
+    expect((await start('schedule')).runId).toEqual(expect.any(String));
+    await ownerPool.query("UPDATE catalog_sync_run SET status = 'failed', finished_at = now(), message = 'Teste' WHERE status = 'running'");
+    const good = await start('manual');
+    await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [good.runId, JSON.stringify({ status: 'unchanged', etag: 'W/"dia"', items: 0, changed: 0, failed: 0 })]);
+    expect(await start('schedule')).toBeNull();
+    // 22 horas depois ainda não; a manual passa e a falha dela não libera a automática.
+    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '22 hours' WHERE id = $1", [good.runId]);
+    expect(await start('schedule')).toBeNull();
+    const manual = await start('manual');
+    expect(manual.runId).toEqual(expect.any(String));
+    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '23 hours' WHERE id = $1", [manual.runId]);
+    await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [manual.runId, JSON.stringify({ status: 'failed', message: 'Teste' })]);
+    expect(await start('schedule')).toBeNull();
+    // Passadas as 23 horas da boa, a automática busca.
+    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '2 hours' WHERE id = $1", [good.runId]);
+    const scheduled = await start('schedule');
+    expect(scheduled.runId).toEqual(expect.any(String));
+    await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [scheduled.runId, JSON.stringify({ status: 'failed', message: 'Teste' })]);
+  });
+
+  it('limpeza: depois de uma verificação boa, o item sem produto há mais de um dia sai com os códigos; vinculado, novo ou de falha fica', async () => {
+    const [old, linked, fresh, oldLinkedGone] = [key(), key(), key(), key()];
+    const own = `manual:${randomInt(1e9)}`;
+    await ownerPool.query('INSERT INTO catalog_product (source_key, name) VALUES ($1, $2)', [own, 'Item próprio antigo']);
+    const codes = { old: gtin(), linked: gtin(), fresh: gtin(), gone: gtin() };
+    await apply([
+      { sourceKey: old, name: 'Achado e não vinculado', barcodes: [codes.old], hash: hash() },
+      { sourceKey: linked, name: 'Vinculado', barcodes: [codes.linked], hash: hash() },
+      { sourceKey: fresh, name: 'Achado hoje', barcodes: [codes.fresh], hash: hash() },
+      { sourceKey: oldLinkedGone, name: 'Produto excluído', barcodes: [codes.gone], hash: hash() },
+    ]);
+    await newProduct((await row(linked)).id);
+    const goneProduct = await newProduct((await row(oldLinkedGone)).id);
+    await ownerPool.query('UPDATE product SET deleted_at = now() WHERE id = $1', [goneProduct]);
+    // O gatilho da tabela acerta updated_at: só com ele desligado dá para envelhecer o item.
+    await ownerPool.query('ALTER TABLE catalog_product DISABLE TRIGGER audit_row');
+    try {
+      await ownerPool.query("UPDATE catalog_product SET updated_at = now() - interval '2 days' WHERE source_key = ANY ($1)", [[old, linked, oldLinkedGone, own]]);
+    } finally {
+      await ownerPool.query('ALTER TABLE catalog_product ENABLE TRIGGER audit_row');
+    }
+    const finishWith = async (status) => {
+      const run = await start('manual');
+      return (await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL) AS f', [
+        run.runId, JSON.stringify({ status, etag: 'W/"limpa"', items: 0, changed: 0, failed: 0, message: status === 'failed' ? 'Teste' : null }),
+      ]))[0].f;
+    };
+    // Falha não limpa.
+    expect((await finishWith('failed')).pruned).toBe(0);
+    expect(await row(old)).toBeDefined();
+    const done = await finishWith('unchanged');
+    expect(done.pruned).toBeGreaterThanOrEqual(2);
+    expect(await row(old)).toBeUndefined();
+    expect(await row(oldLinkedGone)).toBeUndefined();
+    expect(await row(linked)).toBeDefined();
+    expect(await row(fresh)).toBeDefined();
+    expect(await row(own)).toBeDefined();
+    const activeCodes = (await ownerPool.query('SELECT code FROM catalog_product_barcode WHERE code = ANY ($1) AND deleted_at IS NULL ORDER BY code', [[codes.old, codes.gone, codes.linked]])).rows.map((r) => r.code);
+    expect(activeCodes).toEqual([codes.linked]);
+    expect((await ownerPool.query("SELECT pruned FROM catalog_sync_run WHERE etag = 'W/\"limpa\"' AND status = 'unchanged'")).rows[0].pruned).toBe(done.pruned);
+    // Buscado de novo depois da limpeza: volta como item novo, com o código.
+    await apply([{ sourceKey: old, name: 'Achado de novo', barcodes: [codes.old], hash: hash() }]);
+    expect((await row(old)).codes).toEqual([codes.old]);
+  });
+
+  it('busca direta: os itens achados voltam na ordem do Catálogo, no formato da busca, sem os fora do catálogo', async () => {
+    const [first, second, out] = [key(), key(), key()];
+    await apply([
+      { sourceKey: first, name: 'Zeta primeiro', barcodes: [gtin()], hash: hash(), brand: 'Marca Z' },
+      { sourceKey: second, name: 'Alfa segundo', barcodes: [gtin()], hash: hash() },
+      { sourceKey: out, name: 'Fora', barcodes: [gtin()], hash: hash() },
+    ]);
+    await ownerPool.query('UPDATE catalog_product SET external_removed_at = now() WHERE source_key = $1', [out]);
+    const linkedId = await newProduct((await row(second)).id);
+    await asUser(b.admin, 'SELECT app.create_product($1::jsonb) AS id', [
+      JSON.stringify({ displayName: `Produto de outro grupo ${randomInt(1e6)}`, barcode: gtin(), catalogProductId: (await row(first)).id }),
+    ]);
+    const rows = await asUser(a.admin, 'SELECT * FROM app.catalog_items($1)', [[first, 'catalogo:0', out, second]]);
+    expect(rows.map((r) => r.name)).toEqual(['Zeta primeiro', 'Alfa segundo']);
+    expect(rows[0]).toMatchObject({ brand: 'Marca Z', product_id: null, pending: false });
+    expect(rows[1].product_id).toBe(linkedId);
+  });
+
   it('a ETag que vale é a da última cópia boa, não a de uma falha', async () => {
     const good = (await start('manual'));
     await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [good.runId, JSON.stringify({ status: 'unchanged', etag: 'W/"boa"', items: 0, changed: 0, failed: 0 })]);
     const bad = (await start('manual'));
     await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [bad.runId, JSON.stringify({ status: 'failed', etag: 'W/"ruim"', message: 'Falhou no meio' })]);
-    const next = (await start('schedule'));
+    const next = (await start('manual'));
     expect(next.etag).toBe('W/"boa"');
     await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [next.runId, JSON.stringify({ status: 'failed', message: 'Teste' })]);
   });
@@ -229,7 +316,7 @@ describe('rotina do Catálogo', () => {
   it('cópia que ficou pela metade há mais de 30 minutos vira falha e libera a próxima', async () => {
     const stuck = (await start('manual'));
     await ownerPool.query("UPDATE catalog_sync_run SET started_at = now() - interval '31 minutes' WHERE id = $1", [stuck.runId]);
-    const next = (await start('schedule'));
+    const next = (await start('manual'));
     expect(next.runId).not.toBe(stuck.runId);
     expect((await ownerPool.query('SELECT status, message FROM catalog_sync_run WHERE id = $1', [stuck.runId])).rows[0])
       .toEqual({ status: 'failed', message: 'Interrompida.' });
