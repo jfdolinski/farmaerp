@@ -16,6 +16,7 @@ import '../ui/pdv_window.dart';
 import '../ui/window_chrome.dart';
 import '../customers/contacts_dialog.dart';
 import 'cart.dart';
+import 'checkout_dialogs.dart';
 import 'cash_dialogs.dart';
 import 'deliveries_dialog.dart';
 import 'delivery_dialog.dart';
@@ -866,6 +867,11 @@ class _SaleViewState extends State<_SaleView> {
         const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
           if (controller.canSearchSales) _dialog(() => showSaleSearchDialog(context, controller));
         },
+        // Conferência do orçamento: quantidade grande e reinício.
+        const SingleActivator(LogicalKeyboardKey.keyQ, control: true): () {
+          if (controller.cart.checkout && !controller.paying) _dialog(() => showCheckoutQuantityDialog(context, controller));
+        },
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true): controller.resetCheckout,
         const SingleActivator(LogicalKeyboardKey.f12): () {
           if (!controller.quoteMode && !controller.paying && !controller.cart.isEmpty && controller.pbmAuthorize != null) {
             _dialog(() => showPbmDialog(context, controller));
@@ -1033,6 +1039,7 @@ class _ItemsPanel extends StatelessWidget {
             onInfo: (product) => dialog(() => showProductInfo(context, controller, product)),
             onNetwork: (product) => dialog(() => showNetworkStock(context, controller, product)),
           ),
+        if (cart.checkout) _CheckoutBar(controller: controller, dialog: dialog),
         const SizedBox(height: 12),
         Expanded(
           child: cart.isEmpty
@@ -1061,6 +1068,12 @@ class _ItemsPanel extends StatelessWidget {
                           '${formatMilli(line.quantityMilli)} × ${formatCents(line.unitPriceCents)}',
                           if (line.manualDiscountCents > 0)
                             'desconto ${formatCents(line.manualDiscountCents)}',
+                          if (line.checkedMilli != null)
+                            line.uncheckedMilli == 0
+                                ? 'conferido'
+                                : line.checkedMilli == 0
+                                ? 'a conferir'
+                                : 'conferido ${formatMilli(line.checkedMilli!)} de ${formatMilli(line.quantityMilli)}',
                           ...line.warnings,
                         ].join(' · '),
                       ),
@@ -1140,6 +1153,61 @@ class _ItemsPanel extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// Conferência do orçamento puxado: quanto falta, a quantidade grande (Ctrl+Q) e o reinício (Ctrl+R).
+class _CheckoutBar extends StatelessWidget {
+  const _CheckoutBar({required this.controller, required this.dialog});
+
+  final PosController controller;
+  final void Function(Future<void> Function() open) dialog;
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = controller.cart;
+    final progress = cart.checkoutProgress;
+    final done = cart.checkoutPending.isEmpty;
+    final release = cart.checkoutRelease;
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('checkout-bar'),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: done ? scheme.primaryContainer : scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(done ? Icons.fact_check : Icons.qr_code_scanner),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              done
+                  ? 'Orçamento conferido.'
+                  : release != null
+                  ? 'Liberado sem conferência por ${release.supervisorName}.'
+                  : 'Conferência do orçamento: ${formatMilli(progress.checked)} de ${formatMilli(progress.expected)}. Passe o código de cada item.',
+              key: const Key('checkout-progress'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          TextButton.icon(
+            key: const Key('checkout-quantity-open'),
+            onPressed: controller.paying ? null : () => dialog(() => showCheckoutQuantityDialog(context, controller)),
+            icon: const Icon(Icons.pin_outlined),
+            label: const Text('Quantidade (Ctrl+Q)'),
+          ),
+          TextButton.icon(
+            key: const Key('checkout-reset'),
+            onPressed: controller.paying || controller.busy ? null : controller.resetCheckout,
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Reiniciar (Ctrl+R)'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1311,12 +1379,27 @@ class _TotalsPanel extends StatelessWidget {
                 icon: const Icon(Icons.inventory_2_outlined),
                 label: Text('Liberar estoque negativo (${controller.linesNeedingStockRelease.length})'),
               ),
+            if (controller.checkoutBlocks)
+              OutlinedButton.icon(
+                key: const Key('checkout-release-open'),
+                onPressed: controller.busy ? null : () => dialog(() => showCheckoutReleaseDialog(context, controller)),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text('Finalizar sem conferência (${cart.checkoutPending.length})'),
+              ),
             FilledButton.icon(
               key: const Key('pay'),
               onPressed: cart.isEmpty ? null : controller.startPayment,
               icon: const Icon(Icons.payments),
               label: Text((cart.delivery?.onDelivery ?? false) ? 'Finalizar: pagar na entrega (F10)' : 'Pagamento (F10)'),
             ),
+            // Orçamento puxado volta para a lista, aberto como estava.
+            if (controller.canReturnQuote)
+              OutlinedButton.icon(
+                key: const Key('quote-return'),
+                onPressed: controller.returnQuote,
+                icon: const Icon(Icons.undo),
+                label: const Text('Devolver orçamento para a lista'),
+              ),
             // Descarta a venda (ou o orçamento) em andamento; quem não tem a permissão chama o supervisor.
             if (!cart.isEmpty)
               OutlinedButton.icon(

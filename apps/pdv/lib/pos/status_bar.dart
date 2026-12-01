@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
+import '../core/app_environment.dart';
 import '../fiscal/nfce_credentials.dart';
 import '../fiscal/nfce_retransmitter.dart';
 import '../ui/caps.dart';
@@ -11,11 +12,14 @@ import 'pos_controller.dart';
 /// Barra inferior fixa do caixa (e do orçamento): loja, terminal, operador e turno, vendedor,
 /// internet e envios, data e hora e a versão. Sem valores do turno: o fechamento é cego.
 class PosStatusBar extends StatefulWidget {
-  const PosStatusBar({super.key, required this.controller, required this.online, this.appVersion});
+  const PosStatusBar({super.key, required this.controller, required this.online, this.appVersion, this.environment = appEnvironment});
 
   final PosController controller;
   final bool online;
   final String? appVersion;
+
+  /// Na homologação, a barra avisa que é ambiente de testes (sem a faixa no alto da tela).
+  final String environment;
 
   @override
   State<PosStatusBar> createState() => _PosStatusBarState();
@@ -58,6 +62,7 @@ class _PosStatusBarState extends State<PosStatusBar> {
     final nfceExpired = !controller.quoteMode && nfceReadiness(database, now) == NfceReadiness.expired;
     final contingency = controller.quoteMode ? null : nfceContingencyAlert(database, now, limit: contingencyLimitOf(database));
     final parts = <(String, String)>[
+      if (widget.environment == 'homologation') ('ambiente', 'Homologação: ambiente de testes, sem dados reais'),
       ('loja', '${branch ?? 'Loja'} · ${TerminalKind.of(database.terminalProfile).label} ${number ?? '-'}'),
       if (!controller.quoteMode)
         ('operador', controller.operator == null
@@ -89,7 +94,7 @@ class _PosStatusBarState extends State<PosStatusBar> {
                 Text(
                   text,
                   key: Key('status-$key'),
-                  style: (key == 'internet' && !widget.online) || (key == 'nfce-contingencia' && contingency!.warning) ||
+                  style: key == 'ambiente' || (key == 'internet' && !widget.online) || (key == 'nfce-contingencia' && contingency!.warning) ||
                           (key == 'nfce' && nfceWarning)
                       ? TextStyle(
                           fontWeight: FontWeight.bold,

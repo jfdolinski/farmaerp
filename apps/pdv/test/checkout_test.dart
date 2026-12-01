@@ -128,6 +128,13 @@ void main() {
 
   String? noticeCode() => controller.notice?.reference.replaceFirst('Código ', '');
 
+  // Testes que não são da conferência: os itens do orçamento já conferidos.
+  void conferAll() {
+    for (final line in controller.cart.lines) {
+      if (line.checkedMilli != null) line.checkedMilli = line.quantityMilli;
+    }
+  }
+
   test('puxa o orçamento: vendedor, cliente, preço de agora, desconto na mesma fração; sem estoque espera a liberação', () async {
     await ready();
     api.customerData[customerId] = {'code': 7, 'person_type': 'individual', 'name': 'Cliente Demonstração', 'document': '11144477735'};
@@ -153,11 +160,12 @@ void main() {
     expect(await controller.releasePendingStock('2', '2468'), isTrue);
     expect([soro.needsStockRelease, soro.zeroStockRelease?.supervisorId], [false, supervisorId]);
 
+    conferAll();
     controller.startPayment();
     controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: controller.cart.totalCents));
     await controller.finish();
     expect(controller.notice, isNull);
-    final sale = database.nextOutboxBatch().last.payload;
+    final sale = database.nextOutboxBatch().lastWhere((item) => item.kind == 'sale').payload;
     expect(sale['quote_id'], quoteId);
     expect(sale['seller_id'], clerkId);
     expect(sale['customer_id'], customerId);
@@ -188,6 +196,7 @@ void main() {
     await controller.loadQuote('15');
     expect(controller.cart.lines.map((line) => line.product.id), [clonazepam, diazepam, dipirona]);
     expect(controller.pendingControlled, isNull);
+    conferAll();
     controller.startPayment();
     expect(controller.paying, isFalse);
     expect(controller.pendingControlled?.product.id, clonazepam);
@@ -718,11 +727,12 @@ void main() {
       expect(controller.cart.orderNote,
           'Pedido do Flow F000012 · entregar em Rua das Flores, 10 · pagamento na loja ou na entrega · Joana, (41) 99999-0000 · obs.: Portão azul');
       expect(controller.cart.lines.single.totalCents, 2000);
+      conferAll();
       controller.startPayment();
       controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: controller.cart.totalCents));
       await controller.finish();
       expect(controller.notice, isNull);
-      expect(database.nextOutboxBatch().last.payload['quote_id'], flowQuote);
+      expect(database.nextOutboxBatch().lastWhere((item) => item.kind == 'sale').payload['quote_id'], flowQuote);
       // A venda concluída limpa o resumo do pedido.
       expect(controller.cart.orderNote, isNull);
     });
@@ -800,10 +810,11 @@ void main() {
         [1000, supervisorId, secondQuote],
       ]);
       expect(lines.last.warnings, contains('Vendedor: Gerente Centro'));
+      conferAll();
       controller.startPayment();
       controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: controller.cart.totalCents));
       await controller.finish();
-      final sale = database.nextOutboxBatch().last.payload;
+      final sale = database.nextOutboxBatch().lastWhere((item) => item.kind == 'sale').payload;
       expect([sale['quote_id'], sale['seller_id'], sale['customer_id']], [quoteId, clerkId, customerId]);
       expect((sale['items'] as List).map((item) => [(item as Map)['seller_id'], item['quote_id']]).toList(), [
         [clerkId, quoteId],
@@ -819,12 +830,12 @@ void main() {
       expect(controller.cart.lines.single.warnings.where((w) => w.startsWith('Vendedor')), isEmpty);
     });
 
-    test('produto lido no caixa depois de puxar o orçamento fica num item próprio (não soma no do orçamento)', () async {
+    test('produto do orçamento lido no caixa confere o item (não soma nem cria outro item)', () async {
       await ready();
       api.quoteResponse['O1-000004'] = quoteData(items: simple);
       expect(await controller.loadQuote('O1-000004'), isTrue);
       controller.scan('7890000000017');
-      expect(controller.cart.lines.map((line) => [line.quantityMilli, line.quoteId]).toList(), [[2000, quoteId], [1000, null]]);
+      expect(controller.cart.lines.map((line) => [line.quantityMilli, line.quoteId, line.checkedMilli]).toList(), [[2000, quoteId, 1000]]);
     });
 
     test('liberação feita no orçamento vale no caixa: não pede de novo', () async {
@@ -837,6 +848,7 @@ void main() {
       final line = controller.cart.lines.single;
       expect([line.needsStockRelease, line.zeroStockRelease?.supervisorId, line.zeroStockRelease?.stockMilli], [false, supervisorId, 0]);
       expect(controller.linesNeedingStockRelease, isEmpty);
+      conferAll();
       controller.startPayment();
       expect(controller.paying, isTrue);
     });

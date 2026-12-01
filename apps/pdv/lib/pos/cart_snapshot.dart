@@ -18,6 +18,10 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
     'quote_id': cart.quoteId,
     'quote_code': cart.quoteCode,
     'order_note': cart.orderNote,
+    'checkout': cart.checkout,
+    'checkout_events': cart.checkoutEvents,
+    if (cart.checkoutRelease case final r?)
+      'checkout_release': {'supervisor_id': r.supervisorId, 'supervisor_name': r.supervisorName, 'at': r.at},
     'fiscal_model': cart.fiscalModel,
     if (pbm != null)
       'pbm': {
@@ -65,6 +69,7 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
           'seller_id': line.sellerId,
           'seller_name': line.sellerName,
           'quote_id': line.quoteId,
+          'checked_milli': line.checkedMilli,
         },
     ],
     'payments': [
@@ -110,6 +115,13 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
   cart.quoteId = json['quote_id'] as String?;
   cart.quoteCode = json['quote_code'] as String?;
   cart.orderNote = json['order_note'] as String?;
+  cart.checkout = json['checkout'] == true;
+  cart.checkoutEvents.addAll([for (final e in (json['checkout_events'] as List? ?? const [])) (e as Map).cast<String, Object?>()]);
+  cart.checkoutRelease = map(json['checkout_release'], (r) => (
+    supervisorId: r['supervisor_id']! as String,
+    supervisorName: r['supervisor_name']! as String,
+    at: r['at']! as String,
+  ));
   cart.fiscalModel = json['fiscal_model'] as String? ?? '65';
   cart.pbm = map(json['pbm'], (p) => PbmSale(
     authorizationId: p['authorization_id']! as String,
@@ -166,7 +178,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
       ..needsStockRelease = l['needs_stock_release'] == true
       ..sellerId = l['seller_id'] as String?
       ..sellerName = l['seller_name'] as String?
-      ..quoteId = l['quote_id'] as String?;
+      ..quoteId = l['quote_id'] as String?
+      ..checkedMilli = l['checked_milli'] as int?;
     cart.lines.add(line);
   }
 

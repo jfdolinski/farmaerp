@@ -574,6 +574,7 @@ class PosController extends ChangeNotifier {
     if (RegExp(r'^\d+$').hasMatch(value)) {
       final product = database.saleProductByCode(value);
       if (product == null) return _fail('FA970');
+      if (cart.checkout) return _checkoutRead(product, 1);
       add(product);
       return;
     }
@@ -598,6 +599,8 @@ class PosController extends ChangeNotifier {
   void add(SaleProduct product, {int quantityMilli = 1000}) {
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
+    // Na conferência, o produto do orçamento só conta pela leitura (ou por Conferir quantidade).
+    if (cart.checkout && _inCheckout(product)) return _fail('FA714');
     // Consumo interno, brinde e imobilizado não são vendidos (antes de conferir o estoque).
     if (!product.sellable) return _fail('FA694');
     try {
@@ -614,6 +617,7 @@ class PosController extends ChangeNotifier {
               line.manualDiscountCents == 0 && line.controlled == null && !line.needsStockRelease).firstOrNull;
           if (same != null) {
             same.quantityMilli += quantity;
+            _checkoutAdded(product, quantity);
             reprice();
             results = const [];
             notice = null;
@@ -627,6 +631,7 @@ class PosController extends ChangeNotifier {
             minutesOffline: _offlineMinutes,
             stockMilli: product.stockMilli,
           );
+          _checkoutAdded(product, line.quantityMilli);
           reprice();
           results = const [];
           notice = null;
@@ -641,6 +646,7 @@ class PosController extends ChangeNotifier {
       }
       // No orçamento, o controlado entra sem a receita: ela é do caixa.
       cart.add(product, quantityMilli: quantityMilli, quote: quoteMode);
+      _checkoutAdded(product, quantity);
       reprice();
       results = const [];
       notice = null;
@@ -648,6 +654,100 @@ class PosController extends ChangeNotifier {
       notice = ErrorDisplay.fromCode(error.code);
     }
     notifyListeners();
+  }
+
+  /// O produto é de um item conferido do orçamento?
+  bool _inCheckout(SaleProduct product) => cart.lines.any((line) => line.product.id == product.id && line.checkedMilli != null);
+
+  /// Produto que entrou na venda durante a conferência, fora do orçamento: fica na auditoria.
+  void _checkoutAdded(SaleProduct product, int quantityMilli) {
+    if (!cart.checkout) return;
+    cart.checkoutEvents.add(_checkoutEvent('added', product: product, quantityMilli: quantityMilli));
+  }
+
+  Map<String, Object?> _checkoutEvent(String kind, {SaleProduct? product, int? quantityMilli}) => {
+    'kind': kind,
+    if (product != null) 'product_id': product.id,
+    if (quantityMilli != null) 'quantity': (quantityMilli / 1000).toStringAsFixed(3),
+    'user_id': operator?.id,
+    'at': _clock().toUtc().toIso8601String(),
+  };
+
+  /// Leitura na conferência: [reads] leituras do código (o código de caixa vale a fração dele).
+  /// Produto do orçamento conta como conferido; o que passa do orçamento só avisa; produto fora do
+  /// orçamento entra na venda.
+  void _checkoutRead(SaleProduct product, int reads, {bool typed = false}) {
+    final quantity = reads * (product.barcodeFractionMilli ?? 1000);
+    final lines = [for (final line in cart.lines) if (line.product.id == product.id && line.checkedMilli != null) line];
+    if (lines.isEmpty) {
+      add(product, quantityMilli: reads * 1000);
+      return;
+    }
+    final remaining = lines.fold(0, (sum, line) => sum + line.uncheckedMilli);
+    if (remaining == 0) return _fail('FA712');
+    if (quantity > remaining) return _fail('FA713');
+    var left = quantity;
+    for (final line in lines) {
+      final take = math.min(left, line.uncheckedMilli);
+      line.checkedMilli = line.checkedMilli! + take;
+      left -= take;
+      if (left == 0) break;
+    }
+    if (typed) cart.checkoutEvents.add(_checkoutEvent('quantity', product: product, quantityMilli: quantity));
+    final checked = lines.fold(0, (sum, line) => sum + math.min(line.checkedMilli!, line.quantityMilli));
+    final expected = lines.fold(0, (sum, line) => sum + line.quantityMilli);
+    results = const [];
+    notice = null;
+    info = 'Conferido: ${product.name} (${formatMilli(checked)} de ${formatMilli(expected)}).';
+    notifyListeners();
+  }
+
+  /// Conferir quantidade (quantidades grandes): o código e quantas leituras ele vale. Fica na
+  /// auditoria da venda. Produto fora do orçamento entra na venda com essa quantidade.
+  /// Devolve true quando conferiu (ou o produto entrou, ou espera a liberação do estoque).
+  bool checkoutQuantity(String code, int reads) {
+    if (!cart.checkout || paying) return false;
+    notice = null;
+    info = null;
+    final product = reads <= 0 ? null : database.saleProductByCode(code.trim());
+    if (reads <= 0) {
+      _fail('FA975');
+    } else if (product == null) {
+      _fail('FA970');
+    } else {
+      _checkoutRead(product, reads, typed: true);
+    }
+    return notice == null;
+  }
+
+  /// Reinicia a conferência: tudo volta a conferir, e a liberação (se houve) deixa de valer.
+  void resetCheckout() {
+    if (!cart.checkout || paying || busy) return;
+    for (final line in cart.lines) {
+      if (line.checkedMilli != null) line.checkedMilli = 0;
+    }
+    cart.checkoutRelease = null;
+    cart.checkoutEvents.add(_checkoutEvent('reset'));
+    notice = null;
+    info = 'Conferência reiniciada: passe de novo os itens do orçamento.';
+    logger?.info('Conferência reiniciada', fields: {'items': cart.lines.length});
+    notifyListeners();
+  }
+
+  /// Falta conferir e ninguém liberou: o pagamento espera.
+  bool get checkoutBlocks => cart.checkout && cart.checkoutPending.isNotEmpty && cart.checkoutRelease == null;
+
+  /// Libera a venda sem conferir tudo (código e PIN de quem tem a permissão). Devolve true quando liberou.
+  Future<bool> releaseCheckout(String code, String pin) async {
+    if (!checkoutBlocks || busy) return false;
+    final supervisor = await authorize('pdv.checkout_release', code, pin, allowSelf: true);
+    if (supervisor == null) return false;
+    cart.checkoutRelease = (supervisorId: supervisor.id, supervisorName: supervisor.name, at: _clock().toUtc().toIso8601String());
+    logger?.warn('Venda liberada sem conferência', fields: {'pending': cart.checkoutPending.length, 'supervisor_code': supervisor.code});
+    notice = null;
+    info = 'Liberado por ${supervisor.name}: a venda pode ser finalizada sem conferir tudo.';
+    notifyListeners();
+    return true;
   }
 
   /// Minutos desde a última descida concluída (vazio se nunca desceu).
@@ -691,6 +791,7 @@ class PosController extends ChangeNotifier {
         minutesOffline: pending.minutesOffline,
         stockMilli: pending.product.stockMilli,
       );
+      _checkoutAdded(pending.product, line.quantityMilli);
       reprice();
       pendingZeroStock = null;
       logger?.warn('Venda com estoque negativo liberada', fields: {
@@ -1015,8 +1116,15 @@ class PosController extends ChangeNotifier {
         cart.delivery = delivery;
         applyAutoDiscounts();
       }
+      // Conferência: todo item do orçamento é conferido pela leitura (serviço e taxa de entrega não).
+      final feeProduct = database.deliveryFeeProductId;
+      for (final line in cart.lines) {
+        if (!line.product.isService && line.product.id != feeProduct) line.checkedMilli = 0;
+      }
+      cart.checkout = cart.lines.any((line) => line.checkedMilli != null);
       final waiting = linesNeedingStockRelease.length;
       info = '${merged ? 'Orçamentos' : 'Orçamento'} ${cart.quoteCode} ${merged ? 'carregados' : 'carregado'}.'
+          '${cart.checkout ? ' Confira os itens pela leitura do código de barras.' : ''}'
           '${skipped.isEmpty ? '' : ' Ficou de fora: ${skipped.join('; ')}.'}'
           '${waiting == 0 ? '' : ' $waiting ${waiting == 1 ? 'item sem estoque precisa' : 'itens sem estoque precisam'} de liberação.'}';
       logger?.info('Orçamento puxado no caixa', fields: {'quotes': quotes.length, 'skipped': skipped.length, 'waiting_release': waiting});
@@ -2536,6 +2644,7 @@ class PosController extends ChangeNotifier {
   void startPayment() {
     if (cart.isEmpty) return;
     if (linesNeedingStockRelease.isNotEmpty) return _fail('FA760');
+    if (checkoutBlocks) return _fail('FA711');
     if (controlledWithoutRelease.isNotEmpty) {
       _payAfterControlled = true;
       notice = null;
@@ -2665,6 +2774,10 @@ class PosController extends ChangeNotifier {
         }
       }
       if (document != null) database.saveNfce(document, now: now);
+      // Conferência do orçamento: sobe depois da venda, para a auditoria.
+      if (cart.checkout && cart.quoteId != null) {
+        database.enqueue('sale_checkout', cart.checkoutPayload(saleId, operatorId: current.id, now: now), now: now);
+      }
       // Entrega: sobe logo depois da venda e a central manda ao Flow.
       final delivery = cart.delivery;
       if (delivery != null) {
@@ -2862,6 +2975,31 @@ class PosController extends ChangeNotifier {
     onSaleSaved?.call();
     notifyListeners();
     return true;
+  }
+
+  /// Pode devolver o orçamento puxado para a lista (antes do pagamento)?
+  bool get canReturnQuote => !quoteMode && cart.quoteId != null && !paying && !busy;
+
+  /// Devolve o orçamento puxado para a lista do caixa: a tela fica limpa e o orçamento continua
+  /// aberto na central, do jeito que estava (o que foi lido ou mudado aqui não vai para ele). Não é
+  /// cancelamento de venda: não pede permissão.
+  void returnQuote() {
+    if (!canReturnQuote) return;
+    final code = cart.quoteCode;
+    pendingControlled = null;
+    _payAfterControlled = false;
+    pendingZeroStock = null;
+    _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
+    _undoPbm('Orçamento devolvido para a lista');
+    saleCashback = null;
+    cart.clear();
+    _applyFixedSeller();
+    results = const [];
+    notice = null;
+    info = 'Orçamento $code devolvido para a lista.';
+    logger?.info('Orçamento devolvido para a lista', fields: {'quote_code': code});
+    onSaleSaved?.call();
+    notifyListeners();
   }
 
   /// O que dizer ao operador depois do cancelamento. Sempre lembra de devolver o que foi pago.

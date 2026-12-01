@@ -351,8 +351,8 @@ class FarmaErpPdvApp extends StatelessWidget {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) {
-        final banner = EnvironmentBanner(environment: appEnvironment, child: child ?? const SizedBox.shrink());
-        return settings == null ? banner : settings.apply(context, banner);
+        final content = child ?? const SizedBox.shrink();
+        return settings == null ? content : settings.apply(context, content);
       },
       home: pos == null || database == null
           ? TerminalScreen(controller: controller)

@@ -118,6 +118,13 @@ class CartLine {
   String? sellerName;
   String? quoteId;
 
+  /// Conferência do orçamento: quanto deste item já foi lido (null quando o item não é conferido:
+  /// fora do orçamento, serviço ou taxa de entrega).
+  int? checkedMilli;
+
+  /// Quanto falta conferir deste item.
+  int get uncheckedMilli => checkedMilli == null || checkedMilli! >= quantityMilli ? 0 : quantityMilli - checkedMilli!;
+
   /// Desconto manual em centésimos de ponto percentual (850 = 8,5%).
   int get discountBp => grossCents == 0 ? 0 : (manualDiscountCents * 10000 / grossCents).ceil();
 
@@ -398,6 +405,40 @@ class Cart {
   String? quoteId;
   String? quoteCode;
 
+  /// Conferência do orçamento puxado no caixa: ligada ao puxar, com os registros que vão para a
+  /// auditoria da venda (quantidade digitada, reinício, produto fora do orçamento) e a liberação do
+  /// supervisor para finalizar sem conferir tudo.
+  bool checkout = false;
+  final checkoutEvents = <Map<String, Object?>>[];
+  ({String supervisorId, String supervisorName, String at})? checkoutRelease;
+
+  /// Itens do orçamento que ainda faltam conferir.
+  List<CartLine> get checkoutPending => [for (final line in lines) if (line.uncheckedMilli > 0) line];
+
+  /// Unidades conferidas e esperadas (em milésimos) dos itens conferidos.
+  ({int checked, int expected}) get checkoutProgress => lines.where((line) => line.checkedMilli != null).fold(
+    (checked: 0, expected: 0),
+    (sum, line) => (
+      checked: sum.checked + (line.checkedMilli! > line.quantityMilli ? line.quantityMilli : line.checkedMilli!),
+      expected: sum.expected + line.quantityMilli,
+    ),
+  );
+
+  /// O que sobe para a central depois da venda: os registros e o fim (liberação ou conferida).
+  Map<String, Object?> checkoutPayload(String saleId, {required String operatorId, required DateTime now}) {
+    final release = checkoutRelease;
+    return {
+      'sale_id': saleId,
+      'events': [
+        ...checkoutEvents,
+        if (release != null)
+          {'kind': 'release', 'user_id': release.supervisorId, 'at': release.at}
+        else
+          {'kind': 'complete', 'user_id': operatorId, 'at': now.toUtc().toIso8601String()},
+      ],
+    };
+  }
+
   /// Entrega pedida para esta venda (balcão; o pedido do Flow já tem a dele).
   SaleDelivery? delivery;
 
@@ -481,6 +522,9 @@ class Cart {
     quoteId = null;
     quoteCode = null;
     orderNote = null;
+    checkout = false;
+    checkoutEvents.clear();
+    checkoutRelease = null;
     delivery = null;
     fiscalModel = '65';
     pbm = null;
