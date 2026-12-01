@@ -182,11 +182,12 @@ class UpdateService {
     await launch(installer.path, silentInstallArguments);
   }
 
+  /// Liga a verificação periódica. A primeira vem depois da primeira sincronização ([tickIfDue]):
+  /// ao abrir, o acesso do terminal ainda não foi renovado e a pergunta seria recusada (FA306).
   void start() {
     if (!supported) return;
     _timer?.cancel();
     _timer = Timer.periodic(interval, (_) => unawaited(tick()));
-    unawaited(tick());
   }
 
   void stop() => _timer?.cancel();
