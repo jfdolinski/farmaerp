@@ -342,6 +342,10 @@
       "sales_goal_id_uuid_v7_check",
       "sale_delivery_id_uuid_v7_check",
       "sale_checkout_event_id_uuid_v7_check",
+      "quote_separation_id_uuid_v7_check",
+      "quote_separation_item_id_uuid_v7_check",
+      "quote_separation_event_id_uuid_v7_check",
+      "channel_order_notice_id_uuid_v7_check",
       "branch_flow_key_id_uuid_v7_check",
       "flow_order_receipt_id_uuid_v7_check",
       "customer_address_id_uuid_v7_check",
@@ -1314,6 +1318,43 @@
       "fiscal_document_simulated_check"
     ]
   },
+  "FA699": {
+    "message": "O pedido da separação está inconsistente.",
+    "action": "Atualize a tela da separação e tente de novo; se continuar, chame o suporte com o código.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "quote_separation_status_check",
+      "quote_separation_holder_check",
+      "quote_separation_proposal_check",
+      "quote_separation_quote_key",
+      "quote_separation_item_line_check",
+      "quote_separation_item_quantity_check",
+      "quote_separation_item_unit_price_check",
+      "quote_separation_item_discount_check",
+      "quote_separation_item_total_check",
+      "quote_separation_item_line_key",
+      "quote_separation_event_kind_check",
+      "quote_separation_event_quantity_check",
+      "quote_separation_event_note_check",
+      "quote_separation_event_shape_check",
+      "channel_order_notice_kind_check",
+      "channel_order_notice_payload_check",
+      "channel_order_notice_status_check",
+      "channel_order_notice_attempts_check",
+      "channel_order_notice_error_check",
+      "channel_order_notice_sent_check"
+    ]
+  },
+  "FA700": {
+    "message": "Este produto não pode entrar no pedido.",
+    "action": "O produto não é vendido nesta loja ou está sem preço. Escolha outro ou ajuste o cadastro.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA709": {
     "message": "O período da consulta de vendas não é válido.",
     "action": "Informe o início antes do fim, com no máximo 31 dias entre eles.",
@@ -1362,6 +1403,46 @@
   "FA714": {
     "message": "Este produto está no orçamento e precisa ser conferido pela leitura.",
     "action": "Passe o código de barras do produto, ou use Conferir quantidade.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA715": {
+    "message": "Este pedido não está nesta etapa da separação.",
+    "action": "Atualize a lista: o pedido pode ter sido concluído, vendido, cancelado ou estar com outra pessoa.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA716": {
+    "message": "Este pedido já está sendo separado por outra pessoa.",
+    "action": "Confirme com quem está separando, ou use Tomar o pedido para continuar daqui.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA717": {
+    "message": "Pedido já pago: na separação só dá para diminuir ou tirar itens.",
+    "action": "Volte o item ao que o cliente pediu; para trocar ou acrescentar, o cliente faz um pedido novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA718": {
+    "message": "O pedido ficou sem itens.",
+    "action": "Para não atender o pedido, use Cancelar pedido, com o motivo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA719": {
+    "message": "Este pedido ainda está na separação.",
+    "action": "Termine a separação (e espere o cliente aceitar, se houve mudança) antes de puxar no caixa.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
