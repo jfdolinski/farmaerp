@@ -1150,6 +1150,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o início antes do fim, com no máximo 31 dias entre eles.',
     retryable: false,
   ),
+  'FA710': ErrorCatalogEntry(
+    code: 'FA710',
+    message: 'A conferência enviada pelo terminal está inconsistente.',
+    action: 'Fica nos conflitos de sincronização, na retaguarda. Atualize o PDV e chame o suporte com o código.',
+    retryable: false,
+  ),
+  'FA711': ErrorCatalogEntry(
+    code: 'FA711',
+    message: 'Ainda há itens do orçamento sem conferir.',
+    action: 'Passe o código de barras de cada item, ou peça a quem tem "Liberar venda de orçamento sem conferência" para liberar.',
+    retryable: false,
+  ),
+  'FA712': ErrorCatalogEntry(
+    code: 'FA712',
+    message: 'Este produto já foi conferido na quantidade do orçamento.',
+    action: 'Nada foi acrescentado. Se o cliente quer mais, aumente a quantidade no item.',
+    retryable: false,
+  ),
+  'FA713': ErrorCatalogEntry(
+    code: 'FA713',
+    message: 'A quantidade conferida passa da quantidade do orçamento.',
+    action: 'Informe no máximo o que falta conferir deste produto.',
+    retryable: false,
+  ),
+  'FA714': ErrorCatalogEntry(
+    code: 'FA714',
+    message: 'Este produto está no orçamento e precisa ser conferido pela leitura.',
+    action: 'Passe o código de barras do produto, ou use Conferir quantidade.',
+    retryable: false,
+  ),
   'FA720': ErrorCatalogEntry(
     code: 'FA720',
     message: 'Esta remessa do SNGPC não pode mais ser alterada.',

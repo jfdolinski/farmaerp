@@ -341,6 +341,7 @@
       "purchase_payable_payment_id_uuid_v7_check",
       "sales_goal_id_uuid_v7_check",
       "sale_delivery_id_uuid_v7_check",
+      "sale_checkout_event_id_uuid_v7_check",
       "branch_flow_key_id_uuid_v7_check",
       "flow_order_receipt_id_uuid_v7_check",
       "customer_address_id_uuid_v7_check",
@@ -1316,6 +1317,51 @@
   "FA709": {
     "message": "O período da consulta de vendas não é válido.",
     "action": "Informe o início antes do fim, com no máximo 31 dias entre eles.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA710": {
+    "message": "A conferência enviada pelo terminal está inconsistente.",
+    "action": "Fica nos conflitos de sincronização, na retaguarda. Atualize o PDV e chame o suporte com o código.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "sale_checkout_event_kind_check",
+      "sale_checkout_event_quantity_check",
+      "sale_checkout_event_shape_check",
+      "sale_checkout_event_end_key"
+    ]
+  },
+  "FA711": {
+    "message": "Ainda há itens do orçamento sem conferir.",
+    "action": "Passe o código de barras de cada item, ou peça a quem tem \"Liberar venda de orçamento sem conferência\" para liberar.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA712": {
+    "message": "Este produto já foi conferido na quantidade do orçamento.",
+    "action": "Nada foi acrescentado. Se o cliente quer mais, aumente a quantidade no item.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA713": {
+    "message": "A quantidade conferida passa da quantidade do orçamento.",
+    "action": "Informe no máximo o que falta conferir deste produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA714": {
+    "message": "Este produto está no orçamento e precisa ser conferido pela leitura.",
+    "action": "Passe o código de barras do produto, ou use Conferir quantidade.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

@@ -8,6 +8,7 @@ import 'package:farmaerp_pdv/pos/focus_kit.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:farmaerp_pdv/pos/status_bar.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart' show ApiException;
 import 'package:farmaerp_pdv/ui/caps.dart' show caps;
 import 'package:farmaerp_pdv/ui/date_field.dart';
@@ -802,6 +803,8 @@ void main() {
     expect(text('internet'), startsWith(caps('Sem internet: as vendas sobem quando voltar · 2 a enviar')));
     expect(text('versao'), caps('v1.2.3'));
     expect(find.byKey(const Key('status-agora')), findsOneWidget);
+    // Fora da homologação, nada de aviso de ambiente.
+    expect(find.byKey(const Key('status-ambiente')), findsNothing);
     // Não mostra valores do turno (o fechamento é cego).
     expect(find.descendant(of: find.byKey(const Key('pos-status-bar')), matching: findTextContaining('R\$')), findsNothing);
     await tester.runAsync(() => controller.identifySeller('3'));
@@ -810,5 +813,13 @@ void main() {
     expect(find.byKey(const Key('pos-offline')), findsNothing);
     // Pagamento não muda nada aqui.
     expect(Payment(method: PaymentMethod.cash, amountCents: 1).amountCents, 1);
+  });
+
+  testWidgets('homologação: o aviso fica na barra inferior, sem faixa no alto', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: PosStatusBar(controller: controller, online: true, environment: 'homologation')),
+    ));
+    expect(tester.widget<Text>(find.byKey(const Key('status-ambiente'))).data, caps('Homologação: ambiente de testes, sem dados reais'));
+    expect(tester.widget<Text>(find.byKey(const Key('status-ambiente'))).style?.fontWeight, FontWeight.bold);
   });
 }

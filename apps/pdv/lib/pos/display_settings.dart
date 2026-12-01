@@ -8,9 +8,9 @@ import '../ui/pdv_theme.dart';
 /// Tipo do terminal, com o nome, o ícone e o tom da cor base: orçamento claro, caixa médio e
 /// autoatendimento forte. Assim a loja reconhece cada terminal de longe, e não só pela cor.
 enum TerminalKind {
-  quote('quote', 'Orçamento', Icons.assignment_outlined, 300),
+  quote('quote', 'Orçamento', Icons.assignment_outlined, 600),
   cashier('cashier', 'Caixa', Icons.point_of_sale, 600),
-  selfService('self_service', 'Autoatendimento', Icons.person_outline, 900);
+  selfService('self_service', 'Autoatendimento', Icons.person_outline, 600);
 
   const TerminalKind(this.code, this.label, this.icon, this.shade);
 
@@ -18,7 +18,8 @@ enum TerminalKind {
   final String label;
   final IconData icon;
 
-  /// Tom dentro da cor base (300 claro, 600 médio, 900 forte).
+  /// Tom dentro da cor base: o mesmo (600) em todos, para o orçamento e o autoatendimento ficarem
+  /// com a cor da aplicação; o tipo aparece pelo nome na faixa do alto.
   final int shade;
 
   static TerminalKind of(String profile) => values.firstWhere((kind) => kind.code == profile, orElse: () => cashier);
@@ -249,9 +250,10 @@ Future<void> showDisplaySettings(BuildContext context, DisplaySettings settings)
                 onChanged: (value) => settings.update(color: value),
               ),
               const SizedBox(height: 12),
-              for (final kind in TerminalKind.values)
+              // Uma cor só para todos os terminais (orçamento, caixa e autoatendimento).
+              for (final kind in [TerminalKind.cashier])
                 Container(
-                  key: Key('tone-${kind.code}'),
+                  key: const Key('tone-preview'),
                   margin: const EdgeInsets.only(bottom: 4),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   color: DisplaySettings.toneOf(settings.color, kind),
@@ -260,7 +262,7 @@ Future<void> showDisplaySettings(BuildContext context, DisplaySettings settings)
                       Icon(kind.icon, color: DisplaySettings.onTone(DisplaySettings.toneOf(settings.color, kind))),
                       const SizedBox(width: 8),
                       Text(
-                        kind.label,
+                        'Barra do PDV',
                         style: TextStyle(color: DisplaySettings.onTone(DisplaySettings.toneOf(settings.color, kind))),
                       ),
                     ],

@@ -32,6 +32,8 @@ const EMAIL_STATUS: Record<string, string> = {
 };
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
+const quantity = (value: unknown) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+const product = (d: Record<string, unknown>) => `${text(d.product)}${d.product_code ? ` (código ${text(d.product_code)})` : ""}`;
 const note = (model: unknown) => (model === "55" ? "NF-e" : "NFC-e");
 
 /** O evento em palavras. */
@@ -82,6 +84,16 @@ export function auditText(event: AuditEvent): string {
       return d.status === "done"
         ? "O caixa reenviou a nota."
         : `O caixa não conseguiu reenviar a nota: ${d.code ? getError(text(d.code)).message : ""}${d.detail ? ` (${text(d.detail)})` : ""}.`;
+    case "checkout_quantity":
+      return `Conferência: ${quantity(d.quantity)} de ${product(d)} informada à mão por ${text(d.by)}.`;
+    case "checkout_added":
+      return `Conferência: ${product(d)} lido fora do orçamento e incluído na venda (${quantity(d.quantity)}) por ${text(d.by)}.`;
+    case "checkout_reset":
+      return `Conferência reiniciada por ${text(d.by)}.`;
+    case "checkout_release":
+      return `Venda finalizada sem conferir todo o orçamento, liberada por ${text(d.by)}.`;
+    case "checkout_complete":
+      return `Orçamento conferido no caixa por ${text(d.by)}.`;
     case "canceled":
       return `Venda cancelada${d.by ? ` por ${text(d.by)}` : ""}: ${text(d.reason)}.`;
     case "return":
@@ -92,7 +104,7 @@ export function auditText(event: AuditEvent): string {
 }
 
 /** Tipos que pedem atenção (alerta, recusa, erro). */
-const WARNINGS = new Set(["alert", "nfce_pending", "nfce_status", "delivery_error", "flow_notice_error", "canceled"]);
+const WARNINGS = new Set(["alert", "nfce_pending", "nfce_status", "delivery_error", "flow_notice_error", "checkout_release", "canceled"]);
 
 export function SaleAuditSection({ events }: { events: AuditEvent[] }) {
   return (

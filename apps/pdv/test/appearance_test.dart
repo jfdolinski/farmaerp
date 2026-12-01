@@ -31,10 +31,10 @@ LocalDatabase withProfile(String profile, {String? pin}) {
 
 void main() {
   group('aparência', () {
-    test('uma cor base, três tons: orçamento claro, caixa médio, autoatendimento forte', () {
+    test('uma cor base, o mesmo tom em todos os terminais (orçamento, caixa e autoatendimento)', () {
       final blue = TerminalKind.values.map((kind) => DisplaySettings.toneOf('blue', kind)).toList();
-      expect(blue, [Colors.blue[300], Colors.blue[600], Colors.blue[900]]);
-      expect(DisplaySettings.toneOf('green', TerminalKind.selfService), Colors.green[900]);
+      expect(blue, [Colors.blue[600], Colors.blue[600], Colors.blue[600]]);
+      expect(DisplaySettings.toneOf('green', TerminalKind.selfService), Colors.green[600]);
       // Cor desconhecida cai no azul; texto legível sobre cada tom.
       expect(DisplaySettings.toneOf('rosa', TerminalKind.cashier), Colors.blue[600]);
       expect(DisplaySettings.onTone(Colors.blue[900]!), Colors.white);
@@ -43,18 +43,18 @@ void main() {
       expect(TerminalKind.of('outro'), TerminalKind.cashier);
     });
 
-    test('cor e negrito ficam guardados no terminal; o tema segue o tipo do terminal', () {
+    test('cor e negrito ficam guardados no terminal; a barra do orçamento tem a cor da aplicação', () {
       final database = withProfile('quote');
       final settings = DisplaySettings(database);
       expect([settings.color, settings.bold], ['blue', false]);
-      expect(settings.theme().appBarTheme.backgroundColor, Colors.blue[300]);
+      expect(settings.theme().appBarTheme.backgroundColor, Colors.blue[600]);
       expect(settings.theme().textTheme.bodyMedium?.fontWeight, isNot(FontWeight.bold));
       settings.update(color: 'purple', bold: true);
       settings.update(color: 'rosa');
       final again = DisplaySettings(database);
       expect([again.color, again.bold], ['purple', true]);
-      expect(again.theme().appBarTheme.backgroundColor, Colors.deepPurple[300]);
-      expect(again.theme(TerminalKind.selfService).appBarTheme.backgroundColor, Colors.deepPurple[900]);
+      expect(again.theme().appBarTheme.backgroundColor, Colors.deepPurple[600]);
+      expect(again.theme(TerminalKind.selfService).appBarTheme.backgroundColor, Colors.deepPurple[600]);
       expect(again.theme().textTheme.bodyMedium?.fontWeight, FontWeight.bold);
       expect(again.theme().textTheme.titleLarge?.fontWeight, FontWeight.bold);
       again.update(bold: false);
@@ -90,7 +90,7 @@ void main() {
         expect(find.byKey(Key('terminal-band-$profile')), findsOneWidget);
         expect(find.descendant(of: find.byKey(Key('terminal-band-$profile')), matching: findText(kind.label)), findsOneWidget);
         final bar = tester.widget<Material>(find.descendant(of: find.byType(AppBar), matching: find.byType(Material)).first);
-        expect(bar.color, Colors.green[kind.shade]);
+        expect(bar.color, Colors.green[600]);
         expect(findTextContaining('· ${kind.label} 4'), findsOneWidget);
         await tester.binding.setSurfaceSize(null);
         database.close();
