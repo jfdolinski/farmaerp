@@ -329,7 +329,7 @@ interface CatalogTaxProblem {
   product_id: string;
   product_code: string;
   product_name: string;
-  status: "no_rule" | "incomplete" | "not_found" | "failed";
+  status: "no_rule" | "incomplete" | "no_reform" | "not_found" | "failed";
   message: string | null;
   fetched_at: string;
 }
@@ -337,6 +337,7 @@ interface CatalogTaxProblem {
 const PROBLEM_LABELS: Record<CatalogTaxProblem["status"], string> = {
   no_rule: "Sem regra no Catálogo",
   incomplete: "Regra incompleta",
+  no_reform: "Sem IBS/CBS no Catálogo",
   not_found: "Fora do Catálogo",
   failed: "Catálogo sem resposta",
 };
