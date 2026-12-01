@@ -515,7 +515,8 @@ describe('entregas para o Flow contra o banco real', () => {
       const [dipirona] = await asMigrator<{ code: string }>('SELECT code::text AS code FROM product WHERE id = $1', [DIPIRONA]);
       expect(list.find((p) => p.code === dipirona.code)).toMatchObject({ code: dipirona.code, name: expect.any(String), price: '12.90' });
       for (const product of list) {
-        expect(Object.keys(product).every((k) => ['code', 'barcode', 'name', 'price', 'list_price', 'unit', 'category', 'stock', 'manufacturer', 'active_ingredient'].includes(k))).toBe(true);
+        expect(Object.keys(product).every((k) => ['code', 'barcode', 'name', 'price', 'list_price', 'previous_price', 'unit', 'category', 'stock', 'manufacturer', 'active_ingredient', 'updated_at'].includes(k))).toBe(true);
+        expect(product.updated_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
         expect(product.code).toMatch(/^[1-9]\d*$/);
         expect(product.price).toMatch(/^\d+\.\d{2}$/);
         expect(product.stock).toMatch(/^-?\d+(\.\d+)?$/);
@@ -561,10 +562,51 @@ describe('entregas para o Flow contra o banco real', () => {
       expect(codeOf(await products({ branch: 'nao-e-uuid' }).expect(404))).toBe('FA006');
     });
 
-    it('limit e cursor fora do formato', async () => {
-      for (const query of ['?limit=0', '?limit=1001', '?limit=abc', '?limit=10&cursor=%21%21', `?cursor=${Buffer.from('abc').toString('base64url')}`, `?cursor=${Buffer.from('0').toString('base64url')}`]) {
-        expect(codeOf(await products({ query }).expect(422))).toBe('FA005');
+    it('limit, cursor e updated_since fora do formato', async () => {
+      for (const query of [
+        '?limit=0', '?limit=1001', '?limit=abc', '?limit=10&cursor=%21%21', `?cursor=${Buffer.from('abc').toString('base64url')}`, `?cursor=${Buffer.from('0').toString('base64url')}`,
+        '?updated_since=ontem', '?updated_since=2026-12-01', '?updated_since=2026-02-30T00:00:00Z', '?updated_since=2026-12-01T03:00:00',
+        '?updated_since=infinity', '?updated_since=2026-12-01T03:00:00Z&updated_since=2026-12-02T03:00:00Z',
+      ]) {
+        expect(codeOf(await products({ query }).expect(422)), query).toBe('FA005');
       }
+    });
+
+    it('updated_since: só o que mudou a partir da hora, com updated_at e previous_price, em páginas', async () => {
+      const all = ((await products().expect(200)).body as Json).products as Json[];
+      // Os três criados acima só têm o preço da rede; o primeiro e o segundo mudam depois da hora.
+      const own = all.filter((p) => (p.name as string).startsWith('Produto Flow '));
+      const untouched = all.filter((p) => !(p.name as string).startsWith('Produto Flow '));
+      expect(own).toHaveLength(3);
+      expect(untouched.length).toBeGreaterThan(0);
+      const [{ t: cutoff }] = await asMigrator<{ t: string }>(`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS t`, []);
+      const changed = own.slice(0, 2);
+      for (const product of changed) {
+        const [row] = await asMigrator<{ id: string }>('SELECT id FROM product WHERE code = $1', [product.code]);
+        await admin('post', `/products/${row.id}/prices`).send({ price: Number(product.price) + 1 }).expect(201);
+      }
+
+      const since = encodeURIComponent(cutoff);
+      const list = ((await products({ query: `?updated_since=${since}` }).expect(200)).body as Json).products as Json[];
+      expect(list.map((p) => p.code)).toEqual(changed.map((p) => p.code));
+      for (const [i, product] of changed.entries()) {
+        expect(list[i]).toMatchObject({ price: (Number(product.price) + 1).toFixed(2), previous_price: product.price });
+        expect(Date.parse(list[i].updated_at as string)).toBeGreaterThanOrEqual(Date.parse(cutoff) - 1);
+      }
+
+      // Mesma lista em páginas de 1, sem repetir nem pular.
+      const seen: string[] = [];
+      let query = `?limit=1&updated_since=${since}`;
+      for (let i = 0; i < 10; i += 1) {
+        const body = (await products({ query }).expect(200)).body as Json;
+        seen.push(...(body.products as Json[]).map((p) => p.code as string));
+        if (body.next_cursor === null) break;
+        query = `?limit=1&updated_since=${since}&cursor=${encodeURIComponent(body.next_cursor as string)}`;
+      }
+      expect(seen).toEqual(list.map((p) => p.code));
+
+      // Hora no futuro: lista vazia.
+      expect(((await products({ query: '?updated_since=2999-01-01T00:00:00Z' }).expect(200)).body as Json).products).toEqual([]);
     });
   });
 });
