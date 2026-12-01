@@ -34,6 +34,9 @@ export interface TaxRow {
   ibs_city_rate: string | null;
   cbs_rate: string | null;
   ibs_cbs_reduction: string | null;
+  ibs_state_reduction: string | null;
+  ibs_city_reduction: string | null;
+  cbs_reduction: string | null;
 }
 
 const ST_BASE_MODES = [
@@ -114,7 +117,9 @@ function TaxDetails({ row }: { row: TaxRow }) {
             percent("IBS UF", row.ibs_state_rate),
             percent("IBS municipal", row.ibs_city_rate),
             percent("CBS", row.cbs_rate),
-            percent("Redução", row.ibs_cbs_reduction),
+            percent("Redução IBS UF", row.ibs_state_reduction ?? row.ibs_cbs_reduction),
+            percent("Redução IBS municipal", row.ibs_city_reduction ?? row.ibs_cbs_reduction),
+            percent("Redução CBS", row.cbs_reduction ?? row.ibs_cbs_reduction),
           ])
         : "Não informado",
     ],

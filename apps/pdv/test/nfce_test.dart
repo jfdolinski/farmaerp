@@ -148,6 +148,34 @@ void main() {
     expect(XmlDocument.parse(reform.xml).findAllElements('vCBS').last.innerText, '0.28');
   });
 
+  test('IBS/CBS com redução (gRed): alíquota efetiva por tributo; sem CST, o motivo diz se a tributação é própria', () async {
+    const normal = NfceIssuer(
+      cnpj: '11222333000181', stateRegistration: '110042490114', legalName: 'FARMACIA NORMAL SA', tradeName: 'Normal',
+      street: 'Rua A', number: '1', district: 'Centro', cityCode: '4106902', city: 'Curitiba', uf: 'PR',
+      postalCode: '80010000', taxRegime: 3,
+    );
+    final reduced = {...normalTax, 'ibs_cbs_cst': '200', 'class_trib': '200001', 'ibs_state_reduction': 60, 'cbs_reduction': 60};
+    final doc = buildNfce(input(issuer: normal, tax: reduced, ibsCbs: true), testCredential());
+    expect(await schemaErrors(doc.xml), isEmpty);
+    final xml = XmlDocument.parse(doc.xml);
+    final item = xml.findAllElements('IBSCBS').first;
+    // IBS estadual 0,1% com 60% de redução = 0,04%; CBS 0,9% = 0,36%; o municipal (sem redução) não tem gRed.
+    expect(item.findAllElements('gRed').map((g) => g.getElement('pAliqEfet')!.innerText), ['0.0400', '0.3600']);
+    expect(item.findAllElements('gRed').first.getElement('pRedAliq')!.innerText, '60.0000');
+    expect(item.getElement('gIBSCBS')!.getElement('gIBSMun')!.findElements('gRed'), isEmpty);
+    // CBS: 0,36% de 25,00 (0,09) + de 5,00 (0,02).
+    expect(xml.findAllElements('vCBS').last.innerText, '0.11');
+    // A redução única antiga vale para os três.
+    final legacy = buildNfce(input(issuer: normal, tax: {...normalTax, 'ibs_cbs_reduction': 50}, ibsCbs: true), testCredential());
+    expect(XmlDocument.parse(legacy.xml).findAllElements('IBSCBS').first.findAllElements('gRed'), hasLength(3));
+    // Sem CST: a mensagem aponta a tributação própria.
+    final own = {...normalTax, 'own': true}..remove('ibs_cbs_cst');
+    expect(
+      () => buildNfce(input(issuer: normal, tax: own, ibsCbs: true), testCredential()),
+      throwsA(isA<FiscalException>().having((e) => e.detail, 'detail', contains('tributação própria'))),
+    );
+  });
+
   test('assinatura: o resumo e a assinatura conferem com a chave pública do certificado', () {
     final doc = buildNfce(input(), testCredential());
     final xml = XmlDocument.parse(doc.xml);

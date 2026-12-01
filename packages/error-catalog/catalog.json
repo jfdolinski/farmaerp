@@ -1615,6 +1615,10 @@
       "catalog_product_tax_cofins_rate_check",
       "catalog_product_tax_ibs_cbs_group_check",
       "catalog_product_tax_ibs_cbs_reduction_check",
+      "catalog_product_tax_ibs_state_reduction_check",
+      "catalog_product_tax_ibs_city_reduction_check",
+      "catalog_product_tax_cbs_reduction_check",
+      "catalog_product_tax_reductions_group_check",
       "catalog_product_tax_active_key"
     ]
   },

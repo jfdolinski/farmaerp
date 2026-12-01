@@ -555,13 +555,28 @@ void _contribution(XmlBuilder b, String name, String cst, num rate, int base, vo
 void _ibsCbs(XmlBuilder b, Map<String, dynamic> tax, int base, _Taxes totals, NfceItem item) {
   final cst = tax['ibs_cbs_cst'] as String?;
   final classTrib = tax['class_trib'] as String?;
-  if (cst == null || classTrib == null) throw FiscalException('FA723', 'Produto sem CST ou cClassTrib do IBS/CBS (item ${item.code}).');
+  if (cst == null || classTrib == null) {
+    throw FiscalException(
+      'FA723',
+      tax['own'] == true
+          ? 'Produto com tributação própria (das notas de entrada), sem o IBS/CBS: vincule ao Catálogo (item ${item.code}).'
+          : 'Produto sem CST ou cClassTrib do IBS/CBS (item ${item.code}).',
+    );
+  }
   final stateRate = (tax['ibs_state_rate'] as num?) ?? 0;
   final cityRate = (tax['ibs_city_rate'] as num?) ?? 0;
   final cbsRate = (tax['cbs_rate'] as num?) ?? 0;
-  final stateValue = _percentOf(base, stateRate);
-  final cityValue = _percentOf(base, cityRate);
-  final cbsValue = _percentOf(base, cbsRate);
+  // Redução de alíquota (gRed, NT 2025.002): cada tributo com a sua; sem a própria, vale a única antiga.
+  final common = tax['ibs_cbs_reduction'] as num?;
+  final stateReduction = (tax['ibs_state_reduction'] as num?) ?? common;
+  final cityReduction = (tax['ibs_city_reduction'] as num?) ?? common;
+  final cbsReduction = (tax['cbs_reduction'] as num?) ?? common;
+  final stateEffective = _effectiveRate(stateRate, stateReduction);
+  final cityEffective = _effectiveRate(cityRate, cityReduction);
+  final cbsEffective = _effectiveRate(cbsRate, cbsReduction);
+  final stateValue = _percentOf(base, stateEffective);
+  final cityValue = _percentOf(base, cityEffective);
+  final cbsValue = _percentOf(base, cbsEffective);
   totals.ibsCbsBase += base;
   totals.ibsState += stateValue;
   totals.ibsCity += cityValue;
@@ -573,18 +588,35 @@ void _ibsCbs(XmlBuilder b, Map<String, dynamic> tax, int base, _Taxes totals, Nf
       b.element('vBC', nest: money(base));
       b.element('gIBSUF', nest: () {
         b.element('pIBSUF', nest: _rate(stateRate));
+        _reduction(b, stateReduction, stateEffective);
         b.element('vIBSUF', nest: money(stateValue));
       });
       b.element('gIBSMun', nest: () {
         b.element('pIBSMun', nest: _rate(cityRate));
+        _reduction(b, cityReduction, cityEffective);
         b.element('vIBSMun', nest: money(cityValue));
       });
       b.element('vIBS', nest: money(stateValue + cityValue));
       b.element('gCBS', nest: () {
         b.element('pCBS', nest: _rate(cbsRate));
+        _reduction(b, cbsReduction, cbsEffective);
         b.element('vCBS', nest: money(cbsValue));
       });
     });
+  });
+}
+
+/// Alíquota efetiva com a redução, em quatro casas (pAliqEfet).
+num _effectiveRate(num rate, num? reduction) {
+  if (reduction == null || reduction <= 0) return rate;
+  return num.parse((rate * (100 - reduction) / 100).toStringAsFixed(4));
+}
+
+void _reduction(XmlBuilder b, num? reduction, num effective) {
+  if (reduction == null || reduction <= 0) return;
+  b.element('gRed', nest: () {
+    b.element('pRedAliq', nest: _rate(reduction));
+    b.element('pAliqEfet', nest: _rate(effective));
   });
 }
 

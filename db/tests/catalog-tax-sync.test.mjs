@@ -66,7 +66,11 @@ const fetchRow = (it, state = stateA) => ownerPool.query(
   'SELECT status, message, source_icms_code, branch_id FROM catalog_tax_fetch WHERE catalog_product_id = $1 AND state = $2 AND deleted_at IS NULL',
   [it.catalogId, state],
 ).then((r) => r.rows[0]);
-const VALUES = { cfop: '5405', cst_icms: '60', icms_rate: '', mva: '', cst_pis: '04', pis_rate: '0', cst_cofins: '04', cofins_rate: '0' };
+const VALUES = {
+  cfop: '5405', cst_icms: '60', icms_rate: '', mva: '', cst_pis: '04', pis_rate: '0', cst_cofins: '04', cofins_rate: '0',
+  cst_ibs_cbs: '000', c_class_trib: '000001',
+};
+const NO_REFORM = { ...VALUES, cst_ibs_cbs: '', c_class_trib: '' };
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
@@ -175,21 +179,52 @@ describe('a regra gravada', () => {
     ]);
   });
 
-  it('IBS/CBS entra com o grupo completo; reduções iguais viram a redução daqui, diferentes ficam vazias; grupo pela metade fica de fora', async () => {
+  it('IBS/CBS entra com o CST e o cClassTrib; alíquota em branco é zero; as três reduções ficam separadas (iguais também viram a redução única)', async () => {
     const REFORM = { cst_ibs_cbs: '200', c_class_trib: '200001', ibs_uf_rate: '0.1', ibs_mun_rate: '0', cbs_rate: '0.9' };
+    const reform = (it) => ownerPool.query(
+      `SELECT ibs_cbs_cst, class_trib, ibs_state_rate::text, ibs_city_rate::text, cbs_rate::text, ibs_cbs_reduction::text,
+              ibs_state_reduction::text, ibs_city_reduction::text, cbs_reduction::text
+         FROM catalog_product_tax WHERE catalog_product_id = $1 AND deleted_at IS NULL ORDER BY tax_regime`, [it.catalogId],
+    ).then((r) => r.rows);
     const same = await item();
     expect(await applyTax(same, { status: 'ok', values: { ...VALUES, ...REFORM, ibs_uf_reduction: '60', ibs_mun_reduction: '60', cbs_reduction: '60' } })).toBe('ok');
-    const sameRules = await rules(same);
+    const sameRules = await reform(same);
     expect(sameRules).toHaveLength(4);
-    expect(Number(sameRules[0].ibs_cbs_reduction)).toBe(60);
+    expect(sameRules[0]).toMatchObject({ ibs_cbs_reduction: '60.0000', ibs_state_reduction: '60.0000', ibs_city_reduction: '60.0000', cbs_reduction: '60.0000' });
+    // Igual ao que já vale: nenhuma linha nova (não desce de novo ao caixa).
+    const ids = async () => (await ownerPool.query('SELECT id FROM catalog_product_tax WHERE catalog_product_id = $1 ORDER BY id', [same.catalogId])).rows;
+    const before = await ids();
+    await applyTax(same, { status: 'ok', values: { ...VALUES, ...REFORM, ibs_uf_reduction: '60', ibs_mun_reduction: '60', cbs_reduction: '60' } });
+    expect(await ids()).toEqual(before);
     const differ = await item();
     expect(await applyTax(differ, { status: 'ok', values: { ...VALUES, ...REFORM, ibs_uf_reduction: '60', cbs_reduction: '30' } })).toBe('ok');
-    expect((await rules(differ))[0].ibs_cbs_reduction).toBeNull();
-    const half = await item();
-    expect(await applyTax(half, { status: 'ok', values: { ...VALUES, cst_ibs_cbs: '200', cbs_reduction: '60' } })).toBe('ok');
-    const halfRules = await ownerPool.query('SELECT ibs_cbs_cst, ibs_cbs_reduction FROM catalog_product_tax WHERE catalog_product_id = $1 AND deleted_at IS NULL', [half.catalogId]);
-    expect(halfRules.rows).toHaveLength(4);
-    expect(halfRules.rows.every((r) => r.ibs_cbs_cst === null && r.ibs_cbs_reduction === null)).toBe(true);
+    expect((await reform(differ))[0]).toMatchObject({ ibs_cbs_reduction: null, ibs_state_reduction: '60.0000', ibs_city_reduction: null, cbs_reduction: '30.0000' });
+    // Mudou só a redução da CBS lá: a regra é refeita.
+    expect(await applyTax(differ, { status: 'ok', values: { ...VALUES, ...REFORM, ibs_uf_reduction: '60', cbs_reduction: '20' } })).toBe('ok');
+    expect((await reform(differ))[0]).toMatchObject({ ibs_cbs_reduction: null, cbs_reduction: '20.0000' });
+    // Só o CST e o cClassTrib (o caso do item que não saía na nota): as alíquotas ficam zero.
+    const bare = await item();
+    expect(await applyTax(bare, { status: 'ok', values: { ...VALUES, cst_ibs_cbs: '000', c_class_trib: '000001', ibs_mun_rate: '' } })).toBe('ok');
+    expect((await reform(bare)).every((r) => r.ibs_cbs_cst === '000' && r.class_trib === '000001' && r.ibs_state_rate === '0.0000'
+      && r.ibs_city_rate === '0.0000' && r.cbs_rate === '0.0000')).toBe(true);
+    expect((await fetchRow(bare)).message).toBeNull();
+  });
+
+  it('sem o CST ou o cClassTrib do IBS/CBS, a regra do ICMS é gravada e o motivo fica (no_reform)', async () => {
+    const cases = [
+      [NO_REFORM, 'o CST e o cClassTrib'],
+      [{ ...VALUES, c_class_trib: '', cbs_reduction: '60' }, 'o cClassTrib'],
+      [{ ...VALUES, cst_ibs_cbs: '' }, 'o CST do IBS/CBS'],
+    ];
+    for (const [values, reason] of cases) {
+      const half = await item();
+      expect(await applyTax(half, { status: 'ok', values }), reason).toBe('no_reform');
+      expect((await fetchRow(half)).message, reason).toContain(`não tem ${reason}`);
+      const halfRules = await ownerPool.query(
+        'SELECT ibs_cbs_cst, ibs_cbs_reduction, cbs_reduction FROM catalog_product_tax WHERE catalog_product_id = $1 AND deleted_at IS NULL', [half.catalogId]);
+      expect(halfRules.rows, reason).toHaveLength(4);
+      expect(halfRules.rows.every((r) => r.ibs_cbs_cst === null && r.ibs_cbs_reduction === null && r.cbs_reduction === null), reason).toBe(true);
+    }
   });
 
   it('o que não fecha fica com o motivo, e a regra anterior continua valendo', async () => {
@@ -249,5 +284,29 @@ describe('na aba Tributação', () => {
     expect(problems.some((p) => p.product_id === waiting.productId)).toBe(false);
     expect(problems.some((p) => p.product_id === fine.productId)).toBe(false);
     expect(await asUser(b.admin, 'SELECT * FROM app.catalog_tax_problems($1)', [a.branch1.id])).toEqual([]);
+  });
+
+  it('sem IBS/CBS no Catálogo só é problema para a empresa que informa a reforma na nota', async () => {
+    const noReform = await item();
+    await applyTax(noReform, { status: 'ok', values: NO_REFORM });
+    await ownerPool.query(
+      "INSERT INTO product_branch_status (economic_group_id, product_id, branch_id, status) VALUES ($1, $2, $3, 'active') ON CONFLICT DO NOTHING",
+      [a.group.id, noReform.productId, a.branch1.id],
+    ).catch(() => undefined);
+    const company = (await ownerPool.query('SELECT company_id FROM branch WHERE id = $1', [a.branch1.id])).rows[0].company_id;
+    const listed = async () => (await asUser(a.admin, 'SELECT * FROM app.catalog_tax_problems($1)', [a.branch1.id]))
+      .some((p) => p.product_id === noReform.productId);
+    const counted = async () => Number((await asUser(a.admin, 'SELECT * FROM app.tax_coverage()')).find((r) => r.branch_id === a.branch1.id).catalog_problems);
+    const original = (await ownerPool.query('SELECT ibs_cbs_enabled FROM company WHERE id = $1', [company])).rows[0].ibs_cbs_enabled;
+    try {
+      await ownerPool.query('UPDATE company SET ibs_cbs_enabled = false WHERE id = $1', [company]);
+      expect(await listed()).toBe(false);
+      const without = await counted();
+      await ownerPool.query('UPDATE company SET ibs_cbs_enabled = true WHERE id = $1', [company]);
+      expect(await listed()).toBe(true);
+      expect(await counted()).toBeGreaterThan(without);
+    } finally {
+      await ownerPool.query('UPDATE company SET ibs_cbs_enabled = $2 WHERE id = $1', [company, original]);
+    }
   });
 });
