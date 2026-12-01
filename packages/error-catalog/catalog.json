@@ -699,6 +699,38 @@
       "branch_catalog_key_prefix_check"
     ]
   },
+  "FA232": {
+    "message": "Este produto não segue o Catálogo.",
+    "action": "Vincule o produto a um item do Catálogo para usar esta opção. Produto desvinculado mantém os dados como próprios.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA233": {
+    "message": "Este item é a cópia própria de outro produto.",
+    "action": "Procure o item no Catálogo e escolha o original.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA234": {
+    "message": "O Catálogo não tem mais este item.",
+    "action": "O produto continua com os dados de hoje. Para trocar, desvincule e escolha outro item do Catálogo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA235": {
+    "message": "O Catálogo não respondeu.",
+    "action": "O produto continua como estava. Tente de novo em alguns minutos.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
   "FA301": {
     "message": "Código não encontrado ou expirado.",
     "action": "Confira o código na tela do terminal. Se expirou, o terminal mostra um novo.",
@@ -1053,7 +1085,10 @@
       "catalog_product_controlled_class_check",
       "catalog_product_ncm_check",
       "catalog_product_cest_check",
-      "catalog_product_barcode_gtin_check"
+      "catalog_product_barcode_gtin_check",
+      "catalog_product_copy_kind_check",
+      "catalog_product_copy_of_check",
+      "catalog_product_copy_shape_check"
     ]
   },
   "FA609": {

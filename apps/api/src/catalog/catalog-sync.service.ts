@@ -320,6 +320,117 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
     return mapped.map((item) => item.sourceKey);
   }
 
+  // ===== Controle por produto (C3-2) =====
+
+  /**
+   * Busca no Catálogo o item que o produto segue (vinculado ou bloqueado) e grava; devolve a situação,
+   * o item gravado e o cliente (com a chave da filial principal do usuário).
+   */
+  private async fetchProductItem(productId: string, modes: string[]) {
+    if (!this.url) throw new AppError('FA228');
+    const state = await this.database.withContext(async (db) =>
+      (await db.query<{ s: { mode: string; external_id: string | null } | null }>('SELECT app.product_catalog_state($1) AS s', [productId])).rows[0].s,
+    );
+    if (!state) throw new AppError('FA006');
+    if (!modes.includes(state.mode) || !state.external_id) throw new AppError('FA232');
+    const keys = await this.database.withContext(
+      async (db) => (await db.query<{ branch_id: string; encrypted_key: Buffer }>('SELECT * FROM app.user_catalog_key()')).rows,
+    );
+    if (keys.length === 0) throw new AppError('FA228');
+    let client: CatalogClient;
+    try {
+      client = this.client(open(keys[0].encrypted_key, keyContext(keys[0].branch_id)).toString('utf8'));
+    } catch (error) {
+      throw new AppError('FA228', { cause: error });
+    }
+    let external: Awaited<ReturnType<CatalogClient['product']>>;
+    try {
+      external = await client.product(state.external_id);
+    } catch (error) {
+      throw new AppError('FA235', { cause: error });
+    }
+    const mapped = external && external.active !== false ? mapItem(external, client.baseUrl) : null;
+    if (!mapped) throw new AppError('FA234');
+    const { failures } = await this.apply([mapped]);
+    if (failures.length) throw new AppError('FA234', { detail: failures[0].reason });
+    const itemId = await this.database.withContext(async (db) =>
+      (await db.query<{ id: string }>('SELECT id FROM v_catalog_product WHERE source_key = $1', [mapped.sourceKey])).rows[0]?.id,
+    );
+    if (!itemId) throw new AppError('FA234');
+    return { mode: state.mode, itemId, externalId: state.external_id };
+  }
+
+  /**
+   * "Atualizar pelo Catálogo" no produto. Vinculado: o item e a tributação dele vêm de novo.
+   * Bloqueado: a cópia do produto recebe os dados de agora e a tributação de cada estado com chave.
+   */
+  async refreshProduct(productId: string): Promise<{ mode: string }> {
+    const { mode, itemId, externalId } = await this.fetchProductItem(productId, ['linked', 'blocked']);
+    const result = await this.database.withContext(async (db) =>
+      (await db.query<{ r: { item_id: string; targets: { state: string; branch_id: string }[] } }>(
+        'SELECT app.product_catalog_refreshed($1, $2) AS r',
+        [productId, itemId],
+      )).rows[0].r,
+    );
+    if (mode === 'blocked') {
+      const hash = await this.database.withContext(async (db) =>
+        (await db.query<{ external_hash: string | null }>('SELECT external_hash FROM v_catalog_product WHERE id = $1', [result.item_id])).rows[0]?.external_hash ?? null,
+      );
+      for (const target of result.targets) {
+        let taxResult: Record<string, unknown>;
+        try {
+          const encrypted = await this.database.withContext(
+            async (db) => (await db.query<{ k: Buffer | null }>('SELECT app.catalog_branch_key($1) AS k', [target.branch_id])).rows[0].k,
+            WORKER,
+          );
+          if (!encrypted) continue;
+          const values = await this.client(open(encrypted, keyContext(target.branch_id)).toString('utf8')).tax(externalId, target.state);
+          taxResult = values ? { status: 'ok', values } : { status: 'not_found', message: 'O item não está mais no Catálogo.' };
+        } catch (error) {
+          taxResult = { status: 'failed', message: error instanceof CatalogUnavailable ? error.message : 'A chave desta filial não abre.' };
+          this.logger.pino.warn({ context: 'CatalogSyncService', branchId: target.branch_id, err: error }, 'Tributação da cópia não veio');
+        }
+        await this.database.withContext(
+          (db) => db.query('SELECT app.catalog_tax_apply($1, $2, $3, $4, $5::jsonb)', [result.item_id, target.state, target.branch_id, hash, JSON.stringify(taxResult)]),
+          WORKER,
+        );
+      }
+    } else {
+      await this.syncTaxes();
+      await this.syncImages();
+    }
+    return { mode };
+  }
+
+  /** Voltar a seguir o Catálogo: o produto bloqueado volta ao item de lá (buscado agora). */
+  async unblockProduct(productId: string): Promise<void> {
+    const { itemId } = await this.fetchProductItem(productId, ['blocked']);
+    await this.database.withContext((db) => db.query('SELECT app.product_catalog_unblock($1, $2)', [productId, itemId]));
+    this.taxesSoon();
+  }
+
+  /**
+   * Atualizar pelo Catálogo todos os vinculados do grupo: registra em cada produto, busca a lista do
+   * Catálogo (uma chamada) e a tributação deles, em segundo plano. Devolve quantos produtos.
+   */
+  async refreshLinked(): Promise<number> {
+    if (!this.url) throw new AppError('FA228');
+    const total = await this.database.withContext(async (db) => (await db.query<{ n: number }>('SELECT app.catalog_refresh_linked() AS n')).rows[0].n);
+    this.lastRefresh = (async () => {
+      try {
+        await this.sync('manual');
+        for (let round = 0; round < 50 && (await this.syncTaxes()) > 0; round += 1);
+        await this.syncImages();
+      } catch (error) {
+        this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Atualização em lote do Catálogo falhou');
+      }
+    })();
+    return total;
+  }
+
+  /** Última atualização em lote (para os testes esperarem). */
+  lastRefresh: Promise<void> = Promise.resolve();
+
   /** Produto acabou de ser vinculado: a tributação dele vem já (em segundo plano), sem esperar a volta. */
   taxesSoon(): void {
     if (!this.url || process.env.CATALOG_WORKER === 'off') return;

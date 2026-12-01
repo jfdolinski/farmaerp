@@ -316,6 +316,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Cole a chave completa, que começa com cat_.',
     retryable: false,
   ),
+  'FA232': ErrorCatalogEntry(
+    code: 'FA232',
+    message: 'Este produto não segue o Catálogo.',
+    action: 'Vincule o produto a um item do Catálogo para usar esta opção. Produto desvinculado mantém os dados como próprios.',
+    retryable: false,
+  ),
+  'FA233': ErrorCatalogEntry(
+    code: 'FA233',
+    message: 'Este item é a cópia própria de outro produto.',
+    action: 'Procure o item no Catálogo e escolha o original.',
+    retryable: false,
+  ),
+  'FA234': ErrorCatalogEntry(
+    code: 'FA234',
+    message: 'O Catálogo não tem mais este item.',
+    action: 'O produto continua com os dados de hoje. Para trocar, desvincule e escolha outro item do Catálogo.',
+    retryable: false,
+  ),
+  'FA235': ErrorCatalogEntry(
+    code: 'FA235',
+    message: 'O Catálogo não respondeu.',
+    action: 'O produto continua como estava. Tente de novo em alguns minutos.',
+    retryable: true,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

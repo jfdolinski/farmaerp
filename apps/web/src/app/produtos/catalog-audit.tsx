@@ -2,7 +2,7 @@ import styles from "../terminais/page.module.css";
 
 export interface CatalogEvent {
   id: string;
-  kind: "search" | "lookup" | "linked" | "changed" | "unlinked";
+  kind: "search" | "lookup" | "linked" | "changed" | "unlinked" | "refreshed" | "blocked" | "unblocked" | "detached";
   source: "manual" | "barcode" | "import" | null;
   query: string | null;
   result_count: number | null;
@@ -51,6 +51,14 @@ function describe(event: CatalogEvent): { what: string; detail: string } {
       };
     case "unlinked":
       return { what: "Vínculo desfeito", detail: `Era ${event.previous_catalog_name}` };
+    case "refreshed":
+      return { what: "Atualizado pelo Catálogo", detail: event.catalog_name ?? "" };
+    case "blocked":
+      return { what: "Atualização pelo Catálogo bloqueada", detail: `Ficou com os dados de ${event.previous_catalog_name}` };
+    case "unblocked":
+      return { what: "Voltou a seguir o Catálogo", detail: event.catalog_name ?? "" };
+    case "detached":
+      return { what: "Desvinculado do Catálogo", detail: "Dados e tributação ficaram como próprios" };
   }
 }
 

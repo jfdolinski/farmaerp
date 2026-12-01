@@ -276,3 +276,30 @@ export async function setPricing(_previous: ProductFormState, form: FormData): P
   refresh();
   return { done: true };
 }
+
+const CATALOG_ACTIONS = new Set(["refresh", "block", "unblock", "detach"]);
+
+/** Atualizar, bloquear, voltar a seguir ou desvincular o produto do Catálogo. */
+export async function catalogControl(
+  _previous: ProductFormState,
+  form: FormData,
+): Promise<ProductFormState> {
+  const id = encodeURIComponent(text(form, "productId"));
+  const action = text(form, "catalogAction");
+  if (!CATALOG_ACTIONS.has(action)) return {};
+  const result = await apiFetch(`/admin/products/${id}/catalog/${action}`, { method: "POST" });
+  if (!result.ok) return handleFailure(result.error, `/produtos/${id}`);
+  refresh();
+  return { done: true };
+}
+
+export interface RefreshLinkedState extends ProductFormState {
+  products?: number;
+}
+
+/** Atualizar pelo Catálogo todos os produtos vinculados (a API faz em segundo plano). */
+export async function refreshLinked(): Promise<RefreshLinkedState> {
+  const result = await apiFetch<{ products: number }>("/admin/catalog/refresh-linked", { method: "POST" });
+  if (!result.ok) return handleFailure(result.error, "/produtos");
+  return { done: true, products: result.data.products };
+}

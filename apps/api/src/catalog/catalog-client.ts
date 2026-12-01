@@ -188,6 +188,16 @@ export class CatalogClient {
     return values;
   }
 
+  /** Um item pelo número dele no Catálogo (sem cadastrar nada lá). Item que não está mais lá: null. */
+  async product(externalId: string): Promise<ExternalItem | null> {
+    const response = await this.call(`/api/v1/products/${encodeURIComponent(externalId)}`, { headers: this.headers() }, 15_000);
+    if (response.status === 404) return null;
+    if (!response.ok) throw refused(response.status);
+    const body = await response.json().catch(() => null);
+    if (body === null || typeof body !== 'object') throw offFormat();
+    return body as ExternalItem;
+  }
+
   /** Busca por texto (nome, marca, princípio ativo...), direto no Catálogo: até 20 itens ativos. */
   async search(query: string): Promise<ExternalItem[]> {
     const response = await this.call(`/api/v1/products?q=${encodeURIComponent(query)}&limit=20`, { headers: this.headers() }, 15_000);

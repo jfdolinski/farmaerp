@@ -255,7 +255,7 @@ describe('produtos contra o banco real', () => {
     });
 
     it('cadastrar item já vinculado é recusado com FA604', async () => {
-      const [row] = (await call('get', '/admin/catalog?q=dipirona').expect(200)).body as Json[];
+      const row = ((await call('get', '/admin/catalog?q=dipirona').expect(200)).body as Json[]).find((item) => item.product_id) as Json;
       const response = await call('post', '/admin/products')
         .send({ displayName: name(), catalogProductId: row.id, barcode: gtin() })
         .expect(409);
