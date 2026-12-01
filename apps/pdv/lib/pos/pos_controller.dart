@@ -97,6 +97,8 @@ class PosController extends ChangeNotifier {
     this.pbmUndo,
     this.changePin,
     this.cancelNfce,
+    this.searchSales,
+    this.fetchSaleDetail,
     this.danfePrinter,
     this.syncNow,
     this.logger,
@@ -203,6 +205,12 @@ class PosController extends ChangeNotifier {
 
   /// Pede à central o cancelamento da NFC-e (id da nota, motivo, supervisor). Com internet.
   final Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce;
+
+  /// Consulta de vendas na central: quem está no caixa e o filtro (de, até, tipos, situações). Com internet.
+  final Future<Map<String, dynamic>> Function(String userId, Map<String, String> filter)? searchSales;
+
+  /// Detalhe da venda ou do orçamento da consulta (quem está no caixa, sale|quote, id). Com internet.
+  final Future<Map<String, dynamic>> Function(String userId, String kind, String id)? fetchSaleDetail;
 
   /// Impressão do DANFE A4 da NF-e de venda (null: o caixa não imprime A4).
   final DanfePrinter? danfePrinter;
@@ -2884,8 +2892,16 @@ class PosController extends ChangeNotifier {
   /// Nota autorizada da última venda (NFC-e ou NF-e), ainda no prazo de cancelar. Null quando não dá.
   LocalNfce? get cancelableNfce {
     final sale = lastSale;
-    if (quoteMode || sale == null || sale.saleId == null || lastSaleCanceled || cancelNfce == null) return null;
-    final document = database.nfceOfSale(sale.saleId!);
+    if (sale == null || sale.saleId == null || lastSaleCanceled) return null;
+    return cancelableDocument(sale.saleId!);
+  }
+
+  /// Nota autorizada de uma venda deste caixa (NFC-e ou NF-e), ainda no prazo de cancelar. Null
+  /// quando não dá: venda de outro caixa (a nota não está aqui), já cancelada, fora do prazo ou na tela
+  /// do orçamento.
+  LocalNfce? cancelableDocument(String saleId) {
+    if (quoteMode || cancelNfce == null) return null;
+    final document = database.nfceOfSale(saleId);
     final authorizedAt = document?.authorizedAt;
     if (document == null || document.status != 'authorized' || authorizedAt == null) return null;
     final window = document.isNfe ? nfeCancelWindow : cancelWindow;
@@ -2896,11 +2912,24 @@ class PosController extends ChangeNotifier {
   /// central cancela a NFC-e na Sefaz e desfaz a venda. Antes, a fila sobe: a central precisa ter a
   /// venda e a nota. Devolve true quando a central confirmou.
   Future<bool> cancelLastSale({required String reason, required String supervisorCode, required String supervisorPin}) async {
-    final current = operator;
-    final document = cancelableNfce;
-    final request = cancelNfce;
     final sale = lastSale;
-    if (current == null || document == null || request == null || sale == null) return false;
+    if (sale == null || sale.saleId == null || lastSaleCanceled) return false;
+    return cancelSale(saleId: sale.saleId!, saleCode: sale.code, reason: reason, supervisorCode: supervisorCode, supervisorPin: supervisorPin);
+  }
+
+  /// Cancela uma venda deste caixa (a última ou uma escolhida na consulta de vendas), com as mesmas
+  /// regras: prazo da nota, supervisor com "Cancelar NFC-e" e a central cancelando na Sefaz.
+  Future<bool> cancelSale({
+    required String saleId,
+    required String saleCode,
+    required String reason,
+    required String supervisorCode,
+    required String supervisorPin,
+  }) async {
+    final current = operator;
+    final document = cancelableDocument(saleId);
+    final request = cancelNfce;
+    if (current == null || document == null || request == null) return false;
     busy = true;
     notice = null;
     notifyListeners();
@@ -2911,7 +2940,7 @@ class PosController extends ChangeNotifier {
       if (!supervisor.can('fiscal.cancel')) throw const PosException('FA757');
       if (supervisor.id == current.id) throw const PosException('FA982');
       await syncNow?.call();
-      if (database.outboxHasSale(sale.saleId!)) throw const PosException('FA756');
+      if (database.outboxHasSale(saleId)) throw const PosException('FA756');
       final Map<String, dynamic> result;
       try {
         result = await request(document.id, text, supervisor.id);
@@ -2926,9 +2955,9 @@ class PosController extends ChangeNotifier {
         throw PosException(error.code);
       }
       database.updateNfce(document.copyWith(status: 'canceled', reason: text), now: _clock());
-      lastSaleCanceled = true;
-      info = cancelMessage(sale.code, result);
-      logger?.info('Venda cancelada no caixa', fields: {'sale_code': sale.code, 'supervisor_code': supervisor.code});
+      if (lastSale?.saleId == saleId) lastSaleCanceled = true;
+      info = cancelMessage(saleCode, result);
+      logger?.info('Venda cancelada no caixa', fields: {'sale_code': saleCode, 'supervisor_code': supervisor.code});
       onSaleSaved?.call();
       return true;
     } on PosException catch (error) {
@@ -2950,6 +2979,59 @@ class PosController extends ChangeNotifier {
     } finally {
       busy = false;
       notifyListeners();
+    }
+  }
+
+  /// Reimprime o comprovante da nota de uma venda deste caixa (consulta de vendas), montado da nota
+  /// guardada aqui. False quando a nota não está neste caixa.
+  Future<bool> reprintSale(String saleId, String saleCode) async {
+    final document = database.nfceOfSale(saleId);
+    if (document == null || busy) return false;
+    busy = true;
+    notifyListeners();
+    try {
+      final lines = document.isNfe ? nfeReceiptLines(document) : nfceReceiptLines(document);
+      await printer().print(saleCode, lines);
+      logger?.info('Comprovante reimpresso pela consulta', fields: {'sale_code': saleCode});
+      return true;
+    } catch (error, stack) {
+      logger?.error('Falha ao imprimir o comprovante', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': saleCode});
+      notice = ErrorDisplay.fromCode('FA973');
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// A consulta de vendas aparece para quem está no caixa com a permissão (e com a central ligada).
+  bool get canSearchSales => searchSales != null && can('pdv.sales_search');
+
+  static String _onlineCode(String code) => const {'FA001', 'FA008', 'FA009'}.contains(code) ? 'FA984' : code;
+
+  /// Busca a consulta de vendas na central. Devolve os dados ou o código do erro.
+  Future<({Map<String, dynamic>? data, String? code})> loadSaleSearch(Map<String, String> filter) async {
+    final fetch = searchSales;
+    final user = actor;
+    if (fetch == null) return (data: null, code: 'FA984');
+    if (user == null || !user.can('pdv.sales_search')) return (data: null, code: 'FA002');
+    try {
+      return (data: await fetch(user.id, filter), code: null);
+    } on ApiException catch (error) {
+      return (data: null, code: _onlineCode(error.code));
+    }
+  }
+
+  /// Detalhe da venda ou do orçamento escolhido na consulta.
+  Future<({Map<String, dynamic>? data, String? code})> loadSaleDetail(String kind, String id) async {
+    final fetch = fetchSaleDetail;
+    final user = actor;
+    if (fetch == null) return (data: null, code: 'FA984');
+    if (user == null || !user.can('pdv.sales_search')) return (data: null, code: 'FA002');
+    try {
+      return (data: await fetch(user.id, kind, id), code: null);
+    } on ApiException catch (error) {
+      return (data: null, code: _onlineCode(error.code));
     }
   }
 

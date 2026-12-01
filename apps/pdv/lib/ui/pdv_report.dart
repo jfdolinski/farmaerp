@@ -60,6 +60,8 @@ class PdvTable extends StatelessWidget {
     required this.rows,
     this.numeric = const {},
     this.rowKeys,
+    this.selected,
+    this.onSelect,
   });
 
   final String title;
@@ -70,6 +72,10 @@ class PdvTable extends StatelessWidget {
   /// Colunas de número: alinhadas à direita.
   final Set<int> numeric;
   final List<Key>? rowKeys;
+
+  /// Linha marcada (consulta com detalhe embaixo) e o clique na linha. Sem [onSelect], só leitura.
+  final int? selected;
+  final ValueChanged<int>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +106,7 @@ class PdvTable extends StatelessWidget {
               child: ConstrainedBox(
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: DataTable(
+                showCheckboxColumn: false,
                 columnSpacing: 24,
                 horizontalMargin: 16,
                 headingRowHeight: 40,
@@ -112,6 +119,8 @@ class PdvTable extends StatelessWidget {
                 rows: [
                   for (var r = 0; r < rows.length; r += 1)
                     DataRow(
+                      selected: selected == r,
+                      onSelectChanged: onSelect == null ? null : (_) => onSelect!(r),
                       cells: [
                         for (var c = 0; c < rows[r].length; c += 1)
                           DataCell(Text(rows[r][c], key: c == 0 && rowKeys != null ? rowKeys![r] : null)),

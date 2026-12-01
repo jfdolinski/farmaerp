@@ -33,6 +33,7 @@ import 'product_results.dart';
 import 'quote_panels.dart';
 import 'seller_lock.dart';
 import 'return_dialog.dart';
+import 'sale_search_dialog.dart';
 import 'status_bar.dart';
 
 /// Caixa: entrada, abertura do turno e venda. Tudo funciona sem internet.
@@ -171,6 +172,15 @@ class PosScreen extends StatelessWidget {
                   onPressed: () => showCloseShiftDialog(context, controller),
                 ),
               ],
+              // Consulta de vendas: só com a permissão; sem internet o botão fica apagado.
+              if (controller.canSearchSales)
+                _BarButton(
+                  key: const Key('sales-open'),
+                  icon: Icons.manage_search,
+                  label: 'Vendas',
+                  shortcut: 'Ctrl+H',
+                  onPressed: online ? () => showSaleSearchDialog(context, controller) : null,
+                ),
               if (operator != null)
                 _BarButton(
                   key: const Key('logout'),
@@ -200,10 +210,12 @@ class PosScreen extends StatelessWidget {
 class _BarButton extends StatelessWidget {
   const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.shortcut});
 
+  // onPressed nulo: o botão aparece apagado (ex.: consulta de vendas sem internet).
+
   final IconData icon;
   final String label;
   final String? shortcut;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -850,6 +862,9 @@ class _SaleViewState extends State<_SaleView> {
         },
         const SingleActivator(LogicalKeyboardKey.keyE, control: true): () {
           if (!controller.quoteMode && controller.fetchDeliveries != null) _dialog(() => showDeliveriesDialog(context, controller));
+        },
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
+          if (controller.canSearchSales) _dialog(() => showSaleSearchDialog(context, controller));
         },
         const SingleActivator(LogicalKeyboardKey.f12): () {
           if (!controller.quoteMode && !controller.paying && !controller.cart.isEmpty && controller.pbmAuthorize != null) {

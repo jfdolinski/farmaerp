@@ -1144,6 +1144,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Na produção a nota é emitida na Sefaz: ligue a emissão de NFC-e na filial.',
     retryable: false,
   ),
+  'FA709': ErrorCatalogEntry(
+    code: 'FA709',
+    message: 'O período da consulta de vendas não é válido.',
+    action: 'Informe o início antes do fim, com no máximo 31 dias entre eles.',
+    retryable: false,
+  ),
   'FA720': ErrorCatalogEntry(
     code: 'FA720',
     message: 'Esta remessa do SNGPC não pode mais ser alterada.',
