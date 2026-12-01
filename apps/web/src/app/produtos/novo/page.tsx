@@ -173,6 +173,11 @@ async function NewProductContent({ searchParams }: { searchParams: SearchParams 
             values={{
               catalog_product_id: chosen?.id ?? null,
               display_name: chosen?.name ?? "",
+              // Unidade e tipo do Catálogo, quando ele tem (a unidade só se for uma das daqui).
+              ...(chosen?.unit && structure.units.some((unit) => unit.code === chosen.unit?.toUpperCase())
+                ? { unit: chosen.unit.toUpperCase() }
+                : {}),
+              ...(chosen?.tax_type === "service" ? { kind: "service" as const } : {}),
             }}
             catalogBarcodes={chosen ? [...chosen.barcodes].sort((x, y) => (x === ean ? -1 : y === ean ? 1 : 0)) : []}
             structure={structure}

@@ -44,6 +44,22 @@ describe('item do Catálogo', () => {
     expect(mapped?.hash).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('os outros campos do Catálogo vêm em details (texto até 500, classificação e medicamento); serviço no tipo', () => {
+    const mapped = mapItem({
+      ...item, tax_type: 'service', description: '  Analgésico  ', unit: 'CX', gross_weight: 0.05, med_stripe: 'Sem tarja', tax_notes: 'x'.repeat(600),
+      nbs: '', is_medicine: true, tax_class: { id: 3, code: '200028', name: 'Saúde' }, desconhecido: 'fica fora', cst_ipi: null,
+    }, BASE);
+    expect(mapped?.taxType).toBe('service');
+    expect(mapped?.details).toEqual({
+      description: 'Analgésico', unit: 'CX', gross_weight: '0.05', med_stripe: 'Sem tarja', tax_notes: 'x'.repeat(500),
+      is_medicine: true, tax_class: { code: '200028', name: 'Saúde' },
+    });
+    expect(mapItem({ ...item, tax_type: 'product' }, BASE)?.taxType).toBe('product');
+    expect(mapItem({ ...item, tax_type: 'outro' }, BASE)).toMatchObject({ taxType: null, details: null });
+    // Detalhe que muda lá muda a impressão digital (o item é gravado de novo).
+    expect(mapItem({ ...item, unit: 'CX' }, BASE)?.hash).not.toBe(mapItem({ ...item, unit: 'UN' }, BASE)?.hash);
+  });
+
   it('a impressão digital muda quando o item muda, e não muda quando é igual', () => {
     const hash = mapItem(item, BASE)?.hash;
     expect(mapItem({ ...item }, BASE)?.hash).toBe(hash);
@@ -136,6 +152,14 @@ describe('cliente HTTP do Catálogo', () => {
     expect(await client(() => new Response('{}', { status: 404 })).product('9')).toBeNull();
     await expect(client(() => new Response('null')).product('9')).rejects.toBeInstanceOf(CatalogUnavailable);
     await expect(client(() => new Response('x', { status: 500 })).product('9')).rejects.toBeInstanceOf(CatalogUnavailable);
+  });
+
+  it('tributação do serviço no município: os valores como vêm; 404 é null', async () => {
+    const values = await client(() => Response.json({ type: 'service', values: { iss_rate: '2', item_lc116: '04.03' } })).serviceTax('7', '4106902');
+    expect(values).toEqual({ iss_rate: '2', item_lc116: '04.03' });
+    expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/products/7/tax?municipio=4106902`, headers: { 'X-Api-Key': 'cat_segredo' } });
+    expect(await client(() => new Response('{}', { status: 404 })).serviceTax('7', '4106902')).toBeNull();
+    await expect(client(() => new Response('x', { status: 500 })).serviceTax('7', '4106902')).rejects.toBeInstanceOf(CatalogUnavailable);
   });
 
   it('busca por texto: vai codificada, até 20, com a chave no cabeçalho; resposta sem lista ou com erro lança', async () => {

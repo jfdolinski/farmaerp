@@ -172,3 +172,99 @@ export function ProductTax({ rows }: { rows: TaxRow[] }) {
     </>
   );
 }
+
+export interface ServiceTaxRow {
+  branch_id: string;
+  branch_name: string;
+  city_code: string | null;
+  status: "ok" | "no_rule" | "not_found" | "failed" | null;
+  message: string | null;
+  fetched_at: string | null;
+  nbs: string | null;
+  lc116_item: string | null;
+  iss_rate: string | null;
+  pis_cst: string | null;
+  pis_rate: string | null;
+  cofins_cst: string | null;
+  cofins_rate: string | null;
+  ibs_cbs_cst: string | null;
+  class_trib: string | null;
+  ibs_state_rate: string | null;
+  ibs_city_rate: string | null;
+  cbs_rate: string | null;
+  ibs_state_reduction: string | null;
+  ibs_city_reduction: string | null;
+  cbs_reduction: string | null;
+}
+
+const nbsText = (code: string) => code.replace(/^(\d)(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3.$4");
+
+function serviceMissing(row: ServiceTaxRow) {
+  if (!row.city_code) return "A filial ainda não tem o município (código IBGE) informado.";
+  if (!row.status) return "Ainda não buscada no Catálogo (vem em alguns minutos, com a chave da filial).";
+  return row.message ?? "O Catálogo não tem a tributação deste serviço.";
+}
+
+/** Serviço: a tributação vem do Catálogo pelo município de cada filial (fica fora da NFC-e). */
+export function ServiceTax({ rows }: { rows: ServiceTaxRow[] }) {
+  return (
+    <>
+      {rows.map((row) => (
+        <div key={row.branch_id} className={styles.stack}>
+          <h3>
+            {row.branch_name}
+            {row.city_code ? ` · município ${row.city_code}` : ""}
+          </h3>
+          {row.status === "ok" || (row.status === "failed" && row.lc116_item) ? (
+            <>
+              {row.status === "failed" && <p className={styles.warning}>Última busca falhou: {row.message}. Valem os dados abaixo.</p>}
+              <div className={styles.tableWrap}>
+                <table>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Serviço</th>
+                      <td>{join([row.nbs && `NBS ${nbsText(row.nbs)}`, row.lc116_item && `Item da LC 116 ${row.lc116_item}`]) || "—"}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">ISS</th>
+                      <td>{percent("Alíquota", row.iss_rate) || "—"}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">PIS</th>
+                      <td>{join([row.pis_cst && `CST ${row.pis_cst}`, percent("Alíquota", row.pis_rate)]) || "—"}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">COFINS</th>
+                      <td>{join([row.cofins_cst && `CST ${row.cofins_cst}`, percent("Alíquota", row.cofins_rate)]) || "—"}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">IBS/CBS</th>
+                      <td>
+                        {row.ibs_cbs_cst
+                          ? join([
+                              `CST ${row.ibs_cbs_cst}`,
+                              row.class_trib && `cClassTrib ${row.class_trib}`,
+                              percent("IBS UF", row.ibs_state_rate),
+                              percent("IBS municipal", row.ibs_city_rate),
+                              percent("CBS", row.cbs_rate),
+                              percent("Redução IBS UF", row.ibs_state_reduction),
+                              percent("Redução IBS municipal", row.ibs_city_reduction),
+                              percent("Redução CBS", row.cbs_reduction),
+                            ])
+                          : "Não informado"}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className={styles.warning} role="status">
+              Sem tributação do serviço. {serviceMissing(row)}
+            </p>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}

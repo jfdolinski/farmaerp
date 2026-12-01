@@ -75,6 +75,9 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     const taxOf = /^\/api\/v1\/products\/(\d+)\/tax$/.exec(url.pathname)?.[1];
     if (taxOf) {
       if (!items.some((item) => String(item.id) === taxOf)) return { status: 404, body: { error: 'Produto não encontrado' } };
+      if (url.searchParams.has('municipio')) {
+        return { status: 200, body: { product_id: Number(taxOf), type: 'service', ibge: url.searchParams.get('municipio'), values: { nbs: '123011100', item_lc116: '04.03', iss_rate: '2', cst_pis: '01', pis_rate: '0.65', cst_cofins: '01', cofins_rate: '3' } } };
+      }
       return { status: 200, body: { product_id: Number(taxOf), uf: url.searchParams.get('uf'), values: { cfop: '5405', cst_icms: '60', cst_pis: '04', pis_rate: '0', cst_cofins: '04', cofins_rate: '0' } } };
     }
     if (url.pathname === '/api/v1/products') {
@@ -379,6 +382,41 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     const history = (await admin('get', `/admin/products/${linkedProduct}/catalog-history`).expect(200)).body as Json[];
     expect(history[0].kind).toBe('refreshed');
     expect(codeOf(await admin('post', '/admin/catalog/refresh-linked', OPERATOR).expect(403))).toBe('FA002');
+  });
+
+  it('todos os campos do Catálogo e o serviço: tipo e unidade na busca, detalhes no produto, tributação pelo município', async () => {
+    // A filial Centro precisa do município (código IBGE).
+    const overview = (await admin('get', '/admin/structure').expect(200)).body as Json;
+    const branch = (overview.branches as Json[]).find((row) => row.id === CENTRO)!;
+    if (!branch.city_code) {
+      await admin('patch', `/admin/structure/branches/${CENTRO}`).send({
+        name: branch.name, cnpj: branch.cnpj, state: branch.state ?? 'SP', postalCode: branch.postal_code ?? '01001000',
+        street: branch.street ?? 'Rua das Flores', streetNumber: branch.street_number ?? '100', district: branch.district ?? 'Centro',
+        city: branch.city ?? 'São Paulo', cityCode: '3550308', phone: branch.phone ?? '1133334444',
+      }).expect(200);
+    }
+    const city = ((await admin('get', '/admin/structure').expect(200)).body as Json).branches.find((row: Json) => row.id === CENTRO).city_code as string;
+    const code = gtin();
+    items = [...items, {
+      id: run + 9, name: `Aplicação de injetável ${run}`, tax_type: 'service', unit: 'UN', description: 'Aplicação feita na farmácia',
+      nbs: '123011100', tax_class: { id: 2, code: '200028', name: 'Saúde' }, barcodes: [{ code }], images: [], pending: false, active: true,
+    }];
+    const found = (await find(code))[0];
+    expect(found).toMatchObject({ unit: 'UN', tax_type: 'service' });
+    const productId = ((await admin('post', '/admin/products').send({ displayName: `Aplicação ${run}`, barcode: gtin(), catalogProductId: found.id, kind: 'service' }).expect(201)).body as Json).id as string;
+    const detail = (await admin('get', `/admin/products/${productId}`).expect(200)).body as Json;
+    expect(detail).toMatchObject({
+      catalog_tax_type: 'service',
+      catalog_details: { unit: 'UN', description: 'Aplicação feita na farmácia', nbs: '123011100', tax_class: { code: '200028', name: 'Saúde' } },
+    });
+    const before = requests.length;
+    expect(await service.syncServiceTaxes()).toBeGreaterThanOrEqual(1);
+    expect(requests.slice(before).some((r) => r.path === `/api/v1/products/${run + 9}/tax?municipio=${city}`)).toBe(true);
+    // Serviço não vai à busca por estado.
+    expect(requests.slice(before).some((r) => r.path.startsWith(`/api/v1/products/${run + 9}/tax?uf=`))).toBe(false);
+    const rows = (await admin('get', `/admin/products/${productId}/service-tax`).expect(200)).body as Json[];
+    expect(rows.find((r) => r.branch_id === CENTRO)).toMatchObject({ city_code: city, status: 'ok', lc116_item: '04.03', iss_rate: '2.0000', nbs: '123011100' });
+    expect(codeOf(await admin('get', '/admin/products/019a0000-0000-7000-8000-00000000ffff/service-tax').expect(404))).toBe('FA006');
   });
 
   it('salvar a chave da filial começa a cópia na hora, sem esperar a próxima hora', async () => {

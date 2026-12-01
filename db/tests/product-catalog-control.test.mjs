@@ -136,7 +136,7 @@ describe('atualizar pelo Catálogo', () => {
     const newHash = hash();
     await asWorker('SELECT app.catalog_sync_apply($1::jsonb)', [JSON.stringify([{ sourceKey: it4.sourceKey, name: 'Nome atualizado', barcodes: [], hash: newHash, origin: '2', ncm: '30049039', brand: 'Marca nova' }])]);
     const result = (await asUser(a.admin, 'SELECT app.product_catalog_refreshed($1, $2) AS r', [it4.productId, it4.itemId]))[0].r;
-    expect(result).toEqual({ item_id: copy.id, external_id: it4.sourceKey.slice(9), targets: [{ state: 'SP', branch_id: a.branch1.id }] });
+    expect(result).toEqual({ item_id: copy.id, external_id: it4.sourceKey.slice(9), tax_type: null, cities: [], targets: [{ state: 'SP', branch_id: a.branch1.id }] });
     expect(await productItem(it4.productId)).toMatchObject({ id: copy.id, name: 'Nome atualizado', ncm: '30049039', tax_origin: 2, brand: 'Marca nova', external_hash: newHash, copy_kind: 'blocked' });
     expect((await events(it4.productId)).at(-1)).toMatchObject({ kind: 'refreshed', catalog_product_id: copy.id });
     // A tributação da cópia é gravada pela rotina, como a do item.

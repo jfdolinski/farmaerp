@@ -20,7 +20,7 @@ import { AddBarcodeForm, BarcodeCard, BarcodeRow, EditProductForm, ProductStruct
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
 import { type Pricing, PricingSection } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
-import { ProductTax, TaxRow } from "../tax";
+import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
 import { cnpjText } from "../../fornecedores/format";
 import { costText, dateTimeText } from "../../notas/format";
@@ -31,6 +31,7 @@ import { CatalogSearchButton } from "../catalog-search";
 import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
 import { CatalogControl, CatalogState } from "../catalog-control";
+import { CatalogDetails, CatalogDetailsList } from "../catalog-details";
 
 interface AverageCostRow {
   branch_id: string;
@@ -57,6 +58,8 @@ interface ProductDetail extends ProductValues {
   ncm: string | null;
   cest: string | null;
   catalog_state: CatalogState | null;
+  catalog_details: CatalogDetails | null;
+  catalog_tax_type: "product" | "service" | null;
   barcodes: BarcodeRow[];
   grid: BranchRow[];
   pmc: PmcRow[];
@@ -132,10 +135,11 @@ async function ProductContent({ params, searchParams }: { params: Params; search
   const tab = activeTab(tabs, aba);
   const needsStructure = tab === "cadastro" || tab === "codigos";
 
-  const [productResult, structureResult, taxResult] = await Promise.all([
+  const [productResult, structureResult, taxResult, serviceTaxResult] = await Promise.all([
     apiFetch<ProductDetail>(`/admin/products/${encodeURIComponent(id)}`),
     needsStructure ? apiFetch<ProductStructure>("/admin/product-structure") : null,
     tab === "tributacao" ? apiFetch<TaxRow[]>(`/admin/products/${encodeURIComponent(id)}/tax`) : null,
+    tab === "tributacao" ? apiFetch<ServiceTaxRow[]>(`/admin/products/${encodeURIComponent(id)}/service-tax`) : null,
   ]);
   if (!productResult.ok) {
     redirectIfNeeded(productResult.error, path);
@@ -242,6 +246,7 @@ async function ProductContent({ params, searchParams }: { params: Params; search
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
+                  <CatalogDetailsList details={product.catalog_details} service={product.catalog_tax_type === "service"} />
                   <p className={styles.hint}>Estes dados vêm do Catálogo e não são editados pela loja.</p>
                   {product.catalog_state && (
                     <CatalogControl productId={product.id} state={product.catalog_state} canManage={canManage} />
@@ -307,7 +312,23 @@ async function ProductContent({ params, searchParams }: { params: Params; search
         {tab === "tributacao" && taxResult && (
           <section className={styles.card}>
             <h2>Tributação</h2>
-            {taxResult.ok ? <ProductTax rows={taxResult.data} /> : <ErrorNotice error={taxResult.error} />}
+            {product.catalog_tax_type === "service" || product.kind === "service" ? (
+              <>
+                <p className={styles.hint}>
+                  Serviço: a tributação vem do Catálogo pelo município de cada filial e fica fora da NFC-e (até a
+                  orientação do contador).
+                </p>
+                {serviceTaxResult?.ok ? (
+                  <ServiceTax rows={serviceTaxResult.data} />
+                ) : (
+                  serviceTaxResult && <ErrorNotice error={serviceTaxResult.error} />
+                )}
+              </>
+            ) : taxResult.ok ? (
+              <ProductTax rows={taxResult.data} />
+            ) : (
+              <ErrorNotice error={taxResult.error} />
+            )}
             <p className={styles.hint}>A tributação vem do Catálogo e não é editada pela loja.</p>
           </section>
         )}

@@ -35,6 +35,9 @@ export interface ExternalItem {
   active?: unknown;
   tax_origin?: unknown;
   category?: unknown;
+  tax_type?: unknown;
+  /** Os outros campos do Catálogo (descrição, medidas, medicamento, IPI, IS...). */
+  [field: string]: unknown;
 }
 
 /** Item no formato que o banco grava (app.catalog_sync_apply). */
@@ -56,10 +59,27 @@ export interface MappedItem {
   images: string[];
   /** Origem do produto para a tributação (0 a 8), como o Catálogo guarda. */
   origin: string | null;
+  /** Produto ou serviço (serviço tem a tributação por município). */
+  taxType: 'product' | 'service' | null;
+  /** Todos os outros campos que o Catálogo manda, para a tela do produto. */
+  details: Record<string, string | boolean | { code: string | null; name: string | null }> | null;
   hash: string;
 }
 
 const MAX_IMAGES = 5;
+
+/**
+ * Campos do Catálogo guardados no item além dos que já têm coluna (nome, marca, fabricante, NCM,
+ * CEST, origem, registro e controle): ficam como vieram, para a tela do produto.
+ */
+export const DETAIL_FIELDS = [
+  'sku', 'description', 'unit', 'gross_weight', 'net_weight', 'height', 'width', 'depth', 'pack_qty', 'nbs', 'cfop',
+  'cst_icms', 'icms_rate', 'cst_ipi', 'ipi_rate', 'cst_pis', 'pis_rate', 'cst_cofins', 'cofins_rate', 'tax_notes',
+  'cst_ibs_cbs', 'c_class_trib', 'ibs_uf_rate', 'ibs_uf_reduction', 'ibs_mun_rate', 'ibs_mun_reduction', 'cbs_rate',
+  'cbs_reduction', 'cst_is', 'c_class_trib_is', 'is_rate', 'is_specific', 'med_type', 'med_stripe', 'med_form',
+  'med_presentation', 'med_therapeutic_class', 'med_notes',
+] as const;
+const MAX_DETAIL = 500;
 const text = (value: unknown): string | null => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const clean = String(value).trim();
@@ -108,8 +128,24 @@ export function mapItem(item: ExternalItem, baseUrl: string): MappedItem | null 
     pending: item.pending === true,
     images,
     origin: text(item.tax_origin),
+    taxType: item.tax_type === 'service' ? ('service' as const) : item.tax_type === 'product' ? ('product' as const) : null,
+    details: details(item),
   };
   return { ...mapped, hash: createHash('sha256').update(JSON.stringify(mapped)).digest('hex') };
+}
+
+function details(item: ExternalItem): MappedItem['details'] {
+  const out: NonNullable<MappedItem['details']> = {};
+  for (const field of DETAIL_FIELDS) {
+    const value = text(item[field]);
+    if (value) out[field] = value.slice(0, MAX_DETAIL);
+  }
+  if (typeof item.is_medicine === 'boolean') out.is_medicine = item.is_medicine;
+  const taxClass = record(item.tax_class);
+  const code = text(taxClass.code);
+  const name = text(taxClass.name);
+  if (code || name) out.tax_class = { code: code?.slice(0, 20) ?? null, name: name?.slice(0, 200) ?? null };
+  return Object.keys(out).length ? out : null;
 }
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
@@ -205,6 +241,19 @@ export class CatalogClient {
     const body = record(await response.json().catch(() => null));
     if (!Array.isArray(body.items)) throw offFormat();
     return body.items as ExternalItem[];
+  }
+
+  /**
+   * Tributação do serviço num município (código IBGE). Item que não está mais lá: null. Os valores vêm
+   * como o Catálogo guarda (nbs, item_lc116, iss_rate, cst_pis...).
+   */
+  async serviceTax(externalId: string, cityCode: string): Promise<Record<string, unknown> | null> {
+    const path = `/api/v1/products/${encodeURIComponent(externalId)}/tax?municipio=${encodeURIComponent(cityCode)}`;
+    const response = await this.call(path, { headers: this.headers() }, 15_000);
+    if (response.status === 404) return null;
+    if (!response.ok) throw refused(response.status);
+    const body = record(await response.json().catch(() => null));
+    return record(body.values);
   }
 
   /** Um código de barras. Desconhecido lá vira cadastro pendente; código inválido ou inativo: null. */
