@@ -125,7 +125,7 @@ describe('venda do balcão com entrega', () => {
     expect(await deliveryOf(sold.id)).toEqual([]);
   });
 
-  it('venda de pedido do Flow não leva entrega', async () => {
+  it('venda de pedido do Flow leva a entrega só no FarmaERP (não vai ao Flow); cancelada, a entrega cancela', async () => {
     const order = await run(
       (c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'flow', true)"),
       async (c) => (await c.query('SELECT app.flow_create_quote($1, $2::jsonb) AS r', [a.branch1.id, JSON.stringify({
@@ -134,8 +134,20 @@ describe('venda do balcão com entrega', () => {
       })])).rows[0].r,
     );
     const sold = sale({ quote_id: order.id, items: [{ id: uuidV7(), line: 1, product_id: product.id, quantity: 1, unit_price: 10, discount: 0, total: 10, quote_id: order.id }] });
-    expect(codes(await push([['sale', sold], ['sale_delivery', delivery(sold.id)]]))).toEqual([['applied', null], ['conflict', 'FA666']]);
-    expect(await deliveryOf(sold.id)).toEqual([]);
+    expect(codes(await push([['sale', sold], ['sale_delivery', delivery(sold.id)]]))).toEqual([['applied', null], ['applied', null]]);
+    expect((await deliveryOf(sold.id)).map((d) => d.status)).toEqual(['channel']);
+    // No controle de entregas do caixa: entre as entregas, e não no bloco de pedidos do Flow.
+    const list = await run((c) => setTerminal(c, a.terminal1.id), async (c) => (await c.query('SELECT app.pdv_deliveries() AS r')).rows[0].r);
+    expect(list.deliveries.find((d) => d.sale_id === sold.id)).toMatchObject({ status: 'channel', address: 'Rua das Flores, 10 - Centro' });
+    expect(list.flow_orders.map((o) => o.sale_id)).not.toContain(sold.id);
+    // Fora da fila do Flow.
+    const queued = await run(
+      (c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'flow', true)"),
+      async (c) => (await c.query('SELECT * FROM app.flow_delivery_claim(100)')).rows,
+    );
+    expect(queued.map((r) => r.out_id)).not.toContain((await deliveryOf(sold.id))[0].id);
+    await ownerPool.query("UPDATE sale SET canceled_at = now(), cancel_reason = 'Teste de cancelamento', deleted_at = now() WHERE id = $1", [sold.id]);
+    expect((await deliveryOf(sold.id)).map((d) => d.status)).toEqual(['cancelled']);
     // Orçamento do PDV não impede a entrega.
     const pdvQuote = { id: uuidV7(), number: randomInt(1, 1e8), seller_id: operator.id, customer_id: null, card_number: null, quoted_at: iso(),
       items: [{ id: uuidV7(), line: 1, product_id: product.id, quantity: 1, unit_price: 10, discount: 0, total: 10 }], subtotal: 10, discount_total: 0, total: 10 };

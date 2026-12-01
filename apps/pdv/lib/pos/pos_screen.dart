@@ -17,6 +17,7 @@ import '../ui/window_chrome.dart';
 import '../customers/contacts_dialog.dart';
 import 'cart.dart';
 import 'checkout_dialogs.dart';
+import 'separation_dialog.dart';
 import 'cash_dialogs.dart';
 import 'deliveries_dialog.dart';
 import 'delivery_dialog.dart';
@@ -181,6 +182,15 @@ class PosScreen extends StatelessWidget {
                   label: 'Vendas',
                   shortcut: 'Ctrl+H',
                   onPressed: online ? () => showSaleSearchDialog(context, controller) : null,
+                ),
+              // Separação dos pedidos dos aplicativos: só com a permissão; sem internet o botão fica apagado.
+              if (controller.canSeparate && !controller.quoteMode)
+                _BarButton(
+                  key: const Key('separation-open'),
+                  icon: Icons.inventory_2_outlined,
+                  label: 'Separação',
+                  shortcut: 'Ctrl+S',
+                  onPressed: online ? () => showSeparationDialog(context, controller) : null,
                 ),
               if (operator != null)
                 _BarButton(
@@ -867,6 +877,9 @@ class _SaleViewState extends State<_SaleView> {
         const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
           if (controller.canSearchSales) _dialog(() => showSaleSearchDialog(context, controller));
         },
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+          if (controller.canSeparate && !controller.quoteMode) _dialog(() => showSeparationDialog(context, controller));
+        },
         // Conferência do orçamento: quantidade grande e reinício.
         const SingleActivator(LogicalKeyboardKey.keyQ, control: true): () {
           if (controller.cart.checkout && !controller.paying) _dialog(() => showCheckoutQuantityDialog(context, controller));
@@ -1223,8 +1236,9 @@ class _TotalsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final last = controller.lastSale;
+    // Pedido do Flow com o resumo e a entrega, PBM, liberações: em tela baixa o painel rola.
     return Card(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,

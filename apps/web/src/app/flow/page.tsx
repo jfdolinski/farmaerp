@@ -4,7 +4,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection } from "./ui";
+import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection, SeparationForm, type SeparationRow } from "./ui";
 
 export const metadata: Metadata = { title: "Flow · FarmaERP" };
 
@@ -31,7 +31,7 @@ async function FlowContent() {
       </>
     );
   }
-  const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[]; rejections: FlowRejection[] }>("/admin/flow-keys");
+  const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[]; rejections: FlowRejection[]; separation: SeparationRow[] }>("/admin/flow-keys");
   if (!result.ok) redirectIfNeeded(result.error, "/flow");
   const delivery = await apiFetch<DeliverySettings>("/admin/delivery-settings");
   return (
@@ -63,6 +63,14 @@ async function FlowContent() {
               <small className={styles.hint}> · {row.company_name}</small>
             </h2>
             <FlowKeyForm row={row} rejections={result.data.rejections.filter((r) => r.branch_id === row.branch_id)} />
+            {result.data.separation
+              .filter((s) => s.branch_id === row.branch_id)
+              .map((s) => (
+                <div key={s.branch_id}>
+                  <h3>Separação dos pedidos</h3>
+                  <SeparationForm row={s} />
+                </div>
+              ))}
           </section>
         ))}
     </>

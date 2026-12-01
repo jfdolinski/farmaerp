@@ -176,6 +176,10 @@ abstract class TerminalApi {
   /// Detalhe da venda ou do orçamento da consulta ([kind]: sale ou quote).
   Future<Map<String, dynamic>> saleSearchDetail({required String accessToken, required String userId, required String kind, required String id});
 
+  /// Separação dos pedidos de canais (com internet): [path] depois de /terminals/separation (lista
+  /// com a busca, ou /{pedido} e a ação); com [body], POST.
+  Future<Object?> separation({required String accessToken, required String path, Map<String, Object?>? body});
+
   /// PBM: programas de benefício ligados na loja (com internet).
   Future<List<Map<String, dynamic>>> pbmPrograms({required String accessToken});
 
@@ -558,6 +562,10 @@ class HttpTerminalApi implements TerminalApi {
     if (json is! Map<String, dynamic>) throw const ApiException('FA000');
     return json;
   }
+
+  @override
+  Future<Object?> separation({required String accessToken, required String path, Map<String, Object?>? body}) =>
+      _request('/terminals/separation$path', body: body, accessToken: accessToken);
 
   @override
   Future<List<Map<String, dynamic>>> openQuotes({required String accessToken}) async {

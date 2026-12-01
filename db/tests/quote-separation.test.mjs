@@ -354,3 +354,23 @@ describe('registro', () => {
     }
   });
 });
+
+describe('retaguarda', () => {
+  it('a trava e os avisos por filial, só nas filiais de quem configura o Flow', async () => {
+    const settings = (user) => asUser(user, async (c) => (await c.query('SELECT * FROM app.channel_separation_settings()')).rows);
+    await setGate(true);
+    const order = await createOrder([{ barcode: p1.barcode, quantity: '1' }]);
+    await claim(order.id);
+    await ownerPool.query("INSERT INTO channel_order_notice (economic_group_id, branch_id, quote_id, kind, payload, status, last_error) VALUES ($1, $2, $3, 'ready', '{}', 'failed', 'HTTP 422')",
+      [a.group.id, a.branch1.id, order.id]);
+    const mine = await settings(a.admin);
+    const row = mine.find((r) => r.branch_id === a.branch1.id);
+    expect(row.enabled).toBe(true);
+    expect(row.notices_waiting).toBeGreaterThanOrEqual(1);
+    expect(row.notices_failed).toBeGreaterThanOrEqual(1);
+    expect(mine.find((r) => r.branch_id === a.branch2.id)).toMatchObject({ enabled: false });
+    expect((await settings(b.admin)).map((r) => r.branch_id)).not.toContain(a.branch1.id);
+    expect(await settings(operator)).toEqual([]);
+    await setGate(false);
+  });
+});
