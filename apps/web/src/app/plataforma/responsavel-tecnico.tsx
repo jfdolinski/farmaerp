@@ -11,7 +11,10 @@ export interface TechnicalResponsibleData {
   nfce_states: string[];
 }
 
-/** UFs que já recusam a nota sem o CSRT (NT 2018.005 v1.52: PR desde 19/01/2026 em homologação e 23/02/2026 em produção). */
+/**
+ * UFs que já recusam a NF-e (modelo 55) sem o CSRT (NT 2018.005 v1.52, regra ZD07-10: PR desde 19/01/2026 em
+ * homologação e 23/02/2026 em produção). Na NFC-e (modelo 65) a regra é "implementação futura".
+ */
 const CSRT_REQUIRED = ["PR"];
 
 const UFS = [
@@ -130,13 +133,14 @@ export function TechnicalResponsiblePanel({ data }: { data: TechnicalResponsible
       <section className={styles.card}>
         <h2>CSRT por UF</h2>
         <p className={styles.hint}>
-          Código de segurança que a Sefaz da UF fornece ao responsável técnico, no site dela. Na nota vai só o identificador e um
+          Código de segurança que a Sefaz da UF fornece ao responsável técnico, no site dela (no PR, pelo serviço UPD do Portal
+          Receita/PR, depois do cadastro de fornecedor e da credencial do sistema, NPF 063/2012). Na nota vai só o identificador e um
           resumo do código com a chave de acesso. O código fica guardado cifrado, desce cifrado para cada caixa e não aparece mais
           aqui depois de salvo. Salvar de novo na mesma UF troca o código.
         </p>
         {missing.length > 0 && (
           <p className={styles.warning} role="status">
-            Sem CSRT em {missing.join(", ")}: lá a nota é recusada sem ele (rejeição 975).
+            Sem CSRT em {missing.join(", ")}: lá a NF-e é recusada sem ele (rejeição 975). A NFC-e ainda sai sem o CSRT.
           </p>
         )}
         {data.csrt.length > 0 ? (
