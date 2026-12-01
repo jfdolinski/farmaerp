@@ -1,4 +1,4 @@
-# Contrato FarmaERP ↔ Flow (versão 2)
+# Contrato FarmaERP ↔ Flow (versão 3)
 
 O FarmaERP define este contrato e o Flow o implementa. Tudo é HTTPS com JSON em UTF-8. Os exemplos
 usam só dados fictícios.
@@ -170,6 +170,65 @@ Cada pedido vem no formato abaixo:
 - **Frequência:** o FarmaERP busca os pedidos a cada 2 minutos e na hora em que recebe o webhook
   `order.created`.
 
+## 4a. Separação do pedido (FarmaERP → Flow) — versão 3
+
+A loja separa o pedido antes de vendê-lo. O FarmaERP avisa o Flow do andamento e manda as alterações
+para o cliente aceitar no app. Os avisos de um mesmo pedido saem na ordem em que aconteceram: o
+seguinte só vai depois de o anterior ter resposta.
+
+### Andamento
+
+`POST /erp/v1/orders/{id do pedido no Flow}/status`
+
+```json
+{ "status": "separating", "quote_code": "F000123", "at": "2026-12-01T14:05:00.000Z" }
+{ "status": "ready", "quote_code": "F000123", "at": "2026-12-01T14:20:00.000Z" }
+{ "status": "cancelled", "quote_code": "F000123", "reason": "Produto em falta", "at": "2026-12-01T14:21:00.000Z" }
+```
+
+- **`separating`:** alguém da loja começou a separar o pedido. O aviso sai uma vez só.
+- **`ready`:** o pedido está separado e conferido. Isso acontece quando nada mudou ou quando o
+  cliente aceitou a alteração.
+- **`cancelled`:** a loja cancelou o pedido. O `reason` tem de 3 a 500 caracteres e pode ser
+  mostrado ao cliente.
+- **`at`:** a hora em que aconteceu na loja.
+
+### Alteração para o cliente aceitar
+
+Quando a loja muda produto ou quantidade, o pedido fica esperando o cliente.
+
+`POST /erp/v1/orders/{id do pedido no Flow}/changes`
+
+```json
+{
+  "change_id": "0195f3a0-0000-7000-8000-0000000000c1",
+  "quote_code": "F000123",
+  "original": [ { "barcode": "7890000000001", "product_code": 1, "name": "Produto Exemplo", "quantity": 2, "unit_price": 10, "discount": 0, "total": 20 } ],
+  "proposed": [ { "barcode": "7890000000001", "product_code": 1, "name": "Produto Exemplo", "quantity": 1, "unit_price": 10, "discount": 0, "total": 10 } ],
+  "total_before": 20,
+  "total_after": 10,
+  "at": "2026-12-01T14:15:00.000Z"
+}
+```
+
+- **`change_id`:** o número da alteração. Pode haver mais de uma: se o cliente recusou, a loja manda
+  outra. Só a última vale.
+- **`original`:** o pedido como chegou. **`proposed`:** como ficou. Os itens trazem código de
+  barras, código do produto, nome, quantidade, preço, desconto e total, com ponto decimal.
+- **Pedido já pago** (`prepaid`): a loja só diminui quantidade ou tira item. O Flow devolve a
+  diferença ao cliente.
+- **Resposta do cliente:** vem pelo webhook (`order.change_answered`, seção 5).
+  - **Aceitou:** o pedido fica pronto e o aviso `ready` vem em seguida.
+  - **Recusou:** volta para a separação. A loja ajusta e manda outra alteração, ou cancela.
+
+### Respostas
+
+- **Resposta esperada:** `200`. O Flow também responde `200` se o aviso repetir.
+- **Sem resposta, `404` ou `405`:** o FarmaERP tenta de novo em 1, 5 e 15 minutos e depois de
+  hora em hora, até 24 vezes. Assim, o FarmaERP pode ir ao ar antes da rota existir no Flow.
+- **Outro `4xx`:** encerra o aviso. Por exemplo, `{ "code": "ORDER_CLOSED" }` quando o pedido já
+  foi fechado no Flow.
+
 ## 5. Webhook (Flow → FarmaERP) — 9F-3b
 
 `POST {API do FarmaERP}/integrations/flow/branches/{id da filial no FarmaERP}/webhook`
@@ -188,6 +247,7 @@ Eventos:
 ```json
 { "event": "delivery.status", "delivery_id": "0195f3a0-0000-7000-8000-000000000001", "status": "out_for_delivery", "at": "2026-11-29T14:30:00-03:00", "route": { "code": "R-12", "driver": "Carlos Exemplo" } }
 { "event": "order.created", "order_id": "PED-9001" }
+{ "event": "order.change_answered", "order_id": "PED-9001", "change_id": "0195f3a0-0000-7000-8000-0000000000c1", "accepted": true }
 ```
 
 - **`delivery_id`:** o `id` que o FarmaERP enviou ao criar a entrega.
@@ -198,6 +258,11 @@ Eventos:
   (nome do entregador, até 120). Os dois podem faltar. Um campo que não vem mantém o último recebido.
   O caixa e a venda mostram o romaneio e o entregador.
 - **`order.created`:** só um aviso. O FarmaERP busca o pedido pela rota 4.
+- **`order.change_answered` (versão 3):** a resposta do cliente à alteração (seção 4a).
+  - **`accepted`:** `true` aceitou, `false` recusou.
+  - **Respostas:** `200 { "status": "ok" }` quando vale; `200 { "status": "ignored" }` quando a
+    alteração não é a última, o pedido já fechou ou não é da filial; `400` quando falta campo ou o
+    formato está errado.
 
 ## 6. Produtos da filial (Flow → FarmaERP)
 

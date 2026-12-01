@@ -22,6 +22,7 @@ const DEV_PASSWORD = 'farmaerp-dev-123';
 const CENTRO = '019a0000-0000-7000-8000-000000000005';
 const DIPIRONA = '019a0000-0000-7000-8000-000000000027';
 const OPERATOR_ID = '019a0000-0000-7000-8000-000000000009';
+const ADMIN_ID = '019a0000-0000-7000-8000-000000000008';
 const KEY = 'flw_chave_da_loja_centro_01';
 const REFUSED_KEY = 'flw_chave_que_o_flow_recusa';
 
@@ -355,6 +356,64 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(codeOf(await hook({ event: 'delivery.status', delivery_id: uuidV7(), status: 'sumiu', at: new Date().toISOString() }).expect(400))).toBe('FA675');
     expect(codeOf(await hook({ event: 'delivery.status', delivery_id: 'x', status: 'delivered', at: new Date().toISOString() }).expect(400))).toBe('FA675');
   });
+  it('separação (contrato v3): avisos do pedido na ordem; o cliente responde a alteração pelo aviso assinado', async () => {
+    const placed = await order();
+    pending = [placed];
+    await due();
+    await orders.pollDue();
+    pending = [];
+    const quote = await quoteOf(placed.id);
+    const terminal = (path: string, body: Json) =>
+      request(server()).post(`/terminals/separation/${quote.id}/${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`).send(body);
+    expect((await terminal('claim', { userId: ADMIN_ID }).expect(200)).body).toEqual({ status: 'separating', taken_over: false });
+    const listed = (await request(server()).get('/terminals/separation').query({ userId: ADMIN_ID, statuses: 'separating' })
+      .set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`).expect(200)).body as Json[];
+    expect(listed.map((r) => r.id)).toContain(quote.id);
+    // 1 virou 2: vai ao cliente.
+    const concluded = (await terminal('conclude', { userId: ADMIN_ID, items: [{ product_id: DIPIRONA, quantity: '2' }], complete: true }).expect(200)).body as Json;
+    expect(concluded.status).toBe('awaiting_customer');
+    expect(codeOf(await terminal('conclude', { userId: ADMIN_ID, items: [], complete: true }).expect(422))).toBe('FA715');
+
+    // Flow sem a rota ainda: tenta de novo, e o aviso seguinte do pedido espera.
+    reply = () => ({ status: 404, body: {} });
+    let before = received.length;
+    await service.sendDue();
+    const statusPath = `/api/erp/v1/orders/${placed.id}/status`;
+    expect(received.slice(before).filter((r) => r.path.startsWith('/api/erp/v1/orders/')).map((r) => r.path)).toEqual([statusPath]);
+    await asMigrator("UPDATE channel_order_notice SET next_attempt_at = now() WHERE quote_id = $1 AND status = 'pending'", [quote.id]);
+    reply = () => ({ status: 200, body: {} });
+    before = received.length;
+    await service.sendDue();
+    await service.sendDue();
+    const sent = received.slice(before).filter((r) => r.path.startsWith('/api/erp/v1/orders/'));
+    expect(sent.map((r) => [r.method, r.path, r.auth])).toEqual([
+      ['POST', statusPath, `Bearer ${KEY}`],
+      ['POST', `/api/erp/v1/orders/${placed.id}/changes`, `Bearer ${KEY}`],
+    ]);
+    expect(sent[0].body).toMatchObject({ status: 'separating', quote_code: quote.code, at: expect.any(String) });
+    expect(sent[1].body).toMatchObject({
+      change_id: concluded.proposal_id, quote_code: quote.code, total_before: 12.9, total_after: 25.8,
+      original: [expect.objectContaining({ quantity: 1, total: 12.9 })],
+      proposed: [expect.objectContaining({ quantity: 2, total: 25.8 })],
+    });
+
+    // A resposta: fora do formato, de outra alteração, aceita, e de novo (já resolvida).
+    const answer = (extra: Json) => hook({ event: 'order.change_answered', order_id: placed.id, change_id: concluded.proposal_id, accepted: true, ...extra });
+    expect(codeOf(await answer({ accepted: 'sim' }).expect(400))).toBe('FA675');
+    expect(codeOf(await answer({ change_id: 'x' }).expect(400))).toBe('FA675');
+    expect(codeOf(await answer({ order_id: '' }).expect(400))).toBe('FA675');
+    expect((await answer({ change_id: uuidV7() }).expect(200)).body).toEqual({ status: 'ignored' });
+    expect((await answer({}).expect(200)).body).toEqual({ status: 'ok' });
+    expect((await answer({}).expect(200)).body).toEqual({ status: 'ignored' });
+    const [separation] = await asMigrator<{ status: string }>('SELECT status FROM quote_separation WHERE quote_id = $1', [quote.id]);
+    expect(separation.status).toBe('ready');
+    before = received.length;
+    await service.sendDue();
+    expect(received.slice(before).filter((r) => r.path === statusPath).map((r) => (r.body as Json).status)).toEqual(['ready']);
+    const notices = await asMigrator<{ kind: string; status: string }>('SELECT kind, status FROM channel_order_notice WHERE quote_id = $1 ORDER BY created_at', [quote.id]);
+    expect(notices).toEqual([{ kind: 'separating', status: 'sent' }, { kind: 'change', status: 'sent' }, { kind: 'ready', status: 'sent' }]);
+  });
+
   it('produto da taxa de entrega pelo código; código errado ou que não existe é recusado', async () => {
     const [product] = await asMigrator<{ code: string }>('SELECT code::text AS code FROM product WHERE id = $1', [DIPIRONA]);
     const call = (body: Json, email = ADMIN_EMAIL) => request(server()).put('/admin/delivery-settings').set('X-Forwarded-For', ip)
