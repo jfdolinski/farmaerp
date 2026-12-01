@@ -144,6 +144,8 @@ jobs:
           done
 
   # Publica a homologação só depois de todas as verificações, e só a partir da main.
+  # Só a API é obrigatória: sem o segredo da retaguarda, ela continua sendo publicada à mão no
+  # EasyPanel depois de conferir que a API subiu. Com os dois segredos, os dois saem juntos.
   deploy-homologation:
     name: Publica a homologação
     needs: ci-ok
@@ -156,9 +158,15 @@ jobs:
     steps:
       - name: Aciona o EasyPanel
         run: |
-          if [ -z "$DEPLOY_API" ] || [ -z "$DEPLOY_WEB" ]; then
+          if [ -z "$DEPLOY_API" ]; then
             echo "::notice::Homologação ainda não configurada: publicação ignorada."
             exit 0
           fi
           curl --fail --silent --show-error --output /dev/null --max-time 30 --request POST "$DEPLOY_API"
+          echo "::notice::API da homologação acionada no EasyPanel."
+          if [ -z "$DEPLOY_WEB" ]; then
+            echo "::notice::Retaguarda sem publicação automática: publique à mão no EasyPanel depois que a API subir."
+            exit 0
+          fi
           curl --fail --silent --show-error --output /dev/null --max-time 30 --request POST "$DEPLOY_WEB"
+          echo "::notice::Retaguarda da homologação acionada no EasyPanel."
