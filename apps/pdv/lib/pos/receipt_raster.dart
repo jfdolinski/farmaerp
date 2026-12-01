@@ -1,0 +1,101 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:barcode/barcode.dart';
+
+import 'receipt.dart';
+
+/// Pontos úteis da bobina de 80 mm (72 mm a 203 dpi).
+const receiptDots = 576;
+
+/// Lado do QR Code na imagem: 200 pontos, uns 25 mm (o mínimo do DANFE NFC-e).
+const _qrDots = 200;
+const _gap = 8;
+
+/// Letra das linhas ao lado do QR: começa no tamanho da fonte A e diminui até caber.
+const _maxFont = 20.0;
+const _minFont = 11.0;
+
+/// Fonte de largura fixa do Windows (a mesma família do cupom).
+const _fontFamily = 'Courier New';
+
+ui.Paragraph _paragraph(ReceiptLine line, double size, double width) {
+  final builder = ui.ParagraphBuilder(ui.ParagraphStyle(
+    textAlign: line.center ? ui.TextAlign.center : ui.TextAlign.left,
+    maxLines: 1,
+    fontFamily: _fontFamily,
+    fontSize: size,
+    fontWeight: line.bold ? ui.FontWeight.bold : ui.FontWeight.normal,
+  ))
+    ..pushStyle(ui.TextStyle(color: const ui.Color(0xFF000000), fontFamily: _fontFamily, fontSize: size,
+        fontWeight: line.bold ? ui.FontWeight.bold : ui.FontWeight.normal))
+    ..addText(line.text);
+  return builder.build()..layout(ui.ParagraphConstraints(width: width));
+}
+
+/// A linha no maior tamanho de letra que cabe na largura, sem quebrar.
+ui.Paragraph _fitted(ReceiptLine line, double width) {
+  for (var size = _maxFont; size > _minFont; size -= 1) {
+    final paragraph = _paragraph(line, size, width);
+    if (paragraph.maxIntrinsicWidth <= width && !paragraph.didExceedMaxLines) return paragraph;
+  }
+  return _paragraph(line, _minFont, width);
+}
+
+/// Bloco fiscal da NFC-e como imagem de 1 bit: o QR Code à esquerda e as linhas [ReceiptLine.side]
+/// à direita, centralizados na altura. É assim que a térmica imprime o texto ao lado do QR.
+Future<MonoImage> renderQrBlock(ReceiptLine block, {int width = receiptDots}) async {
+  const textLeft = _qrDots + _gap;
+  final textWidth = (width - textLeft).toDouble();
+  final paragraphs = [for (final line in block.side) _fitted(line, textWidth)];
+  final textHeight = paragraphs.fold<double>(0, (sum, paragraph) => sum + paragraph.height);
+  final height = (textHeight.ceil() > _qrDots ? textHeight.ceil() : _qrDots) + 8;
+
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawRect(ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+  final black = ui.Paint()
+    ..color = const ui.Color(0xFF000000)
+    ..isAntiAlias = false;
+  final qrTop = (height - _qrDots) / 2;
+  for (final element in Barcode.qrCode(errorCorrectLevel: BarcodeQRCorrectionLevel.medium)
+      .make(block.text, width: _qrDots.toDouble(), height: _qrDots.toDouble(), drawText: false)) {
+    if (element is BarcodeBar && element.black) {
+      // Módulos em pontos inteiros: sem frestas entre eles na térmica.
+      canvas.drawRect(
+        ui.Rect.fromLTRB(element.left.floorToDouble(), (qrTop + element.top).floorToDouble(), (element.left + element.width).ceilToDouble(),
+            (qrTop + element.top + element.height).ceilToDouble()),
+        black,
+      );
+    }
+  }
+  var y = (height - textHeight) / 2;
+  for (final paragraph in paragraphs) {
+    canvas.drawParagraph(paragraph, ui.Offset(textLeft.toDouble(), y));
+    y += paragraph.height;
+  }
+
+  final image = await recorder.endRecording().toImage(width, height);
+  final rgba = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+  image.dispose();
+  final rowBytes = width ~/ 8;
+  final bits = Uint8List(rowBytes * height);
+  for (var row = 0; row < height; row += 1) {
+    for (var column = 0; column < width; column += 1) {
+      final offset = (row * width + column) * 4;
+      final luminance = (rgba.getUint8(offset) * 299 + rgba.getUint8(offset + 1) * 587 + rgba.getUint8(offset + 2) * 114) ~/ 1000;
+      // Limite acima do meio: o traço fino da letra pequena engrossa e sai legível na térmica.
+      if (luminance < 170) bits[row * rowBytes + (column >> 3)] |= 0x80 >> (column & 7);
+    }
+  }
+  return MonoImage(width: width, height: height, bits: bits);
+}
+
+/// ESC/POS do comprovante com o bloco do QR (texto ao lado) já em imagem.
+Future<Uint8List> escPosWithImages(List<ReceiptLine> lines) async {
+  final images = <int, MonoImage>{
+    for (final (index, line) in lines.indexed)
+      if (line.qr && line.side.isNotEmpty) index: await renderQrBlock(line),
+  };
+  return encodeEscPos(lines, images: images);
+}
