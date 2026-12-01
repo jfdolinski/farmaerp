@@ -197,7 +197,8 @@ export class ProductsController {
                 cp.name AS catalog_name, cp.active_ingredient, m.name AS catalog_manufacturer,
                 cp.brand AS catalog_brand, cp.department AS catalog_department,
                 cp.ms_registration, cp.controlled_class, cp.ncm, cp.cest,
-                app.product_catalog_state(p.id) AS catalog_state
+                app.product_catalog_state(p.id) AS catalog_state,
+                cp.external_details AS catalog_details, cp.tax_type AS catalog_tax_type
            FROM v_product p
            LEFT JOIN v_catalog_product cp ON cp.id = p.catalog_product_id
            LEFT JOIN v_catalog_manufacturer m ON m.id = cp.manufacturer_id
@@ -292,6 +293,17 @@ export class ProductsController {
       if (rows.length === 0) {
         throw new AppError('FA006');
       }
+      return rows;
+    });
+  }
+
+  /** Tributação do serviço em cada filial, pelo município dela (o que veio do Catálogo). */
+  @Get('products/:id/service-tax')
+  serviceTax(@Param('id') id: string) {
+    const productId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.product_service_tax($1)', [productId]);
+      if (rows.length === 0) throw new AppError('FA006');
       return rows;
     });
   }

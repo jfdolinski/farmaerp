@@ -44,6 +44,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   /** Última rodada começada por uma chave salva (para os testes esperarem). */
   afterKey: Promise<void> = Promise.resolve();
   private taxesRunning = false;
+  private serviceTaxesRunning = false;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
@@ -76,6 +77,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
     later(() => this.sync('schedule'), SYNC_EVERY_MS, true);
     later(() => this.syncImages(), IMAGES_EVERY_MS, true);
     later(() => this.syncTaxes(), TAXES_EVERY_MS, true);
+    later(() => this.syncServiceTaxes(), TAXES_EVERY_MS, true);
   }
 
   onModuleDestroy(): void {
@@ -113,6 +115,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       await this.sync('manual');
       await this.syncImages();
       await this.syncTaxes();
+      await this.syncServiceTaxes();
     } catch (error) {
       this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Atualização do Catálogo depois da chave falhou');
     }
@@ -247,6 +250,53 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
    * chave de uma filial dali). O banco monta a regra dos dois regimes e diz o que não fecha.
    * Devolve quantas buscas foram feitas.
    */
+  /**
+   * Tributação dos serviços vinculados, em cada município onde o grupo tem filial com chave (com a
+   * chave de uma filial dali). Devolve quantas buscas foram feitas.
+   */
+  async syncServiceTaxes(limit = 200): Promise<number> {
+    if (!this.url || this.serviceTaxesRunning) return 0;
+    this.serviceTaxesRunning = true;
+    let done = 0;
+    try {
+      const due = await this.database.withContext(
+        async (db) =>
+          (await db.query<{ catalog_product_id: string; external_id: string; city_code: string; branch_id: string; encrypted_key: Buffer; item_hash: string }>(
+            'SELECT * FROM app.catalog_service_tax_due($1)',
+            [limit],
+          )).rows,
+        WORKER,
+      );
+      for (const row of due) {
+        await this.applyServiceTax(row.catalog_product_id, row.external_id, row.city_code, row.branch_id, row.encrypted_key, row.item_hash);
+        done += 1;
+      }
+    } finally {
+      this.serviceTaxesRunning = false;
+    }
+    return done;
+  }
+
+  /** Busca e grava a tributação do serviço num município (falha fica gravada com o motivo). */
+  private async applyServiceTax(itemId: string, externalId: string, cityCode: string, branchId: string, encrypted: Buffer, hash: string | null) {
+    let result: Record<string, unknown>;
+    try {
+      const key = open(encrypted, keyContext(branchId)).toString('utf8');
+      const values = await this.client(key).serviceTax(externalId, cityCode);
+      result = values ? { status: 'ok', values } : { status: 'not_found', message: 'O item não está mais no Catálogo.' };
+    } catch (error) {
+      result = {
+        status: 'failed',
+        message: error instanceof CatalogUnavailable ? error.message : 'A chave desta filial não abre. Cadastre a chave de novo em Fiscal, na aba Catálogo.',
+      };
+      this.logger.pino.warn({ context: 'CatalogSyncService', branchId, err: error }, 'Tributação do serviço não veio');
+    }
+    await this.database.withContext(
+      (db) => db.query('SELECT app.catalog_service_tax_apply($1, $2, $3, $4, $5::jsonb)', [itemId, cityCode, branchId, hash, JSON.stringify(result)]),
+      WORKER,
+    );
+  }
+
   async syncTaxes(limit = 200): Promise<number> {
     if (!this.url || this.taxesRunning) return 0;
     this.taxesRunning = true;
@@ -367,7 +417,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   async refreshProduct(productId: string): Promise<{ mode: string }> {
     const { mode, itemId, externalId } = await this.fetchProductItem(productId, ['linked', 'blocked']);
     const result = await this.database.withContext(async (db) =>
-      (await db.query<{ r: { item_id: string; targets: { state: string; branch_id: string }[] } }>(
+      (await db.query<{ r: { item_id: string; tax_type: string | null; targets: { state: string; branch_id: string }[]; cities: { city_code: string; branch_id: string }[] } }>(
         'SELECT app.product_catalog_refreshed($1, $2) AS r',
         [productId, itemId],
       )).rows[0].r,
@@ -376,7 +426,19 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       const hash = await this.database.withContext(async (db) =>
         (await db.query<{ external_hash: string | null }>('SELECT external_hash FROM v_catalog_product WHERE id = $1', [result.item_id])).rows[0]?.external_hash ?? null,
       );
-      for (const target of result.targets) {
+      const branchKey = (branchId: string) =>
+        this.database.withContext(
+          async (db) => (await db.query<{ k: Buffer | null }>('SELECT app.catalog_branch_key($1) AS k', [branchId])).rows[0].k,
+          WORKER,
+        );
+      if (result.tax_type === 'service') {
+        // Serviço: a tributação da cópia vem por município.
+        for (const city of result.cities) {
+          const encrypted = await branchKey(city.branch_id);
+          if (encrypted) await this.applyServiceTax(result.item_id, externalId, city.city_code, city.branch_id, encrypted, hash);
+        }
+      }
+      for (const target of result.tax_type === 'service' ? [] : result.targets) {
         let taxResult: Record<string, unknown>;
         try {
           const encrypted = await this.database.withContext(
@@ -397,6 +459,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       }
     } else {
       await this.syncTaxes();
+      await this.syncServiceTaxes();
       await this.syncImages();
     }
     return { mode };
@@ -420,6 +483,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       try {
         await this.sync('manual');
         for (let round = 0; round < 50 && (await this.syncTaxes()) > 0; round += 1);
+        for (let round = 0; round < 50 && (await this.syncServiceTaxes()) > 0; round += 1);
         await this.syncImages();
       } catch (error) {
         this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Atualização em lote do Catálogo falhou');
@@ -434,6 +498,6 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   /** Produto acabou de ser vinculado: a tributação dele vem já (em segundo plano), sem esperar a volta. */
   taxesSoon(): void {
     if (!this.url || process.env.CATALOG_WORKER === 'off') return;
-    void this.syncTaxes().then(() => this.syncImages()).catch(() => undefined);
+    void this.syncTaxes().then(() => this.syncServiceTaxes()).then(() => this.syncImages()).catch(() => undefined);
   }
 }

@@ -18,6 +18,10 @@ export interface CatalogRow {
   main_image_id?: string | null;
   /** Cadastro provisório no Catálogo: aparece, mas não pode ser vinculado até ficar pronto lá. */
   pending?: boolean;
+  /** Unidade como o Catálogo guarda (o cadastro novo já vem com ela, se for uma das daqui). */
+  unit?: string | null;
+  /** Produto ou serviço no Catálogo. */
+  tax_type?: "product" | "service";
 }
 
 export const controlledLabel = (value: string) =>
