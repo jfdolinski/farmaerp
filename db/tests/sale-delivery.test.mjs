@@ -145,15 +145,47 @@ describe('venda do balcão com entrega', () => {
       (c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'flow', true)"),
       async (c) => (await c.query('SELECT * FROM app.flow_delivery_claim(100)')).rows,
     );
-    expect(queued.map((r) => r.out_id)).not.toContain((await deliveryOf(sold.id))[0].id);
+    const deliveryId = (await deliveryOf(sold.id))[0].id;
+    expect(queued.map((r) => r.out_id)).not.toContain(deliveryId);
+    // O Flow é avisado pela fila do pedido: vendido, com o id da entrega.
+    const notices = async (quoteId) => (await ownerPool.query('SELECT kind, payload FROM channel_order_notice WHERE quote_id = $1 ORDER BY created_at, id', [quoteId])).rows;
+    const saleCode = (await ownerPool.query('SELECT code FROM sale WHERE id = $1', [sold.id])).rows[0].code;
+    expect(await notices(order.id)).toEqual([{ kind: 'invoiced', payload: {
+      source: 'flow', order_id: expect.any(String), quote_code: order.code, sale_code: saleCode, total: 10, delivery_id: deliveryId,
+    } }]);
+    // Com esse id, a situação contada pelo Flow chega à entrega.
+    const flowStatus = (status, id = deliveryId) => run(
+      (c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'flow', true)"),
+      async (c) => (await c.query('SELECT app.flow_delivery_status($1, $2, $3, now(), NULL) AS r', [a.branch1.id, id, status])).rows[0].r,
+    );
+    expect(await flowStatus('delivered')).toBe(true);
+    expect((await deliveryOf(sold.id))[0].flow_status).toBe('delivered');
     await ownerPool.query("UPDATE sale SET canceled_at = now(), cancel_reason = 'Teste de cancelamento', deleted_at = now() WHERE id = $1", [sold.id]);
     expect((await deliveryOf(sold.id)).map((d) => d.status)).toEqual(['cancelled']);
+    expect((await notices(order.id)).map((n) => n.kind)).toEqual(['invoiced', 'cancelled']);
+    expect((await notices(order.id))[1].payload).toMatchObject({ reason: 'Venda cancelada na loja', sale_code: saleCode });
+    // Entrega cancelada não recebe mais a situação.
+    expect(await flowStatus('failed')).toBe(false);
+    // Retirada: o aviso sai com a venda, sem entrega.
+    const pickup = await run(
+      (c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'flow', true)"),
+      async (c) => (await c.query('SELECT app.flow_create_quote($1, $2::jsonb) AS r', [a.branch1.id, JSON.stringify({
+        id: `FLW-${tag()}`, fulfillment: 'pickup',
+        items: [{ product_code: String((await ownerPool.query('SELECT code FROM product WHERE id = $1', [product.id])).rows[0].code), quantity: '1' }],
+      })])).rows[0].r,
+    );
+    const taken = sale({ quote_id: pickup.id });
+    expect(codes(await push([['sale', taken]]))).toEqual([['applied', null]]);
+    expect((await notices(pickup.id)).map((n) => [n.kind, n.payload.delivery_id])).toEqual([['invoiced', null]]);
     // Orçamento do PDV não impede a entrega.
     const pdvQuote = { id: uuidV7(), number: randomInt(1, 1e8), seller_id: operator.id, customer_id: null, card_number: null, quoted_at: iso(),
       items: [{ id: uuidV7(), line: 1, product_id: product.id, quantity: 1, unit_price: 10, discount: 0, total: 10 }], subtotal: 10, discount_total: 0, total: 10 };
     expect(codes(await push([['quote', pdvQuote]]))).toEqual([['applied', null]]);
     const fromQuote = sale({ quote_id: pdvQuote.id });
     expect(codes(await push([['sale', fromQuote], ['sale_delivery', delivery(fromQuote.id)]])).map(([s]) => s)).toEqual(['applied', 'applied']);
+    // Orçamento do PDV não gera aviso a canal, nem quando a venda é cancelada.
+    await ownerPool.query("UPDATE sale SET canceled_at = now(), cancel_reason = 'Teste de cancelamento' WHERE id = $1", [fromQuote.id]);
+    expect(await notices(pdvQuote.id)).toEqual([]);
   });
 
   it('venda cancelada cancela a entrega que não saiu; a enviada vai cancelar no Flow', async () => {

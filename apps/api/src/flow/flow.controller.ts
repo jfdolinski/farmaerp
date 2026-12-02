@@ -29,19 +29,9 @@ export class FlowKeysController {
       branches: (await client.query('SELECT * FROM app.branch_flow_keys()')).rows,
       // Pedidos do Flow recusados nos últimos 7 dias, com o motivo.
       rejections: (await client.query('SELECT * FROM app.flow_order_rejections(7)')).rows,
-      // Separação dos pedidos: a trava do caixa e os avisos dos pedidos por filial.
-      separation: (await client.query('SELECT * FROM app.channel_separation_settings()')).rows,
+      // Avisos dos pedidos ao Flow (separação, alteração, pronto, vendido, cancelado) por filial.
+      separation: (await client.query('SELECT * FROM app.channel_notice_counts()')).rows,
     }));
-  }
-
-  /** Liga ou desliga a trava "só pedido separado vai para o caixa" da filial. */
-  @Put(':branchId/separation')
-  async separation(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
-    const id = requireUuid(branchId);
-    const enabled = asBody(rawBody).enabled;
-    if (typeof enabled !== 'boolean') throw new AppError('FA005');
-    await this.database.withContext((client) => client.query('SELECT app.set_channel_separation($1, $2)', [id, enabled]));
-    return { enabled };
   }
 
   @Put(':branchId')

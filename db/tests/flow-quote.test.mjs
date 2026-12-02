@@ -67,6 +67,18 @@ const create = (order, branch = a.branch1.id, worker = 'flow') =>
 const cancel = (externalId, branch = a.branch1.id) =>
   asWorker(async (c) => (await c.query('SELECT app.flow_cancel_quote($1, $2) AS r', [branch, externalId])).rows[0].r);
 const lookup = (key, terminal) => asTerminal(async (c) => (await c.query('SELECT app.pdv_quote($1) AS q', [key])).rows[0].q, terminal);
+// Pedido de canal só vai ao caixa separado: a separação pronta com os mesmos itens do pedido.
+async function separate(quoteId) {
+  const { rows } = await ownerPool.query(
+    `INSERT INTO quote_separation (economic_group_id, branch_id, quote_id, status, proposal_id, concluded_at)
+     SELECT economic_group_id, branch_id, id, 'ready', uuidv7(), now() FROM quote WHERE id = $1 RETURNING id, proposal_id, economic_group_id`, [quoteId],
+  );
+  await ownerPool.query(
+    `INSERT INTO quote_separation_item (economic_group_id, separation_id, proposal_id, line, product_id, quantity, unit_price, discount, total)
+     SELECT $2, $3, $4, line, product_id, quantity, unit_price, discount, total FROM quote_item WHERE quote_id = $1 AND deleted_at IS NULL`,
+    [quoteId, rows[0].economic_group_id, rows[0].id, rows[0].proposal_id],
+  );
+}
 const row = async (id) => (await ownerPool.query('SELECT * FROM quote WHERE id = $1', [id])).rows[0];
 const order = (overrides = {}) => ({
   id: `FLW-${tag()}`, fulfillment: 'pickup', prepaid: false,
@@ -264,6 +276,9 @@ describe('pedido do Flow no caixa', () => {
   it('o caixa acha pelo código F, com a entrega e o pagamento; outra loja não acha', async () => {
     const data = order({ fulfillment: 'delivery', delivery_address: 'Rua A, 1', prepaid: true, note: 'Troco para 50' });
     const created = await create(data);
+    // Antes de separado, o caixa não puxa nem vê na lista.
+    await expect(lookup(created.code)).rejects.toSatisfy(hasCode('FA719'));
+    await separate(created.id);
     const found = await lookup(` ${created.code.toLowerCase()} `);
     expect(found).toMatchObject({
       id: created.id, code: created.code, seller_id: null, card_number: null, source: 'flow', fulfillment: 'delivery',
@@ -278,6 +293,7 @@ describe('pedido do Flow no caixa', () => {
     });
     const nameless = await create(order({ customer: { name: 'Só contato', document: '1' } }));
     expect(list.find((q) => q.id === nameless.id)).toBeUndefined();
+    await separate(nameless.id);
     const relisted = (await asTerminal(async (c) => (await c.query('SELECT app.pdv_open_quotes() AS l')).rows[0].l));
     expect(relisted.find((q) => q.id === nameless.id)).toMatchObject({ customer_name: 'Só contato', source: 'flow' });
     // Do PDV continua com a origem pdv.

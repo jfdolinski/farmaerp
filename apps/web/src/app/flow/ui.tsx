@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { ErrorNotice } from "../error-notice";
 import { keepValues } from "../produtos/ui";
 import styles from "../terminais/page.module.css";
-import { clearFlowKey, type FlowFormState, setChannelSeparation, setDeliveryFeeProduct, setFlowKey } from "./actions";
+import { clearFlowKey, type FlowFormState, setDeliveryFeeProduct, setFlowKey } from "./actions";
 
 export interface FlowKeyRow {
   branch_id: string;
@@ -139,42 +139,30 @@ export function FlowKeyForm({ row, rejections }: { row: FlowKeyRow; rejections: 
   );
 }
 
-/** Separação dos pedidos na filial: a trava do caixa e os avisos que esperam ou que o Flow não aceitou. */
+/** Avisos dos pedidos ao Flow na filial: os que esperam envio e os que o Flow não aceitou. */
 export interface SeparationRow {
   branch_id: string;
-  enabled: boolean;
   notices_waiting: number;
   notices_failed: number;
 }
 
 /**
- * Separação dos pedidos do Flow: ligada, o pedido só vai para o caixa depois de separado (e, se a
- * loja mudou algo, depois de o cliente aceitar). Desligada, vai para o caixa como chegou.
+ * Separação dos pedidos do Flow: o pedido sempre passa pela tela Separação do PDV antes da venda
+ * (e, se a loja mudou algo, espera o cliente aceitar). Aqui só os avisos que vão ao Flow.
  */
-export function SeparationForm({ row }: { row: SeparationRow }) {
-  const [state, action, pending] = useActionState<FlowFormState, FormData>(setChannelSeparation, {});
+export function SeparationInfo({ row }: { row: SeparationRow }) {
   return (
-    <form action={action} className={styles.stack}>
-      <input type="hidden" name="branchId" value={row.branch_id} />
-      <input type="hidden" name="enabled" value={row.enabled ? "false" : "true"} />
+    <>
       <p className={styles.hint}>
-        {row.enabled
-          ? "Separação ligada: o pedido do Flow só vai para o caixa depois de separado no PDV (tela Separação) e, se a loja mudou algo, depois de o cliente aceitar."
-          : "Separação desligada: o pedido do Flow vai para o caixa como chegou. A tela Separação do PDV continua disponível."}
+        Os pedidos do Flow passam pela tela Separação do PDV (caixa ou orçamento) e só vão para a venda depois de separados. Se a
+        loja mudou algo, o cliente aceita no app antes.
       </p>
-      {(row.notices_waiting > 0 || row.notices_failed > 0) && (
-        <p className={row.notices_failed > 0 ? styles.warning : styles.hint}>
-          Avisos dos pedidos para o Flow: {row.notices_waiting} esperando envio
-          {row.notices_failed > 0 && ` · ${row.notices_failed} que o Flow não aceitou`}.
-        </p>
-      )}
-      <div className={styles.inline}>
-        <button type="submit" disabled={pending}>
-          {pending ? "Salvando..." : row.enabled ? "Desligar a separação" : "Ligar a separação"}
-        </button>
-      </div>
-      <ErrorNotice error={state.error} />
-    </form>
+      <p className={row.notices_failed > 0 ? styles.warning : styles.hint}>
+        {row.notices_waiting === 0 && row.notices_failed === 0
+          ? "Nenhum aviso de pedido esperando envio ao Flow."
+          : `Avisos dos pedidos para o Flow: ${row.notices_waiting} esperando envio${row.notices_failed > 0 ? ` · ${row.notices_failed} que o Flow não aceitou` : ""}.`}
+      </p>
+    </>
   );
 }
 

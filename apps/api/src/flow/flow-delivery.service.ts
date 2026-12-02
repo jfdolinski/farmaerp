@@ -35,7 +35,7 @@ interface ClaimedOrderNotice {
   out_branch_id: string;
   out_key: Buffer;
   out_order_id: string;
-  out_kind: 'separating' | 'ready' | 'cancelled' | 'change';
+  out_kind: 'separating' | 'ready' | 'cancelled' | 'invoiced' | 'change';
   out_payload: Record<string, unknown>;
   out_at: Date;
 }

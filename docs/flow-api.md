@@ -184,13 +184,21 @@ seguinte só vai depois de o anterior ter resposta.
 { "status": "separating", "quote_code": "F000123", "at": "2026-12-01T14:05:00.000Z" }
 { "status": "ready", "quote_code": "F000123", "at": "2026-12-01T14:20:00.000Z" }
 { "status": "cancelled", "quote_code": "F000123", "reason": "Produto em falta", "at": "2026-12-01T14:21:00.000Z" }
+{ "status": "invoiced", "quote_code": "F000123", "sale_code": "1-000045", "total": 25.8, "delivery_id": "0195f3a0-0000-7000-8000-0000000000d1", "at": "2026-12-01T14:30:00.000Z" }
 ```
 
 - **`separating`:** alguém da loja começou a separar o pedido. O aviso sai uma vez só.
 - **`ready`:** o pedido está separado e conferido. Isso acontece quando nada mudou ou quando o
   cliente aceitou a alteração.
 - **`cancelled`:** a loja cancelou o pedido. O `reason` tem de 3 a 500 caracteres e pode ser
-  mostrado ao cliente.
+  mostrado ao cliente. Também vem quando a venda do pedido é cancelada na loja, com o motivo
+  "Venda cancelada na loja" e o `sale_code`.
+- **`invoiced` (versão 3.1):** a venda do pedido foi concluída no caixa. Ela leva o `sale_code` e o
+  `total` da venda.
+  - **Entrega:** o `delivery_id` é o id da entrega no FarmaERP. O Flow manda a situação dessa
+    entrega pelo aviso `delivery.status` (seção 5) com esse id (atribuída a romaneio, saiu,
+    entregue). Ela aparece na venda e no controle de entregas do caixa.
+  - **Retirada:** o `delivery_id` vem nulo.
 - **`at`:** a hora em que aconteceu na loja.
 
 ### Alteração para o cliente aceitar
