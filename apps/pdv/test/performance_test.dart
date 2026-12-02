@@ -57,14 +57,14 @@ void main() {
     });
   });
 
-  group('configuração fiscal em memória', () {
+  group('configuração fiscal lida muitas vezes', () {
     test('a leitura acompanha o que a sincronização grava e apaga', () {
       final database = LocalDatabase.inMemory();
       addTearDown(database.close);
       expect(database.fiscal, isNull);
       database.applyPage(PullPage(format: 1, until: '1', items: [fiscal('Loja Centro')]), now: DateTime.utc(2026, 12, 2));
       expect((database.fiscal!['branch'] as Map)['name'], 'Loja Centro');
-      // Lida de novo sem gravação no meio: o mesmo objeto, sem ir ao banco.
+      // Lida de novo sem gravação no meio: o mesmo objeto, sem converter o JSON outra vez.
       expect(identical(database.fiscal, database.fiscal), isTrue);
       database.applyPage(PullPage(format: 1, until: '2', items: [fiscal('Loja Nova')]), now: DateTime.utc(2026, 12, 2));
       expect((database.fiscal!['branch'] as Map)['name'], 'Loja Nova');
@@ -89,6 +89,18 @@ void main() {
         throwsStateError,
       );
       expect((database.fiscal!['branch'] as Map)['name'], 'Loja Centro');
+    });
+
+    test('gravação feita direto no banco, por fora das funções, também aparece na leitura seguinte', () {
+      final raw = LocalDatabase.migratedInMemory(35);
+      final database = LocalDatabase.fromDatabase(raw);
+      addTearDown(database.close);
+      database.applyPage(PullPage(format: 1, until: '1', items: [fiscal('Loja Centro')]), now: DateTime.utc(2026, 12, 2));
+      expect((database.fiscal!['branch'] as Map)['name'], 'Loja Centro');
+      raw.execute("UPDATE fiscal SET data = '{\"branch\":{\"name\":\"Por fora\"}}'");
+      expect((database.fiscal!['branch'] as Map)['name'], 'Por fora');
+      raw.execute('DELETE FROM fiscal');
+      expect(database.fiscal, isNull);
     });
 
     test('quem lê não consegue alterar a configuração guardada', () {

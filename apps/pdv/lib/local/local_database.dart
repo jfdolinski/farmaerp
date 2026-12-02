@@ -1338,8 +1338,6 @@ class LocalDatabase {
       return result;
     } catch (_) {
       _db.execute('ROLLBACK');
-      // O que foi lido dentro da transação desfeita não vale mais.
-      _fiscalLoaded = false;
       rethrow;
     }
   }
@@ -1472,7 +1470,6 @@ class LocalDatabase {
       for (final table in ['product', 'app_user', 'fiscal', 'health_professional', 'discount_rule', 'payment_form']) {
         _db.execute('DELETE FROM $table WHERE seen_generation < ?', [state.generation]);
       }
-      _fiscalLoaded = false;
       _db.execute('DELETE FROM product_search WHERE product_id NOT IN (SELECT id FROM product)');
       _setState('initial_load_done', 1);
     }
@@ -1533,7 +1530,6 @@ class LocalDatabase {
       case 'fiscal':
         if (data == null) {
           _db.execute('DELETE FROM fiscal WHERE id = ?', [id]);
-          _fiscalLoaded = false;
         } else {
           _upsertFiscal(id, data, generation);
         }
@@ -1751,7 +1747,6 @@ class LocalDatabase {
   });
 
   void _upsertFiscal(Uint8List id, Map<String, dynamic> data, int generation) {
-    _fiscalLoaded = false;
     _db.execute(
       'INSERT INTO fiscal (id, data, seen_generation) VALUES (?, ?, ?) '
       'ON CONFLICT (id) DO UPDATE SET data = excluded.data, seen_generation = excluded.seen_generation',
@@ -2345,20 +2340,26 @@ class LocalDatabase {
   void clearOpenCart() => _db.execute('DELETE FROM open_cart');
 
   // A configuração fiscal é lida dezenas de vezes por tela (barra de status, cada item da venda) e
-  // só muda quando a sincronização traz outra: fica em memória até a próxima gravação.
-  Map<String, dynamic>? _fiscalCache;
-  bool _fiscalLoaded = false;
+  // só muda quando a sincronização traz outra. O texto é sempre lido do banco, que é quem manda; a
+  // conversão do JSON, que é a parte cara, só é refeita quando o texto mudou. Assim não há o que
+  // invalidar: gravação, exclusão ou transação desfeita aparecem na leitura seguinte.
+  String? _fiscalText;
+  Map<String, dynamic>? _fiscalValue;
 
   /// Configuração fiscal da filial, como desceu da central. Só leitura: quem precisa mudar um valor copia.
   Map<String, dynamic>? get fiscal {
-    if (!_fiscalLoaded) {
-      final rows = _db.select('SELECT data FROM fiscal LIMIT 1');
-      _fiscalCache = rows.isEmpty
-          ? null
-          : Map<String, dynamic>.unmodifiable(jsonDecode(rows.first['data'] as String) as Map<String, dynamic>);
-      _fiscalLoaded = true;
+    final rows = _db.select('SELECT data FROM fiscal LIMIT 1');
+    if (rows.isEmpty) {
+      _fiscalText = null;
+      _fiscalValue = null;
+      return null;
     }
-    return _fiscalCache;
+    final text = rows.first['data'] as String;
+    if (text != _fiscalText) {
+      _fiscalValue = Map<String, dynamic>.unmodifiable(jsonDecode(text) as Map<String, dynamic>);
+      _fiscalText = text;
+    }
+    return _fiscalValue;
   }
 
   StoredNfceCredential? get nfceCredential {
