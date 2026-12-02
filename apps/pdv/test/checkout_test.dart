@@ -551,6 +551,87 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     });
 
+    testWidgets('problema do Flow: o aviso aparece; endereço se corrige no caixa e vai no formato do mapa; o da loja só avisa', (tester) async {
+      final sent = <Map<String, Object?>>[];
+      Object answer = {'outcome': 'sent'};
+      final row = {
+        'id': 'd1', 'sale_code': '1-000027', 'total': 23, 'address': 'Avenida Fredolin Wolf - Pilarzinho - Curitiba/PR', 'mode': 'normal',
+        'status': 'sent', 'external_id': 'FE-11', 'payment_on_delivery': false, 'due': 0, 'change_out': 0, 'planned': [], 'settled_at': null,
+        'customer_id': null,
+        'problem': {'code': 'ADDRESS_NOT_FOUND', 'fixed_in': 'farmaerp', 'message': 'O endereço do cliente não foi encontrado no mapa.',
+                    'fix': 'Confira a rua e o número.', 'detail': null},
+      };
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => now),
+        printer: () => printer,
+        terminalNumber: () => 1,
+        clock: () => now,
+        fetchDeliveries: () async => {
+          'deliveries': [
+            row,
+            {...row, 'id': 'd2', 'sale_code': '1-000028', 'problem': {'code': 'CALL_FAILED', 'fixed_in': 'flow', 'message': 'Não deu para chamar o entregador.',
+              'fix': null, 'detail': 'Sem entregador livre'}},
+          ],
+          'flow_orders': [],
+        },
+        claimDelivery: (id, session) async => {'id': id},
+        correctDeliveryAddress: (id, userId, address, reference) async {
+          sent.add({'id': id, 'userId': userId, 'address': address, 'reference': reference});
+          final reply = answer;
+          if (reply is ApiException) throw reply;
+          return reply as Map<String, dynamic>;
+        },
+      );
+      await tester.runAsync(ready);
+      await tester.binding.setSurfaceSize(const Size(1500, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deliveries-problem-d1')), findsOneWidget);
+      expect(findTextContaining('O ENDEREÇO DO CLIENTE NÃO FOI ENCONTRADO NO MAPA'), findsOneWidget);
+      // O da loja (no Flow): só o aviso, com o detalhe; sem o botão.
+      expect(find.byKey(const Key('deliveries-fix-address-d2')), findsNothing);
+      expect(findTextContaining('A CORREÇÃO É DA LOJA, NO FLOW'), findsOneWidget);
+      expect(findTextContaining('DETALHE: SEM ENTREGADOR LIVRE'), findsOneWidget);
+
+      Future<void> fill() async {
+        await tester.tap(find.byKey(const Key('deliveries-fix-address-d1')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('fix-address-dialog')), findsOneWidget);
+        // Sem número não manda.
+        await tester.enterText(find.byKey(const Key('fix-address-street')), 'Avenida Fredolin Wolf');
+        await tester.enterText(find.byKey(const Key('fix-address-district')), 'Pilarzinho');
+        await tester.enterText(find.byKey(const Key('fix-address-city')), 'Curitiba');
+        await tester.enterText(find.byKey(const Key('fix-address-uf')), 'PR');
+        await tester.enterText(find.byKey(const Key('fix-address-complement')), 'Apto 12');
+        await tester.enterText(find.byKey(const Key('fix-address-reference')), 'Portão azul');
+        await tester.tap(find.byKey(const Key('fix-address-confirm')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('fix-address-dialog')), findsOneWidget);
+        await tester.enterText(find.byKey(const Key('fix-address-streetNumber')), '1234');
+        await tester.tap(find.byKey(const Key('fix-address-confirm')));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pumpAndSettle();
+      }
+
+      // O Flow diz que a entrega foi cancelada: avisa, nada muda.
+      answer = const ApiException('FA013');
+      await fill();
+      expect(findTextContaining('CANCELADA OU IGNORADA NO FLOW'), findsOneWidget);
+      answer = {'outcome': 'sent'};
+      await fill();
+      expect(sent.last, {
+        'id': 'd1', 'userId': controller.operator!.id, 'address': 'AVENIDA FREDOLIN WOLF, 1234, PILARZINHO, CURITIBA, PR', 'reference': 'APTO 12. Ref.: PORTÃO AZUL',
+      });
+      expect(findTextContaining('ENVIADO AO FLOW, QUE PROCURA DE NOVO NO MAPA'), findsOneWidget);
+    });
+
     test('orçamento marca a entrega e leva ao caixa; o caixa recebe a forma e a taxa combinadas', () async {
       database.close();
       database = seeded(profile: 'quote');

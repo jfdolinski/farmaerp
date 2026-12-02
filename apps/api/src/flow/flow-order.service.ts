@@ -344,6 +344,25 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
       if (this.timer) setTimeout(() => void this.pollDue(), 0).unref();
       return { status: 'ok' };
     }
+    // Entrega parada antes de virar chamada (endereço não achado, origem da loja, chamada que falhou);
+    // "problem": null apaga.
+    if (body.event === 'delivery.problem') {
+      const at = typeof body.at === 'string' ? new Date(body.at) : null;
+      const problem = body.problem;
+      if (typeof body.delivery_id !== 'string' || !UUID.test(body.delivery_id) || typeof body.flow_id !== 'string' || body.flow_id.length < 1
+        || body.flow_id.length > 100 || !at || Number.isNaN(at.getTime())
+        || (problem !== null && (typeof problem !== 'object' || Array.isArray(problem)))) {
+        throw new AppError('FA675');
+      }
+      const found = await this.database.withContext(
+        async (db) =>
+          (await db.query<{ r: boolean }>('SELECT app.flow_delivery_problem($1, $2, $3, $4, $5::jsonb) AS r', [
+            branchId, body.delivery_id, body.flow_id, at, problem === null ? null : JSON.stringify(problem),
+          ])).rows[0].r,
+        WORKER,
+      );
+      return { status: found ? 'ok' : 'ignored' };
+    }
     // Resposta do cliente à alteração da separação (contrato v3).
     if (body.event === 'order.change_answered') {
       if (typeof body.order_id !== 'string' || body.order_id.length < 1 || body.order_id.length > 100 || typeof body.change_id !== 'string'

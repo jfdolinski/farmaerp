@@ -60,13 +60,13 @@ export class FlowClient {
     private readonly fetcher: Fetcher = fetch,
   ) {}
 
-  private async call(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response | FlowOutcome> {
+  private async call(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS, extraHeaders: Record<string, string> = {}): Promise<Response | FlowOutcome> {
     try {
       return await this.fetcher(`${this.url}${path}`, {
         ...init,
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
-        headers: { Authorization: `Bearer ${this.key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${this.key}`, Accept: 'application/json', 'Content-Type': 'application/json', ...extraHeaders },
       });
     } catch (error) {
       const name = error instanceof Error ? error.name : '';
@@ -145,6 +145,33 @@ export class FlowClient {
     const text = typeof fee === 'number' ? fee.toFixed(2) : typeof fee === 'string' ? fee : '';
     if (!/^\d{1,6}(\.\d{1,2})?$/.test(text)) return { outcome: 'retry', error: 'invalid_response' };
     return { outcome: 'ok', feeCents: Math.round(Number(text) * 100) };
+  }
+
+  /**
+   * Endereço corrigido da entrega (POST /erp/v1/deliveries/{id do Flow}/address, com o CNPJ da filial
+   * em X-Store-Cnpj): o Flow procura no mapa de novo. Devolve como terminou: ok, já chamado o
+   * entregador, cancelada, não achada, endereço inválido, chave recusada ou sem resposta.
+   */
+  async correctAddress(
+    flowId: string,
+    cnpj: string,
+    address: string,
+  ): Promise<'ok' | 'already_assigned' | 'cancelled' | 'not_found' | 'invalid' | 'unauthorized' | 'unavailable'> {
+    const response = await this.call(
+      `/erp/v1/deliveries/${encodeURIComponent(flowId)}/address`,
+      { method: 'POST', body: JSON.stringify({ address }) },
+      TIMEOUT_MS,
+      { 'X-Store-Cnpj': cnpj },
+    );
+    if (!(response instanceof Response)) return 'unavailable';
+    if (response.ok) return 'ok';
+    const code = await errorCode(response);
+    if (response.status === 409 && code === 'ALREADY_ASSIGNED') return 'already_assigned';
+    if (response.status === 409) return 'cancelled';
+    if (response.status === 404) return 'not_found';
+    if (response.status === 422) return 'invalid';
+    if (response.status === 401 || response.status === 403) return 'unauthorized';
+    return 'unavailable';
   }
 
   /** Pedidos pendentes da loja (GET /erp/v1/orders?status=pending). */

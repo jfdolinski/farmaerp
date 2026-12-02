@@ -82,6 +82,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Instale a versão correta do aplicativo ou fale com o suporte.',
     retryable: false,
   ),
+  'FA011': ErrorCatalogEntry(
+    code: 'FA011',
+    message: 'Esta entrega não tem endereço para corrigir.',
+    action: 'O Flow não pediu correção de endereço nesta entrega. Atualize a tela de entregas.',
+    retryable: false,
+  ),
+  'FA012': ErrorCatalogEntry(
+    code: 'FA012',
+    message: 'O endereço da entrega não é válido.',
+    action: 'Informe rua, número (ou Sem número), cidade e UF; o endereço precisa ter de 5 a 300 letras.',
+    retryable: false,
+  ),
+  'FA013': ErrorCatalogEntry(
+    code: 'FA013',
+    message: 'Esta entrega foi cancelada ou ignorada no Flow.',
+    action: 'O endereço não foi mudado. Confira a entrega com a loja no Flow.',
+    retryable: false,
+  ),
+  'FA014': ErrorCatalogEntry(
+    code: 'FA014',
+    message: 'O Flow não achou esta entrega.',
+    action: 'Confira se a entrega é desta filial e atualize a tela de entregas.',
+    retryable: false,
+  ),
+  'FA015': ErrorCatalogEntry(
+    code: 'FA015',
+    message: 'O Flow não respondeu à correção do endereço.',
+    action: 'Tente de novo em instantes. O endereço não foi mudado.',
+    retryable: false,
+  ),
   'FA101': ErrorCatalogEntry(
     code: 'FA101',
     message: 'Este registro não pode ter o identificador alterado.',

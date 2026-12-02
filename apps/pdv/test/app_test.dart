@@ -441,6 +441,24 @@ class FakeApi implements TerminalApi {
     return deliveryList;
   }
 
+  /// Endereço corrigido: o que o caixa mandou e a resposta (ou a falha).
+  final addressCorrections = <Map<String, Object?>>[];
+  Object addressReply = {'outcome': 'sent'};
+
+  @override
+  Future<Map<String, dynamic>> correctDeliveryAddress({
+    required String accessToken,
+    required String deliveryId,
+    required String userId,
+    required String address,
+    String? reference,
+  }) async {
+    addressCorrections.add({'deliveryId': deliveryId, 'userId': userId, 'address': address, 'reference': reference});
+    final reply = addressReply;
+    if (reply is ApiException) throw reply;
+    return reply as Map<String, dynamic>;
+  }
+
   @override
   Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId}) async {
     if (deliveryFailure != null) throw deliveryFailure!;

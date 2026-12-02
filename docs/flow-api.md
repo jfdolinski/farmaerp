@@ -142,6 +142,26 @@ O FarmaERP avisa o Flow de dois momentos da venda:
 - **Ordem:** `finished` pode chegar sem `accepted` quando a nota ainda não foi autorizada. Depois de
   `finished`, `accepted` não vem mais.
 
+## 3c. Endereço corrigido (FarmaERP → Flow) — versão 3.2
+
+Quando o Flow avisa que não achou o endereço no mapa (`delivery.problem` com `ADDRESS_NOT_FOUND`, seção
+5), o caixa corrige e o FarmaERP manda:
+
+`POST /erp/v1/deliveries/{id do Flow}/address`, com o cabeçalho `X-Store-Cnpj: <CNPJ da filial>`
+
+```json
+{ "address": "Avenida Fredolin Wolf, 1234, Pilarzinho, Curitiba, PR, 82115-000" }
+```
+
+- **Formato do endereço:** o mesmo da entrega e da taxa: `rua, número (ou S/N), bairro, cidade, UF,
+  00000-000`, só com vírgulas. O complemento vai em `reference` na entrega.
+- **Respostas:**
+  - `200`: o Flow procura de novo no mapa;
+  - `409 ALREADY_ASSIGNED`: a loja já chamou o entregador. O FarmaERP guarda o endereço e tira o aviso;
+  - `409 CANCELLED`: a entrega foi cancelada ou ignorada;
+  - `404 NOT_FOUND`: o id é de outra filial ou não existe;
+  - `422 INVALID_ADDRESS`: o endereço tem menos de 5 ou mais de 300 caracteres.
+
 ## 4. Pedidos do Flow (Flow → FarmaERP) — 9F-3b
 
 `GET /erp/v1/orders?status=pending` → `{ "orders": [ ... ] }`
@@ -338,6 +358,21 @@ Eventos:
   (nome do entregador, até 120). Os dois podem faltar. Um campo que não vem mantém o último recebido.
   O caixa e a venda mostram o romaneio e o entregador.
 - **`order.created`:** só um aviso. O FarmaERP busca o pedido pela rota 4.
+- **`delivery.problem` (versão 3.2):** a entrega parou antes de virar chamada.
+
+  ```json
+  { "event": "delivery.problem", "delivery_id": "<id da entrega no FarmaERP>", "flow_id": "FE-11", "at": "2026-12-01T23:14:00.000Z",
+    "problem": { "code": "ADDRESS_NOT_FOUND", "fixed_in": "farmaerp", "message": "...", "fix": "...", "detail": null } }
+  ```
+
+  - **`code`:** de `A` a `Z`, `0` a `9` e `_`, até 40 caracteres.
+  - **`fixed_in`:** `farmaerp` (o caixa corrige o endereço, seção 3c) ou `flow` (só o aviso). Sem
+    `fixed_in`, `ADDRESS_NOT_FOUND` vale como `farmaerp` e os outros códigos como `flow`.
+  - **`message`:** até 500 caracteres. **`fix`:** até 1.000. **`detail`:** até 300.
+  - **`problem: null`:** a entrega voltou a andar e o aviso sai.
+  - **Aviso antigo:** um aviso mais antigo que o último recebido é ignorado.
+  - **Respostas:** `200 { "status": "ok" }` quando vale; `200 { "status": "ignored" }` quando a entrega
+    não é da filial ou o `flow_id` não confere; `400` quando está fora do formato.
 - **`order.change_answered` (versão 3):** a resposta do cliente à alteração (seção 4a).
   - **`accepted`:** `true` aceitou, `false` recusou.
   - **Respostas:** `200 { "status": "ok" }` quando vale; `200 { "status": "ignored" }` quando a
