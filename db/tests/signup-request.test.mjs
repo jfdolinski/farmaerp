@@ -325,3 +325,199 @@ describe('quem lê os cadastros', () => {
     await expect(ownerPool.query("UPDATE signup_request SET whatsapp = '41888880000' WHERE id = $1", [id])).rejects.toBeDefined();
   });
 });
+
+// Parte 2 (0163): retenção de 90 dias e aviso de cadastro novo ao administrador da plataforma.
+
+/** Cadastro gravado direto, com a data no passado (pela função, a data é sempre agora). */
+async function oldSignup({ days, status = 'sent', notice = 'none', branch = a.branch1, group = a.group } = {}) {
+  const address = email();
+  const token = createHash('sha256').update(address).digest('hex');
+  const withToken = status === 'sent' || status === 'confirmed';
+  const { rows: [row] } = await ownerPool.query(
+    `INSERT INTO signup_request (cnpj, email, name, whatsapp, economic_group_id, branch_id, status, notice_status,
+                                 token_hash, token_expires_at, sent_at, confirmed_at, last_error, created_at)
+     VALUES ($1, $2, 'Pessoa Antiga', '41999990000', $3, $4, $5, $6, $7, $8, $9, $10, $11, now() - make_interval(days => $12))
+     RETURNING id`,
+    [branch.cnpj, address, group.id, branch.id, status, notice,
+      withToken ? sha(token) : null, withToken ? new Date(Date.now() + 3_600_000) : null,
+      withToken ? new Date() : null, status === 'confirmed' ? new Date() : null,
+      status === 'failed' ? 'erro antigo' : null, days],
+  );
+  return { id: row.id, email: address, token };
+}
+const byId = (id) => ownerPool.query('SELECT * FROM signup_request WHERE id = $1', [id]).then((r) => r.rows[0]);
+const purge = () => asMail('SELECT app.signup_purge() AS n').then((r) => r[0].n);
+const noticeClaim = () => asMail('SELECT * FROM app.signup_notice_claim(1000)');
+const noticeResult = (ids, ok, error = null) => asMail('SELECT app.signup_notice_result($1::uuid[], $2, $3)', [ids, ok, error]);
+
+describe('retenção de 90 dias', () => {
+  it('só a rotina de e-mail roda a retenção', async () => {
+    await expect(asAnonymous('SELECT app.signup_purge()')).rejects.toSatisfy(hasCode('FA002'));
+    await expect(asUser(platform, 'SELECT app.signup_purge()')).rejects.toSatisfy(hasCode('FA002'));
+  });
+
+  it('com mais de 90 dias, somem o nome, o e-mail, o WhatsApp e o resumo do link; o resto fica', async () => {
+    const old = await oldSignup({ days: 91, status: 'confirmed' });
+    const recent = await oldSignup({ days: 89, status: 'sent' });
+    expect(await purge()).toBeGreaterThanOrEqual(1);
+    const row = await byId(old.id);
+    expect(row).toMatchObject({
+      name: null, email: null, whatsapp: null, token_hash: null, token_expires_at: null,
+      status: 'confirmed', cnpj: a.branch1.cnpj, branch_id: a.branch1.id,
+    });
+    expect(row.anonymized_at).not.toBeNull();
+    expect(row.confirmed_at).not.toBeNull();
+    // Com 89 dias, nada muda.
+    expect(await byId(recent.id)).toMatchObject({ name: 'Pessoa Antiga', email: recent.email, anonymized_at: null });
+    // Rodar de novo não mexe no que já foi tratado.
+    await purge();
+    expect((await byId(old.id)).anonymized_at).toEqual(row.anonymized_at);
+  });
+
+  it('o que ainda esperava envio deixa de esperar, e o erro guardado some', async () => {
+    const waiting = await oldSignup({ days: 120, status: 'pending', notice: 'pending' });
+    const failed = await oldSignup({ days: 120, status: 'failed' });
+    await purge();
+    expect(await byId(waiting.id)).toMatchObject({ status: 'failed', notice_status: 'none', email: null });
+    expect(await byId(failed.id)).toMatchObject({ status: 'failed', last_error: null, email: null });
+    expect((await claim()).some((mail) => mail.id === waiting.id)).toBe(false);
+  });
+
+  it('depois da retenção, o link antigo não confirma mais', async () => {
+    const old = await oldSignup({ days: 100, status: 'sent' });
+    expect(await confirm(old.token)).toEqual({ name: 'Pessoa' });
+    const other = await oldSignup({ days: 100, status: 'sent' });
+    await purge();
+    await expect(confirm(other.token)).rejects.toSatisfy(hasCode('FA243'));
+  });
+
+  it('a lista mostra o cadastro sem os dados, com a data em que foram removidos', async () => {
+    const old = await oldSignup({ days: 200, status: 'sent' });
+    await purge();
+    const list = await asUser(platform, 'SELECT * FROM app.list_signup_requests(1000)');
+    const row = list.find((item) => item.id === old.id);
+    expect(row).toMatchObject({ name: null, email: null, whatsapp: null, status: 'sent', cnpj: a.branch1.cnpj });
+    expect(row.anonymized_at).not.toBeNull();
+  });
+
+  it('os dados removidos não voltam, e não dá para apagar só um deles', async () => {
+    const old = await oldSignup({ days: 95 });
+    const fresh = await oldSignup({ days: 1 });
+    await purge();
+    await expect(ownerPool.query("UPDATE signup_request SET anonymized_at = NULL, name = 'Volta', email = 'volta@exemplo.test', whatsapp = '41999990000' WHERE id = $1", [old.id])).rejects.toBeDefined();
+    await expect(ownerPool.query('UPDATE signup_request SET anonymized_at = now() WHERE id = $1', [old.id])).rejects.toBeDefined();
+    await expect(ownerPool.query('UPDATE signup_request SET email = NULL WHERE id = $1', [fresh.id])).rejects.toBeDefined();
+    await expect(ownerPool.query('UPDATE signup_request SET name = NULL, email = NULL, whatsapp = NULL WHERE id = $1', [fresh.id])).rejects.toBeDefined();
+    await expect(ownerPool.query('UPDATE signup_request SET anonymized_at = now() WHERE id = $1', [fresh.id])).rejects.toBeDefined();
+  });
+});
+
+describe('aviso por e-mail ao administrador da plataforma', () => {
+  it('só o cadastro que entra na fila de envio pede aviso', async () => {
+    const queued = person();
+    const unknown = person({ cnpj: branchCnpj(randomRoot()) });
+    const noMail = person({ cnpj: a.branchFree.cnpj });
+    await signup(queued);
+    await signup(unknown);
+    await signup(noMail);
+    expect((await rowsOf(queued.email))[0].notice_status).toBe('pending');
+    expect((await rowsOf(unknown.email))[0].notice_status).toBe('none');
+    expect((await rowsOf(noMail.email))[0].notice_status).toBe('none');
+  });
+
+  it('só a rotina de e-mail pega e grava os avisos', async () => {
+    await expect(asUser(platform, 'SELECT * FROM app.signup_notice_claim(10)')).rejects.toSatisfy(hasCode('FA002'));
+    await expect(asAnonymous('SELECT app.signup_notice_result($1::uuid[], true, NULL)', [[platform.id]])).rejects.toSatisfy(hasCode('FA002'));
+    await expect(asUser(a.admin, 'SELECT app.signup_notice_auth_failed($1, $2::uuid[])', [a.branch1.id, [platform.id]])).rejects.toSatisfy(hasCode('FA002'));
+  });
+
+  it('sem administrador da plataforma com e-mail, não há aviso e a fila de avisos esvazia', async () => {
+    await ownerPool.query('UPDATE user_account SET email = NULL WHERE id IN (SELECT user_id FROM platform_admin WHERE deleted_at IS NULL)');
+    const data = person();
+    await signup(data);
+    expect(await noticeClaim()).toEqual([]);
+    expect((await rowsOf(data.email))[0].notice_status).toBe('none');
+  });
+
+  it('junta os cadastros da filial num aviso só, sem os dados de quem se cadastrou', async () => {
+    const address = `plataforma${randomInt(1e9)}@suri.test`;
+    await ownerPool.query('UPDATE user_account SET email = $2 WHERE id = $1', [platform.id, address]);
+    const first = person();
+    const second = person();
+    await signup(first);
+    await signup(second);
+    const notices = await noticeClaim();
+    const mine = notices.find((notice) => notice.branch_id === a.branch1.id);
+    expect(mine).toMatchObject({
+      total: 2, company_name: 'Empresa A', branch_name: 'Filial A 1', cnpj: a.branch1.cnpj,
+      from_address: 'loja@farmacia.test', smtp_host: 'smtp.farmacia.test', smtp_port: 587,
+    });
+    expect(mine.recipients).toContain(address);
+    expect(mine.ids).toHaveLength(2);
+    const text = JSON.stringify({ ...mine, encrypted_password: null });
+    expect(text).not.toContain(first.email);
+    expect(text).not.toContain('Maria');
+    expect(text).not.toContain('99999');
+    // Já pegos: não saem de novo na mesma hora.
+    expect((await noticeClaim()).some((notice) => notice.branch_id === a.branch1.id)).toBe(false);
+
+    await noticeResult(mine.ids, true);
+    const [row] = await rowsOf(first.email);
+    expect(row.notice_status).toBe('sent');
+    expect(row.notice_sent_at).not.toBeNull();
+    // O aviso não mexe no envio do link para a pessoa.
+    expect(row.status).toBe('pending');
+  });
+
+  it('falha: tenta de novo até 5 vezes; senha recusada não gasta a tentativa', async () => {
+    const data = person();
+    await signup(data);
+    const [{ id }] = await rowsOf(data.email);
+    const mineIn = async () => (await noticeClaim()).find((notice) => notice.ids.includes(id));
+
+    const refused = await mineIn();
+    await asMail('SELECT app.signup_notice_auth_failed($1, $2::uuid[])', [a.branch1.id, refused.ids]);
+    expect(await byId(id)).toMatchObject({ notice_status: 'pending', notice_attempts: 0 });
+    expect(await mineIn()).toBeUndefined();
+    await ownerPool.query('UPDATE branch_mail_account SET auth_failed_at = NULL WHERE branch_id = $1', [a.branch1.id]);
+
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      await ownerPool.query('UPDATE signup_request SET notice_next_attempt_at = now() WHERE id = $1', [id]);
+      const mine = await mineIn();
+      expect(mine, `tentativa ${attempt}`).toBeDefined();
+      await noticeResult(mine.ids, false, ` erro ${attempt} `);
+    }
+    expect(await byId(id)).toMatchObject({ notice_status: 'failed', notice_attempts: 5, notice_error: 'erro 5', notice_sent_at: null });
+  });
+});
+
+describe('cadastros novos para cada administrador da plataforma', () => {
+  it('conta o que chegou depois da última vez que ele abriu a lista, e a lista marca os novos', async () => {
+    await asUser(platform, 'SELECT app.mark_signups_seen()');
+    expect(await asUser(platform, 'SELECT app.signup_unseen_count() AS n')).toEqual([{ n: 0 }]);
+    const data = person({ cnpj: branchCnpj(randomRoot()) });
+    await signup(data);
+    expect(await asUser(platform, 'SELECT app.signup_unseen_count() AS n')).toEqual([{ n: 1 }]);
+    const list = await asUser(platform, 'SELECT * FROM app.list_signup_requests(1000)');
+    expect(list.filter((row) => row.is_new).map((row) => row.email)).toEqual([data.email]);
+    await asUser(platform, 'SELECT app.mark_signups_seen()');
+    expect(await asUser(platform, 'SELECT app.signup_unseen_count() AS n')).toEqual([{ n: 0 }]);
+    expect((await asUser(platform, 'SELECT * FROM app.list_signup_requests(1000)')).some((row) => row.is_new)).toBe(false);
+  });
+
+  it('cada administrador tem a sua marca; quem nunca abriu vê todos como novos', async () => {
+    const other = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [b.group.id, 'Outra plataforma'])).rows[0];
+    await ownerPool.query('INSERT INTO platform_admin (user_id) VALUES ($1)', [other.id]);
+    await asUser(platform, 'SELECT app.mark_signups_seen()');
+    const [{ n }] = await asUser(other, 'SELECT app.signup_unseen_count() AS n');
+    expect(n).toBeGreaterThan(0);
+    expect((await asUser(other, 'SELECT * FROM app.list_signup_requests(1000)')).every((row) => row.is_new)).toBe(true);
+    expect(await asUser(platform, 'SELECT app.signup_unseen_count() AS n')).toEqual([{ n: 0 }]);
+  });
+
+  it('quem não é administrador da plataforma não conta nem marca', async () => {
+    await expect(asUser(a.admin, 'SELECT app.signup_unseen_count()')).rejects.toSatisfy(hasCode('FA002'));
+    await expect(asUser(a.admin, 'SELECT app.mark_signups_seen()')).rejects.toSatisfy(hasCode('FA002'));
+    await expect(asAnonymous('SELECT app.signup_unseen_count()')).rejects.toSatisfy(hasCode('FA002'));
+  });
+});

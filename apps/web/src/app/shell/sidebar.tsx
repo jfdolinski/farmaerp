@@ -9,6 +9,10 @@ import { SuriIcon } from "../brand/suri-mark";
 export interface NavLink {
   href: string;
   label: string;
+  /** Quantidade a destacar ao lado do nome (algo novo para ver na tela). */
+  badge?: number;
+  /** O que a quantidade quer dizer, para quem usa leitor de tela. */
+  badgeLabel?: string;
 }
 
 export interface NavGroup {
@@ -106,7 +110,12 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
                   data-current={group.label === current}
                   onClick={() => toggle(group.label)}
                 >
-                  {group.label}
+                  <span className={styles.groupLabel}>
+                    {group.label}
+                    {!expanded && group.links.some((link) => link.badge) && (
+                      <span className={styles.groupDot} role="img" aria-label="Tem novidade neste grupo" />
+                    )}
+                  </span>
                   <span className={styles.chevron} aria-hidden="true" />
                 </button>
                 <div id={id} className={styles.groupBody} data-expanded={expanded}>
@@ -123,6 +132,11 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
                             onClick={() => setDrawer(false)}
                           >
                             {link.label}
+                            {link.badge !== undefined && (
+                              <span className={styles.linkBadge} aria-label={link.badgeLabel}>
+                                {link.badge > 99 ? "99+" : link.badge}
+                              </span>
+                            )}
                           </Link>
                         </li>
                       );

@@ -1,10 +1,10 @@
-import { can, CurrentUser } from "@/lib/api";
+import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { logout } from "./auth-actions";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
 
 /** Menu da retaguarda. Cada link continua liberado pela permissão do perfil, como antes. */
-function menu(user: CurrentUser): NavGroup[] {
+function menu(user: CurrentUser, newSignups = 0): NavGroup[] {
   const any = (...codes: string[]) => codes.some((code) => can(user, code));
   const purchases = any("purchases.view", "purchases.manage");
   const sales = can(user, "sales.view");
@@ -77,7 +77,12 @@ function menu(user: CurrentUser): NavGroup[] {
         can(user, "mail.manage") && { href: "/email", label: "E-mail das filiais" },
         can(user, "flow.manage") && { href: "/flow", label: "Flow" },
         can(user, "users.view") && { href: "/entradas-pdv", label: "Entradas no PDV" },
-        user.platformAdmin && { href: "/plataforma", label: "Plataforma" },
+        user.platformAdmin && {
+          href: "/plataforma",
+          label: "Plataforma",
+          badge: newSignups > 0 ? newSignups : undefined,
+          badgeLabel: newSignups === 1 ? "1 cadastro novo" : `${newSignups} cadastros novos`,
+        },
       ],
     },
   ].map((group) => ({ label: group.label, links: group.links.filter((link) => !!link) as NavGroup["links"] }));
@@ -89,10 +94,14 @@ function menu(user: CurrentUser): NavGroup[] {
  * Moldura das telas: menu lateral agrupado e barra de cima com o usuário. O nome ficou AppHeader
  * porque todas as telas já o chamam no começo do conteúdo.
  */
-export function AppHeader({ user }: { user: CurrentUser }) {
+export async function AppHeader({ user }: { user: CurrentUser }) {
+  // Aviso de cadastro novo (tela de entrada), só para o administrador da plataforma. Se a consulta
+  // falhar, o menu aparece sem o aviso.
+  const unseen = user.platformAdmin ? await apiFetch<{ count: number }>("/platform/signups/unseen") : null;
+  const newSignups = unseen?.ok ? unseen.data.count : 0;
   return (
     <>
-      <Sidebar groups={menu(user)} />
+      <Sidebar groups={menu(user, newSignups)} />
       <header className={shell.topbar} data-shell="">
         <span className={shell.userName}>{user.name}</span>
         <form action={logout}>

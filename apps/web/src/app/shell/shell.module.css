@@ -101,6 +101,35 @@
   color: var(--foreground);
 }
 
+.groupLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Grupo fechado com novidade dentro. */
+.groupDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.linkBadge {
+  float: right;
+  min-width: 22px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--warning);
+  background: var(--warning-bg);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  text-align: center;
+}
+
 .chevron {
   width: 7px;
   height: 7px;
