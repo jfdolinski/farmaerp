@@ -161,15 +161,16 @@ class _SeparationDialogState extends State<SeparationDialog> {
     return detail == null || !_mine(detail) ? null : _works[detail['id']];
   }
 
-  Future<void> _post(String action, [Map<String, Object?> body = const {}, String? done, Map<String, Object?> logged = const {}]) async {
+  Future<Map<String, Object?>?> _post(String action, [Map<String, Object?> body = const {}, String? done, Map<String, Object?> logged = const {}]) async {
     final detail = _detail;
-    if (detail == null) return;
+    if (detail == null) return null;
     final id = detail['id'] as String;
     final result = await _controller.separationRequest((_) => '/$id/$action', body);
-    if (!mounted) return;
+    if (!mounted) return null;
     if (result.code != null) {
       _log('Separação: a central recusou a ação', {'action': action, 'error_code': result.code}, warn: true);
-      return _fail(result.code!);
+      _fail(result.code!);
+      return null;
     }
     final answer = result.data is Map ? (result.data as Map).cast<String, Object?>() : const <String, Object?>{};
     switch (action) {
@@ -185,6 +186,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
     if (action != 'claim') _works.remove(id);
     _say(done);
     await _load(keep: id);
+    return answer;
   }
 
   void _read() {
@@ -269,12 +271,14 @@ class _SeparationDialogState extends State<SeparationDialog> {
       if (released != true || releaseUserId == null || !mounted) return;
     }
     final detail = _detail!;
-    await _post(
+    final answer = await _post(
       'conclude',
       work.payload(releaseUserId: releaseUserId),
       work.changed
           ? 'Pedido ${detail['code']} enviado ao cliente: a alteração espera o aceite no app.'
-          : 'Pedido ${detail['code']} pronto: puxe no caixa pelo código.',
+          : _controller.canLaunchSeparated
+          ? 'Pedido ${detail['code']} pronto: indo para a venda.'
+          : 'Pedido ${detail['code']} pronto: puxe no caixa pelo "Puxar orçamento".',
       {
         'items': work.kept.length,
         'changed': work.changed,
@@ -283,6 +287,11 @@ class _SeparationDialogState extends State<SeparationDialog> {
         'pending': work.kept.where((line) => line.uncheckedMilli > 0).length,
       },
     );
+    // No caixa, o pedido pronto vai direto para a venda (travado, sem conferir de novo).
+    if (answer?['status'] == 'ready' && _controller.canLaunchSeparated && mounted) {
+      Navigator.of(context).pop();
+      await _controller.loadQuote(detail['code'] as String);
+    }
   }
 
   Future<void> _cancel() async {

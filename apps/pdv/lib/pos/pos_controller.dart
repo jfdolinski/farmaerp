@@ -573,6 +573,8 @@ class PosController extends ChangeNotifier {
       unawaited(loadQuote(value.toUpperCase()));
       return;
     }
+    // Pedido separado: nada entra na venda.
+    if (cart.locked) return _fail('FA900');
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
     if (RegExp(r'^\d+$').hasMatch(value)) {
@@ -601,6 +603,8 @@ class PosController extends ChangeNotifier {
   }
 
   void add(SaleProduct product, {int quantityMilli = 1000}) {
+    // Pedido separado: os itens não mudam.
+    if (cart.locked) return _fail('FA900');
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
     // Na conferência, o produto do orçamento só conta pela leitura (ou por Conferir quantidade).
@@ -1004,6 +1008,12 @@ class PosController extends ChangeNotifier {
         if (seen.add(found['id'] as String)) quotes.add(found);
       }
       if (quotes.isEmpty) return false;
+      // Pedido separado vai sozinho para a venda, sem conferir de novo e travado.
+      final separated = quotes.any((quote) => quote['separated'] == true);
+      if (separated && quotes.length > 1) {
+        _fail('FA900');
+        return false;
+      }
       final skipped = <String>[];
       final quoteDiscounts = <CartLine, double>{};
       final first = quotes.first;
@@ -1136,13 +1146,27 @@ class PosController extends ChangeNotifier {
       }
       // Conferência: todo item do orçamento é conferido pela leitura (serviço e taxa de entrega não).
       final feeProduct = database.deliveryFeeProductId;
-      for (final line in cart.lines) {
-        if (!line.product.isService && line.product.id != feeProduct) line.checkedMilli = 0;
+      if (!separated) {
+        for (final line in cart.lines) {
+          if (!line.product.isService && line.product.id != feeProduct) line.checkedMilli = 0;
+        }
       }
       cart.checkout = cart.lines.any((line) => line.checkedMilli != null);
+      cart.locked = separated;
+      final lockedDelivery = cart.delivery;
+      if (separated && lockedDelivery != null) {
+        bool filled(String? value) => (value ?? '').trim().isNotEmpty;
+        cart.lockedDelivery.addAll([
+          'address',
+          if (filled(lockedDelivery.contactName)) 'contact',
+          if (filled(lockedDelivery.phone)) 'phone',
+          if (filled(lockedDelivery.note)) 'note',
+        ]);
+      }
       final waiting = linesNeedingStockRelease.length;
       info = '${merged ? 'Orçamentos' : 'Orçamento'} ${cart.quoteCode} ${merged ? 'carregados' : 'carregado'}.'
           '${cart.checkout ? ' Confira os itens pela leitura do código de barras.' : ''}'
+          '${separated ? ' Pedido separado: ${cart.delivery != null ? 'finalize pela entrega (F5).' : 'itens travados.'}' : ''}'
           '${skipped.isEmpty ? '' : ' Ficou de fora: ${skipped.join('; ')}.'}'
           '${waiting == 0 ? '' : ' $waiting ${waiting == 1 ? 'item sem estoque precisa' : 'itens sem estoque precisam'} de liberação.'}';
       logger?.info('Orçamento puxado no caixa', fields: {'quotes': quotes.length, 'skipped': skipped.length, 'waiting_release': waiting});
@@ -1159,7 +1183,13 @@ class PosController extends ChangeNotifier {
 
   /// Entrega: em qualquer tela de venda (caixa, autoatendimento e orçamento), com itens na venda.
   /// Pedido de entrega do Flow já vem marcado; o caixa pode ajustar (a entrega fica só no FarmaERP).
-  bool get canDeliver => (quoteMode || session != null) && !cart.isEmpty && !paying;
+  bool get canDeliver => (quoteMode || session != null) && !cart.isEmpty && !paying && (!cart.locked || cart.delivery != null);
+
+  /// Separação concluída no caixa (turno aberto e venda vazia): o pedido vai direto para a venda.
+  bool get canLaunchSeparated => !quoteMode && operator != null && session != null && cart.isEmpty && !busy;
+
+  /// Venda de pedido separado com entrega: finaliza pela tela da entrega (F5).
+  bool get finishesByDelivery => cart.locked && cart.delivery != null;
 
   /// Total da venda sem a taxa de entrega (para conferir a forma combinada com a taxa nova).
   int get totalWithoutDeliveryFeeCents =>
@@ -1190,6 +1220,20 @@ class PosController extends ChangeNotifier {
   /// forma combinada (dinheiro, cartão e PIX) fecha o total com a taxa, e o troco para cobre o dinheiro.
   bool applyDelivery(SaleDelivery delivery) {
     if (!canDeliver) return false;
+    // Pedido separado: o que veio preenchido do pedido fica como veio.
+    final before = cart.delivery;
+    if (cart.locked && before != null) {
+      String norm(String? value) => (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+      final changed = (cart.lockedDelivery.contains('address') && norm(delivery.address) != norm(before.address)) ||
+          (cart.lockedDelivery.contains('contact') && norm(delivery.contactName) != norm(before.contactName)) ||
+          (cart.lockedDelivery.contains('phone') &&
+              (delivery.phone ?? '').replaceAll(RegExp(r'\D'), '') != (before.phone ?? '').replaceAll(RegExp(r'\D'), '')) ||
+          (cart.lockedDelivery.contains('note') && norm(delivery.note) != norm(before.note));
+      if (changed) {
+        _fail('FA900');
+        return false;
+      }
+    }
     String? clean(String? value) {
       final text = (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
       return text.isEmpty ? null : text;
@@ -1250,6 +1294,7 @@ class PosController extends ChangeNotifier {
   }
 
   void clearDelivery() {
+    if (cart.locked) return _fail('FA900');
     cart.delivery = null;
     cart.lines.removeWhere((line) => line.deliveryFee);
     applyAutoDiscounts();
@@ -2393,6 +2438,10 @@ class PosController extends ChangeNotifier {
   DiscountNeed applyDiscount(CartLine line, int discountCents) {
     final current = actor;
     if (current == null) return DiscountNeed.none;
+    if (cart.locked) {
+      _fail('FA900');
+      return DiscountNeed.none;
+    }
     // O item do PBM fica com o preço do programa: outro desconto só tirando o PBM.
     if (line.pbm != null) {
       _fail('FA800');
@@ -2563,6 +2612,7 @@ class PosController extends ChangeNotifier {
   }
 
   void clearCustomer() {
+    if (cart.locked && cart.customer != null) return _fail('FA900');
     cart.customer = null;
     cart.fiscalModel = '65';
     saleCashback = null;
@@ -2586,6 +2636,7 @@ class PosController extends ChangeNotifier {
   }
 
   void setQuantity(CartLine line, int quantityMilli) {
+    if (cart.locked) return _fail('FA900');
     if (quantityMilli <= 0) return _fail('FA975');
     // Controlado com lote: a nova quantidade precisa caber no saldo do lote.
     final batch = line.controlled?.batch;
@@ -2619,6 +2670,7 @@ class PosController extends ChangeNotifier {
   }
 
   void remove(CartLine line) {
+    if (cart.locked) return _fail('FA900');
     if (pendingControlled?.line == line) {
       pendingControlled = null;
       _payAfterControlled = false;

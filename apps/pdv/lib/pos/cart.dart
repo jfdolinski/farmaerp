@@ -409,6 +409,11 @@ class Cart {
   /// auditoria da venda (quantidade digitada, reinício, produto fora do orçamento) e a liberação do
   /// supervisor para finalizar sem conferir tudo.
   bool checkout = false;
+
+  /// Venda de pedido separado (canal): itens e dados que vieram preenchidos no pedido não mudam;
+  /// finaliza pela entrega. [lockedDelivery]: campos da entrega travados (address, contact, phone, note).
+  bool locked = false;
+  final lockedDelivery = <String>{};
   final checkoutEvents = <Map<String, Object?>>[];
   ({String supervisorId, String supervisorName, String at})? checkoutRelease;
 
@@ -523,6 +528,8 @@ class Cart {
     quoteCode = null;
     orderNote = null;
     checkout = false;
+    locked = false;
+    lockedDelivery.clear();
     checkoutEvents.clear();
     checkoutRelease = null;
     delivery = null;
