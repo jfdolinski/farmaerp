@@ -5,7 +5,7 @@ import { logout } from "../auth-actions";
 import { ChangePasswordForm } from "./form";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Trocar senha · FarmaERP" };
+export const metadata: Metadata = { title: "Trocar senha · Suri" };
 
 export default function ChangePasswordPage() {
   return (

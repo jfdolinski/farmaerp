@@ -9,7 +9,7 @@ import styles from "../terminais/page.module.css";
 import { CatalogThumb } from "./images";
 import { PRODUCT_KINDS, kindLabel } from "./kinds";
 
-export const metadata: Metadata = { title: "Produtos · FarmaERP" };
+export const metadata: Metadata = { title: "Produtos · Suri" };
 
 const PAGE_LIMIT = 50;
 

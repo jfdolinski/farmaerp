@@ -7,7 +7,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
 
-export const metadata: Metadata = { title: "Controlados · FarmaERP" };
+export const metadata: Metadata = { title: "Controlados · Suri" };
 
 interface DispensingRow {
   id: string;

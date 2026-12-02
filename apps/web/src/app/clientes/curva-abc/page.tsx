@@ -7,7 +7,7 @@ import { ErrorNotice } from "../../error-notice";
 import { AbcSettingRow, AbcSettingsForm, RecalculateButton } from "./ui";
 import styles from "../../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Curva ABC · FarmaERP" };
+export const metadata: Metadata = { title: "Curva ABC · Suri" };
 
 interface AbcCustomer {
   customer_id: string;

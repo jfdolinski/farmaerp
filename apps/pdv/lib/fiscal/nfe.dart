@@ -225,7 +225,7 @@ NfeDocument buildNfe(NfeInput input, SigningCredential credential) {
         b.element('indFinal', nest: finalConsumer ? '1' : '0');
         b.element('indPres', nest: '${input.presence}');
         b.element('procEmi', nest: '0');
-        b.element('verProc', nest: 'FarmaERP ${input.appVersion}');
+        b.element('verProc', nest: 'Suri ${input.appVersion}');
         if (input.emissionType != 1) {
           b.element('dhCont', nest: brasiliaTime(input.contingencyAt!));
           b.element('xJust', nest: input.contingencyReason!.trim());

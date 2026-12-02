@@ -14,7 +14,7 @@ import { SaleDeliverySection, type SaleDeliveryInfo } from "./delivery";
 import { NfceResendSection, type NfceResendInfo } from "./nfce-resend";
 import { SaleEmailSection, type SaleEmailInfo } from "./email";
 
-export const metadata: Metadata = { title: "Venda · FarmaERP" };
+export const metadata: Metadata = { title: "Venda · Suri" };
 
 type Params = Promise<{ id: string }>;
 

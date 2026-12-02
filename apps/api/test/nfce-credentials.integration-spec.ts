@@ -137,7 +137,7 @@ describe('NFC-e no caixa contra o banco real', () => {
 
   it('responsável técnico e CSRT da UF: só a plataforma cadastra; o CSRT desce no envelope e nunca volta à tela', async () => {
     const CSRT = 'CSRTDOTESTEDAAPI0123';
-    const responsible = { cnpj: '11.222.333/0001-81', contact: 'Equipe FarmaERP', email: 'suporte@exemplo.com.br', phone: '(41) 3333-4444' };
+    const responsible = { cnpj: '11.222.333/0001-81', contact: 'Equipe Suri', email: 'suporte@exemplo.com.br', phone: '(41) 3333-4444' };
     expect(codeOf(await as(OPERATOR_EMAIL, 'put', '/platform/technical-responsible').send(responsible).expect(403))).toBe('FA002');
     expect(codeOf(await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible').send({ ...responsible, phone: '12' }).expect(422))).toBe('FA705');
     await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible').send(responsible).expect(200);
@@ -150,7 +150,7 @@ describe('NFC-e no caixa contra o banco real', () => {
     expect(codeOf(await as(OPERATOR_EMAIL, 'put', '/platform/technical-responsible/csrt').send({ state: 'SP', csrtId: 2, csrt: CSRT }).expect(403))).toBe('FA002');
     await as(ADMIN_EMAIL, 'put', '/platform/technical-responsible/csrt').send({ state: 'sp', csrtId: '2', csrt: CSRT }).expect(200);
     const screen = (await as(ADMIN_EMAIL, 'get', '/platform/technical-responsible').expect(200)).body as Json;
-    expect(screen.responsible).toEqual({ cnpj: '11222333000181', contact: 'Equipe FarmaERP', email: 'suporte@exemplo.com.br', phone: '4133334444' });
+    expect(screen.responsible).toEqual({ cnpj: '11222333000181', contact: 'Equipe Suri', email: 'suporte@exemplo.com.br', phone: '4133334444' });
     expect(screen.csrt).toEqual([expect.objectContaining({ state: 'SP', csrt_id: 2 })]);
     expect(JSON.stringify(screen)).not.toContain(CSRT);
 

@@ -8,7 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { dateTimeText } from "../../vendas/labels";
 import { VoidForm } from "../ui";
 
-export const metadata: Metadata = { title: "Inutilização de numeração · FarmaERP" };
+export const metadata: Metadata = { title: "Inutilização de numeração · Suri" };
 
 interface Gap {
   branch_id: string;

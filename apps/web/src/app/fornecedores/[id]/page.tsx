@@ -8,7 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { ProductSupplierForm, SupplierForm, SupplierRow } from "../ui";
 
-export const metadata: Metadata = { title: "Fornecedor · FarmaERP" };
+export const metadata: Metadata = { title: "Fornecedor · Suri" };
 
 interface SupplierDetail extends SupplierRow {
   products: {

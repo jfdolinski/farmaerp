@@ -6,7 +6,7 @@ import { ErrorNotice } from "../error-notice";
 import { CreateRoleForm, LimitRow, PermissionRow, RoleCard, RoleRow } from "./ui";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Perfis · FarmaERP" };
+export const metadata: Metadata = { title: "Perfis · Suri" };
 
 export default function RolesPage() {
   return (

@@ -14,7 +14,7 @@ import { addDays, todayInBrazil } from "./painel/format";
 import { CustomersDashboard, Dashboard, FILTERS, FinanceDashboard, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Painel · FarmaERP" };
+export const metadata: Metadata = { title: "Painel · Suri" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

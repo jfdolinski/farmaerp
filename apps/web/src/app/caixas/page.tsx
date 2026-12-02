@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { differenceText } from "./labels";
 
-export const metadata: Metadata = { title: "Caixas · FarmaERP" };
+export const metadata: Metadata = { title: "Caixas · Suri" };
 
 interface SessionRow {
   id: string;

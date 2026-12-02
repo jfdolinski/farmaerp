@@ -114,7 +114,7 @@ A URL contém um token, então trate-a como senha.
 - [ ] `https://farmaerp-hom-api.b6nhiy.easypanel.host/health` responde `{"status":"ok","database":"up"}`.
 - [ ] `https://farmaerp-hom-api.b6nhiy.easypanel.host/admin/terminals` responde com erro `FA402`.
 - [ ] `https://farmaerp-hom-web.b6nhiy.easypanel.host` pede usuário e senha.
-- [ ] Depois da senha de acesso, a retaguarda pede o login e mostra a faixa de homologação.
+- [ ] Depois da senha de acesso, a retaguarda pede o login e mostra a etiqueta "Homologação" logo abaixo do logotipo.
 - [ ] Depois do login, aparece o terminal `1 · Caixa 1`.
 - [ ] O banco não responde de fora: a porta `5432` da VPS está fechada.
 - [ ] `POSTGRES_ADMIN_PASSWORD` e as variáveis `BOOTSTRAP_` não estão mais na API.
@@ -270,7 +270,7 @@ Desligado, a rotina monta as remessas e espera; nada sai da VPS.
 
 ## Ligar o Catálogo externo
 
-O Catálogo do FarmaERP é uma cópia do serviço catalogo-produtos. Cada filial é uma empresa no Catálogo, com a própria chave: de hora em hora, cada filial com chave verifica o Catálogo (os dados do produto ficam gravados uma vez só), e o código de barras que a cópia ainda não tem é consultado na hora com a chave da filial de quem cadastra.
+O Catálogo do Suri é uma cópia do serviço catalogo-produtos. Cada filial é uma empresa no Catálogo, com a própria chave: de hora em hora, cada filial com chave verifica o Catálogo (os dados do produto ficam gravados uma vez só), e o código de barras que a cópia ainda não tem é consultado na hora com a chave da filial de quem cadastra.
 
 1. No serviço `api`, em **Ambiente**, inclua `CATALOG_URL` com o endereço do Catálogo, sem barra no fim (por exemplo `https://catalogo.b6nhiy.easypanel.host`), e implante a API.
 2. No Catálogo, em **Empresas**, cadastre cada filial (pelo CNPJ dela) e gere a chave de acesso. Ela aparece uma vez só: copie na hora.
@@ -288,7 +288,7 @@ As vendas do balcão marcadas como entrega vão para o Flow, pelo contrato em [f
 3. Na retaguarda, em **Administração > Flow**, cole a chave de cada filial (quem tem a permissão "Configurar a integração com o Flow"; de início, só o Administrador). A chave é conferida no Flow (`GET /erp/v1/ping`) antes de ser salva e fica cifrada com a `FISCAL_ENCRYPTION_KEY`.
 4. A rotina envia a fila a cada 30 segundos. Entregas de mais de 24 horas antes da primeira chave da filial não vão (ficam recusadas como "fila antiga"). A situação de cada entrega aparece na venda.
 5. Pedidos: a mesma rotina busca os pedidos pendentes de cada filial com chave a cada 2 minutos e os confirma ao Flow. O pedido novo vira orçamento F no caixa da loja; o recusado (produto que a loja não vende, sem preço) aparece na tela do Flow com o motivo.
-6. Avisos: no Flow, configure o aviso (webhook) de cada loja para `{endereço da API do FarmaERP}/integrations/flow/branches/{id da filial}/webhook`. A tela do Flow mostra o caminho de cada filial. Na homologação, o endereço da API é `https://farmaerp-hom-api.b6nhiy.easypanel.host`. O aviso é assinado com a chave da loja; `delivery.status` mostra na venda a situação da entrega e `order.created` antecipa a busca.
+6. Avisos: no Flow, configure o aviso (webhook) de cada loja para `{endereço da API do Suri}/integrations/flow/branches/{id da filial}/webhook`. A tela do Flow mostra o caminho de cada filial. Na homologação, o endereço da API é `https://farmaerp-hom-api.b6nhiy.easypanel.host`. O aviso é assinado com a chave da loja; `delivery.status` mostra na venda a situação da entrega e `order.created` antecipa a busca.
 
 Sem `FLOW_URL`, a ligação fica desligada e a tela avisa. Chave recusada pelo Flow (401/403) para a filial por 6 horas, até trocarem a chave. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `FLOW_WORKER=off` desliga só a rotina.
 

@@ -69,7 +69,7 @@ void main() {
       final upload = await http.post(
         Uri.parse('$base/releases').replace(queryParameters: {
           'app': 'pdv', 'platform': 'windows', 'version': version, 'sha256': sha, 'size': '${content.length}',
-          'signature': signature, 'fileName': 'FarmaERP-PDV-Setup-$version.exe',
+          'signature': signature, 'fileName': 'Suri-PDV-Setup-$version.exe',
         }),
         headers: {'Authorization': 'Bearer $_releaseToken', 'Content-Type': 'application/octet-stream'},
         body: content,

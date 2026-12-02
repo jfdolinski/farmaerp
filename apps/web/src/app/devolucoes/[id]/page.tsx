@@ -9,7 +9,7 @@ import { brl, dateTimeText } from "../../vendas/labels";
 import { DESTINATION_LABELS, payoutText } from "../labels";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
-export const metadata: Metadata = { title: "Devolução · FarmaERP" };
+export const metadata: Metadata = { title: "Devolução · Suri" };
 
 type Params = Promise<{ id: string }>;
 

@@ -9,7 +9,7 @@ import { dayText } from "./section";
 import { Policy, PolicyForm } from "./ui";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Crediário · FarmaERP" };
+export const metadata: Metadata = { title: "Crediário · Suri" };
 
 interface AccountRow {
   account_id: string;

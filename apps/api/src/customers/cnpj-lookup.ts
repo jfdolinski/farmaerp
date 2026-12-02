@@ -27,7 +27,7 @@ type Json = Record<string, unknown>;
 
 const TIMEOUT_MS = 5_000;
 // Os serviços recusam chamada sem identificação. Nome genérico do sistema, sem dado de ninguém.
-const HEADERS = { 'User-Agent': 'FarmaERP/1.0', Accept: 'application/json' };
+const HEADERS = { 'User-Agent': 'Suri/1.0', Accept: 'application/json' };
 
 const text = (value: unknown): string | null => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;

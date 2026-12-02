@@ -10,7 +10,7 @@ import { type CountRow, dayText, quantityText, STATUS_LABELS } from "../labels";
 import { ApplyForm, CancelForm, FileForm, ItemForm, RemoveItemButton } from "../ui";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
-export const metadata: Metadata = { title: "Inventário · FarmaERP" };
+export const metadata: Metadata = { title: "Inventário · Suri" };
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<{ aba?: string | string[] }>;

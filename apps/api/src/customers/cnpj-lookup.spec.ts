@@ -60,7 +60,7 @@ describe('consulta de CNPJ', () => {
   it('manda identificação genérica e prazo em cada chamada', async () => {
     const { fetcher, calls } = fakeFetch([{ status: 200, body: BRASILAPI }]);
     await lookupCnpj('33000167000101', fetcher);
-    expect(calls[0].init.headers).toEqual({ 'User-Agent': 'FarmaERP/1.0', Accept: 'application/json' });
+    expect(calls[0].init.headers).toEqual({ 'User-Agent': 'Suri/1.0', Accept: 'application/json' });
     expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
   });
 

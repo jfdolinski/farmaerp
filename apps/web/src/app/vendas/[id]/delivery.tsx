@@ -25,7 +25,7 @@ export interface SaleDeliveryInfo {
   due?: number;
   settled_at?: string | null;
   receipts?: { method: string; amount: number }[];
-  /** Romaneio e entregador contados pelo Flow; avisos do FarmaERP ao Flow (nota autorizada, baixa). */
+  /** Romaneio e entregador contados pelo Flow; avisos do Suri ao Flow (nota autorizada, baixa). */
   route_code?: string | null;
   driver_name?: string | null;
   accepted_sent_at?: string | null;
@@ -62,7 +62,7 @@ const STATUS: Record<SaleDeliveryInfo["status"], string> = {
   channel: "Entrega do pedido do canal (o Flow já tem o pedido)",
 };
 
-/** Motivos que o FarmaERP grava sozinho, em palavras. */
+/** Motivos que o Suri grava sozinho, em palavras. */
 const ERRORS: Record<string, string> = {
   timeout: "o Flow demorou a responder",
   network: "sem conexão com o Flow",

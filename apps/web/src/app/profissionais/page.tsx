@@ -6,7 +6,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { ProfessionalForm, type ProfessionalRow } from "./ui";
 
-export const metadata: Metadata = { title: "Profissionais da saúde · FarmaERP" };
+export const metadata: Metadata = { title: "Profissionais da saúde · Suri" };
 
 type SearchParams = Promise<{ busca?: string; inativos?: string }>;
 

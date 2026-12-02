@@ -21,7 +21,7 @@ import {
 import styles from "./page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "Terminais · FarmaERP" };
+export const metadata: Metadata = { title: "Terminais · Suri" };
 
 interface TerminalSeries {
   terminal_id: string;

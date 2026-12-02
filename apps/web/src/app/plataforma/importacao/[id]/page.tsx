@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import styles from "../../../terminais/page.module.css";
 import { type Params, ReportContent, type SearchParams } from "../../../importacoes/report";
 
-export const metadata: Metadata = { title: "Relatório da importação · FarmaERP" };
+export const metadata: Metadata = { title: "Relatório da importação · Suri" };
 
 /** Relatório de um arquivo que a Plataforma enviou para um cliente: o mesmo da importação do cliente. */
 export default function PlatformImportReportPage({

@@ -1,4 +1,4 @@
-# FarmaERP – Passo a passo da base
+# Suri – Passo a passo da base
 
 Documento de estruturação da base do sistema. Stack: Flutter (PDV, multiplataforma inclusive Android), SQLite local enxuto, PostgreSQL central, NestJS (API) e Next.js (retaguarda web). Regras de negócio e conformidade ficam no banco (triggers, procedures, views). Usabilidade é a prioridade do projeto inteiro.
 

@@ -1,20 +1,24 @@
 /*
- * Tokens da retaguarda. Verde de farmácia sóbrio, papel levemente esverdeado e âmbar para avisos.
- * Fonte do sistema (Segoe UI no Windows), sem download.
+ * Tokens da retaguarda do Suri. Papel creme, tinta escura nas ações e o vermelho da marca (--mark) só
+ * no logotipo e na tela de entrada: assim "confirmar" nunca se confunde com o vermelho de erro.
+ * Texto na fonte do sistema (Segoe UI no Windows); títulos e logotipo em Outfit, servida pelo próprio site.
  */
 :root {
   color-scheme: light dark;
-  --background: #f2f5f4;
+  --background: #f7f2ea;
   --surface: #ffffff;
-  --subtle: #e9efed;
-  --foreground: #17211f;
-  --muted: #56645f;
-  --border: #d3dbd8;
-  --brand: #0e6b5b;
-  --brand-strong: #0a5246;
-  --brand-soft: #e1efeb;
+  --subtle: #efe8dd;
+  --foreground: #1f1a17;
+  --muted: #615850;
+  --border: #ddd3c6;
+  --brand: #2b2420;
+  --brand-strong: #15110e;
+  --brand-soft: #efe6da;
   --on-brand: #ffffff;
-  --link: #0e6b5b;
+  --mark: #c8401f;
+  --mark-strong: #a5321a;
+  --on-mark: #fff8f0;
+  --link: #2b2420;
   --success: #17663a;
   --success-bg: #e3f4ea;
   --warning: #a35f00;
@@ -25,8 +29,8 @@
   --radius-sm: 6px;
   --radius: 10px;
   --radius-lg: 16px;
-  --shadow-1: 0 1px 2px rgb(23 33 31 / 6%);
-  --shadow-2: 0 2px 6px rgb(23 33 31 / 6%), 0 12px 32px rgb(23 33 31 / 10%);
+  --shadow-1: 0 1px 2px rgb(31 26 23 / 6%);
+  --shadow-2: 0 2px 6px rgb(31 26 23 / 6%), 0 12px 32px rgb(31 26 23 / 10%);
 
   --sidebar-width: 248px;
   --topbar-height: 56px;
@@ -36,21 +40,22 @@
   --normal: 220ms;
 
   --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-brand), var(--font);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0f1513;
-    --surface: #161e1b;
-    --subtle: #1f2925;
-    --foreground: #e7eeeb;
-    --muted: #9db0a9;
-    --border: #2d3a35;
-    --brand: #4fbfa6;
-    --brand-strong: #7fd6c2;
-    --brand-soft: #18322c;
-    --on-brand: #0b1f1a;
-    --link: #6fd0b9;
+    --background: #151210;
+    --surface: #1d1916;
+    --subtle: #28221e;
+    --foreground: #efe8e0;
+    --muted: #b3a79b;
+    --border: #3a322c;
+    --brand: #efe8e0;
+    --brand-strong: #ffffff;
+    --brand-soft: #2e2722;
+    --on-brand: #1d1916;
+    --link: #efe8e0;
     --success: #7fd6a2;
     --success-bg: #173324;
     --warning: #f2bf6c;
@@ -94,6 +99,11 @@ body {
   font-size: 0.9375rem;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
 }
 
 h1 {
@@ -207,7 +217,9 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* A faixa de homologação fica presa no alto; o menu lateral começa abaixo dela. */
-body:has([data-env-banner]) {
-  --banner-height: 32px;
+/* A etiqueta de homologação fica logo abaixo do logotipo; o menu lateral abre espaço para ela. */
+@media (min-width: 901px) {
+  body:has([data-env-banner]) [data-shell-nav] {
+    padding-top: 28px;
+  }
 }

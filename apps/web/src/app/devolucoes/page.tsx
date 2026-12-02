@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { DESTINATION_FILTERS, DESTINATION_LABELS, payoutText, type DestinationFilter } from "./labels";
 
-export const metadata: Metadata = { title: "Devoluções · FarmaERP" };
+export const metadata: Metadata = { title: "Devoluções · Suri" };
 
 interface ReturnRow {
   id: string;

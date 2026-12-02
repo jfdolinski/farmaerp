@@ -1,15 +1,42 @@
+/*
+ * Etiqueta da homologação: pequena, logo abaixo do logotipo. Nas telas com menu fica dentro do menu
+ * lateral; na tela de entrada, sob a marca; em tela estreita (menu em gaveta), na barra de cima.
+ */
 .banner {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  padding: 0 16px;
-  color: #ffffff;
-  background: #a35f00;
-  font-size: 0.8125rem;
+  position: fixed;
+  top: 80px;
+  left: clamp(16px, 4vw, 48px);
+  z-index: 31;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 999px;
+  color: var(--warning);
+  background: var(--warning-bg);
+  font-size: 0.6875rem;
   font-weight: 600;
-  text-align: center;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.detail {
+  font-weight: 400;
+}
+
+:global(body:has([data-shell])) .banner {
+  top: calc(var(--topbar-height) - 8px);
+  left: 20px;
+}
+
+@media (max-width: 900px) {
+  :global(body:has([data-shell])) .banner {
+    top: 17px;
+    left: 96px;
+    z-index: 19;
+  }
+
+  .detail {
+    display: none;
+  }
 }

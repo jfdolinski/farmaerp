@@ -82,7 +82,7 @@ export class FlowClient {
     return response.ok ? 'ok' : 'unavailable';
   }
 
-  /** Cria a entrega (o id do FarmaERP evita duplicar). */
+  /** Cria a entrega (o id do Suri evita duplicar). */
   async createDelivery(payload: unknown): Promise<FlowOutcome> {
     const response = await this.call('/erp/v1/deliveries', { method: 'POST', body: JSON.stringify(payload) });
     if (!(response instanceof Response)) return response;
@@ -104,9 +104,9 @@ export class FlowClient {
   }
 
   /**
-   * Avisa o Flow do andamento no FarmaERP (POST /erp/v1/deliveries/{id}/status): "accepted" quando a
+   * Avisa o Flow do andamento no Suri (POST /erp/v1/deliveries/{id}/status): "accepted" quando a
    * nota da venda foi autorizada, "finished" quando o caixa baixou a entrega. 404 e 405 tentam de
-   * novo: o Flow pode ainda não ter a rota (o FarmaERP é publicado antes).
+   * novo: o Flow pode ainda não ter a rota (o Suri é publicado antes).
    */
   async updateStatus(externalId: string, body: { status: 'accepted' | 'finished'; at: string }): Promise<FlowOutcome> {
     const response = await this.call(`/erp/v1/deliveries/${encodeURIComponent(externalId)}/status`, {

@@ -18,7 +18,7 @@ import { CredentialForm, OpenSngpcForm, PendingBoard, ReopenButton } from "./ui"
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "SNGPC · FarmaERP" };
+export const metadata: Metadata = { title: "SNGPC · Suri" };
 
 interface BranchRow {
   branch_id: string;

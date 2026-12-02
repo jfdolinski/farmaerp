@@ -102,7 +102,7 @@ Future<void> main() async {
     platform: kReleaseMode ? Platform.operatingSystem : 'desenvolvimento',
     publicKeys: configuredUpdateKeys(),
     installerCache: File(
-      '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}installer${Platform.pathSeparator}FarmaERP-PDV-Setup.exe',
+      '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}installer${Platform.pathSeparator}Suri-PDV-Setup.exe',
     ),
     launch: (installer, arguments) async {
       await Process.start(installer, arguments, mode: ProcessStartMode.detached);
@@ -217,16 +217,16 @@ Future<void> main() async {
   // Comprovante em PDF (sem impressora configurada) vai para os documentos do usuário.
   final documents = await getApplicationDocumentsDirectory();
   final pdfDirectory = Directory(
-    '${documents.path}${Platform.pathSeparator}FarmaERP${Platform.pathSeparator}comprovantes',
+    '${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}comprovantes',
   );
   final pos = PosController(
     nfce: nfceEmitter,
     database: database,
     auth: PosAuth(database: database, logger: logger),
     printer: () => configuredPrinter(database, pdfDirectory),
-    // DANFE A4 da NF-e de venda: cópia em Documentos\FarmaERP\danfe e impressão pelo Windows.
+    // DANFE A4 da NF-e de venda: cópia em Documentos\Suri\danfe e impressão pelo Windows.
     danfePrinter: WindowsDanfePrinter(
-      Directory('${documents.path}${Platform.pathSeparator}FarmaERP${Platform.pathSeparator}danfe'),
+      Directory('${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}danfe'),
     ),
     terminalNumber: () => controller.terminalNumber,
     // A venda sobe logo, sem esperar o próximo sinal de vida.
@@ -347,7 +347,7 @@ class FarmaErpPdvApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = display;
     Widget app(BuildContext context) => MaterialApp(
-      title: 'FarmaERP PDV',
+      title: 'Suri PDV',
       debugShowCheckedModeBanner: false,
       theme: settings?.theme(),
       // Calendário, dicas e textos prontos do Material em português.
@@ -385,7 +385,7 @@ class InvalidConfigurationApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final error = ErrorDisplay.fromCode(code);
     return MaterialApp(
-      title: 'FarmaERP PDV',
+      title: 'Suri PDV',
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         body: Center(

@@ -8,7 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { brl, dateTimeText } from "../../vendas/labels";
 import { QUOTE_STATUS_LABELS } from "../labels";
 
-export const metadata: Metadata = { title: "Orçamento · FarmaERP" };
+export const metadata: Metadata = { title: "Orçamento · Suri" };
 
 /** Telefone com DDD: (41) 99999-0000 ou (41) 3333-4444. */
 function phoneText(digits: string): string {

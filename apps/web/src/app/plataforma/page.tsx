@@ -14,7 +14,7 @@ import { type ImportRow, RUNNING } from "../importacoes/labels";
 import { ImportList } from "../importacoes/list";
 import { AutoRefresh, ImportUploader } from "../importacoes/ui";
 
-export const metadata: Metadata = { title: "Plataforma · FarmaERP" };
+export const metadata: Metadata = { title: "Plataforma · Suri" };
 
 interface TenantRow {
   group_id: string;

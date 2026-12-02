@@ -1188,7 +1188,7 @@ class PosController extends ChangeNotifier {
   }
 
   /// Entrega: em qualquer tela de venda (caixa, autoatendimento e orçamento), com itens na venda.
-  /// Pedido de entrega do Flow já vem marcado; o caixa pode ajustar (a entrega fica só no FarmaERP).
+  /// Pedido de entrega do Flow já vem marcado; o caixa pode ajustar (a entrega fica só no Suri).
   bool get canDeliver => (quoteMode || session != null) && !cart.isEmpty && !paying && (!cart.locked || cart.delivery != null);
 
   /// Separação concluída no caixa (turno aberto e venda vazia): o pedido vai direto para a venda.

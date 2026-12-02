@@ -5,7 +5,7 @@ description: Consulta as normas oficiais da NF-e e da NFC-e no Portal Nacional d
 
 # Normas fiscais da NF-e e da NFC-e
 
-A fonte oficial é o Portal Nacional da NF-e. Toda regra fiscal que o FarmaERP implementa
+A fonte oficial é o Portal Nacional da NF-e. Toda regra fiscal que o Suri implementa
 (banco, API, motor fiscal do PDV) deve seguir a versão vigente do documento do portal, citado
 pelo número e pela versão.
 

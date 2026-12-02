@@ -8,7 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 Future<Uint8List> buildLetterPdf(String title, String text) async {
   final regular = pw.Font.helvetica();
   final bold = pw.Font.helveticaBold();
-  final document = pw.Document(title: _safe(title), author: 'FarmaERP');
+  final document = pw.Document(title: _safe(title), author: 'Suri');
   document.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.all(20 * PdfPageFormat.mm),

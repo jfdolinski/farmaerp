@@ -21,6 +21,12 @@ export function TabBar({ items, active, hrefs }: { items: TabItem[]; active: str
   const bar = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<{ from: string; to: string } | null>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  const [seen, setSeen] = useState(active);
+  // A tela chegou (ou a pessoa voltou pelo navegador): o destaque fica na aba que está aberta de fato.
+  if (seen !== active) {
+    setSeen(active);
+    setPending(null);
+  }
   const shown = pending && pending.from === active ? pending.to : active;
 
   useLayoutEffect(() => {

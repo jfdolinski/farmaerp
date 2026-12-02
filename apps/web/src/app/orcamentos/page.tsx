@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { QUOTE_FILTERS, QUOTE_STATUS_LABELS, type QuoteFilter } from "./labels";
 
-export const metadata: Metadata = { title: "Orçamentos · FarmaERP" };
+export const metadata: Metadata = { title: "Orçamentos · Suri" };
 
 interface QuoteRow {
   id: string;

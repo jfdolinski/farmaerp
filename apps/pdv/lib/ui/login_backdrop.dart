@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'login_image.dart';
 import 'pdv_motion.dart';
 import 'pdv_theme.dart';
+import 'suri_mark.dart';
 
 /// Tela de entrada do caixa: a imagem da plataforma ocupa a tela toda (sem ela, a cor do terminal)
 /// e o cartão de entrada flutua à direita, no meio da altura. Em tela estreita o cartão vai para o
-/// centro. A câmera do rosto abre dentro do próprio cartão. Nada mais na tela: só a imagem e o login.
+/// centro. A câmera do rosto abre dentro do próprio cartão. Nada mais na tela: só a imagem, a marca do
+/// Suri no canto e o login.
 class LoginBackdrop extends StatelessWidget {
   const LoginBackdrop({super.key, required this.child, this.image, this.wide = false});
 
@@ -78,6 +80,7 @@ class LoginBackdrop extends StatelessWidget {
                 ),
               ),
             ],
+            const Positioned(top: 24, left: 28, child: SuriMark(key: Key('login-backdrop-mark'))),
             Align(
               alignment: narrow ? Alignment.center : Alignment.centerRight,
               child: SingleChildScrollView(

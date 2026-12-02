@@ -50,7 +50,7 @@ import {
   NoteDataSection,
 } from "./xml-sections";
 
-export const metadata: Metadata = { title: "Nota de compra · FarmaERP" };
+export const metadata: Metadata = { title: "Nota de compra · Suri" };
 
 interface Posting {
   fraction: string | null;

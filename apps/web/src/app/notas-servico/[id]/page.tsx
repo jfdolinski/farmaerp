@@ -16,7 +16,7 @@ import {
 } from "../format";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
-export const metadata: Metadata = { title: "Nota de serviço · FarmaERP" };
+export const metadata: Metadata = { title: "Nota de serviço · Suri" };
 
 interface ServiceInvoiceDetail {
   id: string;

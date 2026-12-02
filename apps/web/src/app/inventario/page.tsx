@@ -9,7 +9,7 @@ import { dateTimeText } from "../vendas/labels";
 import { type CountRow, STATUS_LABELS } from "./labels";
 import { NewCountForm } from "./ui";
 
-export const metadata: Metadata = { title: "Inventário de abertura · FarmaERP" };
+export const metadata: Metadata = { title: "Inventário de abertura · Suri" };
 
 export default function CountsPage() {
   return (

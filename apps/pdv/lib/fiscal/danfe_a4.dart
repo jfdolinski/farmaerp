@@ -221,7 +221,7 @@ Future<Uint8List> buildDanfeA4(String xml) async {
     _t(inf.getElement('infAdic'), 'infCpl'),
   ].where((text) => text.trim().isNotEmpty).join('\n');
 
-  final document = pw.Document(title: 'DANFE ${_t(ide, 'nNF')}', author: 'FarmaERP');
+  final document = pw.Document(title: 'DANFE ${_t(ide, 'nNF')}', author: 'Suri');
   document.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.all(10 * PdfPageFormat.mm),

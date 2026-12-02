@@ -7,7 +7,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { cnpjText } from "./format";
 
-export const metadata: Metadata = { title: "Fornecedores · FarmaERP" };
+export const metadata: Metadata = { title: "Fornecedores · Suri" };
 
 const PAGE_LIMIT = 50;
 

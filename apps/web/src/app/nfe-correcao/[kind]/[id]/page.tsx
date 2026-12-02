@@ -8,7 +8,7 @@ import styles from "../../../terminais/page.module.css";
 import { dateTimeText } from "../../../vendas/labels";
 import { CorrectionForm } from "../../form";
 
-export const metadata: Metadata = { title: "Carta de correção · FarmaERP" };
+export const metadata: Metadata = { title: "Carta de correção · Suri" };
 
 interface Correction {
   id: string;

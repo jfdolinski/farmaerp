@@ -63,8 +63,8 @@ jobs:
         run: ./tool/build-installer.ps1 -Version ${{ steps.version.outputs.value }} -ApiUrl $env:API_URL -AppEnv homologation
       - uses: actions/upload-artifact@v4
         with:
-          name: FarmaERP-PDV-Setup-${{ steps.version.outputs.value }}
-          path: apps/pdv/build/installer/FarmaERP-PDV-Setup-${{ steps.version.outputs.value }}.exe
+          name: Suri-PDV-Setup-${{ steps.version.outputs.value }}
+          path: apps/pdv/build/installer/Suri-PDV-Setup-${{ steps.version.outputs.value }}.exe
           retention-days: 30
       - name: Publicar na homologação
         if: github.ref_type == 'tag'
@@ -74,4 +74,4 @@ jobs:
           RELEASE_UPLOAD_TOKEN: ${{ secrets.RELEASE_UPLOAD_TOKEN }}
           RELEASE_API_URL: ${{ env.API_URL }}
           RELEASE_NOTES: ${{ github.event.head_commit.message }}
-        run: node scripts/release/publish-release.mjs "apps/pdv/build/installer/FarmaERP-PDV-Setup-${{ steps.version.outputs.value }}.exe" ${{ steps.version.outputs.value }} windows
+        run: node scripts/release/publish-release.mjs "apps/pdv/build/installer/Suri-PDV-Setup-${{ steps.version.outputs.value }}.exe" ${{ steps.version.outputs.value }} windows

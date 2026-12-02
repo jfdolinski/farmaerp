@@ -10,7 +10,7 @@ import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
 import { AccountForm, MailAccount, PasswordForm, TestButton } from "./ui";
 
-export const metadata: Metadata = { title: "E-mail das filiais · FarmaERP" };
+export const metadata: Metadata = { title: "E-mail das filiais · Suri" };
 
 type SearchParams = Promise<{
   aba?: string | string[];

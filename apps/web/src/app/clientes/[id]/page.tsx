@@ -24,7 +24,7 @@ import {
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
-export const metadata: Metadata = { title: "Cliente · FarmaERP" };
+export const metadata: Metadata = { title: "Cliente · Suri" };
 
 interface CustomerDetail extends CustomerValues {
   id: string;

@@ -188,7 +188,7 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(stored.encrypted_key.toString('utf8')).not.toContain('flw_');
   });
 
-  it('a rotina envia a entrega com o id do FarmaERP; o número do Flow aparece na venda', async () => {
+  it('a rotina envia a entrega com o id do Suri; o número do Flow aparece na venda', async () => {
     const { saleId, deliveryId } = await soldWithDelivery();
     reply = () => ({ status: 201, body: { id: 'ENT-555' } });
     const before = received.length;

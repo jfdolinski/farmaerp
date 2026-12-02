@@ -42,7 +42,7 @@ describe('versões do PDV contra o banco real', () => {
     const sha256 = createHash('sha256').update(content).digest('hex');
     const manifest = { app: 'pdv', platform: 'windows', version, sha256, size: content.length };
     const signature = sign(null, releaseMessage(manifest), releaseKeys.privateKey).toString('base64');
-    return { ...manifest, signature, fileName: `FarmaERP-PDV-Setup-${version}.exe`, ...overrides };
+    return { ...manifest, signature, fileName: `Suri-PDV-Setup-${version}.exe`, ...overrides };
   }
   const upload = (query: Json, content: Buffer, auth = UPLOAD_TOKEN) =>
     request(server()).post('/releases').query(query).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${auth}`)

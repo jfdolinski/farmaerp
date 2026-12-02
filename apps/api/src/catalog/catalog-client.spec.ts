@@ -109,7 +109,7 @@ describe('cliente HTTP do Catálogo', () => {
     expect((await client(() => new Response('x', { status: 401 })).catalog(null).catch((e: Error) => e.message)))
       .toBe('O Catálogo recusou a chave de acesso. Confira a CATALOG_API_KEY da API.');
     expect((await client(() => new Response('x', { status: 403 })).barcode('1').catch((e: Error) => e.message)))
-      .toBe('A empresa do FarmaERP está suspensa ou cancelada no Catálogo.');
+      .toBe('A empresa do Suri está suspensa ou cancelada no Catálogo.');
     expect((await client(() => new Response('x', { status: 503 })).catalog(null).catch((e: Error) => e.message)))
       .toBe('O Catálogo respondeu com erro (503).');
     await expect(client(() => new Response('x', { status: 401 })).catalog(null)).rejects.toBeInstanceOf(CatalogUnavailable);

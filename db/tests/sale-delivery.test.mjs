@@ -125,7 +125,7 @@ describe('venda do balcão com entrega', () => {
     expect(await deliveryOf(sold.id)).toEqual([]);
   });
 
-  it('venda de pedido do Flow leva a entrega só no FarmaERP (não vai ao Flow); cancelada, a entrega cancela', async () => {
+  it('venda de pedido do Flow leva a entrega só no Suri (não vai ao Flow); cancelada, a entrega cancela', async () => {
     const order = await run(
       (c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'flow', true)"),
       async (c) => (await c.query('SELECT app.flow_create_quote($1, $2::jsonb) AS r', [a.branch1.id, JSON.stringify({

@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { NOTE_PAYMENT_LABELS, noteText } from "./labels";
 
-export const metadata: Metadata = { title: "Vendas importadas · FarmaERP" };
+export const metadata: Metadata = { title: "Vendas importadas · Suri" };
 
 interface ImportedSaleRow {
   id: string;

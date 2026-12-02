@@ -28,7 +28,7 @@ async function run(setup, sql, params = []) {
 }
 const asUser = (user, sql, params) => run((c) => setUser(c, user.id), sql, params);
 const asTerminal = (terminal, sql, params) => run((c) => setTerminal(c, terminal.id), sql, params);
-const setResponsible = (user, cnpj = CNPJ, contact = 'Equipe FarmaERP', email = 'Suporte@Exemplo.com.br', phone = '(41) 3333-4444') =>
+const setResponsible = (user, cnpj = CNPJ, contact = 'Equipe Suri', email = 'Suporte@Exemplo.com.br', phone = '(41) 3333-4444') =>
   asUser(user, 'SELECT app.set_technical_responsible($1, $2, $3, $4)', [cnpj, contact, email, phone]);
 const setCsrt = (user, state, id, token = randomBytes(60)) =>
   asUser(user, 'SELECT app.set_technical_responsible_csrt($1, $2::smallint, $3)', [state, id, token]);
@@ -92,7 +92,7 @@ describe('cadastro do responsável técnico', () => {
     const before = await changeXid(a.branch2);
     await setResponsible(platform);
     expect(await changeXid(a.branch2)).not.toBe(before);
-    const expected = { cnpj: CNPJ, contact: 'Equipe FarmaERP', email: 'suporte@exemplo.com.br', phone: '4133334444' };
+    const expected = { cnpj: CNPJ, contact: 'Equipe Suri', email: 'suporte@exemplo.com.br', phone: '4133334444' };
     expect((await screen(platform)).responsible).toEqual(expected);
     expect((await fiscalData(a.branch1, a.terminal1)).nfce.technical_responsible).toEqual(expected);
     expect((await screen(platform)).nfce_states).toContain('SP');

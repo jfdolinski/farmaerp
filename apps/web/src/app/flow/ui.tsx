@@ -93,7 +93,7 @@ export function FlowKeyForm({ row, rejections }: { row: FlowKeyRow; rejections: 
       {row.key_prefix && (
         <p className={styles.hint}>
           Aviso do Flow para esta filial: <code>{`/integrations/flow/branches/${row.branch_id}/webhook`}</code>, no endereço da API do
-          FarmaERP.
+          Suri.
         </p>
       )}
       {rejections.length > 0 && (

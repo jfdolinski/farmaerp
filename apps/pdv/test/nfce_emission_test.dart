@@ -795,12 +795,12 @@ void main() {
   });
 
   test('responsável técnico da central: a nota leva o infRespTec; sem cadastro, não leva', () async {
-    await setUpPos(responsible: {'cnpj': '11222333000181', 'contact': 'Equipe FarmaERP', 'email': 'suporte@exemplo.com.br', 'phone': '4133334444'});
+    await setUpPos(responsible: {'cnpj': '11222333000181', 'contact': 'Equipe Suri', 'email': 'suporte@exemplo.com.br', 'phone': '4133334444'});
     await sell('7890000000017');
     expect(noticeCode(), isNull);
     // A entrega de teste não tem CSRT: só a identificação (UF sem CSRT).
     expect(transport.calls.single.$2, contains(
-      '<infRespTec><CNPJ>11222333000181</CNPJ><xContato>Equipe FarmaERP</xContato><email>suporte@exemplo.com.br</email>'
+      '<infRespTec><CNPJ>11222333000181</CNPJ><xContato>Equipe Suri</xContato><email>suporte@exemplo.com.br</email>'
       '<fone>4133334444</fone></infRespTec></infNFe>',
     ));
   });

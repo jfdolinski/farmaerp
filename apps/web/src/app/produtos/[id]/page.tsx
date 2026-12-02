@@ -41,7 +41,7 @@ interface AverageCostRow {
   updated_at: string;
 }
 
-export const metadata: Metadata = { title: "Produto · FarmaERP" };
+export const metadata: Metadata = { title: "Produto · Suri" };
 
 interface ProductDetail extends ProductValues {
   id: string;

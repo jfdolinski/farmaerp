@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { CancelForm, DismissButton, DocumentActions } from "./ui";
 
-export const metadata: Metadata = { title: "Notas fiscais · FarmaERP" };
+export const metadata: Metadata = { title: "Notas fiscais · Suri" };
 
 interface FiscalRow {
   id: string;

@@ -23,7 +23,7 @@ import {
   StateRegistrationForm,
 } from "./ui";
 
-export const metadata: Metadata = { title: "Fiscal · FarmaERP" };
+export const metadata: Metadata = { title: "Fiscal · Suri" };
 
 type SearchParams = Promise<{ aba?: string | string[] }>;
 

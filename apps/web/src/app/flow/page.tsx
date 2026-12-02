@@ -6,7 +6,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection, SeparationInfo, type SeparationRow } from "./ui";
 
-export const metadata: Metadata = { title: "Flow · FarmaERP" };
+export const metadata: Metadata = { title: "Flow · Suri" };
 
 export default function FlowPage() {
   return (
@@ -41,7 +41,7 @@ async function FlowContent() {
       <p className={styles.hint}>
         As vendas do balcão marcadas como entrega vão para o Flow, que cuida da entrega. Cada filial é uma loja no Flow, com a
         própria chave: gere a chave no Flow e cole aqui. Ela é conferida no Flow antes de ser salva. Se a venda for cancelada
-        depois do envio, o FarmaERP avisa o Flow. A situação de cada entrega aparece na venda. Os pedidos feitos no Flow
+        depois do envio, o Suri avisa o Flow. A situação de cada entrega aparece na venda. Os pedidos feitos no Flow
         descem como orçamento F no caixa da loja, que confere, recebe e emite a nota.
       </p>
       {!result.ok && <ErrorNotice error={result.error} />}

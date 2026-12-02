@@ -27,7 +27,7 @@ class FiscalException implements Exception {
 }
 
 /// Responsável técnico pelo sistema emissor (grupo infRespTec, NT 2018.005 v1.52): a empresa do
-/// FarmaERP. O CSRT (código da Sefaz para o responsável técnico) vai só nas UFs que o exigem — no PR é
+/// Suri. O CSRT (código da Sefaz para o responsável técnico) vai só nas UFs que o exigem — no PR é
 /// obrigatório desde 19/01/2026 em homologação e 23/02/2026 em produção (rejeições 972 e 975).
 class TechnicalResponsible {
   const TechnicalResponsible({
@@ -399,7 +399,7 @@ NfceDocument buildNfce(NfceInput input, SigningCredential? credential) {
         b.element('indFinal', nest: '1');
         b.element('indPres', nest: '1');
         b.element('procEmi', nest: '0');
-        b.element('verProc', nest: 'FarmaERP ${input.appVersion}');
+        b.element('verProc', nest: 'Suri ${input.appVersion}');
         if (input.emissionType == 9) {
           b.element('dhCont', nest: brasiliaTime(input.contingencyAt!));
           b.element('xJust', nest: input.contingencyReason!.trim());

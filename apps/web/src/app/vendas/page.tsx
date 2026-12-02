@@ -7,7 +7,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "./labels";
 
-export const metadata: Metadata = { title: "Vendas · FarmaERP" };
+export const metadata: Metadata = { title: "Vendas · Suri" };
 
 interface SaleRow {
   id: string;
