@@ -89,13 +89,17 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Suri" "\0"
+            // CompanyName e ProductName formam a pasta de dados do PDV no Windows
+            // (%APPDATA%\br.com.farmaerp\farmaerp_pdv: banco local, chave do banco, logs e
+            // atualizações). Nunca mude: com outro nome o PDV abre vazio e vira outro terminal.
+            // A marca aparece em FileDescription, na janela e no instalador.
+            VALUE "CompanyName", "br.com.farmaerp" "\0"
             VALUE "FileDescription", "Suri PDV" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "farmaerp_pdv" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Suri. All rights reserved." "\0"
             VALUE "OriginalFilename", "farmaerp_pdv.exe" "\0"
-            VALUE "ProductName", "Suri PDV" "\0"
+            VALUE "ProductName", "farmaerp_pdv" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
