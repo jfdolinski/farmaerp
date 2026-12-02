@@ -235,7 +235,7 @@ export class SignupMailService implements OnApplicationBootstrap, OnModuleDestro
       let error: string | null = null;
       try {
         const transport = await this.transportFor(notice, transports);
-        await transport.sendMail({ from: notice.from_address, to: notice.recipients, ...signupNoticeMessage(notice, base) });
+        await transport.sendMail({ from: notice.from_address, to: notice.recipients.join(', '), ...signupNoticeMessage(notice, base) });
         sent += 1;
       } catch (cause) {
         if (mailErrorCode(cause) === 'FA625') {
