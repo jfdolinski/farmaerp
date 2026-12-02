@@ -50,10 +50,28 @@ export class SignupController {
     return { ok: true, name: result.name };
   }
 
-  /** Lista para o administrador da plataforma (o banco confere). */
+  /**
+   * Lista para o administrador da plataforma (o banco confere). Abrir a lista marca os cadastros como
+   * vistos por ele; os que eram novos vêm marcados nesta resposta (is_new).
+   */
   @Get('platform/signups')
   @UseGuards(SessionGuard)
   list() {
-    return this.database.withContext(async (client) => (await client.query('SELECT * FROM app.list_signup_requests(500)')).rows);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.list_signup_requests(500)');
+      await client.query('SELECT app.mark_signups_seen()');
+      return rows;
+    });
+  }
+
+  /** Quantos cadastros chegaram desde a última vez que este administrador abriu a lista (aviso do menu). */
+  @Get('platform/signups/unseen')
+  @UseGuards(SessionGuard)
+  async unseen() {
+    const count = await this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ count: number }>('SELECT app.signup_unseen_count() AS count');
+      return rows[0].count;
+    });
+    return { count };
   }
 }

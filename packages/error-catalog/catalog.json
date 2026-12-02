@@ -893,7 +893,12 @@
       "signup_request_token_check",
       "signup_request_sent_check",
       "signup_request_confirmed_check",
-      "signup_request_token_key"
+      "signup_request_token_key",
+      "signup_request_notice_status_check",
+      "signup_request_notice_attempts_check",
+      "signup_request_notice_error_check",
+      "signup_request_anonymized_check",
+      "signup_request_notice_sent_check"
     ]
   },
   "FA301": {

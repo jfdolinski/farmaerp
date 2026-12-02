@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signupLinkBase, signupMessage } from './signup-mail.service.js';
+import { signupLinkBase, signupMessage, signupNoticeMessage } from './signup-mail.service.js';
 
 describe('endereço da retaguarda para o link do cadastro (WEB_URL)', () => {
   it('https vale em qualquer ambiente; fica só a origem', () => {
@@ -32,5 +32,29 @@ describe('texto do e-mail de finalizar o cadastro', () => {
     expect(message.text).toContain('Olá, Maria.');
     expect(message.text).not.toContain('Souza');
     expect(message.text).toContain('48 horas');
+  });
+});
+
+describe('aviso de cadastro novo ao administrador da plataforma', () => {
+  const notice = { total: 1, company_name: 'Farmácia Teste', branch_name: 'Loja Centro', cnpj: '11222333000181' };
+
+  it('um cadastro: diz a loja e o CNPJ e aponta para a lista', () => {
+    const message = signupNoticeMessage(notice, 'https://retaguarda.exemplo.com.br');
+    expect(message.subject).toBe('Cadastro novo na tela de entrada - Farmácia Teste');
+    expect(message.text).toContain('Chegou um cadastro novo');
+    expect(message.text).toContain('11.222.333/0001-81 (Farmácia Teste, Loja Centro)');
+    expect(message.text).toContain('https://retaguarda.exemplo.com.br/plataforma?aba=cadastros');
+  });
+
+  it('vários cadastros: um aviso só, com a quantidade', () => {
+    const message = signupNoticeMessage({ ...notice, total: 3 }, 'https://retaguarda.exemplo.com.br');
+    expect(message.subject).toBe('3 cadastros novos na tela de entrada - Farmácia Teste');
+    expect(message.text).toContain('Chegaram 3 cadastros novos');
+  });
+
+  it('sem o endereço da retaguarda, diz só onde olhar', () => {
+    const message = signupNoticeMessage(notice, null);
+    expect(message.text).toContain('Plataforma > Cadastros, na retaguarda');
+    expect(message.text).not.toContain('http');
   });
 });

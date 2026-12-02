@@ -103,6 +103,18 @@ describe('Cadastro da tela de entrada contra o banco real', () => {
     // Abrir o link de novo dá o mesmo resultado.
     expect((await anonymous('/public/signup/confirm').send({ token }).expect(200)).body).toEqual({ ok: true, name: 'Maria' });
 
+    // O administrador da plataforma recebeu o aviso, pela conta da loja e sem os dados da pessoa.
+    const notice = mailTo(ADMIN_EMAIL).at(-1)!;
+    expect(notice.from).toBe(`MAIL FROM:<${account.user}>`);
+    const noticeText = notice.data.replace(/=\n/g, '').replace(/=3D/g, '=');
+    expect(noticeText).toMatch(/^Subject: .+/m);
+    expect(noticeText).toContain('pela tela de entrada do Suri');
+    expect(noticeText).toContain('11.222.333/0001-81');
+    expect(noticeText).toContain(`${WEB}/plataforma?aba=cadastros`);
+    expect(noticeText).not.toContain(data.email);
+    expect(noticeText).not.toContain('Maria');
+    expect(noticeText).not.toContain('99999');
+
     // O endereço de quem se cadastrou e o link não aparecem no log.
     const log = logLines.join('');
     expect(log).not.toContain(data.email);
@@ -140,7 +152,7 @@ describe('Cadastro da tela de entrada contra o banco real', () => {
     await anonymous('/public/signup').send(data).expect(202);
     delete process.env.WEB_URL;
     try {
-      expect(await app.get(SignupMailService).tick()).toEqual({ sent: 0, failed: 0 });
+      expect(await app.get(SignupMailService).tick()).toMatchObject({ sent: 0, failed: 0 });
       expect(mailTo(data.email)).toHaveLength(0);
       expect(await listed(data.email)).toMatchObject({ status: 'pending' });
     } finally {
@@ -148,6 +160,27 @@ describe('Cadastro da tela de entrada contra o banco real', () => {
     }
     expect((await app.get(SignupMailService).tick()).sent).toBeGreaterThanOrEqual(1);
     expect(mailTo(data.email)).toHaveLength(1);
+  });
+
+  it('aviso na retaguarda: conta o que chegou depois que o administrador abriu a lista, e abrir a lista zera', async () => {
+    await logged('get', '/platform/signups').expect(200);
+    expect((await logged('get', '/platform/signups/unseen').expect(200)).body).toEqual({ count: 0 });
+    const data = person({ cnpj: cnpj() });
+    await anonymous('/public/signup').send(data).expect(202);
+    expect((await logged('get', '/platform/signups/unseen').expect(200)).body).toEqual({ count: 1 });
+    const list = (await logged('get', '/platform/signups').expect(200)).body as Json[];
+    expect(list.filter((row) => row.is_new).map((row) => row.email)).toEqual([data.email]);
+    expect((await logged('get', '/platform/signups/unseen').expect(200)).body).toEqual({ count: 0 });
+    expect(((await logged('get', '/platform/signups').expect(200)).body as Json[]).some((row) => row.is_new)).toBe(false);
+    expect(codeOf(await logged('get', '/platform/signups/unseen', OPERATOR_EMAIL).expect(403))).toBe('FA002');
+    await request(server()).get('/platform/signups/unseen').set('X-Forwarded-For', newIp()).expect(401);
+  });
+
+  it('CNPJ que não é cliente não gera aviso por e-mail', async () => {
+    const before = mailTo(ADMIN_EMAIL).length;
+    await anonymous('/public/signup').send(person({ cnpj: cnpj() })).expect(202);
+    expect(await app.get(SignupMailService).tick()).toMatchObject({ notices: 0 });
+    expect(mailTo(ADMIN_EMAIL)).toHaveLength(before);
   });
 
   it('a lista é só do administrador da plataforma, e exige sessão', async () => {

@@ -287,7 +287,7 @@ A tela de entrada tem o link "Cadastre-se". Quando o CNPJ informado é de uma fi
 2. Na retaguarda, em **Administração > E-mail das filiais**, a filial precisa ter a conta de e-mail salva com a senha.
 3. Faça um cadastro de teste com o CNPJ dessa filial e confira em **Plataforma > Cadastros**: "Na fila de envio" e, em até um minuto, "E-mail enviado".
 
-Sem `WEB_URL`, os cadastros ficam na fila e nenhum e-mail sai (a API registra um aviso no log). `MAIL_WORKER=off` desliga as rotinas de e-mail, inclusive esta.
+Sem `WEB_URL`, os cadastros ficam na fila e o e-mail de finalizar não sai (a API registra um aviso no log); o aviso de cadastro novo ao administrador da plataforma sai mesmo assim, sem o endereço da lista. Para receber esse aviso por e-mail, o usuário administrador da plataforma precisa ter e-mail no cadastro. O nome, o e-mail e o WhatsApp de cada cadastro são apagados 90 dias depois, sozinhos. `MAIL_WORKER=off` desliga as rotinas de e-mail, inclusive esta.
 
 ## Ligar o Flow (entregas e pedidos)
 

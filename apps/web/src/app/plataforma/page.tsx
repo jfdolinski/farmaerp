@@ -64,17 +64,21 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
   if (!result.ok) redirectIfNeeded(result.error, "/plataforma");
   if (!issuers.ok) redirectIfNeeded(issuers.error, "/plataforma");
   const waiting = issuers.ok ? issuers.data.length : 0;
+  const params = await searchParams;
+  // Cadastros da tela de entrada que este administrador ainda não viu. Abrir a aba marca como vistos.
+  const onSignups = params.aba === "cadastros";
+  const unseen = onSignups ? null : await apiFetch<{ count: number }>("/platform/signups/unseen");
+  const newSignups = unseen?.ok ? unseen.data.count : 0;
   const tabs: TabItem[] = [
     { id: "clientes", label: "Clientes", count: result.ok ? result.data.length : undefined },
     { id: "cnpjs", label: "CNPJs aguardando", count: waiting, attention: waiting > 0 },
-    { id: "cadastros", label: "Cadastros" },
+    { id: "cadastros", label: "Cadastros", count: newSignups > 0 ? newSignups : undefined, attention: newSignups > 0 },
     { id: "nova", label: "Nova empresa" },
     { id: "entrada", label: "Tela de entrada" },
     { id: "importacao", label: "Importação de XML" },
     { id: "catalogo", label: "Catálogo" },
     { id: "responsavel", label: "Responsável técnico" },
   ];
-  const params = await searchParams;
   const tab = activeTab(tabs, params.aba);
   // Importação de XML: o cliente escolhido na lista.
   const clients = result.ok ? result.data : [];
