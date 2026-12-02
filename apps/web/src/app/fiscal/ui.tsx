@@ -4,7 +4,7 @@ import { getError } from "@farmaerp/error-catalog";
 import { FormEvent, useActionState, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import { REGIMES } from "./regimes";
 import styles from "../terminais/page.module.css";
 import {

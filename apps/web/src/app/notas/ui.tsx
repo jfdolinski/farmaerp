@@ -5,7 +5,7 @@ import { FormEvent, useActionState, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import type { CatalogRow } from "../produtos/catalog-results";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import {
   cancelInvoice,

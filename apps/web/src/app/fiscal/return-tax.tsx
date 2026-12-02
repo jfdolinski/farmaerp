@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { FiscalFormState, resetReturnTax, setReturnTax } from "./actions";
 

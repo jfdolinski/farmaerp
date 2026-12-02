@@ -129,7 +129,6 @@ type SearchParams = Promise<{ aba?: string | string[] }>;
 export default function TerminalsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className={styles.page}>
-      <AutoRefresh />
       <Suspense fallback={<p className={styles.hint}>Carregando terminais...</p>}>
         <TerminalsContent searchParams={searchParams} />
       </Suspense>
@@ -141,17 +140,12 @@ async function TerminalsContent({ searchParams }: { searchParams: SearchParams }
   const user = await requireUser("/terminais");
   const canView = can(user, "terminals.view");
   const canRequest = can(user, "terminals.request");
-  const series = await apiFetch<TerminalSeries[]>("/admin/fiscal/series");
-  const seriesOf = (id: string) =>
-    (series.ok ? series.data : [])
-      .filter((item) => item.terminal_id === id)
-      .map((item) => `${item.model === "65" ? "NFC-e" : "NF-e"} série ${item.series}`)
-      .join(" · ");
   const canApprove = can(user, "terminals.approve");
   const canBlock = can(user, "terminals.block");
   const canRevoke = can(user, "terminals.revoke");
   const canStructure = can(user, "structure.manage");
-  const [terminals, branches, sellers] = await Promise.all([
+  const [series, terminals, branches, sellers] = await Promise.all([
+    apiFetch<TerminalSeries[]>("/admin/fiscal/series"),
     apiFetch<MonitorRow[]>("/admin/terminals"),
     apiFetch<
       {
@@ -165,6 +159,11 @@ async function TerminalsContent({ searchParams }: { searchParams: SearchParams }
     >("/admin/branches"),
     canApprove ? apiFetch<SellerOption[]>("/admin/terminals/seller-options") : null,
   ]);
+  const seriesOf = (id: string) =>
+    (series.ok ? series.data : [])
+      .filter((item) => item.terminal_id === id)
+      .map((item) => `${item.model === "65" ? "NFC-e" : "NF-e"} série ${item.series}`)
+      .join(" · ");
   const sellersOf = (branchId: string) => (sellers?.ok ? sellers.data : []).filter((row) => row.branch_id === branchId);
 
   if (!terminals.ok) redirectIfNeeded(terminals.error, "/terminais");
@@ -203,6 +202,8 @@ async function TerminalsContent({ searchParams }: { searchParams: SearchParams }
     <>
       <AppHeader user={user} />
       <h1>Terminais</h1>
+      {/* Só a aba Situação muda sozinha (terminal ligando, sincronizando); as outras são formulários. */}
+      {tab === "situacao" && <AutoRefresh />}
 
       <Tabs base="/terminais" items={tabs} active={tab}>
         {tab === "novo" && <AddTerminal branches={branches.ok ? branches.data : []} />}

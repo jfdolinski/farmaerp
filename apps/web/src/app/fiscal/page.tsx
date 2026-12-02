@@ -63,17 +63,19 @@ async function FiscalContent({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  const result = await apiFetch<FiscalRow[]>("/admin/fiscal");
-  if (!result.ok) redirectIfNeeded(result.error, "/fiscal");
-  const rows = result.ok ? result.data : [];
   const tab = activeTab(TABS, (await searchParams).aba);
-  const [series, coverage, dfe, nfce] = await Promise.all([
+  // A base da tela e os dados da aba aberta saem juntos, e não um depois do outro.
+  const [result, series, coverage, dfe, nfce, returnTax, catalogKeys] = await Promise.all([
+    apiFetch<FiscalRow[]>("/admin/fiscal"),
     tab === "series" ? apiFetch<SeriesRow[]>("/admin/fiscal/series") : null,
     tab === "tributacao" ? apiFetch<CoverageRow[]>("/admin/fiscal/tax-coverage") : null,
     tab === "download" ? apiFetch<DfeRow[]>("/admin/dfe/status") : null,
     tab === "nfce" ? apiFetch<NfceRow[]>("/admin/fiscal/nfce") : null,
+    tab === "devolucao" ? apiFetch<ReturnTaxRow[]>("/admin/fiscal/return-tax") : null,
+    tab === "catalogo" ? apiFetch<{ configured: boolean; branches: CatalogKeyRow[] }>("/admin/catalog-keys") : null,
   ]);
-  const returnTax = tab === "devolucao" ? await apiFetch<ReturnTaxRow[]>("/admin/fiscal/return-tax") : null;
+  if (!result.ok) redirectIfNeeded(result.error, "/fiscal");
+  const rows = result.ok ? result.data : [];
   // Problemas da tributação do Catálogo, só das filiais que têm algum.
   const problemBranches = coverage?.ok ? coverage.data.filter((item) => Number(item.catalog_problems) > 0) : [];
   const problems = new Map(
@@ -84,8 +86,6 @@ async function FiscalContent({ searchParams }: { searchParams: SearchParams }) {
       }),
     ),
   );
-  const catalogKeys =
-    tab === "catalogo" ? await apiFetch<{ configured: boolean; branches: CatalogKeyRow[] }>("/admin/catalog-keys") : null;
   const companies = [...new Set(rows.map((row) => row.company_id))];
 
   return (

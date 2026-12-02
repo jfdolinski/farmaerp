@@ -4,7 +4,7 @@ import Link from "next/link";
 import { MouseEvent, useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { AddressFields } from "../address-fields";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import {
   addProductSupplier,

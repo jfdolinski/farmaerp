@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import { changeRule, createRule, RuleFormState } from "./actions";
 import { dayInput, LEVELS } from "./format";
 import styles from "../terminais/page.module.css";

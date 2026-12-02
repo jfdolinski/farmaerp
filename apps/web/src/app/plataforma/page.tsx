@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { AppHeader, unseenSignupCount } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { CreateTenantForm, IssuerDecision, type PendingIssuer } from "./ui";
 import styles from "../terminais/page.module.css";
@@ -57,18 +57,22 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
       </>
     );
   }
-  const [result, issuers] = await Promise.all([
+  const params = await searchParams;
+  const requested = typeof params.aba === "string" ? params.aba : "";
+  // As buscas da aba pedida saem junto com as da tela, e não uma depois da outra. Os cadastros que
+  // este administrador ainda não viu: abrir a aba marca como vistos, então nela a contagem não é pedida.
+  const [result, issuers, newSignups, loginImage, catalogSync, signups, responsible] = await Promise.all([
     apiFetch<TenantRow[]>("/platform/tenants"),
     apiFetch<PendingIssuer[]>("/platform/import-issuers"),
+    requested === "cadastros" ? 0 : unseenSignupCount(),
+    requested === "entrada" ? apiFetch<{ sha256: string | null }>("/public/login-image/info") : null,
+    requested === "catalogo" ? apiFetch<CatalogSyncStatus>("/platform/catalog-sync") : null,
+    requested === "cadastros" ? apiFetch<SignupRow[]>("/platform/signups") : null,
+    requested === "responsavel" ? apiFetch<TechnicalResponsibleData>("/platform/technical-responsible") : null,
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/plataforma");
   if (!issuers.ok) redirectIfNeeded(issuers.error, "/plataforma");
   const waiting = issuers.ok ? issuers.data.length : 0;
-  const params = await searchParams;
-  // Cadastros da tela de entrada que este administrador ainda não viu. Abrir a aba marca como vistos.
-  const onSignups = params.aba === "cadastros";
-  const unseen = onSignups ? null : await apiFetch<{ count: number }>("/platform/signups/unseen");
-  const newSignups = unseen?.ok ? unseen.data.count : 0;
   const tabs: TabItem[] = [
     { id: "clientes", label: "Clientes", count: result.ok ? result.data.length : undefined },
     { id: "cnpjs", label: "CNPJs aguardando", count: waiting, attention: waiting > 0 },
@@ -80,7 +84,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
     { id: "responsavel", label: "Responsável técnico" },
   ];
   const tab = activeTab(tabs, params.aba);
-  // Importação de XML: o cliente escolhido na lista.
+  // Importação de XML: o cliente escolhido na lista (depende da lista de clientes).
   const clients = result.ok ? result.data : [];
   const chosen =
     tab === "importacao"
@@ -90,10 +94,6 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
     ? await apiFetch<ImportRow[]>(`/platform/imports?groupId=${encodeURIComponent(chosen.group_id)}`)
     : null;
   const importRows = imports?.ok ? imports.data : [];
-  const loginImage = tab === "entrada" ? await apiFetch<{ sha256: string | null }>("/public/login-image/info") : null;
-  const catalogSync = tab === "catalogo" ? await apiFetch<CatalogSyncStatus>("/platform/catalog-sync") : null;
-  const signups = tab === "cadastros" ? await apiFetch<SignupRow[]>("/platform/signups") : null;
-  const responsible = tab === "responsavel" ? await apiFetch<TechnicalResponsibleData>("/platform/technical-responsible") : null;
 
   return (
     <>

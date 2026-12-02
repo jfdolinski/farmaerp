@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { type PaymentFormState, savePaymentForm } from "./actions";
 import { PAYMENT_KINDS, isCard, percentText } from "./kinds";
