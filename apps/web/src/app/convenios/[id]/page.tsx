@@ -9,7 +9,7 @@ import { ClosingDayForm, CloseInvoiceForm } from "../ui";
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
-export const metadata: Metadata = { title: "Faturas do convênio · FarmaERP" };
+export const metadata: Metadata = { title: "Faturas do convênio · Suri" };
 
 interface Preview {
   agreement_id: string;

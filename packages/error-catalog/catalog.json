@@ -5301,7 +5301,7 @@
   },
   "FA674": {
     "message": "O aviso do Flow não foi aceito.",
-    "action": "Confira se a chave da loja no Flow é a mesma cadastrada no FarmaERP.",
+    "action": "Confira se a chave da loja no Flow é a mesma cadastrada no Suri.",
     "httpStatus": 401,
     "severity": "warning",
     "retryable": false,

@@ -6,7 +6,7 @@ import { AppHeader } from "../../app-header";
 import { CreateCustomerForm } from "../ui";
 import styles from "../../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Novo cliente · FarmaERP" };
+export const metadata: Metadata = { title: "Novo cliente · Suri" };
 
 export default function NewCustomerPage() {
   return (

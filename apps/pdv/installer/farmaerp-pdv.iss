@@ -1,8 +1,8 @@
-﻿; Instalador do FarmaERP PDV para Windows (Inno Setup 6).
+﻿; Instalador do Suri PDV para Windows (Inno Setup 6).
 ; Gerado por tool/build-installer.ps1, que passa a versão e as pastas:
 ;   ISCC /DAppVersion=1.2.3 /DSourceDir=...\Release /DOutputDir=...\installer farmaerp-pdv.iss
 ;
-; - Instala por usuário (%LOCALAPPDATA%\Programs\FarmaERP PDV), sem pedir administrador: é o que
+; - Instala por usuário (%LOCALAPPDATA%\Programs\Suri PDV), sem pedir administrador: é o que
 ;   permite a atualização automática silenciosa.
 ; - Guarda uma cópia de si mesmo em {app}\installer: é com ela que o PDV volta para esta versão se a
 ;   próxima falhar.
@@ -22,13 +22,16 @@
 [Setup]
 ; Identificador fixo: nunca mude, é o que faz a nova versão substituir a anterior.
 AppId={{220A7BDC-ACA9-471C-BD9E-2A4D20653878}
-AppName=FarmaERP PDV
+AppName=Suri PDV
 AppVersion={#AppVersion}
-AppVerName=FarmaERP PDV {#AppVersion}
-AppPublisher=FarmaERP
+AppVerName=Suri PDV {#AppVersion}
+AppPublisher=Suri
 VersionInfoVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\FarmaERP PDV
-DefaultGroupName=FarmaERP PDV
+DefaultDirName={localappdata}\Programs\Suri PDV
+DefaultGroupName=Suri PDV
+; O produto se chamava FarmaERP: o grupo do menu Iniciar passa a ser o novo (a pasta de instalação
+; de quem já tem o PDV continua a mesma, pelo AppId).
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -37,10 +40,10 @@ DisableWelcomePage=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=FarmaERP-PDV-Setup-{#AppVersion}
+OutputBaseFilename=Suri-PDV-Setup-{#AppVersion}
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\farmaerp_pdv.exe
-UninstallDisplayName=FarmaERP PDV
+UninstallDisplayName=Suri PDV
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -58,15 +61,22 @@ Name: "desktopicon"; Description: "Criar um atalho na área de trabalho"; GroupD
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Cópia deste instalador, para o PDV voltar a esta versão se a próxima falhar.
-Source: "{srcexe}"; DestDir: "{app}\installer"; DestName: "FarmaERP-PDV-Setup.exe"; Flags: external ignoreversion
+Source: "{srcexe}"; DestDir: "{app}\installer"; DestName: "Suri-PDV-Setup.exe"; Flags: external ignoreversion
+
+[InstallDelete]
+; Sobras do nome antigo (FarmaERP): atalhos e a cópia do instalador.
+Type: files; Name: "{userprograms}\FarmaERP PDV\FarmaERP PDV.lnk"
+Type: dirifempty; Name: "{userprograms}\FarmaERP PDV"
+Type: files; Name: "{userdesktop}\FarmaERP PDV.lnk"
+Type: files; Name: "{app}\installer\FarmaERP-PDV-Setup.exe"
 
 [Icons]
-Name: "{group}\FarmaERP PDV"; Filename: "{app}\farmaerp_pdv.exe"
-Name: "{userdesktop}\FarmaERP PDV"; Filename: "{app}\farmaerp_pdv.exe"; Tasks: desktopicon
+Name: "{group}\Suri PDV"; Filename: "{app}\farmaerp_pdv.exe"
+Name: "{userdesktop}\Suri PDV"; Filename: "{app}\farmaerp_pdv.exe"; Tasks: desktopicon
 
 [Run]
 ; Também roda na instalação silenciosa da atualização: o PDV reabre sozinho.
-Filename: "{app}\farmaerp_pdv.exe"; Description: "Abrir o FarmaERP PDV"; Flags: nowait postinstall
+Filename: "{app}\farmaerp_pdv.exe"; Description: "Abrir o Suri PDV"; Flags: nowait postinstall
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\installer"

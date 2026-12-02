@@ -12,7 +12,7 @@ import { CorrectionDaysForm } from "./correction-ui";
 import { KeyRequestPanel, type KeyRequestRow } from "./key-request";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "Entrada de mercadoria · FarmaERP" };
+export const metadata: Metadata = { title: "Entrada de mercadoria · Suri" };
 
 interface CorrectionRow {
   id: string;

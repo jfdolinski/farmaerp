@@ -33,7 +33,7 @@ const asUser = (user, sql, params) => run((c) => setUser(c, user.id), sql, param
 const asWorker = (sql, params) => run((c) => c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'release', true)"), sql, params);
 const asTerminal = (terminal, sql, params) => run((c) => setTerminal(c, terminal.id), sql, params);
 const publish = (version, extra = {}) => asWorker('SELECT app.register_release($1::jsonb) AS id', [JSON.stringify({
-  app: 'pdv', platform: 'windows', version, fileName: `FarmaERP-PDV-Setup-${version}.exe`, size: 1234, sha256: sha(), signature: signature(),
+  app: 'pdv', platform: 'windows', version, fileName: `Suri-PDV-Setup-${version}.exe`, size: 1234, sha256: sha(), signature: signature(),
   notes: 'Teste', ...extra,
 })]).then((r) => r[0].id);
 const check = (terminal, current = v(0)) => asTerminal(terminal, 'SELECT app.terminal_update_check($1, $2) AS r', ['windows', current]).then((r) => r[0].r);
@@ -65,7 +65,7 @@ describe('versões do PDV', () => {
     await expect(asUser(a.admin, 'SELECT app.set_terminal_update_ring($1, $2)', [a.terminal1.id, 'beta'])).rejects.toSatisfy(hasCode('FA878'));
     await asUser(a.admin, 'SELECT app.set_terminal_update_ring($1, $2)', [a.terminal1.id, 'test']);
     const offered = await check(a.terminal1);
-    expect(offered).toMatchObject({ id, version: v(5), fileName: `FarmaERP-PDV-Setup-${v(5)}.exe`, size: 1234 });
+    expect(offered).toMatchObject({ id, version: v(5), fileName: `Suri-PDV-Setup-${v(5)}.exe`, size: 1234 });
     expect(await check(a.terminal1, v(5))).toBeNull();
     expect(await check(a.terminal1, v(6))).toBeNull();
     await expect(asTerminal(a.terminal2, 'SELECT app.terminal_release_file($1)', [id])).rejects.toSatisfy(hasCode('FA875'));

@@ -14,7 +14,7 @@ import {
   SERVICE_STATUS_LABELS,
 } from "./format";
 
-export const metadata: Metadata = { title: "Notas de serviço · FarmaERP" };
+export const metadata: Metadata = { title: "Notas de serviço · Suri" };
 
 interface ServiceInvoiceRow {
   id: string;

@@ -7,7 +7,7 @@ import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
 import { AUTH_ALERT_LABELS, AUTH_EVENT_LABELS, AUTH_METHOD_LABELS, AUTH_PURPOSE_LABELS } from "./labels";
 
-export const metadata: Metadata = { title: "Entradas no PDV · FarmaERP" };
+export const metadata: Metadata = { title: "Entradas no PDV · Suri" };
 
 interface AuthEventRow {
   id: string;

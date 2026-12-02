@@ -1,37 +1,37 @@
-# Contrato FarmaERP ↔ Flow (versão 3)
+# Contrato Suri ↔ Flow (versão 3)
 
-O FarmaERP define este contrato e o Flow o implementa. Tudo é HTTPS com JSON em UTF-8. Os exemplos
+O Suri define este contrato e o Flow o implementa. Tudo é HTTPS com JSON em UTF-8. Os exemplos
 usam só dados fictícios.
 
 ## Configuração
 
-- **Endereço:** a API do FarmaERP lê o endereço base do Flow da variável `FLOW_URL` (por exemplo,
+- **Endereço:** a API do Suri lê o endereço base do Flow da variável `FLOW_URL` (por exemplo,
   `https://flow.exemplo.com.br/api`). Sem ela, a ligação fica desligada.
-- **Chave por filial:** cada filial do FarmaERP é uma loja no Flow, com a própria chave.
+- **Chave por filial:** cada filial do Suri é uma loja no Flow, com a própria chave.
   - **Quem gera:** o Flow gera a chave, no formato `flw_` seguido de 16 a 200 caracteres
     `[A-Za-z0-9_-]`.
-  - **Onde cadastra:** a chave é cadastrada na retaguarda do FarmaERP, que a guarda cifrada.
+  - **Onde cadastra:** a chave é cadastrada na retaguarda do Suri, que a guarda cifrada.
   - **Como vai:** a chave vai no cabeçalho `Authorization: Bearer flw_...`, nunca na URL.
-  - **Conferência:** ao salvar a chave, o FarmaERP chama `GET /erp/v1/ping`.
-- **Limites:** o FarmaERP não segue redirecionamentos e espera até 15 segundos por resposta.
+  - **Conferência:** ao salvar a chave, o Suri chama `GET /erp/v1/ping`.
+- **Limites:** o Suri não segue redirecionamentos e espera até 15 segundos por resposta.
 
 ## Respostas e erros
 
-| Resposta do Flow | O que o FarmaERP faz |
+| Resposta do Flow | O que o Suri faz |
 | --- | --- |
 | 2xx | Sucesso. |
 | 401 ou 403 | Chave recusada: para de chamar o Flow com essa filial por 6 horas, até trocarem a chave. |
 | 408, 429, 5xx, tempo esgotado ou falha de rede | Tenta de novo, esperando 1, 2, 5, 15 e 30 minutos e depois de hora em hora. Na 48ª tentativa, a entrega fica como recusada. |
 | Outros 4xx | Recusa definitiva: a entrega fica como recusada e a retaguarda mostra o código. |
 
-Corpo de erro esperado (opcional): `{ "code": "TEXTO_CURTO" }`. O FarmaERP guarda só o status HTTP
+Corpo de erro esperado (opcional): `{ "code": "TEXTO_CURTO" }`. O Suri guarda só o status HTTP
 e esse `code` (até 40 caracteres de `[A-Z0-9_]`), nunca o corpo inteiro.
 
 ## 1. Conferir a chave
 
 `GET /erp/v1/ping` → `200 { "store": "Loja Centro" }`
 
-## 2. Entrega de venda do balcão (FarmaERP → Flow)
+## 2. Entrega de venda do balcão (Suri → Flow)
 
 A venda foi feita no caixa e o operador marcou "Entrega". Só sobem vendas com entrega. A venda pode
 estar paga na loja ou ficar para pagar na entrega.
@@ -71,7 +71,7 @@ estar paga na loja ou ficar para pagar na entrega.
 }
 ```
 
-- **Idempotência:** `id` é o identificador da entrega no FarmaERP. Se o mesmo `id` chegar de novo,
+- **Idempotência:** `id` é o identificador da entrega no Suri. Se o mesmo `id` chegar de novo,
   o Flow devolve a entrega que já existe (200), sem duplicar.
 - **Campos opcionais:** `recipient.name`, `recipient.phone`, `reference`, `note`,
   `scheduled_for` e `payment.change_for` podem faltar.
@@ -88,25 +88,25 @@ estar paga na loja ou ficar para pagar na entrega.
   - **Para o entregador:** o Flow mostra o combinado em palavras, por exemplo: "O cliente vai pagar
     R$ 35,30 em dinheiro e R$ 30,00 no cartão de crédito. Leve R$ 14,70 de troco (troco para R$ 50,00)."
 - **O que não vai:** CPF e dados de cartão.
-- **Campos novos:** o Flow ignora campos que não conhece. O FarmaERP pode acrescentar campos sem
+- **Campos novos:** o Flow ignora campos que não conhece. O Suri pode acrescentar campos sem
   mudar a versão.
 
 Resposta: `200` ou `201` com `{ "id": "ENT-123" }`. O `id` da resposta é o número da entrega no Flow
 (1 a 100 caracteres), que aparece na tela da venda.
 
-## 3. Cancelamento (FarmaERP → Flow)
+## 3. Cancelamento (Suri → Flow)
 
 A venda foi cancelada depois de a entrega já estar no Flow.
 
 `POST /erp/v1/deliveries/{id do Flow}/cancel` com `{ "reason": "sale_cancelled" }`
 
 - **Resposta:** `200`. O Flow também responde `200` se a entrega já estiver cancelada.
-- **Entrega já feita:** `409 { "code": "ALREADY_DELIVERED" }`. O FarmaERP mostra na venda que a
+- **Entrega já feita:** `409 { "code": "ALREADY_DELIVERED" }`. O Suri mostra na venda que a
   entrega não pôde ser cancelada.
 
-## 3a. Taxa de entrega (FarmaERP → Flow) — versão 2
+## 3a. Taxa de entrega (Suri → Flow) — versão 2
 
-O operador marca a venda como entrega e pede a taxa. O FarmaERP espera até 60 segundos; sem
+O operador marca a venda como entrega e pede a taxa. O Suri espera até 60 segundos; sem
 resposta (ou com erro), o operador digita a taxa.
 
 `POST /erp/v1/delivery-fee`
@@ -121,9 +121,9 @@ resposta (ou com erro), o operador digita a taxa.
 
 Resposta: `200 { "fee": "7.50" }`.
 
-## 3b. Andamento no FarmaERP (FarmaERP → Flow) — versão 2
+## 3b. Andamento no Suri (Suri → Flow) — versão 2
 
-O FarmaERP avisa o Flow de dois momentos da venda:
+O Suri avisa o Flow de dois momentos da venda:
 
 - **`accepted`:** a nota da venda (NFC-e ou NF-e) foi autorizada. Pode sair para a entrega.
 - **`finished`:** o caixa recebeu o retorno do entregador e baixou a entrega. Só acontece com
@@ -137,15 +137,15 @@ O FarmaERP avisa o Flow de dois momentos da venda:
 
 - **`at`:** a hora da autorização da nota ou da baixa.
 - **Resposta:** `200`. O Flow também responde `200` se o aviso repetir.
-- **Novas tentativas:** sem resposta, o FarmaERP tenta de novo em 1, 5 e 15 minutos e depois de hora
+- **Novas tentativas:** sem resposta, o Suri tenta de novo em 1, 5 e 15 minutos e depois de hora
   em hora, até 24 vezes. Outro `4xx` encerra o aviso.
 - **Ordem:** `finished` pode chegar sem `accepted` quando a nota ainda não foi autorizada. Depois de
   `finished`, `accepted` não vem mais.
 
-## 3c. Endereço corrigido (FarmaERP → Flow) — versão 3.2
+## 3c. Endereço corrigido (Suri → Flow) — versão 3.2
 
 Quando o Flow avisa que não achou o endereço no mapa (`delivery.problem` com `ADDRESS_NOT_FOUND`, seção
-5), o caixa corrige e o FarmaERP manda:
+5), o caixa corrige e o Suri manda:
 
 `POST /erp/v1/deliveries/{id do Flow}/address`, com o cabeçalho `X-Store-Cnpj: <CNPJ da filial>`
 
@@ -157,12 +157,12 @@ Quando o Flow avisa que não achou o endereço no mapa (`delivery.problem` com `
   00000-000`, só com vírgulas. O complemento vai em `reference` na entrega.
 - **Respostas:**
   - `200`: o Flow procura de novo no mapa;
-  - `409 ALREADY_ASSIGNED`: a loja já chamou o entregador. O FarmaERP guarda o endereço e tira o aviso;
+  - `409 ALREADY_ASSIGNED`: a loja já chamou o entregador. O Suri guarda o endereço e tira o aviso;
   - `409 CANCELLED`: a entrega foi cancelada ou ignorada;
   - `404 NOT_FOUND`: o id é de outra filial ou não existe;
   - `422 INVALID_ADDRESS`: o endereço tem menos de 5 ou mais de 300 caracteres.
 
-## 4. Pedidos do Flow (Flow → FarmaERP) — 9F-3b
+## 4. Pedidos do Flow (Flow → Suri) — 9F-3b
 
 `GET /erp/v1/orders?status=pending` → `{ "orders": [ ... ] }`
 
@@ -199,11 +199,11 @@ Cada pedido vem no formato abaixo:
 
 - **`fulfillment`:** `delivery` ou `pickup`.
 - **`status`:** `new` cria o orçamento. `cancelled` cancela o orçamento, se ainda não foi vendido.
-- **Confirmação:** depois de criar ou cancelar o orçamento, o FarmaERP confirma com
+- **Confirmação:** depois de criar ou cancelar o orçamento, o Suri confirma com
   `POST /erp/v1/orders/{id}/ack` e o corpo `{ "quote_code": "F000123", "result": "created" }`. O
   `result` pode ser `created`, `cancelled`, `already_sold` ou `rejected`. O Flow tira da lista de
   pendentes os pedidos confirmados.
-- **Frequência:** o FarmaERP busca os pedidos a cada 2 minutos e na hora em que recebe o webhook
+- **Frequência:** o Suri busca os pedidos a cada 2 minutos e na hora em que recebe o webhook
   `order.created`.
 - **Cliente:** o orçamento é ligado ao cliente da loja pelo `document` (CPF ou CNPJ, único no grupo
   econômico).
@@ -214,7 +214,7 @@ Cada pedido vem no formato abaixo:
   - Cliente que já existe não tem o nome nem o e-mail alterados.
   - `phone` (10 ou 11 dígitos) e `address` entram nas listas de telefones e endereços do cliente.
     Não viram principal, e os principais da loja não mudam. O que já existe na lista não é repetido.
-    Assim, um telefone ou endereço que o cliente trocou no Flow passa a constar no FarmaERP.
+    Assim, um telefone ou endereço que o cliente trocou no Flow passa a constar no Suri.
   - `address` precisa de `street`, `city` e `state`; o resto pode ser nulo. CEP inválido fica de
     fora. Endereço recusado (UF desconhecida, campo longo demais) também fica de fora, e o cliente e
     o pedido seguem. E-mail inválido não é gravado.
@@ -222,7 +222,7 @@ Cada pedido vem no formato abaixo:
   - Pedido repetido (o mesmo `id` antes do ack) não cria outro cliente. Pedido cancelado não cadastra
     nada.
 
-## 4b. Cliente pelo CPF (Flow → FarmaERP)
+## 4b. Cliente pelo CPF (Flow → Suri)
 
 O Flow consulta o cliente ao gravar cada pedido. Com o cadastro, o cliente confere ou troca o telefone
 e o endereço no Flow.
@@ -262,9 +262,9 @@ com o corpo `{ "document": "52998224725" }`.
 - O CPF não é gravado no log. Erro ou demora na busca não impede o pedido, que desce com
   `found: null`.
 
-## 4a. Separação do pedido (FarmaERP → Flow) — versão 3
+## 4a. Separação do pedido (Suri → Flow) — versão 3
 
-A loja separa o pedido antes de vendê-lo. O FarmaERP avisa o Flow do andamento e manda as alterações
+A loja separa o pedido antes de vendê-lo. O Suri avisa o Flow do andamento e manda as alterações
 para o cliente aceitar no app. Os avisos de um mesmo pedido saem na ordem em que aconteceram: o
 seguinte só vai depois de o anterior ter resposta.
 
@@ -287,7 +287,7 @@ seguinte só vai depois de o anterior ter resposta.
   "Venda cancelada na loja" e o `sale_code`.
 - **`invoiced` (versão 3.1):** a venda do pedido foi concluída no caixa. Ela leva o `sale_code` e o
   `total` da venda.
-  - **Entrega:** o `delivery_id` é o id da entrega no FarmaERP. O Flow manda a situação dessa
+  - **Entrega:** o `delivery_id` é o id da entrega no Suri. O Flow manda a situação dessa
     entrega pelo aviso `delivery.status` (seção 5) com esse id (atribuída a romaneio, saiu,
     entregue). Ela aparece na venda e no controle de entregas do caixa.
   - **Retirada:** o `delivery_id` vem nulo.
@@ -324,20 +324,20 @@ Quando a loja muda produto ou quantidade, o pedido fica esperando o cliente.
 ### Respostas
 
 - **Resposta esperada:** `200`. O Flow também responde `200` se o aviso repetir.
-- **Sem resposta, `404` ou `405`:** o FarmaERP tenta de novo em 1, 5 e 15 minutos e depois de
-  hora em hora, até 24 vezes. Assim, o FarmaERP pode ir ao ar antes da rota existir no Flow.
+- **Sem resposta, `404` ou `405`:** o Suri tenta de novo em 1, 5 e 15 minutos e depois de
+  hora em hora, até 24 vezes. Assim, o Suri pode ir ao ar antes da rota existir no Flow.
 - **Outro `4xx`:** encerra o aviso. Por exemplo, `{ "code": "ORDER_CLOSED" }` quando o pedido já
   foi fechado no Flow.
 
-## 5. Webhook (Flow → FarmaERP) — 9F-3b
+## 5. Webhook (Flow → Suri) — 9F-3b
 
-`POST {API do FarmaERP}/integrations/flow/branches/{id da filial no FarmaERP}/webhook`
+`POST {API do Suri}/integrations/flow/branches/{id da filial no Suri}/webhook`
 
 - **Cabeçalhos:**
   - `X-Flow-Timestamp`: segundos Unix;
   - `X-Flow-Signature: sha256=<hex>`, que é o HMAC-SHA256 de `"{timestamp}.{corpo cru}"` com a chave
     da filial.
-- **Validade:** o FarmaERP recusa assinatura errada e timestamp fora de 5 minutos.
+- **Validade:** o Suri recusa assinatura errada e timestamp fora de 5 minutos.
 - **Respostas:** `200 { "status": "ok" }` aceito; `200 { "status": "ignored" }` evento desconhecido ou
   entrega que não é da filial; `401` assinatura, horário ou filial que não confere (sempre a mesma
   resposta); `400` evento fora do formato. Só o `5xx` vale nova tentativa.
@@ -350,18 +350,18 @@ Eventos:
 { "event": "order.change_answered", "order_id": "PED-9001", "change_id": "0195f3a0-0000-7000-8000-0000000000c1", "accepted": true }
 ```
 
-- **`delivery_id`:** o `id` que o FarmaERP enviou ao criar a entrega.
+- **`delivery_id`:** o `id` que o Suri enviou ao criar a entrega.
 - **`status` de `delivery.status`:** `assigned` (entrou num romaneio), `accepted`,
   `out_for_delivery`, `delivered`, `failed` ou `cancelled`. Avisos mais antigos que o último
   recebido são ignorados.
 - **`route` (opcional, versão 2):** o romaneio da entrega: `code` (até 40 caracteres) e `driver`
   (nome do entregador, até 120). Os dois podem faltar. Um campo que não vem mantém o último recebido.
   O caixa e a venda mostram o romaneio e o entregador.
-- **`order.created`:** só um aviso. O FarmaERP busca o pedido pela rota 4.
+- **`order.created`:** só um aviso. O Suri busca o pedido pela rota 4.
 - **`delivery.problem` (versão 3.2):** a entrega parou antes de virar chamada.
 
   ```json
-  { "event": "delivery.problem", "delivery_id": "<id da entrega no FarmaERP>", "flow_id": "FE-11", "at": "2026-12-01T23:14:00.000Z",
+  { "event": "delivery.problem", "delivery_id": "<id da entrega no Suri>", "flow_id": "FE-11", "at": "2026-12-01T23:14:00.000Z",
     "problem": { "code": "ADDRESS_NOT_FOUND", "fixed_in": "farmaerp", "message": "...", "fix": "...", "detail": null } }
   ```
 
@@ -379,14 +379,14 @@ Eventos:
     alteração não é a última, o pedido já fechou ou não é da filial; `400` quando falta campo ou o
     formato está errado.
 
-## 6. Produtos da filial (Flow → FarmaERP)
+## 6. Produtos da filial (Flow → Suri)
 
 O Flow busca a lista de produtos de cada filial para montar a loja online e a venda pelo aplicativo.
 Chama a cada atualização do catálogo (15 minutos por padrão, configurável por filial). A mesma rota
 alimenta as etiquetas, os posts e as telas de preço; a lista do dia das etiquetas usa o filtro
 `updated_since`.
 
-`GET {API do FarmaERP}/integrations/flow/branches/{id da filial no FarmaERP}/products?limit=1000[&updated_since=...][&cursor=...]`
+`GET {API do Suri}/integrations/flow/branches/{id da filial no Suri}/products?limit=1000[&updated_since=...][&cursor=...]`
 
 - **Endereço:** mesmo prefixo e mesmo endereço base do webhook (seção 5). Só HTTPS, sem
   redirecionamento.
@@ -426,7 +426,7 @@ Resposta `200`:
 ```
 
 - **Sempre vêm:**
-  - `code`: código do produto no FarmaERP, o mesmo que o pedido do Flow manda em
+  - `code`: código do produto no Suri, o mesmo que o pedido do Flow manda em
     `items[].product_code` (seção 4);
   - `name`: nome do produto;
   - `price`: preço de venda da filial;

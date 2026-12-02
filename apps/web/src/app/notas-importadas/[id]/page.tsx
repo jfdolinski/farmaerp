@@ -8,7 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { brl, dateTimeText } from "../../vendas/labels";
 import { documentText, ENTRY_KINDS, KIND_LABELS } from "../labels";
 
-export const metadata: Metadata = { title: "Nota importada · FarmaERP" };
+export const metadata: Metadata = { title: "Nota importada · Suri" };
 
 type Params = Promise<{ id: string }>;
 

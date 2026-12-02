@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { BranchActiveButton, CreateProgramForm, CredentialsForm, ProgramActiveButton, RemoveRuleButton, RuleForm } from "./ui";
 
-export const metadata: Metadata = { title: "PBM · FarmaERP" };
+export const metadata: Metadata = { title: "PBM · Suri" };
 
 type SearchParams = Promise<{ aba?: string | string[]; de?: string; ate?: string; filial?: string }>;
 

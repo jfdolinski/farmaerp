@@ -50,7 +50,7 @@ void main() {
     final signer = badSignature ? await Ed25519().newKeyPair() : keys;
     final signature = await Ed25519().sign(manifest.message(), keyPair: signer);
     return AvailableRelease(
-      id: id, app: 'pdv', platform: 'windows', version: version, fileName: 'FarmaERP-PDV-Setup-$version.exe',
+      id: id, app: 'pdv', platform: 'windows', version: version, fileName: 'Suri-PDV-Setup-$version.exe',
       size: content.length, sha256: sha, signature: base64.encode(signature.bytes),
     );
   }
@@ -63,7 +63,7 @@ void main() {
     currentVersion: version,
     platform: platform,
     publicKeys: [publicKey],
-    installerCache: File('${root.path}/app/installer/FarmaERP-PDV-Setup.exe'),
+    installerCache: File('${root.path}/app/installer/Suri-PDV-Setup.exe'),
     launch: (installer, arguments) async => launched.add([installer, arguments]),
   );
 
@@ -76,7 +76,7 @@ void main() {
     File('${root.path}/data/farmaerp.db')
       ..createSync(recursive: true)
       ..writeAsStringSync('banco da versão 1.0.0');
-    File('${root.path}/app/installer/FarmaERP-PDV-Setup.exe')
+    File('${root.path}/app/installer/Suri-PDV-Setup.exe')
       ..createSync(recursive: true)
       ..writeAsStringSync('instalador 1.0.0');
   });
@@ -149,7 +149,7 @@ void main() {
     expect(launched.single[1], silentInstallArguments);
     expect(File(launched.single[0] as String).readAsStringSync(), 'instalador 1.1.0');
     expect(File('${root.path}/updates/backup/1.0.0/farmaerp.db').readAsStringSync(), 'banco da versão 1.0.0');
-    expect(File('${root.path}/updates/rollback/FarmaERP-PDV-Setup-1.0.0.exe').readAsStringSync(), 'instalador 1.0.0');
+    expect(File('${root.path}/updates/rollback/Suri-PDV-Setup-1.0.0.exe').readAsStringSync(), 'instalador 1.0.0');
     expect(updates.hasReady, isFalse);
   });
 
@@ -228,7 +228,7 @@ void main() {
       currentVersion: '1.0.0',
       platform: 'windows',
       publicKeys: [publicKey],
-      installerCache: File('${root.path}/app/installer/FarmaERP-PDV-Setup.exe'),
+      installerCache: File('${root.path}/app/installer/Suri-PDV-Setup.exe'),
       launch: (installer, arguments) async => launched.add([installer, arguments]),
     );
     await updates.load();
@@ -253,7 +253,7 @@ void main() {
   });
 
   test('sem instalador anterior não há como voltar; fora do Windows nada acontece', () async {
-    File('${root.path}/app/installer/FarmaERP-PDV-Setup.exe').deleteSync();
+    File('${root.path}/app/installer/Suri-PDV-Setup.exe').deleteSync();
     final content = utf8.encode('instalador 1.1.0');
     api.offered = await release(content);
     api.content = content;

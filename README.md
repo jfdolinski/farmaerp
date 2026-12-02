@@ -1,7 +1,14 @@
-# FarmaERP
+# Suri
 
 ERP para farmácia com PDV híbrido offline-first, retaguarda web e API de integrações.
 A referência do projeto é o [docs/base.md](docs/base.md).
+
+## Marca
+
+- **Nome:** Suri (de suricato). O produto se chamava FarmaERP; o nome antigo continua só em identificadores técnicos, que não aparecem para o usuário e não podem mudar sem quebrar instalações: usuários e nome do banco (`farmaerp_app`), pacotes `@farmaerp/*`, o executável `farmaerp_pdv.exe`, `br.com.farmaerp`, o arquivo `farmaerp.db`, os textos assinados (`farmaerp-release-v1`) e as variáveis `FARMAERP_*`.
+- **Desenhos:** `docs/brand/suri-icone.svg` (ícone: suricato claro no quadrado vermelho) e `docs/brand/suri-suricato.svg` (só o suricato). Deles saem o `favicon.ico` da retaguarda, o `app_icon.ico` do Windows, os `ic_launcher.png` do Android e a marca das telas de entrada.
+- **Cores:** vermelho `#C8401F` e creme `#FFF8F0`, só no logotipo e na tela de entrada. Os botões de ação usam tinta escura, para não se confundirem com o vermelho de erro. No PDV a cor da tela continua sendo a do terminal (Aparência).
+- **Fonte:** Outfit (SIL Open Font License) no logotipo e nos títulos da retaguarda, servida pelo próprio site e embutida no PDV.
 
 ## Estrutura
 
@@ -170,8 +177,8 @@ O aparelho guarda uma chave Ed25519, responde a um desafio assinado e recebe um 
 
 ### Instalador e atualização automática (PDV)
 
-- **Instalador Windows** (`apps/pdv/installer/farmaerp-pdv.iss`, Inno Setup 6): "avançar e concluir", por usuário em `%LOCALAPPDATA%ProgramsFarmaERP PDV`, sem pedir administrador. Guarda uma cópia de si mesmo em `{app}installer`, usada para voltar a esta versão. Os dados (banco local e chave do terminal, em `%APPDATA%`) ficam na desinstalação e na atualização.
-- **Gerar na máquina:** em `apps/pdv`, `powershell -ExecutionPolicy Bypass -File tool/build-installer.ps1 -Version 1.2.3 -ApiUrl https://... -AppEnv homologation` (precisa do Inno Setup 6). Sai em `build/installer/FarmaERP-PDV-Setup-1.2.3.exe`.
+- **Instalador Windows** (`apps/pdv/installer/farmaerp-pdv.iss`, Inno Setup 6): "avançar e concluir", por usuário em `%LOCALAPPDATA%ProgramsSuri PDV`, sem pedir administrador. Guarda uma cópia de si mesmo em `{app}installer`, usada para voltar a esta versão. Os dados (banco local e chave do terminal, em `%APPDATA%`) ficam na desinstalação e na atualização.
+- **Gerar na máquina:** em `apps/pdv`, `powershell -ExecutionPolicy Bypass -File tool/build-installer.ps1 -Version 1.2.3 -ApiUrl https://... -AppEnv homologation` (precisa do Inno Setup 6). Sai em `build/installer/Suri-PDV-Setup-1.2.3.exe`.
 - **Publicar uma versão:** crie a tag `pdv-v1.2.3` no `main`. O workflow "Versão do PDV" roda os testes, gera o instalador, guarda como artefato, assina (`UPDATE_SIGNING_KEY`) e envia à homologação (`RELEASE_UPLOAD_TOKEN`), só para os terminais de teste. Ele não roda em PR (a máquina Windows conta minutos em dobro); para só gerar o instalador, rode-o à mão (Actions → Versão do PDV → Run workflow).
 - **No PDV** (`lib/update/`): a cada 30 minutos (e na abertura) pergunta à central, baixa em segundo plano retomando de onde parou, confere tamanho, SHA-256 e assinatura (chaves em `update_signature.dart`, iguais às de `scripts/release/update-keys.json`, conferido por teste). Arquivo que não confere é apagado e informado, e a versão não é tentada de novo.
 - **Momento seguro:** a versão baixada é aplicada depois do fechamento de caixa ou na próxima abertura do PDV, nunca com venda em andamento. Antes, o PDV copia o banco local e o instalador da versão atual; abre o instalador sem perguntas e fecha. O instalador reabre o PDV.
@@ -457,7 +464,7 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Número da venda:** contador do terminal, que continua do último número que a central recebeu (`last_sale_number` nos dados fiscais), mesmo se o banco local se perder.
 - **Comprovante não fiscal:** 48 colunas para bobina de 80 mm.
   - Impressora térmica em ESC/POS pela fila do Windows (tipo RAW, página 860 para os acentos), escolhida no ícone de impressora do caixa.
-  - Sem impressora configurada, sai em PDF em `Documentos\FarmaERP\comprovantes`.
+  - Sem impressora configurada, sai em PDF em `Documentos\Suri\comprovantes`.
   - Falha na impressão não desfaz a venda e mostra "Reimprimir".
 - **Atalhos:** F2 vai para a leitura, F3 puxa o orçamento, F4 identifica o cliente, F6 sangria, F7 suprimento, F8 fecha o caixa, F9 devolução, F10 abre o pagamento, Esc volta.
 - **Foco:** o cursor sempre volta para o campo obrigatório da vez.

@@ -12,7 +12,7 @@ import { CreateDiscountForm, CustomerGroupForm, EndDiscountButton, SimulatorForm
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "Descontos · FarmaERP" };
+export const metadata: Metadata = { title: "Descontos · Suri" };
 
 type SearchParams = Promise<{ historico?: string | string[]; aba?: string | string[] }>;
 

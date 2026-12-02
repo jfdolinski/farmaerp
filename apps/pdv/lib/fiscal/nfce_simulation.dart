@@ -21,7 +21,7 @@ String simulatedProcXml({required String nfeXml, required String accessKey, requ
   final received = brasiliaTime(at);
   return '<?xml version="1.0" encoding="UTF-8"?>'
       '<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">$nfe'
-      '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>FARMAERP-SIMULADA</verAplic><chNFe>$accessKey</chNFe>'
+      '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SURI-SIMULADA</verAplic><chNFe>$accessKey</chNFe>'
       '<dhRecbto>$received</dhRecbto><nProt>$protocol</nProt><cStat>100</cStat><xMotivo>$simulatedReason</xMotivo>'
       '</infProt></protNFe></nfeProc>';
 }

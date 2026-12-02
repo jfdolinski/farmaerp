@@ -17,7 +17,7 @@ type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 const WORKER = { worker: 'postal' };
 const TIMEOUT_MS = 5_000;
 // O ViaCEP pede identificação: nome genérico do sistema, sem dado de ninguém.
-const HEADERS = { 'User-Agent': 'FarmaERP/1.0', Accept: 'application/json' };
+const HEADERS = { 'User-Agent': 'Suri/1.0', Accept: 'application/json' };
 const UF = /^[A-Z]{2}$/;
 
 const text = (value: unknown): string | null => {

@@ -3676,7 +3676,7 @@ g=o==null?null:o.ae("enderEmit")
 if(B.at(n,"CNPJ").length!==0)f=B.An(B.at(n,"CNPJ"))
 else{a1=B.at(n,"CPF")
 f=a1.length===11?A.z.F(a1,0,3)+"."+A.z.F(a1,3,6)+"."+A.z.F(a1,6,9)+"-"+A.z.aD(a1,9):a1}e=a2==null?"":B.at(a2,"nProt")+" - "+B.Au(B.at(a2,"dhRegEvento"))
-d=B.pf("FarmaERP","Carta de corre\xe7\xe3o "+B.at(p,"nNF"))
+d=B.pf("Suri","Carta de corre\xe7\xe3o "+B.at(p,"nNF"))
 d.dn(B.xl(new B.vU(k,j,a0==="2",h,new B.vX(k),new B.vW(),new B.vT(j,i),o,b,g,m,p,n,f,e,a2,new B.vS(i),a,l),new B.vV(j),null,A.mu,A.ea))
 q=d.bN()
 s=1
@@ -3819,7 +3819,7 @@ p.push("EMITIDA EM CONTING\xcaNCIA ("+l+") em "+B.xQ(B.D(c0,"dhCont"))+". Motivo
 for(l=B.c5(b9,"refNFe"),b=J.b8(l.a),l=new B.c2(b,l.b,l.$ti.h("c2<1>"));l.t();)p.push("Nota referenciada: "+B.xU(B.u5(b.gG()))+".")
 p.push(B.D(b9.ae("infAdic"),"infCpl"))
 b6=new B.bF(p,t.dA.a(new B.w_()),t.cF).bj(0,"\n")
-b7=B.pf("FarmaERP","DANFE "+B.D(c0,"nNF"))
+b7=B.pf("Suri","DANFE "+B.D(c0,"nNF"))
 b7.dn(B.xl(new B.w0(a5,a7,a9,b2,c,b5,b6,g),new B.w1(h),new B.w2(c0,k,h),A.mt,A.ea))
 q=b7.bN()
 s=1
@@ -4021,7 +4021,7 @@ vE:function vE(){},
 y3(a,b){var s=0,r=B.e8(t.D),q,p,o
 var $async$y3=B.e9(function(c,d){if(c===1)return B.e4(d,r)
 for(;;)switch(s){case 0:p=new B.aS(A.aE)
-o=B.pf("FarmaERP",B.AP(a))
+o=B.pf("Suri",B.AP(a))
 o.dn(B.xl(new B.w9(a,new B.aS(A.aF),b,p),new B.wa(p),null,A.mv,A.ea))
 q=o.bN()
 s=1
@@ -13115,7 +13115,7 @@ p.k("finNFe",""+s.Q)
 p.k("indFinal",q.f?"1":"0")
 p.k("indPres",""+s.as)
 p.k("procEmi","0")
-p.k("verProc","FarmaERP "+s.y)
+p.k("verProc","Suri "+s.y)
 if(o!==1){o=s.cy
 o.toString
 p.k("dhCont",B.AX(o))

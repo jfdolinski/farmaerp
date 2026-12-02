@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./shell.module.css";
+import { SuriIcon } from "../brand/suri-mark";
 
 export interface NavLink {
   href: string;
@@ -32,18 +33,40 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
   const pathname = usePathname();
   const current = groups.find((group) => group.links.some((link) => isActive(pathname, link.href)))?.label;
   const [choices, setChoices] = useState<Record<string, boolean>>(() => ({ ...remembered.groups }));
+  const [shownPath, setShownPath] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const nav = useRef<HTMLElement>(null);
 
+  // Ao abrir uma tela, o grupo dela aparece aberto, mesmo que tenha sido recolhido antes.
+  if (shownPath !== pathname) {
+    setShownPath(pathname);
+    if (current && choices[current] === false) {
+      const next = { ...choices, [current]: true };
+      remember({ groups: next });
+      setChoices(next);
+    }
+  }
+
+  // Volta para onde o menu estava e garante que o item da tela aberta fique à vista.
   useLayoutEffect(() => {
-    if (nav.current) nav.current.scrollTop = remembered.scroll;
-  }, []);
+    const element = nav.current;
+    if (!element) return;
+    element.scrollTop = remembered.scroll;
+    element.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
 
   const isOpen = (label: string) => choices[label] ?? label === current;
   const toggle = (label: string) => {
     const next = { ...choices, [label]: !isOpen(label) };
     remember({ groups: next });
     setChoices(next);
+  };
+  const anyOpen = groups.some((group) => isOpen(group.label));
+  const setAll = (open: boolean) => {
+    const next = Object.fromEntries(groups.map((group) => [group.label, open]));
+    remember({ groups: next, scroll: 0 });
+    setChoices(next);
+    if (nav.current) nav.current.scrollTop = 0;
   };
 
   return (
@@ -60,12 +83,13 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
       {drawer && <div className={styles.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
       <aside id="menu-principal" className={styles.sidebar} data-open={drawer} data-shell="">
         <Link href="/terminais" className={styles.brand}>
-          <span className={styles.brandMark} aria-hidden="true" />
-          FarmaERP
+          <SuriIcon className={styles.brandMark} />
+          <span className={styles.brandName}>suri</span>
         </Link>
         <nav
           aria-label="Principal"
           className={styles.groups}
+          data-shell-nav=""
           ref={nav}
           onScroll={(event) => remember({ scroll: event.currentTarget.scrollTop })}
         >
@@ -109,6 +133,11 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
             );
           })}
         </nav>
+        <div className={styles.sidebarFoot}>
+          <button type="button" className={styles.collapseAll} onClick={() => setAll(!anyOpen)}>
+            {anyOpen ? "Recolher todos os menus" : "Expandir todos os menus"}
+          </button>
+        </div>
       </aside>
     </>
   );

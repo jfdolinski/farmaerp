@@ -1009,7 +1009,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA674': ErrorCatalogEntry(
     code: 'FA674',
     message: 'O aviso do Flow não foi aceito.',
-    action: 'Confira se a chave da loja no Flow é a mesma cadastrada no FarmaERP.',
+    action: 'Confira se a chave da loja no Flow é a mesma cadastrada no Suri.',
     retryable: false,
   ),
   'FA675': ErrorCatalogEntry(

@@ -54,7 +54,7 @@ Future<Uint8List> buildCorrectionPdf(String eventXml, String nfeXml) async {
   final recipientDocument = _t(dest, 'CNPJ').isNotEmpty ? _cnpj(_t(dest, 'CNPJ')) : _cpf(_t(dest, 'CPF'));
   final protocol = answer == null ? '' : '${_t(answer, 'nProt')} - ${_dateTime(_t(answer, 'dhRegEvento'))}';
 
-  final document = pw.Document(title: 'Carta de correção ${_t(ide, 'nNF')}', author: 'FarmaERP');
+  final document = pw.Document(title: 'Carta de correção ${_t(ide, 'nNF')}', author: 'Suri');
   document.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.all(12 * PdfPageFormat.mm),

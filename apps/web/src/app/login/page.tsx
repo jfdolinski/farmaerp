@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { apiFetch } from "@/lib/api";
 import { LoginForm } from "./form";
+import { SuriFigure } from "../brand/suri-mark";
 import login from "./login.module.css";
 
-export const metadata: Metadata = { title: "Entrar · FarmaERP" };
+export const metadata: Metadata = { title: "Entrar · Suri" };
 
 type SearchParams = Promise<{ next?: string; expired?: string }>;
 
@@ -30,8 +31,8 @@ async function LoginScreen({ searchParams }: { searchParams: SearchParams }) {
         <img className={login.backdrop} src={`/login/imagem?v=${version}`} alt="" />
       )}
       <span className={login.mark}>
-        <span className={login.cross} aria-hidden="true" />
-        FarmaERP
+        <SuriFigure className={login.figure} />
+        suri
       </span>
       <section className={login.card} aria-labelledby="entrar-titulo">
         <h1 id="entrar-titulo">Entrar</h1>

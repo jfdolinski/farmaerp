@@ -6,7 +6,7 @@ import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Liberações · FarmaERP" };
+export const metadata: Metadata = { title: "Liberações · Suri" };
 
 interface ReleaseRow {
   id: string;

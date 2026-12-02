@@ -39,6 +39,14 @@ flutter:
   # vida MiniFASNet int8 (Apache 2.0). Rodam no próprio PDV; a imagem nunca sai da memória.
   assets:
     - assets/face/
+    # Marca do Suri (o suricato da tela de entrada).
+    - assets/brand/
+  # Outfit Light (SIL Open Font License, assets/fonts/OFL.txt): só o nome "suri" da marca.
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Light.ttf
+          weight: 300
 
 hooks:
   user_defines:

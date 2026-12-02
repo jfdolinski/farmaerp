@@ -9,7 +9,7 @@ import { CategoryOption, CreateRuleForm, EditRuleForm, GroupOption, NamedOption,
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "Regras · FarmaERP" };
+export const metadata: Metadata = { title: "Regras · Suri" };
 
 // O mesmo limite de app.list_product_rules.
 const RULES_LIMIT = 500;

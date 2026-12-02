@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateText, PayableRow, STATUS_LABELS } from "./format";
 import { PayForm, PaymentList } from "./ui";
 
-export const metadata: Metadata = { title: "Contas a pagar · FarmaERP" };
+export const metadata: Metadata = { title: "Contas a pagar · Suri" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

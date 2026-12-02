@@ -1,8 +1,8 @@
-# Gera o instalador do FarmaERP PDV para Windows.
+# Gera o instalador do Suri PDV para Windows.
 # Uso (em apps/pdv):
 #   powershell -ExecutionPolicy Bypass -File tool/build-installer.ps1 -Version 1.2.3 `
 #     -ApiUrl https://farmaerp-hom-api.b6nhiy.easypanel.host -AppEnv homologation
-# Resultado: build\installer\FarmaERP-PDV-Setup-1.2.3.exe
+# Resultado: build\installer\Suri-PDV-Setup-1.2.3.exe
 # Precisa do Inno Setup 6 (ISCC.exe). No CI do GitHub (windows-latest) ele já vem instalado.
 param(
   [Parameter(Mandatory = $true)][string]$Version,
@@ -46,7 +46,7 @@ try {
   New-Item -ItemType Directory -Force $output | Out-Null
   & $iscc "/DAppVersion=$Version" "/DSourceDir=$source" "/DOutputDir=$output" (Join-Path $root 'installer\farmaerp-pdv.iss')
   if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar o instalador.' }
-  Write-Host "Instalador: $(Join-Path $output "FarmaERP-PDV-Setup-$Version.exe")"
+  Write-Host "Instalador: $(Join-Path $output "Suri-PDV-Setup-$Version.exe")"
 } finally {
   Pop-Location
 }

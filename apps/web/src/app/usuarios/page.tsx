@@ -22,7 +22,7 @@ import { AUTH_MODE_LABELS } from "../entradas-pdv/labels";
 import { dateTimeText } from "../vendas/labels";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Usuários · FarmaERP" };
+export const metadata: Metadata = { title: "Usuários · Suri" };
 
 export default function UsersPage() {
   return (

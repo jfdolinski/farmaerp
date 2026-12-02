@@ -26,7 +26,7 @@ String flowAddressOf(Map<String, Object?> address) => flowAddressLine(
   postalCode: address['postal_code'] as String?,
 );
 
-/// Tamanho máximo da referência da entrega no FarmaERP.
+/// Tamanho máximo da referência da entrega no Suri.
 const flowReferenceMax = 200;
 
 /// Referência para o entregador: o complemento na frente da referência (`Apto 12. Ref.: perto do

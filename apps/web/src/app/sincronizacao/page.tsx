@@ -8,7 +8,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { ResolveForm, RetryForm } from "./ui";
 
-export const metadata: Metadata = { title: "Sincronização · FarmaERP" };
+export const metadata: Metadata = { title: "Sincronização · Suri" };
 
 interface ConflictRow {
   id: string;

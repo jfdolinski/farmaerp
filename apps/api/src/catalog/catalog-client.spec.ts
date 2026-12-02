@@ -97,7 +97,7 @@ describe('cliente HTTP do Catálogo', () => {
     const result = await client(() => new Response(null, { status: 304 })).catalog('W/"1"');
     expect(result).toEqual({ unchanged: true });
     expect(calls[0].url).toBe(`${BASE}/api/v1/catalog.json`);
-    expect(calls[0].headers).toMatchObject({ 'X-Api-Key': 'cat_segredo', 'X-Origem': 'FarmaERP', 'If-None-Match': 'W/"1"' });
+    expect(calls[0].headers).toMatchObject({ 'X-Api-Key': 'cat_segredo', 'X-Origem': 'Suri', 'If-None-Match': 'W/"1"' });
     expect(calls[0].url).not.toContain('cat_segredo');
 
     const full = await client(() => Response.json({ items: [{ id: 1 }] }, { headers: { ETag: 'W/"2"' } })).catalog(null);
@@ -109,7 +109,7 @@ describe('cliente HTTP do Catálogo', () => {
     expect((await client(() => new Response('x', { status: 401 })).catalog(null).catch((e: Error) => e.message)))
       .toBe('O Catálogo recusou a chave de acesso. Confira a CATALOG_API_KEY da API.');
     expect((await client(() => new Response('x', { status: 403 })).barcode('1').catch((e: Error) => e.message)))
-      .toBe('A empresa do FarmaERP está suspensa ou cancelada no Catálogo.');
+      .toBe('A empresa do Suri está suspensa ou cancelada no Catálogo.');
     expect((await client(() => new Response('x', { status: 503 })).catalog(null).catch((e: Error) => e.message)))
       .toBe('O Catálogo respondeu com erro (503).');
     await expect(client(() => new Response('x', { status: 401 })).catalog(null)).rejects.toBeInstanceOf(CatalogUnavailable);

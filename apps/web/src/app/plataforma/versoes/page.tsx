@@ -7,7 +7,7 @@ import { ErrorNotice } from "../../error-notice";
 import { ReleaseActions } from "./ui";
 import styles from "../../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Versões do PDV · FarmaERP" };
+export const metadata: Metadata = { title: "Versões do PDV · Suri" };
 
 interface ReleaseRow {
   id: string;

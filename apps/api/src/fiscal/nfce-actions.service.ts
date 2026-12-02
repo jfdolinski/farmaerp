@@ -64,7 +64,7 @@ export function simulatedCancel(context: EventContext, now = new Date()): Cancel
   const protocol = `999${String(now.getTime() % 1_000_000_000_000).padStart(12, '0')}`;
   const registeredAt = now.toISOString();
   const xml = '<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><retEvento versao="1.00"><infEvento>'
-    + `<tpAmb>2</tpAmb><verAplic>FARMAERP-SIMULADA</verAplic><cStat>135</cStat>`
+    + `<tpAmb>2</tpAmb><verAplic>SURI-SIMULADA</verAplic><cStat>135</cStat>`
     + `<xMotivo>Evento registrado (SIMULADO: homologacao, nao enviado a Sefaz)</xMotivo><chNFe>${context.access_key}</chNFe>`
     + `<tpEvento>110111</tpEvento><dhRegEvento>${registeredAt}</dhRegEvento><nProt>${protocol}</nProt></infEvento></retEvento></procEventoNFe>`;
   return { protocol, status: '135', xml, registeredAt, sefaz: 'Simulado (sem Sefaz)' };

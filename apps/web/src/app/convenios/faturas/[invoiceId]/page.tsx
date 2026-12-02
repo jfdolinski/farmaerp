@@ -9,7 +9,7 @@ import { CancelInvoiceForm, PayInvoiceForm, PrintButton } from "../../ui";
 import styles from "../../../terminais/page.module.css";
 import print from "../../print.module.css";
 
-export const metadata: Metadata = { title: "Fatura do convênio · FarmaERP" };
+export const metadata: Metadata = { title: "Fatura do convênio · Suri" };
 
 type Params = Promise<{ invoiceId: string }>;
 

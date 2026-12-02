@@ -15,7 +15,7 @@ import {
   MoveBranchForm,
 } from "./ui";
 
-export const metadata: Metadata = { title: "Empresas · FarmaERP" };
+export const metadata: Metadata = { title: "Empresas · Suri" };
 
 interface Structure {
   canManage: boolean;

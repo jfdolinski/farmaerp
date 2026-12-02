@@ -8,7 +8,7 @@ import { AddEntryForm, CategoryRow, EntryRow, GroupRow, ProductStructure } from 
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
-export const metadata: Metadata = { title: "Estrutura de produtos · FarmaERP" };
+export const metadata: Metadata = { title: "Estrutura de produtos · Suri" };
 
 type SearchParams = Promise<{ aba?: string | string[] }>;
 

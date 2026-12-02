@@ -90,7 +90,7 @@ const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
 /**
- * Converte o item do Catálogo. Fica de fora a imagem padrão (o FarmaERP mostra a dele) e o que não é
+ * Converte o item do Catálogo. Fica de fora a imagem padrão (o Suri mostra a dele) e o que não é
  * endereço do próprio Catálogo. Sem id ou sem nome, o item é ignorado (null).
  */
 export function mapItem(item: ExternalItem, baseUrl: string): MappedItem | null {
@@ -150,7 +150,7 @@ function details(item: ExternalItem): MappedItem['details'] {
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-const ORIGIN = 'FarmaERP';
+const ORIGIN = 'Suri';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /**
@@ -161,7 +161,7 @@ export class CatalogUnavailable extends Error {}
 
 function refused(status: number): CatalogUnavailable {
   if (status === 401) return new CatalogUnavailable('O Catálogo recusou a chave de acesso. Confira a CATALOG_API_KEY da API.');
-  if (status === 403) return new CatalogUnavailable('A empresa do FarmaERP está suspensa ou cancelada no Catálogo.');
+  if (status === 403) return new CatalogUnavailable('A empresa do Suri está suspensa ou cancelada no Catálogo.');
   return new CatalogUnavailable(`O Catálogo respondeu com erro (${status}).`);
 }
 const offFormat = () => new CatalogUnavailable('O Catálogo respondeu fora do formato esperado.');

@@ -1,4 +1,4 @@
-# FarmaERP
+# Suri
 
 ERP para farmácia com PDV híbrido offline-first, retaguarda web e API de integrações.
 Documento de referência obrigatório: docs/base.md. Siga-o em todas as decisões.

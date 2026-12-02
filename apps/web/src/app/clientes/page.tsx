@@ -6,7 +6,7 @@ import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Clientes · FarmaERP" };
+export const metadata: Metadata = { title: "Clientes · Suri" };
 
 const PAGE_LIMIT = 50;
 

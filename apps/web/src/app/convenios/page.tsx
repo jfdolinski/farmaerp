@@ -7,7 +7,7 @@ import { ErrorNotice } from "../error-notice";
 import { AgreementForm, AgreementRow } from "../clientes/ui";
 import styles from "../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Convênios · FarmaERP" };
+export const metadata: Metadata = { title: "Convênios · Suri" };
 
 export default function AgreementsPage() {
   return (

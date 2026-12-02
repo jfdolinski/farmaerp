@@ -164,7 +164,7 @@ class UpdateService {
     }
     String? rollbackInstaller;
     if (installerCache.existsSync()) {
-      final target = File(_join(directory.path, 'rollback', 'FarmaERP-PDV-Setup-$currentVersion.exe'));
+      final target = File(_join(directory.path, 'rollback', 'Suri-PDV-Setup-$currentVersion.exe'));
       target.parent.createSync(recursive: true);
       installerCache.copySync(target.path);
       rollbackInstaller = target.path;

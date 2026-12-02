@@ -8,7 +8,7 @@ import { type ImportRow, RUNNING } from "./labels";
 import { ImportList } from "./list";
 import { AutoRefresh, ImportUploader } from "./ui";
 
-export const metadata: Metadata = { title: "Importação de notas · FarmaERP" };
+export const metadata: Metadata = { title: "Importação de notas · Suri" };
 
 export default function ImportsPage() {
   return (

@@ -10,7 +10,7 @@ import { TransferInfo, TransferNfeCell } from "./transfer-nfe";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
-export const metadata: Metadata = { title: "Estoque · FarmaERP" };
+export const metadata: Metadata = { title: "Estoque · Suri" };
 
 const EXPIRING_DAYS = 90;
 const OVERVIEW_LIMIT = 200;

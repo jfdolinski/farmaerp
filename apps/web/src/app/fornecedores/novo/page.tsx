@@ -6,7 +6,7 @@ import { AppHeader } from "../../app-header";
 import styles from "../../terminais/page.module.css";
 import { CreateSupplierForm } from "../ui";
 
-export const metadata: Metadata = { title: "Novo fornecedor · FarmaERP" };
+export const metadata: Metadata = { title: "Novo fornecedor · Suri" };
 
 export default function NewSupplierPage() {
   return (

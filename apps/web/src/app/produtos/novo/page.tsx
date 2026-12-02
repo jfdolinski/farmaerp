@@ -10,7 +10,7 @@ import { CatalogOrigin, CreateProductForm, ProductStructure } from "../ui";
 import styles from "../../terminais/page.module.css";
 import search from "../catalog-search.module.css";
 
-export const metadata: Metadata = { title: "Novo produto · FarmaERP" };
+export const metadata: Metadata = { title: "Novo produto · Suri" };
 
 type SearchParams = Promise<{
   q?: string | string[];
