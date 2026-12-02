@@ -350,6 +350,8 @@ void main() {
     await tester.pump();
     expect(findText('Crédito D1-000001: saldo de R\$ 10,00'), findsOneWidget);
     expect(tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('payment-amount')), matching: find.byType(EditableText))).controller.text, '10,00');
+    await tester.ensureVisible(find.byKey(const Key('add-payment')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('add-payment')));
     await tester.pump();
     expect(controller.cart.payments.single.returnCode, 'D1-000001');

@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
+import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -289,6 +290,12 @@ Future<void> main() async {
     ),
     logger: logger,
   );
+  // Pedido novo na separação: três bipes do Windows, para ouvir de longe no balcão.
+  pos.separationAlert = () {
+    for (var i = 0; i < 3; i++) {
+      unawaited(Future.delayed(Duration(milliseconds: 700 * i), () => SystemSound.play(SystemSoundType.alert)));
+    }
+  };
   posRef = pos;
   // Cópia local refeita (o caixa foi pareado de novo): ninguém fica na tela com dados de antes.
   controller.sync?.onLocalReset = pos.logout;

@@ -271,7 +271,8 @@ void main() {
     await tester.pump();
     expect(findText(r'Crediário: disponível R$ 100,00 de R$ 100,00'), findsOneWidget);
     expect(findText(r'1/1 vence 10/12/2026: R$ 20,00'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('payment-amount')), '20,00');
+    // Parte no crediário (o valor todo finalizaria a venda na hora).
+    await tester.enterText(find.byKey(const Key('payment-amount')), '10,00');
     await tester.pump();
     await tester.ensureVisible(find.byKey(const Key('add-payment')));
     await tester.pump();

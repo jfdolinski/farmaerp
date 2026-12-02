@@ -99,21 +99,6 @@ class PosScreen extends StatelessWidget {
                 ),
               ],
             ),
-            // Faixa com o tipo do terminal em letras grandes: dá para reconhecer de longe no balcão.
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(36),
-              child: Container(
-                key: Key('terminal-band-${kind.code}'),
-                width: double.infinity,
-                height: 36,
-                alignment: Alignment.center,
-                color: Color.alphaBlend(onTone.withValues(alpha: 0.12), tone),
-                child: Text(
-                  kind.label,
-                  style: TextStyle(color: onTone, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 4),
-                ),
-              ),
-            ),
             actions: [
               if (face != null)
                 IconButton(
@@ -189,6 +174,7 @@ class PosScreen extends StatelessWidget {
                   key: const Key('separation-open'),
                   icon: Icons.inventory_2_outlined,
                   label: 'Separação',
+                  count: controller.separationPending,
                   shortcut: 'Ctrl+S',
                   onPressed: online ? () => showSeparationDialog(context, controller) : null,
                 ),
@@ -219,7 +205,7 @@ class PosScreen extends StatelessWidget {
 
 /// Botão da barra de cima: ícone, nome e a tecla de atalho, no tom do terminal.
 class _BarButton extends StatelessWidget {
-  const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.shortcut});
+  const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.shortcut, this.count});
 
   // onPressed nulo: o botão aparece apagado (ex.: consulta de vendas sem internet).
 
@@ -227,6 +213,9 @@ class _BarButton extends StatelessWidget {
   final String label;
   final String? shortcut;
   final VoidCallback? onPressed;
+
+  /// Quantidade pendente (ex.: pedidos esperando separação): aparece num selo sobre o ícone.
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +232,15 @@ class _BarButton extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PdvShape.button)),
           ),
           onPressed: onPressed,
-          icon: Icon(icon, size: 20),
+          icon: (count ?? 0) > 0
+              ? Badge(
+                  key: const Key('bar-count'),
+                  label: Text('$count'),
+                  backgroundColor: Colors.red.shade700,
+                  textColor: Colors.white,
+                  child: Icon(icon, size: 20),
+                )
+              : Icon(icon, size: 20),
           label: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -696,6 +693,7 @@ class _SaleViewState extends State<_SaleView> {
   final _shell = FocusNode(skipTraversal: true);
   final _lock = OverlayPortalController();
   Timer? _typing;
+  Timer? _separation;
   int _highlight = -1;
   String? _target;
 
@@ -709,6 +707,13 @@ class _SaleViewState extends State<_SaleView> {
     _target = _currentTarget();
     _syncLock();
     _focusTarget();
+    // Pedidos chegando na separação: confere a cada 30 segundos (só com internet).
+    _checkSeparation();
+    _separation = Timer.periodic(const Duration(seconds: 30), (_) => _checkSeparation());
+  }
+
+  void _checkSeparation() {
+    if (widget.online) unawaited(controller.refreshSeparationPending());
   }
 
   /// Tela preta pedindo o vendedor: aparece e some junto com o estado do controller.
@@ -725,6 +730,7 @@ class _SaleViewState extends State<_SaleView> {
     controller.removeListener(_onControllerChange);
     FocusManager.instance.removeListener(_onFocusChange);
     _typing?.cancel();
+    _separation?.cancel();
     for (final node in [_scanFocus, _sellerFocus, _paymentFocus, _zeroStockFocus, _controlledFocus, _shell]) {
       node.dispose();
     }
@@ -1249,6 +1255,7 @@ class _TotalsPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SaleHeader(controller: controller),
             if (cart.customer == null)
               OutlinedButton.icon(
                 key: const Key('identify-customer'),
@@ -1548,7 +1555,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
           _error = null;
           _fillRemaining();
         });
-        _refocusAmount();
+        _afterPayment();
       }
       return;
     }
@@ -1593,7 +1600,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
       _authorization.clear();
       _fillRemaining();
     });
-    _refocusAmount();
+    _afterPayment();
   }
 
   /// Crediário: confere conta, limite e parcelas; acima do limite do operador, pede quem libere.
@@ -1619,7 +1626,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
       _error = null;
       _fillRemaining();
     });
-    _refocusAmount();
+    _afterPayment();
   }
 
   void _applyCoupon() {
@@ -1704,6 +1711,19 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   }
 
   /// Volta para o valor, com o que falta selecionado.
+  /// Lançado o que quita a venda (no dinheiro, também com troco), finaliza na hora. Com a escolha
+  /// entre NFC-e e NF-e, ou cartão/PIX acima do total, fica no botão Finalizar.
+  void _afterPayment() {
+    final controller = widget.controller;
+    final cart = controller.cart;
+    final paid = cart.totalCents > 0 && cart.paidCents >= cart.totalCents && !cart.overpaidWithoutCash;
+    if (paid && !controller.nfeAvailable && !controller.busy) {
+      unawaited(controller.finish());
+      return;
+    }
+    _refocusAmount();
+  }
+
   void _refocusAmount() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1729,6 +1749,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SaleHeader(controller: controller),
             Text('Pagamento', style: Theme.of(context).textTheme.titleLarge),
             Text(
               'Total ${formatCents(cart.totalCents)}',

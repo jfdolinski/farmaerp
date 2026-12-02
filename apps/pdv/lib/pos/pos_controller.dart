@@ -3250,6 +3250,37 @@ class PosController extends ChangeNotifier {
   /// Separação dos pedidos: só com a permissão e a ligação com a central.
   bool get canSeparate => separationCall != null && can('pdv.separation');
 
+  /// Pedidos esperando separação na filial (ninguém pegou ainda); nulo enquanto não consultou.
+  int? separationPending;
+
+  /// Aviso sonoro de pedido novo na separação. Os testes trocam por um contador.
+  void Function() separationAlert = () {};
+
+  /// Consulta quantos pedidos esperam separação. Quando o número sobe (ou já há pedidos na primeira
+  /// consulta), toca o aviso. Sem permissão, sem internet ou sem resposta, não muda nada.
+  Future<void> refreshSeparationPending() async {
+    if (!canSeparate) {
+      if (separationPending != null) {
+        separationPending = null;
+        notifyListeners();
+      }
+      return;
+    }
+    final result = await separationRequest(
+      (user) => '?${Uri(queryParameters: {'userId': user, 'statuses': 'pending'}).query}',
+    );
+    if (result.code != null) return;
+    final count = ((result.data as List?) ?? const []).length;
+    final previous = separationPending;
+    if (count == previous) return;
+    separationPending = count;
+    if (count > (previous ?? 0)) {
+      logger?.info('Pedido novo na separação', fields: {'pending': count});
+      separationAlert();
+    }
+    notifyListeners();
+  }
+
   /// Chamada da separação com quem está no terminal ([path] recebe o id dele; o corpo leva userId).
   /// Devolve a resposta ou o código do erro (sem internet: FA984).
   Future<({Object? data, String? code})> separationRequest(String Function(String userId) path, [Map<String, Object?>? body]) async {
