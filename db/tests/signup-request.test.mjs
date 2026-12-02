@@ -432,11 +432,24 @@ describe('aviso por e-mail ao administrador da plataforma', () => {
   });
 
   it('sem administrador da plataforma com e-mail, não há aviso e a fila de avisos esvazia', async () => {
-    await ownerPool.query('UPDATE user_account SET email = NULL WHERE id IN (SELECT user_id FROM platform_admin WHERE deleted_at IS NULL)');
     const data = person();
     await signup(data);
-    expect(await noticeClaim()).toEqual([]);
-    expect((await rowsOf(data.email))[0].notice_status).toBe('none');
+    // Os administradores da plataforma valem para o banco todo, e outros arquivos de teste têm os
+    // deles: o caso roda numa transação desfeita no fim, para não mexer no que é dos outros.
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE user_account SET email = NULL WHERE id IN (SELECT user_id FROM platform_admin WHERE deleted_at IS NULL)');
+      await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'mail', true)");
+      expect((await client.query('SELECT * FROM app.signup_notice_claim(1000)')).rows).toEqual([]);
+      const { rows } = await client.query('SELECT notice_status FROM signup_request WHERE email = $1', [data.email]);
+      expect(rows).toEqual([{ notice_status: 'none' }]);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    // Desfeito: o aviso continua na fila.
+    expect((await rowsOf(data.email))[0].notice_status).toBe('pending');
   });
 
   it('junta os cadastros da filial num aviso só, sem os dados de quem se cadastrou', async () => {
@@ -449,11 +462,16 @@ describe('aviso por e-mail ao administrador da plataforma', () => {
     const notices = await noticeClaim();
     const mine = notices.find((notice) => notice.branch_id === a.branch1.id);
     expect(mine).toMatchObject({
-      total: 2, company_name: 'Empresa A', branch_name: 'Filial A 1', cnpj: a.branch1.cnpj,
+      company_name: 'Empresa A', branch_name: 'Filial A 1', cnpj: a.branch1.cnpj,
       from_address: 'loja@farmacia.test', smtp_host: 'smtp.farmacia.test', smtp_port: 587,
     });
     expect(mine.recipients).toContain(address);
-    expect(mine.ids).toHaveLength(2);
+    // Um aviso só para a filial, com todos os cadastros que esperavam (estes dois e os anteriores).
+    expect(notices.filter((notice) => notice.branch_id === a.branch1.id)).toHaveLength(1);
+    expect(mine.total).toBe(mine.ids.length);
+    expect(mine.total).toBeGreaterThanOrEqual(2);
+    const ids = (await Promise.all([first, second].map((item) => rowsOf(item.email)))).map(([row]) => row.id);
+    expect(mine.ids).toEqual(expect.arrayContaining(ids));
     const text = JSON.stringify({ ...mine, encrypted_password: null });
     expect(text).not.toContain(first.email);
     expect(text).not.toContain('Maria');
