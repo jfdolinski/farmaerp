@@ -1,0 +1,163 @@
+import 'dart:convert';
+
+import 'package:farmaerp_pdv/local/local_database.dart';
+import 'package:farmaerp_pdv/pos/cart.dart';
+import 'package:farmaerp_pdv/pos/cart_snapshot.dart';
+import 'package:farmaerp_pdv/pos/pos_auth.dart';
+import 'package:farmaerp_pdv/pos/pos_controller.dart';
+import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'caps_finders.dart';
+import 'checkout_test.dart' as base;
+import 'pos_test.dart' show FakePrinter, hashFor;
+
+// Formas de pagamento cadastradas na retaguarda: descem para o caixa, aparecem no pagamento na ordem
+// definida, preenchem a bandeira fixa, pedem a autorização quando marcado e sobem com a venda.
+const cash = '019a0000-0000-7000-8000-0000000000a1';
+const visa = '019a0000-0000-7000-8000-0000000000a2';
+const pixPos = '019a0000-0000-7000-8000-0000000000a3';
+const storeCredit = '019a0000-0000-7000-8000-0000000000a4';
+const unknown = '019a0000-0000-7000-8000-0000000000a5';
+
+PullItem form(String id, String name, String kind, int position, {String? brand, bool asks = false}) => PullItem(
+  type: 'payment_form',
+  id: id,
+  data: {'name': name, 'kind': kind, 'card_brand': brand, 'asks_authorization': asks, 'position': position},
+);
+
+void main() {
+  setUpAll(() async {
+    base.pin = await hashFor('2468');
+  });
+
+  test('cópia local: na ordem do caixa; inativa (vazia) sai; tipo desconhecido não aparece no caixa', () {
+    final database = base.seeded();
+    addTearDown(database.close);
+    expect(database.paymentForms, isEmpty);
+    database.applyPage(
+      PullPage(format: 3, until: '12', items: [
+        form(visa, 'Crédito Visa', 'credit_card', 20, brand: 'Visa'),
+        form(cash, 'Dinheiro', 'cash', 10),
+        form(pixPos, 'PIX maquininha', 'pix', 20, asks: true),
+        form(unknown, 'Boleto', 'boleto', 90),
+      ]),
+      now: base.synced,
+    );
+    expect(database.paymentForms.map((f) => f.name).toList(), ['Dinheiro', 'Crédito Visa', 'PIX maquininha', 'Boleto']);
+    expect(database.paymentForms[1].cardBrand, 'Visa');
+    expect(database.paymentForms[2].asksAuthorization, isTrue);
+    final controller = PosController(database: database, auth: PosAuth(database: database), printer: FakePrinter.new, terminalNumber: () => 1);
+    expect(controller.paymentForms.map((f) => f.name).toList(), ['Dinheiro', 'Crédito Visa', 'PIX maquininha']);
+    database.applyPage(PullPage(format: 3, until: '13', items: [const PullItem(type: 'payment_form', id: visa)]), now: base.synced);
+    expect(database.paymentForms.map((f) => f.name).toList(), ['Dinheiro', 'PIX maquininha', 'Boleto']);
+  });
+
+  test('a venda guardada em andamento volta com a forma', () {
+    final cart = Cart()..payments.add(Payment(method: PaymentMethod.creditCard, amountCents: 1000, formId: visa, formName: 'Crédito Visa'));
+    final database = base.seeded();
+    addTearDown(database.close);
+    final restored = Cart();
+    restoreCartSnapshot(jsonDecode(jsonEncode(cartSnapshot(cart, paying: true))) as Map<String, dynamic>, restored, database);
+    expect([restored.payments.single.formId, restored.payments.single.label], [visa, 'Crédito Visa']);
+    expect(Payment(method: PaymentMethod.pix, amountCents: 1).label, 'PIX');
+  });
+
+  group('no pagamento', () {
+    late LocalDatabase database;
+    late PosController controller;
+
+    setUp(() {
+      database = base.seeded();
+      database.applyPage(
+        PullPage(format: 3, until: '12', items: [
+          form(cash, 'Dinheiro', 'cash', 10),
+          form(visa, 'Crédito Visa', 'credit_card', 20, brand: 'Visa'),
+          form(pixPos, 'PIX maquininha', 'pix', 30, asks: true),
+          form(storeCredit, 'Crediário', 'store_credit', 40),
+        ]),
+        now: base.synced,
+      );
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => base.synced.add(const Duration(minutes: 5))),
+        printer: FakePrinter.new,
+        terminalNumber: () => 1,
+        clock: () => base.synced.add(const Duration(minutes: 5)),
+      );
+    });
+    tearDown(() => database.close());
+
+    Future<void> paying(WidgetTester tester) async {
+      await tester.runAsync(() => controller.login('3', '2468'));
+      controller.openShift(0);
+      await tester.runAsync(() => controller.identifySeller('3'));
+      controller.scan('7890000000017');
+      controller.scan('7890000000017');
+      controller.startPayment();
+      await tester.binding.setSurfaceSize(const Size(1500, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pump();
+    }
+
+    Future<void> launch(WidgetTester tester, String amount) async {
+      await tester.enterText(find.byKey(const Key('payment-amount')), amount);
+      await tester.ensureVisible(find.byKey(const Key('add-payment')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('add-payment')));
+      await tester.pump();
+    }
+
+    testWidgets('mostra as formas cadastradas na ordem; começa no dinheiro; sem conta, o crediário não aparece', (tester) async {
+      await paying(tester);
+      expect(find.byKey(const Key('form-$cash')), findsOneWidget);
+      expect(find.byKey(const Key('form-$visa')), findsOneWidget);
+      expect(find.byKey(const Key('form-$storeCredit')), findsNothing);
+      expect(find.byKey(const Key('method-cash')), findsNothing);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$cash'))).selected, isTrue);
+      final xs = [cash, visa, pixPos].map((id) => tester.getTopLeft(find.byKey(Key('form-$id'))).dx).toList();
+      expect(xs, orderedEquals([...xs]..sort()));
+      expect(findText('Crédito Visa'), findsOneWidget);
+    });
+
+    testWidgets('cartão com bandeira fixa: já preenchida, não muda; a forma vai na venda', (tester) async {
+      await paying(tester);
+      await tester.tap(find.byKey(const Key('form-$visa')));
+      await tester.pump();
+      final brand = tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('card-brand')), matching: find.byType(EditableText)));
+      expect([brand.controller.text, brand.readOnly], ['Visa', isTrue]);
+      await launch(tester, '5,00');
+      final payment = controller.cart.payments.single;
+      expect([payment.method, payment.formId, payment.formName, payment.cardBrand], [PaymentMethod.creditCard, visa, 'Crédito Visa', 'Visa']);
+      expect(findText('Crédito Visa'), findsWidgets);
+      // A bandeira continua preenchida para o próximo pagamento na mesma forma.
+      expect(tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('card-brand')), matching: find.byType(EditableText))).controller.text, 'Visa');
+    });
+
+    testWidgets('PIX que pede autorização: sem o código não lança; com o código lança e finaliza; sobe com a forma', (tester) async {
+      await paying(tester);
+      await tester.tap(find.byKey(const Key('form-$pixPos')));
+      await tester.pump();
+      expect(find.byKey(const Key('card-brand')), findsNothing);
+      expect(find.byKey(const Key('authorization')), findsOneWidget);
+      await launch(tester, '20,00');
+      expect(controller.cart.payments, isEmpty);
+      expect(findTextContaining('código de autorização'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('authorization')), 'ABC123');
+      await launch(tester, '20,00');
+      for (var i = 0; i < 5 && controller.lastSale == null; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+      }
+      // Quitou: a venda foi finalizada e subiu com a forma e a autorização.
+      expect(controller.lastSale, isNotNull);
+      final sale = database.nextOutboxBatch().where((item) => item.kind == 'sale').single.payload;
+      final payment = (sale['payments'] as List).single as Map;
+      expect([payment['method'], payment['payment_form_id'], payment['authorization_code']], ['pix', pixPos, 'ABC123']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    });
+  });
+}

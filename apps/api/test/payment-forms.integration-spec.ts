@@ -1,0 +1,72 @@
+// Formas de pagamento pela API contra o banco real, com o seed de desenvolvimento.
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { randomInt } from 'node:crypto';
+import { Writable } from 'node:stream';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from './../src/app.module.js';
+import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
+
+const PASSWORD = 'farmaerp-dev-123';
+const ADMIN = 'admin@farmaerp.test';
+const MANAGER = 'gerente@farmaerp.test';
+const OPERATOR = 'operador@farmaerp.test';
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+describe('formas de pagamento contra o banco real', () => {
+  let app: INestApplication<App>;
+  const sessions = new Map<string, string>();
+  const ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
+  const call = (method: 'get' | 'post' | 'put', path: string, email = ADMIN) =>
+    request(app.getHttpServer())[method](path).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
+  const codeOf = (response: request.Response) => (response.body as Json).code as string;
+
+  beforeAll(async () => {
+    const destination = new Writable({ write(_chunk: Buffer, _encoding, callback) { callback(); } });
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(destination))).compile();
+    moduleFixture.useLogger(false);
+    app = moduleFixture.createNestApplication();
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+    await app.init();
+    for (const email of [ADMIN, MANAGER, OPERATOR]) {
+      sessions.set(email, ((await request(app.getHttpServer()).post('/auth/login').set('X-Forwarded-For', ip)
+        .send({ email, password: PASSWORD }).expect(200)).body as Json).token as string);
+    }
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('o administrador cadastra, lista, altera e vê o histórico; repetido e inválido dão o código certo', async () => {
+    const name = `Crédito Integração ${randomInt(1e6)}`;
+    const data = { name, kind: 'credit_card', card_brand: 'Visa', asks_authorization: true, fee_percent: 2.5, settlement_days: 30, position: 22 };
+    const { id } = (await call('post', '/admin/payment-forms').send(data).expect(201)).body as { id: string };
+    expect(codeOf(await call('post', '/admin/payment-forms').send(data).expect(409))).toBe('FA016');
+    expect(codeOf(await call('post', '/admin/payment-forms').send({ ...data, name: `${name} 2`, kind: 'cash' }).expect(422))).toBe('FA017');
+    expect(codeOf(await call('post', '/admin/payment-forms').send({ ...data, fee_percent: '2,5' }).expect(422))).toBe('FA017');
+    expect(codeOf(await call('post', '/admin/payment-forms').send({ ...data, active: 'sim' }).expect(422))).toBe('FA017');
+    expect(codeOf(await call('post', '/admin/payment-forms').send([]).expect(422))).toBe('FA005');
+
+    const forms = (await call('get', '/admin/payment-forms').expect(200)).body as Json[];
+    expect(forms.find((f) => f.id === id)).toMatchObject({ name, kind: 'credit_card', card_brand: 'Visa', used: false, can_manage: true });
+    expect(forms.map((f) => f.kind)).toEqual(expect.arrayContaining(['cash', 'pix', 'cashback']));
+
+    await call('put', `/admin/payment-forms/${id}`).send({ ...data, active: false }).expect(200);
+    expect(((await call('get', '/admin/payment-forms').expect(200)).body as Json[]).some((f) => f.id === id)).toBe(false);
+    expect(((await call('get', '/admin/payment-forms?inativas=1').expect(200)).body as Json[]).find((f) => f.id === id))
+      .toMatchObject({ active: false });
+    const history = (await call('get', `/admin/payment-forms/${id}/history`).expect(200)).body as Json[];
+    expect(history.map((h) => h.kind)).toEqual(['deactivated', 'created']);
+    expect(codeOf(await call('put', '/admin/payment-forms/nada').send(data).expect(422))).toBe('FA005');
+  });
+
+  it('quem vê as vendas lista, mas não cadastra; o operador de caixa nem lista', async () => {
+    expect(((await call('get', '/admin/payment-forms', MANAGER).expect(200)).body as Json[])[0]).toMatchObject({ can_manage: false });
+    expect(codeOf(await call('post', '/admin/payment-forms', MANAGER).send({ name: 'Sem permissão', kind: 'pix' }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/payment-forms', OPERATOR).expect(403))).toBe('FA002');
+  });
+});

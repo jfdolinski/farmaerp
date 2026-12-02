@@ -4,7 +4,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
-import '../local/local_database.dart' show LocalUser;
+import '../local/local_database.dart' show LocalPaymentForm, LocalUser;
 import '../face/face_service.dart';
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
@@ -1492,6 +1492,9 @@ class _PaymentPanel extends StatefulWidget {
 
 class _PaymentPanelState extends State<_PaymentPanel> {
   PaymentMethod _method = PaymentMethod.cash;
+
+  /// Forma cadastrada escolhida (nula sem o cadastro: o caixa usa os tipos de sempre).
+  LocalPaymentForm? _form;
   Map<String, dynamic>? _agreement;
   ({String id, String code, int balanceCents})? _credit;
   final _creditCode = TextEditingController();
@@ -1508,12 +1511,29 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   @override
   void initState() {
     super.initState();
+    // Com o cadastro, começa na primeira forma de dinheiro (ou na primeira da lista).
+    final forms = widget.controller.paymentForms;
+    if (forms.isNotEmpty) _pickForm(forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first));
     _fillRemaining();
     // No crediário, as parcelas mostradas acompanham o valor digitado.
     _amount.addListener(() {
       if (_method == PaymentMethod.storeCredit && mounted) setState(() {});
     });
   }
+
+  /// Escolhe a forma cadastrada: o tipo dela vale para as regras; a bandeira fixa já vem preenchida.
+  void _pickForm(LocalPaymentForm form) {
+    _form = form;
+    _method = PaymentMethod.values.firstWhere((method) => method.code == form.kind);
+    _brand.text = form.cardBrand ?? '';
+    _error = null;
+  }
+
+  /// Forma disponível para esta venda: convênio só com convênio, crediário só com conta, cashback só com cliente.
+  bool _available(PaymentMethod method, Cart cart) =>
+      (method != PaymentMethod.agreement || (cart.customer?.agreements.isNotEmpty ?? false)) &&
+      (method != PaymentMethod.storeCredit || cart.customer?.credit != null) &&
+      (method != PaymentMethod.cashback || cart.customer != null);
 
   /// O que falta, já com o desconto da forma escolhida (por exemplo, PIX com desconto).
   void _fillRemaining() {
@@ -1548,9 +1568,14 @@ class _PaymentPanelState extends State<_PaymentPanel> {
       setState(() => _error = 'Digite o valor recebido, por exemplo 50,00.');
       return;
     }
+    // Forma que pede a autorização (cartão ou PIX da maquininha): sem o código, não lança.
+    if (_form?.asksAuthorization == true && _authorization.text.trim().isEmpty) {
+      setState(() => _error = 'Digite o código de autorização da maquininha.');
+      return;
+    }
     if (_method == PaymentMethod.storeCredit) return _addCredit(cents);
     if (_method == PaymentMethod.cashback) {
-      if (await widget.controller.addCashback(cents) && mounted) {
+      if (await widget.controller.addCashback(cents, formId: _form?.id, formName: _form?.name) && mounted) {
         setState(() {
           _error = null;
           _fillRemaining();
@@ -1562,6 +1587,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     final card =
         _method == PaymentMethod.creditCard ||
         _method == PaymentMethod.debitCard;
+    final authorized = card || (_method == PaymentMethod.pix && _form?.asksAuthorization == true);
     final agreement = _method == PaymentMethod.agreement ? _agreement : null;
     if (_method == PaymentMethod.agreement && agreement == null) {
       setState(() => _error = 'Escolha o convênio do cliente.');
@@ -1579,7 +1605,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
         cardBrand: card && _brand.text.trim().isNotEmpty
             ? _brand.text.trim()
             : null,
-        authorizationCode: card && _authorization.text.trim().isNotEmpty
+        authorizationCode: authorized && _authorization.text.trim().isNotEmpty
             ? _authorization.text.trim()
             : null,
         agreementId: agreement?['agreement_id'] as String?,
@@ -1588,6 +1614,8 @@ class _PaymentPanelState extends State<_PaymentPanel> {
         returnId: credit?.id,
         returnCode: credit?.code,
         creditBalanceCents: credit?.balanceCents,
+        formId: _form?.id,
+        formName: _form?.name,
       ),
     );
     setState(() {
@@ -1596,7 +1624,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
         _credit = null;
         _creditCode.clear();
       }
-      _brand.clear();
+      _brand.text = _form?.cardBrand ?? '';
       _authorization.clear();
       _fillRemaining();
     });
@@ -1620,6 +1648,8 @@ class _PaymentPanelState extends State<_PaymentPanel> {
         dependentId: _dependent?.id,
         dependentName: _dependent?.name,
         creditRelease: release,
+        formId: _form?.id,
+        formName: _form?.name,
       ),
     );
     setState(() {
@@ -1741,6 +1771,8 @@ class _PaymentPanelState extends State<_PaymentPanel> {
         _method == PaymentMethod.debitCard;
     final ready =
         cart.paidCents >= cart.totalCents && !cart.overpaidWithoutCash;
+    final forms = controller.paymentForms;
+    final asksAuthorization = _form?.asksAuthorization == true;
     return Card(
       // Rolável: com o crédito ou o cartão, os campos podem passar da altura da tela.
       child: SingleChildScrollView(
@@ -1760,10 +1792,22 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                for (final form in forms)
+                  if (_available(PaymentMethod.values.firstWhere((m) => m.code == form.kind), cart))
+                    ChoiceChip(
+                      key: Key('form-${form.id}'),
+                      label: Text(form.name),
+                      selected: _form?.id == form.id,
+                      onSelected: (_) async {
+                        setState(() => _pickForm(form));
+                        // O saldo do cashback vem da central na hora (só com internet).
+                        if (_method == PaymentMethod.cashback && controller.saleCashback == null) await controller.loadCashback();
+                        if (mounted) setState(_fillRemaining);
+                      },
+                    ),
+                if (forms.isEmpty)
                 for (final method in PaymentMethod.values)
-                  if ((method != PaymentMethod.agreement || (cart.customer?.agreements.isNotEmpty ?? false)) &&
-                      (method != PaymentMethod.storeCredit || cart.customer?.credit != null) &&
-                      (method != PaymentMethod.cashback || cart.customer != null))
+                  if (_available(method, cart))
                     ChoiceChip(
                       key: Key('method-${method.code}'),
                       label: Text(method.label),
@@ -1857,22 +1901,24 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                 ],
                 onChanged: (value) => setState(() => _agreement = value),
               ),
-            if (card) ...[
+            if (card)
               TextField(
                 key: const Key('card-brand'),
                 controller: _brand,
+                // Bandeira fixa da forma cadastrada: já vem preenchida e não muda aqui.
+                readOnly: _form?.cardBrand != null,
                 decoration: const InputDecoration(
                   labelText: 'Bandeira (opcional)',
                 ),
               ),
+            if (card || (_method == PaymentMethod.pix && asksAuthorization))
               TextField(
                 key: const Key('authorization'),
                 controller: _authorization,
-                decoration: const InputDecoration(
-                  labelText: 'Autorização da maquininha (opcional)',
+                decoration: InputDecoration(
+                  labelText: asksAuthorization ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
                 ),
               ),
-            ],
             const SizedBox(height: 8),
             OutlinedButton(
               key: const Key('add-payment'),
@@ -1885,10 +1931,10 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                 dense: true,
                 title: Text(
                   payment.method == PaymentMethod.storeCredit
-                      ? '${payment.method.label} ${payment.installments?.length ?? 1}x${payment.dependentName == null ? '' : ' · ${payment.dependentName}'}'
+                      ? '${payment.label} ${payment.installments?.length ?? 1}x${payment.dependentName == null ? '' : ' · ${payment.dependentName}'}'
                       : payment.returnCode == null
-                      ? payment.method.label
-                      : '${payment.method.label} ${payment.returnCode}',
+                      ? payment.label
+                      : '${payment.label} ${payment.returnCode}',
                 ),
                 subtitle:
                     payment.cardBrand == null &&

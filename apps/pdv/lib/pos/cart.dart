@@ -172,6 +172,8 @@ class Payment {
     this.dependentName,
     this.creditRelease,
     this.reservationId,
+    this.formId,
+    this.formName,
   });
 
   final PaymentMethod method;
@@ -196,6 +198,14 @@ class Payment {
 
   /// Cashback: a reserva feita na central (a venda confirma).
   final String? reservationId;
+
+  /// Forma de pagamento cadastrada na retaguarda (nula sem o cadastro): o id sobe com a venda e o
+  /// nome aparece na tela e no comprovante.
+  final String? formId;
+  final String? formName;
+
+  /// Nome que o operador vê: o da forma cadastrada ou o do tipo.
+  String get label => formName ?? method.label;
 }
 
 /// Cliente identificado na venda (com os convênios dele).
@@ -631,6 +641,7 @@ SaleDraft buildSale({
       'agreement_registration': payment.agreementRegistration,
       'return_id': payment.returnId,
       'reservation_id': payment.reservationId,
+      if (payment.formId != null) 'payment_form_id': payment.formId,
       if (payment.method == PaymentMethod.storeCredit) ...{
         'installments': [for (final installment in payment.installments ?? const <ScheduledInstallment>[]) installment.toJson()],
         'dependent_id': payment.dependentId,
