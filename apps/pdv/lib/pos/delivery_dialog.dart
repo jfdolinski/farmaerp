@@ -19,7 +19,7 @@ import 'pos_controller.dart';
 /// resposta em 60 s, digitada) e o pagamento: pago na loja ou pagar na entrega, com a forma combinada
 /// e o troco para. A entrega sobe com a venda e a central manda ao Flow.
 Future<void> showDeliveryDialog(BuildContext context, PosController controller) {
-  if (!controller.canDeliver && controller.cart.orderNote == null) return Future.value();
+  if (!controller.canDeliver) return Future.value();
   controller.clearNotice();
   return showDialog<void>(context: context, builder: (_) => _DeliveryDialog(controller: controller));
 }
@@ -260,7 +260,10 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         return;
       }
     }
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    Navigator.pop(context);
+    // Pedido separado: salvar a entrega já finaliza (pagar na entrega fecha; pago na loja vai ao pagamento).
+    if (c.cart.locked) c.startPayment();
   }
 
   Widget _section(String title, List<Widget> children) => Column(
@@ -272,7 +275,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
   @override
   Widget build(BuildContext context) {
     final notice = c.notice;
-    final flow = c.cart.orderNote != null;
+    // Pedido separado: o que veio preenchido do pedido fica travado; o resto pode mudar.
+    final locked = c.cart.lockedDelivery;
     final errors = _tried ? _errors : const <String, String>{};
     Widget money(String key, String label, TextEditingController controller, {String? error, ValueChanged<String>? onChanged}) => TextField(
       key: Key(key),
@@ -292,7 +296,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         if (entry.key != 'address' || errors.length == 1 || !errors.keys.any((k) => const {'postalCode', 'street', 'city', 'uf', 'cityCode'}.contains(k)))
           entry.value,
     ];
-    final alert = flow || (notice == null && missing.isEmpty && _error == null)
+    final alert = notice == null && missing.isEmpty && _error == null
         ? null
         : Container(
             key: const Key('delivery-problems'),
@@ -313,12 +317,10 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     return PdvWindow(
       key: const Key('delivery-dialog'),
       title: 'Entrega',
-      tags: [if (!flow) 'Total com a taxa: ${formatCents(_totalCents)}'],
+      tags: ['Total com a taxa: ${formatCents(_totalCents)}'],
       status: alert,
       // Sem barra de rolagem: as partes lado a lado (três colunas; duas em tela estreita).
-      content: flow
-          ? const Text('Esta venda veio de um pedido do Flow, que já cuida da entrega.', key: Key('delivery-flow'))
-          : LayoutBuilder(
+      content: LayoutBuilder(
               builder: (context, box) {
                 final address = _section('Endereço', [
                   Wrap(
@@ -332,6 +334,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                           selected: _choice == 'current',
                           onSelected: (_) => setState(() => _choice = 'current'),
                         ),
+                      if (!locked.contains('address'))
                       for (final a in _addresses)
                         ChoiceChip(
                           key: Key('delivery-address-${a['id']}'),
@@ -340,6 +343,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                           selected: _choice == a['id'],
                           onSelected: (_) => setState(() => _choice = a['id']! as String),
                         ),
+                      if (!locked.contains('address'))
                       ChoiceChip(
                         key: const Key('delivery-address-new'),
                         avatar: const Icon(Icons.add_location_alt_outlined, size: 18),
@@ -379,6 +383,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                         child: TextField(
                           key: const Key('delivery-contact'),
                           controller: _contact,
+                          enabled: !locked.contains('contact'),
                           maxLength: 120,
                           decoration: const InputDecoration(labelText: 'Nome', counterText: ''),
                         ),
@@ -388,6 +393,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                         child: TextField(
                           key: const Key('delivery-phone'),
                           controller: _phone,
+                          enabled: !locked.contains('phone'),
                           keyboardType: TextInputType.phone,
                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9() -]')), LengthLimitingTextInputFormatter(16)],
                           decoration: InputDecoration(labelText: 'Telefone com DDD', errorText: errors['phone']),
@@ -396,7 +402,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                       ),
                     ],
                   ),
-                  if (_phones.length > 1)
+                  if (_phones.length > 1 && !locked.contains('phone'))
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -412,6 +418,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                   TextField(
                     key: const Key('delivery-note'),
                     controller: _note,
+                    enabled: !locked.contains('note'),
                     maxLength: 500,
                     decoration: const InputDecoration(labelText: 'Observação (portão, horário, interfone)', counterText: ''),
                   ),
@@ -525,7 +532,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
               },
             ),
       actions: [
-        if (!flow && c.cart.delivery != null)
+        if (c.cart.delivery != null && !c.cart.locked)
           TextButton(
             key: const Key('delivery-remove'),
             onPressed: () {
@@ -535,11 +542,10 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
             child: const Text('Tirar a entrega'),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
-        if (!flow)
-          FilledButton(
+        FilledButton(
             key: const Key('delivery-save'),
             onPressed: _saving ? null : () => unawaited(_save()),
-            child: Text(_saving ? 'Guardando o endereço...' : 'Salvar a entrega'),
+            child: Text(_saving ? 'Guardando o endereço...' : c.cart.locked ? 'Finalizar' : 'Salvar a entrega'),
           ),
       ],
     );

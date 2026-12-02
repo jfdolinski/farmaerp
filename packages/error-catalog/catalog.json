@@ -1408,6 +1408,14 @@
     "retryable": false,
     "dbConstraints": []
   },
+  "FA900": {
+    "message": "Esta venda é de um pedido separado: os itens e os dados do pedido não mudam.",
+    "action": "Finalize pela entrega (F5). Para vender outra coisa ao cliente, faça outra venda depois desta.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA715": {
     "message": "Este pedido não está nesta etapa da separação.",
     "action": "Atualize a lista: o pedido pode ter sido concluído, vendido, cancelado ou estar com outra pessoa.",

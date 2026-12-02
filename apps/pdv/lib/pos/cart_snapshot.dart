@@ -19,6 +19,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
     'quote_code': cart.quoteCode,
     'order_note': cart.orderNote,
     'checkout': cart.checkout,
+    'locked': cart.locked,
+    'locked_delivery': cart.lockedDelivery.toList(),
     'checkout_events': cart.checkoutEvents,
     if (cart.checkoutRelease case final r?)
       'checkout_release': {'supervisor_id': r.supervisorId, 'supervisor_name': r.supervisorName, 'at': r.at},
@@ -116,6 +118,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
   cart.quoteCode = json['quote_code'] as String?;
   cart.orderNote = json['order_note'] as String?;
   cart.checkout = json['checkout'] == true;
+  cart.locked = json['locked'] == true;
+  cart.lockedDelivery.addAll([for (final field in (json['locked_delivery'] as List? ?? const [])) '$field']);
   cart.checkoutEvents.addAll([for (final e in (json['checkout_events'] as List? ?? const [])) (e as Map).cast<String, Object?>()]);
   cart.checkoutRelease = map(json['checkout_release'], (r) => (
     supervisorId: r['supervisor_id']! as String,

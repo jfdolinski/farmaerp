@@ -2302,6 +2302,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use 0 para aceitar devolução só no dia da venda.',
     retryable: false,
   ),
+  'FA900': ErrorCatalogEntry(
+    code: 'FA900',
+    message: 'Esta venda é de um pedido separado: os itens e os dados do pedido não mudam.',
+    action: 'Finalize pela entrega (F5). Para vender outra coisa ao cliente, faça outra venda depois desta.',
+    retryable: false,
+  ),
   'FA901': ErrorCatalogEntry(
     code: 'FA901',
     message: 'Já existe um cliente com este documento.',

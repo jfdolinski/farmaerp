@@ -184,7 +184,7 @@ class PosScreen extends StatelessWidget {
                   onPressed: online ? () => showSaleSearchDialog(context, controller) : null,
                 ),
               // Separação dos pedidos dos aplicativos: só com a permissão; sem internet o botão fica apagado.
-              if (controller.canSeparate && !controller.quoteMode)
+              if (controller.canSeparate)
                 _BarButton(
                   key: const Key('separation-open'),
                   icon: Icons.inventory_2_outlined,
@@ -846,15 +846,20 @@ class _SaleViewState extends State<_SaleView> {
     };
     return CallbackShortcuts(
       bindings: locked ? lockedBindings : {
-        const SingleActivator(LogicalKeyboardKey.f10): controller.startPayment,
+        // Pedido separado com entrega: finaliza pela tela da entrega.
+        const SingleActivator(LogicalKeyboardKey.f10): () => controller.finishesByDelivery
+            ? _dialog(() => showDeliveryDialog(context, controller))
+            : controller.startPayment(),
         const SingleActivator(LogicalKeyboardKey.escape): controller.paying
             ? controller.backToItems
             : controller.clearNotice,
         const SingleActivator(LogicalKeyboardKey.f2): _scanFocus.requestFocus,
-        const SingleActivator(LogicalKeyboardKey.f4): () =>
-            _dialog(() => showCustomerDialog(context, controller)),
+        // Pedido separado: o cliente e os itens não mudam; só a entrega (F5).
+        const SingleActivator(LogicalKeyboardKey.f4): () {
+          if (!controller.cart.locked) _dialog(() => showCustomerDialog(context, controller));
+        },
         const SingleActivator(LogicalKeyboardKey.f3): () {
-          if (!controller.quoteMode) _dialog(() => showQuoteLookup(context, controller));
+          if (!controller.quoteMode && !controller.cart.locked) _dialog(() => showQuoteLookup(context, controller));
         },
         const SingleActivator(LogicalKeyboardKey.f6): () =>
             _dialog(() => showCashMovementDialog(context, controller, withdrawal: true)),
@@ -878,7 +883,7 @@ class _SaleViewState extends State<_SaleView> {
           if (controller.canSearchSales) _dialog(() => showSaleSearchDialog(context, controller));
         },
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
-          if (controller.canSeparate && !controller.quoteMode) _dialog(() => showSeparationDialog(context, controller));
+          if (controller.canSeparate) _dialog(() => showSeparationDialog(context, controller));
         },
         // Conferência do orçamento: quantidade grande e reinício.
         const SingleActivator(LogicalKeyboardKey.keyQ, control: true): () {
@@ -886,7 +891,7 @@ class _SaleViewState extends State<_SaleView> {
         },
         const SingleActivator(LogicalKeyboardKey.keyR, control: true): controller.resetCheckout,
         const SingleActivator(LogicalKeyboardKey.f12): () {
-          if (!controller.quoteMode && !controller.paying && !controller.cart.isEmpty && controller.pbmAuthorize != null) {
+          if (!controller.quoteMode && !controller.paying && !controller.cart.isEmpty && !controller.cart.locked && controller.pbmAuthorize != null) {
             _dialog(() => showPbmDialog(context, controller));
           }
         },
@@ -1029,7 +1034,7 @@ class _ItemsPanel extends StatelessWidget {
             key: const Key('scan-field'),
             controller: scan,
             focusNode: scanFocus,
-            enabled: !controller.paying && (!controller.quoteMode || controller.seller != null),
+            enabled: !controller.paying && !controller.cart.locked && (!controller.quoteMode || controller.seller != null),
             decoration: const InputDecoration(
               labelText: 'Código de barras, código do produto ou nome (F2)',
               helperText: 'Digite partes do nome separadas por espaço: "dip 500" acha Dipirona Sódica 500 mg.',
@@ -1097,7 +1102,7 @@ class _ItemsPanel extends StatelessWidget {
                             tooltip: 'MENOS UM',
                             icon: const Icon(Icons.remove),
                             onPressed:
-                                controller.paying || line.quantityMilli <= 1000
+                                controller.paying || controller.cart.locked || line.quantityMilli <= 1000
                                 ? null
                                 : () => controller.setQuantity(
                                     line,
@@ -1108,7 +1113,7 @@ class _ItemsPanel extends StatelessWidget {
                             key: Key('more-$index'),
                             tooltip: 'MAIS UM',
                             icon: const Icon(Icons.add),
-                            onPressed: controller.paying
+                            onPressed: controller.paying || controller.cart.locked
                                 ? null
                                 : () => controller.setQuantity(
                                     line,
@@ -1119,7 +1124,7 @@ class _ItemsPanel extends StatelessWidget {
                             key: Key('discount-$index'),
                             tooltip: 'DESCONTO',
                             icon: const Icon(Icons.percent),
-                            onPressed: controller.paying
+                            onPressed: controller.paying || controller.cart.locked
                                 ? null
                                 : () => dialog(() => showDiscountDialog(
                                     context,
@@ -1154,7 +1159,7 @@ class _ItemsPanel extends StatelessWidget {
                             key: Key('remove-$index'),
                             tooltip: 'TIRAR DA VENDA',
                             icon: const Icon(Icons.delete_outline),
-                            onPressed: controller.paying
+                            onPressed: controller.paying || controller.cart.locked
                                 ? null
                                 : () => controller.remove(line),
                           ),
@@ -1247,7 +1252,7 @@ class _TotalsPanel extends StatelessWidget {
             if (cart.customer == null)
               OutlinedButton.icon(
                 key: const Key('identify-customer'),
-                onPressed: controller.customers == null
+                onPressed: controller.customers == null || cart.locked
                     ? null
                     : () => dialog(() => showCustomerDialog(context, controller)),
                 icon: const Icon(Icons.person_search),
@@ -1330,7 +1335,11 @@ class _TotalsPanel extends StatelessWidget {
                 icon: const Icon(Icons.account_balance_wallet),
                 label: const Text('Receber crediário (F11)'),
               ),
-            if (cart.quoteCode != null) Text('Orçamento ${cart.quoteCode}', key: const Key('cart-quote')),
+            if (cart.quoteCode != null)
+              Text(
+                cart.locked ? 'Pedido ${cart.quoteCode} separado: itens travados' : 'Orçamento ${cart.quoteCode}',
+                key: const Key('cart-quote'),
+              ),
             if (cart.orderNote != null)
               Container(
                 key: const Key('cart-order-note'),
@@ -1402,9 +1411,15 @@ class _TotalsPanel extends StatelessWidget {
               ),
             FilledButton.icon(
               key: const Key('pay'),
-              onPressed: cart.isEmpty ? null : controller.startPayment,
-              icon: const Icon(Icons.payments),
-              label: Text((cart.delivery?.onDelivery ?? false) ? 'Finalizar: pagar na entrega (F10)' : 'Pagamento (F10)'),
+              onPressed: cart.isEmpty
+                  ? null
+                  : controller.finishesByDelivery
+                  ? () => dialog(() => showDeliveryDialog(context, controller))
+                  : controller.startPayment,
+              icon: Icon(controller.finishesByDelivery ? Icons.local_shipping : Icons.payments),
+              label: Text(controller.finishesByDelivery
+                  ? 'Finalizar entrega (F5)'
+                  : (cart.delivery?.onDelivery ?? false) ? 'Finalizar: pagar na entrega (F10)' : 'Pagamento (F10)'),
             ),
             // Orçamento puxado volta para a lista, aberto como estava.
             if (controller.canReturnQuote)

@@ -253,6 +253,58 @@ void main() {
       expect(logged.toString(), isNot(contains('Rua A')));
     });
 
+    testWidgets('no caixa, separação concluída sem mudança vai direto para a venda, travada', (tester) async {
+      await tester.runAsync(() => controller.login('8', '2468'));
+      controller.openShift(0);
+      var status = 'separating';
+      api.separationReply = (path, body) {
+        if (path.startsWith('?')) {
+          return [{'id': order, 'code': 'F000021', 'source': 'flow', 'fulfillment': 'delivery', 'item_count': 2, 'status': status}];
+        }
+        if (path.endsWith('/conclude')) {
+          status = 'ready';
+          return {'status': 'ready', 'proposal_id': 'p1'};
+        }
+        return detail(status: status, holder: status == 'separating' ? separatorId : null);
+      };
+      api.quoteResponse['F000021'] = {
+        ...detail(status: 'ready'), 'separated': true, 'card_number': null, 'seller_id': null, 'customer_id': null,
+        'items': [
+          {'line': 1, 'product_id': base.dipirona, 'quantity': 2, 'unit_price': 10, 'discount': 0, 'total': 20},
+          {'line': 2, 'product_id': base.soro, 'quantity': 1, 'unit_price': 5, 'discount': 0, 'total': 5},
+        ],
+      };
+      await tester.binding.setSurfaceSize(const Size(1500, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => showSeparationDialog(context, controller),
+        child: const Text('abrir'),
+      )))));
+      await tester.tap(find.text('abrir'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('separation-row-$order')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      // Confere tudo pela quantidade.
+      for (final (code, reads) in [('7890000000017', '2'), ('7890000000024', '1')]) {
+        await tester.ensureVisible(find.byKey(const Key('separation-quantity')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('separation-quantity')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('separation-quantity-reads')), reads);
+        await tester.enterText(find.byKey(const Key('separation-quantity-code')), code);
+        await tester.tap(find.byKey(const Key('separation-quantity-confirm')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('separation-conclude')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('separation-dialog')), findsNothing);
+      expect([controller.cart.quoteCode, controller.cart.locked, controller.cart.checkout, controller.cart.lines.length], ['F000021', true, false, 2]);
+      expect(controller.cart.delivery?.address, 'Rua A, 100');
+    });
+
     testWidgets('outra pessoa separando: tomar o pedido; pronto mostra os itens separados', (tester) async {
       await tester.runAsync(() => controller.login('8', '2468'));
       api.separationReply = (path, body) {
