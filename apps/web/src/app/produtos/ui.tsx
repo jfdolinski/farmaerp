@@ -1,14 +1,13 @@
 "use client";
 
 import {
-  FormEvent,
-  startTransition,
   useActionState,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { ErrorNotice } from "../error-notice";
+import { keepValues } from "../shell/keep-values";
 import { PRODUCT_KINDS, type ProductKind } from "./kinds";
 import {
   addBarcode,
@@ -110,18 +109,6 @@ export interface BarcodeRow {
   effective_fraction: string;
   channels: string[];
 }
-
-/**
- * O React limpa o formulário ao terminar uma action, e um erro faria a pessoa perder o que digitou.
- * Enviar pelo onSubmit evita isso. O botão clicado continua indo junto, para saber a intenção.
- */
-export const keepValues =
-  (action: (data: FormData) => void) => (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const data = new FormData(event.currentTarget, submitter);
-    startTransition(() => action(data));
-  };
 
 /** O banco devolve 1.000, que em português se lê como mil. */
 const fractionText = (value: string | number | null | undefined) =>

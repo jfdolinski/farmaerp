@@ -1,10 +1,38 @@
+import { cache, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { logout } from "./auth-actions";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
 
 /** Menu da retaguarda. Cada link continua liberado pela permissão do perfil, como antes. */
-function menu(user: CurrentUser, newSignups = 0): NavGroup[] {
+/**
+ * Cadastros da tela de entrada que este administrador da plataforma ainda não viu. Uma consulta por
+ * requisição, mesmo com o menu e a tela Plataforma pedindo: o resultado fica guardado só durante a
+ * montagem desta página. Se a consulta falhar, vale zero (o menu aparece sem o aviso).
+ */
+export const unseenSignupCount = cache(async (): Promise<number> => {
+  const result = await apiFetch<{ count: number }>("/platform/signups/unseen");
+  return result.ok ? result.data.count : 0;
+});
+
+/** Quantidade ao lado de Plataforma no menu. Chega depois, sem segurar o resto da tela. */
+async function NewSignupsBadge() {
+  const count = await unseenSignupCount();
+  if (count === 0) return null;
+  return (
+    <span className={shell.linkBadge} aria-label={count === 1 ? "1 cadastro novo" : `${count} cadastros novos`}>
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+/** Ponto no grupo do menu, para quando ele está fechado. */
+async function NewSignupsDot() {
+  if ((await unseenSignupCount()) === 0) return null;
+  return <span className={shell.groupDot} role="img" aria-label="Tem novidade neste grupo" />;
+}
+
+function menu(user: CurrentUser): NavGroup[] {
   const any = (...codes: string[]) => codes.some((code) => can(user, code));
   const purchases = any("purchases.view", "purchases.manage");
   const sales = can(user, "sales.view");
@@ -80,12 +108,25 @@ function menu(user: CurrentUser, newSignups = 0): NavGroup[] {
         user.platformAdmin && {
           href: "/plataforma",
           label: "Plataforma",
-          badge: newSignups > 0 ? newSignups : undefined,
-          badgeLabel: newSignups === 1 ? "1 cadastro novo" : `${newSignups} cadastros novos`,
+          badge: (
+            <Suspense fallback={null}>
+              <NewSignupsBadge />
+            </Suspense>
+          ),
         },
       ],
     },
-  ].map((group) => ({ label: group.label, links: group.links.filter((link) => !!link) as NavGroup["links"] }));
+  ].map((group) => ({
+    label: group.label,
+    links: group.links.filter((link) => !!link) as NavGroup["links"],
+    // Só o grupo do item Plataforma pode ter novidade (cadastros novos).
+    mark:
+      group.label === "Administração" && user.platformAdmin ? (
+        <Suspense fallback={null}>
+          <NewSignupsDot />
+        </Suspense>
+      ) : undefined,
+  }));
 
   return groups.filter((group) => group.links.length > 0);
 }
@@ -94,14 +135,10 @@ function menu(user: CurrentUser, newSignups = 0): NavGroup[] {
  * Moldura das telas: menu lateral agrupado e barra de cima com o usuário. O nome ficou AppHeader
  * porque todas as telas já o chamam no começo do conteúdo.
  */
-export async function AppHeader({ user }: { user: CurrentUser }) {
-  // Aviso de cadastro novo (tela de entrada), só para o administrador da plataforma. Se a consulta
-  // falhar, o menu aparece sem o aviso.
-  const unseen = user.platformAdmin ? await apiFetch<{ count: number }>("/platform/signups/unseen") : null;
-  const newSignups = unseen?.ok ? unseen.data.count : 0;
+export function AppHeader({ user }: { user: CurrentUser }) {
   return (
     <>
-      <Sidebar groups={menu(user, newSignups)} />
+      <Sidebar groups={menu(user)} />
       <header className={shell.topbar} data-shell="">
         <span className={shell.userName}>{user.name}</span>
         <form action={logout}>

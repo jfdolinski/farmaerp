@@ -2,22 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import styles from "./shell.module.css";
 import { SuriIcon } from "../brand/suri-mark";
 
 export interface NavLink {
   href: string;
   label: string;
-  /** Quantidade a destacar ao lado do nome (algo novo para ver na tela). */
-  badge?: number;
-  /** O que a quantidade quer dizer, para quem usa leitor de tela. */
-  badgeLabel?: string;
+  /** Destaque ao lado do nome (algo novo para ver na tela). Vem pronto do servidor e pode chegar depois. */
+  badge?: ReactNode;
 }
 
 export interface NavGroup {
   label: string;
   links: NavLink[];
+  /** Marca de novidade do grupo, mostrada só quando ele está fechado. */
+  mark?: ReactNode;
 }
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -112,9 +112,7 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
                 >
                   <span className={styles.groupLabel}>
                     {group.label}
-                    {!expanded && group.links.some((link) => link.badge) && (
-                      <span className={styles.groupDot} role="img" aria-label="Tem novidade neste grupo" />
-                    )}
+                    {!expanded && group.mark}
                   </span>
                   <span className={styles.chevron} aria-hidden="true" />
                 </button>
@@ -132,11 +130,7 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
                             onClick={() => setDrawer(false)}
                           >
                             {link.label}
-                            {link.badge !== undefined && (
-                              <span className={styles.linkBadge} aria-label={link.badgeLabel}>
-                                {link.badge > 99 ? "99+" : link.badge}
-                              </span>
-                            )}
+                            {link.badge}
                           </Link>
                         </li>
                       );

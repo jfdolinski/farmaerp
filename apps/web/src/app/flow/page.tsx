@@ -31,9 +31,11 @@ async function FlowContent() {
       </>
     );
   }
-  const result = await apiFetch<{ configured: boolean; branches: FlowKeyRow[]; rejections: FlowRejection[]; separation: SeparationRow[] }>("/admin/flow-keys");
+  const [result, delivery] = await Promise.all([
+    apiFetch<{ configured: boolean; branches: FlowKeyRow[]; rejections: FlowRejection[]; separation: SeparationRow[] }>("/admin/flow-keys"),
+    apiFetch<DeliverySettings>("/admin/delivery-settings"),
+  ]);
   if (!result.ok) redirectIfNeeded(result.error, "/flow");
-  const delivery = await apiFetch<DeliverySettings>("/admin/delivery-settings");
   return (
     <>
       <AppHeader user={user} />

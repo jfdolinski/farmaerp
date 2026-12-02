@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { ProductFormState, setPricing } from "./actions";
-import { keepValues } from "./ui";
+import { keepValues } from "../shell/keep-values";
 
 export interface Pricing {
   can_edit: boolean;

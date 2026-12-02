@@ -3,7 +3,7 @@
 import { CentralCancelForm } from "../../nfe-central/cancel-form";
 import { useActionState, useState } from "react";
 import { ErrorNotice } from "../../error-notice";
-import { keepValues } from "../../produtos/ui";
+import { keepValues } from "../../shell/keep-values";
 import styles from "../../terminais/page.module.css";
 import { emitReturnNfe, ItemFormState, returnToSupplier } from "../actions";
 import { dateTimeText, dayText, moneyText, quantityText } from "../format";

@@ -26,12 +26,29 @@ const PLATFORM_LABELS: Record<string, string> = {
   android: "Android",
 };
 
-/** Mantém o painel atualizado sem recarregar a página. */
+/**
+ * Mantém o painel atualizado sem recarregar a página. Com a aba do navegador escondida não busca
+ * nada; ao voltar para ela, atualiza na hora se já passou o intervalo.
+ */
 export function AutoRefresh() {
   const router = useRouter();
   useEffect(() => {
-    const timer = setInterval(() => router.refresh(), REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
+    let last = Date.now();
+    const refresh = () => {
+      last = Date.now();
+      router.refresh();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, REFRESH_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - last >= REFRESH_INTERVAL_MS) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [router]);
   return null;
 }

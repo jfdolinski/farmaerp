@@ -57,12 +57,15 @@ async function PaymentFormsContent({ searchParams }: { searchParams: SearchParam
     );
   }
 
-  const result = await apiFetch<PaymentFormRow[]>(`/admin/payment-forms${inactive ? "?inativas=1" : ""}`);
+  const historyId = canManage && params.historico && /^[0-9a-f-]{36}$/.test(params.historico) ? params.historico : null;
+  // O histórico só precisa do id que veio no endereço: sai junto com a lista.
+  const [result, history] = await Promise.all([
+    apiFetch<PaymentFormRow[]>(`/admin/payment-forms${inactive ? "?inativas=1" : ""}`),
+    historyId ? apiFetch<HistoryRow[]>(`/admin/payment-forms/${historyId}/history`) : null,
+  ]);
   if (!result.ok) redirectIfNeeded(result.error, "/formas-pagamento");
   const rows = result.ok ? result.data : [];
-  const historyId = canManage && params.historico && /^[0-9a-f-]{36}$/.test(params.historico) ? params.historico : null;
   const historyRow = historyId ? rows.find((row) => row.id === historyId) : undefined;
-  const history = historyId ? await apiFetch<HistoryRow[]>(`/admin/payment-forms/${historyId}/history`) : null;
   const keep = inactive ? "inativas=1&" : "";
 
   return (

@@ -1,17 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, startTransition, useActionState } from "react";
+import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { type ConfirmState, confirmSignup, requestSignup, type SignupState } from "./actions";
-
-/** Envia sem deixar o navegador limpar os campos: se um dado for recusado, o resto continua digitado. */
-const keepValues = (action: (data: FormData) => void) => (event: FormEvent<HTMLFormElement>) => {
-  event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  startTransition(() => action(data));
-};
 
 /** Formulário do cadastro. Depois de enviado, some e fica só o aviso do que acontece a seguir. */
 export function SignupForm() {

@@ -10,7 +10,7 @@ import {
   setStatus,
 } from "./actions";
 import { moneyText, noticeText, REGION_LABELS, STATUS_LABELS, statusLabel } from "./commercial-format";
-import { keepValues } from "./ui";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 
 export interface BranchRow {

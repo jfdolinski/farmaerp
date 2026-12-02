@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useTransition } from "react";
 import { ErrorNotice } from "../error-notice";
-import { keepValues } from "../produtos/ui";
+import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { type KeyRequestState, refreshKeyRequests, requestByKey } from "./key-request-actions";
 
