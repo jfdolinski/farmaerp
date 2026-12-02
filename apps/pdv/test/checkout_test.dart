@@ -478,6 +478,20 @@ void main() {
       expect(await controller.settleDelivery(item('d4', saleSession: 'outro'), const [(method: PaymentMethod.cash, cents: 2300)]), 'FA984');
       // Já baixada.
       expect(await controller.settleDelivery({...item('d5'), 'settled_at': '2026-11-30T10:00:00Z'}, const [(method: PaymentMethod.cash, cents: 2300)]), 'FA687');
+      // Baixada aqui, antes de subir (a lista da central ainda não sabe): não baixa de novo nem soma na gaveta.
+      final before = database.cashInDrawerCents(session);
+      final queued = database.nextOutboxBatch().where((i) => i.kind == 'delivery_settlement').length;
+      expect(await controller.settleDelivery(item('d1'), const [(method: PaymentMethod.cash, cents: 2300)]), 'FA687');
+      expect(database.cashInDrawerCents(session), before);
+      expect(database.nextOutboxBatch().where((i) => i.kind == 'delivery_settlement'), hasLength(queued));
+      // Venda de outro caixa com o turno aberto: só ele baixa; nem pergunta à central.
+      claims.clear();
+      expect(await controller.settleDelivery({...item('d6', saleSession: 'outro'), 'sale_session_open': true}, const [(method: PaymentMethod.cash, cents: 2300)]), 'FA685');
+      expect(claims, isEmpty);
+      expect(controller.deliveryWithOtherCashier({...item('d6', saleSession: 'outro'), 'sale_session_open': true}), isTrue);
+      expect(controller.deliveryWithOtherCashier({...item('d6', saleSession: 'outro'), 'sale_session_open': false}), isFalse);
+      expect(controller.deliveryWithOtherCashier(item('d7', settleSession: 'outro')), isTrue);
+      expect(controller.deliveryWithOtherCashier(item('d8', settleSession: session)), isFalse);
     });
 
     testWidgets('tela de entregas (Ctrl+E): situação do Flow, a receber e baixar como combinado', (tester) async {
@@ -528,6 +542,12 @@ void main() {
       expect(find.byKey(const Key('deliveries-done')), findsOneWidget);
       expect(find.byKey(const Key('deliveries-settle-d1')), findsNothing);
       expect(database.nextOutboxBatch().where((i) => i.kind == 'delivery_settlement'), hasLength(1));
+      // Atualizar antes de a baixa subir: a central ainda manda sem baixa, mas aqui já está finalizada.
+      await tester.tap(find.byKey(const Key('deliveries-refresh')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deliveries-settle-d1')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('deliveries-situation-d1')), matching: findText('Finalizada neste caixa (a central confirma na sincronização)')), findsOneWidget);
       await tester.binding.setSurfaceSize(null);
     });
 

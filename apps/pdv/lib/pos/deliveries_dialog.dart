@@ -117,20 +117,22 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
 
   Widget _row(Map<String, dynamic> item) {
     final onDelivery = item['payment_on_delivery'] == true;
-    final settled = item['settled_at'] != null;
+    // Baixada aqui e ainda não confirmada pela central também conta como finalizada.
+    final settled = item['settled_at'] != null || widget.controller.database.deliverySettledHere(item['id'] as String);
     final canceled = item['canceled'] == true;
-    final mine = widget.controller.deliveryIsMine(item);
-    final otherTerminal = item['settle_session_id'] != null && !mine;
+    final otherTerminal = widget.controller.deliveryWithOtherCashier(item);
     final planned = _planned(item);
     final editing = _editing == item['id'];
     final situation = canceled
         ? 'Venda cancelada'
         : !onDelivery
             ? 'Pago na loja'
+            : settled && (item['receipts'] as List? ?? const []).isEmpty
+                ? 'Finalizada neste caixa (a central confirma na sincronização)'
             : settled
                 ? 'Finalizada · ${(item['receipts'] as List? ?? const []).cast<Map<String, dynamic>>().map((r) => '${_methodLabel(r['method'] as String)} ${formatCents(_cents(r['amount']))}').join(', ')}'
                 : otherTerminal
-                    ? 'Com o ${item['settle_terminal'] ?? 'outro caixa'}'
+                    ? item['settle_session_id'] == null ? 'Com o caixa da venda (turno aberto)' : 'Com o ${item['settle_terminal'] ?? 'outro caixa'}'
                     : 'Aguardando a baixa';
     return Card(
       key: Key('deliveries-row-${item['id']}'),

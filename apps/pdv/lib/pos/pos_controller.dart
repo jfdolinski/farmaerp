@@ -1343,6 +1343,15 @@ class PosController extends ChangeNotifier {
     }
   }
 
+  /// A entrega está com outro caixa: presa a outro turno, ou a venda é de outro caixa com o turno
+  /// aberto (só ele baixa enquanto estiver aberto).
+  bool deliveryWithOtherCashier(Map<String, dynamic> item) {
+    final open = session;
+    if (deliveryIsMine(item)) return false;
+    if (item['settle_session_id'] != null) return true;
+    return item['sale_session_open'] == true && item['sale_session_id'] != open?.id;
+  }
+
   /// Pode baixar sem pedir à central: já presa a este turno, ou a venda é deste turno (aberto).
   bool deliveryIsMine(Map<String, dynamic> item) {
     final open = session;
@@ -1357,14 +1366,16 @@ class PosController extends ChangeNotifier {
     final open = session;
     final current = operator;
     if (open == null || current == null) return 'FA686';
-    if (item['settled_at'] != null) return 'FA687';
+    final deliveryId = item['id'] as String;
+    // Já baixada (na central ou aqui, antes de subir).
+    if (item['settled_at'] != null || database.deliverySettledHere(deliveryId)) return 'FA687';
+    if (deliveryWithOtherCashier(item)) return 'FA685';
     int cents(Object? value) => value == null ? 0 : ((value as num) * 100).round();
     final due = cents(item['due']);
     if (receipts.isEmpty || receipts.any((r) => !deliveryMethods.contains(r.method) || r.cents <= 0) ||
         receipts.fold(0, (sum, r) => sum + r.cents) != due) {
       return 'FA689';
     }
-    final deliveryId = item['id'] as String;
     if (!deliveryIsMine(item)) {
       final claim = claimDelivery;
       if (claim == null) return 'FA984';
@@ -1389,7 +1400,7 @@ class PosController extends ChangeNotifier {
     for (final r in receipts) {
       database.addDeliveryCash(open.id, kind: 'receipt', method: r.method.code, cents: r.cents, deliveryId: deliveryId);
     }
-    logger?.info('Entrega baixada no caixa', fields: {'methods': receipts.length, 'changed': receipts.length != (item['planned'] as List? ?? const []).length});
+    logger?.info('Entrega baixada no caixa', fields: {'sale_code': item['sale_code'], 'methods': receipts.length, 'changed': receipts.length != (item['planned'] as List? ?? const []).length});
     onSaleSaved?.call();
     notifyListeners();
     return null;
