@@ -2518,6 +2518,13 @@ class LocalDatabase {
     );
   }
 
+  /// A entrega já foi baixada neste caixa (o recebido ou o troco de volta já entrou na gaveta)?
+  /// Vale até a central confirmar: evita baixar de novo antes de a baixa subir.
+  bool deliverySettledHere(String deliveryId) => _db.select(
+    "SELECT 1 FROM delivery_cash WHERE sale_delivery_id = ? AND kind IN ('receipt', 'change_back') LIMIT 1",
+    [deliveryId],
+  ).isNotEmpty;
+
   /// Os pagamentos da venda ficam com o entregador (pagar na entrega).
   void markPaymentsOnDelivery(String saleId) => _db.execute(
     "UPDATE sale_payment SET on_delivery = 1 WHERE sale_id = ? AND method IN ('cash', 'credit_card', 'debit_card', 'pix')",
