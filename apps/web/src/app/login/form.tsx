@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { AuthFormState, login } from "../auth-actions";
 import { ErrorNotice } from "../error-notice";
@@ -49,6 +50,9 @@ export function LoginForm({
       <ErrorNotice error={state.error} />
       <p className={styles.hint}>
         Esqueceu a senha? Peça uma senha temporária ao administrador.
+      </p>
+      <p className={styles.hint}>
+        Ainda não tem cadastro? <Link href="/cadastro">Cadastre-se</Link>
       </p>
     </form>
   );

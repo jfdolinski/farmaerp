@@ -279,6 +279,16 @@ O Catálogo do Suri é uma cópia do serviço catalogo-produtos. Cada filial é 
 
 Sem `CATALOG_URL`, a ligação fica desligada e as telas avisam. Cada chamada com a chave conta na cobrança da filial no Catálogo: a verificação horária só baixa de novo quando o catálogo mudou (ETag), e as imagens (que não pedem chave) vêm só dos itens vinculados a algum produto. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `CATALOG_WORKER=off` desliga só a rotina horária.
 
+## Ligar o cadastro da tela de entrada ("Cadastre-se")
+
+A tela de entrada tem o link "Cadastre-se". Quando o CNPJ informado é de uma filial cliente, o e-mail de finalizar sai pela conta de e-mail dessa filial.
+
+1. No serviço `api`, em **Ambiente**, inclua `WEB_URL` com o endereço público da retaguarda, com `https://` e sem barra no fim (na homologação, `https://farmaerp-hom-web.b6nhiy.easypanel.host`), e implante a API.
+2. Na retaguarda, em **Administração > E-mail das filiais**, a filial precisa ter a conta de e-mail salva com a senha.
+3. Faça um cadastro de teste com o CNPJ dessa filial e confira em **Plataforma > Cadastros**: "Na fila de envio" e, em até um minuto, "E-mail enviado".
+
+Sem `WEB_URL`, os cadastros ficam na fila e nenhum e-mail sai (a API registra um aviso no log). `MAIL_WORKER=off` desliga as rotinas de e-mail, inclusive esta.
+
 ## Ligar o Flow (entregas e pedidos)
 
 As vendas do balcão marcadas como entrega vão para o Flow, pelo contrato em [flow-api.md](flow-api.md). Cada filial é uma loja no Flow, com a própria chave.

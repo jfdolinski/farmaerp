@@ -450,7 +450,8 @@
       "delivery_receipt_id_uuid_v7_check",
       "nfce_resend_request_id_uuid_v7_check",
       "payment_form_id_uuid_v7_check",
-      "payment_form_event_id_uuid_v7_check"
+      "payment_form_event_id_uuid_v7_check",
+      "signup_request_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -559,7 +560,8 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": [
-      "branch_cnpj_check"
+      "branch_cnpj_check",
+      "signup_request_cnpj_check"
     ]
   },
   "FA212": {
@@ -836,6 +838,63 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA240": {
+    "message": "Informe um e-mail válido.",
+    "action": "Confira o endereço digitado.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "signup_request_email_check"
+    ]
+  },
+  "FA241": {
+    "message": "Informe o seu nome, com 2 a 120 letras.",
+    "action": "Digite o nome de quem está fazendo o cadastro.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "signup_request_name_check"
+    ]
+  },
+  "FA242": {
+    "message": "Informe o WhatsApp com DDD, só os números.",
+    "action": "Exemplo: 41 99999-0000.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "signup_request_whatsapp_check"
+    ]
+  },
+  "FA243": {
+    "message": "Este link de cadastro não vale mais.",
+    "action": "Faça o cadastro de novo para receber outro link.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA244": {
+    "message": "Os dados do cadastro são inválidos.",
+    "action": "Confira os dados e tente novamente.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "signup_request_status_check",
+      "signup_request_token_hash_check",
+      "signup_request_attempts_check",
+      "signup_request_error_check",
+      "signup_request_branch_check",
+      "signup_request_client_check",
+      "signup_request_token_check",
+      "signup_request_sent_check",
+      "signup_request_confirmed_check",
+      "signup_request_token_key"
+    ]
   },
   "FA301": {
     "message": "Código não encontrado ou expirado.",

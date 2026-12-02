@@ -394,6 +394,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O produto continua como estava. Tente de novo em alguns minutos.',
     retryable: true,
   ),
+  'FA240': ErrorCatalogEntry(
+    code: 'FA240',
+    message: 'Informe um e-mail válido.',
+    action: 'Confira o endereço digitado.',
+    retryable: false,
+  ),
+  'FA241': ErrorCatalogEntry(
+    code: 'FA241',
+    message: 'Informe o seu nome, com 2 a 120 letras.',
+    action: 'Digite o nome de quem está fazendo o cadastro.',
+    retryable: false,
+  ),
+  'FA242': ErrorCatalogEntry(
+    code: 'FA242',
+    message: 'Informe o WhatsApp com DDD, só os números.',
+    action: 'Exemplo: 41 99999-0000.',
+    retryable: false,
+  ),
+  'FA243': ErrorCatalogEntry(
+    code: 'FA243',
+    message: 'Este link de cadastro não vale mais.',
+    action: 'Faça o cadastro de novo para receber outro link.',
+    retryable: false,
+  ),
+  'FA244': ErrorCatalogEntry(
+    code: 'FA244',
+    message: 'Os dados do cadastro são inválidos.',
+    action: 'Confira os dados e tente novamente.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
