@@ -154,6 +154,56 @@
     "retryable": false,
     "dbConstraints": []
   },
+  "FA011": {
+    "message": "Esta entrega não tem endereço para corrigir.",
+    "action": "O Flow não pediu correção de endereço nesta entrega. Atualize a tela de entregas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA012": {
+    "message": "O endereço da entrega não é válido.",
+    "action": "Informe rua, número (ou Sem número), cidade e UF; o endereço precisa ter de 5 a 300 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "sale_delivery_problem_code_check",
+      "sale_delivery_problem_fixed_in_check",
+      "sale_delivery_problem_message_check",
+      "sale_delivery_problem_fix_check",
+      "sale_delivery_problem_detail_check",
+      "sale_delivery_problem_check",
+      "sale_delivery_address_change_new_check",
+      "sale_delivery_address_change_reference_check",
+      "sale_delivery_address_change_outcome_check"
+    ]
+  },
+  "FA013": {
+    "message": "Esta entrega foi cancelada ou ignorada no Flow.",
+    "action": "O endereço não foi mudado. Confira a entrega com a loja no Flow.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA014": {
+    "message": "O Flow não achou esta entrega.",
+    "action": "Confira se a entrega é desta filial e atualize a tela de entregas.",
+    "httpStatus": 404,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA015": {
+    "message": "O Flow não respondeu à correção do endereço.",
+    "action": "Tente de novo em instantes. O endereço não foi mudado.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA106": {
     "message": "O identificador do registro é inválido.",
     "action": "Atualize o sistema e tente novamente.",
@@ -342,6 +392,7 @@
       "sales_goal_id_uuid_v7_check",
       "sale_delivery_id_uuid_v7_check",
       "sale_checkout_event_id_uuid_v7_check",
+      "sale_delivery_address_change_id_uuid_v7_check",
       "quote_separation_id_uuid_v7_check",
       "quote_separation_item_id_uuid_v7_check",
       "quote_separation_event_id_uuid_v7_check",

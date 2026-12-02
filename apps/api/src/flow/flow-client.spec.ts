@@ -122,6 +122,24 @@ describe('chamadas ao Flow', () => {
     expect(await new FlowClient(BASE, KEY, key.fetcher).orderNotice('PED-1', 'ready', {})).toEqual({ outcome: 'unauthorized', error: 'HTTP 401' });
   });
 
+  it('corrige o endereço com o CNPJ da filial; cada resposta do Flow vira um resultado', async () => {
+    const flow = fakeFlow(() => json(200, { id: 'FE-11' }));
+    expect(await new FlowClient(BASE, KEY, flow.fetcher).correctAddress('FE/11', '11222333000181', 'Rua A, 10, Curitiba, PR')).toBe('ok');
+    expect(flow.calls[0].url).toBe(`${BASE}/erp/v1/deliveries/FE%2F11/address`);
+    expect(flow.calls[0].init).toMatchObject({ method: 'POST', body: JSON.stringify({ address: 'Rua A, 10, Curitiba, PR' }) });
+    expect(flow.calls[0].init.headers).toMatchObject({ Authorization: `Bearer ${KEY}`, 'X-Store-Cnpj': '11222333000181' });
+    const answer = async (status: number, body: unknown) =>
+      new FlowClient(BASE, KEY, fakeFlow(() => json(status, body)).fetcher).correctAddress('FE-11', '11222333000181', 'Rua A, 10');
+    expect(await answer(409, { code: 'ALREADY_ASSIGNED' })).toBe('already_assigned');
+    expect(await answer(409, { code: 'CANCELLED' })).toBe('cancelled');
+    expect(await answer(404, { code: 'NOT_FOUND' })).toBe('not_found');
+    expect(await answer(422, { code: 'INVALID_ADDRESS' })).toBe('invalid');
+    expect(await answer(401, {})).toBe('unauthorized');
+    expect(await answer(503, {})).toBe('unavailable');
+    const down = fakeFlow(() => { throw new TypeError('fetch failed'); });
+    expect(await new FlowClient(BASE, KEY, down.fetcher).correctAddress('FE-11', '1', 'Rua A, 10')).toBe('unavailable');
+  });
+
   it('confere a chave no ping', async () => {
     const verdict = (status: number) => new FlowClient(BASE, KEY, fakeFlow(() => json(status, { store: 'Loja' })).fetcher).verify();
     expect(await verdict(200)).toBe('ok');

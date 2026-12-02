@@ -82,6 +82,7 @@ class PosController extends ChangeNotifier {
     this.deliveryFeeQuote,
     this.fetchDeliveries,
     this.claimDelivery,
+    this.correctDeliveryAddress,
     this.networkStock,
     this.openQuotes,
     this.findQuote,
@@ -169,6 +170,9 @@ class PosController extends ChangeNotifier {
   /// Entregas da loja (com internet) e o início da baixa (prende a entrega ao turno deste caixa).
   final Future<Map<String, dynamic>> Function()? fetchDeliveries;
   final Future<Map<String, dynamic>> Function(String deliveryId, String cashSessionId)? claimDelivery;
+
+  /// Corrigir endereço da entrega parada no Flow (com internet).
+  final Future<Map<String, dynamic>> Function(String deliveryId, String userId, String address, String? reference)? correctDeliveryAddress;
 
   /// Estoque do produto nas filiais do grupo (com internet).
   final Future<List<Map<String, dynamic>>> Function(String productId)? networkStock;
@@ -1353,6 +1357,24 @@ class PosController extends ChangeNotifier {
     if (deliveryIsMine(item)) return false;
     if (item['settle_session_id'] != null) return true;
     return item['sale_session_open'] == true && item['sale_session_id'] != open?.id;
+  }
+
+  /// Corrige o endereço da entrega que o mapa do Flow não achou: manda a linha nova (no formato do
+  /// mapa) e a referência. Devolve como terminou (sent ou already_assigned) ou o código do erro.
+  Future<({String? outcome, String? code})> fixDeliveryAddress(Map<String, dynamic> item, {required String address, String? reference}) async {
+    final send = correctDeliveryAddress;
+    final user = operator;
+    if (send == null) return (outcome: null, code: 'FA984');
+    if (user == null) return (outcome: null, code: 'FA686');
+    try {
+      final answer = await send(item['id'] as String, user.id, address, reference);
+      logger?.info('Endereço da entrega corrigido no Flow', fields: {'sale_code': item['sale_code'], 'outcome': answer['outcome']});
+      return (outcome: answer['outcome'] as String?, code: null);
+    } on ApiException catch (error) {
+      final code = const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
+      logger?.warn('Correção do endereço da entrega recusada', fields: {'sale_code': item['sale_code'], 'error_code': code});
+      return (outcome: null, code: code);
+    }
   }
 
   /// Pode baixar sem pedir à central: já presa a este turno, ou a venda é deste turno (aberto).

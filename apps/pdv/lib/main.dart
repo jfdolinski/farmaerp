@@ -242,6 +242,9 @@ Future<void> main() async {
     postal: postal,
     deliveryFeeQuote: (data) async => api.deliveryFee(accessToken: await controller.accessToken(), data: data),
     fetchDeliveries: () async => api.deliveries(accessToken: await controller.accessToken()),
+    correctDeliveryAddress: (deliveryId, userId, address, reference) async => api.correctDeliveryAddress(
+      accessToken: await controller.accessToken(), deliveryId: deliveryId, userId: userId, address: address, reference: reference,
+    ),
     claimDelivery: (deliveryId, sessionId) async =>
         api.claimDelivery(accessToken: await controller.accessToken(), deliveryId: deliveryId, cashSessionId: sessionId),
     networkStock: (productId) async => api.networkStock(accessToken: await controller.accessToken(), productId: productId),

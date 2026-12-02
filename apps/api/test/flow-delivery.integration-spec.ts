@@ -80,7 +80,7 @@ describe('entregas para o Flow contra o banco real', () => {
   let offset = 0;
 
   // O Flow falso: o que recebeu e o que responde.
-  const received: { method: string; path: string; auth: string | undefined; body: Json | null }[] = [];
+  const received: { method: string; path: string; auth: string | undefined; body: Json | null; cnpj?: string }[] = [];
   // Pedidos pendentes que o Flow falso devolve e a resposta à confirmação.
   let pending: Json[] = [];
   let ackReply: (path: string) => { status: number; body: unknown } = () => ({ status: 200, body: { ok: true } });
@@ -108,7 +108,10 @@ describe('entregas para o Flow contra o banco real', () => {
       req.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
         const path = req.url ?? '';
-        received.push({ method: req.method ?? '', path, auth: req.headers.authorization, body: raw ? (JSON.parse(raw) as Json) : null });
+        received.push({
+          method: req.method ?? '', path, auth: req.headers.authorization, body: raw ? (JSON.parse(raw) as Json) : null,
+          ...(typeof req.headers['x-store-cnpj'] === 'string' ? { cnpj: req.headers['x-store-cnpj'] } : {}),
+        });
         const answer = req.headers.authorization === `Bearer ${REFUSED_KEY}`
           ? { status: 401, body: { code: 'BAD_KEY' } }
           : path === '/api/erp/v1/ping' ? { status: 200, body: { store: 'Loja Centro' } }
@@ -420,6 +423,50 @@ describe('entregas para o Flow contra o banco real', () => {
     const row = (((await admin('get', '/flow-keys').expect(200)).body as Json).separation as Json[]).find((s) => s.branch_id === CENTRO)!;
     expect(row).toEqual({ branch_id: CENTRO, notices_waiting: expect.any(Number), notices_failed: expect.any(Number) });
     await admin('put', `/flow-keys/${CENTRO}/separation`).send({ enabled: true }).expect(404);
+  });
+
+  it('problema da entrega: aviso assinado grava e apaga; corrigir endereço manda ao Flow com o CNPJ e trata as respostas', async () => {
+    const { saleId, deliveryId } = await soldWithDelivery();
+    reply = () => ({ status: 201, body: { id: 'FE-11' } });
+    await service.sendDue();
+    const [sent] = await asMigrator<{ external_id: string }>('SELECT external_id FROM sale_delivery WHERE id = $1', [deliveryId]);
+    const flowId = sent.external_id;
+    const problem = { code: 'ADDRESS_NOT_FOUND', fixed_in: 'farmaerp', message: 'O endereço do cliente não foi encontrado no mapa.', fix: 'Confira a rua e o número.' };
+    expect(codeOf(await hook({ event: 'delivery.problem', delivery_id: 'x', flow_id: flowId, at: new Date().toISOString(), problem }).expect(400))).toBe('FA675');
+    expect(codeOf(await hook({ event: 'delivery.problem', delivery_id: deliveryId, flow_id: flowId, at: new Date().toISOString(), problem: 'x' }).expect(400))).toBe('FA675');
+    expect((await hook({ event: 'delivery.problem', delivery_id: deliveryId, flow_id: 'FE-0', at: new Date().toISOString(), problem }).expect(200)).body).toEqual({ status: 'ignored' });
+    expect((await hook({ event: 'delivery.problem', delivery_id: deliveryId, flow_id: flowId, at: new Date(Date.now() - 1000).toISOString(), problem }).expect(200)).body).toEqual({ status: 'ok' });
+    expect((await detail(saleId)).problem).toMatchObject({ code: 'ADDRESS_NOT_FOUND', fixed_in: 'farmaerp' });
+
+    const terminal = (body: Json) => request(server()).post(`/terminals/deliveries/${deliveryId}/address`).set('X-Forwarded-For', ip)
+      .set('Authorization', `Bearer ${token}`).send({ userId: ADMIN_ID, ...body });
+    const address = 'Avenida Fredolin Wolf, 1234, Pilarzinho, Curitiba, PR, 82115-000';
+    expect(codeOf(await terminal({ address: 'Rua' }).expect(422))).toBe('FA012');
+    // O Flow recusa: cancelada, não achada, endereço inválido ou sem resposta. Nada muda.
+    for (const [status, body, code] of [[409, { code: 'CANCELLED' }, 'FA013'], [404, { code: 'NOT_FOUND' }, 'FA014'], [422, { code: 'INVALID_ADDRESS' }, 'FA012'], [500, {}, 'FA015']] as const) {
+      reply = () => ({ status, body });
+      expect(codeOf(await terminal({ address }))).toBe(code);
+    }
+    expect((await detail(saleId)).problem).not.toBeNull();
+    // Aceito: o Flow recebe a linha e o CNPJ; a entrega fica com o endereço novo, sem o aviso.
+    reply = () => ({ status: 200, body: { id: flowId } });
+    const before = received.length;
+    expect((await terminal({ address, reference: 'Apto 12. Ref.: Portão azul' }).expect(200)).body).toEqual({ outcome: 'sent' });
+    const call = received.slice(before).find((r) => r.path.endsWith('/address'))!;
+    expect(call).toMatchObject({ method: 'POST', path: `/api/erp/v1/deliveries/${flowId}/address`, auth: `Bearer ${KEY}`, cnpj: '11222333000181', body: { address } });
+    const shown = await detail(saleId);
+    expect(shown).toMatchObject({ address, reference: 'Apto 12. Ref.: Portão azul', problem: null });
+    expect((shown.address_changes as Json[]).map((c) => c.outcome)).toEqual(['sent']);
+    // Sem problema a corrigir: recusa sem chamar o Flow.
+    expect(codeOf(await terminal({ address }).expect(409))).toBe('FA011');
+    // A loja já chamou o entregador: guarda e tira o aviso.
+    await hook({ event: 'delivery.problem', delivery_id: deliveryId, flow_id: flowId, at: new Date().toISOString(), problem }).expect(200);
+    reply = () => ({ status: 409, body: { code: 'ALREADY_ASSIGNED' } });
+    expect((await terminal({ address }).expect(200)).body).toEqual({ outcome: 'already_assigned' });
+    expect((await detail(saleId)).problem).toBeNull();
+    // Voltou a andar: problem null apaga.
+    await hook({ event: 'delivery.problem', delivery_id: deliveryId, flow_id: flowId, at: new Date().toISOString(), problem: null }).expect(200);
+    reply = () => ({ status: 201, body: { id: `ENT-${randomInt(1e6)}` } });
   });
 
   it('produto da taxa de entrega pelo código; código errado ou que não existe é recusado', async () => {

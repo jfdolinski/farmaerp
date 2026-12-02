@@ -225,7 +225,8 @@ describe('venda do balcão com entrega', () => {
     expect(await asUser(b.admin, async (c) => (await c.query('SELECT count(*)::int AS n FROM v_sale_delivery WHERE sale_id = $1', [sold.id])).rows[0].n)).toBe(0);
     expect(await asUser(a.admin, async (c) => (await c.query('SELECT count(*)::int AS n FROM v_sale_delivery WHERE sale_id = $1', [sold.id])).rows[0].n)).toBe(1);
     expect(await asUser(operator, async (c) => (await c.query('SELECT count(*)::int AS n FROM v_sale_delivery WHERE sale_id = $1', [sold.id])).rows[0].n)).toBe(0);
-    await expect(ownerPool.query("UPDATE sale_delivery SET address = 'Rua Z, 1' WHERE sale_id = $1", [sold.id])).rejects.toSatisfy(hasCode('FA104'));
+    // O endereço muda só pela correção pedida pelo Flow (com histórico); o contato não muda.
+    await expect(ownerPool.query("UPDATE sale_delivery SET contact_name = 'Outra pessoa' WHERE sale_id = $1", [sold.id])).rejects.toSatisfy(hasCode('FA104'));
     await expect(asUser(a.admin, (c) => c.query("SELECT app.sync_apply_sale_delivery(t, $1, '{}'::jsonb) FROM terminal t LIMIT 1", [a.group.id])))
       .rejects.toMatchObject({ code: '42501' });
     await expect(ownerPool.query("UPDATE sale_delivery SET status = 'sent' WHERE sale_id = $1", [sold.id])).rejects.toSatisfy(hasCode('FA665'));

@@ -130,6 +130,29 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
     return { fee: (result.feeCents / 100).toFixed(2) };
   }
 
+  /**
+   * Corrigir endereço (pedido do caixa, com a entrega parada por endereço não achado no mapa): manda
+   * ao Flow e, aceito (ou já com o entregador chamado), guarda na entrega com o histórico.
+   */
+  async correctAddress(input: { userId: string; deliveryId: string; address: string; reference: string | null }): Promise<{ outcome: string }> {
+    if (!this.url) throw new AppError('FA670');
+    const target = await this.database.withContext(async (db) => (await db.query<{
+      out_branch_id: string; out_flow_id: string; out_cnpj: string; out_key: Buffer | null;
+    }>('SELECT * FROM app.pdv_delivery_address_target($1, $2)', [input.userId, input.deliveryId])).rows[0]);
+    if (!target.out_key) throw new AppError('FA670');
+    const key = open(target.out_key, keyContext(target.out_branch_id)).toString('utf8');
+    const result = await new FlowClient(this.url, key, this.fetcher).correctAddress(target.out_flow_id, target.out_cnpj, input.address);
+    if (result !== 'ok' && result !== 'already_assigned') {
+      this.logger.pino.info({ context: 'FlowDeliveryService', delivery_id: input.deliveryId, outcome: result }, 'Flow não aceitou o endereço corrigido');
+      throw new AppError(({ cancelled: 'FA013', not_found: 'FA014', invalid: 'FA012' } as Record<string, string>)[result] ?? 'FA015');
+    }
+    const outcome = result === 'ok' ? 'sent' : 'already_assigned';
+    await this.database.withContext((db) =>
+      db.query('SELECT app.pdv_delivery_address_corrected($1, $2, $3, $4, $5)', [input.userId, input.deliveryId, input.address, input.reference, outcome]),
+    );
+    return { outcome };
+  }
+
   /** Uma rodada: envia o que está na fila (até acabar ou dar o lote vazio). Devolve quantas tratou. */
   async sendDue(): Promise<number> {
     if (!this.url || this.running) return 0;

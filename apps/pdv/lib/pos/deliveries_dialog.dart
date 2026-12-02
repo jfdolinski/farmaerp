@@ -2,9 +2,11 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
+import '../customers/address_editor.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_window.dart';
 import 'cart.dart';
+import 'flow_address.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 
@@ -110,6 +112,78 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
     });
   }
 
+  Widget _problem(Map<String, dynamic> item, Map<String, dynamic> problem) {
+    final here = problem['fixed_in'] == 'farmaerp';
+    return Container(
+      key: Key('deliveries-problem-${item['id']}'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.errorContainer, borderRadius: BorderRadius.circular(8)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text('${problem['message'] ?? 'A entrega parou no Flow.'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (problem['fix'] != null) Text('${problem['fix']}'),
+          if (problem['detail'] != null) Text('Detalhe: ${problem['detail']}'),
+          if (!here) const Text('A correção é da loja, no Flow.'),
+          if (here)
+            FilledButton.icon(
+              key: Key('deliveries-fix-address-${item['id']}'),
+              onPressed: _saving ? null : () => _fixAddress(item),
+              icon: const Icon(Icons.edit_location_alt_outlined),
+              label: const Text('Corrigir endereço'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Corrigir endereço: o endereço completo (número obrigatório) vai ao Flow no formato do mapa, o
+  /// complemento na referência; aceito, fica também no cadastro do cliente da venda.
+  Future<void> _fixAddress(Map<String, dynamic> item) async {
+    final fields = await showDialog<_FixedAddress>(
+      context: context,
+      builder: (_) => _FixAddressDialog(controller: widget.controller),
+    );
+    if (fields == null || !mounted) return;
+    setState(() {
+      _saving = true;
+      _rowError = null;
+    });
+    final data = fields.data;
+    final result = await widget.controller.fixDeliveryAddress(
+      item,
+      address: flowAddressLine(
+        street: data['street'] as String?,
+        number: data['streetNumber'] as String?,
+        district: data['district'] as String?,
+        city: data['city'] as String?,
+        state: data['state'] as String?,
+        postalCode: data['postalCode'] as String?,
+      ),
+      reference: flowReference(fields.complement, fields.reference),
+    );
+    String? saved;
+    final customerId = item['customer_id'] as String?;
+    if (result.code == null && customerId != null) {
+      saved = await widget.controller.saveCustomerContact(customerId: customerId, kind: 'address', data: fields.withLabel);
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (result.code != null) {
+        final display = ErrorDisplay.fromCode(result.code!);
+        _rowError = '${display.message} ${display.action}';
+      } else {
+        _done = result.outcome == 'already_assigned'
+            ? 'A loja já tinha chamado o entregador no Flow: o endereço novo ficou guardado na venda ${item['sale_code']}.'
+            : 'Endereço da venda ${item['sale_code']} enviado ao Flow, que procura de novo no mapa.'
+                '${saved == null ? '' : ' O endereço não ficou no cadastro do cliente.'}';
+      }
+    });
+    if (result.code == null) await _load();
+  }
+
   List<({PaymentMethod method, int cents})> _planned(Map<String, dynamic> item) => [
     for (final p in (item['planned'] as List? ?? const []).cast<Map<String, dynamic>>())
       (method: PaymentMethod.values.firstWhere((m) => m.code == p['method']), cents: _cents(p['amount'])),
@@ -156,6 +230,8 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
             ),
             Text('${deliveryModes[item['mode']] ?? 'Normal'}: ${item['address']}${item['reference'] == null ? '' : ' · ref.: ${item['reference']}'}'),
             Text(deliveryStatusText(item), key: Key('deliveries-status-${item['id']}')),
+            // Entrega parada no Flow antes de virar chamada: o que houve e como resolver.
+            if (item['problem'] is Map) _problem(item, (item['problem'] as Map).cast<String, dynamic>()),
             if (item['route_code'] != null || item['driver_name'] != null)
               Text(
                 [
@@ -281,6 +357,65 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
           icon: const Icon(Icons.refresh),
           label: const Text('Atualizar'),
         ),
+      ],
+    );
+  }
+}
+
+/// O endereço corrigido: os dados (sem e com o tipo, para o cadastro), o complemento e a referência.
+typedef _FixedAddress = ({Map<String, Object?> data, Map<String, Object?> withLabel, String complement, String reference});
+
+/// Endereço corrigido da entrega: rua, número (ou Sem número), bairro, cidade, UF, CEP, complemento e
+/// referência.
+class _FixAddressDialog extends StatefulWidget {
+  const _FixAddressDialog({required this.controller});
+
+  final PosController controller;
+
+  @override
+  State<_FixAddressDialog> createState() => _FixAddressDialogState();
+}
+
+class _FixAddressDialogState extends State<_FixAddressDialog> {
+  final _fields = AddressFields();
+  bool _tried = false;
+
+  @override
+  void dispose() {
+    _fields.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    setState(() => _tried = true);
+    if (_fields.errors().isNotEmpty) return;
+    final _FixedAddress result = (
+      data: _fields.toJson(withLabel: false),
+      withLabel: _fields.toJson(),
+      complement: _fields.complement.text,
+      reference: _fields.reference.text,
+    );
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final errors = _tried ? _fields.errors() : const <String, String>{};
+    return PdvWindow(
+      key: const Key('fix-address-dialog'),
+      title: 'Corrigir endereço da entrega',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          const Text('O mapa do Flow não achou o endereço. Confira rua, número (ou Sem número), bairro, cidade, UF e CEP.'),
+          AddressEditor(fields: _fields, postal: widget.controller.postal, errors: errors, keyPrefix: 'fix-address', onChanged: () => setState(() {})),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Voltar')),
+        FilledButton(key: const Key('fix-address-confirm'), onPressed: _confirm, child: const Text('Mandar ao Flow')),
       ],
     );
   }

@@ -7,7 +7,7 @@ export interface SaleDeliveryInfo {
   contact_name: string | null;
   phone: string | null;
   note: string | null;
-  status: "pending" | "sent" | "failed" | "cancelled" | "cancel_pending" | "cancel_sent" | "cancel_failed";
+  status: "pending" | "sent" | "failed" | "cancelled" | "cancel_pending" | "cancel_sent" | "cancel_failed" | "channel";
   external_id: string | null;
   attempts: number;
   last_error: string | null;
@@ -31,6 +31,11 @@ export interface SaleDeliveryInfo {
   accepted_sent_at?: string | null;
   finished_sent_at?: string | null;
   notice_error?: string | null;
+  reference?: string | null;
+  /** Entrega parada no Flow antes de virar chamada (aviso delivery.problem). */
+  problem?: { code: string; fixed_in: "farmaerp" | "flow"; message: string; fix: string | null; detail: string | null; at: string } | null;
+  /** Correções do endereço mandadas ao Flow pelo caixa. */
+  address_changes?: { old_address: string; new_address: string; outcome: "sent" | "already_assigned"; by: string | null; at: string }[];
 }
 
 const MODES = { normal: "Normal", express: "Expressa", scheduled: "Agendada" } as const;
@@ -54,6 +59,7 @@ const STATUS: Record<SaleDeliveryInfo["status"], string> = {
   cancel_pending: "Venda cancelada: avisando o Flow",
   cancel_sent: "Cancelada no Flow",
   cancel_failed: "O Flow não cancelou a entrega",
+  channel: "Entrega do pedido do canal (o Flow já tem o pedido)",
 };
 
 /** Motivos que o FarmaERP grava sozinho, em palavras. */
@@ -85,7 +91,29 @@ export function SaleDeliverySection({ delivery }: { delivery: SaleDeliveryInfo }
         {delivery.contact_name && ` · ${delivery.contact_name}`}
         {delivery.phone && ` · ${phoneText(delivery.phone)}`}
       </p>
+      {delivery.reference && <p className={styles.hint}>Referência: {delivery.reference}</p>}
       {delivery.note && <p className={styles.hint}>Observação: {delivery.note}</p>}
+      {delivery.problem && (
+        <p className={styles.warning} id="entrega-problema">
+          <strong>Parada no Flow:</strong> {delivery.problem.message}
+          {delivery.problem.fix && ` ${delivery.problem.fix}`}
+          {delivery.problem.detail && ` (detalhe: ${delivery.problem.detail})`}
+          {delivery.problem.fixed_in === "farmaerp"
+            ? " Corrija o endereço no caixa (Controle de entregas, Ctrl+E)."
+            : " A correção é da loja, no Flow."}
+        </p>
+      )}
+      {(delivery.address_changes ?? []).length > 0 && (
+        <ul className={styles.hint}>
+          {(delivery.address_changes ?? []).map((change, index) => (
+            <li key={index}>
+              Endereço corrigido em {dateTimeText(change.at)}
+              {change.by ? ` por ${change.by}` : ""}: antes {`“${change.old_address}”`}
+              {change.outcome === "already_assigned" ? " (a loja já tinha chamado o entregador no Flow)" : " (mandado ao Flow)"}
+            </li>
+          ))}
+        </ul>
+      )}
       {delivery.mode && (
         <p>
           {MODES[delivery.mode]}

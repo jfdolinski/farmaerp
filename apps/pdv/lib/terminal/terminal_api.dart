@@ -122,6 +122,15 @@ abstract class TerminalApi {
   /// Inicia a baixa: prende a entrega ao turno deste terminal (FA685 quando está com outro caixa).
   Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId});
 
+  /// Corrigir endereço da entrega parada no Flow (endereço não achado no mapa).
+  Future<Map<String, dynamic>> correctDeliveryAddress({
+    required String accessToken,
+    required String deliveryId,
+    required String userId,
+    required String address,
+    String? reference,
+  });
+
   /// Endereço do CEP pela central (base da rede ou ViaCEP). FA680 quando não existe.
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode});
 
@@ -662,6 +671,17 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId}) =>
       _post('/terminals/deliveries/${Uri.encodeComponent(deliveryId)}/claim', {'cashSessionId': cashSessionId}, accessToken: accessToken);
+
+  @override
+  Future<Map<String, dynamic>> correctDeliveryAddress({
+    required String accessToken,
+    required String deliveryId,
+    required String userId,
+    required String address,
+    String? reference,
+  }) =>
+      _post('/terminals/deliveries/${Uri.encodeComponent(deliveryId)}/address', {'userId': userId, 'address': address, 'reference': reference},
+          accessToken: accessToken);
 
   @override
   Future<Map<String, dynamic>> postalCode({required String accessToken, required String postalCode}) async {
