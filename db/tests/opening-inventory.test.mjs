@@ -211,6 +211,20 @@ describe('conferência e aplicação', () => {
     const third = (await asUser(a.admin, 'SELECT app.create_stock_count($1, $2, NULL) AS id', [a.branch1.id, AFTER]))[0].id;
     expect(third).toBeTruthy();
     expect(await asUser(b.admin, 'SELECT * FROM app.list_stock_counts()')).toEqual([]);
+
+    // O cabeçalho pelo id traz a mesma linha da lista, para quem pode ver.
+    const [fromList] = (await asUser(a.admin, 'SELECT * FROM app.list_stock_counts($1)', [a.branch1.id])).filter((row) => row.id === countId);
+    expect(await asUser(a.admin, 'SELECT * FROM app.stock_count_header($1)', [countId])).toEqual([fromList]);
+    expect(await asUser(b.admin, 'SELECT * FROM app.stock_count_header($1)', [countId])).toEqual([]);
+    expect(await asUser(a.noBranchUser, 'SELECT * FROM app.stock_count_header($1)', [countId])).toEqual([]);
+    // Inventário antigo, fora dos 100 mais novos da lista: o cabeçalho continua abrindo.
+    await ownerPool.query(
+      `INSERT INTO stock_count (economic_group_id, branch_id, status, cutoff_at, created_at)
+       SELECT $1, $2, 'canceled', now() - interval '1 day', now() + make_interval(secs => n) FROM generate_series(1, 100) AS n`,
+      [a.group.id, a.branch2.id],
+    );
+    expect((await asUser(a.admin, 'SELECT * FROM app.list_stock_counts()')).some((row) => row.id === countId)).toBe(false);
+    expect(await asUser(a.admin, 'SELECT id FROM app.stock_count_header($1)', [countId])).toEqual([{ id: countId }]);
   });
 
   it('a API não grava direto nas tabelas', async () => {
