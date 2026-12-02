@@ -10,6 +10,7 @@ import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { LoginImageForm } from "./login-image";
 import { CatalogSyncPanel, type CatalogSyncStatus } from "./catalog-sync";
 import { TechnicalResponsiblePanel, type TechnicalResponsibleData } from "./responsavel-tecnico";
+import { SignupList, type SignupRow } from "./cadastros";
 import { type ImportRow, RUNNING } from "../importacoes/labels";
 import { ImportList } from "../importacoes/list";
 import { AutoRefresh, ImportUploader } from "../importacoes/ui";
@@ -66,6 +67,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
   const tabs: TabItem[] = [
     { id: "clientes", label: "Clientes", count: result.ok ? result.data.length : undefined },
     { id: "cnpjs", label: "CNPJs aguardando", count: waiting, attention: waiting > 0 },
+    { id: "cadastros", label: "Cadastros" },
     { id: "nova", label: "Nova empresa" },
     { id: "entrada", label: "Tela de entrada" },
     { id: "importacao", label: "Importação de XML" },
@@ -86,6 +88,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
   const importRows = imports?.ok ? imports.data : [];
   const loginImage = tab === "entrada" ? await apiFetch<{ sha256: string | null }>("/public/login-image/info") : null;
   const catalogSync = tab === "catalogo" ? await apiFetch<CatalogSyncStatus>("/platform/catalog-sync") : null;
+  const signups = tab === "cadastros" ? await apiFetch<SignupRow[]>("/platform/signups") : null;
   const responsible = tab === "responsavel" ? await apiFetch<TechnicalResponsibleData>("/platform/technical-responsible") : null;
 
   return (
@@ -167,6 +170,7 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
               ))}
           </section>
         )}
+        {tab === "cadastros" && signups && <SignupList result={signups} />}
         {tab === "nova" && (
           <section className={styles.card}>
             <h2>Nova empresa</h2>

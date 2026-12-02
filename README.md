@@ -216,6 +216,17 @@ O UUID é a identidade do registro. O código humano serve para tela, cupom e at
 - **Sessão:** 8 horas sem uso, e no máximo 12 horas. A API confere no banco a cada requisição, então desativar um usuário vale na hora.
 - **Histórico:** `auth_event` é imutável. O IP é apagado depois de 90 dias, na rotina que roda a cada login.
 
+**Cadastro na tela de entrada ("Cadastre-se")**
+
+- **O que é:** na tela de entrada da retaguarda, o link "Cadastre-se" abre `/cadastro`, sem login: CNPJ da farmácia, nome, e-mail e WhatsApp. É um contato; não cria usuário nem dá acesso.
+- **E-mail de finalizar:** se o CNPJ for de uma filial cliente com a conta de e-mail configurada (com senha), a rotina manda, pela conta dessa filial, um link para `/cadastro/confirmar`. O link vale 48 horas e só o resumo (SHA-256) dele fica no banco. A confirmação acontece no clique do botão, não ao abrir o endereço (programas de e-mail abrem links sozinhos).
+- **Resposta igual para todos:** a tela responde o mesmo para qualquer CNPJ válido; quem não é cliente fica registrado como contato, sem e-mail. Assim a tela não revela quem é cliente.
+- **Limites:** 8 pedidos por minuto por IP; o mesmo e-mail para o mesmo CNPJ não repete em 10 minutos; cada filial envia no máximo 20 por hora (o que passa fica como "limitado"). O nome aceita só letras, espaço, ponto, apóstrofo e hífen, porque vai no texto do e-mail.
+- **Situações:** na fila, e-mail enviado, finalizado, não enviado (5 tentativas), limitado, filial sem e-mail e CNPJ que não é cliente. Senha da conta recusada não gasta tentativa.
+- **Quem vê:** só o administrador da plataforma, em **Plataforma > Cadastros** (`app.list_signup_requests`). A tabela `signup_request` não mostra nenhuma linha para a API; tudo passa pelas funções.
+- **`WEB_URL`:** endereço público da retaguarda, na API. É dele que sai o link (nunca do que vem na requisição). Sem ele, os cadastros esperam na fila. Fora do desenvolvimento, só `https`.
+- **Erros:** FA240 (e-mail), FA241 (nome), FA242 (WhatsApp), FA243 (link que não vale mais), FA244 (dados do cadastro) e FA211 (CNPJ).
+
 ## Perfis e permissões
 
 - **Permissões:** o catálogo fica na tabela `permission` e só muda por migration. Os perfis ficam por grupo econômico e as permissões de vários perfis se somam.
