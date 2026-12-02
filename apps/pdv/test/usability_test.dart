@@ -251,10 +251,10 @@ void main() {
       final amount = tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('payment-amount')), matching: find.byType(EditableText)));
       expect(amount.controller.text, '6,00');
       expect(amount.controller.selection.baseOffset, 0);
+      // Lançar o que falta finaliza a venda na hora.
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      await tester.tap(find.byKey(const Key('finish')));
-      await settle(tester);
+      expect(controller.lastSale, isNotNull);
       // Venda nova: pede o vendedor.
       expect(focused(const Key('seller-code')), isTrue);
     });
@@ -266,15 +266,17 @@ void main() {
       await pump(tester);
       expect(find.byKey(const Key('seller-band')), findsOneWidget);
       expect(find.byKey(const Key('seller-lock')), findsNothing);
+      // O vendedor fica no cabeçalho do cartão de finalização, junto com o tipo do terminal.
+      expect(find.descendant(of: find.byKey(const Key('sale-header')), matching: find.byKey(const Key('seller-band'))), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('sale-header')), matching: find.byKey(const Key('terminal-band-cashier'))), findsOneWidget);
       await tester.enterText(find.byKey(const Key('scan-field')), '7890000000017');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
       await settle(tester);
+      // Dinheiro acima do total: lança, finaliza na hora e mostra o troco.
       await tester.enterText(find.byKey(const Key('payment-amount')), '20,00');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await settle(tester);
-      await tester.tap(find.byKey(const Key('finish')));
       await settle(tester);
 
       expect(controller.sellerLock, isTrue);

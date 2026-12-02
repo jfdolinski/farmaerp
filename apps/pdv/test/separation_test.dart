@@ -165,6 +165,65 @@ void main() {
       expect((await controller.separationRequest((user) => '?userId=$user')).code, 'FA716');
     });
 
+    test('aviso dos pedidos pendentes: conta, bipa quando chega pedido novo e some sem a permissão', () async {
+      var alerts = 0;
+      controller.separationAlert = () => alerts++;
+      var pending = <Map<String, Object?>>[];
+      api.separationReply = (path, body) => pending;
+      await controller.login('8', '2468');
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [0, 0]);
+      expect(api.separationCalls.last.path, '?userId=$separatorId&statuses=pending');
+      pending = [{'id': order}, {'id': separatorId}];
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [2, 1]);
+      // O mesmo número não bipa de novo; diminuir (alguém pegou) também não.
+      await controller.refreshSeparationPending();
+      pending = [{'id': order}];
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [1, 1]);
+      pending = [{'id': order}, {'id': separatorId}];
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [2, 2]);
+      // Sem resposta da central: mantém o último número.
+      api.separationReply = (path, body) => const ApiException('FA001');
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [2, 2]);
+      // Quem não separa não vê nem ouve o aviso.
+      controller.logout();
+      await controller.login('3', '2468');
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [null, 2]);
+    });
+
+    test('primeira consulta com pedidos esperando já bipa', () async {
+      var alerts = 0;
+      controller.separationAlert = () => alerts++;
+      api.separationReply = (path, body) => [{'id': order}];
+      await controller.login('8', '2468');
+      await controller.refreshSeparationPending();
+      expect([controller.separationPending, alerts], [1, 1]);
+    });
+
+    testWidgets('selo com os pendentes no botão Separação', (tester) async {
+      api.separationReply = (path, body) => [{'id': order}, {'id': separatorId}, {'id': base.dipirona}];
+      await tester.runAsync(() => controller.login('8', '2468'));
+      controller.openShift(0);
+      await tester.binding.setSurfaceSize(const Size(1500, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      expect(controller.separationPending, 3);
+      expect(find.descendant(of: find.byKey(const Key('separation-open')), matching: find.byKey(const Key('bar-count'))), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('bar-count')), matching: findText('3')), findsOneWidget);
+      api.separationReply = (path, body) => <Map<String, Object?>>[];
+      await tester.runAsync(controller.refreshSeparationPending);
+      await tester.pump();
+      expect(find.byKey(const Key('bar-count')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('pega o pedido, confere pela leitura, muda a quantidade e conclui com a liberação', (tester) async {
       await tester.runAsync(() => controller.login('8', '2468'));
       controller.openShift(0);
@@ -200,7 +259,9 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('separation-dialog')), findsOneWidget);
-      expect(api.separationCalls.first.path, '?userId=$separatorId&statuses=pending%2Cseparating%2Crejected');
+      // A primeira chamada é a contagem dos pendentes (aviso); a lista vem com os filtros da tela.
+      expect(api.separationCalls.first.path, '?userId=$separatorId&statuses=pending');
+      expect(api.separationCalls.map((call) => call.path), contains('?userId=$separatorId&statuses=pending%2Cseparating%2Crejected'));
       await tester.tap(find.byKey(const Key('separation-row-$order')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
@@ -241,7 +302,7 @@ void main() {
       expect(findTextContaining('ENVIADO AO CLIENTE'), findsOneWidget);
       // Log do caixa: o que a separação fez, sem dados do cliente.
       final separation = [for (final entry in logged) if ('${entry['msg']}'.contains('epara')) entry];
-      expect(separation.map((e) => e['msg']).toList(), ['Separação aberta', 'Pedido pego para separar', 'Separação concluída']);
+      expect(separation.map((e) => e['msg']).toList(), ['Pedido novo na separação', 'Separação aberta', 'Pedido pego para separar', 'Separação concluída']);
       expect(separation.last, containsPair('quote_code', 'F000021'));
       expect(separation.last, containsPair('status', 'awaiting_customer'));
       expect(separation.last, containsPair('released', true));
