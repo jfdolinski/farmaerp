@@ -1408,6 +1408,14 @@
     "retryable": false,
     "dbConstraints": []
   },
+  "FA618": {
+    "message": "A taxa de entrega não entra pela leitura nem pela busca.",
+    "action": "Marque a entrega (F5): a taxa entra lá, com o valor calculado no Flow ou digitado.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA900": {
     "message": "Esta venda é de um pedido separado: os itens e os dados do pedido não mudam.",
     "action": "Finalize pela entrega (F5). Para vender outra coisa ao cliente, faça outra venda depois desta.",

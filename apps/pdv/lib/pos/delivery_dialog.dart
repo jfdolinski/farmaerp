@@ -10,6 +10,7 @@ import '../ui/caps.dart';
 import '../ui/date_field.dart';
 import '../ui/pdv_window.dart';
 import 'cart.dart';
+import 'flow_address.dart';
 import 'money.dart';
 import 'pos_auth.dart' show PosException;
 import 'pos_controller.dart';
@@ -41,6 +42,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
   late final TextEditingController _contact;
   late final TextEditingController _phone;
   late final TextEditingController _note;
+  /// Número da casa para o endereço do cliente que está sem ele (ou "S/N").
+  final _number = TextEditingController();
   final _scheduled = TextEditingController();
   final _scheduledTime = TextEditingController();
   String _mode = 'normal';
@@ -105,35 +108,42 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
   @override
   void dispose() {
     _address.dispose();
-    for (final field in [_contact, _phone, _note, _scheduled, _scheduledTime, _feeText, _changeFor, ..._amounts.values]) {
+    for (final field in [_contact, _phone, _note, _number, _scheduled, _scheduledTime, _feeText, _changeFor, ..._amounts.values]) {
       field.dispose();
     }
     super.dispose();
   }
 
-  /// O endereço em uma linha (como vai para o Flow).
+  /// Endereço do cliente escolhido (null: o atual ou um novo).
+  Map<String, Object?>? get _chosen => _choice == 'new' || _choice == 'current' ? null : _addresses.firstWhere((a) => a['id'] == _choice);
+
+  /// O endereço do cliente escolhido está sem número: pede na hora (ou "Sem número").
+  bool get _asksNumber => _chosen != null && missingNumber(_chosen!['street_number'] as String?);
+
+  /// O endereço em uma linha, como vai para o Flow (entrega e taxa): no formato que o mapa acha.
   String get _addressText {
     if (_choice == 'current') return c.cart.delivery?.address ?? '';
-    if (_choice != 'new') {
-      final chosen = _addresses.firstWhere((a) => a['id'] == _choice);
-      final cep = chosen['postal_code'] as String?;
-      return [addressLine(chosen), if (cep != null && cep.length == 8) 'CEP ${cep.substring(0, 5)}-${cep.substring(5)}'].join(' - ');
+    final chosen = _chosen;
+    if (chosen != null) {
+      return flowAddressOf({...chosen, if (_asksNumber) 'street_number': _number.text.trim().isEmpty ? null : _number.text.trim()});
     }
     final data = _address.toJson(withLabel: false);
-    final first = [data['street'], data['streetNumber']].whereType<String>().join(', ');
-    final cep = data['postalCode'] as String?;
-    return [
-      if (data['complement'] != null) '$first, ${data['complement']}' else first,
-      ?data['district'] as String?,
-      if (data['city'] != null) '${data['city']}/${data['state'] ?? ''}',
-      if (cep != null && cep.length == 8) 'CEP ${cep.substring(0, 5)}-${cep.substring(5)}',
-    ].where((part) => part.isNotEmpty).join(' - ');
+    return flowAddressLine(
+      street: data['street'] as String?,
+      number: data['streetNumber'] as String?,
+      district: data['district'] as String?,
+      city: data['city'] as String?,
+      state: data['state'] as String?,
+      postalCode: data['postalCode'] as String?,
+    );
   }
 
+  /// Para o entregador: o complemento na frente da referência.
   String? get _reference {
-    if (_choice != 'new' && _choice != 'current') return _addresses.firstWhere((a) => a['id'] == _choice)['reference'] as String?;
-    final text = _address.reference.text.trim();
-    return text.isEmpty ? null : text;
+    if (_choice == 'current') return c.cart.delivery?.reference;
+    final chosen = _chosen;
+    if (chosen != null) return flowReference(chosen['complement'] as String?, chosen['reference'] as String?);
+    return flowReference(_address.complement.text, _address.reference.text);
   }
 
   DateTime? get _when {
@@ -158,6 +168,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     return {
       if (_choice == 'new') ..._address.errors(),
       if (_addressText.length < 5) 'address': 'Escolha ou informe o endereço',
+      if (_asksNumber && _number.text.trim().isEmpty) 'number': 'Informe o número da casa (ou Sem número)',
+      if (_contact.text.trim().isEmpty) 'contact': 'Informe quem recebe a entrega',
       if (_phone.text.trim().isNotEmpty && !RegExp(r'^\d{10,11}$').hasMatch(_phone.text.replaceAll(RegExp(r'\D'), '')))
         'phone': 'Telefone com DDD (10 ou 11 dígitos)',
       if (_mode == 'scheduled' && _when == null) 'scheduled': 'Data e hora da entrega (no futuro)',
@@ -353,6 +365,28 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                       ),
                     ],
                   ),
+                  // Endereço do cliente sem número: o mapa do Flow precisa dele (ou "S/N").
+                  if (_asksNumber)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('delivery-number'),
+                            controller: _number,
+                            maxLength: 20,
+                            decoration: const InputDecoration(labelText: 'Número da casa', counterText: ''),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        OutlinedButton(
+                          key: const Key('delivery-no-number'),
+                          onPressed: () => setState(() => _number.text = 'S/N'),
+                          child: const Text('Sem número'),
+                        ),
+                      ],
+                    ),
                   if (_choice == 'new') ...[
                     AddressEditor(
                       fields: _address,
@@ -385,7 +419,9 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                           controller: _contact,
                           enabled: !locked.contains('contact'),
                           maxLength: 120,
+                          // O que falta fica no rodapé (sem crescer a coluna).
                           decoration: const InputDecoration(labelText: 'Nome', counterText: ''),
+                          onChanged: (_) => setState(() {}),
                         ),
                       ),
                       Expanded(

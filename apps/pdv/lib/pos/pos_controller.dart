@@ -605,6 +605,8 @@ class PosController extends ChangeNotifier {
   void add(SaleProduct product, {int quantityMilli = 1000}) {
     // Pedido separado: os itens não mudam.
     if (cart.locked) return _fail('FA900');
+    // A taxa de entrega só entra pela entrega (F5): à mão, ela entraria em dobro.
+    if (product.id == database.deliveryFeeProductId) return _fail('FA618');
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
     // Na conferência, o produto do orçamento só conta pela leitura (ou por Conferir quantidade).
@@ -1266,7 +1268,8 @@ class PosController extends ChangeNotifier {
         return false;
       }
     }
-    cart.lines.removeWhere((line) => line.deliveryFee);
+    // A taxa sai e entra de novo com o valor combinado (também a que tiver entrado à mão antes).
+    cart.lines.removeWhere((line) => line.deliveryFee || line.product.id == database.deliveryFeeProductId);
     if (feeLine != null) {
       // A taxa entra pelo valor combinado, mesmo com o produto da taxa sem preço no cadastro.
       final line = cart.add(feeLine.withPrice(delivery.feeCents), quantityMilli: 1000, merge: false);

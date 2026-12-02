@@ -727,6 +727,62 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     });
 
+    testWidgets('endereço do cliente sem número pede o número (ou Sem número); a linha vai no formato do mapa e o complemento na referência', (tester) async {
+      await tester.runAsync(ready);
+      api.customerData[customerId] = {
+        'code': 7, 'person_type': 'individual', 'name': 'Cliente Demonstração', 'document': '11144477735', 'phone': '41988887777',
+        'addresses': [
+          {'id': 'a1', 'label': 'home', 'street': 'Av. Sete', 'street_number': null, 'complement': 'Apto 12', 'district': 'Centro',
+           'city': 'Curitiba', 'state': 'PR', 'postal_code': '80000000', 'reference': 'Portão azul', 'is_primary': true},
+        ],
+        'phones': [{'id': 'p1', 'label': 'mobile', 'number': '41988887777', 'whatsapp': true, 'is_primary': true}],
+      };
+      await tester.runAsync(() => controller.selectCustomer(customerId));
+      await tester.runAsync(() => controller.identifySeller('3'));
+      controller.scan('7890000000017');
+      await tester.binding.setSurfaceSize(const Size(1500, 1400));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('delivery-number')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('delivery-fee-flow')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('delivery-fee-manual')), '0');
+      await tester.enterText(find.byKey(const Key('delivery-contact')), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delivery-save')));
+      await tester.pumpAndSettle();
+      final missing = tester.widget<Text>(find.byKey(const Key('delivery-missing'))).data!;
+      expect(missing, contains(caps('Informe o número da casa (ou Sem número)')));
+      expect(missing, contains(caps('Informe quem recebe a entrega')));
+      await tester.tap(find.byKey(const Key('delivery-no-number')));
+      await tester.enterText(find.byKey(const Key('delivery-contact')), 'Joana');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delivery-save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('delivery-dialog')), findsNothing);
+      final delivery = controller.cart.delivery!;
+      expect([delivery.address, delivery.reference, delivery.contactName], ['Av. Sete, S/N, Centro, Curitiba, PR, 80000-000', 'Apto 12. Ref.: Portão azul', 'JOANA']);
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    test('a taxa de entrega não entra à mão (leitura ou busca), só pela entrega', () async {
+      await ready();
+      await controller.identifySeller('3');
+      controller.scan('2000000000992');
+      expect([noticeCode(), controller.cart.isEmpty], ['FA618', true]);
+      controller.add(database.saleProductById(deliveryFee)!);
+      expect([noticeCode(), controller.cart.isEmpty], ['FA618', true]);
+      // Pela entrega, entra uma vez só.
+      controller.scan('7890000000017');
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua das Flores, 10', contactName: 'Joana', feeCents: 500, feeSource: 'manual')), isTrue);
+      expect(controller.cart.lines.where((line) => line.product.id == deliveryFee), hasLength(1));
+      expect(controller.applyDelivery(SaleDelivery(address: 'Rua das Flores, 10', contactName: 'Joana', feeCents: 700, feeSource: 'manual')), isTrue);
+      expect(controller.cart.lines.where((line) => line.product.id == deliveryFee).map((line) => line.unitPriceCents), [700]);
+    });
+
     testWidgets('a entrega cabe na tela sem rolagem (1366 x 768), com o endereço novo aberto', (tester) async {
       await tester.runAsync(ready);
       await tester.runAsync(() => controller.identifySeller('3'));

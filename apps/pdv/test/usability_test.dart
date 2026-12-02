@@ -594,7 +594,7 @@ void main() {
       await tester.tap(find.byKey(const Key('customer-new-save')));
       await tester.pumpAndSettle();
       expect(findText('Contribuinte precisa da inscrição com número'), findsOneWidget);
-      expect(findText('Informe o número (ou S/N)'), findsOneWidget);
+      expect(findText('Informe o número (ou Sem número)'), findsOneWidget);
       expect(api.createdCustomers, isEmpty);
 
       await tester.enterText(find.byKey(const Key('customer-new-ie')), '110.042.490.114');

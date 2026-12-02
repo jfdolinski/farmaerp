@@ -616,6 +616,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Selecione um estado e uma região da lista.',
     retryable: false,
   ),
+  'FA618': ErrorCatalogEntry(
+    code: 'FA618',
+    message: 'A taxa de entrega não entra pela leitura nem pela busca.',
+    action: 'Marque a entrega (F5): a taxa entra lá, com o valor calculado no Flow ou digitado.',
+    retryable: false,
+  ),
   'FA619': ErrorCatalogEntry(
     code: 'FA619',
     message: 'O motivo ou o prazo informado é inválido.',
