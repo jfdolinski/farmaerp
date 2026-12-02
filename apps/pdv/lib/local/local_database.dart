@@ -743,6 +743,17 @@ const _migrations = <String>[
   ) STRICT;
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Índices para consultas que varriam a tabela inteira, cada vez mais devagar com o tempo de uso:
+  // as notas ainda por transmitir (barra de status e rotina de reenvio), a venda e a devolução pelo
+  // código (troca e devolução) e a outbox por tipo (dinheiro em caixa, convênio e crediário).
+  // Quem recriar uma destas tabelas numa migração futura precisa recriar o índice dela.
+  '''
+  CREATE INDEX nfce_document_status_idx ON nfce_document (status, emitted_at);
+  CREATE INDEX sale_code_idx ON sale (code);
+  CREATE INDEX sale_return_sale_idx ON sale_return (sale_id);
+  CREATE INDEX sale_return_code_idx ON sale_return (code);
+  CREATE INDEX outbox_kind_idx ON outbox (kind, sent_at);
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2328,9 +2339,27 @@ class LocalDatabase {
 
   void clearOpenCart() => _db.execute('DELETE FROM open_cart');
 
+  // A configuração fiscal é lida dezenas de vezes por tela (barra de status, cada item da venda) e
+  // só muda quando a sincronização traz outra. O texto é sempre lido do banco, que é quem manda; a
+  // conversão do JSON, que é a parte cara, só é refeita quando o texto mudou. Assim não há o que
+  // invalidar: gravação, exclusão ou transação desfeita aparecem na leitura seguinte.
+  String? _fiscalText;
+  Map<String, dynamic>? _fiscalValue;
+
+  /// Configuração fiscal da filial, como desceu da central. Só leitura: quem precisa mudar um valor copia.
   Map<String, dynamic>? get fiscal {
     final rows = _db.select('SELECT data FROM fiscal LIMIT 1');
-    return rows.isEmpty ? null : jsonDecode(rows.first['data'] as String) as Map<String, dynamic>;
+    if (rows.isEmpty) {
+      _fiscalText = null;
+      _fiscalValue = null;
+      return null;
+    }
+    final text = rows.first['data'] as String;
+    if (text != _fiscalText) {
+      _fiscalValue = Map<String, dynamic>.unmodifiable(jsonDecode(text) as Map<String, dynamic>);
+      _fiscalText = text;
+    }
+    return _fiscalValue;
   }
 
   StoredNfceCredential? get nfceCredential {
