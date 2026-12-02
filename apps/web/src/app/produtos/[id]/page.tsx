@@ -16,7 +16,7 @@ import {
   StatusEvent,
   StatusForm,
 } from "../commercial-ui";
-import { AddBarcodeForm, BarcodeCard, BarcodeRow, EditProductForm, ProductStructure, ProductValues } from "../ui";
+import { BarcodeRow, BarcodeTable, EditProductForm, ProductStructure, ProductValues } from "../ui";
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
 import { type Pricing, PricingSection } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
@@ -601,16 +601,12 @@ async function ProductContent({ params, searchParams }: { params: Params; search
         {tab === "codigos" && (
           <section className={styles.card}>
             <h2>Códigos de barras</h2>
-            {product.barcodes.map((barcode) => (
-              <BarcodeCard
-                key={barcode.id}
-                productId={product.id}
-                barcode={barcode}
-                channels={structure.channels}
-                canManage={canManage}
-              />
-            ))}
-            {canManage && <AddBarcodeForm productId={product.id} channels={structure.channels} />}
+            <BarcodeTable
+              productId={product.id}
+              barcodes={product.barcodes}
+              channels={structure.channels}
+              canManage={canManage}
+            />
           </section>
         )}
 
