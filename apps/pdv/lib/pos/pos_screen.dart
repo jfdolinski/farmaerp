@@ -1511,8 +1511,12 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   @override
   void initState() {
     super.initState();
-    // Com o cadastro, começa na primeira forma de dinheiro (ou na primeira da lista).
-    final forms = widget.controller.paymentForms;
+    // Com o cadastro, começa na primeira forma de dinheiro (ou na primeira que vale para esta venda).
+    final cart = widget.controller.cart;
+    final forms = [
+      for (final form in widget.controller.paymentForms)
+        if (_available(PaymentMethod.values.firstWhere((m) => m.code == form.kind), cart)) form,
+    ];
     if (forms.isNotEmpty) _pickForm(forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first));
     _fillRemaining();
     // No crediário, as parcelas mostradas acompanham o valor digitado.
@@ -1915,6 +1919,8 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               TextField(
                 key: const Key('authorization'),
                 controller: _authorization,
+                // A central guarda até 30 caracteres.
+                inputFormatters: [LengthLimitingTextInputFormatter(30)],
                 decoration: InputDecoration(
                   labelText: asksAuthorization ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
                 ),

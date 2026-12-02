@@ -147,6 +147,18 @@ void main() {
     expect([state.format, state.cursor, state.initialLoadDone], [0, '77', true]);
   });
 
+  test('versão 33 atualiza para a 34: formas de pagamento começam vazias e a próxima descida refaz a cópia', () {
+    final raw = LocalDatabase.migratedInMemory(33);
+    raw.execute("INSERT INTO sync_state (key, value) VALUES ('format', '10'), ('cursor', '88'), ('initial_load_done', '1')");
+    final database = LocalDatabase.fromDatabase(raw);
+    addTearDown(database.close);
+    expect(database.schemaVersion, 34);
+    expect(database.paymentForms, isEmpty);
+    final state = database.syncState;
+    // Mesmo já no formato da central, a descida refaz a cópia para trazer as formas.
+    expect([state.format, state.cursor, state.initialLoadDone], [0, '88', true]);
+  });
+
   test('versão 31 atualiza para a 32: a venda em andamento passa a ficar guardada (começa vazia)', () {
     final database = LocalDatabase.fromDatabase(LocalDatabase.migratedInMemory(31));
     addTearDown(database.close);

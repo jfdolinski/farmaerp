@@ -123,6 +123,17 @@ void main() {
       expect(findText('Crédito Visa'), findsOneWidget);
     });
 
+    testWidgets('sem forma de dinheiro, começa na primeira que vale para a venda (crediário sem conta não)', (tester) async {
+      database.applyPage(
+        PullPage(format: 3, until: '13', items: [const PullItem(type: 'payment_form', id: cash), form(storeCredit, 'Crediário', 'store_credit', 5)]),
+        now: base.synced,
+      );
+      await paying(tester);
+      expect(find.byKey(const Key('form-$storeCredit')), findsNothing);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$visa'))).selected, isTrue);
+      expect(find.byKey(const Key('card-brand')), findsOneWidget);
+    });
+
     testWidgets('cartão com bandeira fixa: já preenchida, não muda; a forma vai na venda', (tester) async {
       await paying(tester);
       await tester.tap(find.byKey(const Key('form-$visa')));

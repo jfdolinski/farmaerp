@@ -733,12 +733,15 @@ const _migrations = <String>[
   ) STRICT;
   ''',
   // Formas de pagamento cadastradas na retaguarda (nome, tipo, bandeira fixa, autorização e ordem).
+  // A cópia é refeita na próxima descida: a central pode já estar no formato novo, e as formas que
+  // desceram antes (numa versão sem esta tabela) ficaram de fora.
   '''
   CREATE TABLE payment_form (
     id BLOB PRIMARY KEY CHECK (length(id) = 16),
     data TEXT NOT NULL,
     seen_generation INTEGER NOT NULL DEFAULT 0
   ) STRICT;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
 ];
 
