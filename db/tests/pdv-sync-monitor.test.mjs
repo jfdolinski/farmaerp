@@ -182,7 +182,9 @@ describe('cliente guardado na descida', () => {
       types.push(...more.items.map((item) => item.type));
       next = more.next;
     }
-    expect(types.at(-1)).toBe('customer');
+    // Depois dos clientes, só as formas de pagamento (posição 8, que todo grupo tem).
+    expect(types.filter((type) => type !== 'payment_form').at(-1)).toBe('customer');
+    expect(types.lastIndexOf('customer')).toBeLessThan(types.indexOf('payment_form'));
   });
 });
 

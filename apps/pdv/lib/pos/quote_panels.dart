@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../customers/contacts_dialog.dart';
 import 'delivery_dialog.dart';
+import 'display_settings.dart';
 
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
@@ -60,51 +61,8 @@ class _SellerPanelState extends State<SellerPanel> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final seller = controller.seller;
-    if (seller != null) {
-      // Faixa no tom do terminal: quem está atendendo fica visível de longe.
-      final scheme = Theme.of(context).colorScheme;
-      return PdvAppear(
-        key: ValueKey(seller.id),
-        offset: const Offset(0, -6),
-        child: Container(
-        key: const Key('seller-band'),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-        decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(PdvShape.button)),
-        child: Row(
-          children: [
-            Icon(Icons.badge_outlined, color: scheme.onPrimary, size: 32),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    controller.database.fixedSellerId == null ? 'Vendedor · código ${seller.code}' : 'Vendedor padrão do terminal',
-                    style: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.8), fontSize: 13),
-                  ),
-                  Text(
-                    seller.name,
-                    key: const Key('seller-name'),
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onPrimary, fontSize: 24, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ),
-            if (controller.database.fixedSellerId == null)
-              TextButton(
-                key: const Key('seller-change'),
-                style: TextButton.styleFrom(foregroundColor: scheme.onPrimary),
-                onPressed: controller.changeSeller,
-                child: const Text('Trocar'),
-              ),
-          ],
-        ),
-      )
-      );
-    }
+    // Identificado, o vendedor aparece no cabeçalho do cartão de finalização (SaleHeader).
+    if (seller != null) return const SizedBox.shrink();
     final pinRequired = controller.database.sellerPinRequired;
     final scheme = Theme.of(context).colorScheme;
     // Campos e botão com a mesma altura, rótulo sempre em cima do campo (não encosta no título).
@@ -202,6 +160,87 @@ class _SellerPanelState extends State<SellerPanel> {
 }
 
 /// Painel lateral do terminal de orçamento: cliente, total, plaquinha e cupom.
+/// Cabeçalho do cartão de finalização: o tipo do terminal (Caixa, Orçamento, Autoatendimento) e o
+/// vendedor identificado, no tom do terminal, para reconhecer de longe no balcão.
+class SaleHeader extends StatelessWidget {
+  const SaleHeader({super.key, required this.controller});
+
+  final PosController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = TerminalKind.of(controller.database.terminalProfile);
+    final seller = controller.seller;
+    final scheme = Theme.of(context).colorScheme;
+    final onTone = scheme.onPrimary;
+    return Container(
+      key: const Key('sale-header'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(PdvShape.button)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            key: Key('terminal-band-${kind.code}'),
+            children: [
+              Icon(kind.icon, color: onTone, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  kind.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: onTone, fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 3),
+                ),
+              ),
+            ],
+          ),
+          if (seller != null) ...[
+            Divider(height: 16, color: onTone.withValues(alpha: 0.3)),
+            PdvAppear(
+              key: ValueKey(seller.id),
+              offset: const Offset(0, -6),
+              child: Row(
+                key: const Key('seller-band'),
+                children: [
+                  Icon(Icons.badge_outlined, color: onTone, size: 28),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          controller.database.fixedSellerId == null ? 'Vendedor · código ${seller.code}' : 'Vendedor padrão do terminal',
+                          style: TextStyle(color: onTone.withValues(alpha: 0.8), fontSize: 13),
+                        ),
+                        Text(
+                          seller.name,
+                          key: const Key('seller-name'),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: onTone, fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (controller.database.fixedSellerId == null)
+                    TextButton(
+                      key: const Key('seller-change'),
+                      style: TextButton.styleFrom(foregroundColor: onTone),
+                      onPressed: controller.changeSeller,
+                      child: const Text('Trocar'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class QuotePanel extends StatefulWidget {
   const QuotePanel({super.key, required this.controller, this.dialog});
 
@@ -247,6 +286,7 @@ class _QuotePanelState extends State<QuotePanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SaleHeader(controller: controller),
             if (cart.customer == null)
               OutlinedButton.icon(
                 key: const Key('identify-customer'),

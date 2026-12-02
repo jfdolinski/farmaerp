@@ -83,12 +83,16 @@ void main() {
           expect(find.byKey(Key('terminal-band-$profile')), findsNothing);
           expect(find.byKey(const Key('pos-status-bar')), findsNothing);
           await tester.runAsync(() => controller.login('3', '2468'));
+          controller.openShift(0);
           await tester.pump();
         }
         expect(tester.widget<Text>(find.byKey(const Key('terminal-title'))).data, caps_ui.caps(pin == null ? title : '$title · Operador Centro'));
         expect(find.descendant(of: find.byKey(const Key('terminal-kind')), matching: find.byIcon(kind.icon)), findsOneWidget);
         expect(find.byKey(Key('terminal-band-$profile')), findsOneWidget);
         expect(find.descendant(of: find.byKey(Key('terminal-band-$profile')), matching: findText(kind.label)), findsOneWidget);
+        // O tipo do terminal fica no cartão de finalização, não numa faixa embaixo da barra de cima.
+        expect(find.descendant(of: find.byKey(const Key('sale-header')), matching: find.byKey(Key('terminal-band-$profile'))), findsOneWidget);
+        expect(find.descendant(of: find.byType(AppBar), matching: find.byKey(Key('terminal-band-$profile'))), findsNothing);
         final bar = tester.widget<Material>(find.descendant(of: find.byType(AppBar), matching: find.byType(Material)).first);
         expect(bar.color, Colors.green[600]);
         expect(findTextContaining('· ${kind.label} 4'), findsOneWidget);

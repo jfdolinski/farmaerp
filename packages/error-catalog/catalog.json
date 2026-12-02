@@ -204,6 +204,50 @@
     "retryable": false,
     "dbConstraints": []
   },
+  "FA016": {
+    "message": "Já existe uma forma de pagamento com este nome.",
+    "action": "Use outro nome ou edite a forma que já existe.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "payment_form_name_key"
+    ]
+  },
+  "FA017": {
+    "message": "Os dados da forma de pagamento são inválidos.",
+    "action": "Informe o nome (2 a 40 letras) e o tipo. Bandeira só em cartão; autorização só em cartão ou PIX; taxa de 0 a 99,99%; prazo de 0 a 365 dias; ordem de 0 a 999. Para tirar do caixa, desative.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "payment_form_name_check",
+      "payment_form_kind_check",
+      "payment_form_card_brand_check",
+      "payment_form_authorization_check",
+      "payment_form_fee_check",
+      "payment_form_settlement_check",
+      "payment_form_position_check",
+      "payment_form_event_kind_check",
+      "payment_form_event_data_check"
+    ]
+  },
+  "FA018": {
+    "message": "O tipo da forma de pagamento não muda depois de usada numa venda.",
+    "action": "Desative esta forma e cadastre outra com o tipo certo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA019": {
+    "message": "A forma de pagamento não é apagada; desative-a.",
+    "action": "Desmarque Ativa no cadastro da forma. As vendas antigas continuam com ela.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA106": {
     "message": "O identificador do registro é inválido.",
     "action": "Atualize o sistema e tente novamente.",
@@ -404,7 +448,9 @@
       "postal_code_id_uuid_v7_check",
       "delivery_setting_id_uuid_v7_check",
       "delivery_receipt_id_uuid_v7_check",
-      "nfce_resend_request_id_uuid_v7_check"
+      "nfce_resend_request_id_uuid_v7_check",
+      "payment_form_id_uuid_v7_check",
+      "payment_form_event_id_uuid_v7_check"
     ]
   },
   "FA107": {

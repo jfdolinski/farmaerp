@@ -112,6 +112,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo em instantes. O endereço não foi mudado.',
     retryable: false,
   ),
+  'FA016': ErrorCatalogEntry(
+    code: 'FA016',
+    message: 'Já existe uma forma de pagamento com este nome.',
+    action: 'Use outro nome ou edite a forma que já existe.',
+    retryable: false,
+  ),
+  'FA017': ErrorCatalogEntry(
+    code: 'FA017',
+    message: 'Os dados da forma de pagamento são inválidos.',
+    action: 'Informe o nome (2 a 40 letras) e o tipo. Bandeira só em cartão; autorização só em cartão ou PIX; taxa de 0 a 99,99%; prazo de 0 a 365 dias; ordem de 0 a 999. Para tirar do caixa, desative.',
+    retryable: false,
+  ),
+  'FA018': ErrorCatalogEntry(
+    code: 'FA018',
+    message: 'O tipo da forma de pagamento não muda depois de usada numa venda.',
+    action: 'Desative esta forma e cadastre outra com o tipo certo.',
+    retryable: false,
+  ),
+  'FA019': ErrorCatalogEntry(
+    code: 'FA019',
+    message: 'A forma de pagamento não é apagada; desative-a.',
+    action: 'Desmarque Ativa no cadastro da forma. As vendas antigas continuam com ela.',
+    retryable: false,
+  ),
   'FA101': ErrorCatalogEntry(
     code: 'FA101',
     message: 'Este registro não pode ter o identificador alterado.',

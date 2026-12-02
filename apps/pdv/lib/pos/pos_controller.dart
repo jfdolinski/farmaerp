@@ -2104,7 +2104,7 @@ class PosController extends ChangeNotifier {
   }
 
   /// Reserva o cashback na central e lança o pagamento. Sem internet, não dá (FA855).
-  Future<bool> addCashback(int amountCents) async {
+  Future<bool> addCashback(int amountCents, {String? formId, String? formName}) async {
     final customer = cart.customer;
     final reserve = cashbackReserve;
     if (busy) return false;
@@ -2127,7 +2127,13 @@ class PosController extends ChangeNotifier {
     try {
       final result = await reserve(customer.id, amountCents / 100, cart.totalCents / 100);
       busy = false;
-      addPayment(Payment(method: PaymentMethod.cashback, amountCents: amountCents, reservationId: '${result['reservation_id']}'));
+      addPayment(Payment(
+        method: PaymentMethod.cashback,
+        amountCents: amountCents,
+        reservationId: '${result['reservation_id']}',
+        formId: formId,
+        formName: formName,
+      ));
       final info = saleCashback;
       if (info != null) {
         saleCashback = (
@@ -3247,8 +3253,46 @@ class PosController extends ChangeNotifier {
   /// A consulta de vendas aparece para quem está no caixa com a permissão (e com a central ligada).
   bool get canSearchSales => searchSales != null && can('pdv.sales_search');
 
+  /// Formas de pagamento do caixa: as cadastradas na retaguarda (só as de tipo conhecido). Vazia, o
+  /// pagamento mostra os tipos de sempre.
+  List<LocalPaymentForm> get paymentForms => [
+    for (final form in database.paymentForms)
+      if (PaymentMethod.values.any((method) => method.code == form.kind)) form,
+  ];
+
   /// Separação dos pedidos: só com a permissão e a ligação com a central.
   bool get canSeparate => separationCall != null && can('pdv.separation');
+
+  /// Pedidos esperando separação na filial (ninguém pegou ainda); nulo enquanto não consultou.
+  int? separationPending;
+
+  /// Aviso sonoro de pedido novo na separação. Os testes trocam por um contador.
+  void Function() separationAlert = () {};
+
+  /// Consulta quantos pedidos esperam separação. Quando o número sobe (ou já há pedidos na primeira
+  /// consulta), toca o aviso. Sem permissão, sem internet ou sem resposta, não muda nada.
+  Future<void> refreshSeparationPending() async {
+    if (!canSeparate) {
+      if (separationPending != null) {
+        separationPending = null;
+        notifyListeners();
+      }
+      return;
+    }
+    final result = await separationRequest(
+      (user) => '?${Uri(queryParameters: {'userId': user, 'statuses': 'pending'}).query}',
+    );
+    if (result.code != null) return;
+    final count = ((result.data as List?) ?? const []).length;
+    final previous = separationPending;
+    if (count == previous) return;
+    separationPending = count;
+    if (count > (previous ?? 0)) {
+      logger?.info('Pedido novo na separação', fields: {'pending': count});
+      separationAlert();
+    }
+    notifyListeners();
+  }
 
   /// Chamada da separação com quem está no terminal ([path] recebe o id dele; o corpo leva userId).
   /// Devolve a resposta ou o código do erro (sem internet: FA984).

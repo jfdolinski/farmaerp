@@ -732,6 +732,17 @@ const _migrations = <String>[
     finished_at TEXT NOT NULL
   ) STRICT;
   ''',
+  // Formas de pagamento cadastradas na retaguarda (nome, tipo, bandeira fixa, autorização e ordem).
+  // A cópia é refeita na próxima descida: a central pode já estar no formato novo, e as formas que
+  // desceram antes (numa versão sem esta tabela) ficaram de fora.
+  '''
+  CREATE TABLE payment_form (
+    id BLOB PRIMARY KEY CHECK (length(id) = 16),
+    data TEXT NOT NULL,
+    seen_generation INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -846,6 +857,35 @@ class LocalNfce {
     'authorized_at': authorizedAt?.toUtc().toIso8601String(),
     if (simulated) 'simulated': true,
   };
+}
+
+/// Forma de pagamento cadastrada na retaguarda: o nome no caixa, o tipo base (código do pagamento),
+/// a bandeira fixa do cartão, se pede a autorização e a ordem.
+class LocalPaymentForm {
+  const LocalPaymentForm({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.cardBrand,
+    this.asksAuthorization = false,
+    this.position = 0,
+  });
+
+  factory LocalPaymentForm.fromJson(String id, Map<String, dynamic> data) => LocalPaymentForm(
+    id: id,
+    name: '${data['name'] ?? ''}',
+    kind: '${data['kind'] ?? ''}',
+    cardBrand: data['card_brand'] as String?,
+    asksAuthorization: data['asks_authorization'] == true,
+    position: (data['position'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String name;
+  final String kind;
+  final String? cardBrand;
+  final bool asksAuthorization;
+  final int position;
 }
 
 /// Profissional da saúde (prescritor) na cópia local.
@@ -1416,7 +1456,7 @@ class LocalDatabase {
     }
     if (fullLoad) {
       // O que não veio na carga inteira saiu do escopo da filial.
-      for (final table in ['product', 'app_user', 'fiscal', 'health_professional', 'discount_rule']) {
+      for (final table in ['product', 'app_user', 'fiscal', 'health_professional', 'discount_rule', 'payment_form']) {
         _db.execute('DELETE FROM $table WHERE seen_generation < ?', [state.generation]);
       }
       _db.execute('DELETE FROM product_search WHERE product_id NOT IN (SELECT id FROM product)');
@@ -1500,6 +1540,16 @@ class LocalDatabase {
         } else {
           _db.execute(
             'INSERT INTO discount_rule (id, data, seen_generation) VALUES (?, ?, ?) '
+            'ON CONFLICT (id) DO UPDATE SET data = excluded.data, seen_generation = excluded.seen_generation',
+            [id, jsonEncode(data), generation],
+          );
+        }
+      case 'payment_form':
+        if (data == null) {
+          _db.execute('DELETE FROM payment_form WHERE id = ?', [id]);
+        } else {
+          _db.execute(
+            'INSERT INTO payment_form (id, data, seen_generation) VALUES (?, ?, ?) '
             'ON CONFLICT (id) DO UPDATE SET data = excluded.data, seen_generation = excluded.seen_generation',
             [id, jsonEncode(data), generation],
           );
@@ -2193,6 +2243,16 @@ class LocalDatabase {
     } on FormatException {
       return {'id': productId};
     }
+  }
+
+  /// Formas de pagamento ativas que vieram da central, na ordem do caixa. Vazia: o caixa mostra os
+  /// tipos de sempre (central sem o cadastro ou cópia ainda não recarregada).
+  List<LocalPaymentForm> get paymentForms {
+    final forms = [
+      for (final row in _db.select('SELECT id, data FROM payment_form'))
+        LocalPaymentForm.fromJson(uuidText(row['id'] as List<int>), (jsonDecode(row['data'] as String) as Map).cast<String, dynamic>()),
+    ]..sort((x, y) => x.position != y.position ? x.position.compareTo(y.position) : x.name.compareTo(y.name));
+    return forms;
   }
 
   /// Regras de desconto que vieram da central (o cálculo filtra a validade e a filial).

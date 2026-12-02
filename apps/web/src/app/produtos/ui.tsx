@@ -429,63 +429,65 @@ export function EditProductForm({
   );
 }
 
-function BarcodeOptions({
-  barcode,
+/**
+ * Códigos de barras do produto em tabela: um código por linha e cada parâmetro numa coluna.
+ * Cada linha é um formulário próprio (os campos apontam para ele pelo atributo form), e a última
+ * linha cadastra um código novo.
+ */
+export function BarcodeTable({
+  productId,
+  barcodes,
   channels,
-  disabled,
+  canManage,
 }: {
-  barcode?: BarcodeRow;
+  productId: string;
+  barcodes: BarcodeRow[];
   channels: ChannelRow[];
-  disabled?: boolean;
+  canManage: boolean;
 }) {
   return (
-    <div className={styles.inline}>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          name="scanEnabled"
-          defaultChecked={barcode?.scan_enabled ?? true}
-          disabled={disabled}
-        />
-        Leitura no PDV
-      </label>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          name="sendsToSupplier"
-          defaultChecked={barcode?.sends_to_supplier ?? true}
-          disabled={disabled}
-        />
-        Envia ao fornecedor
-      </label>
-      {channels.map((channel) => (
-        <label key={channel.id} className={styles.check}>
-          <input
-            type="checkbox"
-            name="channels"
-            value={channel.id}
-            defaultChecked={barcode?.channels.includes(channel.id) ?? false}
-            disabled={disabled}
-          />
-          {channel.name}
-        </label>
-      ))}
-      <label>
-        Fracionamento próprio
-        <input
-          name="fractionQuantity"
-          inputMode="decimal"
-          size={8}
-          placeholder="Do produto"
-          defaultValue={fractionText(barcode?.fraction_quantity)}
-          disabled={disabled}
-        />
-      </label>
+    <div className={styles.tableWrap}>
+      <table>
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Principal</th>
+            <th>Interno</th>
+            <th>Leitura no PDV</th>
+            <th>Envia ao fornecedor</th>
+            {channels.map((channel) => (
+              <th key={channel.id}>{channel.name}</th>
+            ))}
+            <th>Fracionamento</th>
+            {canManage && <th>Ações</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {barcodes.map((barcode) => (
+            <BarcodeTableRow
+              key={barcode.id}
+              productId={productId}
+              barcode={barcode}
+              channels={channels}
+              canManage={canManage}
+            />
+          ))}
+          {barcodes.length === 0 && (
+            <tr>
+              <td colSpan={6 + channels.length + (canManage ? 1 : 0)}>Nenhum código de barras cadastrado.</td>
+            </tr>
+          )}
+          {canManage && <AddBarcodeRow productId={productId} channels={channels} />}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-export function BarcodeCard({
+/** Marca de sim/não numa célula, para quem só pode ver. */
+const yesNo = (value: boolean) => (value ? "Sim" : "Não");
+
+function BarcodeTableRow({
   productId,
   barcode,
   channels,
@@ -496,93 +498,127 @@ export function BarcodeCard({
   channels: ChannelRow[];
   canManage: boolean;
 }) {
-  const [state, action, pending] = useActionState<ProductFormState, FormData>(
-    changeBarcode,
-    {},
-  );
+  const [state, action, pending] = useActionState<ProductFormState, FormData>(changeBarcode, {});
+  const form = `barcode-${barcode.id}`;
+  const check = (name: string, label: string, checkedValue: boolean, value?: string) =>
+    canManage ? (
+      <input
+        type="checkbox"
+        form={form}
+        name={name}
+        value={value}
+        aria-label={`${label} do código ${barcode.code}`}
+        defaultChecked={checkedValue}
+      />
+    ) : (
+      yesNo(checkedValue)
+    );
 
   return (
-    <form action={action} onSubmit={keepValues(action)} className={styles.device}>
-      <input type="hidden" name="id" value={barcode.id} />
-      <input type="hidden" name="productId" value={productId} />
-      <div className={styles.inline}>
+    <tr>
+      <td>
         <strong>{barcode.code}</strong>
-        {barcode.is_primary && (
-          <span className={`${styles.badge} ${styles.active}`}>Principal</span>
+      </td>
+      <td>{barcode.is_primary ? <span className={`${styles.badge} ${styles.active}`}>Principal</span> : "—"}</td>
+      <td>{barcode.is_internal ? <span className={`${styles.badge} ${styles.offline}`}>Interno</span> : "—"}</td>
+      <td>{check("scanEnabled", "Leitura no PDV", barcode.scan_enabled)}</td>
+      <td>{check("sendsToSupplier", "Envia ao fornecedor", barcode.sends_to_supplier)}</td>
+      {channels.map((channel) => (
+        <td key={channel.id}>
+          {check("channels", channel.name, barcode.channels.includes(channel.id), channel.id)}
+        </td>
+      ))}
+      <td>
+        {canManage ? (
+          <input
+            form={form}
+            name="fractionQuantity"
+            inputMode="decimal"
+            size={6}
+            placeholder="Do produto"
+            aria-label={`Fracionamento próprio do código ${barcode.code}`}
+            defaultValue={fractionText(barcode.fraction_quantity)}
+          />
+        ) : (
+          fractionText(barcode.fraction_quantity) || "Do produto"
         )}
-        {barcode.is_internal && (
-          <span className={`${styles.badge} ${styles.offline}`}>Interno</span>
-        )}
-        <span className={styles.hint}>
-          Fracionamento em uso: {fractionText(barcode.effective_fraction)}
-        </span>
-      </div>
-      <BarcodeOptions barcode={barcode} channels={channels} disabled={!canManage} />
+        <small>Em uso: {fractionText(barcode.effective_fraction)}</small>
+      </td>
       {canManage && (
-        <div className={styles.inline}>
-          <button type="submit" name="intent" value="save" disabled={pending}>
-            Salvar
-          </button>
-          {!barcode.is_primary && (
-            <>
-              <button type="submit" name="intent" value="primary" disabled={pending}>
-                Tornar principal
-              </button>
-              <button
-                type="submit"
-                name="intent"
-                value="remove"
-                className={styles.danger}
-                disabled={pending}
-              >
-                Remover
-              </button>
-            </>
-          )}
-        </div>
+        <td>
+          <form id={form} action={action} onSubmit={keepValues(action)} className={styles.inline}>
+            <input type="hidden" name="id" value={barcode.id} />
+            <input type="hidden" name="productId" value={productId} />
+            <button type="submit" name="intent" value="save" disabled={pending}>
+              Salvar
+            </button>
+            {!barcode.is_primary && (
+              <>
+                <button type="submit" name="intent" value="primary" disabled={pending}>
+                  Tornar principal
+                </button>
+                <button type="submit" name="intent" value="remove" className={styles.danger} disabled={pending}>
+                  Remover
+                </button>
+              </>
+            )}
+          </form>
+          <ErrorNotice error={state.error} />
+        </td>
       )}
-      <ErrorNotice error={state.error} />
-    </form>
+    </tr>
   );
 }
 
-export function AddBarcodeForm({
-  productId,
-  channels,
-}: {
-  productId: string;
-  channels: ChannelRow[];
-}) {
-  const [state, action, pending] = useActionState<ProductFormState, FormData>(
-    addBarcode,
-    {},
-  );
-  const form = useRef<HTMLFormElement>(null);
+/** Última linha da tabela: cadastra um código novo com os mesmos parâmetros das colunas. */
+function AddBarcodeRow({ productId, channels }: { productId: string; channels: ChannelRow[] }) {
+  const [state, action, pending] = useActionState<ProductFormState, FormData>(addBarcode, {});
+  const ref = useRef<HTMLFormElement>(null);
+  const form = `barcode-new-${productId}`;
   useEffect(() => {
-    if (state.done) form.current?.reset();
+    if (state.done) ref.current?.reset();
   }, [state]);
 
   return (
-    <form ref={form} action={action} onSubmit={keepValues(action)} className={styles.stack}>
-      <input type="hidden" name="productId" value={productId} />
-      <div className={styles.inline}>
-        <label>
-          Novo código de barras
-          <input name="code" required maxLength={30} />
-        </label>
-        <label className={styles.check}>
-          <input type="checkbox" name="isInternal" />
-          Código interno da loja
-        </label>
-      </div>
-      <BarcodeOptions channels={channels} />
-      <div>
-        <button type="submit" disabled={pending}>
-          Adicionar código
-        </button>
-      </div>
-      <ErrorNotice error={state.error} />
-    </form>
+    <tr>
+      <td>
+        <input form={form} name="code" required maxLength={30} size={16} placeholder="Novo código" aria-label="Novo código de barras" />
+      </td>
+      <td>—</td>
+      <td>
+        <input form={form} type="checkbox" name="isInternal" aria-label="Código interno da loja" />
+      </td>
+      <td>
+        <input form={form} type="checkbox" name="scanEnabled" defaultChecked aria-label="Leitura no PDV do código novo" />
+      </td>
+      <td>
+        <input form={form} type="checkbox" name="sendsToSupplier" defaultChecked aria-label="Envia ao fornecedor o código novo" />
+      </td>
+      {channels.map((channel) => (
+        <td key={channel.id}>
+          <input form={form} type="checkbox" name="channels" value={channel.id} aria-label={`${channel.name} no código novo`} />
+        </td>
+      ))}
+      <td>
+        <input
+          form={form}
+          name="fractionQuantity"
+          inputMode="decimal"
+          size={6}
+          placeholder="Do produto"
+          aria-label="Fracionamento próprio do código novo"
+        />
+      </td>
+      <td>
+        <form id={form} ref={ref} action={action} onSubmit={keepValues(action)}>
+          <input type="hidden" name="productId" value={productId} />
+          <button type="submit" disabled={pending}>
+            Adicionar código
+          </button>
+        </form>
+        <ErrorNotice error={state.error} />
+      </td>
+    </tr>
   );
 }
 
