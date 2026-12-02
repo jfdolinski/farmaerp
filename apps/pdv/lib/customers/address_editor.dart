@@ -35,7 +35,8 @@ class AddressFields {
     if (_digits(postalCode).isNotEmpty && _digits(postalCode).length != 8 || complete && _digits(postalCode).length != 8)
       'postalCode': 'CEP com 8 dígitos',
     if (street.text.trim().isEmpty) 'street': 'Informe a rua',
-    if (complete && number.text.trim().isEmpty) 'streetNumber': 'Informe o número (ou S/N)',
+    // O mapa da entrega precisa do número: sem ele, "S/N" (botão Sem número).
+    if (number.text.trim().isEmpty) 'streetNumber': 'Informe o número (ou Sem número)',
     if (complete && district.text.trim().isEmpty) 'district': 'Informe o bairro',
     if (city.text.trim().isEmpty) 'city': 'Informe a cidade',
     if (_digits(cityCode).isNotEmpty && _digits(cityCode).length != 7 || complete && _digits(cityCode).length != 7)
@@ -221,6 +222,7 @@ class _AddressEditorState extends State<AddressEditor> {
       List<TextInputFormatter>? formatters,
       ValueChanged<String>? onChanged,
       String? hint,
+      Widget? suffix,
     }) =>
         TextField(
           key: Key('${widget.keyPrefix}-$key'),
@@ -229,7 +231,7 @@ class _AddressEditorState extends State<AddressEditor> {
           keyboardType: keyboard,
           inputFormatters: formatters,
           textInputAction: TextInputAction.next,
-          decoration: InputDecoration(labelText: label, hintText: hint, errorText: errors[key]),
+          decoration: InputDecoration(labelText: label, hintText: hint, errorText: errors[key], suffixIcon: suffix),
           onChanged: onChanged ?? (_) => widget.onChanged?.call(),
         );
     Widget row(List<(Widget, int)> cells) => Row(
@@ -250,7 +252,21 @@ class _AddressEditorState extends State<AddressEditor> {
                 onChanged: (value) => unawaited(_onCep(value))),
             2,
           ),
-          (field('streetNumber', 'Número', f.number, focus: _numberFocus, hint: 'ou S/N'), 1),
+          // Casa sem número: "S/N" (o número é obrigatório para o mapa da entrega).
+          (
+            field('streetNumber', 'Número', f.number, focus: _numberFocus, hint: 'ou S/N',
+                suffix: IconButton(
+                  key: Key('${widget.keyPrefix}-no-number'),
+                  tooltip: 'SEM NÚMERO',
+                  icon: const Icon(Icons.not_listed_location_outlined),
+                  onPressed: () {
+                    f.number.text = 'S/N';
+                    widget.onChanged?.call();
+                    setState(() {});
+                  },
+                )),
+            1,
+          ),
           (field('complement', 'Complemento', f.complement, hint: 'ap., bloco, casa'), 2),
         ]),
         if (_looking) const Text('Procurando o CEP...', key: Key('address-looking')),
