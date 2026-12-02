@@ -78,6 +78,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
       for (final payment in cart.payments)
         {
           'method': payment.method.code,
+          'form_id': payment.formId,
+          'form_name': payment.formName,
           'amount_cents': payment.amountCents,
           'card_brand': payment.cardBrand,
           'authorization_code': payment.authorizationCode,
@@ -190,6 +192,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
   for (final p in (json['payments'] as List? ?? const []).cast<Map<String, dynamic>>()) {
     cart.payments.add(Payment(
       method: method(p['method']),
+      formId: p['form_id'] as String?,
+      formName: p['form_name'] as String?,
       amountCents: p['amount_cents']! as int,
       cardBrand: p['card_brand'] as String?,
       authorizationCode: p['authorization_code'] as String?,

@@ -235,7 +235,7 @@ List<ReceiptLine> buildReceipt({
           PaymentMethod.agreement => 'Convênio ${payment.agreementName ?? ''}',
           PaymentMethod.returnCredit => 'Crédito ${payment.returnCode ?? ''}',
           PaymentMethod.storeCredit => 'Crediário ${payment.installments?.length ?? 1}x',
-          _ => payment.method.label,
+          _ => payment.label,
         },
         formatCents(payment.amountCents),
       )),
