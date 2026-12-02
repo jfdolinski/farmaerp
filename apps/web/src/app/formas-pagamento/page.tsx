@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { kindLabel, kindNfce, PAYMENT_KINDS } from "./kinds";
 import { PaymentFormEditor, type PaymentFormRow, percentText } from "./ui";
 
-export const metadata: Metadata = { title: "Formas de pagamento · FarmaERP" };
+export const metadata: Metadata = { title: "Formas de pagamento · Suri" };
 
 type SearchParams = Promise<{ inativas?: string; historico?: string }>;
 
