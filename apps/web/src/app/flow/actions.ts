@@ -35,12 +35,6 @@ export async function clearFlowKey(_previous: FlowFormState, form: FormData): Pr
   return finish(await apiFetch(`/admin/flow-keys/${id}`, { method: "DELETE" }));
 }
 
-/** Trava da separação na filial: com ela, só o pedido separado vai para o caixa. */
-export async function setChannelSeparation(_previous: FlowFormState, form: FormData): Promise<FlowFormState> {
-  const id = encodeURIComponent(text(form, "branchId"));
-  return finish(await apiFetch(`/admin/flow-keys/${id}/separation`, { method: "PUT", body: { enabled: text(form, "enabled") === "true" } }));
-}
-
 /** Produto da taxa de entrega pelo código (vazio: sem produto). */
 export async function setDeliveryFeeProduct(_previous: FlowFormState, form: FormData): Promise<FlowFormState> {
   const code = text(form, "productCode").trim();

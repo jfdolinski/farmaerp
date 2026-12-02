@@ -65,7 +65,6 @@ const events = async (quoteId) => (await ownerPool.query(
 )).rows;
 const externalOf = async (quoteId) => (await ownerPool.query('SELECT external_id FROM quote WHERE id = $1', [quoteId])).rows[0].external_id;
 const done = (items) => ({ items, complete: true, events: [] });
-const setGate = (enabled, user = a.admin) => asUser(user, (c) => c.query('SELECT app.set_channel_separation($1, $2)', [a.branch1.id, enabled]));
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
@@ -87,10 +86,7 @@ beforeAll(async () => {
   const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
 });
-afterAll(async () => {
-  await ownerPool.query('UPDATE branch SET channel_separation = false WHERE id = $1', [a.branch1.id]);
-  await closePools();
-});
+afterAll(closePools);
 
 describe('permissão', () => {
   it('existe e só o Administrador tem; sem ela, nada da separação', async () => {
@@ -106,8 +102,6 @@ describe('permissão', () => {
     await expect(unclaim(order.id, operator)).rejects.toSatisfy(hasCode('FA002'));
     await expect(conclude(order.id, done([{ product_id: p1.id, quantity: '1' }]), operator)).rejects.toSatisfy(hasCode('FA002'));
     await expect(cancel(order.id, 'Sem estoque', operator)).rejects.toSatisfy(hasCode('FA002'));
-    // A chave da filial: quem configura o Flow.
-    await expect(setGate(true, operator)).rejects.toSatisfy(hasCode('FA002'));
   });
 });
 
@@ -181,8 +175,7 @@ describe('concluir', () => {
     expect(change.proposed.map((i) => [i.barcode, i.quantity, i.unit_price, i.discount, i.total])).toEqual([
       [p1.barcode, 3, 10, 3, 27], [p3.barcode, 2, 7.5, 0, 15],
     ]);
-    // Aguardando o cliente: não vai ao caixa com a trava ligada, nem volta para a separação.
-    await setGate(true);
+    // Aguardando o cliente: não vai ao caixa nem volta para a separação.
     await expect(pull(order.code)).rejects.toSatisfy(hasCode('FA719'));
     expect((await openList()).map((q) => q.id)).not.toContain(order.id);
     await expect(claim(order.id)).rejects.toSatisfy(hasCode('FA715'));
@@ -210,7 +203,6 @@ describe('concluir', () => {
     // Só a rotina do Flow responde.
     await expect(asUser(a.admin, (c) => c.query('SELECT app.channel_answer_change($1, $2, $3, true)', [a.branch1.id, external, second.proposal_id])))
       .rejects.toSatisfy(hasCode('FA002'));
-    await setGate(false);
   });
 
   it('pedido já pago: só diminui ou tira item', async () => {
@@ -318,21 +310,20 @@ describe('cancelar e a trava do caixa', () => {
     expect(await separation(other.id)).toMatchObject({ status: 'pending', holder_id: null });
   });
 
-  it('trava desligada: o pedido vai ao caixa como chegou; ligada: só pronto', async () => {
+  it('regra fixa: antes de pronto não aparece nem é puxado; pronto aparece marcado como separado', async () => {
     const order = await createOrder([{ barcode: p1.barcode, quantity: '1' }]);
-    expect((await pull(order.code)).items.map((i) => i.product_id)).toEqual([p1.id]);
-    await setGate(true);
-    expect((await ownerPool.query('SELECT channel_separation FROM v_branch WHERE id = $1', [a.branch1.id])).rows[0].channel_separation).toBe(true);
     await expect(pull(order.code)).rejects.toSatisfy(hasCode('FA719'));
     expect((await openList()).map((q) => q.id)).not.toContain(order.id);
-    // O orçamento do PDV não passa pela separação.
-    expect((await openList()).every((q) => q.source === 'pdv' || q.id !== order.id)).toBe(true);
     await claim(order.id);
+    await expect(pull(order.code)).rejects.toSatisfy(hasCode('FA719'));
     await conclude(order.id, done([{ product_id: p1.id, quantity: '1' }]));
-    expect((await pull(order.code)).code).toBe(order.code);
-    expect((await openList()).map((q) => q.id)).toContain(order.id);
-    await setGate(null);
-    expect((await ownerPool.query('SELECT channel_separation FROM branch WHERE id = $1', [a.branch1.id])).rows[0].channel_separation).toBe(false);
+    const pulled = await pull(order.code);
+    expect([pulled.code, pulled.separated]).toEqual([order.code, true]);
+    expect((await openList()).find((q) => q.id === order.id)).toMatchObject({ separated: true, source: 'flow' });
+    // Mesmo com a coluna antiga ligada ou desligada, a regra é a mesma.
+    await ownerPool.query('UPDATE branch SET channel_separation = true WHERE id = $1', [a.branch1.id]);
+    expect((await pull(order.code)).separated).toBe(true);
+    await ownerPool.query('UPDATE branch SET channel_separation = false WHERE id = $1', [a.branch1.id]);
   });
 });
 
@@ -356,21 +347,18 @@ describe('registro', () => {
 });
 
 describe('retaguarda', () => {
-  it('a trava e os avisos por filial, só nas filiais de quem configura o Flow', async () => {
-    const settings = (user) => asUser(user, async (c) => (await c.query('SELECT * FROM app.channel_separation_settings()')).rows);
-    await setGate(true);
+  it('os avisos por filial, só nas filiais de quem configura o Flow', async () => {
+    const settings = (user) => asUser(user, async (c) => (await c.query('SELECT * FROM app.channel_notice_counts()')).rows);
     const order = await createOrder([{ barcode: p1.barcode, quantity: '1' }]);
     await claim(order.id);
     await ownerPool.query("INSERT INTO channel_order_notice (economic_group_id, branch_id, quote_id, kind, payload, status, last_error) VALUES ($1, $2, $3, 'ready', '{}', 'failed', 'HTTP 422')",
       [a.group.id, a.branch1.id, order.id]);
     const mine = await settings(a.admin);
     const row = mine.find((r) => r.branch_id === a.branch1.id);
-    expect(row.enabled).toBe(true);
     expect(row.notices_waiting).toBeGreaterThanOrEqual(1);
     expect(row.notices_failed).toBeGreaterThanOrEqual(1);
-    expect(mine.find((r) => r.branch_id === a.branch2.id)).toMatchObject({ enabled: false });
+    expect(mine.find((r) => r.branch_id === a.branch2.id)).toBeDefined();
     expect((await settings(b.admin)).map((r) => r.branch_id)).not.toContain(a.branch1.id);
     expect(await settings(operator)).toEqual([]);
-    await setGate(false);
   });
 });

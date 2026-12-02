@@ -4,7 +4,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection, SeparationForm, type SeparationRow } from "./ui";
+import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection, SeparationInfo, type SeparationRow } from "./ui";
 
 export const metadata: Metadata = { title: "Flow · FarmaERP" };
 
@@ -68,7 +68,7 @@ async function FlowContent() {
               .map((s) => (
                 <div key={s.branch_id}>
                   <h3>Separação dos pedidos</h3>
-                  <SeparationForm row={s} />
+                  <SeparationInfo row={s} />
                 </div>
               ))}
           </section>

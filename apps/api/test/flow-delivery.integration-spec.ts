@@ -414,14 +414,10 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(notices).toEqual([{ kind: 'separating', status: 'sent' }, { kind: 'change', status: 'sent' }, { kind: 'ready', status: 'sent' }]);
   });
 
-  it('trava da separação por filial: liga, aparece na tela do Flow e desliga; corpo errado é recusado', async () => {
-    const row = async () => (((await admin('get', '/flow-keys').expect(200)).body as Json).separation as Json[]).find((s) => s.branch_id === CENTRO)!;
-    expect((await admin('put', `/flow-keys/${CENTRO}/separation`).send({ enabled: true }).expect(200)).body).toEqual({ enabled: true });
-    expect(await row()).toMatchObject({ enabled: true, notices_waiting: expect.any(Number), notices_failed: expect.any(Number) });
-    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}/separation`).send({ enabled: 'sim' }).expect(422))).toBe('FA005');
-    expect(codeOf(await admin('put', `/flow-keys/${CENTRO}/separation`, OPERATOR_EMAIL).send({ enabled: true }).expect(403))).toBe('FA002');
-    await admin('put', `/flow-keys/${CENTRO}/separation`).send({ enabled: false }).expect(200);
-    expect((await row()).enabled).toBe(false);
+  it('tela do Flow: avisos dos pedidos por filial; a trava por filial não existe mais', async () => {
+    const row = (((await admin('get', '/flow-keys').expect(200)).body as Json).separation as Json[]).find((s) => s.branch_id === CENTRO)!;
+    expect(row).toEqual({ branch_id: CENTRO, notices_waiting: expect.any(Number), notices_failed: expect.any(Number) });
+    await admin('put', `/flow-keys/${CENTRO}/separation`).send({ enabled: true }).expect(404);
   });
 
   it('produto da taxa de entrega pelo código; código errado ou que não existe é recusado', async () => {
