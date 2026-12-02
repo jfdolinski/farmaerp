@@ -150,7 +150,7 @@ function details(item: ExternalItem): MappedItem['details'] {
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-const ORIGIN = 'FarmaERP';
+const ORIGIN = 'Suri';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /**

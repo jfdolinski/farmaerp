@@ -5,7 +5,7 @@ A referência do projeto é o [docs/base.md](docs/base.md).
 
 ## Marca
 
-- **Nome:** Suri (de suricato). O produto se chamava FarmaERP; o nome antigo continua só em identificadores técnicos, que não aparecem para o usuário e não podem mudar sem quebrar instalações: usuários e nome do banco (`farmaerp_app`), pacotes `@farmaerp/*`, o executável `farmaerp_pdv.exe`, `br.com.farmaerp`, o arquivo `farmaerp.db`, os textos assinados (`farmaerp-release-v1`), as variáveis `FARMAERP_*` e o cabeçalho `X-Origem` enviado ao Catálogo.
+- **Nome:** Suri (de suricato). O produto se chamava FarmaERP; o nome antigo continua só em identificadores técnicos, que não aparecem para o usuário e não podem mudar sem quebrar instalações: usuários e nome do banco (`farmaerp_app`), pacotes `@farmaerp/*`, o executável `farmaerp_pdv.exe`, `br.com.farmaerp`, o arquivo `farmaerp.db`, os textos assinados (`farmaerp-release-v1`) e as variáveis `FARMAERP_*`.
 - **Desenhos:** `docs/brand/suri-icone.svg` (ícone: suricato claro no quadrado vermelho) e `docs/brand/suri-suricato.svg` (só o suricato). Deles saem o `favicon.ico` da retaguarda, o `app_icon.ico` do Windows, os `ic_launcher.png` do Android e a marca das telas de entrada.
 - **Cores:** vermelho `#C8401F` e creme `#FFF8F0`, só no logotipo e na tela de entrada. Os botões de ação usam tinta escura, para não se confundirem com o vermelho de erro. No PDV a cor da tela continua sendo a do terminal (Aparência).
 - **Fonte:** Outfit (SIL Open Font License) no logotipo e nos títulos da retaguarda, servida pelo próprio site e embutida no PDV.

@@ -97,7 +97,7 @@ describe('cliente HTTP do Catálogo', () => {
     const result = await client(() => new Response(null, { status: 304 })).catalog('W/"1"');
     expect(result).toEqual({ unchanged: true });
     expect(calls[0].url).toBe(`${BASE}/api/v1/catalog.json`);
-    expect(calls[0].headers).toMatchObject({ 'X-Api-Key': 'cat_segredo', 'X-Origem': 'FarmaERP', 'If-None-Match': 'W/"1"' });
+    expect(calls[0].headers).toMatchObject({ 'X-Api-Key': 'cat_segredo', 'X-Origem': 'Suri', 'If-None-Match': 'W/"1"' });
     expect(calls[0].url).not.toContain('cat_segredo');
 
     const full = await client(() => Response.json({ items: [{ id: 1 }] }, { headers: { ETag: 'W/"2"' } })).catalog(null);
