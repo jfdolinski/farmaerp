@@ -5,7 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import { keepValues } from "../produtos/ui";
 import styles from "../terminais/page.module.css";
 import { type PaymentFormState, savePaymentForm } from "./actions";
-import { PAYMENT_KINDS, isCard } from "./kinds";
+import { PAYMENT_KINDS, isCard, percentText } from "./kinds";
 
 export interface PaymentFormRow {
   id: string;
@@ -21,10 +21,6 @@ export interface PaymentFormRow {
   updated_at: string;
   can_manage: boolean;
 }
-
-/** Número do banco (2.50) no jeito brasileiro (2,5). */
-export const percentText = (value: string | number) =>
-  Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 /** Cadastro (sem row) ou edição de uma forma. Bandeira só aparece no cartão; autorização no cartão e no PIX. */
 export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {

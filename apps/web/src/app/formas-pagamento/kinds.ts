@@ -13,3 +13,10 @@ export const PAYMENT_KINDS = [
 export const kindLabel = (kind: string) => PAYMENT_KINDS.find((k) => k.value === kind)?.label ?? kind;
 export const kindNfce = (kind: string) => PAYMENT_KINDS.find((k) => k.value === kind)?.nfce ?? "99";
 export const isCard = (kind: string) => kind === "credit_card" || kind === "debit_card";
+
+/**
+ * Número do banco (2.50) no jeito brasileiro (2,5). Fica aqui, e não no arquivo dos formulários
+ * ("use client"), porque a tela também o usa no servidor.
+ */
+export const percentText = (value: string | number) =>
+  Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 2 });

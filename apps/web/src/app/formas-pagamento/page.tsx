@@ -5,8 +5,8 @@ import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { kindLabel, kindNfce, PAYMENT_KINDS } from "./kinds";
-import { PaymentFormEditor, type PaymentFormRow, percentText } from "./ui";
+import { kindLabel, kindNfce, PAYMENT_KINDS, percentText } from "./kinds";
+import { PaymentFormEditor, type PaymentFormRow } from "./ui";
 
 export const metadata: Metadata = { title: "Formas de pagamento · Suri" };
 
