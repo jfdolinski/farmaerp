@@ -1,20 +1,37 @@
-# Versão do PDV para Windows: numa tag pdv-v1.2.3, gera o instalador, assina e publica na
-# homologação (só para os terminais de teste; a liberação para a rede é em /plataforma/versoes).
-# Também roda à mão (workflow_dispatch), só para gerar o instalador. Não roda em PR: a máquina
+# Versão do PDV para Windows: gera o instalador, assina e publica na homologação (só para os
+# terminais de teste; a liberação para a rede é em /plataforma/versoes).
+#
+# Roda sozinho quando uma mudança em apps/pdv chega à main: a versão é a seguinte à última tag
+# pdv-v*, e a tag nova é criada aqui mesmo. Ninguém precisa criar tag à mão. Uma tag pdv-v1.2.3
+# criada à mão continua valendo (para escolher o número ou republicar um commit).
+# Também roda à mão (workflow_dispatch): só para gerar o instalador com o número informado, ou, com
+# "publicar" marcado, para publicar a versão seguinte do jeito automático. Não roda em PR: a máquina
 # Windows conta minutos em dobro, e a suíte do PDV já roda em Linux no CI de todo PR.
 name: Versão do PDV
 
 on:
   push:
     tags: ['pdv-v*']
+    branches: [main]
+    paths: ['apps/pdv/**']
   workflow_dispatch:
     inputs:
       version:
         description: 'Versão (1.2.3), só para gerar o instalador'
-        required: true
+        required: false
+      publish:
+        description: 'Publicar a versão seguinte na homologação (ignora o campo acima)'
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  # Escrita só para criar a tag da versão publicada sozinha.
+  contents: write
+
+# Uma versão de cada vez: duas mudanças seguidas não calculam o mesmo número.
+concurrency:
+  group: pdv-release
+  cancel-in-progress: false
 
 jobs:
   windows:
@@ -25,6 +42,9 @@ jobs:
       API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # Com o histórico e as tags: a versão automática parte da última tag pdv-v*.
+          fetch-depth: 0
       - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: 3.47.9
@@ -41,11 +61,23 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           EVENT: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
-          RUN: ${{ github.run_number }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          REF: ${{ github.ref }}
         run: |
-          $version = if ($env:REF_TYPE -eq 'tag') { $env:REF_NAME.Substring(5) }
-                     elseif ($env:EVENT -eq 'workflow_dispatch') { $env:INPUT_VERSION }
-                     else { "0.0.$env:RUN" }
+          if ($env:REF_TYPE -eq 'tag') { $version = $env:REF_NAME.Substring(5) }
+          elseif ($env:EVENT -eq 'workflow_dispatch' -and $env:INPUT_PUBLISH -ne 'true') { $version = $env:INPUT_VERSION }
+          else {
+            # Só a main vira versão publicada.
+            if ($env:REF -ne 'refs/heads/main') { throw "A publicação automática só roda na main (recebido: $env:REF)." }
+            # Mudança do PDV na main: a versão seguinte à maior tag pdv-v* que existe.
+            git fetch --tags --force --quiet
+            $last = git tag --list 'pdv-v*' |
+              Where-Object { $_ -match '^pdv-v\d{1,4}\.\d{1,4}\.\d{1,4}$' } |
+              ForEach-Object { [version]$_.Substring(5) } | Sort-Object | Select-Object -Last 1
+            if (-not $last) { throw 'Nenhuma tag pdv-v* para calcular a próxima versão: crie a primeira à mão.' }
+            $version = "$($last.Major).$($last.Minor).$($last.Build + 1)"
+            "automatic=true" >> $env:GITHUB_OUTPUT
+          }
           if ($version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "Versão inválida: $version" }
           "value=$version" >> $env:GITHUB_OUTPUT
       - name: Inno Setup
@@ -66,8 +98,16 @@ jobs:
           name: Suri-PDV-Setup-${{ steps.version.outputs.value }}
           path: apps/pdv/build/installer/Suri-PDV-Setup-${{ steps.version.outputs.value }}.exe
           retention-days: 30
+      # Versão automática: a tag marca o commit antes de publicar. Se a publicação falhar, o número
+      # fica gasto e a próxima execução usa o seguinte, sem repetir versão.
+      - name: Tag da versão automática
+        if: steps.version.outputs.automatic == 'true'
+        shell: pwsh
+        run: |
+          git tag "pdv-v${{ steps.version.outputs.value }}" $env:GITHUB_SHA
+          git push origin "pdv-v${{ steps.version.outputs.value }}"
       - name: Publicar na homologação
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || steps.version.outputs.automatic == 'true'
         shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
