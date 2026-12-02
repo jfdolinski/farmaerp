@@ -88,6 +88,7 @@ Os testes `db/tests/conformity.test.mjs` e `db/tests/error-catalog.test.mjs` fal
 **Acesso aos dados**
 
 - A API conecta como `farmaerp_app` e usa `DatabaseService.withContext`, que abre a transação e define `app.user_id` e `app.trace_id`.
+- **Conexões:** no máximo `DB_POOL_MAX` (padrão 20). Cada transação abre e define o contexto numa ida só ao banco. Consulta de requisição que passa de `DB_STATEMENT_TIMEOUT_MS` (padrão 2 minutos) é cancelada pelo banco (FA008); as rotinas de fundo não têm esse limite. Transação aberta e parada por mais de `DB_IDLE_TX_TIMEOUT_MS` (padrão 5 minutos) é encerrada.
 - Sem esse contexto, nenhuma linha é retornada.
 - As consultas do dia a dia usam as views `v_*`, que mostram só registros ativos.
 - A API é responsável por informar o usuário autenticado: o banco confia nesse valor.

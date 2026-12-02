@@ -38,7 +38,7 @@ export class StockCountsController {
   detail(@Param('id') id: string) {
     const countId = requireUuid(id);
     return this.database.withContext(async (client) => {
-      const header = (await client.query('SELECT * FROM app.list_stock_counts() WHERE id = $1', [countId])).rows[0];
+      const header = (await client.query('SELECT * FROM app.stock_count_header($1)', [countId])).rows[0];
       if (!header) throw new AppError('FA006');
       const items = (await client.query('SELECT * FROM app.stock_count_items($1)', [countId])).rows;
       const review = (await client.query('SELECT * FROM app.stock_count_review($1)', [countId])).rows;

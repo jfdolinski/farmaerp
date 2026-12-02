@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import pg from 'pg';
+import { beginStatement, idleTransactionTimeoutMs, poolMax, statementTimeoutMs } from './database-settings.js';
 import { currentContext } from './observability/request-context.js';
 
 export type DbClient = Pick<pg.PoolClient, 'query'>;
@@ -16,7 +17,11 @@ export class DatabaseService implements OnModuleDestroy {
     user: 'farmaerp_app',
     password: process.env.FARMAERP_APP_PASSWORD,
     connectionTimeoutMillis: 3000,
+    max: poolMax(),
+    // Transação aberta e parada não segura a conexão para sempre.
+    idle_in_transaction_session_timeout: idleTransactionTimeoutMs() || undefined,
   });
+  private readonly requestTimeoutMs = statementTimeoutMs();
 
   constructor() {
     // Sem este tratamento, a queda de uma conexão ociosa encerraria a API inteira.
@@ -48,16 +53,16 @@ export class DatabaseService implements OnModuleDestroy {
     const client = await this.pool.connect();
     let releaseError: Error | undefined;
     try {
-      await client.query('BEGIN');
       await client.query(
-        `SELECT set_config('app.user_id', $1, true),
-                set_config('app.trace_id', $2, true),
-                set_config('app.terminal_id', $3, true),
-                set_config('application_name', $4, true),
-                set_config('app.worker', $5, true),
-                set_config('app.environment', $6, true)`,
-        // O ambiente (APP_ENV) vai junto: a nota simulada só entra fora da produção.
-        [userId, traceId, terminalId, traceId ? `api:${traceId}` : 'api', worker, process.env.APP_ENV ?? ''],
+        beginStatement({
+          userId,
+          traceId,
+          terminalId,
+          worker,
+          environment: process.env.APP_ENV ?? '',
+          // Só as requisições têm limite de tempo por consulta; as rotinas de fundo demoram de propósito.
+          statementTimeoutMs: worker ? 0 : this.requestTimeoutMs,
+        }),
       );
       const result = await fn(client);
       await client.query('COMMIT');
