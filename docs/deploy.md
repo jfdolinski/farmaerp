@@ -245,8 +245,8 @@ A central passa a guardar as versões do PDV e a entregar a atualização aos te
 
 ### Publicar uma versão do PDV
 
-1. Com o `main` como deve ir para as lojas, crie a tag: `git tag pdv-v1.2.3` e `git push origin pdv-v1.2.3`.
-2. O workflow "Versão do PDV" gera e assina o instalador e envia para a homologação, só para os terminais de teste. O instalador também fica nos artefatos do workflow, para a primeira instalação em uma máquina nova.
+1. A versão sai sozinha: quando um pull request com mudança em `apps/pdv` é mesclado no `main`, o workflow "Versão do PDV" calcula o número seguinte ao da última tag `pdv-v*` e cria a tag nova. Não é preciso criar tag à mão. Para escolher o número (mudar de 0.2 para 0.3, por exemplo) ou republicar um commit, a tag manual continua valendo: `git tag pdv-v1.2.3` e `git push origin pdv-v1.2.3`.
+2. O workflow roda os testes do PDV, gera e assina o instalador e envia para a homologação, só para os terminais de teste. O instalador também fica nos artefatos do workflow, para a primeira instalação em uma máquina nova.
 3. Confira nos terminais de teste (Terminais → versão e última atualização) e libere para a rede em `/plataforma/versoes`.
 
 Cuidados:
