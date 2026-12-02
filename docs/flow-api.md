@@ -156,7 +156,23 @@ Cada pedido vem no formato abaixo:
   "delivery_address": "Rua Exemplo, 50 - Centro",
   "prepaid": false,
   "note": "Sem troco para 100",
-  "customer": { "name": "João Exemplo", "document": null, "phone": "41988880000", "email": null },
+  "customer": {
+    "name": "Maria Exemplo",
+    "document": "52998224725",
+    "phone": "43999998888",
+    "email": null,
+    "code": "123",
+    "found": true,
+    "address": {
+      "postal_code": "86160000",
+      "street": "Rua A",
+      "number": "50",
+      "complement": null,
+      "district": "Centro",
+      "city": "Porecatu",
+      "state": "PR"
+    }
+  },
   "items": [ { "barcode": "7890000000001", "product_code": null, "quantity": "1", "unit_price": "12.90" } ]
 }
 ```
@@ -169,6 +185,62 @@ Cada pedido vem no formato abaixo:
   pendentes os pedidos confirmados.
 - **Frequência:** o FarmaERP busca os pedidos a cada 2 minutos e na hora em que recebe o webhook
   `order.created`.
+- **Cliente:** o orçamento é ligado ao cliente da loja pelo `document` (CPF ou CNPJ, único no grupo
+  econômico).
+  - `found` e `code` (resultado da busca da seção 4b) são só aviso. O documento decide sozinho,
+    inclusive com `found: true` e `code` de outro cliente.
+  - Sem cadastro com o documento, o cliente é cadastrado com `name` e `email`. Isso vale para
+    `found` `false` e `null`. Sem `name`, nada é cadastrado e o orçamento fica sem cliente.
+  - Cliente que já existe não tem o nome nem o e-mail alterados.
+  - `phone` (10 ou 11 dígitos) e `address` entram nas listas de telefones e endereços do cliente.
+    Não viram principal, e os principais da loja não mudam. O que já existe na lista não é repetido.
+    Assim, um telefone ou endereço que o cliente trocou no Flow passa a constar no FarmaERP.
+  - `address` precisa de `street`, `city` e `state`; o resto pode ser nulo. CEP inválido fica de
+    fora. Endereço recusado (UF desconhecida, campo longo demais) também fica de fora, e o cliente e
+    o pedido seguem. E-mail inválido não é gravado.
+  - `document` nulo ou inválido: o orçamento fica sem cliente, só com o contato (`name` e `phone`).
+  - Pedido repetido (o mesmo `id` antes do ack) não cria outro cliente. Pedido cancelado não cadastra
+    nada.
+
+## 4b. Cliente pelo CPF (Flow → FarmaERP)
+
+O Flow consulta o cliente ao gravar cada pedido. Com o cadastro, o cliente confere ou troca o telefone
+e o endereço no Flow.
+
+`POST /integrations/flow/branches/{branchId}/customers/lookup`, assinado como o webhook (seção 5),
+com o corpo `{ "document": "52998224725" }`.
+
+- **`document`:** CPF só com dígitos (11). Fora disso: `422` com `{ "code": "FA005" }`.
+- **Assinatura:** errada, fora da janela de 5 minutos, filial sem chave ou inexistente: `401` com
+  `{ "code": "FA674" }`. JSON quebrado: `400` com `{ "code": "FA007" }`.
+- **Achou** (cliente do grupo econômico da filial, não apagado):
+
+  ```json
+  {
+    "customer": {
+      "code": "123",
+      "name": "Maria Exemplo",
+      "email": "maria@exemplo.com",
+      "phones": [ { "number": "43999998888", "label": "mobile", "whatsapp": true } ],
+      "addresses": [
+        {
+          "label": "home", "postal_code": "86160000", "street": "Rua A", "number": "50",
+          "complement": null, "district": "Centro", "city": "Porecatu", "state": "PR",
+          "reference": "Portão azul"
+        }
+      ]
+    }
+  }
+  ```
+
+  - `code` é texto. `email` pode ser `null`, e as listas podem vir vazias.
+  - Nenhum telefone ou endereço é marcado como principal.
+  - `label` do telefone: `mobile`, `home`, `work` ou `other`. `label` do endereço: `home`,
+    `work` ou `other`.
+- **Não achou** (inexistente, apagado ou CPF com dígito verificador errado):
+  `{ "customer": null }`.
+- O CPF não é gravado no log. Erro ou demora na busca não impede o pedido, que desce com
+  `found: null`.
 
 ## 4a. Separação do pedido (FarmaERP → Flow) — versão 3
 

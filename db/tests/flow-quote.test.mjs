@@ -141,8 +141,11 @@ describe('pedido do Flow vira orçamento', () => {
     const customer = (await ownerPool.query('SELECT * FROM customer WHERE id = $1', [saved.customer_id])).rows[0];
     expect(customer).toMatchObject({
       economic_group_id: a.group.id, person_type: 'individual', document: data.customer.document, name: 'Cliente do Flow',
-      phone: '41999990000', email: 'cliente@exemplo.com',
+      phone: null, email: 'cliente@exemplo.com',
     });
+    // O telefone do pedido entra na lista do cliente, sem virar principal (o campo da ficha fica vazio).
+    expect((await ownerPool.query('SELECT number, is_primary FROM customer_phone WHERE customer_id = $1', [saved.customer_id])).rows)
+      .toEqual([{ number: '41999990000', is_primary: false }]);
 
     // Chegou de novo: o mesmo orçamento, sem mexer. Outro pedido do mesmo CPF usa o mesmo cliente e o próximo número.
     expect(await create({ ...data, items: [{ barcode: product.barcode, quantity: '9' }] })).toEqual({ id: result.id, code: result.code, created: false });

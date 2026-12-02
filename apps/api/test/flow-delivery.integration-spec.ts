@@ -65,6 +65,8 @@ describe('entregas para o Flow contra o banco real', () => {
   let token: string;
   let sessionId: string;
   const sessions = new Map<string, string>();
+  // Tudo o que a API escreve no log (para conferir que dado pessoal não vai para lá).
+  const logs: string[] = [];
   const ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
   const server = () => app.getHttpServer();
   const admin = (method: 'get' | 'post' | 'put' | 'delete', path: string, email = ADMIN_EMAIL) =>
@@ -120,7 +122,7 @@ describe('entregas para o Flow contra o banco real', () => {
     base = `http://127.0.0.1:${(flow.address() as AddressInfo).port}/api`;
 
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(new Writable({ write: (_c, _e, cb) => cb() })))).compile();
+      .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(new Writable({ write: (chunk: Buffer, _e, cb) => { logs.push(chunk.toString('utf8')); cb(); } })))).compile();
     moduleFixture.useLogger(false);
     app = moduleFixture.createNestApplication({ rawBody: true });
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
@@ -680,6 +682,78 @@ describe('entregas para o Flow contra o banco real', () => {
 
       // Hora no futuro: lista vazia.
       expect(((await products({ query: '?updated_since=2999-01-01T00:00:00Z' }).expect(200)).body as Json).products).toEqual([]);
+    });
+  });
+
+  describe('cliente pelo CPF para o Flow (seção 4b)', () => {
+    const cpf = () => {
+      const base = Array.from({ length: 9 }, () => randomInt(10));
+      if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+      const digit = (digits: number[]) => {
+        const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+        return rest === 10 ? 0 : rest;
+      };
+      const first = digit(base);
+      return [...base, first, digit([...base, first])].join('');
+    };
+    const lookup = (body: Json | string, options: { key?: string; at?: number; branch?: string; signature?: string } = {}) => {
+      const raw = typeof body === 'string' ? body : JSON.stringify(body);
+      const timestamp = String(options.at ?? Math.floor(Date.now() / 1000));
+      const signature = options.signature ?? `sha256=${createHmac('sha256', options.key ?? KEY).update(`${timestamp}.${raw}`).digest('hex')}`;
+      return request(server()).post(`/integrations/flow/branches/${options.branch ?? CENTRO}/customers/lookup`).set('X-Forwarded-For', ip)
+        .set('Content-Type', 'application/json').set('X-Flow-Timestamp', timestamp).set('X-Flow-Signature', signature).send(raw);
+    };
+    const newCustomer = async (document: string) =>
+      (await asMigrator<{ id: string; code: string }>(
+        `INSERT INTO customer (economic_group_id, person_type, document, name, email, phone, postal_code, street, street_number, district, city, state)
+         SELECT c.economic_group_id, 'individual', $2, 'Cliente Flow', 'cliente@flow.test', '43999990000', '86160000', 'Rua A', '50', 'Centro', 'Porecatu', 'PR'
+           FROM branch b JOIN company c ON c.id = b.company_id WHERE b.id = $1
+         RETURNING id, code::text`, [CENTRO, document],
+      ))[0];
+
+    it('achou: código, nome, e-mail, telefones e endereços; não achou ou apagado: null', async () => {
+      const document = cpf();
+      const customer = await newCustomer(document);
+      const response = await lookup({ document }).expect(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.body).toEqual({
+        customer: {
+          code: customer.code, name: 'Cliente Flow', email: 'cliente@flow.test',
+          phones: [{ number: '43999990000', label: 'mobile', whatsapp: true }],
+          addresses: [{ label: 'home', postal_code: '86160000', street: 'Rua A', number: '50', complement: null, district: 'Centro', city: 'Porecatu', state: 'PR', reference: null }],
+        },
+      });
+      expect((await lookup({ document: cpf() }).expect(200)).body).toEqual({ customer: null });
+      await asMigrator('UPDATE customer SET deleted_at = now() WHERE id = $1', [customer.id]);
+      expect((await lookup({ document }).expect(200)).body).toEqual({ customer: null });
+    });
+
+    it('recusa: assinatura errada, horário velho, filial inexistente (401); documento fora do formato (422)', async () => {
+      const body = { document: cpf() };
+      expect(codeOf(await lookup(body, { key: 'flw_outra_chave_qualquer_01' }).expect(401))).toBe('FA674');
+      expect(codeOf(await lookup(body, { at: Math.floor(Date.now() / 1000) - 600 }).expect(401))).toBe('FA674');
+      expect(codeOf(await lookup(body, { signature: 'sha256=abc' }).expect(401))).toBe('FA674');
+      expect(codeOf(await lookup(body, { branch: uuidV7() }).expect(401))).toBe('FA674');
+      for (const bad of [{}, { document: 52998224725 }, { document: '529.982.247-25' }, { document: '1234567890' }, { document: '123456789012' }, { document: null }, []]) {
+        expect(codeOf(await lookup(bad as Json | string).expect(422))).toBe('FA005');
+      }
+      // JSON quebrado não passa nem do leitor do corpo, como no webhook.
+      expect(codeOf(await lookup('{quebrado').expect(400))).toBe('FA007');
+    });
+
+    it('o CPF não vai para o log: nem na busca que acha, nem na que não acha, nem na recusada', async () => {
+      const found = cpf();
+      await newCustomer(found);
+      const missing = cpf();
+      const refused = cpf();
+      const before = logs.length;
+      await lookup({ document: found }).expect(200);
+      await lookup({ document: missing }).expect(200);
+      await lookup({ document: refused }, { key: 'flw_outra_chave_qualquer_01' }).expect(401);
+      await lookup({ document: `${refused}0` }).expect(422);
+      const written = logs.slice(before).join('');
+      expect(written).toContain('customers/lookup');
+      for (const document of [found, missing, refused]) expect(written).not.toContain(document);
     });
   });
 });

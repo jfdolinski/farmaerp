@@ -286,6 +286,26 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
     };
   }
 
+  /**
+   * Cliente da loja pelo CPF (contrato, seção 4b), assinada como o webhook. Achou: código, nome,
+   * e-mail, telefones e endereços; não achou: null. O CPF não vai para o log.
+   */
+  async customerLookup(branchId: string, rawBody: Buffer | undefined, timestamp: unknown, signature: unknown): Promise<{ customer: unknown }> {
+    const signed = await this.verifySignature(branchId, rawBody, timestamp, signature);
+    let body: Record<string, unknown>;
+    try {
+      body = record(JSON.parse(signed.toString('utf8')));
+    } catch {
+      throw new AppError('FA005');
+    }
+    if (typeof body.document !== 'string' || !/^\d{11}$/.test(body.document)) throw new AppError('FA005');
+    const customer = await this.database.withContext(
+      async (db) => (await db.query<{ r: unknown }>('SELECT app.flow_customer_lookup($1, $2) AS r', [branchId, body.document])).rows[0].r,
+      WORKER,
+    );
+    return { customer };
+  }
+
   /** Aviso do Flow para a filial (contrato, seção 5). */
   async webhook(branchId: string, rawBody: Buffer | undefined, timestamp: unknown, signature: unknown): Promise<{ status: string }> {
     const signed = await this.verifySignature(branchId, rawBody, timestamp, signature);

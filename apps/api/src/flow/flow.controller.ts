@@ -137,6 +137,20 @@ export class FlowWebhookController {
     return this.orders.webhook(branchId, request.rawBody, timestamp, signature);
   }
 
+  /** Cliente pelo CPF (contrato, seção 4b): o Flow chama ao gravar cada pedido. */
+  @Post(':branchId/customers/lookup')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Throttle({ default: { limit: 300, ttl: 60_000 } })
+  customerLookup(
+    @Param('branchId') branchId: string,
+    @Req() request: RawBodyRequest<Request>,
+    @Headers('x-flow-timestamp') timestamp: unknown,
+    @Headers('x-flow-signature') signature: unknown,
+  ) {
+    return this.orders.customerLookup(branchId, request.rawBody, timestamp, signature);
+  }
+
   /** Lista de produtos da filial (contrato, seção 6): leitura assinada como o webhook, corpo vazio. */
   @Get(':branchId/products')
   @Header('Cache-Control', 'no-store')
