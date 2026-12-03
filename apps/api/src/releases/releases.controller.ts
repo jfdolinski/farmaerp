@@ -184,6 +184,59 @@ export class CustomerDisplayDownloadController {
   }
 }
 
+interface InstallerInfo {
+  app: string;
+  platform: string;
+  version: string;
+  fileName: string;
+  size: number;
+}
+
+/** Instalador do PDV para um computador novo, na tela de cadastro de terminal. */
+@Controller('admin/pdv-installer')
+@UseGuards(SessionGuard)
+export class PdvInstallerController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  async info() {
+    const found = await this.find();
+    return { installer: found && { version: found.info.version, size: found.info.size } };
+  }
+
+  @Get('file')
+  async file(@Res() response: Response) {
+    const found = await this.find();
+    if (!found) throw new AppError('FA875');
+    await new Promise<void>((resolve, reject) => {
+      response.sendFile(
+        found.path,
+        {
+          acceptRanges: true,
+          cacheControl: false,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Disposition': `attachment; filename="${found.info.fileName}"`,
+            'Cache-Control': 'no-store',
+          },
+        },
+        (error) => (error && !response.headersSent ? reject(new AppError('FA875')) : resolve()),
+      );
+    });
+  }
+
+  private async find(): Promise<{ info: InstallerInfo; path: string } | null> {
+    const info = await this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ info: InstallerInfo | null }>('SELECT app.pdv_installer_file() AS info');
+      return rows[0].info;
+    });
+    const dir = releasesDir();
+    if (!dir || !info) return null;
+    const path = releasePath(dir, info.app, info.platform, info.version, info.fileName);
+    return (await stat(path).then((file) => file.isFile(), () => false)) ? { info, path } : null;
+  }
+}
+
 /** Versões para o administrador da plataforma: liberar para a rede ou retirar. */
 @Controller('platform/releases')
 @UseGuards(SessionGuard)

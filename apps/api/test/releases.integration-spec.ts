@@ -183,6 +183,35 @@ describe('versões do PDV contra o banco real', () => {
     expect(codeOf(await info().expect(404))).toBe('FA515');
   });
 
+  it('instalador do PDV: a versão liberada mais nova, só para quem pode cadastrar terminal', async () => {
+    const version = `9999.${MAJOR}.1`;
+    const content = randomBytes(5000);
+    const id = ((await upload(signed(version, content), content).expect(201)).body as Json).id as string;
+    const info = (email = ADMIN_EMAIL) => as(email, 'get', '/admin/pdv-installer');
+    const download = (email = ADMIN_EMAIL) => as(email, 'get', '/admin/pdv-installer/file');
+    expect((await info().expect(200)).body.installer?.version).not.toBe(version);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'general' }).expect(200);
+    try {
+      expect((await info().expect(200)).body).toEqual({ installer: { version, size: content.length } });
+      const file = await download().buffer(true).parse((res, done) => {
+        const parts: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => parts.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(parts)));
+      }).expect(200);
+      expect(Buffer.compare(file.body as Buffer, content)).toBe(0);
+      expect(file.headers['content-disposition']).toBe(`attachment; filename="Suri-PDV-Setup-${version}.exe"`);
+      expect(codeOf(await info(OPERATOR_EMAIL).expect(403))).toBe('FA002');
+      expect(codeOf(await download(OPERATOR_EMAIL).expect(403))).toBe('FA002');
+      await request(server()).get('/admin/pdv-installer/file').set('X-Forwarded-For', ip).expect(401);
+      // Arquivo fora da pasta das versões: a tela não oferece e o download explica.
+      rmSync(join(dir, 'pdv', 'windows', version), { recursive: true });
+      expect((await info().expect(200)).body).toEqual({ installer: null });
+      expect(codeOf(await download().expect(404))).toBe('FA875');
+    } finally {
+      await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'withdrawn' }).expect(200);
+    }
+  });
+
   it('sem o terminal autenticado, nada', async () => {
     await request(server()).get('/terminals/updates?platform=windows&current=1.0.0').set('X-Forwarded-For', ip).expect(401);
   });

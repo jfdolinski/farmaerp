@@ -101,6 +101,31 @@ describe('versões do PDV', () => {
     await expect(ownerPool.query('UPDATE app_release SET sha256 = $1 WHERE id = $2', [sha(), id])).rejects.toSatisfy(hasCode('FA104'));
   });
 
+  it('instalador para computador novo: a liberada mais nova, do PDV no Windows, para quem cadastra terminal', async () => {
+    const installer = (user) => asUser(user, 'SELECT app.pdv_installer_file() AS r').then((r) => r[0].r);
+    const w = (patch) => `9998.${major}.${patch}`;
+    const ids = [];
+    const general = async (version, extra) => {
+      const id = await publish(version, extra);
+      ids.push(id);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [id, 'general']);
+      return id;
+    };
+    try {
+      await general(w(9));
+      await general(w(10));
+      await general(w(11), { platform: 'linux' });
+      await general(w(12), { app: 'customer_display', platform: 'android', fileName: 'suri-cliente.apk' });
+      ids.push(await publish(w(13)));
+      expect(await installer(a.admin)).toEqual({ app: 'pdv', platform: 'windows', version: w(10), fileName: `Suri-PDV-Setup-${w(10)}.exe`, size: 1234 });
+      await expect(installer(a.oneBranchUser)).rejects.toSatisfy(hasCode('FA002'));
+      await expect(run(async () => {}, 'SELECT app.pdv_installer_file()')).rejects.toSatisfy(hasCode('FA002'));
+    } finally {
+      for (const id of ids) await asUser(platform, 'SELECT app.set_release_status($1, $2)', [id, 'withdrawn']);
+    }
+    expect((await installer(a.admin))?.version).not.toBe(w(10));
+  });
+
   it('terminal bloqueado não consulta', async () => {
     await ownerPool.query("UPDATE terminal SET status = 'blocked' WHERE id = $1", [b.terminal1.id]);
     await expect(check(b.terminal1)).rejects.toThrow();
