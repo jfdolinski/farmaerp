@@ -176,6 +176,33 @@ describe('NFC-e importada', () => {
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM imported_sale s JOIN branch b ON b.id = s.branch_id WHERE b.cnpj = $1', [issuerCnpj])).rows[0].n).toBe(1);
   });
 
+  it('item do Catálogo que não pode ser ligado: a nota entra e o produto fica sem ligação; o ligável é preferido', async () => {
+    const importOne = async (code, barcode) => {
+      const only = note({ subtotal: 24, total: 24, discount: 0, change: 0, payments: [] });
+      only.items = [{ ...only.items[0], code, gtin: barcode }];
+      expect(await importNote(only)).toMatchObject({ result: 'imported', code: null });
+      return (await ownerPool.query('SELECT p.catalog_product_id FROM product p WHERE p.economic_group_id = $1 AND p.legacy_code = $2', [a.group.id, code])).rows[0].catalog_product_id;
+    };
+    const item = async (barcode, columns) => {
+      const { id } = (await ownerPool.query("INSERT INTO catalog_product (name, source_key) VALUES ('Item de teste', $1) RETURNING id", [`catalogo:${randomInt(1e12)}`])).rows[0];
+      await ownerPool.query('INSERT INTO catalog_product_barcode (catalog_product_id, code) VALUES ($1, $2)', [id, barcode]);
+      if (columns) await ownerPool.query(`UPDATE catalog_product SET ${columns} WHERE id = $1`, [id]);
+      return id;
+    };
+    const anyProduct = (await ownerPool.query('SELECT id FROM product WHERE economic_group_id = $1 LIMIT 1', [a.group.id])).rows[0].id;
+    for (const columns of [
+      'external_pending = true', 'external_removed_at = now()',
+      `copy_kind = 'detached', copy_product_id = '${anyProduct}', source_key = 'copia:' || id`,
+    ]) {
+      const barcode = gtin();
+      await item(barcode, columns);
+      expect(await importOne(`P${randomInt(1e9)}`, barcode), columns).toBeNull();
+    }
+    const barcode = gtin();
+    const id = await item(barcode);
+    expect(await importOne(`P${randomInt(1e9)}`, barcode)).toBe(id);
+  });
+
   it('a nota mais nova troca a tributação do produto; a mais antiga não', async () => {
     const productA = (await ownerPool.query('SELECT id FROM product WHERE economic_group_id = $1 AND legacy_code = $2', [a.group.id, legacyA])).rows[0].id;
     const newer = note({ emitted_at: '2026-07-01T10:00:00-03:00', items: [{ ...first.items[0], cfop: '5102', tax: { origin: 0, icms_csosn: '102', pis_cst: '49', cofins_cst: '49' } }], payments: [] });
