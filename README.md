@@ -81,6 +81,7 @@ A empresa guarda a raiz de 8 caracteres do CNPJ principal, mas a filial pode ter
 2. Inclua as colunas `id`, `created_at`, `updated_at`, `deleted_at`, `version`, `updated_by` e `trace_id`.
 3. Chame `CALL app.apply_table_standard('public.nome_da_tabela');` para aplicar o padrão.
 4. Crie as políticas de RLS, as permissões de `farmaerp_app` e a view `v_nome_da_tabela` com `security_invoker = true`.
+   - Na política, nada que dependa do usuário pode ser calculado a cada linha: use `branch_id = ANY ((SELECT app.permitted_branch_ids('modulo.acao'))::uuid[])` para a permissão por filial, e `(SELECT app.allowed_branch_ids())` e `(SELECT app.current_user_group())` sempre dentro do `(SELECT ...)`. O `(SELECT ...)` é calculado uma vez por consulta; `app.has_permission('modulo.acao', branch_id)` direto na política roda uma consulta por linha (50 mil linhas levavam 4 segundos; assim levam 10 milissegundos). O teste `permission-initplan` recusa a forma antiga.
 5. Registre os `CHECK` e os índices únicos em `dbConstraints` no catálogo de erros.
 
 Os testes `db/tests/conformity.test.mjs` e `db/tests/error-catalog.test.mjs` falham se uma tabela ficar fora desse padrão.
