@@ -144,6 +144,40 @@ describe('versões do PDV contra o banco real', () => {
     await as(ADMIN_EMAIL, 'post', `/admin/terminals/${terminalId}/update-ring`).send({ ring: 'general' }).expect(200);
   });
 
+  it('app do tablet: só com a plataforma certa; baixa sem login só depois de liberado', async () => {
+    const version = `${MAJOR}.2.0`;
+    const content = randomBytes(5000);
+    const signedApk = (v: string, body: Buffer, platform = 'android') => {
+      const manifest = { app: 'customer_display', platform, version: v, sha256: createHash('sha256').update(body).digest('hex'), size: body.length };
+      const signature = sign(null, releaseMessage(manifest), releaseKeys.privateKey).toString('base64');
+      return { ...manifest, signature, fileName: `suri-cliente-${v}.apk` };
+    };
+    const download = () => request(server()).get('/app-cliente').set('X-Forwarded-For', ip).buffer(true).parse((res, done) => {
+      const parts: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => parts.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(parts)));
+    });
+    expect(codeOf(await upload(signedApk(version, content, 'windows'), content).expect(422))).toBe('FA869');
+    expect(codeOf(await upload({ ...signedApk(version, content), app: 'constructor' }, content).expect(422))).toBe('FA869');
+    const id = ((await upload(signedApk(version, content), content).expect(201)).body as Json).id as string;
+    // Ainda não liberado: não sai.
+    const before = await download();
+    expect(Buffer.compare(before.body as Buffer, content)).not.toBe(0);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'general' }).expect(200);
+    const released = await download();
+    expect(released.status).toBe(200);
+    expect(released.headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(Buffer.compare(released.body as Buffer, content)).toBe(0);
+    // O PDV nunca recebe o app do tablet como atualização dele.
+    const check = (await asTerminal('get', `/terminals/updates?platform=windows&current=${MAJOR}.1.9`).expect(200)).body as Json;
+    expect(check.release?.id).not.toBe(id);
+    // Retirado: deixa de sair; sem nenhum liberado, a página explica em português.
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'withdrawn' }).expect(200);
+    const after = await download();
+    expect(after.status).toBe(404);
+    expect((after.body as Buffer).toString()).toContain('FA515');
+  });
+
   it('sem o terminal autenticado, nada', async () => {
     await request(server()).get('/terminals/updates?platform=windows&current=1.0.0').set('X-Forwarded-For', ip).expect(401);
   });

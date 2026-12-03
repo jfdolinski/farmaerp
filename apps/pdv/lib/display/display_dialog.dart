@@ -48,6 +48,9 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
   ErrorDisplay? _error;
   bool _busy = false;
 
+  /// Passo 1: o QR Code de baixar o app. Quem ainda não tem tablet começa por ele.
+  late bool _download = widget.server.downloadUrl != null && !widget.server.paired;
+
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
@@ -62,6 +65,26 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _link() => _run(() async {
+    await widget.server.createOffer();
+    if (mounted) setState(() => _download = false);
+  });
+
+  void _showDownload() {
+    // O código de vincular deixa de valer quando sai da tela.
+    widget.server.cancelOffer();
+    setState(() => _download = true);
+  }
+
+  Widget _qr(Key key, String text) => Center(
+    child: Container(
+      key: key,
+      color: Colors.white,
+      padding: const EdgeInsets.all(12),
+      child: CustomPaint(size: const Size.square(260), painter: _QrPainter(text)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -87,18 +110,20 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
               Text(status, key: const Key('display-status'), style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               const Text('O tablet mostra a venda em tempo real e precisa estar na mesma rede deste caixa.'),
-              if (offer != null) ...[
+              if (_download) ...[
                 const SizedBox(height: 16),
-                Center(
-                  child: Container(
-                    key: const Key('display-qr'),
-                    color: Colors.white,
-                    padding: const EdgeInsets.all(12),
-                    child: CustomPaint(size: const Size.square(260), painter: _QrPainter(offer.encode())),
-                  ),
-                ),
+                Text('1. Baixe o app', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
-                const Text('Leia este código com o tablet. Vale por 5 minutos e só uma vez.'),
+                _qr(const Key('display-download-qr'), server.downloadUrl!),
+                const SizedBox(height: 8),
+                const Text('Aponte a câmera do tablet para este código, baixe e instale. O tablet precisa de internet só agora.'),
+              ] else if (offer != null) ...[
+                const SizedBox(height: 16),
+                Text('2. Vincule o tablet', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                _qr(const Key('display-qr'), offer.encode()),
+                const SizedBox(height: 8),
+                const Text('No tablet, abra o Suri Cliente e toque em "Ler o código do caixa". Vale por 5 minutos e só uma vez.'),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -111,6 +136,12 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
             ],
           ),
           actions: [
+            if (server.downloadUrl != null && !_download)
+              TextButton(
+                key: const Key('display-download'),
+                onPressed: _busy ? null : _showDownload,
+                child: const Text('Baixar o app'),
+              ),
             if (server.paired)
               TextButton(
                 key: const Key('display-forget'),
@@ -132,8 +163,8 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
             FilledButton(
               key: const Key('display-pair'),
               autofocus: true,
-              onPressed: _busy ? null : () => _run(server.createOffer),
-              child: Text(server.paired ? 'Trocar o tablet' : 'Parear tablet'),
+              onPressed: _busy ? null : _link,
+              child: Text(server.paired ? 'Trocar o tablet' : _download ? 'Já instalei: vincular tablet' : 'Vincular tablet'),
             ),
           ],
         );

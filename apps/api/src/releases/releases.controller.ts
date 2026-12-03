@@ -21,6 +21,7 @@ import type { Request, Response } from 'express';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, optionalText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
+import { getError } from '@farmaerp/error-catalog';
 import { AppError } from '../observability/app-error.js';
 import { TerminalGuard } from '../terminals/terminal.guard.js';
 import { ReleaseManifest, verifyRelease } from './release-signature.js';
@@ -29,6 +30,8 @@ const MAX_SIZE = 500 * 1024 * 1024;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const PLATFORMS = new Set(['windows', 'linux']);
+/** O que cada app publica: o PDV no computador; a tela do cliente, no tablet Android. */
+const APP_PLATFORMS: Record<string, ReadonlySet<string>> = { pdv: PLATFORMS, customer_display: new Set(['android']) };
 const REPORTS = new Set(['downloaded', 'applied', 'rolled_back', 'failed']);
 
 /** Pasta das versões (volume da VPS). Sem ela, o envio e o download ficam desligados. */
@@ -76,7 +79,7 @@ export class ReleasesController {
     const notes = text('notes');
     const declared = Number(request.headers['content-length']);
     if (
-      manifest.app !== 'pdv' || !PLATFORMS.has(manifest.platform) || !VERSION.test(manifest.version) ||
+      !Object.hasOwn(APP_PLATFORMS, manifest.app) || !APP_PLATFORMS[manifest.app].has(manifest.platform) || !VERSION.test(manifest.version) ||
       !/^[0-9a-f]{64}$/.test(manifest.sha256) || !Number.isSafeInteger(manifest.size) || manifest.size <= 0 ||
       manifest.size > MAX_SIZE || declared !== manifest.size || !FILE_NAME.test(fileName) || fileName.includes('..') ||
       notes.length > 2000 || !verifyRelease(manifest, signature)
@@ -118,6 +121,53 @@ export class ReleasesController {
     } finally {
       await rm(temporary, { force: true });
     }
+  }
+}
+
+/** Download do app da tela do cliente, aberto pelo QR Code do PDV no navegador do tablet (sem login). */
+@Controller('app-cliente')
+export class CustomerDisplayDownloadController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  async download(@Res() response: Response) {
+    const dir = releasesDir();
+    const info = dir
+      ? await this.database.withContext(async (client) => {
+          const { rows } = await client.query<{
+            info: { app: string; platform: string; version: string; fileName: string } | null;
+          }>('SELECT app.public_customer_display_file() AS info');
+          return rows[0].info;
+        })
+      : null;
+    const path = dir && info ? releasePath(dir, info.app, info.platform, info.version, info.fileName) : null;
+    const exists = path !== null && (await stat(path).then((file) => file.isFile(), () => false));
+    if (!exists) {
+      const { message, action, code } = getError('FA515');
+      response
+        .status(404)
+        .type('html')
+        .send(
+          `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+            `<title>Suri Cliente</title><p style="font:20px sans-serif;margin:32px">${message} ${action} (${code})</p></html>`,
+        );
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      response.sendFile(
+        path,
+        {
+          acceptRanges: true,
+          cacheControl: false,
+          headers: {
+            'Content-Type': 'application/vnd.android.package-archive',
+            'Content-Disposition': 'attachment; filename="suri-cliente.apk"',
+            'Cache-Control': 'no-store',
+          },
+        },
+        (error) => (error && !response.headersSent ? reject(new AppError('FA875')) : resolve()),
+      );
+    });
   }
 }
 

@@ -3,7 +3,7 @@ enum DisplayError {
   invalidCode(
     'FA510',
     'Este código não é o da tela do cliente.',
-    'No caixa, abra "Tela do cliente", toque em "Parear tablet" e leia o código que aparecer.',
+    'No caixa, abra "Tela do cliente", toque em "Vincular tablet" e leia o código que aparecer.',
   ),
   pairingFailed(
     'FA511',

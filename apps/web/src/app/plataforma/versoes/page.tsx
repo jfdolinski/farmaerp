@@ -7,7 +7,7 @@ import { ErrorNotice } from "../../error-notice";
 import { ReleaseActions } from "./ui";
 import styles from "../../terminais/page.module.css";
 
-export const metadata: Metadata = { title: "Versões do PDV · Suri" };
+export const metadata: Metadata = { title: "Versões · Suri" };
 
 interface ReleaseRow {
   id: string;
@@ -31,7 +31,8 @@ const STATUS: Record<string, string> = {
   general: "Liberada para a rede",
   withdrawn: "Retirada",
 };
-const PLATFORM: Record<string, string> = { windows: "Windows", linux: "Linux" };
+const PLATFORM: Record<string, string> = { windows: "Windows", linux: "Linux", android: "Android" };
+const APP: Record<string, string> = { pdv: "PDV", customer_display: "Tela do cliente" };
 const dateText = (value: string | null) =>
   value ? new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }) : "";
 const sizeText = (bytes: string) => `${(Number(bytes) / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
@@ -95,7 +96,7 @@ async function ReleasesContent() {
                     <td>
                       {release.app_version}
                       <small>
-                        {release.app.toUpperCase()} · {PLATFORM[release.platform] ?? release.platform}
+                        {APP[release.app] ?? release.app} · {PLATFORM[release.platform] ?? release.platform}
                       </small>
                       {release.notes && <small>{release.notes}</small>}
                     </td>
@@ -106,8 +107,14 @@ async function ReleasesContent() {
                       {release.withdrawn_at && <small>Retirada em {dateText(release.withdrawn_at)}</small>}
                     </td>
                     <td>
-                      {release.terminals_on} nesta versão
-                      <small>{release.applied} aplicaram</small>
+                      {release.app === "pdv" ? (
+                        <>
+                          {release.terminals_on} nesta versão
+                          <small>{release.applied} aplicaram</small>
+                        </>
+                      ) : (
+                        "Baixado pelo QR Code do PDV"
+                      )}
                       {release.rolled_back > 0 && (
                         <small className={styles.warning}>{release.rolled_back} voltaram à versão anterior</small>
                       )}

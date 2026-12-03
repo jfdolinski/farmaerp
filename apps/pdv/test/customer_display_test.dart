@@ -34,6 +34,7 @@ void main() {
     port: 0,
     address: InternetAddress.loopbackIPv4,
     hosts: () async => ['127.0.0.1'],
+    downloadUrl: 'https://api.exemplo/app-cliente',
     clock: () => now,
     heartbeat: const Duration(milliseconds: 100),
     doneFor: const Duration(milliseconds: 300),
@@ -240,13 +241,32 @@ void main() {
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('display-pair')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(MaterialApp(home: CustomerDisplayDialog(server: server)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('display-pair')), findsOneWidget);
+    // Passo 1: baixar o app. Passo 2: vincular.
+    expect(find.byKey(const Key('display-download-qr')), findsOneWidget);
     expect(find.byKey(const Key('display-qr')), findsNothing);
-    await tester.runAsync(server.createOffer);
-    await tester.pump();
+    expect(find.text('JÁ INSTALEI: VINCULAR TABLET'), findsOneWidget);
+    Future<void> link() async {
+      await tester.runAsync(() async {
+        tester.widget<FilledButton>(find.byKey(const Key('display-pair'))).onPressed!();
+        for (var i = 0; i < 100 && server.offer == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await link();
     expect(find.byKey(const Key('display-qr')), findsOneWidget);
+    expect(find.byKey(const Key('display-download-qr')), findsNothing);
+    // Voltar para baixar invalida o código de vincular.
+    await tester.tap(find.byKey(const Key('display-download')));
+    await tester.pumpAndSettle();
+    expect(server.offer, isNull);
+    expect(find.byKey(const Key('display-download-qr')), findsOneWidget);
     await tester.runAsync(server.disable);
   });
 }
