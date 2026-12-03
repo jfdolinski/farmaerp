@@ -211,6 +211,24 @@
   font-size: 0.875rem;
 }
 
+/* Faixa de quem está vendo um cliente da plataforma: fica à vista mesmo rolando a tela. */
+.viewing {
+  position: sticky;
+  top: 0;
+  z-index: 18;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  border: 1px solid var(--warning);
+  border-radius: 10px;
+  color: var(--warning);
+  background: var(--warning-bg);
+  font-size: 0.875rem;
+}
+
 .userName {
   font-weight: 500;
 }
@@ -373,5 +391,10 @@
 
   .topbar {
     padding-left: 88px;
+  }
+
+  .viewing {
+    margin-top: 52px;
+    top: 52px;
   }
 }

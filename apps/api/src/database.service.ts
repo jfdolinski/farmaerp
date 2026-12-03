@@ -102,6 +102,7 @@ export class DatabaseService implements OnModuleDestroy {
       terminalId: context?.terminalId ?? '',
       worker,
       environment: process.env.APP_ENV ?? '',
+      readOnly: context?.readOnly === true,
       // Só as requisições têm limite de tempo por consulta; as rotinas de fundo demoram de propósito.
       statementTimeoutMs: worker ? 0 : this.requestTimeoutMs,
     });

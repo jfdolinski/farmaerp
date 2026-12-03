@@ -5,6 +5,10 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { Writable } from 'node:stream';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { codeFromDbError } from '@farmaerp/error-catalog';
+import { v7 as uuidv7 } from 'uuid';
+import { DatabaseService } from './../src/database.service.js';
+import { runWithContext } from './../src/observability/request-context.js';
 import { AppModule } from './../src/app.module.js';
 import {
   AppLogger,
@@ -94,5 +98,49 @@ describe('plataforma contra o banco real', () => {
     expect((await call('get', '/admin/customers', token).expect(200)).body).toMatchObject([]);
     expect(((await call('get', '/admin/users', token).expect(200)).body as Json[]).map((u) => u.email)).toEqual([email]);
     expect((await call('get', '/admin/terminals', token).expect(200)).body).toEqual([]);
+  });
+
+  it('o administrador da plataforma entra no cliente só para ver', async () => {
+    const admin = (await login(ADMIN, PASSWORD)).token as string;
+    const email = `dono-${randomBytes(4).toString('hex')}@farmacia.test`;
+    const created = (await call('post', '/platform/tenants', admin).send({
+      groupName: `Farmácia Vista ${randomBytes(3).toString('hex')}`, cnpj: cnpj(), legalName: 'Farmácia Vista Ltda', tradeName: 'Farmácia Vista',
+      branch: { name: 'Matriz', state: 'SP', city: 'Campinas' }, admin: { name: 'Dono', email },
+    }).expect(201)).body as Json;
+    const own = (await call('get', '/auth/me', admin).expect(200)).body as Json;
+    await call('post', `/platform/access/${created.groupId}`, sessions.get(MANAGER)!).expect(403);
+    await call('post', `/platform/access/${created.groupId}`, admin).expect(200);
+
+    const me = (await call('get', '/auth/me', admin).expect(200)).body as Json;
+    expect(me).toMatchObject({ userId: created.adminId, name: own.name, platformAdmin: false, viewing: { groupName: expect.stringContaining('Vista') } });
+    // As telas mostram só o cliente; a Plataforma fica fora até sair.
+    expect(((await call('get', '/admin/structure', admin).expect(200)).body.branches as Json[]).map((b) => b.id)).toEqual([created.branchId]);
+    expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.email)).toEqual([email]);
+    expect((await call('get', '/admin/platform-access', admin).expect(200)).body).toMatchObject([{ user_name: own.name, ended_at: null }]);
+    await call('get', '/platform/tenants', admin).expect(403);
+
+    // Nada muda: nem pelas rotas de alteração, nem pela troca de senha.
+    const write = await call('post', '/admin/customers', admin).send({ name: 'Cliente' }).expect(403);
+    expect(write.body).toMatchObject({ code: 'FA523' });
+    expect((await call('post', '/auth/change-password', admin).send({ currentPassword: 'x', newPassword: 'y' }).expect(403)).body).toMatchObject({ code: 'FA523' });
+    // Uma rota de leitura que gravasse também não passaria: o próprio banco recusa.
+    const database = app.get(DatabaseService);
+    const attempt = runWithContext({ traceId: uuidv7(), userId: created.adminId as string, readOnly: true }, () =>
+      database.withContext((db) => db.query('UPDATE branch SET name = name')));
+    await expect(attempt).rejects.toSatisfy((error) => codeFromDbError(error) === 'FA523');
+    const inside = runWithContext({ traceId: uuidv7(), userId: created.adminId as string, readOnly: true }, () =>
+      database.withContext(async (db) => {
+        await db.query('SELECT 1');
+        return db.query('SET TRANSACTION READ WRITE');
+      }));
+    await expect(inside).rejects.toThrow();
+
+    await call('post', '/platform/access/leave', admin).expect(200);
+    expect((await call('get', '/auth/me', admin).expect(200)).body).toEqual(own);
+    await call('get', '/platform/tenants', admin).expect(200);
+    // Sair da conta funciona mesmo vendo um cliente.
+    await call('post', `/platform/access/${created.groupId}`, admin).expect(200);
+    await call('post', '/auth/logout', admin).expect(200);
+    await call('get', '/auth/me', admin).expect(401);
   });
 });

@@ -1,9 +1,9 @@
-import { Body as RequestBody, Controller, Get, Inject, Post, UseGuards } from '@nestjs/common';
-import { asBody, Body, optionalText, requireText } from '../common/parse.js';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { asBody, Body, optionalText, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 import { generateTemporaryPassword, hashPassword } from './password.js';
-import { SessionGuard } from './session.guard.js';
+import { AllowWhileViewing, type AuthenticatedRequest, SessionGuard } from './session.guard.js';
 
 const BRANCH_FIELDS = ['name', 'state', 'pmcRegion', 'postalCode', 'street', 'streetNumber', 'complement', 'district', 'city', 'cityCode', 'phone'];
 
@@ -53,5 +53,40 @@ export class PlatformController {
     });
     if (!created) throw new AppError('FA000');
     return { ...created, temporaryPassword };
+  }
+}
+
+/** Entrar num cliente só para ver, e sair. O banco confere quem é e registra cada entrada. */
+@Controller('platform/access')
+@UseGuards(SessionGuard)
+export class PlatformAccessController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Post('leave')
+  @HttpCode(200)
+  @AllowWhileViewing()
+  async leave(@Req() request: AuthenticatedRequest) {
+    await this.database.withContext((client) => client.query('SELECT app.leave_tenant($1)', [request.sessionTokenHash]));
+    return { status: 'ok' };
+  }
+
+  @Post(':groupId')
+  @HttpCode(200)
+  async enter(@Param('groupId') groupId: string, @Req() request: AuthenticatedRequest) {
+    const id = requireUuid(groupId);
+    await this.database.withContext((client) => client.query('SELECT app.enter_tenant($1, $2)', [request.sessionTokenHash, id]));
+    return { status: 'ok' };
+  }
+}
+
+/** Entradas da plataforma nos dados do cliente, para ele conferir. */
+@Controller('admin/platform-access')
+@UseGuards(SessionGuard)
+export class PlatformAccessLogController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  list() {
+    return this.database.withContext(async (client) => (await client.query('SELECT * FROM app.list_platform_access()')).rows);
   }
 }

@@ -24,6 +24,13 @@ import styles from "../terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Usuários · Suri" };
 
+interface PlatformAccessRow {
+  id: string;
+  user_name: string;
+  started_at: string;
+  ended_at: string | null;
+}
+
 export default function UsersPage() {
   return (
     <main className={styles.page}>
@@ -60,10 +67,11 @@ async function UsersData({ user }: { user: CurrentUser }) {
     );
   }
 
-  const [users, branches, roles] = await Promise.all([
+  const [users, branches, roles, access] = await Promise.all([
     apiFetch<UserRow[]>("/admin/users"),
     apiFetch<BranchOption[]>("/admin/branches"),
     apiFetch<RoleOption[]>("/admin/roles"),
+    apiFetch<PlatformAccessRow[]>("/admin/platform-access"),
   ]);
   if (!users.ok) redirectIfNeeded(users.error, "/usuarios");
 
@@ -157,6 +165,35 @@ async function UsersData({ user }: { user: CurrentUser }) {
           </div>
         )}
       </section>
+      {access.ok && access.data.length > 0 && (
+        <section className={styles.card}>
+          <h2>Entradas da plataforma</h2>
+          <p className={styles.hint}>
+            Cada vez que o administrador do Suri entrou para ver os dados da sua empresa. Ele só vê: nada pode ser
+            alterado.
+          </p>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Quem</th>
+                  <th>Entrou</th>
+                  <th>Saiu</th>
+                </tr>
+              </thead>
+              <tbody>
+                {access.data.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.user_name}</td>
+                    <td>{dateTimeText(row.started_at)}</td>
+                    <td>{row.ended_at ? dateTimeText(row.ended_at) : "Vendo agora"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </>
   );
 }

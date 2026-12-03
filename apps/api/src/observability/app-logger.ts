@@ -23,7 +23,7 @@ export function createPinoLogger(destination?: DestinationStream): Logger {
         return context
           ? {
               trace_id: context.traceId,
-              user_id: context.userId,
+              user_id: context.actorId ?? context.userId,
               branch_id: context.branchId,
               terminal_id: context.terminalId,
             }

@@ -1,6 +1,6 @@
 import { cache, type ReactNode, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
-import { logout } from "./auth-actions";
+import { leaveTenant, logout } from "./auth-actions";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
 
@@ -139,6 +139,22 @@ export function AppHeader({ user }: { user: CurrentUser }) {
   return (
     <>
       <Sidebar groups={menu(user)} />
+      {user.viewing && (
+        <div className={shell.viewing} role="status">
+          <span>
+            Você está vendo: <strong>{user.viewing.groupName}</strong>. Só para ver, até{" "}
+            {new Date(user.viewing.endsAt).toLocaleTimeString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+            .
+          </span>
+          <form action={leaveTenant}>
+            <button type="submit">Sair do cliente</button>
+          </form>
+        </div>
+      )}
       <header className={shell.topbar} data-shell="">
         <span className={shell.userName}>{user.name}</span>
         <form action={logout}>
