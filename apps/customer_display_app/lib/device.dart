@@ -1,0 +1,34 @@
+import 'dart:convert';
+
+import 'package:customer_display/customer_display.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+const _channel = MethodChannel('customer_display/device');
+
+/// Abre a câmera e devolve o texto do QR Code, ou null se a pessoa voltou. Sem câmera ou sem
+/// permissão, lança [PlatformException].
+Future<String?> scanPairingCode() => _channel.invokeMethod<String>('scan');
+
+/// Caixa guardado no cofre do Android (Keystore). É a única coisa que o tablet guarda: nada do cliente.
+class SecureLinkStore implements LinkStore {
+  static const _name = 'customer_display_links';
+  final _storage = const FlutterSecureStorage();
+
+  @override
+  Future<List<DisplayLink>> load() async => decodeLinks(await _storage.read(key: _name));
+
+  @override
+  Future<void> save(List<DisplayLink> links) =>
+      _storage.write(key: _name, value: jsonEncode([for (final link in links) link.toJson()]));
+}
+
+/// Conteúdo estragado vale como "sem caixa": o tablet pede para parear de novo em vez de travar.
+List<DisplayLink> decodeLinks(String? text) {
+  if (text == null) return [];
+  try {
+    return [for (final link in jsonDecode(text) as List) DisplayLink.fromJson(link as Map<String, dynamic>)];
+  } catch (_) {
+    return [];
+  }
+}

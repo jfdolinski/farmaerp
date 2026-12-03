@@ -74,6 +74,46 @@ void main() {
     expect(ready(), isTrue);
   }
 
+  test('o programa do tablet acompanha o PDV de verdade: venda, reinício, esquecer e parear de novo', () async {
+    final links = _Links();
+    final tablet = DisplaySession(
+      store: links,
+      onChange: () {},
+      retryAfter: const Duration(milliseconds: 30),
+      retryLimit: const Duration(milliseconds: 60),
+      allowHost: (_) => true,
+      neighbors: () async => const [],
+    );
+    addTearDown(tablet.stop);
+    await openSale();
+    await tablet.pair(await server.createOffer());
+    tablet.start();
+    await until(() => server.connected && tablet.state != null);
+    controller.scan('7890000000017');
+    await until(() => tablet.state?.items.length == 1);
+    final port = server.boundPort!;
+    server.dispose();
+    await until(() => tablet.state == null);
+    server = DisplayServer(
+      controller: controller,
+      database: database,
+      store: store,
+      port: port,
+      address: InternetAddress.loopbackIPv4,
+      hosts: () async => ['127.0.0.1'],
+      clock: () => now,
+    );
+    await server.start();
+    await until(() => tablet.state?.items.length == 1);
+    await server.forget();
+    await until(() => tablet.state == null && !server.connected);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect([tablet.state, server.connected], [null, false]);
+    await tablet.pair(await server.createOffer());
+    await until(() => tablet.state?.items.length == 1);
+    expect(links.links, hasLength(1));
+  });
+
   test('começa desligada, sem porta; ligar, reabrir o PDV e desligar', () async {
     await server.start();
     expect([server.enabled, server.boundPort], [false, null]);
@@ -209,4 +249,12 @@ void main() {
     expect(find.byKey(const Key('display-qr')), findsOneWidget);
     await tester.runAsync(server.disable);
   });
+}
+
+class _Links implements LinkStore {
+  List<DisplayLink> links = [];
+  @override
+  Future<List<DisplayLink>> load() async => links;
+  @override
+  Future<void> save(List<DisplayLink> next) async => links = next;
 }

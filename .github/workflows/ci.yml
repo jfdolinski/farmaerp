@@ -99,6 +99,12 @@ jobs:
           dart pub get
           dart analyze
           dart test
+      - name: App da tela do cliente
+        working-directory: apps/customer_display_app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
