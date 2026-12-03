@@ -679,7 +679,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA523': ErrorCatalogEntry(
     code: 'FA523',
     message: 'Você está só vendo os dados deste cliente: nada pode ser alterado.',
-    action: 'Para alterar, peça ao administrador do cliente. Para voltar à sua empresa, use Sair do cliente.',
+    action: 'Para alterar, use Sair do cliente e depois Entrar para alterar.',
     retryable: false,
   ),
   'FA524': ErrorCatalogEntry(
@@ -692,6 +692,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     code: 'FA525',
     message: 'Esta é a sua própria empresa.',
     action: 'Use as telas normalmente, sem entrar como cliente.',
+    retryable: false,
+  ),
+  'FA526': ErrorCatalogEntry(
+    code: 'FA526',
+    message: 'Informe o motivo da entrada, com 5 a 200 letras.',
+    action: 'Escreva o motivo e entre de novo.',
+    retryable: false,
+  ),
+  'FA527': ErrorCatalogEntry(
+    code: 'FA527',
+    message: 'Este usuário é da plataforma e não pode ser alterado aqui.',
+    action: 'Escolha outro usuário.',
+    retryable: false,
+  ),
+  'FA528': ErrorCatalogEntry(
+    code: 'FA528',
+    message: 'A entrada do administrador do cliente não pode ser alterada pela plataforma.',
+    action: 'Para uma senha nova, use Nova senha em Plataforma, Clientes.',
+    retryable: false,
+  ),
+  'FA529': ErrorCatalogEntry(
+    code: 'FA529',
+    message: 'A plataforma não emite nem cancela notas fiscais do cliente.',
+    action: 'Peça a um usuário do cliente para fazer isso.',
     retryable: false,
   ),
   'FA600': ErrorCatalogEntry(

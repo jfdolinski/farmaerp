@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { apiFetch, catalogError, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell, unseenSignupCount } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { CreateTenantForm, EnterTenantButton, IssuerDecision, type PendingIssuer } from "./ui";
+import { CreateTenantForm, IssuerDecision, type PendingIssuer, TenantActions } from "./ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { LoginImageForm } from "./login-image";
@@ -114,8 +114,8 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
           <section className={styles.card}>
             <h2>Clientes</h2>
             <p className={styles.hint}>
-              Entrar mostra as telas com os dados do cliente, só para ver, por até 2 horas. Cada entrada fica registrada
-              e o cliente a vê em Usuários, em Entradas da plataforma.
+              Ver mostra as telas com os dados do cliente; Entrar para alterar também deixa mudar. As duas valem por até
+              2 horas. Cada entrada fica registrada e o cliente a vê em Usuários, em Entradas da plataforma.
             </p>
             {!result.ok && <ErrorNotice error={result.error} />}
             {result.ok && result.data.length === 0 && <p className={styles.hint}>Nenhum cliente cadastrado.</p>}
@@ -130,7 +130,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
                       <th>Usuários</th>
                       <th>Administrador</th>
                       <th>Desde</th>
-                      <th>Ver os dados</th>
+                      <th>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -150,7 +150,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
                         <td>{row.admin_email ?? "—"}</td>
                         <td>{dateText(row.created_at)}</td>
                         <td>
-                          <EnterTenantButton groupId={row.group_id} />
+                          <TenantActions groupId={row.group_id} name={row.name} />
                         </td>
                       </tr>
                     ))}
@@ -195,7 +195,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
             <h2>Nova empresa</h2>
             <p className={styles.hint}>
               Cada empresa cadastrada aqui é um cliente separado: usuários, produtos, clientes, estoque, vendas,
-              crediário e descontos só dela, sem aparecer para as outras. Você vê o nome, o CNPJ e as quantidades; para ver o resto, use Entrar em Clientes.
+              crediário e descontos só dela, sem aparecer para as outras. Você vê o nome, o CNPJ e as quantidades; para ver o resto, use Ver em Clientes.
               Outros CNPJs do mesmo dono são cadastrados depois pelo administrador da empresa, em Empresas.
             </p>
             <CreateTenantForm />

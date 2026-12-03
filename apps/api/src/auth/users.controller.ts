@@ -54,6 +54,7 @@ export class UsersController {
            FROM v_user_account u
            LEFT JOIN app.face_enrollments() fe ON fe.user_id = u.id
            LEFT JOIN LATERAL app.user_pin_policy(u.id) pol ON true
+          WHERE u.platform_user_id IS NULL
           ORDER BY u.is_active DESC, u.name`,
       );
       return rows;

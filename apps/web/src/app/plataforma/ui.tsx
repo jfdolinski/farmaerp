@@ -3,20 +3,62 @@
 import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { BranchFields } from "../empresas/ui";
-import { createTenant, decideIssuer, enterTenant, IssuerDecisionState, TenantState } from "./actions";
+import { createTenant, decideIssuer, enterTenant, IssuerDecisionState, resetTenantPassword, TenantPasswordState, TenantState } from "./actions";
 import styles from "../terminais/page.module.css";
 
-/** Entra no cliente só para ver; a entrada fica registrada para ele. */
-export function EnterTenantButton({ groupId }: { groupId: string }) {
-  const [state, action, pending] = useActionState(enterTenant, {});
+/** Entrar no cliente (ver ou alterar) e senha nova do administrador dele. */
+export function TenantActions({ groupId, name }: { groupId: string; name: string }) {
+  const [view, viewAction, viewing] = useActionState(enterTenant, {});
+  const [change, changeAction, changing] = useActionState(enterTenant, {});
+  const [password, passwordAction, resetting] = useActionState<TenantPasswordState, FormData>(resetTenantPassword, {});
   return (
-    <form action={action}>
-      <input type="hidden" name="groupId" value={groupId} />
-      <button type="submit" disabled={pending}>
-        {pending ? "Entrando..." : "Entrar"}
-      </button>
-      <ErrorNotice error={state.error} />
-    </form>
+    <div className={styles.actions}>
+      <form action={viewAction}>
+        <input type="hidden" name="groupId" value={groupId} />
+        <button type="submit" disabled={viewing}>
+          {viewing ? "Entrando..." : "Ver"}
+        </button>
+        <ErrorNotice error={view.error} />
+      </form>
+      <details className={styles.reason}>
+        <summary>Entrar para alterar</summary>
+        <form action={changeAction} className={styles.rowForm}>
+          <input type="hidden" name="groupId" value={groupId} />
+          <input type="hidden" name="change" value="1" />
+          <p className={styles.warning}>
+            O que você mudar vale de verdade para {name}. O cliente vê o seu nome e o motivo. Notas fiscais ficam
+            bloqueadas.
+          </p>
+          <label>
+            Motivo
+            <input name="reason" required minLength={5} maxLength={200} placeholder="Configuração inicial" />
+          </label>
+          <button type="submit" disabled={changing}>
+            {changing ? "Entrando..." : "Entrar para alterar"}
+          </button>
+          <ErrorNotice error={change.error} />
+        </form>
+      </details>
+      <details className={styles.reason}>
+        <summary>Nova senha</summary>
+        <form action={passwordAction} className={styles.rowForm}>
+          <input type="hidden" name="groupId" value={groupId} />
+          <p className={styles.warning}>
+            O administrador de {name} é desconectado, a senha atual deixa de valer e ele troca a nova ao entrar.
+          </p>
+          <button type="submit" disabled={resetting}>
+            Gerar senha temporária
+          </button>
+          <ErrorNotice error={password.error} />
+          {password.created && (
+            <div role="status">
+              <p>Entregue ao administrador ({password.created.email}). Ela não aparece de novo:</p>
+              <code className={styles.secret}>{password.created.temporaryPassword}</code>
+            </div>
+          )}
+        </form>
+      </details>
+    </div>
   );
 }
 

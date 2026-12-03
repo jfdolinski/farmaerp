@@ -138,6 +138,28 @@ describe('plataforma contra o banco real', () => {
     await call('post', '/platform/access/leave', admin).expect(200);
     expect((await call('get', '/auth/me', admin).expect(200)).body).toEqual(own);
     await call('get', '/platform/tenants', admin).expect(200);
+    // Para alterar: com motivo, muda de verdade, menos notas e a senha do administrador.
+    expect((await call('post', `/platform/access/${created.groupId}`, admin).send({ change: true }).expect(422)).body).toMatchObject({ code: 'FA526' });
+    await call('post', `/platform/access/${created.groupId}`, admin).send({ change: true, reason: 'Configuração inicial' }).expect(200);
+    const acting = (await call('get', '/auth/me', admin).expect(200)).body as Json;
+    expect(acting).toMatchObject({ platformAdmin: false, viewing: { canChange: true } });
+    await call('post', '/admin/users', admin).send({ name: 'Balconista' }).expect(201);
+    // O usuário da plataforma não aparece na lista do cliente.
+    expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.name).sort()).toEqual(['Balconista', 'Dono']);
+    const blocked = async (path: string) => (await call('post', path, admin).send({}).expect(403)).body.code as string;
+    for (const path of ['purchase-returns/x/nfe', 'stock-transfers/x/nfe', 'central-nfe/x/cancel', 'fiscal-documents/voids', 'fiscal-documents/x/consult',
+      'fiscal-documents/x/resend', 'fiscal-documents/x/cancel', 'fiscal-documents/x/dismiss', 'nfe-corrections/sale/x', 'purchase-summaries/x/awareness',
+      'purchase-key-requests', 'sales/x/nfce-resend']) {
+      expect(await blocked(`/admin/${path}`), path).toBe('FA529');
+    }
+    expect((await call('post', `/admin/users/${created.adminId}/temporary-password`, admin).expect(403)).body).toMatchObject({ code: 'FA528' });
+    await call('post', '/platform/access/leave', admin).expect(200);
+
+    // Senha temporária nova do administrador do cliente.
+    await call('post', `/platform/access/${created.groupId}/password`, sessions.get(MANAGER)!).expect(403);
+    const reset = (await call('post', `/platform/access/${created.groupId}/password`, admin).expect(200)).body as Json;
+    expect(reset).toEqual({ email, temporaryPassword: expect.any(String) });
+    expect((await login(email, reset.temporaryPassword as string)).mustChangePassword).toBe(true);
     // Sair da conta funciona mesmo vendo um cliente.
     await call('post', `/platform/access/${created.groupId}`, admin).expect(200);
     await call('post', '/auth/logout', admin).expect(200);
