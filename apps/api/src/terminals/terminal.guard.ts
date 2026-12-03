@@ -23,13 +23,7 @@ export async function requireActiveTerminal(
   database: DatabaseService,
   terminalId: string,
 ): Promise<TerminalAuthInfo> {
-  const info = await database.withContext(async (client) => {
-    const { rows } = await client.query<{ info: TerminalAuthInfo | null }>(
-      'SELECT app.terminal_auth_info($1) AS info',
-      [terminalId],
-    );
-    return rows[0].info;
-  });
+  const info = await database.callOnce<TerminalAuthInfo | null>('app.terminal_auth_info', [terminalId]);
   if (!info) throw new AppError('FA306');
   if (info.status === 'pending') throw new AppError('FA307');
   if (info.status === 'blocked') throw new AppError('FA304');

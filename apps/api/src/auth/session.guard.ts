@@ -53,13 +53,7 @@ export class SessionGuard implements CanActivate {
     }
 
     const tokenHash = hashSessionToken(token);
-    const user = await this.database.withContext(async (client) => {
-      const { rows } = await client.query<{ result: SessionUser | null }>(
-        'SELECT app.validate_session($1) AS result',
-        [tokenHash],
-      );
-      return rows[0].result;
-    });
+    const user = await this.database.callOnce<SessionUser | null>('app.validate_session', [tokenHash]);
     if (!user) {
       throw new AppError('FA402');
     }
