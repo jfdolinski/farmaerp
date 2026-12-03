@@ -1,6 +1,5 @@
 "use client";
 
-import { getError } from "@farmaerp/error-catalog";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ApiError } from "@/lib/api";
@@ -16,13 +15,16 @@ const MAX_FILE = 1024 * 1024 * 1024;
 const ARCHIVE = /\.(zip|7z|rar|tar|tgz|tbz|tbz2|gz|bz2)$/i;
 const ATTEMPTS = 3;
 
-function catalogError(code: string): ApiError {
-  const { message, action, retryable } = getError(code);
-  return { code, message, action, retryable, traceId: null };
+/** Erros que o envio mostra sem passar pela API; vêm prontos do servidor (ver uploadErrors). */
+export interface UploadErrors {
+  /** Sem conexão com a central. */
+  connection: ApiError;
+  /** Arquivo fora do formato ou do tamanho. */
+  invalidFile: ApiError;
 }
 
 /** Envia uma parte; tenta de novo só quando a conexão cai (a API não chegou a responder). */
-async function sendPart(base: string, id: string, part: number, blob: Blob): Promise<ApiError | null> {
+async function sendPart(base: string, id: string, part: number, blob: Blob, offline: ApiError): Promise<ApiError | null> {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     let response: Response;
     try {
@@ -32,7 +34,7 @@ async function sendPart(base: string, id: string, part: number, blob: Blob): Pro
         body: blob,
       });
     } catch {
-      if (attempt === ATTEMPTS) return catalogError("FA001");
+      if (attempt === ATTEMPTS) return offline;
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
       continue;
     }
@@ -40,17 +42,17 @@ async function sendPart(base: string, id: string, part: number, blob: Blob): Pro
     try {
       return (await response.json()) as ApiError;
     } catch {
-      return catalogError("FA001");
+      return offline;
     }
   }
-  return catalogError("FA001");
+  return offline;
 }
 
 /**
  * Escolha do .zip e envio em partes, com o andamento. Com `groupId`, é a Plataforma enviando o arquivo
  * de um cliente.
  */
-export function ImportUploader({ groupId }: { groupId?: string } = {}) {
+export function ImportUploader({ groupId, errors }: { groupId?: string; errors: UploadErrors }) {
   const base = groupId ? "/plataforma/importacao" : "/importacoes";
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
@@ -70,7 +72,7 @@ export function ImportUploader({ groupId }: { groupId?: string } = {}) {
     if (!file) return;
     setError(undefined);
     if (!ARCHIVE.test(file.name) || file.size < 1 || file.size > MAX_FILE) {
-      setError(catalogError("FA740"));
+      setError(errors.invalidFile);
       return;
     }
     setBusy(true);
@@ -89,7 +91,7 @@ export function ImportUploader({ groupId }: { groupId?: string } = {}) {
       const size = Math.min(partBytes, MAX_PART);
       let offset = 0;
       for (let part = 1; offset < file.size; part += 1) {
-        const failure = await sendPart(base, id, part, file.slice(offset, offset + size));
+        const failure = await sendPart(base, id, part, file.slice(offset, offset + size), errors.connection);
         if (failure) {
           setError(failure);
           return;

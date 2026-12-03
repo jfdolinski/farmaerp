@@ -2,12 +2,13 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { apiFetch, type ApiError } from "@/lib/api";
+import { apiFetch, catalogError, type ApiError } from "@/lib/api";
 
 export interface MailState {
   error?: ApiError;
   done?: boolean;
-  test?: { ok: boolean; code: string | null; step: "smtp" | "imap" | null };
+  /** Na falha, `failure` é o erro do catálogo, já resolvido no servidor. */
+  test?: { ok: boolean; code: string | null; step: "smtp" | "imap" | null; failure?: ApiError };
 }
 
 const text = (form: FormData, field: string) =>
@@ -75,5 +76,7 @@ export async function testAccount(
     `${branchPath(form)}/test`,
     {},
   );
-  return result.ok ? { done: true, test: result.data } : result.state;
+  if (!result.ok) return result.state;
+  const test = result.data;
+  return { done: true, test: !test.ok && test.code ? { ...test, failure: catalogError(test.code) } : test };
 }
