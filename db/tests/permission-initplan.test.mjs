@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appPool, closePools, createFixtures, ownerPool, setUser } from './helpers.mjs';
 
-// Regras de acesso sem conferência linha a linha (0165): app.permitted_branch_ids devolve, de uma vez,
+// Regras de acesso sem conferência linha a linha (0166): app.permitted_branch_ids devolve, de uma vez,
 // as filiais em que o usuário tem a permissão. Precisa dar sempre o mesmo resultado de
 // app.has_permission(código, filial), que era chamada para cada linha.
 
