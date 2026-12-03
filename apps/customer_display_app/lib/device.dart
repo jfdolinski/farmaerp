@@ -10,7 +10,7 @@ const _channel = MethodChannel('customer_display/device');
 /// permissão, lança [PlatformException].
 Future<String?> scanPairingCode() => _channel.invokeMethod<String>('scan');
 
-/// O que o app pede ao Android para se atualizar e fechar.
+/// O que o app pede ao Android para se atualizar, fechar, tocar e vibrar.
 class DeviceApp {
   const DeviceApp();
 
@@ -21,6 +21,11 @@ class DeviceApp {
   /// tela dela e lança [PlatformException] com o código "permission".
   Future<void> install(String path) => _channel.invokeMethod<void>('install', path);
   Future<void> close() => _channel.invokeMethod<void>('close');
+
+  /// Som e vibração de cada toque na tela (sem motor de vibração, só o som).
+  Future<void> tap() => _channel.invokeMethod<void>('tap');
+  Future<void> saleDoneSound() => _channel.invokeMethod<void>('saleDone');
+  Future<void> cashierOpenSound() => _channel.invokeMethod<void>('cashierOpen');
 }
 
 /// Caixa guardado no cofre do Android (Keystore). É a única coisa que o tablet guarda: nada do cliente.
