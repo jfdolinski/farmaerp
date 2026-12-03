@@ -401,6 +401,7 @@
       "product_catalog_event_id_uuid_v7_check",
       "login_image_id_uuid_v7_check",
       "catalog_sync_run_id_uuid_v7_check",
+      "catalog_refresh_request_id_uuid_v7_check",
       "branch_catalog_key_id_uuid_v7_check",
       "catalog_tax_fetch_id_uuid_v7_check",
       "nfe_correction_id_uuid_v7_check",
@@ -754,6 +755,10 @@
     "dbConstraints": [
       "catalog_product_external_hash_check",
       "catalog_product_external_image_urls_check",
+      "catalog_refresh_request_reason_check",
+      "catalog_refresh_request_status_check",
+      "catalog_refresh_request_attempts_check",
+      "catalog_refresh_request_finished_check",
       "catalog_sync_run_trigger_check",
       "catalog_sync_run_status_check",
       "catalog_sync_run_etag_check",

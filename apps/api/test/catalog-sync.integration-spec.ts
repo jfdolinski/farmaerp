@@ -8,6 +8,7 @@ import { createServer, IncomingMessage, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { randomInt } from 'node:crypto';
 import { Writable } from 'node:stream';
+import pg from 'pg';
 import sharp from 'sharp';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -418,6 +419,65 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(rows.find((r) => r.branch_id === CENTRO)).toMatchObject({ city_code: city, status: 'ok', lc116_item: '04.03', iss_rate: '2.0000', nbs: '123011100' });
     expect(codeOf(await admin('get', '/admin/products/019a0000-0000-7000-8000-00000000ffff/service-tax').expect(404))).toBe('FA006');
   });
+
+  it('fila: volta ao estoque atualiza só aquele produto; falha fica na fila; muitos de uma vez usam a lista inteira', async () => {
+    const pool = new pg.Pool({
+      host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 5432), user: 'farmaerp_migrator',
+      password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
+    });
+    try {
+      // Só os pedidos deste caso.
+      await pool.query("UPDATE catalog_refresh_request SET status = 'skipped', finished_at = now(), locked_until = NULL WHERE status = 'pending'");
+      const before = items;
+      const make = async (index: number) => {
+        const external = { id: run + 1000 + index, name: `Fila ${run} ${index}`, ncm: '30049099', tax_origin: '0', barcodes: [{ code: gtin() }], images: [], pending: false, active: true };
+        items = [...items, external];
+        const [found] = await find(external.barcodes[0].code);
+        const barcode = gtin();
+        const id = ((await admin('post', '/admin/products').send({ displayName: external.name, barcode, catalogProductId: found.id }).expect(201)).body as Json).id as string;
+        return { external, id, barcode };
+      };
+      // Pelo ajuste de verdade: saldo sem movimentação sujaria a conferência dos outros testes.
+      const stock = (product: { barcode: string }) => admin('post', '/admin/stock/adjustments')
+        .send({ productLookup: product.barcode, branchId: CENTRO, direction: 'in', quantity: 1, reason: 'Teste' }).expect(201);
+      const nameOf = async (id: string) => (await pool.query('SELECT cp.name FROM product p JOIN catalog_product cp ON cp.id = p.catalog_product_id WHERE p.id = $1', [id])).rows[0].name as string;
+      const rename = (externalId: number, name: string) => { items = items.map((item) => (item.id === externalId ? { ...item, name } : item)); };
+
+      const one = await make(0);
+      rename(one.external.id, `Mudou ${run}`);
+      await stock(one);
+      // Catálogo fora do ar: continua na fila.
+      await offline(async () => { expect(await service.syncRequests()).toBe(0); });
+      expect((await pool.query("SELECT attempts FROM catalog_refresh_request WHERE product_id = $1 AND status = 'pending'", [one.id])).rows).toEqual([{ attempts: 1 }]);
+      await pool.query('UPDATE catalog_refresh_request SET next_attempt_at = now() WHERE product_id = $1', [one.id]);
+      let from = requests.length;
+      expect(await service.syncRequests()).toBe(1);
+      expect(await nameOf(one.id)).toBe(`Mudou ${run}`);
+      let paths = requests.slice(from).map((r) => r.path);
+      expect(paths).toContain(`/api/v1/products/${one.external.id}`);
+      expect(paths).not.toContain('/api/v1/catalog.json');
+      // Fila vazia: nem chama o Catálogo.
+      from = requests.length;
+      expect(await service.syncRequests()).toBe(0);
+      expect(requests.length).toBe(from);
+
+      const many: Awaited<ReturnType<typeof make>>[] = [];
+      for (let i = 1; i <= 31; i += 1) many.push(await make(i));
+      rename(many[4].external.id, `Mudou em lote ${run}`);
+      items = items.filter((item) => item.id !== many[5].external.id);
+      for (const product of many) await stock(product);
+      from = requests.length;
+      expect(await service.syncRequests()).toBe(30);
+      paths = requests.slice(from).map((r) => r.path);
+      expect(paths.filter((path) => path === '/api/v1/catalog.json')).toHaveLength(1);
+      expect(paths.some((path) => /^\/api\/v1\/products\/\d+$/.test(path))).toBe(false);
+      expect(await nameOf(many[4].id)).toBe(`Mudou em lote ${run}`);
+      expect((await pool.query('SELECT status FROM catalog_refresh_request WHERE product_id = $1', [many[5].id])).rows).toEqual([{ status: 'not_found' }]);
+      items = before;
+    } finally {
+      await pool.end();
+    }
+  }, 60_000);
 
   it('salvar a chave da filial começa a cópia na hora, sem esperar a próxima hora', async () => {
     version += 1;

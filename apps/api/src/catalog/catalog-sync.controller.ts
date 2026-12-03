@@ -20,13 +20,13 @@ export class CatalogSyncController {
     return { configured: this.catalog.configured, ...status };
   }
 
-  /** Começa a verificação das filiais com chave e responde na hora; a tela acompanha pela situação. */
+  /** Atualiza todos os vinculados (dados e tributação) em segundo plano e responde na hora; a tela acompanha pela situação. */
   @Post('run')
   @HttpCode(202)
   async run() {
     await this.database.withContext((client) => client.query('SELECT app.require_platform_admin()'));
     if (!this.catalog.configured) throw new AppError('FA228');
-    void this.catalog.sync('manual').then(() => this.catalog.syncImages()).then(() => this.catalog.syncTaxes()).catch(() => undefined);
+    await this.catalog.refreshEverything();
     return { started: true };
   }
 }

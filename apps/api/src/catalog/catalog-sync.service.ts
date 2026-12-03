@@ -12,9 +12,20 @@ const BATCH = 500;
 const SYNC_EVERY_MS = 60 * 60_000;
 const IMAGES_EVERY_MS = 5 * 60_000;
 const TAXES_EVERY_MS = 5 * 60_000;
+const REQUESTS_EVERY_MS = 60_000;
+/** Acima disso, uma chamada à lista inteira sai mais barata que uma por produto. */
+const REQUESTS_ONE_BY_ONE = 30;
 const FIRST_SYNC_MS = 60_000;
 
 type SyncResult = 'busy' | 'unchanged' | 'updated' | 'failed' | 'no_key';
+
+interface RefreshRequest {
+  request_id: string;
+  source_key: string;
+  external_hash: string | null;
+  branch_id: string;
+  encrypted_key: Buffer;
+}
 
 /** A chave de uma filial só abre com o contexto dela: copiada para outra filial no banco, não abre. */
 const keyContext = (branchId: string) => `catalog:${branchId}`;
@@ -23,8 +34,10 @@ const keyContext = (branchId: string) => `catalog:${branchId}`;
  * Ligação direta com o Catálogo externo. Cada filial é uma empresa no Catálogo, com a própria chave.
  * * A busca do cadastro vai direto à API do Catálogo (com a chave da filial principal do usuário);
  *   os itens achados ficam guardados para poder vincular (a limpeza diária tira os não vinculados).
- * * Uma vez ao dia, uma chamada à lista do Catálogo (com ETag) atualiza só os itens guardados; o
- *   resto da lista é descartado.
+ * * Uma vez ao dia, uma chamada à lista do Catálogo (com ETag) atualiza os vinculados a produto com
+ *   estoque (e os serviços); a manual atualiza todos os guardados. O resto da lista é descartado.
+ * * Produto de nota importada ou que voltou a ter estoque entra numa fila (o banco decide) e é
+ *   atualizado em até um minuto.
  * * As imagens e a tributação dos itens vinculados vêm aos poucos.
  * Sem CATALOG_URL, fica desligada; CATALOG_WORKER=off desliga só a rotina.
  */
@@ -45,6 +58,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   afterKey: Promise<void> = Promise.resolve();
   private taxesRunning = false;
   private serviceTaxesRunning = false;
+  private requestsRunning = false;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
@@ -75,6 +89,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
     };
     later(() => this.sync('schedule'), FIRST_SYNC_MS, false);
     later(() => this.sync('schedule'), SYNC_EVERY_MS, true);
+    later(() => this.syncRequests().catch((error) => this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Fila do Catálogo falhou')), REQUESTS_EVERY_MS, true);
     later(() => this.syncImages(), IMAGES_EVERY_MS, true);
     later(() => this.syncTaxes(), TAXES_EVERY_MS, true);
     later(() => this.syncServiceTaxes(), TAXES_EVERY_MS, true);
@@ -209,6 +224,95 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       await finish({ status: 'failed', message }, null).catch(() => undefined);
       return 'failed';
     }
+  }
+
+  /**
+   * Fila de produtos a atualizar (nota importada, volta ao estoque). Poucos: um por um, com a chave do
+   * grupo de cada um. Muitos (fim de uma importação): uma chamada à lista, com a primeira chave que
+   * responder. Depois vem a tributação. Devolve quantos pedidos foram atualizados.
+   */
+  async syncRequests(): Promise<number> {
+    if (!this.url || this.requestsRunning) return 0;
+    this.requestsRunning = true;
+    let done = 0;
+    try {
+      const claimed = await this.database.withContext(
+        async (db) =>
+          (await db.query<RefreshRequest>('SELECT * FROM app.catalog_refresh_claim($1)', [1000])).rows,
+        WORKER,
+      );
+      if (claimed.length === 0) return 0;
+      const finish = (rows: RefreshRequest[], result: 'ok' | 'not_found' | 'failed') =>
+        rows.length === 0
+          ? Promise.resolve()
+          : this.database
+              .withContext((db) => db.query('SELECT app.catalog_refresh_finish($1, $2)', [rows.map((row) => row.request_id), result]), WORKER)
+              .then(() => undefined);
+      const clientOf = (row: RefreshRequest) => this.client(open(row.encrypted_key, keyContext(row.branch_id)).toString('utf8'));
+      const bySource = new Map<string, RefreshRequest[]>();
+      for (const row of claimed) bySource.set(row.source_key, [...(bySource.get(row.source_key) ?? []), row]);
+      const store = async (sourceKey: string, item: MappedItem | null) => {
+        const rows = bySource.get(sourceKey) ?? [];
+        if (!item) return finish(rows, 'not_found');
+        if (item.hash !== rows[0].external_hash && (await this.apply([item])).failures.length) return finish(rows, 'failed');
+        await finish(rows, 'ok');
+        done += rows.length;
+      };
+      const failed = (error: unknown) => this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Atualização de produto pelo Catálogo falhou');
+
+      if (bySource.size <= REQUESTS_ONE_BY_ONE) {
+        for (const [sourceKey, rows] of bySource) {
+          try {
+            const client = clientOf(rows[0]);
+            const external = await client.product(sourceKey.slice('catalogo:'.length));
+            await store(sourceKey, external && external.active !== false ? mapItem(external, client.baseUrl) : null);
+          } catch (error) {
+            failed(error);
+            await finish(rows, 'failed');
+          }
+        }
+      } else {
+        const items = await this.wholeList([...new Map(claimed.map((row) => [row.branch_id, row])).values()].map((row) => () => clientOf(row)), failed);
+        for (const [sourceKey, rows] of bySource) {
+          try {
+            if (items) await store(sourceKey, items.get(sourceKey) ?? null);
+            else await finish(rows, 'failed');
+          } catch (error) {
+            failed(error);
+            await finish(rows, 'failed');
+          }
+        }
+      }
+    } finally {
+      this.requestsRunning = false;
+    }
+    if (done > 0) {
+      await this.syncTaxes();
+      await this.syncServiceTaxes();
+      await this.syncImages();
+    }
+    return done;
+  }
+
+  /** A lista inteira do Catálogo, com a primeira chave que responder; nenhuma: null. */
+  private async wholeList(clients: (() => CatalogClient)[], failed: (error: unknown) => void): Promise<Map<string, MappedItem> | null> {
+    for (const build of clients) {
+      try {
+        const client = build();
+        const response = await client.catalog(null);
+        if (response.unchanged) continue;
+        return new Map(
+          response.items
+            .filter((item) => item.active !== false)
+            .map((item) => mapItem(item, client.baseUrl))
+            .filter((item): item is MappedItem => item !== null)
+            .map((item) => [item.sourceKey, item]),
+        );
+      } catch (error) {
+        failed(error);
+      }
+    }
+    return null;
   }
 
   /** Traz as imagens de um lote de itens vinculados (os arquivos não pedem chave). Devolve quantos ficaram em dia. */
@@ -479,6 +583,17 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   async refreshLinked(): Promise<number> {
     if (!this.url) throw new AppError('FA228');
     const total = await this.database.withContext(async (db) => (await db.query<{ n: number }>('SELECT app.catalog_refresh_linked() AS n')).rows[0].n);
+    this.refreshInBackground();
+    return total;
+  }
+
+  /** "Atualizar agora" da Plataforma: dados e tributação de todos os vinculados, com ou sem estoque. */
+  async refreshEverything(): Promise<void> {
+    await this.database.withContext((db) => db.query('SELECT app.catalog_refresh_all_taxes()'));
+    this.refreshInBackground();
+  }
+
+  private refreshInBackground(): void {
     this.lastRefresh = (async () => {
       try {
         await this.sync('manual');
@@ -489,7 +604,6 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
         this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Atualização em lote do Catálogo falhou');
       }
     })();
-    return total;
   }
 
   /** Última atualização em lote (para os testes esperarem). */

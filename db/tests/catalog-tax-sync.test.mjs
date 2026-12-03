@@ -132,6 +132,9 @@ describe('o que buscar', () => {
       { status: 'ok', values: VALUES });
     expect((await due()).some((r) => r.catalog_product_id === it2.catalogId)).toBe(false);
     await ownerPool.query("UPDATE catalog_tax_fetch SET fetched_at = now() - interval '25 hours' WHERE catalog_product_id = $1", [it2.catalogId]);
+    // Sem estoque, um dia depois não renova; com estoque, renova.
+    expect((await due()).some((r) => r.catalog_product_id === it2.catalogId)).toBe(false);
+    await ownerPool.query('INSERT INTO stock_balance (economic_group_id, branch_id, product_id, quantity) VALUES ($1, $2, $3, 1)', [a.group.id, a.branch2.id, it2.productId]);
     expect((await due()).some((r) => r.catalog_product_id === it2.catalogId)).toBe(true);
     // Buscada de novo: sai da lista até o dia seguinte.
     const current = (await ownerPool.query('SELECT external_hash FROM catalog_product WHERE id = $1', [it2.catalogId])).rows[0].external_hash;

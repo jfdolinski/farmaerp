@@ -61,9 +61,9 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
           </p>
         ) : (
           <p className={styles.hint}>
-            A busca do cadastro vai direto ao Catálogo, com a chave da filial de quem cadastra. Uma vez ao dia, uma chamada
-            à lista do Catálogo atualiza só os produtos vinculados aqui (e os achados na busca do dia); o resto da lista é
-            descartado, e o que não foi vinculado sai no dia seguinte.{" "}
+            A busca do cadastro vai direto ao Catálogo, com a chave da filial de quem cadastra. Todo dia são
+            atualizados só os produtos vinculados com estoque e os serviços. Nota de compra importada e produto que volta a
+            ter estoque são atualizados na hora. &quot;Atualizar agora&quot; atualiza todos, com ou sem estoque.{" "}
             {lastGood ? `Última atualização boa: ${when(lastGood.startedAt)}.` : "Ainda não houve atualização."}
           </p>
         )}
