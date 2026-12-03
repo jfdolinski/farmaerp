@@ -754,6 +754,22 @@ const _migrations = <String>[
   CREATE INDEX sale_return_code_idx ON sale_return (code);
   CREATE INDEX outbox_kind_idx ON outbox (kind, sent_at);
   ''',
+  // Busca de produto por nome sem chamar a normalização do texto para cada produto a cada tecla:
+  // o texto já normalizado fica gravado (search_folded e name_folded) por quem grava o produto
+  // (_upsertProduct). Produto sem esse texto continua sendo achado: a busca calcula na hora.
+  // E o índice de texto passa a ser apagado pela posição (search_rowid): apagar por product_id
+  // varria o índice inteiro a cada produto que a sincronização trazia. O índice é refeito aqui.
+  '''
+  ALTER TABLE product ADD COLUMN search_folded TEXT;
+  ALTER TABLE product ADD COLUMN name_folded TEXT;
+  ALTER TABLE product ADD COLUMN search_rowid INTEGER;
+  UPDATE product SET search_folded = pdv_fold(name || ' ' || COALESCE(active_ingredient, '') || ' ' || COALESCE(manufacturer, '')), name_folded = pdv_fold(name);
+
+  DELETE FROM product_search;
+  INSERT INTO product_search (rowid, product_id, name, active_ingredient, manufacturer)
+  SELECT rowid, id, name, active_ingredient, manufacturer FROM product;
+  UPDATE product SET search_rowid = rowid;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1198,13 +1214,6 @@ class PushResult {
 class LocalDatabase {
   LocalDatabase._(this._db) {
     _db.execute('PRAGMA foreign_keys = ON');
-    // Texto sem acento e em minúsculas, para a busca com "%" entre as palavras.
-    _db.createFunction(
-      functionName: 'pdv_fold',
-      function: (args) => foldText(args[0] as String?),
-      argumentCount: const AllowedArgumentCount(1),
-      deterministic: true,
-    );
     _migrate();
   }
 
@@ -1287,6 +1296,14 @@ class LocalDatabase {
   /// filhas mesmo com a nova no lugar. No fim de cada migração, dentro da transação, tudo é conferido
   /// (foreign_key_check): se sobrar referência quebrada, a migração volta inteira.
   static void _migrateTo(Database db, int version) {
+    // Texto sem acento e em minúsculas, para a busca com "%" entre as palavras. É registrada aqui,
+    // antes de qualquer migração, porque a migração 36 a usa.
+    db.createFunction(
+      functionName: 'pdv_fold',
+      function: (args) => foldText(args[0] as String?),
+      argumentCount: const AllowedArgumentCount(1),
+      deterministic: true,
+    );
     final current = db.select('PRAGMA user_version').first.columnAt(0) as int;
     if (current >= version) return;
     db.execute('PRAGMA foreign_keys = OFF');
@@ -1485,8 +1502,8 @@ class LocalDatabase {
     switch (item.type) {
       case 'product':
         if (data == null) {
+          _deleteProductSearch(id);
           _db.execute('DELETE FROM product WHERE id = ?', [id]);
-          _db.execute('DELETE FROM product_search WHERE product_id = ?', [id]);
         } else {
           _upsertProduct(id, data, generation);
         }
@@ -1576,6 +1593,20 @@ class LocalDatabase {
     return RegExp(r'^[A-Z]{1,6}$').hasMatch(text) ? text : 'UN';
   }
 
+  /// Tira o produto do índice de texto. Pela posição guardada (search_rowid) é direto; apagar por
+  /// product_id faz o índice inteiro ser lido, e isso para cada produto que a sincronização traz.
+  /// Sem a posição (não deveria acontecer depois da versão 36), vale o caminho antigo.
+  void _deleteProductSearch(Uint8List id) {
+    final rows = _db.select('SELECT search_rowid FROM product WHERE id = ?', [id]);
+    final position = rows.isEmpty ? null : rows.first['search_rowid'] as int?;
+    if (position == null) {
+      _db.execute('DELETE FROM product_search WHERE product_id = ?', [id]);
+      return;
+    }
+    _db.execute('DELETE FROM product_search WHERE rowid = ?', [position]);
+    _db.execute('UPDATE product SET search_rowid = NULL WHERE id = ?', [id]);
+  }
+
   void _upsertProduct(Uint8List id, Map<String, dynamic> data, int generation) {
     _db.execute(
       'INSERT INTO product (id, code, name, manufacturer, active_ingredient, controlled_class, ms_registration, '
@@ -1618,11 +1649,17 @@ class LocalDatabase {
         productKinds.contains(data['kind']) ? data['kind'] : 'resale',
       ],
     );
-    _db.execute('DELETE FROM product_search WHERE product_id = ?', [id]);
+    _deleteProductSearch(id);
     _db.execute(
       'INSERT INTO product_search (product_id, name, active_ingredient, manufacturer) VALUES (?, ?, ?, ?)',
       [id, data['name'], data['active_ingredient'], data['manufacturer']],
     );
+    _db.execute('UPDATE product SET search_rowid = ?, search_folded = ?, name_folded = ? WHERE id = ?', [
+      _db.lastInsertRowId,
+      foldText("${data['name']} ${data['active_ingredient'] ?? ''} ${data['manufacturer'] ?? ''}"),
+      foldText(data['name'] as String?),
+      id,
+    ]);
     _db.execute('DELETE FROM product_barcode WHERE product_id = ?', [id]);
     for (final barcode in (data['barcodes'] as List? ?? const []).cast<Map<String, dynamic>>()) {
       _db.execute(
@@ -2161,8 +2198,9 @@ class LocalDatabase {
     final pattern = '%${words.join('%')}%';
     final byPieces = _db.select(
       'SELECT $columns FROM product p LEFT JOIN stock s ON s.product_id = p.id '
-      "WHERE pdv_fold(p.name || ' ' || COALESCE(p.active_ingredient, '') || ' ' || COALESCE(p.manufacturer, '')) LIKE ? "
-      'ORDER BY pdv_fold(p.name) LIKE ? DESC, p.name LIMIT ?',
+      // O texto normalizado já está gravado; só é calculado na hora se, por algum motivo, faltar.
+      "WHERE COALESCE(p.search_folded, pdv_fold(p.name || ' ' || COALESCE(p.active_ingredient, '') || ' ' || COALESCE(p.manufacturer, ''))) LIKE ? "
+      'ORDER BY COALESCE(p.name_folded, pdv_fold(p.name)) LIKE ? DESC, p.name LIMIT ?',
       [pattern, pattern, limit * 2],
     );
     for (final row in byPieces) {
