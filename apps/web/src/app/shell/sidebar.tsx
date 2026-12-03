@@ -33,7 +33,7 @@ function remember(update: Partial<typeof remembered>) {
 }
 
 /** Menu lateral agrupado. Em tela estreita vira gaveta aberta pelo botão Menu. */
-export function Sidebar({ groups }: { groups: NavGroup[] }) {
+export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: string }) {
   const pathname = usePathname();
   const current = groups.find((group) => group.links.some((link) => isActive(pathname, link.href)))?.label;
   const [choices, setChoices] = useState<Record<string, boolean>>(() => ({ ...remembered.groups }));
@@ -145,6 +145,7 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
           <button type="button" className={styles.collapseAll} onClick={() => setAll(!anyOpen)}>
             {anyOpen ? "Recolher todos os menus" : "Expandir todos os menus"}
           </button>
+          {version && <p className={styles.version}>{version}</p>}
         </div>
       </aside>
     </>

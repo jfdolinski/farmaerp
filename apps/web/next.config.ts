@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Imagem enxuta para o Docker, incluindo os pacotes do monorepo.
   output: "standalone",
+  // Data da construção, mostrada no rodapé do menu: diz qual versão está publicada.
+  env: { NEXT_PUBLIC_BUILD_TIME: new Date().toISOString() },
   outputFileTracingRoot: path.join(__dirname, "../../"),
 };
 

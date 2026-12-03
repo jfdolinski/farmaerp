@@ -71,6 +71,15 @@
   background: var(--subtle);
 }
 
+.version {
+  margin: 4px 0 0;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
 .group + .group {
   margin-top: 2px;
 }
