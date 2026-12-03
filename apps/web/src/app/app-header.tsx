@@ -1,4 +1,4 @@
-import { cache, Suspense } from "react";
+import { cache, type ReactNode, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { logout } from "./auth-actions";
 import { NavGroup, Sidebar } from "./shell/sidebar";
@@ -147,6 +147,20 @@ export function AppHeader({ user }: { user: CurrentUser }) {
           </button>
         </form>
       </header>
+    </>
+  );
+}
+
+/**
+ * Moldura primeiro: o menu e a barra de cima aparecem assim que o usuário é conhecido, e o conteúdo
+ * da tela (que ainda vai buscar os dados na API) chega em seguida, com `loading` no lugar enquanto isso.
+ * O conteúdo não repete o AppHeader.
+ */
+export function Shell({ user, loading, children }: { user: CurrentUser; loading: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <AppHeader user={user} />
+      <Suspense fallback={loading}>{children}</Suspense>
     </>
   );
 }

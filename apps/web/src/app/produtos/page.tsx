@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RefreshLinkedButton } from "./catalog-control";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { CatalogThumb } from "./images";
@@ -41,12 +41,20 @@ export default function ProductsPage({ searchParams }: { searchParams: SearchPar
 
 async function ProductsContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/produtos");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando produtos...</p>}>
+      <ProductsData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ProductsData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const canManage = can(user, "products.manage");
 
   if (!can(user, "products.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Produtos</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os produtos.</p>
@@ -66,7 +74,6 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Produtos</h1>
         <div className={styles.nav}>

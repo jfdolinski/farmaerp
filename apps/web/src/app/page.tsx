@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "./app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "./app-header";
 import { ErrorNotice } from "./error-notice";
 import { DashboardView } from "./painel/dashboard-view";
 import { CustomersView } from "./painel/customers-view";
@@ -36,6 +36,15 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
 
 async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando o painel...</p>}>
+      <HomeData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function HomeData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const tabs: TabItem[] = [
     ...(can(user, "sales.view") || can(user, "purchases.view") ? [{ id: "vendas", label: "Vendas e compras" }] : []),
     ...(can(user, "sales.view") || can(user, "goals.manage") ? [{ id: "metas", label: "Metas e horários" }] : []),
@@ -66,7 +75,6 @@ async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Painel</h1>
       <Tabs base="/" items={tabs} active={tab} keep={keep}>
         {tab === "vendas" && <SalesTab query={query} params={params} today={today} />}
