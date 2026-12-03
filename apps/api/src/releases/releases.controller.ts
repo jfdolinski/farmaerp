@@ -129,6 +129,19 @@ export class ReleasesController {
 export class CustomerDisplayDownloadController {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
 
+  /** Versão liberada, para o app que já está no tablet conferir se há atualização. */
+  @Get('versao')
+  async version() {
+    const info = await this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ info: { version: string; size: number; sha256: string } | null }>(
+        'SELECT app.public_customer_display_file() AS info',
+      );
+      return rows[0].info;
+    });
+    if (!info) throw new AppError('FA515');
+    return { version: info.version, size: info.size, sha256: info.sha256 };
+  }
+
   @Get()
   async download(@Res() response: Response) {
     const dir = releasesDir();

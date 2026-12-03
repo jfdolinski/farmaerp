@@ -5,33 +5,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'customer.dart';
+import 'device.dart';
 import 'errors.dart';
 import 'screens.dart';
+import 'update.dart';
 
 class CustomerDisplayApp extends StatelessWidget {
-  const CustomerDisplayApp({super.key, required this.store, required this.scan, this.session});
+  const CustomerDisplayApp({super.key, required this.store, required this.scan, this.session, this.device = const DeviceApp(), this.updater});
 
   final LinkStore store;
   final Future<String?> Function() scan;
 
   /// Só nos testes.
   final DisplaySession Function(void Function() onChange)? session;
+  final DeviceApp device;
+
+  /// Só nos testes.
+  final AppUpdater Function(void Function() onChange)? updater;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Suri Cliente',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Tones.ink), scaffoldBackgroundColor: Tones.paper),
-    home: DisplayHome(store: store, scan: scan, session: session),
+    home: DisplayHome(store: store, scan: scan, session: session, device: device, updater: updater),
   );
 }
 
 class DisplayHome extends StatefulWidget {
-  const DisplayHome({super.key, required this.store, required this.scan, this.session});
+  const DisplayHome({super.key, required this.store, required this.scan, this.session, this.device = const DeviceApp(), this.updater});
 
   final LinkStore store;
   final Future<String?> Function() scan;
   final DisplaySession Function(void Function() onChange)? session;
+  final DeviceApp device;
+
+  /// Só nos testes.
+  final AppUpdater Function(void Function() onChange)? updater;
 
   @override
   State<DisplayHome> createState() => _DisplayHomeState();
@@ -42,7 +52,14 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
   static const _setupAfter = Duration(seconds: 15);
 
   late final DisplaySession _session;
+  /// Sem o caixa por este tempo, depois de já ter conectado, o app fecha.
+  static const _closeAfter = Duration(seconds: 15);
+
+  late final AppUpdater _updater;
   Timer? _setupTimer;
+  Timer? _closeTimer;
+  Timer? _updateTimer;
+  bool _wasConnected = false;
   bool _offerSetup = false;
   bool _pairing = false;
   DisplayError? _error;
@@ -51,12 +68,42 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    void changed() {
+      if (!mounted) return;
+      setState(() {});
+      _watchClose();
+    }
+
+    _updater = widget.updater?.call(changed) ?? AppUpdater(device: widget.device, onChange: changed);
+    _updateTimer = Timer.periodic(const Duration(minutes: 5), (_) => _checkUpdate());
     _session = widget.session?.call(_changed) ?? DisplaySession(store: widget.store, onChange: _changed);
     _session.start();
   }
 
+  void _checkUpdate() {
+    final url = _session.state?.appUrl;
+    if (url != null) unawaited(_updater.check(url));
+  }
+
+  bool get _foreground {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  /// Conta os 15 segundos só à vista: em segundo plano (câmera, instalador) o app solta a conexão de propósito.
+  void _watchClose() {
+    if (_session.status == LinkStatus.connected || !_wasConnected || _pairing || _updater.installing || !_foreground) {
+      _closeTimer?.cancel();
+      _closeTimer = null;
+    } else {
+      _closeTimer ??= Timer(_closeAfter, () => unawaited(widget.device.close()));
+    }
+  }
+
   @override
   void dispose() {
+    _closeTimer?.cancel();
+    _updateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _setupTimer?.cancel();
     unawaited(_session.stop());
@@ -68,8 +115,10 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
     // Em segundo plano o Android congela a rede: solta a conexão e volta na hora ao abrir.
     if (next == AppLifecycleState.resumed) {
       if (!_pairing) _session.start();
+      _watchClose();
     } else if (next == AppLifecycleState.paused) {
       unawaited(_session.stop());
+      _watchClose();
     }
   }
 
@@ -81,12 +130,15 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
         _setupTimer = null;
         _offerSetup = false;
         _error = null;
+        if (!_wasConnected) scheduleMicrotask(_checkUpdate);
+        _wasConnected = true;
       } else if (_session.status == LinkStatus.searching) {
         _setupTimer ??= Timer(_setupAfter, () {
           if (mounted) setState(() => _offerSetup = true);
         });
       }
     });
+    _watchClose();
   }
 
   Future<void> _pair() async {
@@ -95,6 +147,7 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
       _pairing = true;
       _error = null;
     });
+    _watchClose();
     DisplayError? error;
     try {
       final text = await widget.scan();
@@ -111,6 +164,7 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
       _pairing = false;
       _error = error;
     });
+    _watchClose();
     // A câmera pode ter pausado o app no meio. Em segundo plano, quem religa é a volta ao app.
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle == null || lifecycle == AppLifecycleState.resumed) _session.start();
@@ -130,7 +184,7 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
       );
     } else {
       final sale = switch (state.phase) {
-        DisplayPhase.idle => IdleScreen(store: state.store, cashier: state.cashier),
+        DisplayPhase.idle => IdleScreen(store: state.store, cashier: state.cashier, updater: _updater.ready == null ? null : _updater),
         DisplayPhase.done => DoneScreen(state: state),
         DisplayPhase.sale || DisplayPhase.paying => SaleScreen(state: state),
       };

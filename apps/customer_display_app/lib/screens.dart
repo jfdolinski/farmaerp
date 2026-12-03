@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'errors.dart';
 import 'format.dart';
+import 'update.dart';
 
 /// As mesmas cores do PDV.
 abstract final class Tones {
@@ -20,10 +21,13 @@ const _figures = [FontFeature.tabularFigures()];
 
 /// Caixa sem venda: o nome da loja e a situação do caixa.
 class IdleScreen extends StatelessWidget {
-  const IdleScreen({super.key, required this.store, required this.cashier});
+  const IdleScreen({super.key, required this.store, required this.cashier, this.updater});
 
   final String store;
   final CashierStatus cashier;
+
+  /// Atualização pronta para instalar (null sem nenhuma).
+  final AppUpdater? updater;
 
   @override
   Widget build(BuildContext context) => _Dark(
@@ -47,6 +51,32 @@ class IdleScreen extends StatelessWidget {
       ),
       const SizedBox(height: 40),
       const _Mark(),
+      if (updater case final update?) ...[
+        const SizedBox(height: 40),
+        const Text('Atualização pronta', textAlign: TextAlign.center, style: TextStyle(color: Tones.cream, fontSize: 22)),
+        if (update.error case final error?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${error.message} ${error.action} (${error.code})',
+              key: const Key('update-error'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Tones.cream, fontSize: 18),
+            ),
+          ),
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const Key('update-install'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Tones.cream,
+            foregroundColor: Tones.ink,
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
+            textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          ),
+          onPressed: update.installing ? null : update.install,
+          child: Text(update.installing ? 'Atualizando…' : 'Atualizar'),
+        ),
+      ],
     ],
   );
 }

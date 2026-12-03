@@ -16,6 +16,7 @@ void main() {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.INTERNET'));
     expect(manifest, contains('android.permission.CAMERA'));
+    expect(manifest, contains('android.permission.REQUEST_INSTALL_PACKAGES'));
     expect(manifest, contains('android:allowBackup="false"'));
   });
 

@@ -5698,5 +5698,21 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA520": {
+    "message": "A atualização não foi instalada.",
+    "action": "Toque em Atualizar de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA521": {
+    "message": "O tablet ainda não permite instalar a atualização.",
+    "action": "Na tela que abriu, permita instalar pelo Suri Cliente, volte e toque em Atualizar.",
+    "httpStatus": 403,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

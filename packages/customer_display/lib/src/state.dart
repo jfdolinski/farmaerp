@@ -82,6 +82,7 @@ class DisplayState {
     this.customerRef = '',
     this.step = CustomerStep.none,
     this.canIdentify = false,
+    this.appUrl = '',
   });
 
   /// Campo que falta ou que não conhece não derruba o tablet: o PDV atualiza antes do app.
@@ -100,6 +101,7 @@ class DisplayState {
     customerRef: _text(json['customer_ref']),
     step: CustomerStep.of(json['step']),
     canIdentify: json['identify'] == true,
+    appUrl: _text(json['app_url']),
   );
 
   final DisplayPhase phase;
@@ -123,6 +125,9 @@ class DisplayState {
   /// O cliente pode informar o CPF agora.
   final bool canIdentify;
 
+  /// Onde o app procura a atualização dele (vazio: PDV antigo).
+  final String appUrl;
+
   Map<String, Object?> toJson() => {
     'phase': phase.name,
     'store': store,
@@ -138,5 +143,6 @@ class DisplayState {
     'customer_ref': customerRef,
     'step': step.name,
     'identify': canIdentify,
+    'app_url': appUrl,
   };
 }

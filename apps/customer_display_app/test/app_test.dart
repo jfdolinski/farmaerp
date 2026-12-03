@@ -1,8 +1,14 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:customer_display/customer_display.dart';
 import 'package:customer_display_app/app.dart';
 import 'package:customer_display_app/device.dart';
+import 'package:customer_display_app/errors.dart';
 import 'package:customer_display_app/format.dart';
 import 'package:customer_display_app/screens.dart';
+import 'package:customer_display_app/update.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +18,27 @@ class _Links implements LinkStore {
   Future<List<DisplayLink>> load() async => [];
   @override
   Future<void> save(List<DisplayLink> links) async {}
+}
+
+class _Device extends DeviceApp {
+  int closed = 0;
+  final installs = <String>[];
+  Object? installError;
+  String current = '0.1.8';
+  String dir = '';
+
+  @override
+  Future<String> version() async => current;
+  @override
+  Future<String> cacheDir() async => dir;
+  @override
+  Future<void> install(String path) async {
+    installs.add(path);
+    if (installError != null) throw installError!;
+  }
+
+  @override
+  Future<void> close() async => closed++;
 }
 
 class _Session extends DisplaySession {
@@ -41,11 +68,40 @@ class _Session extends DisplaySession {
   }
 }
 
+/// Leva o endereço protegido ao servidor de teste.
+class _Local implements HttpClient {
+  _Local(this.port);
+
+  final int port;
+  final _client = HttpClient();
+
+  @override
+  set connectionTimeout(Duration? value) {}
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) => _client.getUrl(url.replace(scheme: 'http', host: '127.0.0.1', port: port));
+  @override
+  void close({bool force = false}) => _client.close(force: force);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Ready extends AppUpdater {
+  _Ready(this.tap, [void Function() onChange = _none]) : super(onChange: onChange);
+
+  static void _none() {}
+  final void Function() tap;
+
+  @override
+  Future<void> install() async => tap();
+}
+
 DisplayItem item(String name, {int discount = 0}) =>
     DisplayItem(name: name, quantityMilli: 2000, unitCents: 1000, discountCents: discount, totalCents: 2000 - discount);
 
 void main() {
   late _Session session;
+  late _Device device;
+  late _Ready update;
   Future<String?> Function() scan = () async => null;
   final offer = PairingOffer(cashierId: 'caixa', hosts: ['10.0.0.1'], port: 1, keyId: 'par-1', secret: randomToken(32));
 
@@ -56,6 +112,8 @@ void main() {
     await tester.pumpWidget(CustomerDisplayApp(
       store: _Links(),
       scan: () => scan(),
+      device: device = _Device(),
+      updater: (onChange) => update = _Ready(() {}, onChange),
       session: (onChange) => session = _Session(onChange),
     ));
   }
@@ -133,7 +191,7 @@ void main() {
     }
   });
 
-  testWidgets('queda some com a venda na hora; o botão de parear só aparece depois de 15 segundos', (tester) async {
+  testWidgets('queda some com a venda na hora; em 15 segundos o app fecha, e a volta antes disso cancela', (tester) async {
     await open(tester);
     session.emit(LinkStatus.connected, DisplayState(phase: DisplayPhase.sale, items: [item('Vitamina C')]));
     await tester.pump();
@@ -142,14 +200,77 @@ void main() {
     expect(find.text('Vitamina C'), findsNothing);
     expect(find.text('Procurando o caixa…'), findsOneWidget);
     await tester.pump(const Duration(seconds: 14));
-    expect(find.byKey(const Key('waiting-pair')), findsNothing);
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.byKey(const Key('waiting-pair')), findsOneWidget);
     session.emit(LinkStatus.connected, const DisplayState());
+    await tester.pump(const Duration(seconds: 20));
+    expect(device.closed, 0);
     session.emit(LinkStatus.searching);
-    await tester.pump();
-    expect(find.byKey(const Key('waiting-pair')), findsNothing);
+    await tester.pump(const Duration(seconds: 14));
+    // Continuar procurando não recomeça a contagem.
+    session.emit(LinkStatus.searching);
+    expect(device.closed, 0);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 20));
+    expect(device.closed, 1);
+  });
+
+  testWidgets('instalando a atualização não fecha; se o Android recusar, conta de novo', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState());
+    update
+      ..installing = true
+      ..onChange();
+    session.emit(LinkStatus.searching);
+    await tester.pump(const Duration(seconds: 60));
+    expect(device.closed, 0);
+    update
+      ..installing = false
+      ..onChange();
     await tester.pump(const Duration(seconds: 16));
+    expect(device.closed, 1);
+  });
+
+  testWidgets('aberto sem o caixa não fecha: mostra o botão de parear em 15 segundos', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.searching);
+    await tester.pump(const Duration(seconds: 14));
+    expect(find.byKey(const Key('waiting-pair')), findsNothing);
+    await tester.pump(const Duration(seconds: 60));
+    expect(find.byKey(const Key('waiting-pair')), findsOneWidget);
+    expect(device.closed, 0);
+  });
+
+  testWidgets('em segundo plano não fecha; de volta, conta de novo', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState());
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    session.emit(LinkStatus.searching);
+    await tester.pump(const Duration(seconds: 60));
+    expect(device.closed, 0);
+    for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(seconds: 14));
+    expect(device.closed, 0);
+    await tester.pump(const Duration(seconds: 2));
+    expect(device.closed, 1);
+  });
+
+  testWidgets('lendo o código do caixa não fecha', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState());
+    session.emit(LinkStatus.unpaired);
+    await tester.pump();
+    final reading = Completer<String?>();
+    scan = () => reading.future;
+    await tester.tap(find.byKey(const Key('waiting-pair')));
+    await tester.pump(const Duration(seconds: 60));
+    expect(device.closed, 0);
+    reading.complete(null);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 16));
+    expect(device.closed, 1);
   });
 
   testWidgets('parear: lê o código, avisa os erros com o código do catálogo e volta a conectar', (tester) async {
@@ -388,6 +509,122 @@ void main() {
 
   test('CPF: dígitos', () {
     expect([isCpf('11144477735'), isCpf('11144477734'), isCpf('11111111111'), isCpf('111')], [true, false, false, false]);
+  });
+
+  group('atualização', () {
+    const url = 'https://api.exemplo/app-cliente';
+    late Directory dir;
+    late HttpServer server;
+    late _Device tablet;
+    late List<int> apk;
+    late Map<String, Object?> info;
+    late List<String> asked;
+    var changes = 0;
+
+    setUp(() async {
+      HttpOverrides.global = null; // o Flutter bloqueia a rede nos testes
+      dir = Directory.systemTemp.createTempSync('atualiza');
+      tablet = _Device()..dir = dir.path;
+      apk = List.generate(5000, (index) => index % 251);
+      info = {'version': '0.1.9', 'size': apk.length, 'sha256': await sha256Hex(Stream.value(apk))};
+      asked = [];
+      changes = 0;
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        asked.add(request.uri.path);
+        request.response.add(request.uri.path.endsWith('/versao') ? utf8.encode(jsonEncode(info)) : apk);
+        request.response.close();
+      });
+    });
+    tearDown(() async {
+      await server.close(force: true);
+      dir.deleteSync(recursive: true);
+    });
+
+    AppUpdater updater() =>
+        AppUpdater(device: tablet, onChange: () => changes++, every: Duration.zero, client: () => _Local(server.port));
+
+    test('baixa, confere e deixa pronta; não baixa duas vezes', () async {
+      final update = updater();
+      await update.check(url);
+      expect([update.ready, changes], ['0.1.9', 1]);
+      expect(File('${dir.path}/suri-cliente.apk').readAsBytesSync(), apk);
+      await update.check(url);
+      // O app reaberto aproveita o arquivo já baixado.
+      final reopened = updater();
+      await reopened.check(url);
+      expect(reopened.ready, '0.1.9');
+      expect(asked.where((path) => path == '/app-cliente'), hasLength(1));
+      await update.install();
+      expect(tablet.installs, ['${dir.path}/suri-cliente.apk']);
+    });
+
+    test('versão igual ou mais antiga, arquivo trocado, maior ou cortado e endereço sem proteção: nada', () async {
+      Future<void> nothing([String address = url]) async {
+        final update = updater();
+        await update.check(address);
+        expect(update.ready, isNull);
+        await update.install();
+        expect(tablet.installs, isEmpty);
+      }
+
+      await nothing('http://api.exemplo/app-cliente');
+      expect(asked, isEmpty);
+      for (final current in ['0.1.9', '0.1.10']) {
+        tablet.current = current;
+        await nothing();
+      }
+      expect(asked.toSet(), {'/app-cliente/versao'});
+      tablet.current = '0.1.8';
+      final good = apk;
+      apk = [...good]..[10] = 99;
+      await nothing();
+      apk = [...good, 1];
+      await nothing();
+      apk = good.sublist(1);
+      await nothing();
+      expect(File('${dir.path}/suri-cliente.apk').existsSync(), isFalse);
+    });
+
+    test('recusa do Android vira mensagem e dá para tentar de novo', () async {
+      final update = updater();
+      await update.check(url);
+      tablet.installError = PlatformException(code: 'permission');
+      await update.install();
+      expect([update.error, update.installing], [DisplayError.updatePermission, false]);
+      tablet.installError = PlatformException(code: 'install');
+      await update.install();
+      expect(update.error, DisplayError.updateFailed);
+      tablet.installError = null;
+      await update.install();
+      expect(update.error, isNull);
+    });
+  });
+
+  testWidgets('botão Atualizar na tela sem venda', (tester) async {
+    var installed = 0;
+    final update = _Ready(() => installed++);
+    Future<void> show(AppUpdater? updater) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MaterialApp(home: IdleScreen(store: 'Loja', cashier: CashierStatus.open, updater: updater)));
+    }
+
+    await show(update);
+    expect(find.text('Atualização pronta'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-install')));
+    expect(installed, 1);
+    update.error = DisplayError.updatePermission;
+    await show(update);
+    expect(find.textContaining('(FA521)'), findsOneWidget);
+    await show(null);
+    expect(find.byKey(const Key('update-install')), findsNothing);
+  });
+
+  test('comparação das versões', () {
+    expect(
+      [isNewer('0.1.10', '0.1.9'), isNewer('0.2', '0.1.9'), isNewer('0.1.9', '0.1.9'), isNewer('0.1.8', '0.1.9'), isNewer('x', '0.1'), isNewer('1', '')],
+      [true, true, false, false, false, false],
+    );
   });
 
   test('valores e quantidades', () {
