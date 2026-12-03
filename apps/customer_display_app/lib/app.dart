@@ -67,7 +67,7 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
 
   /// O que o tablet viu por último, para o som tocar só na mudança (e não ao conectar de novo).
   DisplayPhase? _lastPhase;
-  bool _wasClosed = false;
+  CashierStatus? _lastCashier;
 
   @override
   void initState() {
@@ -104,15 +104,11 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
     final last = _lastPhase;
     _lastPhase = state.phase;
     if (state.phase == DisplayPhase.done && last != null && last != DisplayPhase.done) _feedback(widget.device.saleDoneSound);
-    switch (state.cashier) {
-      case CashierStatus.closed:
-        _wasClosed = true;
-      // Só do fechado para o aberto, mesmo passando por "Aguarde": a troca de vendedor não conta.
-      case CashierStatus.open when _wasClosed:
-        _wasClosed = false;
-        _feedback(widget.device.cashierOpenSound);
-      case CashierStatus.open || CashierStatus.blocked:
-        break;
+    final cashier = _lastCashier;
+    _lastCashier = state.cashier;
+    // Vindo de fechado ou de "Aguarde um momento".
+    if (state.cashier == CashierStatus.open && cashier != null && cashier != CashierStatus.open) {
+      _feedback(widget.device.cashierOpenSound);
     }
   }
 
