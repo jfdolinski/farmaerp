@@ -63,6 +63,7 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
   bool _offerSetup = false;
   bool _pairing = false;
   DisplayError? _error;
+  String _version = '';
 
   @override
   void initState() {
@@ -78,6 +79,16 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
     _updateTimer = Timer.periodic(const Duration(minutes: 5), (_) => _checkUpdate());
     _session = widget.session?.call(_changed) ?? DisplaySession(store: widget.store, onChange: _changed);
     _session.start();
+    unawaited(_readVersion());
+  }
+
+  Future<void> _readVersion() async {
+    try {
+      final version = await widget.device.version();
+      if (mounted) setState(() => _version = version);
+    } catch (_) {
+      // Sem a versão, o rodapé só não a mostra.
+    }
   }
 
   void _checkUpdate() {
@@ -180,20 +191,30 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
         unpaired: unpaired,
         pairing: _pairing,
         error: _error,
+        version: _version,
         onPair: unpaired || _offerSetup ? _pair : null,
       );
     } else {
-      final sale = switch (state.phase) {
-        DisplayPhase.idle => IdleScreen(store: state.store, cashier: state.cashier, updater: _updater.ready == null ? null : _updater),
-        DisplayPhase.done => DoneScreen(state: state),
-        DisplayPhase.sale || DisplayPhase.paying => SaleScreen(state: state),
-      };
-      screen = CustomerLayer(session: _session, state: state, child: sale);
+      screen = CustomerLayer(
+        session: _session,
+        state: state,
+        builder: (bar) => switch (state.phase) {
+          DisplayPhase.idle => IdleScreen(
+            store: state.store,
+            cashier: state.cashier,
+            updater: _updater.ready == null ? null : _updater,
+            version: _version,
+            bar: bar,
+          ),
+          DisplayPhase.done => DoneScreen(state: state, version: _version),
+          DisplayPhase.sale || DisplayPhase.paying => SaleScreen(state: state, bar: bar),
+        },
+      );
     }
     return PopScope(
       // O botão voltar do tablet não fecha a tela do cliente.
       canPop: false,
-      child: Scaffold(body: SafeArea(child: screen)),
+      child: Scaffold(backgroundColor: Tones.ink, body: SafeArea(child: screen)),
     );
   }
 }
