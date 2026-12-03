@@ -38,6 +38,7 @@ describe('abertura da transação com o contexto', () => {
     expect(sql).toContain("set_config('statement_timeout', '60000', true)");
     expect(sql.match(/set_config\(/g)).toHaveLength(7);
     expect(sql.split(';')).toHaveLength(2);
+    expect(beginStatement({ ...context, readOnly: true }).startsWith('BEGIN READ ONLY; SELECT set_config(')).toBe(true);
   });
 
   it('sem rastreio, o nome da aplicação é só api; rotina de fundo vai sem limite de tempo', () => {

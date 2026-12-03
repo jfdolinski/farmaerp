@@ -38,6 +38,8 @@ export interface TransactionContext {
   terminalId: string;
   worker: string;
   environment: string;
+  /** O próprio banco recusa qualquer alteração (a plataforma vendo um cliente). */
+  readOnly?: boolean;
   /** 0: sem limite (rotinas de fundo). */
   statementTimeoutMs: number;
 }
@@ -60,5 +62,5 @@ export function beginStatement(context: TransactionContext): string {
     ['statement_timeout', String(context.statementTimeoutMs)],
   ];
   const calls = settings.map(([name, value]) => `set_config(${literal(name)}, ${literal(value)}, true)`);
-  return `BEGIN; SELECT ${calls.join(', ')}`;
+  return `BEGIN${context.readOnly ? ' READ ONLY' : ''}; SELECT ${calls.join(', ')}`;
 }

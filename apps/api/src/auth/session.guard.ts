@@ -21,6 +21,8 @@ export interface SessionUser {
   mustChangePassword: boolean;
   /** Administra a plataforma (cadastra empresas como clientes separados). */
   platformAdmin?: boolean;
+  /** Administrador da plataforma só vendo um cliente: userId e permissions são os do administrador do cliente. */
+  viewing?: { actorId: string; groupName: string; endsAt: string };
 }
 
 export type AuthenticatedRequest = Request & {
@@ -33,6 +35,11 @@ const ALLOW_PENDING_PASSWORD_CHANGE = 'allowPendingPasswordChange';
 /** Rotas que funcionam mesmo com a troca de senha pendente. */
 export const AllowPendingPasswordChange = () =>
   SetMetadata(ALLOW_PENDING_PASSWORD_CHANGE, true);
+
+const WHILE_VIEWING = 'whileViewing';
+
+/** Rotas que funcionam mesmo vendo um cliente, com o usuário de quem entrou: sair do cliente e da sessão. */
+export const AllowWhileViewing = () => SetMetadata(WHILE_VIEWING, true);
 
 /**
  * Autentica pela sessão. O banco é consultado a cada requisição:
@@ -59,8 +66,15 @@ export class SessionGuard implements CanActivate {
     }
 
     const requestContext = currentContext();
+    // Só vendo um cliente: nenhuma alteração passa daqui, e o banco abre as transações só de leitura.
+    const asActor = this.reflector.getAllAndOverride<boolean>(WHILE_VIEWING, [context.getHandler(), context.getClass()]);
+    if (user.viewing && !asActor) {
+      if (!requestContext || (request.method !== 'GET' && request.method !== 'HEAD')) throw new AppError('FA523');
+      requestContext.actorId = user.viewing.actorId;
+      requestContext.readOnly = true;
+    }
     if (requestContext) {
-      requestContext.userId = user.userId;
+      requestContext.userId = user.viewing && asActor ? user.viewing.actorId : user.userId;
     }
     request.sessionUser = user;
     request.sessionTokenHash = tokenHash;

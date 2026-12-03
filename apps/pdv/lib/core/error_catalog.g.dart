@@ -676,6 +676,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo. Se continuar, informe o código ao suporte.',
     retryable: false,
   ),
+  'FA523': ErrorCatalogEntry(
+    code: 'FA523',
+    message: 'Você está só vendo os dados deste cliente: nada pode ser alterado.',
+    action: 'Para alterar, peça ao administrador do cliente. Para voltar à sua empresa, use Sair do cliente.',
+    retryable: false,
+  ),
+  'FA524': ErrorCatalogEntry(
+    code: 'FA524',
+    message: 'Este cliente não tem administrador ativo.',
+    action: 'Entre de novo depois que o cliente tiver um usuário administrador ativo.',
+    retryable: false,
+  ),
+  'FA525': ErrorCatalogEntry(
+    code: 'FA525',
+    message: 'Esta é a sua própria empresa.',
+    action: 'Use as telas normalmente, sem entrar como cliente.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

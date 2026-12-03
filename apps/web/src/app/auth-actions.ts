@@ -50,6 +50,12 @@ export async function logout(): Promise<void> {
   redirect("/login");
 }
 
+/** Volta do cliente que o administrador da plataforma estava vendo. */
+export async function leaveTenant(): Promise<void> {
+  await apiFetch("/platform/access/leave", { method: "POST" });
+  redirect("/plataforma");
+}
+
 export async function changePassword(
   _previous: AuthFormState,
   form: FormData,

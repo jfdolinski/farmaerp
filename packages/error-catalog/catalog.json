@@ -455,7 +455,8 @@
       "signup_request_id_uuid_v7_check",
       "customer_pin_id_uuid_v7_check",
       "customer_pin_event_id_uuid_v7_check",
-      "commission_entry_id_uuid_v7_check"
+      "commission_entry_id_uuid_v7_check",
+      "platform_access_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -5731,5 +5732,29 @@
       "commission_entry_return_key",
       "commission_entry_cancel_key"
     ]
+  },
+  "FA523": {
+    "message": "Você está só vendo os dados deste cliente: nada pode ser alterado.",
+    "action": "Para alterar, peça ao administrador do cliente. Para voltar à sua empresa, use Sair do cliente.",
+    "httpStatus": 403,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA524": {
+    "message": "Este cliente não tem administrador ativo.",
+    "action": "Entre de novo depois que o cliente tiver um usuário administrador ativo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA525": {
+    "message": "Esta é a sua própria empresa.",
+    "action": "Use as telas normalmente, sem entrar como cliente.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

@@ -4,6 +4,10 @@ import { v7 as uuidv7 } from 'uuid';
 export interface RequestContext {
   traceId: string;
   userId?: string;
+  /** Administrador da plataforma que está vendo um cliente: é dele o registro no log. */
+  actorId?: string;
+  /** A requisição não pode alterar nada no banco. */
+  readOnly?: boolean;
   branchId?: string;
   terminalId?: string;
 }

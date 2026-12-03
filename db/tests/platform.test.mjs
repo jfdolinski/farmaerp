@@ -149,3 +149,99 @@ describe('plataforma', () => {
     expect(lists).toEqual({ customers: 0, conflicts: 0, policies: [created.branchId] });
   });
 });
+
+describe('administrador da plataforma vendo um cliente', () => {
+  const session = async (user) => {
+    const hash = randomBytes(32).toString('hex');
+    await ownerPool.query('INSERT INTO user_session (user_id, token_hash) VALUES ($1, $2)', [user.id, hash]);
+    return hash;
+  };
+  const enter = (user, hash, group) => asUser(user, (c) => c.query('SELECT app.enter_tenant($1, $2)', [hash, group]), { commit: true });
+  const leave = (user, hash) => asUser(user, (c) => c.query('SELECT app.leave_tenant($1)', [hash]), { commit: true });
+  const validate = async (hash) => (await ownerPool.query('SELECT app.validate_session($1) AS r', [hash])).rows[0].r;
+  const log = (user) => asUser(user, (c) => c.query('SELECT * FROM app.list_platform_access()').then((r) => r.rows));
+  const age = (hash, interval) => ownerPool.query(
+    `UPDATE platform_access SET started_at = now() - $2::interval WHERE ended_at IS NULL AND session_id = (SELECT id FROM user_session WHERE token_hash = $1)`, [hash, interval]);
+
+  it('usa o acesso do administrador do cliente, com o nome de quem entrou, e volta ao sair', async () => {
+    const created = await createTenant(platform);
+    const hash = await session(platform);
+    const other = await session(platform);
+    const own = await validate(hash);
+    await enter(platform, hash, created.groupId);
+    const seen = await validate(hash);
+    expect(seen).toMatchObject({
+      userId: created.adminId, name: own.name, email: own.email, platformAdmin: false, mustChangePassword: false,
+      viewing: { actorId: platform.id, endsAt: expect.any(String) },
+    });
+    expect(seen.permissions).toContain('structure.manage');
+    // Outra sessão da mesma pessoa continua na própria empresa.
+    expect(await validate(other)).toEqual(own);
+    // O cliente vê a entrada; outro cliente, não.
+    expect(await log({ id: created.adminId })).toMatchObject([{ user_name: own.name, ended_at: null }]);
+    expect(await log(b.admin)).toEqual([]);
+    // Trocar de cliente encerra o anterior: um de cada vez.
+    const second = await createTenant(platform);
+    await enter(platform, hash, second.groupId);
+    expect((await validate(hash)).userId).toBe(second.adminId);
+    expect((await log({ id: created.adminId }))[0].ended_at).not.toBeNull();
+    await leave(platform, hash);
+    expect(await validate(hash)).toEqual(own);
+    expect((await log({ id: second.adminId }))[0].ended_at).not.toBeNull();
+  });
+
+  it('só o administrador da plataforma, na própria sessão, e só em cliente que existe e tem administrador', async () => {
+    const created = await createTenant(platform);
+    const hash = await session(platform);
+    const theirs = await session(b.admin);
+    await expect(enter(b.admin, theirs, created.groupId)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(enter(platform, theirs, created.groupId)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(enter(platform, hash, created.adminId)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(enter(platform, hash, a.group.id)).rejects.toSatisfy(hasCode('FA525'));
+    await enter(platform, hash, created.groupId);
+    // Ninguém encerra a entrada de outra pessoa.
+    await leave(b.admin, hash);
+    expect((await validate(hash)).userId).toBe(created.adminId);
+    const empty = (await ownerPool.query('INSERT INTO economic_group (name) VALUES ($1) RETURNING id', [`Vazio ${tag()}`])).rows[0].id;
+    await expect(enter(platform, hash, empty)).rejects.toSatisfy(hasCode('FA524'));
+    await expect(asUser(platform, (c) => c.query('SELECT app.tenant_admin($1)', [created.groupId]))).rejects.toSatisfy(hasCode('FA002'));
+  });
+
+  it('termina em 2 horas, e na hora para quem deixa de administrar a plataforma', async () => {
+    const created = await createTenant(platform);
+    const hash = await session(platform);
+    await enter(platform, hash, created.groupId);
+    await ownerPool.query('ALTER TABLE platform_access DISABLE TRIGGER block_immutable_columns');
+    try {
+      await age(hash, '1 hour 59 minutes');
+      expect((await validate(hash)).userId).toBe(created.adminId);
+      await age(hash, '2 hours 1 minute');
+      expect((await validate(hash)).userId).toBe(platform.id);
+    } finally {
+      await ownerPool.query('ALTER TABLE platform_access ENABLE TRIGGER block_immutable_columns');
+    }
+    expect((await log({ id: created.adminId }))[0].ended_at).not.toBeNull();
+
+    await enter(platform, hash, created.groupId);
+    await ownerPool.query('UPDATE platform_admin SET deleted_at = now() WHERE user_id = $1', [platform.id]);
+    try {
+      expect(await validate(hash)).toMatchObject({ userId: platform.id, platformAdmin: false });
+      expect(await validate(hash)).not.toHaveProperty('viewing');
+    } finally {
+      await ownerPool.query('UPDATE platform_admin SET deleted_at = NULL WHERE user_id = $1', [platform.id]);
+    }
+    // Sair da conta também encerra.
+    expect((await log({ id: created.adminId }))[0].ended_at).toBeNull();
+    await ownerPool.query('SELECT app.end_session($1, $2)', [hash, '']);
+    expect((await log({ id: created.adminId }))[0].ended_at).not.toBeNull();
+  });
+
+  it('a lista exige ver usuários, e o registro não muda', async () => {
+    const created = await createTenant(platform);
+    const hash = await session(platform);
+    await enter(platform, hash, created.groupId);
+    await expect(log(b.noBranchUser)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(asUser({ id: created.adminId }, (c) => c.query('SELECT * FROM platform_access'))).rejects.toSatisfy(hasCode('FA002'));
+    await expect(ownerPool.query("UPDATE platform_access SET user_name = 'x'")).rejects.toBeTruthy();
+  });
+});

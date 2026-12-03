@@ -23,6 +23,7 @@ import {
 } from './password.js';
 import {
   AllowPendingPasswordChange,
+  AllowWhileViewing,
   type AuthenticatedRequest,
   SessionGuard,
 } from './session.guard.js';
@@ -90,6 +91,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @AllowWhileViewing()
   @HttpCode(200)
   @UseGuards(SessionGuard)
   @AllowPendingPasswordChange()

@@ -44,6 +44,17 @@ export async function createTenant(_previous: TenantState, form: FormData): Prom
   return { created: { name: body.groupName, email: body.admin.email.toLowerCase(), temporaryPassword: result.data.temporaryPassword } };
 }
 
+/** Entra no cliente só para ver. */
+export async function enterTenant(_previous: { error?: ApiError }, form: FormData): Promise<{ error?: ApiError }> {
+  const result = await apiFetch(`/platform/access/${encodeURIComponent(text(form, "groupId"))}`, { method: "POST" });
+  if (!result.ok) {
+    if (result.error.code === "FA402") redirect("/login?next=/plataforma&expired=1");
+    if (result.error.code === "FA403") redirect("/trocar-senha");
+    return { error: result.error };
+  }
+  redirect("/");
+}
+
 export interface IssuerDecisionState {
   error?: ApiError;
   done?: { decision: "create" | "refuse"; notes: number };

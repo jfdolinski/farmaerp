@@ -34,6 +34,8 @@ export interface CurrentUser {
   permissions: string[];
   mustChangePassword: boolean;
   platformAdmin?: boolean;
+  /** Administrador da plataforma só vendo um cliente. */
+  viewing?: { groupName: string; endsAt: string };
 }
 
 function unavailable(): ApiError {

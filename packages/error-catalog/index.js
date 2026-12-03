@@ -6,6 +6,8 @@ export const FALLBACK_CODE = 'FA000';
 
 // Erros padrão do Postgres sem constraint de negócio.
 const SQLSTATE_TO_CODE = {
+  // Transação só de leitura: a plataforma vendo um cliente.
+  '25006': 'FA523',
   23502: 'FA005', // not_null_violation
   23503: 'FA004', // foreign_key_violation
   23505: 'FA003', // unique_violation

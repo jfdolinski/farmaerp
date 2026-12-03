@@ -3,8 +3,22 @@
 import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { BranchFields } from "../empresas/ui";
-import { createTenant, decideIssuer, IssuerDecisionState, TenantState } from "./actions";
+import { createTenant, decideIssuer, enterTenant, IssuerDecisionState, TenantState } from "./actions";
 import styles from "../terminais/page.module.css";
+
+/** Entra no cliente só para ver; a entrada fica registrada para ele. */
+export function EnterTenantButton({ groupId }: { groupId: string }) {
+  const [state, action, pending] = useActionState(enterTenant, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="groupId" value={groupId} />
+      <button type="submit" disabled={pending}>
+        {pending ? "Entrando..." : "Entrar"}
+      </button>
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
 
 /** Empresa nova como cliente separado: nome do cliente, empresa, primeira filial e administrador. */
 export function CreateTenantForm() {

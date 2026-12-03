@@ -3,7 +3,7 @@ import express from 'express';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth/auth.controller.js';
-import { PlatformController } from './auth/platform.controller.js';
+import { PlatformAccessController, PlatformAccessLogController, PlatformController } from './auth/platform.controller.js';
 import { LoginImageController } from './auth/login-image.controller.js';
 import { SignupController } from './auth/signup.controller.js';
 import { TechnicalResponsibleController } from './fiscal/technical-responsible.controller.js';
@@ -113,6 +113,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CreditController,
     CashbackController,
     PlatformController,
+    PlatformAccessController,
+    PlatformAccessLogController,
     LoginImageController,
     SignupController,
     TechnicalResponsibleController,
