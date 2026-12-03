@@ -640,6 +640,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Feche esta janela e use a que já está aberta. Se ela não aparecer, reinicie o computador.',
     retryable: true,
   ),
+  'FA517': ErrorCatalogEntry(
+    code: 'FA517',
+    message: 'O PIN não confere.',
+    action: 'Confira os números e tente de novo.',
+    retryable: true,
+  ),
+  'FA518': ErrorCatalogEntry(
+    code: 'FA518',
+    message: 'O PIN está bloqueado por 15 minutos.',
+    action: 'Espere e tente de novo, ou fale com o operador para trocar o PIN.',
+    retryable: true,
+  ),
+  'FA519': ErrorCatalogEntry(
+    code: 'FA519',
+    message: 'Você ainda não tem um PIN.',
+    action: 'Fale com o operador do caixa para criar um.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

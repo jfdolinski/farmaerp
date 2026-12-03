@@ -82,6 +82,21 @@ const schedule = async (amount, count, soldAt = new Date()) => (await ownerPool.
   [currentCustomer, soldAt.toISOString(), amount, count],
 )).rows[0].s;
 let currentCustomer;
+/** O que o tablet mostra depois do PIN. */
+async function customerBalances(customerId) {
+  const hash = `pbkdf2-sha256$210000$${randomBytes(16).toString('base64')}$${randomBytes(32).toString('base64')}`;
+  const client = await appPool.connect();
+  try {
+    await client.query('BEGIN');
+    await setTerminal(client, a.terminal1.id);
+    await client.query('SELECT app.pdv_set_customer_pin($1, $2, $3)', [a.admin.id, customerId, hash]);
+    const { rows } = await client.query('SELECT app.pdv_customer_balances($1, $2) AS r', [customerId, hash]);
+    await client.query('COMMIT');
+    return rows[0].r;
+  } finally {
+    client.release();
+  }
+}
 
 let productId;
 let saleNumber = 0;
@@ -248,6 +263,11 @@ describe('venda e recebimento vindos do PDV', () => {
     const data = (await ownerPool.query('SELECT data FROM app.pdv_customer_data($1, ARRAY[$2]::uuid[])', [a.terminal2.id, currentCustomer])).rows[0].data;
     expect(data.credit).toMatchObject({ status: 'active', credit_limit: 100, policy: { max_installments: 3 }, dependents: [] });
     expect(data.credit.installments.map((i) => [i.number, i.principal_open])).toEqual(installments.map((i) => [i.number, i.amount]));
+    // Tela do cliente: depois do PIN, as parcelas com vencimento e o limite.
+    const shown = await customerBalances(currentCustomer);
+    expect(shown.credit).toEqual({
+      limit: 100, available: 10, installments: installments.map((i) => ({ dueDate: i.due_date, amount: i.amount, overdue: false })),
+    });
     // Outro grupo não recebe.
     expect((await ownerPool.query('SELECT data FROM app.pdv_customer_data($1, ARRAY[$2]::uuid[])', [b.terminal1.id, currentCustomer])).rows[0].data).toBeNull();
   });
@@ -350,6 +370,10 @@ describe('venda e recebimento vindos do PDV', () => {
       await ownerPool.query('ALTER TABLE credit_installment ENABLE TRIGGER block_immutable_columns');
     }
     const info = await detail(customerId);
+    // Tela do cliente: o atraso aparece com multa e juros, e não sobra limite para comprar.
+    const shown = await customerBalances(customerId);
+    expect(shown.credit).toMatchObject({ limit: 500, available: 0, installments: [{ dueDate: due, overdue: true }] });
+    expect(shown.credit.installments[0].amount).toBeCloseTo(info.summary.total_open, 2);
     expect(info.summary).toMatchObject({ principal_open: 100, overdue_principal: 100, blocked_by_overdue: true });
     expect(info.installments[0].position).toMatchObject({ fee: 2, principal: 100 });
     const days = info.summary.overdue_days;
