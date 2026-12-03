@@ -418,6 +418,20 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Retaguarda:** `/comissoes` mostra o resumo do período por vendedor (filtro de datas e filial); o nome abre o extrato venda a venda, com o percentual e a regra que o deu.
 - **Pendente:** as telas do app do funcionário (próximas entregas da Etapa 6).
 
+**Importação de produtos por planilha (migration 0178)**
+
+- **Onde:** retaguarda, Produtos → "Importar planilha" (`/produtos/importar`), para quem tem `products.manage`. A tela tem o modelo para baixar.
+- **Planilha (CSV, primeiro modelo):** código anterior, código de barras, descrição, departamento, fabricante, preço de custo, margem (markup %) e preço de venda. Cabeçalho em qualquer ordem (sem ele, vale a ordem do modelo); separador ";", "," ou tabulação; número no formato brasileiro (`R$ 1.234,56`, `40%`); arquivo em UTF-8 ou no padrão do Excel (Windows-1252). Até 20.000 linhas por arquivo.
+- **Chave:** o código anterior (`product.legacy_code`, único por rede). Se já existe, a linha atualiza o produto; se não, cria. O código do Suri continua sequencial e próprio; a mesma planilha enviada de novo não muda nada.
+- **Atualização:** coluna em branco não mexe no cadastro. Código de barras novo é acrescentado ao produto (o anterior fica).
+- **Sem código de barras:** o produto entra com o código anterior (só letras e números) como código interno.
+- **Departamento:** o que não existe é criado na estrutura, com categoria e subcategoria "Geral"; o produto fica na subcategoria.
+- **Preço:** preço de venda e custo de referência valem para a rede e pedem `products.price`. A margem da planilha é markup (sobre o custo) e é guardada como margem sobre o preço: markup 100% vira margem 50%. Sem preço de venda, ele é calculado (custo mais markup); sem markup, a margem sai do custo e do preço.
+- **Conferir antes:** a conferência roda tudo e desfaz, mostrando quantos serão criados, atualizados e as linhas com erro. Na importação, linha com erro não entra e não impede as outras; a tela lista linha, código anterior e motivo (as 500 primeiras). Erros próprios: FA530 (sem código anterior), FA531 (produto novo sem descrição), FA532 (número inválido).
+- **Regras no banco:** `app.import_products(linhas, gravar)` chama `app.import_product_row` para cada linha, que usa as mesmas funções do cadastro (`create_product`, `add_barcode`, `set_product_price`, `set_product_pricing`), com auditoria e histórico de preço. A API (`POST /admin/products/import/preview` e `/admin/products/import`) lê o CSV e envia em blocos de 2.000 linhas, cada um na sua transação.
+- **Tempo:** cerca de 1 minuto para 20.000 produtos novos.
+- **Pendente:** demais campos do cadastro (NCM, unidade, tipo, vínculo com o Catálogo), estoque inicial (use o Inventário) e planilha `.xlsx` direto.
+
 **Fatura do convênio (Etapa 7)**
 
 - **Dia de fechamento** por convênio (`agreement.closing_day`, de 1 a 28, padrão 25; FA860). A prévia sugere fechar no último dia de fechamento que já passou; dá para escolher outra data, até hoje.
