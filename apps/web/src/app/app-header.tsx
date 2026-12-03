@@ -47,6 +47,7 @@ function menu(user: CurrentUser): NavGroup[] {
         sales && { href: "/caixas", label: "Caixas" },
         sales && { href: "/orcamentos", label: "Orçamentos" },
         sales && { href: "/devolucoes", label: "Devoluções" },
+        any("commissions.view", "sales.sell", "sales.quote") && { href: "/comissoes", label: "Comissões" },
         sales && { href: "/vendas-importadas", label: "Vendas importadas" },
         any("pbm.manage", "sales.view") && { href: "/pbm", label: "PBM" },
         any("payment_forms.manage", "sales.view") && { href: "/formas-pagamento", label: "Formas de pagamento" },

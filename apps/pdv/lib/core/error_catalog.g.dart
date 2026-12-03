@@ -670,6 +670,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Na tela que abriu, permita instalar pelo Suri Cliente, volte e toque em Atualizar.',
     retryable: false,
   ),
+  'FA522': ErrorCatalogEntry(
+    code: 'FA522',
+    message: 'Não foi possível registrar a comissão.',
+    action: 'Tente de novo. Se continuar, informe o código ao suporte.',
+    retryable: false,
+  ),
   'FA523': ErrorCatalogEntry(
     code: 'FA523',
     message: 'Você está só vendo os dados deste cliente: nada pode ser alterado.',
