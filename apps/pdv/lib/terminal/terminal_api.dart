@@ -164,6 +164,12 @@ abstract class TerminalApi {
   /// Cashback do cliente: saldo, consentimento e parâmetros (com internet).
   Future<Map<String, dynamic>> cashback({required String accessToken, required String customerId});
 
+  /// PIN do cliente (tela do cliente): grava o que ele escolheu no tablet. [operatorId] responde por isso.
+  Future<void> saveCustomerPin({required String accessToken, required String customerId, required String operatorId, required String pin});
+
+  /// Saldos do cliente, depois do PIN conferido na central.
+  Future<Map<String, dynamic>> customerBalances({required String accessToken, required String customerId, required String pin});
+
   /// Reserva o uso do cashback (a venda confirma). Devolve o id da reserva e o saldo que sobra.
   Future<Map<String, dynamic>> cashbackReserve({
     required String accessToken,
@@ -481,6 +487,22 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Map<String, dynamic>> cashback({required String accessToken, required String customerId}) async {
     final json = await _request('/terminals/cashback/${Uri.encodeComponent(customerId)}', accessToken: accessToken);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<void> saveCustomerPin({required String accessToken, required String customerId, required String operatorId, required String pin}) async {
+    await _request(
+      '/terminals/customers/${Uri.encodeComponent(customerId)}/pin',
+      accessToken: accessToken,
+      body: {'operatorId': operatorId, 'pin': pin},
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> customerBalances({required String accessToken, required String customerId, required String pin}) async {
+    final json = await _request('/terminals/customers/${Uri.encodeComponent(customerId)}/balances', accessToken: accessToken, body: {'pin': pin});
     if (json is! Map<String, dynamic>) throw const ApiException('FA000');
     return json;
   }

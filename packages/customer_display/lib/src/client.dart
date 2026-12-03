@@ -52,14 +52,18 @@ class DisplayClient {
     return DisplayClient._(channel);
   }
 
-  /// Estados da venda, até a conexão cair. Mensagem desconhecida é ignorada.
-  Stream<DisplayState> states() async* {
+  Future<void> send(Map<String, Object?> message) => _channel.send(message);
+
+  /// Estados da venda, até a conexão cair. As respostas ao cliente vão para [onReply]; mensagem
+  /// desconhecida é ignorada.
+  Stream<DisplayState> states({void Function(Map<String, dynamic> message)? onReply}) async* {
     while (true) {
       // O PDV manda um sinal a cada 10 s: sem nada por 30 s, a conexão morreu.
       final message = await _channel.receive().timeout(const Duration(seconds: 30));
       if (message == null) return;
       final state = message['state'];
       if (message['t'] == 'state' && state is Map<String, dynamic>) yield DisplayState.fromJson(state);
+      if (const {'balances', 'pinSaved', 'fail'}.contains(message['t'])) onReply?.call(message);
     }
   }
 

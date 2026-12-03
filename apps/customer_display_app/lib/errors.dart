@@ -10,7 +10,10 @@ enum DisplayError {
     'O tablet não conseguiu se conectar ao caixa.',
     'Confira se os dois estão na mesma rede e leia um código novo no caixa.',
   ),
-  camera('FA512', 'A câmera do tablet não abriu.', 'Permita o uso da câmera nas configurações do Android e tente de novo.');
+  camera('FA512', 'A câmera do tablet não abriu.', 'Permita o uso da câmera nas configurações do Android e tente de novo.'),
+  cpf('FA902', 'O CPF ou CNPJ é inválido.', 'Confira os números digitados.'),
+  pinsDiffer('FA645', 'Os dois PINs digitados são diferentes.', 'Digite o mesmo PIN novo nos dois campos.'),
+  offline('FA984', 'A consulta precisa de internet.', 'Tente de novo quando a conexão voltar.');
 
   const DisplayError(this.code, this.message, this.action);
 

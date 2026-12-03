@@ -3,6 +3,21 @@ String money(int cents) {
   return '${cents < 0 ? '-' : ''}R\$ $whole,${(cents.abs() % 100).toString().padLeft(2, '0')}';
 }
 
+String date(String iso) {
+  final parts = iso.split('-');
+  return parts.length == 3 ? '${parts[2]}/${parts[1]}/${parts[0]}' : iso;
+}
+
+String cpfMask(String digits) {
+  final text = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i == 3 || i == 6) text.write('.');
+    if (i == 9) text.write('-');
+    text.write(digits[i]);
+  }
+  return text.toString();
+}
+
 String quantity(int milli) {
   if (milli % 1000 == 0) return '${milli ~/ 1000}';
   final fraction = (milli % 1000).toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '');

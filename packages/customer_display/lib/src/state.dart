@@ -15,6 +15,32 @@ enum DisplayPhase {
   static DisplayPhase of(Object? code) => values.firstWhere((phase) => phase.name == code, orElse: () => idle);
 }
 
+/// Situação do caixa, para a tela sem venda.
+enum CashierStatus {
+  open,
+  blocked,
+  closed;
+
+  /// PDV antigo não manda: vale como aberto.
+  static CashierStatus of(Object? code) => values.firstWhere((status) => status.name == code, orElse: () => open);
+}
+
+/// O que o PDV espera ou respondeu na identificação do cliente.
+enum CustomerStep {
+  none,
+
+  /// CPF enviado: o operador confirma.
+  waiting,
+  refused,
+  notFound,
+  offline,
+
+  /// O operador pediu para o cliente escolher o PIN.
+  newPin;
+
+  static CustomerStep of(Object? code) => values.firstWhere((step) => step.name == code, orElse: () => none);
+}
+
 int _int(Object? value) => value is int ? value : 0;
 String _text(Object? value) => value is String ? value : '';
 Iterable<Map<String, dynamic>> _maps(Object? value) => value is List ? value.whereType<Map<String, dynamic>>() : const [];
@@ -51,6 +77,11 @@ class DisplayState {
     this.payments = const [],
     this.remainingCents = 0,
     this.changeCents = 0,
+    this.cashier = CashierStatus.open,
+    this.customer = '',
+    this.customerRef = '',
+    this.step = CustomerStep.none,
+    this.canIdentify = false,
   });
 
   /// Campo que falta ou que não conhece não derruba o tablet: o PDV atualiza antes do app.
@@ -64,6 +95,11 @@ class DisplayState {
     payments: [for (final p in _maps(json['payments'])) (label: _text(p['label']), cents: _int(p['cents']))],
     remainingCents: _int(json['remaining']),
     changeCents: _int(json['change']),
+    cashier: CashierStatus.of(json['cashier']),
+    customer: _text(json['customer']),
+    customerRef: _text(json['customer_ref']),
+    step: CustomerStep.of(json['step']),
+    canIdentify: json['identify'] == true,
   );
 
   final DisplayPhase phase;
@@ -75,6 +111,17 @@ class DisplayState {
   final List<({String label, int cents})> payments;
   final int remainingCents;
   final int changeCents;
+  final CashierStatus cashier;
+
+  /// Só o primeiro nome do cliente da venda (vazio sem cliente).
+  final String customer;
+
+  /// Muda a cada cliente: os saldos de um nunca ficam na tela do outro. Não identifica ninguém.
+  final String customerRef;
+  final CustomerStep step;
+
+  /// O cliente pode informar o CPF agora.
+  final bool canIdentify;
 
   Map<String, Object?> toJson() => {
     'phase': phase.name,
@@ -86,5 +133,10 @@ class DisplayState {
     'payments': [for (final p in payments) {'label': p.label, 'cents': p.cents}],
     'remaining': remainingCents,
     'change': changeCents,
+    'cashier': cashier.name,
+    'customer': customer,
+    'customer_ref': customerRef,
+    'step': step.name,
+    'identify': canIdentify,
   };
 }

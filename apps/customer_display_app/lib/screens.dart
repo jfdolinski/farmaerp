@@ -18,11 +18,12 @@ abstract final class Tones {
 
 const _figures = [FontFeature.tabularFigures()];
 
-/// Caixa livre: o nome da loja e a marca.
+/// Caixa sem venda: o nome da loja e a situação do caixa.
 class IdleScreen extends StatelessWidget {
-  const IdleScreen({super.key, required this.store});
+  const IdleScreen({super.key, required this.store, required this.cashier});
 
   final String store;
+  final CashierStatus cashier;
 
   @override
   Widget build(BuildContext context) => _Dark(
@@ -32,6 +33,17 @@ class IdleScreen extends StatelessWidget {
         key: const Key('idle-store'),
         textAlign: TextAlign.center,
         style: const TextStyle(color: Tones.cream, fontSize: 52, fontWeight: FontWeight.w600, height: 1.15),
+      ),
+      const SizedBox(height: 24),
+      Text(
+        switch (cashier) {
+          CashierStatus.open => 'Caixa aberto',
+          CashierStatus.blocked => 'Aguarde um momento',
+          CashierStatus.closed => 'Caixa fechado. Procure outro caixa.',
+        },
+        key: const Key('idle-cashier'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Tones.cream, fontSize: 32),
       ),
       const SizedBox(height: 40),
       const _Mark(),

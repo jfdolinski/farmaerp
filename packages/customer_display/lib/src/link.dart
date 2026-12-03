@@ -76,7 +76,18 @@ class DisplaySession {
   /// Venda do caixa. Null sem conexão: a última venda nunca fica parada na tela.
   DisplayState? state;
 
+  /// Resposta do PDV ao cliente (saldos, PIN gravado ou recusa).
+  void Function(Map<String, dynamic> message)? onReply;
+
   DisplayClient? _client;
+
+  /// Manda ao PDV o que o cliente digitou. Sem conexão, falha.
+  Future<void> send(Map<String, Object?> message) async {
+    final client = _client;
+    if (client == null || state == null) throw const ChannelException('sem conexão');
+    await client.send(message).timeout(const Duration(seconds: 5));
+  }
+
   Completer<void>? _waking;
   var _run = 0;
   Future<void> _loop = Future.value();
@@ -202,7 +213,9 @@ class DisplaySession {
       client = _client = await DisplayClient.connect(host, link.port, link.key, name: name);
       if (run != _run) return false;
       limit = Timer(firstMessage, client.close);
-      await for (final next in client.states()) {
+      await for (final next in client.states(onReply: (message) {
+        if (run == _run) onReply?.call(message);
+      })) {
         if (run != _run) break;
         if (!served) {
           served = true;
