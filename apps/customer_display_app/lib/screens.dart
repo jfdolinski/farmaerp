@@ -13,44 +13,38 @@ abstract final class Tones {
   static const surface = Color(0xFFFFFFFF);
   static const line = Color(0xFFCCD3DB);
   static const ok = Color(0xFF1E7A46);
+  static const wait = Color(0xFFF2B705);
   static const error = Color(0xFFB3261E);
+  /// Texto discreto sobre a tela escura.
+  static const faint = Color(0xFF9AA5B1);
   static const cream = Color(0xFFFFF8F0);
 }
 
 const _figures = [FontFeature.tabularFigures()];
 
-/// Caixa sem venda: o nome da loja e a situação do caixa.
+/// Caixa sem venda: a marca e a situação do caixa em destaque; a loja e a versão, discretas, no rodapé.
 class IdleScreen extends StatelessWidget {
-  const IdleScreen({super.key, required this.store, required this.cashier, this.updater});
+  const IdleScreen({super.key, required this.store, required this.cashier, this.updater, this.version = '', this.bar});
 
   final String store;
   final CashierStatus cashier;
 
   /// Atualização pronta para instalar (null sem nenhuma).
   final AppUpdater? updater;
+  final String version;
+
+  /// O que o cliente pode fazer (CPF e saldos).
+  final Widget? bar;
 
   @override
   Widget build(BuildContext context) => _Dark(
+    store: store,
+    version: version,
+    bar: bar,
     children: [
-      Text(
-        store.isEmpty ? 'Boas-vindas' : store,
-        key: const Key('idle-store'),
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Tones.cream, fontSize: 52, fontWeight: FontWeight.w600, height: 1.15),
-      ),
-      const SizedBox(height: 24),
-      Text(
-        switch (cashier) {
-          CashierStatus.open => 'Caixa aberto',
-          CashierStatus.blocked => 'Aguarde um momento',
-          CashierStatus.closed => 'Caixa fechado. Procure outro caixa.',
-        },
-        key: const Key('idle-cashier'),
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Tones.cream, fontSize: 32),
-      ),
-      const SizedBox(height: 40),
-      const _Mark(),
+      const _Mark(size: 120),
+      const SizedBox(height: 48),
+      _Status(cashier: cashier),
       if (updater case final update?) ...[
         const SizedBox(height: 40),
         const Text('Atualização pronta', textAlign: TextAlign.center, style: TextStyle(color: Tones.cream, fontSize: 22)),
@@ -68,7 +62,7 @@ class IdleScreen extends StatelessWidget {
         FilledButton(
           key: const Key('update-install'),
           style: FilledButton.styleFrom(
-            backgroundColor: Tones.cream,
+            backgroundColor: Tones.surface,
             foregroundColor: Tones.ink,
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
             textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
@@ -81,14 +75,43 @@ class IdleScreen extends StatelessWidget {
   );
 }
 
+/// Situação do caixa, para ver de longe.
+class _Status extends StatelessWidget {
+  const _Status({required this.cashier});
+
+  final CashierStatus cashier;
+
+  @override
+  Widget build(BuildContext context) {
+    final (text, background, color) = switch (cashier) {
+      CashierStatus.open => ('Caixa aberto', Tones.ok, Tones.surface),
+      CashierStatus.blocked => ('Aguarde um momento', Tones.wait, Tones.ink),
+      CashierStatus.closed => ('Caixa fechado.\nProcure outro caixa.', Tones.error, Tones.surface),
+    };
+    return Container(
+      key: const Key('idle-cashier'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(16)),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color, fontSize: 44, height: 1.2, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
 /// Venda concluída.
 class DoneScreen extends StatelessWidget {
-  const DoneScreen({super.key, required this.state});
+  const DoneScreen({super.key, required this.state, this.version = ''});
 
   final DisplayState state;
+  final String version;
 
   @override
   Widget build(BuildContext context) => _Dark(
+    version: version,
     children: [
       const Text(
         'Obrigado pela compra!',
@@ -109,15 +132,17 @@ class DoneScreen extends StatelessWidget {
 
 /// Sem caixa: pareamento ou reconexão. [onPair] nulo esconde o botão.
 class WaitingScreen extends StatelessWidget {
-  const WaitingScreen({super.key, required this.unpaired, required this.pairing, this.error, this.onPair});
+  const WaitingScreen({super.key, required this.unpaired, required this.pairing, this.error, this.onPair, this.version = ''});
 
   final bool unpaired;
   final bool pairing;
   final DisplayError? error;
   final VoidCallback? onPair;
+  final String version;
 
   @override
   Widget build(BuildContext context) => _Dark(
+    version: version,
     children: [
       const _Mark(),
       const SizedBox(height: 36),
@@ -157,7 +182,7 @@ class WaitingScreen extends StatelessWidget {
         FilledButton(
           key: const Key('waiting-pair'),
           style: FilledButton.styleFrom(
-            backgroundColor: Tones.cream,
+            backgroundColor: Tones.surface,
             foregroundColor: Tones.ink,
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
             textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
@@ -172,21 +197,33 @@ class WaitingScreen extends StatelessWidget {
 
 /// Venda aberta e pagamento: itens e valores, lado a lado no tablet deitado e um sobre o outro em pé.
 class SaleScreen extends StatelessWidget {
-  const SaleScreen({super.key, required this.state});
+  const SaleScreen({super.key, required this.state, this.bar});
 
   final DisplayState state;
+
+  /// O que o cliente pode fazer: no painel escuro, junto do total.
+  final Widget? bar;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final items = _Items(store: state.store, items: state.items);
+      final items = ColoredBox(
+        color: Tones.paper,
+        child: _Items(store: state.store, items: state.items),
+      );
       final totals = _Totals(state: state);
       if (box.maxWidth >= 720) {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: items),
-            SizedBox(width: (box.maxWidth * 0.36).clamp(280, 460).toDouble(), child: totals),
+            SizedBox(
+              width: (box.maxWidth * 0.36).clamp(280, 460).toDouble(),
+              child: ColoredBox(
+                color: Tones.ink,
+                child: Column(children: [Expanded(child: totals), ?bar]),
+              ),
+            ),
           ],
         );
       }
@@ -195,6 +232,7 @@ class SaleScreen extends StatelessWidget {
         children: [
           Expanded(child: items),
           ConstrainedBox(constraints: BoxConstraints(maxHeight: box.maxHeight * 0.5), child: totals),
+          ?bar,
         ],
       );
     },
@@ -396,41 +434,80 @@ class _Line extends StatelessWidget {
 }
 
 class _Dark extends StatelessWidget {
-  const _Dark({required this.children});
+  const _Dark({required this.children, this.store = '', this.version = '', this.bar});
 
   final List<Widget> children;
+  final String store;
+  final String version;
+  final Widget? bar;
 
   @override
-  Widget build(BuildContext context) => Container(
-    color: Tones.ink,
-    alignment: Alignment.center,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+  Widget build(BuildContext context) {
+    const style = TextStyle(color: Tones.faint, fontSize: 14);
+    return ColoredBox(
+      color: Tones.ink,
+      child: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: children),
+                ),
+              ),
+            ),
+          ),
+          ?bar,
+          if (store.isNotEmpty || version.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(store, key: const Key('idle-store'), maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                  ),
+                  if (version.isNotEmpty) Text('Versão $version', key: const Key('app-version'), style: style),
+                ],
+              ),
+            ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Mark extends StatelessWidget {
-  const _Mark();
+  const _Mark({this.size = 44});
+
+  /// Altura da figura; o nome acompanha.
+  final double size;
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Suri',
     excludeSemantics: true,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Image.asset('assets/suri_figure.png', height: 44, filterQuality: FilterQuality.medium),
-        const SizedBox(width: 10),
-        const Text(
-          'suri',
-          style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.w300, fontSize: 32, height: 1, letterSpacing: 3.2, color: Tones.cream),
-        ),
-      ],
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset('assets/suri_figure.png', height: size, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+          SizedBox(width: size * 0.23),
+          Text(
+            'suri',
+            style: TextStyle(
+              fontFamily: 'Outfit',
+              fontWeight: FontWeight.w300,
+              fontSize: size * 0.73,
+              height: 1,
+              letterSpacing: size * 0.073,
+              color: Tones.cream,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
