@@ -12,7 +12,7 @@ export interface CatalogState {
 }
 
 const MODE_TEXT: Record<CatalogState["mode"], string> = {
-  linked: "Segue o Catálogo: os dados e a tributação são atualizados uma vez ao dia.",
+  linked: "Segue o Catálogo. Com estoque, é atualizado todo dia. Sem estoque, só quando chega uma nota de compra ou quando você atualiza.",
   blocked:
     "Atualização bloqueada: o produto usa os dados e a tributação de quando foi bloqueado. Só muda quando alguém pedir para atualizar.",
   detached: "Desvinculado do Catálogo: os dados e a tributação são próprios deste produto e não mudam mais pelo Catálogo.",
