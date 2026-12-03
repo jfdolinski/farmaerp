@@ -11,6 +11,7 @@ import { crc32 } from 'node:zlib';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { DatabaseService } from './../src/database.service.js';
 import { AppModule } from './../src/app.module.js';
 import { ImportsService } from './../src/imports/imports.service.js';
 import { cancelXml, KEY, NFE_KEY, nfceXml, nfeXml } from './import-fixtures.js';
@@ -336,6 +337,66 @@ describe('importação das notas contra o banco real', () => {
       if (((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).status !== 'queued') break;
     }
     expect((await call('get', `/admin/imports/${id}`).expect(200)).body).toMatchObject({ status: 'failed', error: 'Arquivo compactado inválido ou corrompido.' });
+  });
+
+  describe('falha no meio do arquivo', () => {
+    const start = async (keys: string[]) => {
+      const code = `F${randomInt(1e9)}`;
+      const content = zip(keys.map((k, i) => [`n${i}.xml`, nfceXml().split(KEY).join(k).replace('<cProd>000123</cProd>', `<cProd>${code}</cProd>`)]));
+      const { id } = (await call('post', '/admin/imports').send({ fileName: 'notas.zip', size: content.length }).expect(201)).body as { id: string };
+      await call('put', `/admin/imports/${id}/parts/1`).set('Content-Type', 'application/octet-stream').send(content).expect(200);
+      await call('post', `/admin/imports/${id}/complete`).expect(200);
+      return id;
+    };
+    /** O banco responde com o erro na nota escolhida. */
+    const breakNote = (key: string, code: string) => {
+      const database = app.get(DatabaseService);
+      const original = database.withContext.bind(database);
+      return vi.spyOn(database, 'withContext').mockImplementation((fn, options) =>
+        original((client) => fn({
+          query: ((sql: string, params?: unknown[]) =>
+            sql.includes('app.import_nfce(') && String(params?.[2]).includes(key)
+              ? Promise.reject(Object.assign(new Error('falha simulada'), { code }))
+              : (client.query as (text: string, values?: unknown[]) => unknown)(sql, params)) as never,
+        }), options));
+    };
+    const run = async (id: string) => {
+      for (let i = 0; i < 20; i += 1) {
+        await app.get(ImportsService).tick();
+        if (((await call('get', `/admin/imports/${id}`).expect(200)).body as Json).status !== 'queued') break;
+      }
+      return (await call('get', `/admin/imports/${id}`).expect(200)).body as Json;
+    };
+    const migrator = async (sql: string, params: unknown[]) => {
+      const db = new pg.Client({
+        host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 5432), user: 'farmaerp_migrator',
+        password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
+      });
+      await db.connect();
+      await db.query(sql, params).finally(() => db.end());
+    };
+    const keys = () => [0, 1].map(() => Array.from({ length: 44 }, () => randomInt(10)).join(''));
+
+    it('nota recusada pelo banco vira falha no relatório, e as outras entram', async () => {
+      const [bad, good] = keys();
+      const id = await start([bad, good]);
+      const spy = breakNote(bad, 'FA226');
+      const report = await run(id).finally(() => spy.mockRestore());
+      expect(report).toMatchObject({ status: 'done', totals: { imported: 1, failed: 1 } });
+      expect(JSON.stringify(report)).toContain('FA743');
+    });
+
+    it('banco fora do ar não acusa o arquivo: espera e depois continua', async () => {
+      const [first, second] = keys();
+      const id = await start([first, second]);
+      for (const code of ['57P01', 'ECONNREFUSED', '40P01']) {
+        const spy = breakNote(second, code);
+        const report = await run(id).finally(() => spy.mockRestore());
+        expect(report).toMatchObject({ status: 'processing', error: null });
+        await migrator("UPDATE document_import SET locked_until = now() - interval '1 minute' WHERE id = $1", [id]);
+      }
+      expect(await run(id)).toMatchObject({ status: 'done', totals: { imported: 1, duplicate: 1, failed: 0 } });
+    });
   });
 
   it('Plataforma: o administrador escolhe o cliente e o arquivo entra no grupo dele, com o mesmo relatório', async () => {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import yauzl from 'yauzl';
 import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService, type DbClient } from '../database.service.js';
+import { getError } from '@farmaerp/error-catalog';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { detectArchive, extractArchive, extractedEntries } from './archive.js';
@@ -206,6 +207,26 @@ export async function openEntrySource(path: string): Promise<EntrySource> {
   };
 }
 
+/** Falha do banco no meio da importação: o arquivo não tem culpa. */
+class ImportDatabaseError extends Error {
+  constructor(readonly original: unknown) {
+    super('falha do banco na importação');
+  }
+
+  /** O banco recusou esta chamada (dado ou regra). Queda, espera estourada ou trava não contam. */
+  get refused(): boolean {
+    const code = (this.original as { code?: unknown } | null)?.code;
+    // 08 conexão, 25 transação, 40 trava, 53 recursos, 55 objeto em uso, 57 banco parando, 58 e XX internos.
+    return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) && !/^(08|25|40|53|55|57|58|XX|EA|EC|EH|EN|EP|ET)/.test(code) && code !== 'FA006';
+  }
+}
+
+/** Motivo que aparece na tela quando o arquivo não pôde ser lido. */
+const fileFailure = (error: unknown) =>
+  /^E[A-Z]+$/.test(String((error as { code?: unknown } | null)?.code ?? ''))
+    ? 'O servidor não conseguiu ler o arquivo. Envie de novo.'
+    : 'Arquivo compactado inválido ou corrompido.';
+
 /** Data de emissão para ordenar (sem data válida, vai para o fim). */
 const emittedTime = (value: string) => {
   const time = Date.parse(value);
@@ -294,12 +315,31 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
   async process(dir: string, id: string): Promise<ImportTotals> {
     const totals: ImportTotals = { entries: 0, models: {}, imported: 0, duplicate: 0, ignored: 0, failed: 0, canceled: 0, waiting: 0 };
     const cancels: { entry: string; key: string; at: string | null }[] = [];
+    const worker = <T>(fn: (client: DbClient) => Promise<T>): Promise<T> =>
+      this.worker(fn).catch((error: unknown) => {
+        throw new ImportDatabaseError(error);
+      });
     const record = (entry: string, key: string | null, model: string | null, result: string, reason: string) =>
-      this.worker((client) =>
+      worker((client) =>
         client.query('SELECT app.import_note_result($1, $2, $3, $4, $5, NULL, $6)', [id, entry, key, model, result, reason]),
       );
-    const store = async (name: string, function_: string, note: unknown) => {
-      const { rows } = await this.worker((client) =>
+    // Uma nota recusada pelo banco fica no relatório como falha e não para as outras.
+    const orFail = async (entry: string, key: string, model: string, work: () => Promise<void>) => {
+      try {
+        await work();
+      } catch (error) {
+        if (!(error instanceof ImportDatabaseError) || !error.refused) throw error;
+        this.logger.pino.warn({ context: 'ImportsService', importId: id, model, err: error.original }, 'nota recusada pelo banco');
+        await worker((client) =>
+          client.query('SELECT app.import_note_result($1, $2, $3, $4, $5, $6, $7)', [
+            id, entry, key, model, 'failed', 'FA743', getError('FA743').message,
+          ]),
+        );
+        totals.failed += 1;
+      }
+    };
+    const store = (name: string, function_: string, note: { access_key: string; model: string }) => orFail(name, note.access_key, note.model, async () => {
+      const { rows } = await worker((client) =>
         client.query<{ r: { result: keyof ImportTotals } }>(`SELECT app.${function_}($1, $2, $3::jsonb) AS r`, [
           id, name, JSON.stringify(note),
         ]),
@@ -308,11 +348,11 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
       if (result === 'imported' || result === 'duplicate' || result === 'ignored' || result === 'failed' || result === 'waiting') {
         totals[result] += 1;
       }
-    };
+    });
     let pendingNfe = 0;
     const nfce: { name: string; time: number }[] = [];
     const progress = (status: string | null, error: string | null) =>
-      this.worker((client) =>
+      worker((client) =>
         client.query('SELECT app.document_import_progress($1, $2::jsonb, $3, $4)', [id, JSON.stringify(totals), status, error]),
       );
     let source: EntrySource | null = null;
@@ -368,16 +408,23 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
         });
       }
       for (const cancel of cancels) {
-        await this.worker((client) =>
-          client.query('SELECT app.import_nfce_cancel($1, $2, $3, $4)', [id, cancel.entry, cancel.key, cancel.at]),
-        );
-        totals.canceled += 1;
+        await orFail(cancel.entry, cancel.key, cancel.key.slice(20, 22), async () => {
+          await worker((client) =>
+            client.query('SELECT app.import_nfce_cancel($1, $2, $3, $4)', [id, cancel.entry, cancel.key, cancel.at]),
+          );
+          totals.canceled += 1;
+        });
       }
       await progress('done', null);
       await rm(importFilePath(dir, id), { force: true });
       this.logger.pino.info({ context: 'ImportsService', importId: id, totals }, 'importação concluída');
     } catch (error) {
-      await progress('failed', 'Arquivo compactado inválido ou corrompido.');
+      if (error instanceof ImportDatabaseError) {
+        // O arquivo fica guardado: quando a reserva vencer (30 minutos), a fila continua de onde parou.
+        this.logger.pino.error({ context: 'ImportsService', importId: id, err: error.original }, 'importação parada por falha do banco; continua depois');
+        return totals;
+      }
+      await progress('failed', fileFailure(error));
       this.logger.pino.warn({ context: 'ImportsService', importId: id, err: error }, 'importação com arquivo inválido');
     } finally {
       await source?.dispose().catch(() => undefined);
