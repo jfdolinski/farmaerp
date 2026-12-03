@@ -1,6 +1,6 @@
 import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { SessionGuard } from '../auth/session.guard.js';
+import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -40,6 +40,7 @@ export class DfeController {
 
   /** Manifestação oficial à Sefaz em nome da empresa: só por pedido na tela, uma nota por vez. */
   @Post('purchase-summaries/:id/awareness')
+  @ClientOnly()
   @HttpCode(200)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   awareness(@Param('id') id: string) {
@@ -59,6 +60,7 @@ export class DfeController {
    * e baixa o XML; a rotina tenta de novo até a nota chegar ou a Sefaz recusar.
    */
   @Post('purchase-key-requests')
+  @ClientOnly()
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async requestByKey(@RequestBody() rawBody: unknown) {

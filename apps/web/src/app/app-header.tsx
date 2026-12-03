@@ -141,9 +141,10 @@ export function AppHeader({ user }: { user: CurrentUser }) {
     <>
       <Sidebar groups={menu(user)} />
       {user.viewing && (
-        <div className={shell.viewing} role="status">
+        <div className={`${shell.viewing} ${user.viewing.canChange ? shell.changing : ""}`} role="status">
           <span>
-            Você está vendo: <strong>{user.viewing.groupName}</strong>. Só para ver, até{" "}
+            {user.viewing.canChange ? "Você está alterando os dados de: " : "Você está vendo: "}
+            <strong>{user.viewing.groupName}</strong>. {user.viewing.canChange ? "Vale de verdade, até" : "Só para ver, até"}{" "}
             {new Date(user.viewing.endsAt).toLocaleTimeString("pt-BR", {
               timeZone: "America/Sao_Paulo",
               hour: "2-digit",

@@ -156,7 +156,8 @@ describe('administrador da plataforma vendo um cliente', () => {
     await ownerPool.query('INSERT INTO user_session (user_id, token_hash) VALUES ($1, $2)', [user.id, hash]);
     return hash;
   };
-  const enter = (user, hash, group) => asUser(user, (c) => c.query('SELECT app.enter_tenant($1, $2)', [hash, group]), { commit: true });
+  const enter = (user, hash, group, change = false, reason = null) =>
+    asUser(user, (c) => c.query('SELECT app.enter_tenant($1, $2, $3, $4)', [hash, group, change, reason]), { commit: true });
   const leave = (user, hash) => asUser(user, (c) => c.query('SELECT app.leave_tenant($1)', [hash]), { commit: true });
   const validate = async (hash) => (await ownerPool.query('SELECT app.validate_session($1) AS r', [hash])).rows[0].r;
   const log = (user) => asUser(user, (c) => c.query('SELECT * FROM app.list_platform_access()').then((r) => r.rows));
@@ -243,5 +244,131 @@ describe('administrador da plataforma vendo um cliente', () => {
     await expect(log(b.noBranchUser)).rejects.toSatisfy(hasCode('FA002'));
     await expect(asUser({ id: created.adminId }, (c) => c.query('SELECT * FROM platform_access'))).rejects.toSatisfy(hasCode('FA002'));
     await expect(ownerPool.query("UPDATE platform_access SET user_name = 'x'")).rejects.toBeTruthy();
+  });
+
+  it('para alterar: pede o motivo, e tudo fica com o nome de quem entrou, que não conta nem entra no PDV', async () => {
+    const created = await createTenant(platform);
+    const hash = await session(platform);
+    for (const reason of [null, ' abc ', 'x'.repeat(201)]) {
+      await expect(enter(platform, hash, created.groupId, true, reason)).rejects.toSatisfy(hasCode('FA526'));
+    }
+    await enter(platform, hash, created.groupId, true, ' Configuração inicial ');
+    const me = await validate(hash);
+    expect(me).toMatchObject({ platformAdmin: false, viewing: { actorId: platform.id, canChange: true } });
+    expect(me.userId).not.toBe(created.adminId);
+    expect(me.permissions).toContain('structure.manage');
+    const support = { id: me.userId };
+    expect((await log({ id: created.adminId }))[0]).toMatchObject({ can_change: true, reason: 'Configuração inicial' });
+
+    // Altera de verdade, com o usuário dele.
+    await asUser(support, (c) => c.query("UPDATE branch SET name = 'Matriz nova' WHERE id = $1", [created.branchId]), { commit: true });
+    const branch = (await ownerPool.query('SELECT name, updated_by FROM branch WHERE id = $1', [created.branchId])).rows[0];
+    expect(branch).toEqual({ name: 'Matriz nova', updated_by: support.id });
+    const name = await asUser({ id: created.adminId }, (c) => c.query('SELECT name FROM v_user_account WHERE id = $1', [support.id]).then((r) => r.rows[0].name));
+    expect(name).toBe(`${me.name} (Suri)`);
+    // Só daquele cliente.
+    expect(await asUser(support, (c) => c.query('SELECT count(*)::int AS n FROM branch WHERE id <> $1', [created.branchId]).then((r) => r.rows[0].n))).toBe(0);
+
+    // A segunda entrada usa o mesmo usuário; só ver volta ao administrador do cliente.
+    await enter(platform, hash, created.groupId, true, 'De novo aqui');
+    expect((await validate(hash)).userId).toBe(support.id);
+    await enter(platform, hash, created.groupId, false, 'ignorado');
+    expect(await validate(hash)).toMatchObject({ userId: created.adminId, viewing: { canChange: false } });
+    expect((await log({ id: created.adminId }))[0].reason).toBeNull();
+
+    // Não conta como usuário nem administrador do cliente, e não desce para o PDV.
+    const row = (await asUser(platform, (c) => c.query('SELECT * FROM app.list_tenants()').then((r) => r.rows))).find((r) => r.group_id === created.groupId);
+    expect(row.user_count).toBe(1);
+    // Mesmo se o usuário da plataforma for o mais antigo.
+    await ownerPool.query('ALTER TABLE user_account DISABLE TRIGGER USER');
+    try {
+      await ownerPool.query("UPDATE user_account SET created_at = now() - interval '1 year' WHERE id = $1", [support.id]);
+    } finally {
+      await ownerPool.query('ALTER TABLE user_account ENABLE TRIGGER USER');
+    }
+    await enter(platform, hash, created.groupId);
+    expect((await validate(hash)).userId).toBe(created.adminId);
+    await expect(ownerPool.query('UPDATE user_account SET is_active = false WHERE id = $1', [created.adminId])).rejects.toSatisfy(hasCode('FA405'));
+    const pdv = (await ownerPool.query('SELECT * FROM app.pdv_user_data($1, $2)', [created.branchId, [support.id, created.adminId]])).rows;
+    expect(pdv.find((r) => r.id === support.id).data).toBeNull();
+    expect(pdv.find((r) => r.id === created.adminId).data).not.toBeNull();
+  });
+
+  it('para alterar: senha, PIN e e-mail do administrador e notas fiscais ficam fora; o cliente não muda o usuário da plataforma', async () => {
+    const created = await createTenant(platform);
+    const hash = await session(platform);
+    await enter(platform, hash, created.groupId, true, 'Configuração inicial');
+    const support = { id: (await validate(hash)).userId };
+    const client = { id: created.adminId };
+    const run = (user, sql, params = []) => asUser(user, (c) => c.query(sql, params));
+    // Direto na tabela, sem a permissão da API no caminho: só os gatilhos.
+    const direct = async (user, sql, params) => {
+      const c = await ownerPool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query("SELECT set_config('app.user_id', $1, true)", [user.id]);
+        await c.query(sql, params);
+      } finally {
+        await c.query('ROLLBACK');
+        c.release();
+      }
+    };
+    await expect(run(support, 'SELECT app.set_temporary_password($1, $2, $3)', [client.id, 'x', ''])).rejects.toSatisfy(hasCode('FA528'));
+    await expect(run(support, "UPDATE user_account SET email = 'outro@x.test' WHERE id = $1", [client.id])).rejects.toSatisfy(hasCode('FA528'));
+    await expect(run(support, 'UPDATE user_account SET is_active = false WHERE id = $1', [client.id])).rejects.toSatisfy(hasCode('FA528'));
+    await expect(direct(support, 'UPDATE user_role SET deleted_at = now() WHERE user_id = $1', [client.id])).rejects.toSatisfy(hasCode('FA528'));
+    // Outro usuário do cliente, sim.
+    const other = await asUser(support, (c) => c.query(
+      "INSERT INTO user_account (economic_group_id, name, email) VALUES ($1, 'Balconista', $2) RETURNING id", [created.groupId, `b-${tag()}@x.test`]), { commit: true });
+    await run(support, 'SELECT app.set_temporary_password($1, $2, $3)', [other.rows[0].id, 'x', '']);
+
+    for (const table of ['central_nfe', 'fiscal_document', 'fiscal_event', 'fiscal_number_void', 'nfe_correction', 'nfce_resend_request']) {
+      const attempt = async (user) => {
+        const c = await ownerPool.connect();
+        try {
+          await c.query('BEGIN');
+          await c.query("SELECT set_config('app.user_id', $1, true)", [user.id]);
+          return await c.query(`INSERT INTO ${table} DEFAULT VALUES`).then(() => null, (error) => error);
+        } finally {
+          await c.query('ROLLBACK');
+          c.release();
+        }
+      };
+      expect(hasCode('FA529')(await attempt(support)), table).toBe(true);
+      expect(hasCode('FA529')(await attempt(client)), table).toBe(false);
+    }
+
+    for (const [user, sql, params] of [
+      [client, 'UPDATE user_account SET name = $2 WHERE id = $1', [support.id, 'Outro nome']],
+      [client, 'UPDATE user_role SET deleted_at = now() WHERE user_id = $1', [support.id]],
+      [client, "INSERT INTO user_account (economic_group_id, name, platform_user_id) VALUES ($1, 'Falso', $2)", [created.groupId, client.id]],
+      [client, 'UPDATE user_account SET platform_user_id = $1 WHERE id = $2', [client.id, other.rows[0].id]],
+    ]) {
+      await expect(direct(user, sql, params)).rejects.toSatisfy(hasCode('FA527'));
+    }
+    await expect(ownerPool.query("INSERT INTO user_credential (user_id, password_hash, must_change_password) VALUES ($1, 'x', false)", [support.id])).rejects.toSatisfy(hasCode('FA527'));
+    // Deixando a plataforma, o acesso acaba na hora.
+    await ownerPool.query('UPDATE platform_admin SET deleted_at = now() WHERE user_id = $1', [platform.id]);
+    try {
+      expect((await validate(hash)).userId).toBe(platform.id);
+    } finally {
+      await ownerPool.query('UPDATE platform_admin SET deleted_at = NULL WHERE user_id = $1', [platform.id]);
+    }
+  });
+
+  it('senha temporária nova do administrador do cliente', async () => {
+    const data = tenantData();
+    const created = await createTenant(platform, data);
+    const theirs = await session({ id: created.adminId });
+    const reset = (user, group, hash = 'hash-novo') => asUser(user, (c) =>
+      c.query('SELECT app.reset_tenant_admin_password($1, $2, $3) AS e', [group, hash, '']).then((r) => r.rows[0].e), { commit: true });
+    await expect(reset(b.admin, created.groupId)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(reset(platform, a.group.id)).rejects.toSatisfy(hasCode('FA525'));
+    await expect(reset(platform, created.branchId)).rejects.toSatisfy(hasCode('FA524'));
+    await expect(reset(platform, created.groupId, ' ')).rejects.toSatisfy(hasCode('FA005'));
+    expect(await reset(platform, created.groupId)).toBe(data.admin.email);
+    expect((await ownerPool.query('SELECT password_hash, must_change_password FROM user_credential WHERE user_id = $1', [created.adminId])).rows)
+      .toEqual([{ password_hash: 'hash-novo', must_change_password: true }]);
+    expect(await validate(theirs)).toBeNull();
   });
 });

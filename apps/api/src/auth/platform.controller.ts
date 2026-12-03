@@ -70,12 +70,28 @@ export class PlatformAccessController {
     return { status: 'ok' };
   }
 
+  /** Só para ver; com change, para alterar, e aí o motivo é obrigatório (o banco confere). */
   @Post(':groupId')
   @HttpCode(200)
-  async enter(@Param('groupId') groupId: string, @Req() request: AuthenticatedRequest) {
+  async enter(@Param('groupId') groupId: string, @RequestBody() rawBody: unknown, @Req() request: AuthenticatedRequest) {
     const id = requireUuid(groupId);
-    await this.database.withContext((client) => client.query('SELECT app.enter_tenant($1, $2)', [request.sessionTokenHash, id]));
+    const body = asBody(rawBody ?? {});
+    const params = [request.sessionTokenHash, id, body.change === true, optionalText(body, 'reason', 200)];
+    await this.database.withContext((client) => client.query('SELECT app.enter_tenant($1, $2, $3, $4)', params));
     return { status: 'ok' };
+  }
+
+  /** Senha temporária nova do administrador do cliente. Aparece uma única vez, só nesta resposta. */
+  @Post(':groupId/password')
+  @HttpCode(200)
+  async password(@Param('groupId') groupId: string, @Req() request: AuthenticatedRequest) {
+    const id = requireUuid(groupId);
+    const temporaryPassword = generateTemporaryPassword();
+    const hash = await hashPassword(temporaryPassword);
+    const email = await this.database.withContext(async (client) =>
+      (await client.query<{ email: string }>('SELECT app.reset_tenant_admin_password($1, $2, $3) AS email', [id, hash, request.ip ?? ''])).rows[0].email,
+    );
+    return { email, temporaryPassword };
   }
 }
 

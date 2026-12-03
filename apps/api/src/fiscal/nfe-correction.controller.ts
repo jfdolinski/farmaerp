@@ -1,7 +1,7 @@
 import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { buildCorrectionPdf } from '@farmaerp/fiscal-js';
 import type { Response } from 'express';
-import { SessionGuard } from '../auth/session.guard.js';
+import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -32,6 +32,7 @@ export class NfeCorrectionController {
 
   /** Envia a carta à Sefaz e registra. */
   @Post(':kind/:id')
+  @ClientOnly()
   @HttpCode(200)
   send(@Param('kind') kind: string, @Param('id') id: string, @RequestBody() rawBody: unknown) {
     const text = correctionText(requireText(asBody(rawBody), 'text', 4000));

@@ -1,7 +1,7 @@
 import { Controller, Get, HttpCode, Inject, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { SessionGuard } from '../auth/session.guard.js';
+import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
 import { requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -71,6 +71,7 @@ export class SalesController {
 
   /** Pede ao caixa da venda que reenvie (ou emita) a NFC-e; o pedido desce na próxima sincronização. */
   @Post(':id/nfce-resend')
+  @ClientOnly()
   @HttpCode(201)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   requestNfceResend(@Param('id') id: string) {

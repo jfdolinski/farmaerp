@@ -1,7 +1,7 @@
 import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { buildDanfe } from '@farmaerp/fiscal-js';
 import type { Response } from 'express';
-import { SessionGuard } from '../auth/session.guard.js';
+import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireUuid } from '../common/parse.js';
 import { reasonOf } from './fiscal-documents.controller.js';
 import { DatabaseService } from '../database.service.js';
@@ -19,6 +19,7 @@ export class CentralNfeController {
 
   /** Emite a NF-e da devolução ao fornecedor (ou transmite de novo a que ficou pendente). */
   @Post('purchase-returns/:id/nfe')
+  @ClientOnly()
   @HttpCode(200)
   emit(@Param('id') id: string) {
     return this.nfe.emitReturn(requireUuid(id));
@@ -26,6 +27,7 @@ export class CentralNfeController {
 
   /** Emite a NF-e da transferência entre filiais (ou transmite de novo a que ficou pendente). */
   @Post('stock-transfers/:id/nfe')
+  @ClientOnly()
   @HttpCode(200)
   emitTransfer(@Param('id') id: string) {
     return this.nfe.emitTransfer(requireUuid(id));
@@ -58,6 +60,7 @@ export class CentralNfeController {
 
   /** Cancela a NF-e da central (devolução ou transferência) na Sefaz: só a nota. */
   @Post('central-nfe/:id/cancel')
+  @ClientOnly()
   @HttpCode(200)
   cancel(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     return this.nfe.cancel(requireUuid(id), reasonOf(asBody(rawBody)));

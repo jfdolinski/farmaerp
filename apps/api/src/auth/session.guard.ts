@@ -21,8 +21,11 @@ export interface SessionUser {
   mustChangePassword: boolean;
   /** Administra a plataforma (cadastra empresas como clientes separados). */
   platformAdmin?: boolean;
-  /** Administrador da plataforma só vendo um cliente: userId e permissions são os do administrador do cliente. */
-  viewing?: { actorId: string; groupName: string; endsAt: string };
+  /**
+   * Administrador da plataforma dentro de um cliente. Só vendo: userId é o do administrador do cliente.
+   * Para alterar (canChange): userId é o do usuário dele naquele cliente, e o histórico mostra o nome dele.
+   */
+  viewing?: { actorId: string; groupName: string; endsAt: string; canChange: boolean };
 }
 
 export type AuthenticatedRequest = Request & {
@@ -37,6 +40,11 @@ export const AllowPendingPasswordChange = () =>
   SetMetadata(ALLOW_PENDING_PASSWORD_CHANGE, true);
 
 const WHILE_VIEWING = 'whileViewing';
+
+const CLIENT_ONLY = 'clientOnly';
+
+/** Notas fiscais e senha: só o próprio cliente, nunca a plataforma dentro dele (o banco também recusa as notas). */
+export const ClientOnly = () => SetMetadata(CLIENT_ONLY, true);
 
 /** Rotas que funcionam mesmo vendo um cliente, com o usuário de quem entrou: sair do cliente e da sessão. */
 export const AllowWhileViewing = () => SetMetadata(WHILE_VIEWING, true);
@@ -69,9 +77,13 @@ export class SessionGuard implements CanActivate {
     // Só vendo um cliente: nenhuma alteração passa daqui, e o banco abre as transações só de leitura.
     const asActor = this.reflector.getAllAndOverride<boolean>(WHILE_VIEWING, [context.getHandler(), context.getClass()]);
     if (user.viewing && !asActor) {
-      if (!requestContext || (request.method !== 'GET' && request.method !== 'HEAD')) throw new AppError('FA523');
+      const reads = request.method === 'GET' || request.method === 'HEAD';
+      if (!requestContext || (!user.viewing.canChange && !reads)) throw new AppError('FA523');
+      if (this.reflector.getAllAndOverride<boolean>(CLIENT_ONLY, [context.getHandler(), context.getClass()])) {
+        throw new AppError('FA529');
+      }
       requestContext.actorId = user.viewing.actorId;
-      requestContext.readOnly = true;
+      requestContext.readOnly = !user.viewing.canChange;
     }
     if (requestContext) {
       requestContext.userId = user.viewing && asActor ? user.viewing.actorId : user.userId;

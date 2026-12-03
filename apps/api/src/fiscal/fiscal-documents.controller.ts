@@ -1,7 +1,7 @@
 import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { buildDanfe } from '@farmaerp/fiscal-js';
 import type { Response } from 'express';
-import { SessionGuard } from '../auth/session.guard.js';
+import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -68,6 +68,7 @@ export class FiscalDocumentsController {
   }
 
   @Post('voids')
+  @ClientOnly()
   async createVoid(@RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
     const branchId = requireUuid(body.branchId);
@@ -110,24 +111,28 @@ export class FiscalDocumentsController {
   }
 
   @Post(':id/consult')
+  @ClientOnly()
   @HttpCode(200)
   consult(@Param('id') id: string) {
     return this.actions.consult(requireUuid(id));
   }
 
   @Post(':id/resend')
+  @ClientOnly()
   @HttpCode(200)
   resend(@Param('id') id: string) {
     return this.actions.resend(requireUuid(id));
   }
 
   @Post(':id/cancel')
+  @ClientOnly()
   @HttpCode(200)
   cancel(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     return this.actions.cancel(requireUuid(id), reasonOf(asBody(rawBody)));
   }
 
   @Post(':id/dismiss')
+  @ClientOnly()
   @HttpCode(200)
   async dismiss(@Param('id') id: string) {
     const documentId = requireUuid(id);

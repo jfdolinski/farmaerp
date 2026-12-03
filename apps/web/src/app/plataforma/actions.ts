@@ -44,15 +44,37 @@ export async function createTenant(_previous: TenantState, form: FormData): Prom
   return { created: { name: body.groupName, email: body.admin.email.toLowerCase(), temporaryPassword: result.data.temporaryPassword } };
 }
 
-/** Entra no cliente só para ver. */
+/** Entra no cliente: só para ver ou, com o motivo, para alterar. */
 export async function enterTenant(_previous: { error?: ApiError }, form: FormData): Promise<{ error?: ApiError }> {
-  const result = await apiFetch(`/platform/access/${encodeURIComponent(text(form, "groupId"))}`, { method: "POST" });
+  const result = await apiFetch(`/platform/access/${encodeURIComponent(text(form, "groupId"))}`, {
+    method: "POST",
+    body: { change: text(form, "change") === "1", reason: optional(form, "reason") },
+  });
   if (!result.ok) {
     if (result.error.code === "FA402") redirect("/login?next=/plataforma&expired=1");
     if (result.error.code === "FA403") redirect("/trocar-senha");
     return { error: result.error };
   }
   redirect("/");
+}
+
+export interface TenantPasswordState {
+  error?: ApiError;
+  created?: { email: string; temporaryPassword: string };
+}
+
+/** Senha temporária nova do administrador do cliente. Volta só nesta resposta. */
+export async function resetTenantPassword(_previous: TenantPasswordState, form: FormData): Promise<TenantPasswordState> {
+  const result = await apiFetch<{ email: string; temporaryPassword: string }>(
+    `/platform/access/${encodeURIComponent(text(form, "groupId"))}/password`,
+    { method: "POST" },
+  );
+  if (!result.ok) {
+    if (result.error.code === "FA402") redirect("/login?next=/plataforma&expired=1");
+    if (result.error.code === "FA403") redirect("/trocar-senha");
+    return { error: result.error };
+  }
+  return { created: result.data };
 }
 
 export interface IssuerDecisionState {

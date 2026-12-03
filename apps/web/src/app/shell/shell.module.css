@@ -229,6 +229,12 @@
   font-size: 0.875rem;
 }
 
+.viewing.changing {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
 .userName {
   font-weight: 500;
 }

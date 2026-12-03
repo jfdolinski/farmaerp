@@ -29,6 +29,8 @@ interface PlatformAccessRow {
   user_name: string;
   started_at: string;
   ended_at: string | null;
+  can_change: boolean;
+  reason: string | null;
 }
 
 export default function UsersPage() {
@@ -169,14 +171,15 @@ async function UsersData({ user }: { user: CurrentUser }) {
         <section className={styles.card}>
           <h2>Entradas da plataforma</h2>
           <p className={styles.hint}>
-            Cada vez que o administrador do Suri entrou para ver os dados da sua empresa. Ele só vê: nada pode ser
-            alterado.
+            Cada vez que o administrador do Suri entrou nos dados da sua empresa, só para ver ou para alterar. O que
+            ele altera fica no histórico com o nome dele. Notas fiscais e a sua senha ficam fora.
           </p>
           <div className={styles.tableWrap}>
             <table>
               <thead>
                 <tr>
                   <th>Quem</th>
+                  <th>Para</th>
                   <th>Entrou</th>
                   <th>Saiu</th>
                 </tr>
@@ -185,6 +188,10 @@ async function UsersData({ user }: { user: CurrentUser }) {
                 {access.data.map((row) => (
                   <tr key={row.id}>
                     <td>{row.user_name}</td>
+                    <td>
+                      {row.can_change ? "Alterar" : "Só ver"}
+                      {row.reason && <small>{row.reason}</small>}
+                    </td>
                     <td>{dateTimeText(row.started_at)}</td>
                     <td>{row.ended_at ? dateTimeText(row.ended_at) : "Vendo agora"}</td>
                   </tr>
