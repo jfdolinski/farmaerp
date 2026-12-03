@@ -61,12 +61,29 @@ class PosAuth {
   /// quando a câmera abre ou falha.
   Set<AuthMethod> available;
 
+  /// A câmera deste terminal não existe ou falhou. Num caixa só facial, o vendedor e as liberações
+  /// voltam a aceitar o PIN enquanto ela não funciona, para a loja não parar; a entrada no caixa
+  /// continua com a liberação do gerente.
+  bool Function() cameraUnavailable = () => true;
+
+  /// Formas de entrar que este caixa aceita (escolha da retaguarda, vale sem internet).
+  Set<AuthMethod> get terminalMethods {
+    final codes = database.authMethods;
+    return {for (final method in AuthMethod.values) if (codes.contains(method.code)) method};
+  }
+
+  /// O caixa aceita a câmera.
+  bool get acceptsFace => terminalMethods.contains(AuthMethod.face);
+
+  /// Formas aceitas no cadastro da pessoa e neste caixa.
+  Set<AuthMethod> methodsOf(LocalUser user) => allowedMethods(user.authMode).intersection(terminalMethods);
+
   /// Formas que a pessoa pode usar neste terminal agora.
-  Set<AuthMethod> usableBy(LocalUser user) => allowedMethods(user.authMode).intersection(available);
+  Set<AuthMethod> usableBy(LocalUser user) => methodsOf(user).intersection(available);
 
   /// Na entrada por código, a pessoa não pode usar o PIN (só câmera ou só digital): o gerente
   /// libera. Vale também quando a câmera ou o leitor falham.
-  bool needsRelease(LocalUser user) => !allowedMethods(user.authMode).contains(AuthMethod.pin);
+  bool needsRelease(LocalUser user) => !methodsOf(user).contains(AuthMethod.pin);
 
   /// Pessoa pelo código digitado (sem conferir nada ainda).
   LocalUser? userByCodeText(String codeText) {
@@ -80,13 +97,15 @@ class PosAuth {
     String pin, {
     String? permission,
     AuthPurpose purpose = AuthPurpose.approval,
+    // Liberar a entrada e cadastrar o rosto: o PIN de quem libera vale em qualquer caixa.
+    bool anyTerminal = false,
   }) async {
     final user = userByCodeText(codeText);
     // Código desconhecido e PIN errado dão a mesma mensagem: não revela quem existe.
     if (user == null) throw const PosException('FA966');
     // Reconhecida pela câmera agora há pouco: o vale vale uma vez, no lugar do PIN.
     final ticket = _faceTicket;
-    if (pin.isEmpty && ticket != null && ticket.userId == user.id) {
+    if (pin.isEmpty && ticket != null && ticket.userId == user.id && acceptsFace) {
       _faceTicket = null;
       final now = _clock();
       if (now.difference(ticket.at) <= faceTicketValidity) {
@@ -96,6 +115,8 @@ class PosAuth {
       }
     }
     if (!allowedMethods(user.authMode).contains(AuthMethod.pin)) throw const PosException('FA820');
+    final pinHere = terminalMethods.contains(AuthMethod.pin) || anyTerminal || (purpose != AuthPurpose.login && cameraUnavailable());
+    if (!pinHere) throw const PosException('FA514');
     if (user.pinHash == null) throw const PosException('FA968');
 
     final now = _clock();
@@ -135,7 +156,7 @@ class PosAuth {
     final user = userByCodeText(codeText);
     if (user == null) throw const PosException('FA966');
     if (permission != null && !user.can(permission)) throw const PosException('FA969');
-    final manager = await verify(managerCode, managerPin);
+    final manager = await verify(managerCode, managerPin, anyTerminal: true);
     if (manager.id == user.id || !manager.can('users.release_login')) throw const PosException('FA821');
     _record(user, 'success', purpose, 'manager_release', authorizedBy: manager.id, now: _clock());
     logger?.info('Entrada liberada pelo gerente', fields: {'user_code': user.code, 'manager_code': manager.code});
@@ -148,12 +169,14 @@ class PosAuth {
   static const faceTicketValidity = Duration(seconds: 60);
 
   void grantFace(LocalUser user) {
+    if (!acceptsFace) throw const PosException('FA514');
     if (!allowedMethods(user.authMode).contains(AuthMethod.face)) throw const PosException('FA824');
     _faceTicket = (userId: user.id, at: _clock());
   }
 
   /// Pessoa reconhecida pela câmera (com prova de vida). Quem não entra pela câmera recebe FA824.
   LocalUser acceptFace(LocalUser user, {String? permission, AuthPurpose purpose = AuthPurpose.login}) {
+    if (!acceptsFace) throw const PosException('FA514');
     if (!allowedMethods(user.authMode).contains(AuthMethod.face)) throw const PosException('FA824');
     if (permission != null && !user.can(permission)) throw const PosException('FA969');
     _record(user, 'success', purpose, AuthMethod.face.code, now: _clock());

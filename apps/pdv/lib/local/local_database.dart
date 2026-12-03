@@ -2623,6 +2623,13 @@ class LocalDatabase {
   /// Vendedor fixo do terminal (autoatendimento).
   String? get fixedSellerId => fiscal?['fixed_seller_id'] as String?;
 
+  /// Formas de entrar aceitas neste caixa. Sem a escolha da central, só o PIN.
+  Set<String> get authMethods {
+    final value = fiscal?['auth_methods'];
+    final known = value is List ? value.whereType<String>().where(const {'pin', 'face', 'fingerprint'}.contains).toSet() : <String>{};
+    return known.isEmpty ? const {'pin'} : known;
+  }
+
   /// Prazo de devolução da filial, em dias.
   int get returnDays => (fiscal?['return_days'] as num?)?.toInt() ?? 7;
 

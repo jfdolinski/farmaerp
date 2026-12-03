@@ -616,6 +616,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Permita o uso da câmera nas configurações do Android e tente de novo.',
     retryable: true,
   ),
+  'FA513': ErrorCatalogEntry(
+    code: 'FA513',
+    message: 'Escolha pelo menos uma forma de entrar: PIN ou facial.',
+    action: 'A digital fica disponível quando houver um leitor configurado.',
+    retryable: true,
+  ),
+  'FA514': ErrorCatalogEntry(
+    code: 'FA514',
+    message: 'Este caixa não aceita esta forma de entrar.',
+    action: 'Use a outra forma ou peça ao gerente para liberar a entrada.',
+    retryable: true,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

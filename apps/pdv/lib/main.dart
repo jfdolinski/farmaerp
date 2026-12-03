@@ -303,6 +303,7 @@ Future<void> main() async {
   // Rosto: por enquanto só no Windows (no Linux, PIN e liberação do gerente).
   final face = Platform.isWindows ? FaceService(camera: LiteFaceCamera.new, engine: OnnxFaceEngine.open) : null;
   pos.face = face;
+  pos.auth.cameraUnavailable = () => face == null || face.unavailable;
   // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
   final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger);
   unawaited(customerDisplay.start());
