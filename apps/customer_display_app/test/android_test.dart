@@ -17,6 +17,7 @@ void main() {
     expect(manifest, contains('android.permission.INTERNET'));
     expect(manifest, contains('android.permission.CAMERA'));
     expect(manifest, contains('android.permission.REQUEST_INSTALL_PACKAGES'));
+    expect(manifest, contains('android.permission.VIBRATE'));
     expect(manifest, contains('android:allowBackup="false"'));
   });
 

@@ -7,11 +7,17 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.view.WindowManager
 import com.google.zxing.integration.android.IntentIntegrator
@@ -25,14 +31,70 @@ import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
+    private var sounds: SoundPool? = null
+    private var tapSound = 0
+    private var saleDoneSound = 0
+    private var cashierOpenSound = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Os botões de volume do tablet regulam os sons do app.
+        volumeControlStream = AudioManager.STREAM_MUSIC
+    }
+
+    /** Sons carregados de antemão: tocam na hora. */
+    private fun loadSounds() {
+        if (sounds != null) return
+        try {
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attributes).build()
+            tapSound = pool.load(this, R.raw.tap, 1)
+            saleDoneSound = pool.load(this, R.raw.sale_done, 2)
+            cashierOpenSound = pool.load(this, R.raw.cashier_open, 2)
+            sounds = pool
+        } catch (_: Exception) {
+            // Tablet sem áudio: o app segue sem som.
+        }
+    }
+
+    private fun play(sound: Int) {
+        sounds?.play(sound, 1f, 1f, if (sound == tapSound) 1 else 2, 0, 1f)
+    }
+
+    /** Vibração curta; sem motor, não faz nada. */
+    private fun vibrate() {
+        try {
+            @Suppress("DEPRECATION")
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(20)
+            }
+        } catch (_: Exception) {
+            // Vibração é só um extra.
+        }
+    }
+
+    override fun onDestroy() {
+        sounds?.release()
+        sounds = null
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        loadSounds()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "customer_display/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -40,6 +102,19 @@ class MainActivity : FlutterActivity() {
                     "version" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)
                     "cacheDir" -> result.success(cacheDir.path)
                     "install" -> install(File(call.arguments as String), result)
+                    "tap" -> {
+                        play(tapSound)
+                        vibrate()
+                        result.success(null)
+                    }
+                    "saleDone" -> {
+                        play(saleDoneSound)
+                        result.success(null)
+                    }
+                    "cashierOpen" -> {
+                        play(cashierOpenSound)
+                        result.success(null)
+                    }
                     "close" -> {
                         result.success(null)
                         finishAndRemoveTask()

@@ -27,7 +27,7 @@ class CustomerDisplayApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Suri Cliente',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Tones.ink), scaffoldBackgroundColor: Tones.paper),
+    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Tones.ink), scaffoldBackgroundColor: Tones.paper, splashFactory: NoSplash.splashFactory),
     home: DisplayHome(store: store, scan: scan, session: session, device: device, updater: updater),
   );
 }
@@ -65,6 +65,10 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
   DisplayError? _error;
   String _version = '';
 
+  /// O que o tablet viu por último, para o som tocar só na mudança (e não ao conectar de novo).
+  DisplayPhase? _lastPhase;
+  bool _wasClosed = false;
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +92,27 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
       if (mounted) setState(() => _version = version);
     } catch (_) {
       // Sem a versão, o rodapé só não a mostra.
+    }
+  }
+
+  /// Som e vibração são enfeite: se o tablet recusar, nada muda.
+  void _feedback(Future<void> Function() play) => unawaited(play().catchError((_) {}));
+
+  void _sounds() {
+    final state = _session.state;
+    if (state == null) return;
+    final last = _lastPhase;
+    _lastPhase = state.phase;
+    if (state.phase == DisplayPhase.done && last != null && last != DisplayPhase.done) _feedback(widget.device.saleDoneSound);
+    switch (state.cashier) {
+      case CashierStatus.closed:
+        _wasClosed = true;
+      // Só do fechado para o aberto, mesmo passando por "Aguarde": a troca de vendedor não conta.
+      case CashierStatus.open when _wasClosed:
+        _wasClosed = false;
+        _feedback(widget.device.cashierOpenSound);
+      case CashierStatus.open || CashierStatus.blocked:
+        break;
     }
   }
 
@@ -149,6 +174,7 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
         });
       }
     });
+    _sounds();
     _watchClose();
   }
 
@@ -214,7 +240,11 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
     return PopScope(
       // O botão voltar do tablet não fecha a tela do cliente.
       canPop: false,
-      child: Scaffold(backgroundColor: Tones.ink, body: SafeArea(child: screen)),
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _feedback(widget.device.tap),
+        child: Scaffold(backgroundColor: Tones.ink, body: SafeArea(child: screen)),
+      ),
     );
   }
 }

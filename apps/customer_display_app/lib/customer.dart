@@ -184,6 +184,24 @@ class _CustomerLayerState extends State<CustomerLayer> {
     }
   }
 
+  /// Montado uma vez só: digitar redesenha apenas os números e o Confirmar.
+  late final Widget _keypad = RepaintBoundary(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final row in const ['123', '456', '789'])
+          Row(children: [for (final digit in row.split('')) Expanded(child: _Digit(label: digit, onPressed: () => _type(digit)))]),
+        Row(
+          children: [
+            Expanded(child: _Digit(label: '⌫', id: 'erase', onPressed: _erase)),
+            Expanded(child: _Digit(label: '0', onPressed: () => _type('0'))),
+            const Expanded(child: SizedBox()),
+          ],
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final bar = _bar();
@@ -288,15 +306,7 @@ class _CustomerLayerState extends State<CustomerLayer> {
           ),
         if (_sending) const _Note('Aguarde…'),
         const SizedBox(height: 12),
-        for (final row in const ['123', '456', '789'])
-          Row(children: [for (final digit in row.split('')) Expanded(child: _Digit(label: digit, onPressed: () => _type(digit)))]),
-        Row(
-          children: [
-            Expanded(child: _Digit(label: '⌫', id: 'erase', onPressed: _erase)),
-            Expanded(child: _Digit(label: '0', onPressed: () => _type('0'))),
-            const Expanded(child: SizedBox()),
-          ],
-        ),
+        _keypad,
         const SizedBox(height: 16),
         _Action(key: const Key('customer-ok'), label: 'Confirmar', onPressed: _ready ? _confirm : null),
         TextButton(
@@ -376,7 +386,8 @@ class _Action extends StatelessWidget {
   );
 }
 
-class _Digit extends StatelessWidget {
+/// Tecla que responde ao encostar o dedo, sem esperar soltar nem animação.
+class _Digit extends StatefulWidget {
   const _Digit({required this.label, required this.onPressed, this.id});
 
   final String label;
@@ -384,18 +395,45 @@ class _Digit extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
+  State<_Digit> createState() => _DigitState();
+}
+
+class _DigitState extends State<_Digit> {
+  bool _down = false;
+
+  void _release(PointerEvent _) {
+    // O painel pode ter fechado com o dedo ainda na tela.
+    if (mounted) setState(() => _down = false);
+  }
+
+  @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(4),
-    child: OutlinedButton(
-      key: Key('digit-${id ?? label}'),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(64, 60),
-        backgroundColor: Tones.surface,
-        foregroundColor: Tones.ink,
-        textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+    child: Semantics(
+      button: true,
+      label: widget.id == null ? widget.label : 'Apagar',
+      onTap: widget.onPressed,
+      excludeSemantics: true,
+      child: Listener(
+        key: Key('digit-${widget.id ?? widget.label}'),
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) {
+          setState(() => _down = true);
+          widget.onPressed();
+        },
+        onPointerUp: _release,
+        onPointerCancel: _release,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _down ? Tones.faint : Tones.surface,
+            border: Border.all(color: Tones.faint),
+            borderRadius: BorderRadius.circular(32),
+          ),
+          child: Text(widget.label, style: const TextStyle(color: Tones.ink, fontSize: 26, fontWeight: FontWeight.w600)),
+        ),
       ),
-      onPressed: onPressed,
-      child: Text(label, semanticsLabel: id == null ? null : 'Apagar'),
     ),
   );
 }

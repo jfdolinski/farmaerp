@@ -39,6 +39,23 @@ class _Device extends DeviceApp {
 
   @override
   Future<void> close() async => closed++;
+
+  int taps = 0;
+  final sounds = <String>[];
+
+  /// Como num tablet que recusa o som.
+  bool mute = false;
+
+  @override
+  Future<void> tap() async {
+    taps++;
+    if (mute) throw PlatformException(code: 'mute');
+  }
+
+  @override
+  Future<void> saleDoneSound() async => sounds.add('done');
+  @override
+  Future<void> cashierOpenSound() async => sounds.add('open');
 }
 
 class _Session extends DisplaySession {
@@ -364,6 +381,61 @@ void main() {
     // A loja e a versão, pequenas, no rodapé.
     expect(tester.widget<Text>(find.text('Loja')).style!.fontSize, lessThanOrEqualTo(16));
     expect(tester.widget<Text>(find.text('Versão 0.1.8')).style!.fontSize, lessThanOrEqualTo(16));
+  });
+
+  testWidgets('sons: venda concluída uma vez; aberto só vindo de fechado', (tester) async {
+    await open(tester);
+    Future<void> show(DisplayPhase phase, [CashierStatus cashier = CashierStatus.open]) async {
+      session.emit(LinkStatus.connected, DisplayState(phase: phase, cashier: cashier));
+      await tester.pump();
+    }
+
+    // Ao conectar, nada toca, nem com a venda já concluída.
+    await show(DisplayPhase.done);
+    await show(DisplayPhase.idle);
+    expect(device.sounds, isEmpty);
+    await show(DisplayPhase.sale);
+    await show(DisplayPhase.paying);
+    await show(DisplayPhase.done);
+    await show(DisplayPhase.done);
+    expect(device.sounds, ['done']);
+    // Pedir o vendedor não conta como abrir.
+    await show(DisplayPhase.idle, CashierStatus.blocked);
+    await show(DisplayPhase.idle);
+    expect(device.sounds, ['done']);
+    await show(DisplayPhase.idle, CashierStatus.closed);
+    await show(DisplayPhase.idle, CashierStatus.blocked);
+    session.emit(LinkStatus.searching);
+    await tester.pump();
+    expect(device.sounds, ['done']);
+    await show(DisplayPhase.idle);
+    await show(DisplayPhase.idle);
+    expect(device.sounds, ['done', 'open']);
+  });
+
+  testWidgets('todo toque na tela toca e vibra; a tecla responde ao encostar, mesmo sem som', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState(canIdentify: true));
+    await tester.pump();
+    await tester.tapAt(const Offset(5, 5));
+    expect(device.taps, 1);
+    device.mute = true;
+    await tester.tap(find.byKey(const Key('customer-cpf')));
+    await tester.pump();
+    final finger = await tester.startGesture(tester.getCenter(find.byKey(const Key('digit-7'))));
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('customer-digits'))).data, contains('7'));
+    await finger.up();
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('customer-digits'))).data!.replaceAll(RegExp('[^0-9]'), ''), '7');
+    expect(device.taps, 3);
+    // O painel fecha sozinho com o dedo parado na tecla.
+    final held = await tester.startGesture(tester.getCenter(find.byKey(const Key('digit-8'))));
+    await tester.pump(const Duration(seconds: 31));
+    expect(find.byKey(const Key('digit-8')), findsNothing);
+    await held.up();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a versão aparece sem caixa e na conclusão, e não na venda', (tester) async {
