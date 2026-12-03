@@ -321,7 +321,7 @@ Future<void> main() async {
   pos.face = face;
   pos.auth.cameraUnavailable = () => face == null || face.unavailable;
   // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
-  final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger, downloadUrl: '${_apiUrl.replaceFirst(RegExp(r'/+$'), '')}/app-cliente');
+  final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger, pinApi: _PinApi(api, controller.accessToken), downloadUrl: '${_apiUrl.replaceFirst(RegExp(r'/+$'), '')}/app-cliente');
   // O tablet fica com a primeira janela.
   if (firstWindow) {
     unawaited(customerDisplay.start());
@@ -348,6 +348,21 @@ LocalLogger _createLogger(Directory dataDirectory) => LocalLogger(
   ),
   version: _appVersion,
 );
+
+class _PinApi implements CustomerPinApi {
+  _PinApi(this._api, this._token);
+
+  final TerminalApi _api;
+  final Future<String> Function() _token;
+
+  @override
+  Future<void> savePin({required String operatorId, required String customerId, required String pin}) async =>
+      _api.saveCustomerPin(accessToken: await _token(), customerId: customerId, operatorId: operatorId, pin: pin);
+
+  @override
+  Future<Map<String, dynamic>> balances({required String customerId, required String pin}) async =>
+      _api.customerBalances(accessToken: await _token(), customerId: customerId, pin: pin);
+}
 
 class FarmaErpPdvApp extends StatelessWidget {
   const FarmaErpPdvApp({

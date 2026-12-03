@@ -4,6 +4,7 @@ import 'package:customer_display/customer_display.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'customer.dart';
 import 'errors.dart';
 import 'screens.dart';
 
@@ -128,11 +129,12 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
         onPair: unpaired || _offerSetup ? _pair : null,
       );
     } else {
-      screen = switch (state.phase) {
-        DisplayPhase.idle => IdleScreen(store: state.store),
+      final sale = switch (state.phase) {
+        DisplayPhase.idle => IdleScreen(store: state.store, cashier: state.cashier),
         DisplayPhase.done => DoneScreen(state: state),
         DisplayPhase.sale || DisplayPhase.paying => SaleScreen(state: state),
       };
+      screen = CustomerLayer(session: _session, state: state, child: sale);
     }
     return PopScope(
       // O botão voltar do tablet não fecha a tela do cliente.

@@ -18,6 +18,10 @@ class _Session extends DisplaySession {
   _Session(void Function() onChange) : super(store: _Links(), onChange: onChange);
 
   final calls = <String>[];
+  final sent = <Map<String, Object?>>[];
+
+  @override
+  Future<void> send(Map<String, Object?> message) async => sent.add(message);
   Object? pairError;
 
   void emit(LinkStatus next, [DisplayState? sale]) {
@@ -202,6 +206,188 @@ void main() {
     await tester.pump();
     expect(closed, isEmpty);
     expect(find.byType(WaitingScreen), findsOneWidget);
+  });
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pump();
+  }
+
+  Future<void> digits(WidgetTester tester, String text) async {
+    for (final digit in text.split('')) {
+      await tap(tester, 'digit-$digit');
+    }
+  }
+
+  const known = DisplayState(customer: 'Maria', customerRef: 'r1');
+
+  testWidgets('situação do caixa na tela sem venda', (tester) async {
+    await open(tester);
+    for (final (status, text) in [
+      (CashierStatus.open, 'Caixa aberto'),
+      (CashierStatus.blocked, 'Aguarde um momento'),
+      (CashierStatus.closed, 'Caixa fechado. Procure outro caixa.'),
+    ]) {
+      session.emit(LinkStatus.connected, DisplayState(store: 'Loja', cashier: status));
+      await tester.pump();
+      expect(find.text(text), findsOneWidget);
+      expect(find.byKey(const Key('customer-bar')), findsNothing);
+    }
+  });
+
+  testWidgets('CPF: confere os dígitos, manda uma vez e mostra a resposta do operador', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState(canIdentify: true));
+    await tester.pump();
+    await tap(tester, 'customer-cpf');
+    await digits(tester, '12345678900');
+    await tap(tester, 'customer-ok');
+    expect(find.textContaining('O CPF ou CNPJ é inválido.'), findsOneWidget);
+    expect(session.sent, isEmpty);
+    await digits(tester, '11144477735');
+    expect(find.text('111.444.777-35'), findsOneWidget);
+    await tap(tester, 'customer-ok');
+    expect(session.sent, [{'t': 'cpf', 'cpf': '11144477735'}]);
+    expect(find.text('111.444.777-35'), findsNothing);
+    session.emit(LinkStatus.connected, const DisplayState(step: CustomerStep.waiting));
+    await tester.pump();
+    expect(find.textContaining('o operador vai confirmar'), findsOneWidget);
+    await tap(tester, 'customer-cancel');
+    expect(session.sent.last, {'t': 'cancel'});
+    session.emit(LinkStatus.connected, const DisplayState(step: CustomerStep.notFound, canIdentify: true));
+    await tester.pump();
+    expect(find.textContaining('CPF sem cadastro'), findsOneWidget);
+  });
+
+  testWidgets('saldos só com o PIN, somem em 30 segundos, com outro cliente, no fim da venda e sem conexão', (tester) async {
+    await open(tester);
+    Future<void> show() async {
+      session.emit(LinkStatus.connected, known);
+      await tester.pump();
+      await tap(tester, 'customer-balances');
+      await digits(tester, '2580');
+      expect(find.text('2580'), findsNothing);
+      await tap(tester, 'customer-ok');
+      expect(session.sent.last, {'t': 'pin', 'pin': '2580', 'ref': 'r1'});
+      session.onReply!({'t': 'balances', 'ref': 'outro', 'data': {'cashback': {'available': 1}}});
+      await tester.pump();
+      expect(find.text('Cashback disponível'), findsNothing);
+      session.onReply!({
+        't': 'balances', 'ref': 'r1',
+        'data': {
+          'cashback': {'available': 12.5, 'waiting': 0},
+          'credit': {'limit': 300, 'available': 200, 'installments': [{'dueDate': '2026-12-20', 'amount': 100, 'overdue': false}]},
+        },
+      });
+      await tester.pump();
+      for (final text in ['R\$ 12,50', 'R\$ 300,00', 'R\$ 200,00', '20/12/2026', 'R\$ 100,00']) {
+        expect(find.text(text), findsOneWidget);
+      }
+    }
+
+    final gone = find.text('R\$ 12,50');
+    await show();
+    await tester.pump(const Duration(seconds: 29));
+    expect(gone, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(gone, findsNothing);
+    for (final next in [
+      const DisplayState(customer: 'Ana', customerRef: 'r2'),
+      const DisplayState(phase: DisplayPhase.done, customer: 'Maria', customerRef: 'r1'),
+    ]) {
+      await show();
+      session.emit(LinkStatus.connected, next);
+      await tester.pump();
+      expect(gone, findsNothing);
+      session.emit(LinkStatus.connected, known);
+      await tester.pump();
+      expect(gone, findsNothing);
+    }
+    await show();
+    session.emit(LinkStatus.searching);
+    await tester.pump();
+    session.emit(LinkStatus.connected, known);
+    await tester.pump();
+    expect(gone, findsNothing);
+    // Resposta que chega depois de o cliente sair não aparece.
+    session.onReply!({'t': 'balances', 'ref': 'r1', 'data': {'cashback': {'available': 12.5}}});
+    await tester.pump();
+    expect(gone, findsNothing);
+  });
+
+  testWidgets('PIN errado mostra a mensagem do caixa; sem resposta avisa', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, known);
+    await tester.pump();
+    await tap(tester, 'customer-balances');
+    await digits(tester, '2580');
+    await tap(tester, 'customer-ok');
+    session.onReply!({'t': 'fail', 'ref': 'r1', 'code': 'FA517', 'message': 'O PIN não confere.', 'action': 'Confira.'});
+    await tester.pump();
+    expect(find.text('O PIN não confere. Confira.'), findsOneWidget);
+    await digits(tester, '2580');
+    await tap(tester, 'customer-ok');
+    await tester.pump(const Duration(seconds: 21));
+    expect(find.textContaining('A consulta precisa de internet.'), findsOneWidget);
+  });
+
+  testWidgets('PIN novo: abre sozinho, pede duas vezes e avisa o caixa se o cliente desistir', (tester) async {
+    await open(tester);
+    const asking = DisplayState(customer: 'Maria', customerRef: 'r1', step: CustomerStep.newPin);
+    session.emit(LinkStatus.connected, known);
+    await tester.pump();
+    session.emit(LinkStatus.connected, asking);
+    await tester.pump();
+    await digits(tester, '2580');
+    await tap(tester, 'customer-ok');
+    expect(find.text('Digite o PIN de novo'), findsOneWidget);
+    await digits(tester, '2581');
+    await tap(tester, 'customer-ok');
+    expect(find.textContaining('Os dois PINs digitados são diferentes.'), findsOneWidget);
+    expect(session.sent, isEmpty);
+    for (var i = 0; i < 2; i++) {
+      await digits(tester, '2580');
+      await tap(tester, 'customer-ok');
+    }
+    expect(session.sent, [{'t': 'newPin', 'pin': '2580', 'ref': 'r1'}]);
+    session.emit(LinkStatus.connected, known);
+    await tester.pump();
+    session.onReply!({'t': 'pinSaved', 'ref': 'r1'});
+    await tester.pump();
+    expect(find.text('PIN gravado'), findsOneWidget);
+    session.emit(LinkStatus.connected, asking);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 61));
+    expect(session.sent.last, {'t': 'cancel'});
+  });
+
+  testWidgets('teclado e saldos cabem em tela pequena com letra grande', (tester) async {
+    for (final size in const [Size(1280, 800), Size(960, 540), Size(360, 640)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await open(tester, size: size);
+      session.emit(LinkStatus.connected, DisplayState(
+        phase: DisplayPhase.sale, items: [item('Vitamina C')], customer: 'Nome bem comprido', customerRef: 'r1',
+      ));
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '$size');
+      await tap(tester, 'customer-balances');
+      await digits(tester, '258036');
+      await tap(tester, 'customer-ok');
+      expect(tester.takeException(), isNull, reason: '$size');
+      session.onReply!({'t': 'balances', 'ref': 'r1', 'data': {
+        'cashback': {'available': 123456.78, 'waiting': 10},
+        'credit': {'limit': 99999, 'available': 1, 'installments': [for (var i = 0; i < 20; i++) {'dueDate': '2026-12-20', 'amount': 1234.5, 'overdue': true}]},
+      }});
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('CPF: dígitos', () {
+    expect([isCpf('11144477735'), isCpf('11144477734'), isCpf('11111111111'), isCpf('111')], [true, false, false, false]);
   });
 
   test('valores e quantidades', () {

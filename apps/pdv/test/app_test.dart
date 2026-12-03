@@ -33,6 +33,14 @@ class MemoryStore implements SecretStore {
 /// API simulada: cada teste define a situação do terminal.
 class FakeApi implements TerminalApi {
   @override
+  Future<void> saveCustomerPin({required String accessToken, required String customerId, required String operatorId, required String pin}) async =>
+      throw const ApiException('FA001');
+
+  @override
+  Future<Map<String, dynamic>> customerBalances({required String accessToken, required String customerId, required String pin}) async =>
+      throw const ApiException('FA001');
+
+  @override
   Future<({String pinHash, DateTime pinSetAt})> changeUserPin({
     required String accessToken,
     required String userId,

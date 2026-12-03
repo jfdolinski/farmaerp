@@ -7,6 +7,7 @@ import '../local/local_database.dart';
 import '../terminal/terminal_controller.dart';
 import '../terminal/terminal_screen.dart';
 import '../ui/login_image.dart';
+import '../display/customer_bar.dart';
 import '../display/display_dialog.dart';
 import '../display/display_server.dart';
 import 'display_settings.dart';
@@ -65,7 +66,8 @@ class PdvHome extends StatelessWidget {
       builder: (context, _) {
         final ready = terminal.phase == TerminalPhase.ready && (sync?.initialLoadDone ?? false);
         if (!ready) return TerminalScreen(controller: terminal);
-        return PosScreen(
+        final tablet = customerDisplay;
+        final screen = PosScreen(
           controller: pos,
           online: terminal.online,
           appVersion: appVersion,
@@ -78,6 +80,8 @@ class PdvHome extends StatelessWidget {
             if (choice != null) database.setSetting(printerSetting, choice);
           },
         );
+        if (tablet == null) return screen;
+        return Column(children: [CustomerBar(controller: pos, server: tablet), Expanded(child: screen)]);
       },
     );
   }
