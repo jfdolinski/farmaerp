@@ -37,6 +37,8 @@ import 'ui/caps.dart';
 import 'ui/login_image.dart';
 import 'update/update_api.dart';
 import 'update/update_service.dart';
+import 'core/raise_window.dart';
+import 'core/single_instance.dart';
 import 'display/display_server.dart';
 import 'update/update_signature.dart';
 
@@ -74,6 +76,17 @@ Future<void> main() async {
     );
     return true;
   };
+
+  // Caixa e autoatendimento: uma janela só. Antes do banco local, da atualização e do tablet.
+  final instance = SingleInstance(dataDirectory);
+  final opening = await instance.open();
+  if (opening == OpenDecision.blocked) {
+    logger.info('PDV já estava aberto');
+    if (raiseOtherWindow()) exit(0);
+    runApp(const InvalidConfigurationApp(code: 'FA516'));
+    return;
+  }
+  final firstWindow = opening == OpenDecision.first;
 
   logger.info(
     'PDV iniciado',
@@ -134,9 +147,11 @@ Future<void> main() async {
     return;
   }
 
+  instance.saveProfile(database.terminalProfile);
   await updates.confirmApplied();
   // Próxima abertura: a versão já baixada é aplicada antes de começar a vender.
-  if (updates.hasReady) {
+  // Só na primeira janela: o instalador fecharia a outra no meio do atendimento.
+  if (firstWindow && updates.hasReady) {
     database.close();
     await updates.apply();
     exit(0);
@@ -193,6 +208,7 @@ Future<void> main() async {
     store: store,
     sync: SyncService(api: api, database: database, logger: logger),
     afterSync: (accessToken, terminalId, sign) async {
+      instance.saveProfile(database.terminalProfile);
       await nfceCredentials.refresh(accessToken: accessToken, terminalId: terminalId, sign: sign);
       // Com internet: transmite as notas em contingência ou pendentes e, depois, atende os pedidos de
       // reenvio da retaguarda.
@@ -235,7 +251,7 @@ Future<void> main() async {
     onSaleSaved: () => unawaited(controller.tick()),
     // Fechamento de caixa: momento seguro para aplicar a atualização já baixada.
     onShiftClosed: () async {
-      if (!updates.hasReady) return;
+      if (!firstWindow || !updates.hasReady) return;
       database.close();
       await updates.apply();
       exit(0);
@@ -306,7 +322,12 @@ Future<void> main() async {
   pos.auth.cameraUnavailable = () => face == null || face.unavailable;
   // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
   final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger, downloadUrl: '${_apiUrl.replaceFirst(RegExp(r'/+$'), '')}/app-cliente');
-  unawaited(customerDisplay.start());
+  // O tablet fica com a primeira janela.
+  if (firstWindow) {
+    unawaited(customerDisplay.start());
+  } else {
+    logger.info('Outra janela do orçamento: o tablet fica com a primeira');
+  }
   runApp(FarmaErpPdvApp(
     customerDisplay: customerDisplay,
     controller: controller,
