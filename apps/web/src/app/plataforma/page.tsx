@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, catalogError, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader, unseenSignupCount } from "../app-header";
+import { apiFetch, catalogError, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell, unseenSignupCount } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { CreateTenantForm, IssuerDecision, type PendingIssuer } from "./ui";
 import styles from "../terminais/page.module.css";
@@ -46,10 +46,18 @@ export default function PlatformPage({ searchParams }: { searchParams: SearchPar
 
 async function PlatformContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/plataforma");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando a plataforma...</p>}>
+      <PlatformData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function PlatformData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!user.platformAdmin) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Plataforma</h1>
         <section className={styles.card}>
           <p>Esta área é só do administrador da plataforma.</p>
@@ -97,7 +105,6 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Plataforma</h1>
         <Link href="/plataforma/versoes">Versões do PDV</Link>

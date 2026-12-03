@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { cnpjText } from "../../fornecedores/format";
 import styles from "../../terminais/page.module.css";
@@ -172,11 +172,21 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
   const { id } = await params;
   const path = `/notas/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando nota...</p>}>
+      <InvoiceData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function InvoiceData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/notas/${id}`;
 
   if (!can(user, "purchases.view") && !can(user, "purchases.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Nota de compra</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as notas de compra.</p>
@@ -202,7 +212,6 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
     redirectIfNeeded(result.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Nota de compra</h1>
         <ErrorNotice error={result.error} />
         <Link href="/notas">Voltar para notas</Link>
@@ -277,7 +286,6 @@ async function InvoiceContent({ params, searchParams }: { params: Params; search
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>
           Nota {invoice.number} / {invoice.series}

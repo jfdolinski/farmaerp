@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { AddEntryForm, CategoryRow, EntryRow, GroupRow, ProductStructure } from "../ui";
 import styles from "../../terminais/page.module.css";
@@ -75,12 +75,20 @@ function CategoryBranch({
 
 async function StructureContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/produtos/estrutura");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando estrutura...</p>}>
+      <StructureData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function StructureData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const canManage = can(user, "products.manage");
 
   if (!can(user, "products.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Estrutura de produtos</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os produtos.</p>
@@ -94,7 +102,6 @@ async function StructureContent({ searchParams }: { searchParams: SearchParams }
     redirectIfNeeded(result.error, "/produtos/estrutura");
     return (
       <>
-        <AppHeader user={user} />
         <div className={styles.header}>
           <h1>Estrutura de produtos</h1>
           <Link href="/produtos">Voltar para produtos</Link>
@@ -117,7 +124,6 @@ async function StructureContent({ searchParams }: { searchParams: SearchParams }
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Estrutura de produtos</h1>
         <Link href="/produtos">Voltar para produtos</Link>

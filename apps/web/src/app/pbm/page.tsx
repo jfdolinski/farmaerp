@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import styles from "../terminais/page.module.css";
@@ -69,6 +69,15 @@ export default function PbmPage({ searchParams }: { searchParams: SearchParams }
 
 async function PbmContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/pbm");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando o PBM...</p>}>
+      <PbmData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function PbmData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const canManage = can(user, "pbm.manage");
   const canView = can(user, "sales.view");
   const tabs: TabItem[] = [
@@ -78,7 +87,6 @@ async function PbmContent({ searchParams }: { searchParams: SearchParams }) {
   if (tabs.length === 0) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>PBM</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os programas de benefício.</p>
@@ -105,7 +113,6 @@ async function PbmContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>PBM</h1>
       <p className={styles.hint}>
         Programas de benefício em medicamentos. O caixa consulta o programa pela central, com internet; sem conexão, a venda

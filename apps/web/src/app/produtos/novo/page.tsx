@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { CatalogResults, CatalogRow, controlledLabel } from "../catalog-results";
 import { BarcodeLookupField, CatalogSearchButton } from "../catalog-search";
@@ -40,11 +40,19 @@ const param = (value: string | string[] | undefined) => (typeof value === "strin
 
 async function NewProductContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/produtos/novo");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando...</p>}>
+      <NewProductData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function NewProductData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
 
   if (!can(user, "products.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Novo produto</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para cadastrar produtos.</p>
@@ -87,7 +95,6 @@ async function NewProductContent({ searchParams }: { searchParams: SearchParams 
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Novo produto</h1>
         <Link href="/produtos">Voltar para produtos</Link>

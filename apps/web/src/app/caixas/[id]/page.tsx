@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { brl, dateTimeText, PAYMENT_LABELS } from "../../vendas/labels";
@@ -88,10 +88,20 @@ async function CashSessionContent({ params, searchParams }: { params: Params; se
   const { id } = await params;
   const path = `/caixas/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando o caixa...</p>}>
+      <CashSessionData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function CashSessionData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/caixas/${id}`;
   if (!can(user, "sales.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Caixa</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os caixas.</p>
@@ -104,7 +114,6 @@ async function CashSessionContent({ params, searchParams }: { params: Params; se
     redirectIfNeeded(result.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Caixa</h1>
         <ErrorNotice error={result.error} />
         <Link href="/caixas">Voltar para os caixas</Link>
@@ -119,7 +128,6 @@ async function CashSessionContent({ params, searchParams }: { params: Params; se
   const tab = activeTab(tabs, (await searchParams).aba);
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>
           Caixa {session.terminal_name} · {dateTimeText(session.opened_at)}

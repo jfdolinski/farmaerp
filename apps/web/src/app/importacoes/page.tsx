@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiFetch, can, catalogError, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, catalogError, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { type ImportRow, RUNNING } from "./labels";
@@ -22,10 +22,18 @@ export default function ImportsPage() {
 
 async function ImportsContent() {
   const user = await requireUser("/importacoes");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando importações...</p>}>
+      <ImportsData user={user} />
+    </Shell>
+  );
+}
+
+async function ImportsData({ user }: { user: CurrentUser }) {
   if (!can(user, "imports.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Importação de notas</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para importar notas.</p>
@@ -39,7 +47,6 @@ async function ImportsContent() {
 
   return (
     <>
-      <AppHeader user={user} />
       {rows.some((row) => RUNNING.has(row.status)) && <AutoRefresh />}
       <h1>Importação de notas</h1>
       <p className={styles.hint}>

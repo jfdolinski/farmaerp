@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { count, fileSize, formatCnpj, type ImportRow, MODEL_LABELS, moment, RUNNING, STATUS_LABELS } from "./labels";
@@ -57,12 +57,31 @@ export async function ReportContent({
 }) {
   const { id } = await params;
   const base = platform ? "/plataforma/importacao" : "/importacoes";
-  const back = platform ? "/plataforma?aba=importacao" : "/importacoes";
   const user = await requireUser(`${base}/${id}`);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando relatório...</p>}>
+      <ReportData id={id} searchParams={searchParams} platform={platform} user={user} />
+    </Shell>
+  );
+}
+
+async function ReportData({
+  id,
+  searchParams,
+  platform,
+  user,
+}: {
+  id: string;
+  searchParams: SearchParams;
+  platform: boolean;
+  user: CurrentUser;
+}) {
+  const base = platform ? "/plataforma/importacao" : "/importacoes";
+  const back = platform ? "/plataforma?aba=importacao" : "/importacoes";
   if (platform ? !user.platformAdmin : !can(user, "imports.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Relatório da importação</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para importar notas.</p>
@@ -77,7 +96,6 @@ export async function ReportContent({
     redirectIfNeeded(result.error, `${base}/${id}`);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Relatório da importação</h1>
         <p>
           <Link href={back}>Voltar às importações</Link>
@@ -116,7 +134,6 @@ export async function ReportContent({
 
   return (
     <>
-      <AppHeader user={user} />
       {RUNNING.has(report.status) && <AutoRefresh />}
       <h1>Relatório da importação</h1>
       <p>

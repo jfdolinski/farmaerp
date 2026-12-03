@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
@@ -39,12 +39,22 @@ async function SupplierContent({ params, searchParams }: { params: Params; searc
   const { id } = await params;
   const path = `/fornecedores/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando fornecedor...</p>}>
+      <SupplierData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function SupplierData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/fornecedores/${id}`;
   const canManage = can(user, "purchases.manage");
 
   if (!can(user, "purchases.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Fornecedor</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os fornecedores.</p>
@@ -58,7 +68,6 @@ async function SupplierContent({ params, searchParams }: { params: Params; searc
     redirectIfNeeded(result.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Fornecedor</h1>
         <ErrorNotice error={result.error} />
         <Link href="/fornecedores">Voltar para fornecedores</Link>
@@ -74,7 +83,6 @@ async function SupplierContent({ params, searchParams }: { params: Params; searc
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>{supplier.trade_name || supplier.legal_name}</h1>
         <Link href="/fornecedores">Voltar para fornecedores</Link>

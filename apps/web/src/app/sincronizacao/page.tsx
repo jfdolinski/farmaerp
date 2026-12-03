@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getError } from "@farmaerp/error-catalog";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { ResolveForm, RetryForm } from "./ui";
@@ -60,10 +60,18 @@ export default function SyncPage({ searchParams }: { searchParams: SearchParams 
 
 async function SyncContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/sincronizacao");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando a sincronização...</p>}>
+      <SyncData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function SyncData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "sync.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Sincronização</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os conflitos de sincronização.</p>
@@ -78,7 +86,6 @@ async function SyncContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Sincronização</h1>
       <section className={styles.card}>
         <h2>Conflitos</h2>

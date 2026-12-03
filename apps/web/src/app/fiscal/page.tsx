@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { getError } from "@farmaerp/error-catalog";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, catalogError, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, catalogError, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
@@ -50,11 +50,19 @@ export default function FiscalPage({ searchParams }: { searchParams: SearchParam
 
 async function FiscalContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/fiscal");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando configuração fiscal...</p>}>
+      <FiscalData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function FiscalData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
 
   if (!["fiscal.view", "fiscal.manage", "fiscal.certificate"].some((code) => can(user, code))) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Fiscal</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver a configuração fiscal.</p>
@@ -90,7 +98,6 @@ async function FiscalContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Fiscal</h1>
       <Tabs base="/fiscal" items={TABS} active={tab}>
         {!result.ok && <ErrorNotice error={result.error} />}

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { brl, dateTimeText } from "../../vendas/labels";
@@ -60,10 +60,20 @@ async function ReturnContent({ params, searchParams }: { params: Params; searchP
   const { id } = await params;
   const path = `/devolucoes/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando a devolução...</p>}>
+      <ReturnData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ReturnData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/devolucoes/${id}`;
   if (!can(user, "sales.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Devolução</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as devoluções.</p>
@@ -76,7 +86,6 @@ async function ReturnContent({ params, searchParams }: { params: Params; searchP
     redirectIfNeeded(result.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Devolução</h1>
         <ErrorNotice error={result.error} />
         <Link href="/devolucoes">Voltar para as devoluções</Link>
@@ -94,7 +103,6 @@ async function ReturnContent({ params, searchParams }: { params: Params; searchP
   const tab = activeTab(tabs, (await searchParams).aba);
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Devolução {refund.code}</h1>
         <Link href="/devolucoes">Voltar para as devoluções</Link>

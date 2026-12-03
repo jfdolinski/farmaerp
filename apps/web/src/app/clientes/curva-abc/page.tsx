@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { AbcSettingRow, AbcSettingsForm, RecalculateButton } from "./ui";
 import styles from "../../terminais/page.module.css";
@@ -35,10 +35,18 @@ export default function AbcPage({ searchParams }: { searchParams: Search }) {
 
 async function AbcContent({ searchParams }: { searchParams: Search }) {
   const user = await requireUser("/clientes/curva-abc");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando a curva ABC...</p>}>
+      <AbcData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function AbcData({ searchParams, user }: { searchParams: Search; user: CurrentUser }) {
   if (!can(user, "customers.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Curva ABC de clientes</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver clientes.</p>
@@ -58,7 +66,6 @@ async function AbcContent({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Curva ABC de clientes</h1>
         <Link href="/clientes">Voltar para clientes</Link>

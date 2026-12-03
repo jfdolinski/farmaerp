@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { CatalogResults, CatalogRow, controlledLabel } from "../catalog-results";
 import { moneyText, noticeText, regionLabel, statusLabel } from "../commercial-format";
@@ -103,6 +103,17 @@ async function ProductContent({ params, searchParams }: { params: Params; search
   const { id } = await params;
   const path = `/produtos/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando produto...</p>}>
+      <ProductData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ProductData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/produtos/${id}`;
   const canManage = can(user, "products.manage");
   const canPrice = can(user, "products.price");
   const canSeeStock = can(user, "stock.view");
@@ -111,7 +122,6 @@ async function ProductContent({ params, searchParams }: { params: Params; search
   if (!can(user, "products.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Produto</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os produtos.</p>
@@ -145,7 +155,6 @@ async function ProductContent({ params, searchParams }: { params: Params; search
     redirectIfNeeded(productResult.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Produto</h1>
         <ErrorNotice error={productResult.error} />
         <Link href="/produtos">Voltar para produtos</Link>
@@ -213,7 +222,6 @@ async function ProductContent({ params, searchParams }: { params: Params; search
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>
           {product.code} · {product.display_name}

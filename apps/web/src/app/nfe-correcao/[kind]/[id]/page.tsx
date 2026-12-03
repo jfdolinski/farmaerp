@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../../app-header";
+import { Shell } from "../../../app-header";
 import { ErrorNotice } from "../../../error-notice";
 import styles from "../../../terminais/page.module.css";
 import { dateTimeText } from "../../../vendas/labels";
@@ -77,10 +77,27 @@ async function CorrectionContent({
   params: Promise<{ kind: string; id: string }>;
   searchParams: Promise<{ voltar?: string }>;
 }) {
+  const { kind: rawKind, id } = await params;
+  const kind = rawKind === "central" ? "central" : "sale";
+  const user = await requireUser(`/nfe-correcao/${kind}/${encodeURIComponent(id)}`);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando as cartas de correção...</p>}>
+      <CorrectionData params={params} searchParams={searchParams} />
+    </Shell>
+  );
+}
+
+async function CorrectionData({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ kind: string; id: string }>;
+  searchParams: Promise<{ voltar?: string }>;
+}) {
   const [{ kind: rawKind, id }, { voltar }] = await Promise.all([params, searchParams]);
   const kind = rawKind === "central" ? "central" : "sale";
   const back = backOf(voltar);
-  const user = await requireUser(`/nfe-correcao/${kind}/${encodeURIComponent(id)}`);
   const result = await apiFetch<CorrectionPage>(`/admin/nfe-corrections/${kind}/${encodeURIComponent(id)}`);
   if (!result.ok) redirectIfNeeded(result.error, `/nfe-correcao/${kind}/${encodeURIComponent(id)}`);
   const note = result.ok ? result.data : null;
@@ -88,7 +105,6 @@ async function CorrectionContent({
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Carta de correção</h1>
       <p>
         <Link href={back}>Voltar</Link>

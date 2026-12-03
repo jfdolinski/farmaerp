@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { dateTimeText } from "../../vendas/labels";
@@ -56,12 +56,21 @@ export default function CountPage({ params, searchParams }: { params: Params; se
 async function CountContent({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { id } = await params;
   const user = await requireUser(`/inventario/${id}`);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando inventário...</p>}>
+      <CountData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function CountData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
   const result = await apiFetch<CountDetail>(`/admin/stock-counts/${encodeURIComponent(id)}`, { timeoutMs: 60_000 });
   if (!result.ok) {
     redirectIfNeeded(result.error, `/inventario/${id}`);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Inventário</h1>
         <p>
           <Link href="/inventario">Voltar aos inventários</Link>
@@ -86,7 +95,6 @@ async function CountContent({ params, searchParams }: { params: Params; searchPa
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Inventário de abertura · {count.branch_name}</h1>
       <p>
         <Link href="/inventario">Voltar aos inventários</Link>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { ProfessionalForm, type ProfessionalRow } from "./ui";
@@ -22,6 +22,15 @@ export default function ProfessionalsPage({ searchParams }: { searchParams: Sear
 
 async function ProfessionalsContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/profissionais");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando profissionais...</p>}>
+      <ProfessionalsData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ProfessionalsData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const params = await searchParams;
   const search = (params.busca ?? "").trim().slice(0, 150);
   const inactive = params.inativos === "1";
@@ -30,7 +39,6 @@ async function ProfessionalsContent({ searchParams }: { searchParams: SearchPara
   if (!canManage && !can(user, "controlled.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Profissionais da saúde</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os profissionais da saúde.</p>
@@ -48,7 +56,6 @@ async function ProfessionalsContent({ searchParams }: { searchParams: SearchPara
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Profissionais da saúde</h1>
       <p className={styles.hint}>
         Prescritores da rede. O caixa busca por nome ou número no conselho ao lançar a receita do controlado, e pode

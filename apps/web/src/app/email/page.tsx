@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { getError } from "@farmaerp/error-catalog";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import styles from "../terminais/page.module.css";
@@ -116,10 +116,18 @@ export default function MailPage({
 
 async function MailContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/email");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando o e-mail das filiais...</p>}>
+      <MailData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function MailData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "mail.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>E-mail das filiais</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para configurar o e-mail das filiais.</p>
@@ -138,7 +146,6 @@ async function MailContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>E-mail das filiais</h1>
       <p className={styles.hint}>
         Cada filial tem a própria conta. Ela envia os pedidos de carta de

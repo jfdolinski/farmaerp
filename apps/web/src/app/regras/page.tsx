@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { dayText, levelLabel, STATE_LABELS, valueText } from "./format";
 import { CategoryOption, CreateRuleForm, EditRuleForm, GroupOption, NamedOption, RuleRow, RuleTypeOption } from "./ui";
@@ -58,12 +58,20 @@ export default function RulesPage({ searchParams }: { searchParams: SearchParams
 
 async function RulesContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/regras");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando regras...</p>}>
+      <RulesData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function RulesData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const canManage = can(user, "rules.manage");
 
   if (!can(user, "rules.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Regras</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as regras.</p>
@@ -109,7 +117,6 @@ async function RulesContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Regras</h1>
 
       <Tabs base="/regras" items={tabs} active={tab}>

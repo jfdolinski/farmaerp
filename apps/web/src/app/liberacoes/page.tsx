@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 
@@ -57,10 +57,18 @@ export default function ReleasesPage({ searchParams }: { searchParams: SearchPar
 
 async function ReleasesContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/liberacoes");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando liberações...</p>}>
+      <ReleasesData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ReleasesData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "releases.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Liberações</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as liberações.</p>
@@ -82,7 +90,6 @@ async function ReleasesContent({ searchParams }: { searchParams: SearchParams })
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Liberações</h1>
       <section className={styles.card}>
         <p className={styles.hint}>

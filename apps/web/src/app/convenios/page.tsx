@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { AgreementForm, AgreementRow } from "../clientes/ui";
 import styles from "../terminais/page.module.css";
@@ -23,11 +23,19 @@ export default function AgreementsPage() {
 
 async function AgreementsContent() {
   const user = await requireUser("/convenios");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando convênios...</p>}>
+      <AgreementsData user={user} />
+    </Shell>
+  );
+}
+
+async function AgreementsData({ user }: { user: CurrentUser }) {
 
   if (!can(user, "agreements.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Convênios</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para cadastrar convênios.</p>
@@ -41,7 +49,6 @@ async function AgreementsContent() {
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Convênios</h1>
         <Link href="/clientes">Voltar para clientes</Link>

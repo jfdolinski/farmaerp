@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
@@ -23,10 +23,18 @@ export default function CountsPage() {
 
 async function CountsContent() {
   const user = await requireUser("/inventario");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando inventários...</p>}>
+      <CountsData user={user} />
+    </Shell>
+  );
+}
+
+async function CountsData({ user }: { user: CurrentUser }) {
   if (!can(user, "stock.opening") && !can(user, "stock.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Inventário de abertura</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver o estoque.</p>
@@ -43,7 +51,6 @@ async function CountsContent() {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Inventário de abertura</h1>
       <p className={styles.hint}>
         A contagem da loja inteira para começar com o estoque certo, depois da importação das notas. Conte por planilha

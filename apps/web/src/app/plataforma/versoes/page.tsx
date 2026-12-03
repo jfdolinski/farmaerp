@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { ReleaseActions } from "./ui";
 import styles from "../../terminais/page.module.css";
@@ -49,10 +49,18 @@ export default function ReleasesPage() {
 
 async function ReleasesContent() {
   const user = await requireUser("/plataforma/versoes");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando as versões...</p>}>
+      <ReleasesData user={user} />
+    </Shell>
+  );
+}
+
+async function ReleasesData({ user }: { user: CurrentUser }) {
   if (!user.platformAdmin) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Versões do PDV</h1>
         <section className={styles.card}>
           <p>Esta área é só do administrador da plataforma.</p>
@@ -65,7 +73,6 @@ async function ReleasesContent() {
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Versões do PDV</h1>
         <Link href="/plataforma">Voltar para a plataforma</Link>

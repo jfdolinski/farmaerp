@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import {
   dayText,
@@ -110,10 +110,18 @@ export default function SngpcPage({ searchParams }: { searchParams: SearchParams
 
 async function SngpcContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/sngpc");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando o SNGPC...</p>}>
+      <SngpcData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function SngpcData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "sngpc.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>SNGPC</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para conferir o SNGPC.</p>
@@ -233,7 +241,6 @@ async function SngpcContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>SNGPC{branch ? ` · ${branch.branch_name}` : ""}</h1>
         <Link href="/controlados">Vendas de controlados</Link>

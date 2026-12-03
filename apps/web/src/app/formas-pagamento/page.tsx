@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { kindLabel, kindNfce, PAYMENT_KINDS, percentText } from "./kinds";
@@ -41,6 +41,15 @@ export default function PaymentFormsPage({ searchParams }: { searchParams: Searc
 
 async function PaymentFormsContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/formas-pagamento");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando formas de pagamento...</p>}>
+      <PaymentFormsData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function PaymentFormsData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const params = await searchParams;
   const inactive = params.inativas === "1";
   const canManage = can(user, "payment_forms.manage");
@@ -48,7 +57,6 @@ async function PaymentFormsContent({ searchParams }: { searchParams: SearchParam
   if (!canManage && !can(user, "sales.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Formas de pagamento</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as formas de pagamento.</p>
@@ -70,7 +78,6 @@ async function PaymentFormsContent({ searchParams }: { searchParams: SearchParam
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Formas de pagamento</h1>
       <p className={styles.hint}>
         As formas que o caixa mostra no pagamento, na ordem definida. Cada forma tem um tipo, que decide o troco (só no
