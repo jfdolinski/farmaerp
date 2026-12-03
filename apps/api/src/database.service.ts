@@ -43,27 +43,10 @@ export class DatabaseService implements OnModuleDestroy {
     fn: (client: DbClient) => Promise<T>,
     options: { userId?: string; worker?: string } = {},
   ): Promise<T> {
-    const context = currentContext();
-    // A rotina de fundo roda sem usuário: o contexto dela libera só as funções feitas para ela.
-    const userId = options.worker ? '' : (options.userId ?? context?.userId ?? '');
-    const worker = options.worker ?? '';
-    const terminalId = context?.terminalId ?? '';
-    const traceId = context?.traceId ?? '';
-
     const client = await this.pool.connect();
     let releaseError: Error | undefined;
     try {
-      await client.query(
-        beginStatement({
-          userId,
-          traceId,
-          terminalId,
-          worker,
-          environment: process.env.APP_ENV ?? '',
-          // Só as requisições têm limite de tempo por consulta; as rotinas de fundo demoram de propósito.
-          statementTimeoutMs: worker ? 0 : this.requestTimeoutMs,
-        }),
-      );
+      await client.query(this.begin(options));
       const result = await fn(client);
       await client.query('COMMIT');
       return result;
@@ -78,6 +61,50 @@ export class DatabaseService implements OnModuleDestroy {
     } finally {
       client.release(releaseError);
     }
+  }
+
+  /**
+   * Chama uma função do banco que devolve um valor só, na sua própria transação com o contexto da
+   * requisição, numa ida só ao banco (abrir, definir o contexto, chamar e confirmar iam em três).
+   * É para o que roda em toda requisição antes do trabalho dela: conferir a sessão e o terminal.
+   * Num comando com várias instruções não há parâmetros, então cada argumento entra como literal escapado.
+   */
+  async callOnce<T>(functionName: string, args: string[]): Promise<T> {
+    if (!/^app\.[a-z_]+$/.test(functionName)) throw new Error(`Função inválida: ${functionName}`);
+    const call = `SELECT ${functionName}(${args.map((arg) => pg.escapeLiteral(arg)).join(', ')}) AS result`;
+    const client = await this.pool.connect();
+    let releaseError: Error | undefined;
+    try {
+      // Resultados na ordem das instruções: BEGIN, contexto, chamada, COMMIT.
+      const results = (await client.query(`${this.begin({})}; ${call}; COMMIT`)) as unknown as pg.QueryResult<{ result: T }>[];
+      return results[2].rows[0].result;
+    } catch (error) {
+      // Falhou no meio: a transação ficou aberta e precisa ser desfeita antes de devolver a conexão.
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        releaseError = rollbackError as Error;
+      }
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
+  }
+
+  /** Comando que abre a transação já com o contexto da requisição (ou da rotina de fundo). */
+  private begin(options: { userId?: string; worker?: string }): string {
+    const context = currentContext();
+    // A rotina de fundo roda sem usuário: o contexto dela libera só as funções feitas para ela.
+    const worker = options.worker ?? '';
+    return beginStatement({
+      userId: worker ? '' : (options.userId ?? context?.userId ?? ''),
+      traceId: context?.traceId ?? '',
+      terminalId: context?.terminalId ?? '',
+      worker,
+      environment: process.env.APP_ENV ?? '',
+      // Só as requisições têm limite de tempo por consulta; as rotinas de fundo demoram de propósito.
+      statementTimeoutMs: worker ? 0 : this.requestTimeoutMs,
+    });
   }
 
   async onModuleDestroy(): Promise<void> {
