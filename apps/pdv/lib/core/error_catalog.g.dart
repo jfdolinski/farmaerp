@@ -658,6 +658,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Fale com o operador do caixa para criar um.',
     retryable: false,
   ),
+  'FA520': ErrorCatalogEntry(
+    code: 'FA520',
+    message: 'A atualização não foi instalada.',
+    action: 'Toque em Atualizar de novo.',
+    retryable: true,
+  ),
+  'FA521': ErrorCatalogEntry(
+    code: 'FA521',
+    message: 'O tablet ainda não permite instalar a atualização.',
+    action: 'Na tela que abriu, permita instalar pelo Suri Cliente, volte e toque em Atualizar.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

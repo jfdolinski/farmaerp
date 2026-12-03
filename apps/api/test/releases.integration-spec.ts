@@ -168,6 +168,10 @@ describe('versões do PDV contra o banco real', () => {
     expect(released.status).toBe(200);
     expect(released.headers['content-type']).toBe('application/vnd.android.package-archive');
     expect(Buffer.compare(released.body as Buffer, content)).toBe(0);
+    const info = () => request(server()).get('/app-cliente/versao').set('X-Forwarded-For', ip);
+    expect((await info().expect(200)).body).toEqual({
+      version, size: content.length, sha256: createHash('sha256').update(content).digest('hex'),
+    });
     // O PDV nunca recebe o app do tablet como atualização dele.
     const check = (await asTerminal('get', `/terminals/updates?platform=windows&current=${MAJOR}.1.9`).expect(200)).body as Json;
     expect(check.release?.id).not.toBe(id);
@@ -176,6 +180,7 @@ describe('versões do PDV contra o banco real', () => {
     const after = await download();
     expect(after.status).toBe(404);
     expect((after.body as Buffer).toString()).toContain('FA515');
+    expect(codeOf(await info().expect(404))).toBe('FA515');
   });
 
   it('sem o terminal autenticado, nada', async () => {

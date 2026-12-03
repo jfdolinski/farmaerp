@@ -166,6 +166,7 @@ void main() {
     client.states().listen(states.add);
     await until(() => states.isNotEmpty);
     expect([states.last.phase, states.last.store], [DisplayPhase.idle, 'Farmácia Demonstração']);
+    expect(states.last.appUrl, 'https://api.exemplo/app-cliente');
     controller.scan('7890000000017');
     await until(() => states.last.items.length == 1);
     expect([states.last.phase, states.last.totalCents], [DisplayPhase.sale, controller.cart.totalCents]);

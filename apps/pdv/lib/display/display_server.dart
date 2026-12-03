@@ -453,7 +453,7 @@ class DisplayServer extends ChangeNotifier {
         final tablet = _tablet;
         if (tablet == null) break;
         final state = displayStateOf(
-          controller, done: _done, customerRef: _customerRef, step: _step, canIdentify: _canIdentify,
+          controller, done: _done, customerRef: _customerRef, step: _step, canIdentify: _canIdentify, appUrl: downloadUrl ?? '',
         ).toJson();
         final text = jsonEncode(state);
         if (text == _lastSent) break;
