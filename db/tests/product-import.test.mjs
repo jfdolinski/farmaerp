@@ -156,4 +156,29 @@ describe('importação de produtos por planilha', () => {
     expect((await productOf(legacy)).display_name).toBe('Do grupo A');
     expect((await productOf(legacy, b.group.id)).display_name).toBe('Do grupo B');
   });
+
+  it('planilha de outro sistema: código de barras próprio vira código interno e markup negativo é aceito', async () => {
+    const t = tag();
+    const own = String(randomInt(100000, 999999));
+    const second = barcode();
+    const result = await run(a.admin, [
+      { legacy_code: `N${t}1`, barcode: own, name: `Produto código próprio ${t}`, cost: '10.65', markup: '-24.98', price: '7.99' },
+      // O mesmo código anterior de novo, com outro código de barras: é o mesmo produto.
+      { legacy_code: `N${t}1`, barcode: second, name: `Produto código próprio ${t}`, cost: '10.65', markup: '-24.98', price: '7.99' },
+      { legacy_code: `N${t}2`, name: `Custo negativo ${t}`, cost: '-1', price: '2' },
+      { legacy_code: `N${t}3`, name: `Preço negativo ${t}`, price: '-2' },
+      { legacy_code: `N${t}4`, name: `Markup impossível ${t}`, cost: '5', markup: '-100' },
+    ]);
+    expect(result).toMatchObject({ created: 1, updated: 1, failed: 3 });
+    expect(result.errors.map((e) => [e.line, e.sqlstate, e.detail])).toEqual([
+      [4, 'FA532', 'Preço de custo'], [5, 'FA532', 'Preço de venda'], [6, 'FA532', 'Margem de lucro (markup)'],
+    ]);
+    const product = await productOf(`N${t}1`);
+    expect(product).toMatchObject({ internal: true, price: 7.99, pricing: { margin: 0, cost: 10.65 } });
+    expect([...product.barcodes].sort()).toEqual([own, second].sort());
+    // De novo: nada muda.
+    expect(await run(a.admin, [
+      { legacy_code: `N${t}1`, barcode: own, name: `Produto código próprio ${t}`, cost: '10.65', markup: '-24.98', price: '7.99' },
+    ])).toMatchObject({ created: 0, updated: 0, unchanged: 1, failed: 0 });
+  });
 });

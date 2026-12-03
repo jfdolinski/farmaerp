@@ -3,7 +3,7 @@ import { Body as RequestBody, Controller, Get, Header, HttpCode, Inject, Post, U
 import { SessionGuard } from '../auth/session.guard.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
-import { MAX_ROWS, MODEL_CSV, parseProductImportCsv, ProductImportRow } from './product-import-csv.js';
+import { MAX_ROWS, MODEL_CSV, ProductImportRow, readProductImportCsv } from './product-import-csv.js';
 
 /** Linhas por chamada ao banco: cada bloco é uma transação curta, e o tempo cresce junto com o arquivo. */
 const CHUNK = 2_000;
@@ -39,9 +39,9 @@ export class ProductImportController {
 
   private async run(rawBody: unknown, apply: boolean) {
     if (typeof rawBody !== 'string' || rawBody.trim() === '') throw new AppError('FA005');
-    const rows = parseProductImportCsv(rawBody);
+    const { rows, header } = readProductImportCsv(rawBody);
     if (rows.length === 0 || rows.length > MAX_ROWS) throw new AppError('FA005');
-    const total = { applied: apply, total: 0, created: 0, updated: 0, unchanged: 0, failed: 0 };
+    const total = { applied: apply, header, total: 0, created: 0, updated: 0, unchanged: 0, failed: 0 };
     const errors: { line: number; legacyCode: string | null; code: string; message: string; field: string | null }[] = [];
     for (let start = 0; start < rows.length; start += CHUNK) {
       const chunk: ProductImportRow[] = rows.slice(start, start + CHUNK);

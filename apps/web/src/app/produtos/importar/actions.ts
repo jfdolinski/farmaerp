@@ -5,6 +5,8 @@ import { apiFetch, type ApiError } from "@/lib/api";
 
 export interface ImportResult {
   applied: boolean;
+  /** A primeira linha enviada era o cabeçalho. */
+  header: boolean;
   total: number;
   created: number;
   updated: number;
@@ -18,26 +20,15 @@ export interface ImportState {
   result?: ImportResult;
 }
 
-/** O Excel salva CSV em UTF-8 ou no padrão antigo do Windows: lê o primeiro que servir. */
-function decode(bytes: ArrayBuffer): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
-/** Conferir (mode = preview, não grava) ou importar a planilha de produtos. */
-export async function importProducts(form: FormData): Promise<ImportState> {
-  const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) {
-    return { error: { code: "FA005", message: "Escolha a planilha (.csv).", action: "Salve a planilha como CSV e envie.", retryable: false, traceId: null } };
-  }
-  const preview = form.get("mode") !== "apply";
-  const result = await apiFetch<ImportResult>(preview ? "/admin/products/import/preview" : "/admin/products/import", {
+/**
+ * Conferir (não grava) ou importar uma parte da planilha de produtos. A tela lê o arquivo e envia
+ * em partes, para mostrar o andamento e não depender de uma requisição longa.
+ */
+export async function importProducts(csv: string, mode: "preview" | "apply"): Promise<ImportState> {
+  const result = await apiFetch<ImportResult>(mode === "apply" ? "/admin/products/import" : "/admin/products/import/preview", {
     method: "POST",
-    csv: decode(await file.arrayBuffer()),
-    timeoutMs: 300_000,
+    csv,
+    timeoutMs: 180_000,
   });
   if (!result.ok) {
     if (result.error.code === "FA402") redirect(`/login?next=${encodeURIComponent("/produtos/importar")}&expired=1`);

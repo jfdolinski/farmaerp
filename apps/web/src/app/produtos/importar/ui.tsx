@@ -1,37 +1,81 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
-import { importProducts, type ImportState } from "./actions";
+import { importProducts, type ImportResult, type ImportState } from "./actions";
 
 const count = (value: number) => value.toLocaleString("pt-BR");
+
+/** Linhas por envio: cada parte leva poucos segundos e a tela mostra o andamento. */
+const PART = 4000;
+
+/** O Excel salva CSV em UTF-8 ou no padrão antigo do Windows: lê o primeiro que servir. */
+function decode(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
 
 export function ImportForm() {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<ImportState>({});
   const [checked, setChecked] = useState(false);
   const [running, setRunning] = useState<"preview" | "apply" | null>(null);
-  const [, startTransition] = useTransition();
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
-  // Envio à mão (sem o action do formulário) para a planilha escolhida continuar no campo entre
-  // conferir e importar.
-  const send = (mode: "preview" | "apply") => {
+  // Envio à mão (sem o action do formulário): a planilha continua no campo entre conferir e importar,
+  // e vai em partes, com o cabeçalho repetido em cada uma.
+  const send = async (mode: "preview" | "apply") => {
     const file = input.current?.files?.[0];
     if (!file) {
       input.current?.reportValidity();
       return;
     }
-    const form = new FormData();
-    form.set("file", file);
-    form.set("mode", mode);
     setRunning(mode);
-    startTransition(async () => {
-      const next = await importProducts(form);
-      setState(next);
-      setChecked(mode === "preview" && Boolean(next.result));
-      setRunning(null);
-    });
+    setState({});
+    const lines = decode(await file.arrayBuffer()).replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
+    const first = lines.findIndex((line) => line.trim() !== "");
+    const total = lines.filter((line) => line.trim() !== "").length;
+    const sum: ImportResult = { applied: mode === "apply", header: false, total: 0, created: 0, updated: 0, unchanged: 0, failed: 0, errors: [] };
+    let next: ImportState = {};
+    let header = false;
+    setProgress({ done: 0, total });
+    for (let start = Math.max(first, 0); start < lines.length; start += PART) {
+      const part = lines.slice(start, start + PART);
+      if (part.every((line) => line.trim() === "")) continue;
+      const repeat: boolean = header && start > first;
+      const answer: ImportState = await importProducts((repeat ? `${lines[first]}\n` : "") + part.join("\n"), mode).catch(
+        (): ImportState => ({
+          error: { code: "FA001", message: "Sistema indisponível no momento.", action: "Aguarde alguns instantes e tente novamente.", retryable: true, traceId: null },
+        }),
+      );
+      if (!answer.result) {
+        next = { error: answer.error };
+        break;
+      }
+      if (start === first) header = answer.result.header;
+      // A linha do erro é a da parte enviada: volta para a linha do arquivo.
+      const offset = start - (repeat ? 1 : 0);
+      sum.total += answer.result.total;
+      sum.created += answer.result.created;
+      sum.updated += answer.result.updated;
+      sum.unchanged += answer.result.unchanged;
+      sum.failed += answer.result.failed;
+      for (const error of answer.result.errors) {
+        if (sum.errors.length < 500) sum.errors.push({ ...error, line: error.line + offset });
+      }
+      setProgress({ done: sum.total, total: header ? total - 1 : total });
+    }
+    if (first < 0) {
+      next = { error: { code: "FA005", message: "A planilha está vazia.", action: "Confira o arquivo e envie de novo.", retryable: false, traceId: null } };
+    }
+    setState(sum.total > 0 ? { ...next, result: sum } : next);
+    setChecked(mode === "preview" && !next.error && sum.total > 0);
+    setRunning(null);
+    setProgress(null);
   };
 
   const result = state.result;
@@ -65,6 +109,9 @@ export function ImportForm() {
       </div>
       {running !== null && (
         <p className={styles.hint} role="status">
+          {progress && progress.total > 0
+            ? `${running === "apply" ? "Importando" : "Conferindo"}: ${count(progress.done)} de ${count(progress.total)} linha(s). `
+            : "Lendo a planilha. "}
           Planilhas grandes levam alguns minutos. Não feche esta tela.
         </p>
       )}
@@ -72,8 +119,17 @@ export function ImportForm() {
 
       {result && running === null && (
         <div role="status">
-          <p className={result.applied ? styles.success : undefined}>
-            <strong>{result.applied ? "Importação concluída." : "Conferência (nada foi gravado ainda)."}</strong>{" "}
+          {state.error && (
+            <p className={styles.warning}>
+              {result.applied
+                ? "A importação parou no meio. O que está abaixo já foi gravado; envie a planilha de novo para continuar (nada duplica)."
+                : "A conferência parou no meio. O resultado abaixo é só da parte lida."}
+            </p>
+          )}
+          <p className={result.applied && !state.error ? styles.success : undefined}>
+            <strong>
+              {state.error ? "Resultado parcial." : result.applied ? "Importação concluída." : "Conferência (nada foi gravado ainda)."}
+            </strong>{" "}
             {count(result.total)} linha(s): {count(result.created)} {result.applied ? "criado(s)" : "a criar"},{" "}
             {count(result.updated)} {result.applied ? "atualizado(s)" : "a atualizar"}, {count(result.unchanged)} sem
             mudança

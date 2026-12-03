@@ -65,7 +65,7 @@ describe('importação de produtos contra o banco real', () => {
       `${tag}-2;;Produto importado ${tag} dois;Depto ${tag};;2,00;50;\r\n`;
 
     const preview = (await send('/admin/products/import/preview', csv).expect(200)).body as Json;
-    expect(preview).toMatchObject({ applied: false, total: 2, created: 2, updated: 0, failed: 0, errors: [] });
+    expect(preview).toMatchObject({ applied: false, header: true, total: 2, created: 2, updated: 0, failed: 0, errors: [] });
     expect(((await get(`/admin/products?q=${encodeURIComponent(`importado ${tag}`)}`).expect(200)).body as Json[]).length).toBe(0);
 
     const applied = (await send('/admin/products/import', csv).expect(200)).body as Json;
@@ -82,18 +82,19 @@ describe('importação de produtos contra o banco real', () => {
   });
 
   it('linha com erro vem com a linha, o código anterior e a mensagem do catálogo; as boas entram', async () => {
+    const repeated = gtin();
     const csv =
       'Código anterior;Código de barras;Descrição;Preço de venda\n' +
       `;;Sem código ${tag};1,00\n` +
       `${tag}-9;;;1,00\n` +
       `${tag}-8;;Preço ruim ${tag};abc\n` +
-      `${tag}-7;1234567890123;Barras ruim ${tag};1,00\n` +
-      `${tag}-6;;Linha boa ${tag};1,00\n`;
+      `${tag}-6;${repeated};Linha boa ${tag};1,00\n` +
+      `${tag}-7;${repeated};Barras de outro produto ${tag};1,00\n`;
     const result = (await send('/admin/products/import', csv).expect(200)).body as Json;
     expect(result).toMatchObject({ total: 5, created: 1, failed: 4 });
     const errors = result.errors as Json[];
     expect(errors.map((e) => [e.line, e.legacyCode, e.code])).toEqual([
-      [2, '', 'FA530'], [3, `${tag}-9`, 'FA531'], [4, `${tag}-8`, 'FA532'], [5, `${tag}-7`, expect.stringMatching(/^FA\d{3}$/)],
+      [2, '', 'FA530'], [3, `${tag}-9`, 'FA531'], [4, `${tag}-8`, 'FA532'], [6, `${tag}-7`, expect.stringMatching(/^FA\d{3}$/)],
     ]);
     expect(errors[2].field).toBe('Preço de venda');
     expect(errors[3].code).not.toBe('FA000');
