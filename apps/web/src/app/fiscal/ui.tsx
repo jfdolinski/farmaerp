@@ -1,6 +1,5 @@
 "use client";
 
-import { getError } from "@farmaerp/error-catalog";
 import { FormEvent, useActionState, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
@@ -171,7 +170,8 @@ function CertificateStatus({ row }: { row: FiscalRow }) {
   );
 }
 
-export function CertificateForm({ row }: { row: FiscalRow }) {
+/** `tooLargeError`: o erro do catálogo para arquivo grande demais, resolvido no servidor. */
+export function CertificateForm({ row, tooLargeError }: { row: FiscalRow; tooLargeError: ApiError }) {
   const [state, action, pending] = useActionState<FiscalFormState, FormData>(uploadCertificate, {});
   const [tooLarge, setTooLarge] = useState<ApiError>();
   const form = useRef<HTMLFormElement>(null);
@@ -185,7 +185,7 @@ export function CertificateForm({ row }: { row: FiscalRow }) {
     const file = new FormData(event.currentTarget).get("file");
     if (file instanceof File && file.size > MAX_PFX_BYTES) {
       event.preventDefault();
-      setTooLarge({ ...getError("FA912"), traceId: null });
+      setTooLarge(tooLargeError);
       return;
     }
     setTooLarge(undefined);

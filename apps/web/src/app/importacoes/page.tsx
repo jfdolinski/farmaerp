@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
+import { apiFetch, can, catalogError, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
@@ -52,7 +52,7 @@ async function ImportsContent() {
       </p>
       <section className={styles.card}>
         <h2>Enviar arquivo</h2>
-        <ImportUploader />
+        <ImportUploader errors={{ connection: catalogError("FA001"), invalidFile: catalogError("FA740") }} />
       </section>
       <section className={styles.card}>
         <h2>Arquivos enviados</h2>

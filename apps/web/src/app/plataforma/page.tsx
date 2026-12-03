@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, redirectIfNeeded, requireUser } from "@/lib/api";
+import { apiFetch, catalogError, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader, unseenSignupCount } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { CreateTenantForm, IssuerDecision, type PendingIssuer } from "./ui";
@@ -223,7 +223,11 @@ async function PlatformContent({ searchParams }: { searchParams: SearchParams })
               <>
                 <section className={styles.card}>
                   <h2>Enviar arquivo de {chosen.name}</h2>
-                  <ImportUploader key={chosen.group_id} groupId={chosen.group_id} />
+                  <ImportUploader
+                    key={chosen.group_id}
+                    groupId={chosen.group_id}
+                    errors={{ connection: catalogError("FA001"), invalidFile: catalogError("FA740") }}
+                  />
                 </section>
                 <section className={styles.card}>
                   <h2>Arquivos enviados para {chosen.name}</h2>

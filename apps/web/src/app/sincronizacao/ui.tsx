@@ -2,7 +2,6 @@
 
 import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
-import { getError } from "@farmaerp/error-catalog";
 import { resolveConflict, ResolveState, retryConflict, RetryState } from "./actions";
 import styles from "../terminais/page.module.css";
 
@@ -30,7 +29,7 @@ export function ResolveForm({ id }: { id: string }) {
 /** Aplica de novo o que o terminal enviou, por exemplo depois de atualizar a API. */
 export function RetryForm({ id }: { id: string }) {
   const [state, action, pending] = useActionState<RetryState, FormData>(retryConflict, {});
-  const refused = state.outcome?.status === "conflict" && state.outcome.code ? getError(state.outcome.code) : null;
+  const refused = state.outcome?.status === "conflict" && state.outcome.code ? state.outcome : null;
   return (
     <form action={action} className={styles.rowForm}>
       <input type="hidden" name="id" value={id} />

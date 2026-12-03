@@ -13,6 +13,15 @@ export interface ApiError {
   detail?: string;
 }
 
+/**
+ * Erro do catálogo no formato que a tela mostra. O catálogo inteiro só existe no servidor: o
+ * componente do navegador recebe pronto o erro de que precisa, em vez de carregar todas as mensagens.
+ */
+export function catalogError(code: string): ApiError {
+  const entry = getError(code);
+  return { code: entry.code, message: entry.message, action: entry.action, retryable: entry.retryable, traceId: null };
+}
+
 export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: ApiError };
