@@ -1,6 +1,5 @@
 "use client";
 
-import { getError } from "@farmaerp/error-catalog";
 import { useActionState } from "react";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
@@ -15,6 +14,8 @@ export interface NfceResendInfo {
     requested_at: string;
     requested_by: string;
     result_code: string | null;
+    /** Mensagem do catálogo para `result_code`, resolvida no servidor. */
+    result_message?: string | null;
     result_detail: string | null;
     finished_at: string | null;
   } | null;
@@ -24,7 +25,7 @@ function lastText(last: NonNullable<NfceResendInfo["last"]>) {
   const asked = `Pedido ao caixa por ${last.requested_by} em ${dateTimeText(last.requested_at)}`;
   if (last.status === "pending") return `${asked}: esperando o caixa (ele recebe na próxima sincronização, com internet).`;
   if (last.status === "done") return `${asked}: o caixa reenviou em ${dateTimeText(last.finished_at ?? last.requested_at)}.`;
-  const reason = last.result_code ? getError(last.result_code).message : "o caixa não conseguiu";
+  const reason = last.result_message ?? "o caixa não conseguiu";
   return `${asked}: não deu certo — ${reason}${last.result_detail ? ` (${last.result_detail})` : ""}.`;
 }
 

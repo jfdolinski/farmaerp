@@ -235,7 +235,18 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
                 </p>
               </>
             )}
-            {sale.nfce_resend && <NfceResendSection saleId={sale.id} info={sale.nfce_resend} />}
+            {sale.nfce_resend && (
+              <NfceResendSection
+                saleId={sale.id}
+                info={{
+                  ...sale.nfce_resend,
+                  last: sale.nfce_resend.last && {
+                    ...sale.nfce_resend.last,
+                    result_message: sale.nfce_resend.last.result_code ? getError(sale.nfce_resend.last.result_code).message : null,
+                  },
+                }}
+              />
+            )}
             {sale.quote_id && (
               <p>
                 Veio do orçamento <Link href={`/orcamentos/${sale.quote_id}`}>{sale.quote_code}</Link>

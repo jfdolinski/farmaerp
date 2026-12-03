@@ -1,6 +1,5 @@
 "use client";
 
-import { getError } from "@farmaerp/error-catalog";
 import { useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
@@ -237,10 +236,7 @@ export function TestButton({ branchId }: { branchId: string }) {
     testAccount,
     {},
   );
-  const failure =
-    state.test && !state.test.ok && state.test.code
-      ? getError(state.test.code)
-      : null;
+  const failure = state.test && !state.test.ok ? (state.test.failure ?? null) : null;
   return (
     <form action={run} className={styles.stack}>
       <input type="hidden" name="branchId" value={branchId} />
@@ -263,7 +259,7 @@ export function TestButton({ branchId }: { branchId: string }) {
             {failure.message}
           </strong>
           <span>{failure.action}</span>
-          <small>Código {state.test?.code}</small>
+          <small>Código {failure.code}</small>
         </div>
       )}
       <ErrorNotice error={state.error} />

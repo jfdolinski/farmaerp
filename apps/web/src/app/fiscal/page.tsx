@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getError } from "@farmaerp/error-catalog";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
+import { apiFetch, can, catalogError, redirectIfNeeded, requireUser } from "@/lib/api";
 import { AppHeader } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
@@ -161,7 +161,7 @@ async function FiscalContent({ searchParams }: { searchParams: SearchParams }) {
                     {tab === "empresa" && <StateRegistrationForm row={row} />}
                     {tab === "certificado" && (
                       <>
-                        <CertificateForm row={row} />
+                        <CertificateForm row={row} tooLargeError={catalogError("FA912")} />
                         <CopyCertificateForm
                           row={row}
                           targets={branches.filter(

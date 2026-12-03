@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, catalogError } from "@/lib/api";
 
 export interface ResolveState {
   error?: ApiError;
@@ -27,7 +27,8 @@ export async function resolveConflict(_previous: ResolveState, form: FormData): 
 
 export interface RetryState {
   error?: ApiError;
-  outcome?: { status: "applied" | "conflict"; code?: string };
+  /** Recusado de novo: o código e a mensagem do catálogo, já resolvida no servidor. */
+  outcome?: { status: "applied" | "conflict"; code?: string; message?: string };
 }
 
 /** Aplica de novo o item do conflito; o banco decide se agora passa. */
@@ -43,5 +44,6 @@ export async function retryConflict(_previous: RetryState, form: FormData): Prom
     return { error: result.error };
   }
   refresh();
-  return { outcome: result.data };
+  const { status, code } = result.data;
+  return { outcome: { status, code, message: code ? catalogError(code).message : undefined } };
 }
