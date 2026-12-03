@@ -4,7 +4,8 @@
 --   * Código de barras que não é EAN/GTIN válido (código próprio, curto) entra como código interno,
 --     em vez de recusar a linha.
 --   * Markup negativo (preço abaixo do custo) é aceito: o custo e o preço entram e a margem fica zero.
---   * Custo negativo e preço zero ou negativo continuam recusados (FA532).
+--   * Preço zero vale como "sem preço": o produto entra e o preço fica para depois.
+--   * Custo ou preço negativo continuam recusados (FA532).
 
 CREATE OR REPLACE FUNCTION app.import_number(p_text text, p_field text, p_decimals integer) RETURNS numeric
 LANGUAGE plpgsql IMMUTABLE
@@ -53,8 +54,17 @@ BEGIN
   IF v_cost < 0 THEN
     RAISE EXCEPTION 'Um valor da planilha não é um número válido.' USING ERRCODE = 'FA532', DETAIL = 'Preço de custo';
   END IF;
-  IF v_price <= 0 OR v_markup <= -100 THEN
-    RAISE EXCEPTION 'Um valor da planilha não é um número válido.' USING ERRCODE = 'FA532', DETAIL = CASE WHEN v_price <= 0 THEN 'Preço de venda' ELSE 'Margem de lucro (markup)' END;
+  IF v_price < 0 THEN
+    RAISE EXCEPTION 'Um valor da planilha não é um número válido.' USING ERRCODE = 'FA532', DETAIL = 'Preço de venda';
+  END IF;
+  -- Preço zero é "sem preço": o produto entra e o preço fica para depois.
+  v_price := NULLIF(v_price, 0);
+  -- Markup de -100% ou menos não dá preço: com o preço na linha, vale o preço e a margem fica zero.
+  IF v_markup <= -100 THEN
+    IF v_price IS NULL THEN
+      RAISE EXCEPTION 'Um valor da planilha não é um número válido.' USING ERRCODE = 'FA532', DETAIL = 'Margem de lucro (markup)';
+    END IF;
+    v_markup := 0;
   END IF;
   -- Código de barras que não é EAN/GTIN válido (código próprio do sistema anterior) entra como
   -- código interno, só com letras e números.
@@ -67,7 +77,7 @@ BEGIN
   -- Markup negativo (venda abaixo do custo) fica com margem zero: o cadastro não guarda margem negativa.
   IF v_markup IS NOT NULL THEN
     v_margin := GREATEST(pg_catalog.round(v_markup / (100 + v_markup) * 100, 2), 0);
-    IF v_price IS NULL AND v_cost IS NOT NULL THEN
+    IF v_price IS NULL AND v_cost > 0 THEN
       v_price := pg_catalog.round(v_cost * (1 + v_markup / 100), 2);
     END IF;
   ELSIF v_cost > 0 AND v_price >= v_cost THEN
