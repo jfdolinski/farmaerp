@@ -78,6 +78,7 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
         <h1>Produtos</h1>
         <div className={styles.nav}>
           {canManage && <Link href="/produtos/novo">Novo produto</Link>}
+          {canManage && <Link href="/produtos/importar">Importar planilha</Link>}
           {canManage && <RefreshLinkedButton />}
           <Link href="/produtos/estrutura">Estrutura</Link>
         </div>

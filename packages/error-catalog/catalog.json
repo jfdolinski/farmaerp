@@ -5790,5 +5790,29 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA530": {
+    "message": "A linha está sem o código anterior.",
+    "action": "Preencha o código do sistema anterior: é ele que identifica o produto na importação.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA531": {
+    "message": "O produto novo está sem a descrição.",
+    "action": "Preencha a descrição do produto na planilha.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA532": {
+    "message": "Um valor da planilha não é um número válido.",
+    "action": "Use só números, como 12,50, sem letras nem símbolos, e maior que zero no preço de venda.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }
