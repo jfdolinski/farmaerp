@@ -92,7 +92,7 @@ class WaitingScreen extends StatelessWidget {
       if (unpaired && !pairing) ...[
         const SizedBox(height: 12),
         const Text(
-          'No caixa, abra "Tela do cliente" e toque em "Parear tablet".',
+          'No caixa, abra "Tela do cliente" e toque em "Vincular tablet".',
           textAlign: TextAlign.center,
           style: TextStyle(color: Tones.cream, fontSize: 20),
         ),

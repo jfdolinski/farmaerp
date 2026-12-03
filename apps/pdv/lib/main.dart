@@ -305,7 +305,7 @@ Future<void> main() async {
   pos.face = face;
   pos.auth.cameraUnavailable = () => face == null || face.unavailable;
   // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
-  final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger);
+  final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger, downloadUrl: '${_apiUrl.replaceFirst(RegExp(r'/+$'), '')}/app-cliente');
   unawaited(customerDisplay.start());
   runApp(FarmaErpPdvApp(
     customerDisplay: customerDisplay,

@@ -601,7 +601,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA510': ErrorCatalogEntry(
     code: 'FA510',
     message: 'Este código não é o da tela do cliente.',
-    action: 'No caixa, abra "Tela do cliente", toque em "Parear tablet" e leia o código que aparecer.',
+    action: 'No caixa, abra "Tela do cliente", toque em "Vincular tablet" e leia o código que aparecer.',
     retryable: true,
   ),
   'FA511': ErrorCatalogEntry(
@@ -626,6 +626,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     code: 'FA514',
     message: 'Este caixa não aceita esta forma de entrar.',
     action: 'Use a outra forma ou peça ao gerente para liberar a entrada.',
+    retryable: true,
+  ),
+  'FA515': ErrorCatalogEntry(
+    code: 'FA515',
+    message: 'O app da tela do cliente ainda não está disponível.',
+    action: 'Peça ao administrador para liberar a versão do app e leia o código de novo.',
     retryable: true,
   ),
   'FA600': ErrorCatalogEntry(

@@ -19,6 +19,7 @@ class DisplayServer extends ChangeNotifier {
     required this.database,
     required this.store,
     this.logger,
+    this.downloadUrl,
     this.port = displayPort,
     this.doneFor = const Duration(seconds: 15),
     this.offerFor = const Duration(minutes: 5),
@@ -40,6 +41,9 @@ class DisplayServer extends ChangeNotifier {
   final LocalDatabase database;
   final SecretStore store;
   final LocalLogger? logger;
+
+  /// Endereço do app do tablet, para o QR Code de baixar (null: sem esse passo).
+  final String? downloadUrl;
   final int port;
   final Duration doneFor;
   final Duration offerFor;

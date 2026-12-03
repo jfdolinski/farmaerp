@@ -41,7 +41,7 @@ import { TerminalDeviceController } from './terminals/terminal-device.controller
 import { SyncConflictsController } from './terminals/sync-conflicts.controller.js';
 import { ControlledController } from './sales/controlled.controller.js';
 import { SngpcController } from './sales/sngpc.controller.js';
-import { PlatformReleasesController, ReleasesController, TerminalUpdatesController } from './releases/releases.controller.js';
+import { CustomerDisplayDownloadController, PlatformReleasesController, ReleasesController, TerminalUpdatesController } from './releases/releases.controller.js';
 import { CashSessionsController } from './sales/cash-sessions.controller.js';
 import { QuotesController } from './sales/quotes.controller.js';
 import { TerminalQuotesController } from './terminals/terminal-quotes.controller.js';
@@ -153,6 +153,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     ControlledController,
     SngpcController,
     ReleasesController,
+    CustomerDisplayDownloadController,
     PlatformReleasesController,
     TerminalUpdatesController,
     CashSessionsController,

@@ -1,5 +1,5 @@
-// Assina e publica uma versão do PDV na central. Roda no CI (workflow "Versão do PDV").
-//   node scripts/release/publish-release.mjs <instalador> <versão> [plataforma]
+// Assina e publica uma versão do PDV ou da tela do cliente na central. Roda no CI.
+//   node scripts/release/publish-release.mjs <instalador> <versão> [plataforma] [app]
 // Variáveis:
 //   UPDATE_SIGNING_KEY    chave privada (base64 PKCS#8), segredo do GitHub
 //   RELEASE_UPLOAD_TOKEN  token de envio, o mesmo da API (segredo do GitHub)
@@ -10,10 +10,10 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileDigest, signRelease, verifyRelease } from './release-format.mjs';
 
-const [file, version, platform = 'windows'] = process.argv.slice(2);
+const [file, version, platform = 'windows', app = 'pdv'] = process.argv.slice(2);
 const { UPDATE_SIGNING_KEY: key, RELEASE_UPLOAD_TOKEN: token, RELEASE_API_URL: api, RELEASE_NOTES: notes = '' } = process.env;
 if (!file || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version ?? '')) {
-  console.error('Uso: publish-release.mjs <instalador> <versão 1.2.3> [windows|linux]');
+  console.error('Uso: publish-release.mjs <instalador> <versão 1.2.3> [windows|linux|android] [pdv|customer_display]');
   process.exit(1);
 }
 if (!key || !token || !api) {
@@ -22,7 +22,7 @@ if (!key || !token || !api) {
 }
 
 const { sha256, size } = await fileDigest(file);
-const manifest = { app: 'pdv', platform, version, sha256, size };
+const manifest = { app, platform, version, sha256, size };
 const signature = signRelease(manifest, key);
 // A chave do segredo precisa ser uma das publicadas no código, senão o PDV recusaria a versão.
 const published = JSON.parse(readFileSync(new URL('./update-keys.json', import.meta.url), 'utf8')).keys;
@@ -44,4 +44,4 @@ if (!response.ok) {
   console.error(`A central recusou a versão ${version}: ${response.status} ${body.code ?? ''} ${body.message ?? ''}`);
   process.exit(1);
 }
-console.log(`Versão ${version} publicada (${(size / 1024 / 1024).toFixed(1)} MB, SHA-256 ${sha256.slice(0, 12)}…), só para os terminais de teste.`);
+console.log(`Versão ${version} publicada (${(size / 1024 / 1024).toFixed(1)} MB, SHA-256 ${sha256.slice(0, 12)}…), à espera da liberação na plataforma.`);
