@@ -348,12 +348,53 @@ void main() {
     for (final (status, text) in [
       (CashierStatus.open, 'Caixa aberto'),
       (CashierStatus.blocked, 'Aguarde um momento'),
-      (CashierStatus.closed, 'Caixa fechado. Procure outro caixa.'),
+      (CashierStatus.closed, 'Caixa fechado.\nProcure outro caixa.'),
     ]) {
       session.emit(LinkStatus.connected, DisplayState(store: 'Loja', cashier: status));
       await tester.pump();
       expect(find.text(text), findsOneWidget);
       expect(find.byKey(const Key('customer-bar')), findsNothing);
+      final band = tester.widget<Container>(find.byKey(const Key('idle-cashier')));
+      expect((band.decoration! as BoxDecoration).color, switch (status) {
+        CashierStatus.open => Tones.ok,
+        CashierStatus.blocked => Tones.wait,
+        CashierStatus.closed => Tones.error,
+      });
+    }
+    // A loja e a versão, pequenas, no rodapé.
+    expect(tester.widget<Text>(find.text('Loja')).style!.fontSize, lessThanOrEqualTo(16));
+    expect(tester.widget<Text>(find.text('Versão 0.1.8')).style!.fontSize, lessThanOrEqualTo(16));
+  });
+
+  testWidgets('a versão aparece sem caixa e na conclusão, e não na venda', (tester) async {
+    await open(tester);
+    await tester.pump();
+    expect(find.text('Versão 0.1.8'), findsOneWidget);
+    session.emit(LinkStatus.connected, DisplayState(phase: DisplayPhase.sale, items: [item('Vitamina C')]));
+    await tester.pump();
+    expect(find.text('Versão 0.1.8'), findsNothing);
+    session.emit(LinkStatus.connected, const DisplayState(phase: DisplayPhase.done));
+    await tester.pump();
+    expect(find.text('Versão 0.1.8'), findsOneWidget);
+  });
+
+  testWidgets('botão do cliente: branco na mesma cor da tela; na venda, dentro do painel do total', (tester) async {
+    await open(tester);
+    for (final (size, phase) in [
+      (const Size(1280, 800), DisplayPhase.idle),
+      (const Size(1280, 800), DisplayPhase.sale),
+      (const Size(600, 1000), DisplayPhase.sale),
+      (const Size(600, 1000), DisplayPhase.idle),
+    ]) {
+      tester.view.physicalSize = size;
+      session.emit(LinkStatus.connected, DisplayState(phase: phase, store: 'Loja', canIdentify: true, items: [item('Vitamina C')]));
+      await tester.pump();
+      final bar = find.byKey(const Key('customer-bar'));
+      expect(tester.widget<Container>(bar).color, Tones.ink);
+      final button = tester.widget<FilledButton>(find.descendant(of: bar, matching: find.byType(FilledButton)));
+      expect(button.style!.backgroundColor!.resolve({}), Tones.surface);
+      if (phase == DisplayPhase.sale && size.width > 720) expect(tester.getSize(bar).width, lessThan(500));
+      expect(tester.takeException(), isNull);
     }
   });
 

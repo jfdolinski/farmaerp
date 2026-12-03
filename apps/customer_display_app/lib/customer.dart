@@ -12,11 +12,13 @@ enum _Panel { none, cpf, pin, newPin, balances, saved }
 /// O que o cliente faz no tablet: informar o CPF, ver os saldos com o PIN e criar o PIN. Tudo fica só
 /// na memória e some sozinho: parado, com outro cliente, no fim da venda ou sem conexão.
 class CustomerLayer extends StatefulWidget {
-  const CustomerLayer({super.key, required this.session, required this.state, required this.child});
+  const CustomerLayer({super.key, required this.session, required this.state, required this.builder});
 
   final DisplaySession session;
   final DisplayState state;
-  final Widget child;
+
+  /// A tela, com o botão do cliente (null sem nenhum).
+  final Widget Function(Widget? bar) builder;
 
   @override
   State<CustomerLayer> createState() => _CustomerLayerState();
@@ -185,7 +187,7 @@ class _CustomerLayerState extends State<CustomerLayer> {
   @override
   Widget build(BuildContext context) {
     final bar = _bar();
-    if (_panel == _Panel.none) return Column(children: [Expanded(child: widget.child), ?bar]);
+    if (_panel == _Panel.none) return widget.builder(bar);
     return ColoredBox(
       color: Tones.paper,
       child: Center(
@@ -224,7 +226,8 @@ class _CustomerLayerState extends State<CustomerLayer> {
     return Container(
       key: const Key('customer-bar'),
       width: double.infinity,
-      color: Tones.surface,
+      // A mesma cor da tela; o que se destaca é o botão.
+      color: Tones.ink,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: Wrap(
         alignment: WrapAlignment.center,
@@ -232,8 +235,8 @@ class _CustomerLayerState extends State<CustomerLayer> {
         spacing: 24,
         runSpacing: 8,
         children: [
-          if (text != null) Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Tones.ink, fontSize: 22, fontWeight: FontWeight.w600)),
-          if (button != null) _Action(key: button.$2, label: button.$1, onPressed: button.$3),
+          if (text != null) Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Tones.cream, fontSize: 22, fontWeight: FontWeight.w600)),
+          if (button != null) _Action(key: button.$2, label: button.$1, onPressed: button.$3, onDark: true),
         ],
       ),
     );
@@ -354,16 +357,17 @@ class _Value extends StatelessWidget {
 }
 
 class _Action extends StatelessWidget {
-  const _Action({super.key, required this.label, required this.onPressed});
+  const _Action({super.key, required this.label, required this.onPressed, this.onDark = false});
 
   final String label;
   final VoidCallback? onPressed;
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) => FilledButton(
     style: FilledButton.styleFrom(
-      backgroundColor: Tones.ink,
-      foregroundColor: Tones.cream,
+      backgroundColor: onDark ? Tones.surface : Tones.ink,
+      foregroundColor: onDark ? Tones.ink : Tones.cream,
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
       textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
     ),

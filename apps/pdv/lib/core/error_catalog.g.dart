@@ -718,6 +718,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça a um usuário do cliente para fazer isso.',
     retryable: false,
   ),
+  'FA530': ErrorCatalogEntry(
+    code: 'FA530',
+    message: 'A linha está sem o código anterior.',
+    action: 'Preencha o código do sistema anterior: é ele que identifica o produto na importação.',
+    retryable: false,
+  ),
+  'FA531': ErrorCatalogEntry(
+    code: 'FA531',
+    message: 'O produto novo está sem a descrição.',
+    action: 'Preencha a descrição do produto na planilha.',
+    retryable: false,
+  ),
+  'FA532': ErrorCatalogEntry(
+    code: 'FA532',
+    message: 'Um valor da planilha não é um número válido.',
+    action: 'Use só números, como 12,50, sem letras nem símbolos, e maior que zero no preço de venda.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
