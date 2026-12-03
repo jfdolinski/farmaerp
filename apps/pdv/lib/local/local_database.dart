@@ -2304,11 +2304,24 @@ class LocalDatabase {
     return forms;
   }
 
-  /// Regras de desconto que vieram da central (o cálculo filtra a validade e a filial).
-  List<Map<String, dynamic>> get discountRules => [
-    for (final row in _db.select('SELECT data FROM discount_rule'))
-      (jsonDecode(row['data'] as String) as Map).cast<String, dynamic>(),
-  ];
+  // As regras são lidas a cada item da venda e a cada produto mostrado na busca (a oferta do produto),
+  // e só mudam quando a sincronização traz outras. Como na configuração fiscal: o texto é sempre lido
+  // do banco, que é quem manda, e só a conversão do JSON de cada regra é reaproveitada enquanto o
+  // texto dela for o mesmo. Não há o que invalidar.
+  Map<String, Map<String, dynamic>> _discountRuleByText = const {};
+
+  /// Regras de desconto que vieram da central (o cálculo filtra a validade e a filial). Só leitura.
+  List<Map<String, dynamic>> get discountRules {
+    final current = <String, Map<String, dynamic>>{};
+    final rules = [
+      for (final row in _db.select('SELECT data FROM discount_rule'))
+        current[row['data'] as String] ??=
+            _discountRuleByText[row['data'] as String] ??
+            Map<String, dynamic>.unmodifiable((jsonDecode(row['data'] as String) as Map).cast<String, dynamic>()),
+    ];
+    _discountRuleByText = current;
+    return rules;
+  }
 
   /// Dados da filial e da empresa (para o comprovante) e o último número que a central conhece.
   /// Pedido de reenvio da nota já atendido neste caixa?
