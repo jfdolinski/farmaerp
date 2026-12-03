@@ -634,6 +634,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça ao administrador para liberar a versão do app e leia o código de novo.',
     retryable: true,
   ),
+  'FA516': ErrorCatalogEntry(
+    code: 'FA516',
+    message: 'O PDV já está aberto neste computador.',
+    action: 'Feche esta janela e use a que já está aberta. Se ela não aparecer, reinicie o computador.',
+    retryable: true,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
