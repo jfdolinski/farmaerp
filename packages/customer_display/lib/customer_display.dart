@@ -3,5 +3,6 @@ library;
 
 export 'src/channel.dart';
 export 'src/client.dart';
+export 'src/link.dart';
 export 'src/pairing.dart';
 export 'src/state.dart';

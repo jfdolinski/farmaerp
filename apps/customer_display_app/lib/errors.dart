@@ -1,0 +1,20 @@
+/// Mensagens do catálogo (packages/error-catalog) que o tablet mostra. Um teste confere que são iguais.
+enum DisplayError {
+  invalidCode(
+    'FA510',
+    'Este código não é o da tela do cliente.',
+    'No caixa, abra "Tela do cliente", toque em "Parear tablet" e leia o código que aparecer.',
+  ),
+  pairingFailed(
+    'FA511',
+    'O tablet não conseguiu se conectar ao caixa.',
+    'Confira se os dois estão na mesma rede e leia um código novo no caixa.',
+  ),
+  camera('FA512', 'A câmera do tablet não abriu.', 'Permita o uso da câmera nas configurações do Android e tente de novo.');
+
+  const DisplayError(this.code, this.message, this.action);
+
+  final String code;
+  final String message;
+  final String action;
+}

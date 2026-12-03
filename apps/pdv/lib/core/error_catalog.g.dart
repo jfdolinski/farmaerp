@@ -598,6 +598,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela e selecione o perfil novamente.',
     retryable: false,
   ),
+  'FA510': ErrorCatalogEntry(
+    code: 'FA510',
+    message: 'Este código não é o da tela do cliente.',
+    action: 'No caixa, abra "Tela do cliente", toque em "Parear tablet" e leia o código que aparecer.',
+    retryable: true,
+  ),
+  'FA511': ErrorCatalogEntry(
+    code: 'FA511',
+    message: 'O tablet não conseguiu se conectar ao caixa.',
+    action: 'Confira se os dois estão na mesma rede e leia um código novo no caixa.',
+    retryable: true,
+  ),
+  'FA512': ErrorCatalogEntry(
+    code: 'FA512',
+    message: 'A câmera do tablet não abriu.',
+    action: 'Permita o uso da câmera nas configurações do Android e tente de novo.',
+    retryable: true,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
