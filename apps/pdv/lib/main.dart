@@ -37,6 +37,7 @@ import 'ui/caps.dart';
 import 'ui/login_image.dart';
 import 'update/update_api.dart';
 import 'update/update_service.dart';
+import 'display/display_server.dart';
 import 'update/update_signature.dart';
 
 const _apiUrl = String.fromEnvironment(
@@ -302,7 +303,11 @@ Future<void> main() async {
   // Rosto: por enquanto só no Windows (no Linux, PIN e liberação do gerente).
   final face = Platform.isWindows ? FaceService(camera: LiteFaceCamera.new, engine: OnnxFaceEngine.open) : null;
   pos.face = face;
+  // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
+  final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger);
+  unawaited(customerDisplay.start());
   runApp(FarmaErpPdvApp(
+    customerDisplay: customerDisplay,
     controller: controller,
     pos: pos,
     database: database,
@@ -325,6 +330,7 @@ LocalLogger _createLogger(Directory dataDirectory) => LocalLogger(
 class FarmaErpPdvApp extends StatelessWidget {
   const FarmaErpPdvApp({
     super.key,
+    this.customerDisplay,
     required this.controller,
     this.pos,
     this.database,
@@ -349,6 +355,9 @@ class FarmaErpPdvApp extends StatelessWidget {
 
   /// Imagem da tela de entrada guardada no caixa.
   final LoginImageStore? loginImage;
+
+  /// Tela do cliente (tablet na rede da loja).
+  final DisplayServer? customerDisplay;
 
   @override
   Widget build(BuildContext context) {
@@ -375,6 +384,7 @@ class FarmaErpPdvApp extends StatelessWidget {
               appVersion: appVersion,
               face: face,
               loginImage: loginImage,
+              customerDisplay: customerDisplay,
             ),
     );
     return settings == null ? app(context) : ListenableBuilder(listenable: settings, builder: (context, _) => app(context));

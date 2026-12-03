@@ -105,6 +105,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.9.0"
+  customer_display:
+    dependency: "direct main"
+    description:
+      path: "../../packages/customer_display"
+      relative: true
+    source: path
+    version: "0.1.0"
   fake_async:
     dependency: transitive
     description:

@@ -598,6 +598,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela e selecione o perfil novamente.',
     retryable: false,
   ),
+  'FA600': ErrorCatalogEntry(
+    code: 'FA600',
+    message: 'Não foi possível ligar a tela do cliente.',
+    action: 'Confira se o caixa está na rede da loja e tente de novo. Se continuar, informe o suporte.',
+    retryable: true,
+  ),
   'FA601': ErrorCatalogEntry(
     code: 'FA601',
     message: 'Este código de barras já está em outro produto.',

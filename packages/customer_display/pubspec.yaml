@@ -1,0 +1,13 @@
+name: customer_display
+description: "Conversa entre o PDV e a tela do cliente (tablet) pela rede da loja."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  cryptography: ^2.9.0
+
+dev_dependencies:
+  test: ^1.25.0
