@@ -418,3 +418,8 @@ button.danger[type="submit"] {
 .suggestions button:focus-visible {
   background: var(--brand-soft);
 }
+
+.download {
+  color: var(--link);
+  font-weight: 600;
+}

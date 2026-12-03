@@ -6,6 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import {
   AddTerminal,
+  Installer,
   ApproveForm,
   OfflineMinutesForm,
   SaleSettingsForm,
@@ -155,7 +156,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
   const canBlock = can(user, "terminals.block");
   const canRevoke = can(user, "terminals.revoke");
   const canStructure = can(user, "structure.manage");
-  const [series, terminals, branches, sellers] = await Promise.all([
+  const [series, terminals, branches, sellers, installer] = await Promise.all([
     apiFetch<TerminalSeries[]>("/admin/fiscal/series"),
     apiFetch<MonitorRow[]>("/admin/terminals"),
     apiFetch<
@@ -169,6 +170,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
       }[]
     >("/admin/branches"),
     canApprove ? apiFetch<SellerOption[]>("/admin/terminals/seller-options") : null,
+    canRequest ? apiFetch<{ installer: Installer | null }>("/admin/pdv-installer") : null,
   ]);
   const seriesOf = (id: string) =>
     (series.ok ? series.data : [])
@@ -215,7 +217,12 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
       {tab === "situacao" && <AutoRefresh />}
 
       <Tabs base="/terminais" items={tabs} active={tab}>
-        {tab === "novo" && <AddTerminal branches={branches.ok ? branches.data : []} />}
+        {tab === "novo" && (
+          <AddTerminal
+            branches={branches.ok ? branches.data : []}
+            installer={installer?.ok ? installer.data.installer : null}
+          />
+        )}
 
         {tab === "filiais" && branches.ok && (
           <section className={styles.card}>

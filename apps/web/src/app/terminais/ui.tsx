@@ -54,10 +54,17 @@ export function AutoRefresh() {
   return null;
 }
 
+export interface Installer {
+  version: string;
+  size: number;
+}
+
 export function AddTerminal({
   branches,
+  installer,
 }: {
   branches: { id: string; name: string }[];
+  installer: Installer | null;
 }) {
   const [lookup, lookupAction, lookingUp] = useActionState<LookupState, FormData>(
     lookupPairing,
@@ -85,6 +92,19 @@ export function AddTerminal({
   return (
     <section className={styles.card}>
       <h2>Adicionar terminal</h2>
+      {installer ? (
+        <p className={styles.hint}>
+          Computador novo?{" "}
+          <a href="/terminais/instalador" className={styles.download}>
+            Baixar o instalador do PDV (Windows)
+          </a>{" "}
+          versão {installer.version}, {Math.ceil(installer.size / 1024 / 1024)} MB.
+        </p>
+      ) : (
+        <p className={styles.hint}>
+          O instalador do PDV ainda não está disponível: peça para liberar uma versão em Versões.
+        </p>
+      )}
       <p className={styles.hint}>
         Abra o PDV no aparelho novo e digite aqui o código mostrado na tela.
       </p>
