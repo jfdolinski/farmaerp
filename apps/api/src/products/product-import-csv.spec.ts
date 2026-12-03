@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODEL_CSV, normalizeNumber, parseProductImportCsv } from './product-import-csv.js';
+import { MODEL_CSV, normalizeNumber, parseProductImportCsv, readProductImportCsv } from './product-import-csv.js';
 
 describe('planilha de cadastro de produtos', () => {
   it('lê o próprio modelo', () => {
@@ -30,5 +30,22 @@ describe('planilha de cadastro de produtos', () => {
     expect(normalizeNumber('1.234')).toBe('1234');
     expect(normalizeNumber('12.5')).toBe('12.5');
     expect(normalizeNumber('abc')).toBe('abc');
+  });
+
+  it('planilha exportada de outro sistema: títulos com acentuação quebrada, \\N e markup negativo', () => {
+    const csv =
+      'c\uFFFDdigo anterior; c\uFFFDdigo de barras; descri\uFFFD\uFFFDo; departamento; fabricante; pre\uFFFDo de custo; margem (markup %) e pre\uFFFDo de venda;Pre\u00C3\u00A7o de venda\r\n' +
+      '14075;4005808713448;DES NIVEA ROLL ON DRY 50 ML;PERFUMARIA;\\N;7,58;68,47;12,77\r\n' +
+      '99;\\N;"TORLOS H 50 + 12;5MG";ETICOS;NULL;89,3;-26,32;65,8\r\n';
+    expect(readProductImportCsv(csv)).toEqual({
+      header: true,
+      rows: [
+        { line: 2, legacy_code: '14075', barcode: '4005808713448', name: 'DES NIVEA ROLL ON DRY 50 ML', department: 'PERFUMARIA',
+          manufacturer: '', cost: '7.58', markup: '68.47', price: '12.77' },
+        { line: 3, legacy_code: '99', barcode: '', name: 'TORLOS H 50 + 12;5MG', department: 'ETICOS', manufacturer: '',
+          cost: '89.3', markup: '-26.32', price: '65.8' },
+      ],
+    });
+    expect(readProductImportCsv('1;;Produto um;;;;;2,00\n').header).toBe(false);
   });
 });
