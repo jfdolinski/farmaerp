@@ -1,3 +1,4 @@
+import { API_BUILD_TIME } from '../build-info.js';
 import {
   Body as RequestBody,
   Controller,
@@ -109,7 +110,8 @@ export class AuthController {
   @UseGuards(SessionGuard)
   @AllowPendingPasswordChange()
   me(@Req() request: AuthenticatedRequest) {
-    return request.sessionUser;
+    // A data da construção vai junto: a retaguarda mostra no rodapé qual versão está publicada.
+    return { ...request.sessionUser, apiBuild: API_BUILD_TIME };
   }
 
   @Post('change-password')

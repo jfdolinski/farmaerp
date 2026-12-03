@@ -418,6 +418,12 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Retaguarda:** `/comissoes` mostra o resumo do período por vendedor (filtro de datas e filial); o nome abre o extrato venda a venda, com o percentual e a regra que o deu.
 - **Pendente:** as telas do app do funcionário (próximas entregas da Etapa 6).
 
+**Versão publicada (rodapé da retaguarda)**
+
+- O rodapé do menu mostra quando a retaguarda e a API em uso foram construídas (dia e hora de Brasília). Serve para conferir se uma publicação já está no ar.
+- A data só muda quando a parte é reconstruída: uma mudança só na API não altera a data da retaguarda, e vice-versa.
+- A retaguarda grava a data na construção (`NEXT_PUBLIC_BUILD_TIME`); a API usa a data do próprio arquivo compilado e a entrega em `/auth/me` (`apiBuild`).
+
 **Importação de produtos por planilha (migrations 0178 e 0180)**
 
 - **Onde:** retaguarda, Produtos → "Importar planilha" (`/produtos/importar`), para quem tem `products.manage`. A tela tem o modelo para baixar.

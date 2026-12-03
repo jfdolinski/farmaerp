@@ -34,6 +34,8 @@ export interface CurrentUser {
   permissions: string[];
   mustChangePassword: boolean;
   platformAdmin?: boolean;
+  /** Quando a API em uso foi construída (ISO). */
+  apiBuild?: string | null;
   /** Administrador da plataforma dentro de um cliente. */
   viewing?: { groupName: string; endsAt: string; canChange: boolean };
 }
