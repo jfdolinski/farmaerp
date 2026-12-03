@@ -91,6 +91,13 @@ export async function setFixedSeller(
   return post(`/admin/terminals/${text(form, "id")}/fixed-seller`, { userId: userId === "" ? null : userId });
 }
 
+export async function setAuthMethods(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  return post(`/admin/terminals/${text(form, "id")}/auth-methods`, { methods: form.getAll("methods").map(String) });
+}
+
 export async function setTerminalProfile(
   _previous: ActionState,
   form: FormData,

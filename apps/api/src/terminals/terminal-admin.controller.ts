@@ -124,6 +124,17 @@ export class TerminalAdminController {
     return { status: 'ok' };
   }
 
+  /** Formas de entrar aceitas no caixa. O PDV obedece na próxima sincronização, inclusive sem internet depois. */
+  @Post('terminals/:id/auth-methods')
+  @HttpCode(200)
+  async authMethods(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const terminalId = requireUuid(id);
+    const value = asBody(rawBody).methods;
+    if (!Array.isArray(value) || value.length > 3 || value.some((item) => typeof item !== 'string')) throw new AppError('FA513');
+    await this.database.withContext((client) => client.query('SELECT app.set_terminal_auth_methods($1, $2)', [terminalId, value]));
+    return { status: 'ok' };
+  }
+
   /** Anel de atualização: "test" recebe a versão nova antes da rede ("general"). */
   @Post('terminals/:id/update-ring')
   @HttpCode(200)

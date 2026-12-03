@@ -97,6 +97,8 @@ beforeAll(async () => {
   ({ a, b } = await createFixtures());
   operator = await person('Operador de caixa');
   manager = await person('Gerente');
+  // A câmera é aceita neste caixa (o padrão é só PIN).
+  await ownerPool.query("UPDATE terminal SET auth_methods = '{pin,face,fingerprint}' WHERE id = $1", [a.terminal1.id]);
 });
 afterAll(closePools);
 
@@ -199,5 +201,23 @@ describe('autenticação vinda do PDV', () => {
     await push([['auth_event', once]]);
     expect(codes(await push([['auth_event', once]]))).toEqual([['conflict', 'FA963']]);
     expect(codes(await push([['auth_event', auth({ occurred_at: '2026-13-45T10:00:00Z' })]]))).toEqual([['conflict', 'FA962']]);
+  });
+});
+
+describe('formas de entrar do caixa', () => {
+  it('forma que o caixa não aceita: entrada e vendedor ficam marcados; liberação e erro, não', async () => {
+    const anyUser = await person('Operador de caixa');
+    await setMode(a.admin, anyUser.id, 'any');
+    await ownerPool.query("UPDATE terminal SET auth_methods = '{pin}' WHERE id = $1", [a.terminal1.id]);
+    const face = auth({ user_id: anyUser.id, method: 'face' });
+    const sellerFace = auth({ user_id: anyUser.id, method: 'face', purpose: 'seller' });
+    const approvalFace = auth({ user_id: anyUser.id, method: 'face', purpose: 'approval' });
+    const failed = auth({ user_id: anyUser.id, method: 'face', event: 'failure' });
+    const pin = auth({ user_id: anyUser.id });
+    const released = auth({ user_id: anyUser.id, method: 'manager_release', authorized_by: manager.id });
+    const all = [face, sellerFace, approvalFace, failed, pin, released];
+    expect(codes(await push(all.map((e) => ['auth_event', e]))).map(([s]) => s)).toEqual(all.map(() => 'applied'));
+    expect(await Promise.all(all.map(async (e) => (await eventRow(e.id)).alert)))
+      .toEqual(['outside_terminal', 'outside_terminal', null, null, null, null]);
   });
 });

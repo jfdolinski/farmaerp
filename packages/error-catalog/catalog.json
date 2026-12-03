@@ -5629,5 +5629,23 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA513": {
+    "message": "Escolha pelo menos uma forma de entrar: PIN ou facial.",
+    "action": "A digital fica disponível quando houver um leitor configurado.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": [
+      "terminal_auth_methods_check"
+    ]
+  },
+  "FA514": {
+    "message": "Este caixa não aceita esta forma de entrar.",
+    "action": "Use a outra forma ou peça ao gerente para liberar a entrada.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }
