@@ -660,6 +660,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   ),
   'FA520': ErrorCatalogEntry(
     code: 'FA520',
+    message: 'A atualização não foi instalada.',
+    action: 'Toque em Atualizar de novo.',
+    retryable: true,
+  ),
+  'FA521': ErrorCatalogEntry(
+    code: 'FA521',
+    message: 'O tablet ainda não permite instalar a atualização.',
+    action: 'Na tela que abriu, permita instalar pelo Suri Cliente, volte e toque em Atualizar.',
+    retryable: false,
+  ),
+  'FA522': ErrorCatalogEntry(
+    code: 'FA522',
     message: 'Não foi possível registrar a comissão.',
     action: 'Tente de novo. Se continuar, informe o código ao suporte.',
     retryable: false,

@@ -10,6 +10,19 @@ const _channel = MethodChannel('customer_display/device');
 /// permissão, lança [PlatformException].
 Future<String?> scanPairingCode() => _channel.invokeMethod<String>('scan');
 
+/// O que o app pede ao Android para se atualizar e fechar.
+class DeviceApp {
+  const DeviceApp();
+
+  Future<String> version() async => await _channel.invokeMethod<String>('version') ?? '';
+  Future<String> cacheDir() async => await _channel.invokeMethod<String>('cacheDir') ?? '';
+
+  /// Entrega o APK ao instalador do Android, que só aceita a mesma assinatura. Sem a permissão, abre a
+  /// tela dela e lança [PlatformException] com o código "permission".
+  Future<void> install(String path) => _channel.invokeMethod<void>('install', path);
+  Future<void> close() => _channel.invokeMethod<void>('close');
+}
+
 /// Caixa guardado no cofre do Android (Keystore). É a única coisa que o tablet guarda: nada do cliente.
 class SecureLinkStore implements LinkStore {
   static const _name = 'customer_display_links';

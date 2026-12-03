@@ -22,6 +22,7 @@ DisplayState displayStateOf(
   String customerRef = '',
   CustomerStep step = CustomerStep.none,
   bool canIdentify = false,
+  String appUrl = '',
 }) {
   final cashier = cashierStatusOf(controller);
   final person = cashier == CashierStatus.open ? controller.cart.customer : null;
@@ -33,10 +34,10 @@ DisplayState displayStateOf(
   final open = controller.quoteMode || (controller.operator != null && controller.session != null);
   if (!open || cart.isEmpty) {
     if (done == null) {
-      return DisplayState(store: store, cashier: cashier, customer: name, customerRef: ref, step: step, canIdentify: canIdentify);
+      return DisplayState(store: store, cashier: cashier, customer: name, customerRef: ref, step: step, canIdentify: canIdentify, appUrl: appUrl);
     }
     return DisplayState(
-      phase: DisplayPhase.done, store: store, cashier: cashier, totalCents: done.totalCents, changeCents: done.changeCents,
+      phase: DisplayPhase.done, store: store, cashier: cashier, totalCents: done.totalCents, changeCents: done.changeCents, appUrl: appUrl,
     );
   }
   return DisplayState(
@@ -62,6 +63,6 @@ DisplayState displayStateOf(
     customer: name,
     customerRef: ref,
     step: step,
-    canIdentify: canIdentify,
+    canIdentify: canIdentify, appUrl: appUrl,
   );
 }

@@ -413,7 +413,7 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Quanto:** o percentual do tipo "Comissão" do motor de regras que valia para o produto na filial, na hora da venda (por produto, grupo de comissão ou qualquer outro nível).
 - **Sobre o quê:** o valor pago do item, depois dos descontos. Vale na venda, seja qual for a forma de pagamento.
 - **De quem:** o vendedor do item. Item sem vendedor ou sem regra de comissão não gera comissão.
-- **Extrato:** `commission_entry` é um razão imutável, gravado por triggers: uma linha na venda, uma por devolução (na proporção do valor devolvido, nunca além do que restava) e uma no cancelamento da venda (o que restava). Erro FA520.
+- **Extrato:** `commission_entry` é um razão imutável, gravado por triggers: uma linha na venda, uma por devolução (na proporção do valor devolvido, nunca além do que restava) e uma no cancelamento da venda (o que restava). Erro FA522.
 - **Quem vê:** `commissions.view` vê todos os vendedores das filiais em que tem a permissão; quem não tem vê só a própria comissão.
 - **Retaguarda:** `/comissoes` mostra o resumo do período por vendedor (filtro de datas e filial); o nome abre o extrato venda a venda, com o percentual e a regra que o deu.
 - **Pendente:** as telas do app do funcionário (próximas entregas da Etapa 6).
