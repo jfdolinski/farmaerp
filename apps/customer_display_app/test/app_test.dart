@@ -383,7 +383,7 @@ void main() {
     expect(tester.widget<Text>(find.text('Versão 0.1.8')).style!.fontSize, lessThanOrEqualTo(16));
   });
 
-  testWidgets('sons: venda concluída uma vez; aberto só vindo de fechado', (tester) async {
+  testWidgets('sons: venda concluída uma vez; aberto vindo de fechado ou de aguarde', (tester) async {
     await open(tester);
     Future<void> show(DisplayPhase phase, [CashierStatus cashier = CashierStatus.open]) async {
       session.emit(LinkStatus.connected, DisplayState(phase: phase, cashier: cashier));
@@ -399,18 +399,22 @@ void main() {
     await show(DisplayPhase.done);
     await show(DisplayPhase.done);
     expect(device.sounds, ['done']);
-    // Pedir o vendedor não conta como abrir.
     await show(DisplayPhase.idle, CashierStatus.blocked);
     await show(DisplayPhase.idle);
-    expect(device.sounds, ['done']);
+    expect(device.sounds, ['done', 'open']);
+    // A conexão que cai e volta com o caixa aberto não toca.
+    session.emit(LinkStatus.searching);
+    await tester.pump();
+    await show(DisplayPhase.idle);
+    expect(device.sounds, ['done', 'open']);
     await show(DisplayPhase.idle, CashierStatus.closed);
     await show(DisplayPhase.idle, CashierStatus.blocked);
     session.emit(LinkStatus.searching);
     await tester.pump();
-    expect(device.sounds, ['done']);
-    await show(DisplayPhase.idle);
-    await show(DisplayPhase.idle);
     expect(device.sounds, ['done', 'open']);
+    await show(DisplayPhase.idle);
+    await show(DisplayPhase.idle);
+    expect(device.sounds, ['done', 'open', 'open']);
   });
 
   testWidgets('todo toque na tela toca e vibra; a tecla responde ao encostar, mesmo sem som', (tester) async {
