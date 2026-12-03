@@ -9,6 +9,7 @@ import {
   ApproveForm,
   OfflineMinutesForm,
   SaleSettingsForm,
+  AuthMethodsForm,
   FixedSellerForm,
   ProfileForm,
   SellerOption,
@@ -32,6 +33,7 @@ interface TerminalSeries {
 interface MonitorRow {
   id: string;
   branch_id: string;
+  auth_methods: string[];
   fixed_seller_id: string | null;
   fixed_seller_name: string | null;
   number: number | null;
@@ -338,6 +340,9 @@ async function TerminalsContent({ searchParams }: { searchParams: SearchParams }
                               currentName={terminal.fixed_seller_name}
                               options={sellersOf(terminal.branch_id)}
                             />
+                          )}
+                          {(terminal.status === "active" || terminal.status === "blocked") && canApprove && (
+                            <AuthMethodsForm id={terminal.id} current={terminal.auth_methods} />
                           )}
                           {(terminal.status === "active" || terminal.status === "blocked") && canApprove && (
                             <UpdateRingForm id={terminal.id} current={terminal.update_ring} />

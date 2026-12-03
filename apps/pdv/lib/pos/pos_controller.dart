@@ -485,7 +485,7 @@ class PosController extends ChangeNotifier {
   /// Quem autoriza o cadastro do rosto: código e PIN de quem tem "Cadastrar o rosto no PDV".
   Future<LocalUser?> faceEnroller(String code, String pin) async {
     try {
-      final enroller = await auth.verify(code, pin);
+      final enroller = await auth.verify(code, pin, anyTerminal: true);
       if (!enroller.can('users.biometrics')) throw const PosException('FA822');
       notice = null;
       return enroller;

@@ -455,7 +455,7 @@ class FaceApproveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (controller.face == null) return const SizedBox.shrink();
+    if (controller.face == null || !controller.auth.acceptsFace) return const SizedBox.shrink();
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(

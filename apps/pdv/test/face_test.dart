@@ -426,6 +426,36 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     });
 
+    testWidgets('tela: caixa que não aceita a facial não mostra nem liga a câmera, e desliga a que estava ligada', (tester) async {
+      final camera = FakeCamera();
+      final face = FaceService(camera: () => camera, engine: () async => FakeEngine(goodRead(vector(1))));
+      controller.face = face;
+      await tester.runAsync(face.start);
+      database.applyPage(
+        PullPage(format: 3, until: '9', items: [
+          PullItem(type: 'fiscal', id: auth_fixture.branchId, data: {
+            'branch': {'id': auth_fixture.branchId, 'name': 'Loja Centro', 'cnpj': '11222333000181'},
+            'company': {'trade_name': 'Farmácia Demonstração'},
+            'series': const [],
+          }),
+        ]),
+        now: now,
+      );
+      await tester.binding.setSurfaceSize(const Size(1280, 1000));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, face: face)));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('face-login')), findsNothing);
+      expect(find.byKey(const Key('face-back')), findsNothing);
+      expect(find.byKey(const Key('login-code')), findsOneWidget);
+      expect(camera.closed, isTrue);
+      // Quem é só câmera: a liberação do gerente aparece, sem o botão da câmera.
+      await tester.enterText(find.byKey(const Key('login-code')), '4');
+      await tester.pump();
+      expect(find.byKey(const Key('release-manager-pin')), findsOneWidget);
+      expect(find.byIcon(Icons.face), findsNothing);
+      await tester.binding.setSurfaceSize(null);
+    });
+
     testWidgets('tela: sem câmera, vai direto para o código e o PIN', (tester) async {
       final face = FaceService(camera: () => FakeCamera(opens: false), engine: () async => FakeEngine(goodRead(vector(1))));
       await tester.binding.setSurfaceSize(const Size(1280, 1000));

@@ -30,6 +30,7 @@ LocalDatabase seeded() {
         'branch': {'id': branchId, 'name': 'Loja Centro', 'cnpj': '11222333000181'},
         'company': {'trade_name': 'Farmácia Demonstração'},
         'series': const [],
+        'auth_methods': const ['pin', 'face', 'fingerprint'],
       }),
       user(operatorId, 3, 'Operador Centro', const ['sales.sell']),
       user(faceId, 4, 'Operadora Câmera', const ['sales.sell'], mode: 'face'),
@@ -78,6 +79,62 @@ void main() {
     expect(allowedMethods('any'), AuthMethod.values.toSet());
     expect(allowedMethods('fingerprint'), {AuthMethod.fingerprint});
     expect(allowedMethods('outra'), {AuthMethod.pin});
+  });
+
+  void terminalAccepts(Object? methods) => database.applyPage(
+    PullPage(format: 3, until: '3', items: [
+      PullItem(type: 'fiscal', id: branchId, data: {
+        'branch': {'id': branchId, 'name': 'Loja Centro', 'cnpj': '11222333000181'},
+        'company': {'trade_name': 'Farmácia Demonstração'},
+        'series': const [],
+        'auth_methods': ?methods,
+      }),
+    ]),
+    now: now,
+  );
+
+  test('formas do caixa: sem escolha ou com escolha desconhecida, só PIN', () {
+    expect(auth.terminalMethods, AuthMethod.values.toSet());
+    for (final value in [null, const [], const ['senha'], 'face']) {
+      terminalAccepts(value);
+      expect(auth.terminalMethods, {AuthMethod.pin}, reason: '$value');
+    }
+    terminalAccepts(const ['face', 'senha']);
+    expect(auth.terminalMethods, {AuthMethod.face});
+  });
+
+  test('caixa só PIN: a câmera não entra nem libera; quem é só câmera precisa do gerente', () async {
+    terminalAccepts(const ['pin']);
+    final any = database.userByCode(5)!;
+    expect(auth.methodsOf(any), {AuthMethod.pin});
+    expect(() => auth.acceptFace(any), throwsA(isA<PosException>().having((e) => e.code, 'code', 'FA514')));
+    expect(() => auth.grantFace(any), throwsA(isA<PosException>().having((e) => e.code, 'code', 'FA514')));
+    expect(auth.needsRelease(database.userByCode(4)!), isTrue);
+    expect((await auth.verify('5', '2468', purpose: AuthPurpose.login)).id, anyId);
+    expect((await auth.release('4', '2', '2468')).id, faceId);
+    // Vale da câmera dado antes de a regra chegar não serve mais.
+    terminalAccepts(const ['pin', 'face']);
+    auth.grantFace(any);
+    terminalAccepts(const ['pin']);
+    expect(await codeOf(() => auth.verify('5', '')), 'FA966');
+  });
+
+  test('caixa só facial: PIN não entra; com a câmera quebrada, vendedor e liberações usam o PIN e o gerente libera a entrada', () async {
+    terminalAccepts(const ['face']);
+    auth.cameraUnavailable = () => false;
+    for (final purpose in AuthPurpose.values) {
+      expect(await codeOf(() => auth.verify('5', '2468', purpose: purpose)), 'FA514', reason: purpose.name);
+    }
+    expect(auth.needsRelease(database.userByCode(3)!), isTrue);
+    expect((await auth.release('3', '2', '2468')).id, operatorId);
+    expect((await auth.verify('2', '2468', anyTerminal: true)).id, managerId);
+    expect(auth.acceptFace(database.userByCode(5)!).id, anyId);
+    auth.cameraUnavailable = () => true;
+    expect(await codeOf(() => auth.verify('5', '2468', purpose: AuthPurpose.login)), 'FA514');
+    expect((await auth.verify('5', '2468', purpose: AuthPurpose.seller)).id, anyId);
+    expect((await auth.verify('5', '2468')).id, anyId);
+    // Quem é só câmera continua sem PIN.
+    expect(await codeOf(() => auth.verify('4', '2468')), 'FA820');
   });
 
   test('PIN: entrada, falha e bloqueio sobem como registro; quem é só câmera não entra com PIN', () async {

@@ -28,5 +28,6 @@ export const AUTH_EVENT_LABELS: Record<string, string> = {
 
 export const AUTH_ALERT_LABELS: Record<string, string> = {
   outside_mode: "Entrou por uma forma que não é a dela",
+  outside_terminal: "Forma que este caixa não aceita",
   release_permission: "Liberada por quem não tinha a permissão",
 };

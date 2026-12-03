@@ -10,6 +10,7 @@ import {
   setOfflineMinutes,
   setSaleSettings,
   setReturnDays,
+  setAuthMethods,
   setFixedSeller,
   setTerminalProfile,
   setUpdateRing,
@@ -334,6 +335,38 @@ export function FixedSellerForm({
             ))}
           </select>
         </label>
+        <button type="submit" disabled={pending}>
+          Salvar
+        </button>
+        <ErrorNotice error={state.error} />
+        {state.done && <p role="status">Salvo. Chega ao PDV na próxima sincronização.</p>}
+      </form>
+    </details>
+  );
+}
+
+const AUTH_METHOD_NAMES: Record<string, string> = { pin: "PIN", face: "Facial", fingerprint: "Digital" };
+
+/** Formas de entrar aceitas no caixa. A digital espera o leitor. */
+export function AuthMethodsForm({ id, current }: { id: string; current: string[] }) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(setAuthMethods, {});
+  return (
+    <details className={styles.reason}>
+      <summary>Entrada: {current.map((method) => AUTH_METHOD_NAMES[method] ?? method).join(" e ")}</summary>
+      <form action={action} className={styles.rowForm} key={current.join()}>
+        <input type="hidden" name="id" value={id} />
+        {["pin", "face"].map((method) => (
+          <label key={method}>
+            <input type="checkbox" name="methods" value={method} defaultChecked={current.includes(method)} />{" "}
+            {AUTH_METHOD_NAMES[method]}
+          </label>
+        ))}
+        <label>
+          <input type="checkbox" disabled /> Digital (sem leitor configurado)
+        </label>
+        <small>
+          A pessoa entra por uma forma marcada aqui e também no cadastro dela. Sem nenhuma em comum, o gerente libera.
+        </small>
         <button type="submit" disabled={pending}>
           Salvar
         </button>

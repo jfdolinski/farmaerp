@@ -464,6 +464,19 @@ describe('terminais contra o banco real', () => {
       expect(cleared).toMatchObject({ fixed_seller_id: null, fixed_seller_name: null });
     });
 
+    it('formas de entrar: começa só com PIN, muda quem aprova terminais, e a digital ainda não', async () => {
+      const { terminalId } = await approved(newDevice());
+      const methods = async () =>
+        ((await admin('get', '/terminals').expect(200)).body as Json[]).find((row) => row.id === terminalId)?.auth_methods;
+      const send = (body: Json, email?: string) => admin('post', `/terminals/${terminalId}/auth-methods`, email).send(body);
+      expect(await methods()).toEqual(['pin']);
+      await send({ methods: ['face', 'pin'] }).expect(200);
+      expect(await methods()).toEqual(['pin', 'face']);
+      expectCode(await send({ methods: ['pin'] }, MANAGER_EMAIL).expect(403), 'FA002');
+      for (const bad of [[], ['fingerprint'], 'pin', [1], undefined]) expectCode(await send({ methods: bad }).expect(422), 'FA513');
+      expect(await methods()).toEqual(['pin', 'face']);
+    });
+
     it('código errado informa o erro certo', async () => {
       expectCode(await admin('get', '/pairing/AAAAAAAA').expect(404), 'FA301');
     });

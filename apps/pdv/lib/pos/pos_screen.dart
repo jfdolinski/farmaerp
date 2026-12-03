@@ -72,6 +72,12 @@ class PosScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        // Caixa que não aceita a facial: nada de câmera na tela, e ela desliga se estava ligada.
+        final face = controller.auth.acceptsFace ? this.face : null;
+        final idle = this.face;
+        if (face == null && idle?.camera != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => idle!.stop());
+        }
         final operator = controller.operator;
         final kind = TerminalKind.of(controller.database.terminalProfile);
         final number = controller.terminalNumber();
@@ -109,7 +115,7 @@ class PosScreen extends StatelessWidget {
                   key: const Key('face-enroll-open'),
                   tooltip: 'CADASTRAR ROSTO',
                   icon: const Icon(Icons.face_retouching_natural),
-                  onPressed: () => showFaceEnrollment(context, controller, face!),
+                  onPressed: () => showFaceEnrollment(context, controller, face),
                 ),
               if (onDisplaySettings != null)
                 IconButton(
@@ -523,8 +529,8 @@ class _LoginViewState extends State<_LoginView> {
               const SizedBox(height: 12),
               if (_release) ...[
                 const Text(
-                  'Este usuário entra pela câmera ou pela digital. Sem elas (com defeito ou sem cadastro), '
-                  'o gerente libera a entrada com o código e o PIN dele, e fica registrado.',
+                  'Este usuário não entra com PIN neste caixa. Se não der para usar a câmera, o gerente libera '
+                  'a entrada com o código e o PIN dele, e fica registrado.',
                   key: Key('login-release-hint'),
                   textAlign: TextAlign.center,
                 ),
