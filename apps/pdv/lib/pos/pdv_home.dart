@@ -7,6 +7,8 @@ import '../local/local_database.dart';
 import '../terminal/terminal_controller.dart';
 import '../terminal/terminal_screen.dart';
 import '../ui/login_image.dart';
+import '../display/display_dialog.dart';
+import '../display/display_server.dart';
 import 'display_settings.dart';
 import 'pos_controller.dart';
 import 'pos_screen.dart';
@@ -36,6 +38,7 @@ class PdvHome extends StatelessWidget {
     this.appVersion,
     this.face,
     this.loginImage,
+    this.customerDisplay,
   });
 
   final TerminalController terminal;
@@ -50,6 +53,9 @@ class PdvHome extends StatelessWidget {
 
   /// Imagem da tela de entrada guardada no caixa.
   final LoginImageStore? loginImage;
+
+  /// Tela do cliente (tablet na rede da loja).
+  final DisplayServer? customerDisplay;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +72,7 @@ class PdvHome extends StatelessWidget {
           face: face,
           loginImage: loginImage,
           onDisplaySettings: display == null ? null : () => showDisplaySettings(context, display!),
+          onCustomerDisplay: customerDisplay == null ? null : () => showCustomerDisplaySettings(context, pos, customerDisplay!),
           onPrinterSettings: () async {
             final choice = await choosePrinter(context, printers: listPrinters(), current: database.setting(printerSetting));
             if (choice != null) database.setSetting(printerSetting, choice);

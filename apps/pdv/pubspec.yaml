@@ -9,6 +9,8 @@ environment:
 dependencies:
   barcode: 2.2.9
   cryptography: ^2.9.0
+  customer_display:
+    path: ../../packages/customer_display
   ffi: 2.2.0
   flutter:
     sdk: flutter

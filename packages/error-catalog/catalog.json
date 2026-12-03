@@ -5597,5 +5597,13 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA600": {
+    "message": "Não foi possível ligar a tela do cliente.",
+    "action": "Confira se o caixa está na rede da loja e tente de novo. Se continuar, informe o suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

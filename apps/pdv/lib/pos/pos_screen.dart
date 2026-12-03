@@ -45,6 +45,7 @@ class PosScreen extends StatelessWidget {
     required this.controller,
     this.onPrinterSettings,
     this.onDisplaySettings,
+    this.onCustomerDisplay,
     this.online = true,
     this.appVersion,
     this.face,
@@ -54,6 +55,9 @@ class PosScreen extends StatelessWidget {
   final PosController controller;
   final VoidCallback? onPrinterSettings;
   final VoidCallback? onDisplaySettings;
+
+  /// Tela do cliente (tablet): ligar, parear e desligar.
+  final VoidCallback? onCustomerDisplay;
   final bool online;
   final String? appVersion;
 
@@ -113,6 +117,13 @@ class PosScreen extends StatelessWidget {
                   tooltip: 'APARÊNCIA DO PDV',
                   icon: const Icon(Icons.palette_outlined),
                   onPressed: onDisplaySettings,
+                ),
+              if (onCustomerDisplay != null)
+                IconButton(
+                  key: const Key('customer-display-open'),
+                  tooltip: 'TELA DO CLIENTE',
+                  icon: const Icon(Icons.tablet_android),
+                  onPressed: onCustomerDisplay,
                 ),
               if (onPrinterSettings != null)
                 IconButton(

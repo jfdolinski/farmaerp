@@ -1,0 +1,7 @@
+/// Conversa entre o PDV (servidor) e a tela do cliente (tablet), usada pelos dois lados.
+library;
+
+export 'src/channel.dart';
+export 'src/client.dart';
+export 'src/pairing.dart';
+export 'src/state.dart';
