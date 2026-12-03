@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { brl, dateTimeText } from "../../vendas/labels";
@@ -64,10 +64,19 @@ export default function ImportedNotePage({ params }: { params: Params }) {
 async function ImportedNoteContent({ params }: { params: Params }) {
   const { id } = await params;
   const user = await requireUser(`/notas-importadas/${id}`);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando nota...</p>}>
+      <ImportedNoteData params={params} user={user} />
+    </Shell>
+  );
+}
+
+async function ImportedNoteData({ params, user }: { params: Params; user: CurrentUser }) {
+  const { id } = await params;
   if (!can(user, "stock.view") && !can(user, "purchases.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Nota importada</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver o estoque nem as compras.</p>
@@ -80,7 +89,6 @@ async function ImportedNoteContent({ params }: { params: Params }) {
     redirectIfNeeded(result.error, `/notas-importadas/${id}`);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Nota importada</h1>
         <p>
           <Link href="/notas-importadas">Voltar às notas importadas</Link>
@@ -94,7 +102,6 @@ async function ImportedNoteContent({ params }: { params: Params }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>
         {KIND_LABELS[note.kind] ?? note.kind} · NF-e {note.series}/{note.number}
       </h1>

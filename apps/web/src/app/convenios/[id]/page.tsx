@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { dayText, InvoiceItem, itemLabel, momentText, moneyText, STATUS, todayText } from "../format";
 import { ClosingDayForm, CloseInvoiceForm } from "../ui";
@@ -48,14 +48,24 @@ export default function AgreementInvoicesPage({ params, searchParams }: { params
 
 async function InvoicesContent({ params, searchParams }: { params: Params; searchParams: Search }) {
   const { id } = await params;
-  const { ate, aba } = await searchParams;
   const path = `/convenios/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando faturas...</p>}>
+      <InvoicesData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function InvoicesData({ params, searchParams, user }: { params: Params; searchParams: Search; user: CurrentUser }) {
+  const { id } = await params;
+  const { ate, aba } = await searchParams;
+  const path = `/convenios/${id}`;
 
   if (!can(user, "agreements.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Faturas do convênio</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as faturas dos convênios.</p>
@@ -94,7 +104,6 @@ async function InvoicesContent({ params, searchParams }: { params: Params; searc
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Faturas{preview.ok ? ` · ${preview.data.agreement_name}` : ""}</h1>
         <Link href="/convenios">Voltar para convênios</Link>

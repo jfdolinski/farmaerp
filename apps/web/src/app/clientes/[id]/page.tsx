@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { CustomerGroupSelect } from "../../descontos/ui";
 import { CreditSection } from "../../crediario/section";
@@ -69,12 +69,22 @@ async function CustomerContent({ params, searchParams }: { params: Params; searc
   const { id } = await params;
   const path = `/clientes/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando cliente...</p>}>
+      <CustomerData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function CustomerData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/clientes/${id}`;
   const canManage = can(user, "customers.manage");
 
   if (!can(user, "customers.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Cliente</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os clientes.</p>
@@ -88,7 +98,6 @@ async function CustomerContent({ params, searchParams }: { params: Params; searc
     redirectIfNeeded(result.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Cliente</h1>
         <ErrorNotice error={result.error} />
         <Link href="/clientes">Voltar para clientes</Link>
@@ -122,7 +131,6 @@ async function CustomerContent({ params, searchParams }: { params: Params; searc
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>
           {customer.code} · {customer.name}

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { can, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { can, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import styles from "../../terminais/page.module.css";
 import { CreateSupplierForm } from "../ui";
 
@@ -20,9 +20,17 @@ export default function NewSupplierPage() {
 
 async function NewSupplierContent() {
   const user = await requireUser("/fornecedores/novo");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando...</p>}>
+      <NewSupplierData user={user} />
+    </Shell>
+  );
+}
+
+async function NewSupplierData({ user }: { user: CurrentUser }) {
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Novo fornecedor</h1>
         <Link href="/fornecedores">Voltar para fornecedores</Link>

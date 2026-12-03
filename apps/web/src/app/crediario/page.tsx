@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { brl } from "../vendas/labels";
 import { dayText } from "./section";
@@ -59,10 +59,18 @@ export default function CreditPage({ searchParams }: { searchParams: SearchParam
 
 async function CreditContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/crediario");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando o crediário...</p>}>
+      <CreditData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function CreditData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "credit.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Crediário</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver o crediário.</p>
@@ -88,7 +96,6 @@ async function CreditContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Crediário</h1>
       <section className={styles.card}>
         <h2>Contas</h2>

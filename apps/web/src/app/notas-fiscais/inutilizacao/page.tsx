@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { dateTimeText } from "../../vendas/labels";
@@ -49,10 +49,18 @@ export default function VoidPage() {
 
 async function VoidContent() {
   const user = await requireUser("/notas-fiscais/inutilizacao");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando numeração...</p>}>
+      <VoidData user={user} />
+    </Shell>
+  );
+}
+
+async function VoidData({ user }: { user: CurrentUser }) {
   if (!can(user, "fiscal.void")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Inutilização de numeração</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para inutilizar numeração.</p>
@@ -89,7 +97,6 @@ async function VoidContent() {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Inutilização de numeração</h1>
       <p>
         <Link href="/notas-fiscais">Voltar às notas fiscais</Link>

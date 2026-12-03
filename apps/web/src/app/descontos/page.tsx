@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { dayText, levelLabel } from "../regras/format";
 import type { CategoryOption, GroupOption, NamedOption } from "../regras/ui";
@@ -35,12 +35,20 @@ export default function DiscountsPage({ searchParams }: { searchParams: SearchPa
 
 async function DiscountsContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/descontos");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando os descontos...</p>}>
+      <DiscountsData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function DiscountsData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const canManage = can(user, "rules.manage");
   const canGroups = can(user, "customers.manage");
   if (!can(user, "rules.view") && !canManage) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Descontos</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os descontos.</p>
@@ -78,7 +86,6 @@ async function DiscountsContent({ searchParams }: { searchParams: SearchParams }
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Descontos</h1>
       <Tabs base="/descontos" items={tabs} active={tab}>
         {tab === "descontos" && rules && (

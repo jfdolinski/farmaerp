@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { brl, dateText, PayableRow, STATUS_LABELS } from "./format";
@@ -31,10 +31,18 @@ export default function PayablesPage({ searchParams }: { searchParams: SearchPar
 
 async function PayablesContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/contas-a-pagar");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando as contas a pagar...</p>}>
+      <PayablesData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function PayablesData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "purchases.view") && !can(user, "payables.pay")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Contas a pagar</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as contas a pagar.</p>
@@ -66,7 +74,6 @@ async function PayablesContent({ searchParams }: { searchParams: SearchParams })
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Contas a pagar</h1>
       <p className={styles.hint}>
         Títulos das notas de entrada lançadas. A baixa registra o pagamento (parcial ou total); o estorno devolve o saldo e

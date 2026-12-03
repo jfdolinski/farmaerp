@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { brl, dateTimeText } from "../../vendas/labels";
@@ -72,10 +72,20 @@ async function ImportedSaleContent({ params, searchParams }: { params: Params; s
   const { id } = await params;
   const path = `/vendas-importadas/${id}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando venda...</p>}>
+      <ImportedSaleData params={params} searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ImportedSaleData({ params, searchParams, user }: { params: Params; searchParams: SearchParams; user: CurrentUser }) {
+  const { id } = await params;
+  const path = `/vendas-importadas/${id}`;
   if (!can(user, "sales.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Venda importada</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as vendas.</p>
@@ -88,7 +98,6 @@ async function ImportedSaleContent({ params, searchParams }: { params: Params; s
     redirectIfNeeded(result.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Venda importada</h1>
         <p>
           <Link href="/vendas-importadas">Voltar às vendas importadas</Link>
@@ -107,7 +116,6 @@ async function ImportedSaleContent({ params, searchParams }: { params: Params; s
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Venda importada · {noteText(sale.model, sale.series, sale.number)}</h1>
         <Link href="/vendas-importadas">Voltar às vendas importadas</Link>

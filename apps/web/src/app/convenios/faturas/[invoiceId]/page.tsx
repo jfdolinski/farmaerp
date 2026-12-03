@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../../../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../../../app-header";
 import { ErrorNotice } from "../../../error-notice";
 import { dayText, InvoiceDetail, itemLabel, momentText, moneyText, STATUS, todayText } from "../../format";
 import { CancelInvoiceForm, PayInvoiceForm, PrintButton } from "../../ui";
@@ -27,11 +27,21 @@ async function InvoiceContent({ params }: { params: Params }) {
   const { invoiceId } = await params;
   const path = `/convenios/faturas/${invoiceId}`;
   const user = await requireUser(path);
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando fatura...</p>}>
+      <InvoiceData params={params} user={user} />
+    </Shell>
+  );
+}
+
+async function InvoiceData({ params, user }: { params: Params; user: CurrentUser }) {
+  const { invoiceId } = await params;
+  const path = `/convenios/faturas/${invoiceId}`;
 
   if (!can(user, "agreements.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Fatura do convênio</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as faturas dos convênios.</p>
@@ -45,7 +55,6 @@ async function InvoiceContent({ params }: { params: Params }) {
     redirectIfNeeded(invoice.error, path);
     return (
       <>
-        <AppHeader user={user} />
         <h1>Fatura do convênio</h1>
         <ErrorNotice error={invoice.error} />
       </>
@@ -56,7 +65,6 @@ async function InvoiceContent({ params }: { params: Params }) {
   return (
     <>
       <div className={print.noPrint}>
-        <AppHeader user={user} />
       </div>
       <div className={styles.header}>
         <h1>Fatura · {data.agreement_name}</h1>

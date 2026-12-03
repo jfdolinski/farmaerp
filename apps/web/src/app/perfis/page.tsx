@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { CreateRoleForm, LimitRow, PermissionRow, RoleCard, RoleRow } from "./ui";
 import styles from "../terminais/page.module.css";
@@ -20,12 +20,20 @@ export default function RolesPage() {
 
 async function RolesContent() {
   const user = await requireUser("/perfis");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando perfis...</p>}>
+      <RolesData user={user} />
+    </Shell>
+  );
+}
+
+async function RolesData({ user }: { user: CurrentUser }) {
   const canManage = can(user, "roles.manage");
 
   if (!canManage && !can(user, "roles.assign")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Perfis</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver os perfis.</p>
@@ -44,7 +52,6 @@ async function RolesContent() {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Perfis</h1>
       {canManage && <CreateRoleForm permissions={catalog} own={user.permissions} />}
       {!roles.ok && <ErrorNotice error={roles.error} />}

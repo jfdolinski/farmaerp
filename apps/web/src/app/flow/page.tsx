@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { type DeliverySettings, DeliveryFeeForm, FlowKeyForm, type FlowKeyRow, type FlowRejection, SeparationInfo, type SeparationRow } from "./ui";
@@ -20,10 +20,18 @@ export default function FlowPage() {
 
 async function FlowContent() {
   const user = await requireUser("/flow");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando a integração com o Flow...</p>}>
+      <FlowData user={user} />
+    </Shell>
+  );
+}
+
+async function FlowData({ user }: { user: CurrentUser }) {
   if (!can(user, "flow.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Flow</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para configurar a integração com o Flow.</p>
@@ -38,7 +46,6 @@ async function FlowContent() {
   if (!result.ok) redirectIfNeeded(result.error, "/flow");
   return (
     <>
-      <AppHeader user={user} />
       <h1>Flow</h1>
       <p className={styles.hint}>
         As vendas do balcão marcadas como entrega vão para o Flow, que cuida da entrega. Cada filial é uma loja no Flow, com a

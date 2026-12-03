@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { BalanceRow, dayText, MOVEMENT_LABELS, quantityText, REVERSIBLE } from "./format";
 import { BranchOption, EditBatchForm, MovementForm, ReverseForm } from "./ui";
@@ -59,11 +59,19 @@ export default function StockPage({ searchParams }: { searchParams: SearchParams
 
 async function StockContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/estoque");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando estoque...</p>}>
+      <StockData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function StockData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
 
   if (!can(user, "stock.view")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Estoque</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver o estoque.</p>
@@ -113,7 +121,6 @@ async function StockContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <AppHeader user={user} />
       <h1>Estoque</h1>
 
       {check.ok && check.data.divergences > 0 && (

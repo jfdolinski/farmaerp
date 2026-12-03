@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
-import { AppHeader } from "../app-header";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import {
@@ -48,10 +48,18 @@ export default function ServiceInvoicesPage({ searchParams }: { searchParams: Se
 
 async function ServiceInvoicesContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser("/notas-servico");
+  // O menu aparece assim que o usuário é conhecido; os dados da tela chegam em seguida.
+  return (
+    <Shell user={user} loading={<p className={styles.hint}>Carregando notas de serviço...</p>}>
+      <ServiceInvoicesData searchParams={searchParams} user={user} />
+    </Shell>
+  );
+}
+
+async function ServiceInvoicesData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   if (!can(user, "purchases.view") && !can(user, "purchases.manage")) {
     return (
       <>
-        <AppHeader user={user} />
         <h1>Notas de serviço</h1>
         <section className={styles.card}>
           <p>Você não tem permissão para ver as notas de serviço.</p>
@@ -75,7 +83,6 @@ async function ServiceInvoicesContent({ searchParams }: { searchParams: SearchPa
 
   return (
     <>
-      <AppHeader user={user} />
       <div className={styles.header}>
         <h1>Notas de serviço</h1>
         <Link href="/notas">Entrada de mercadoria</Link>
