@@ -7,6 +7,7 @@ export default defineConfig({
     root: './',
     include: ['test/**/*.integration-spec.ts'],
     globalSetup: ['test/integration-setup.mjs'],
+    setupFiles: ['test/integration-reset.mjs'],
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 60000,

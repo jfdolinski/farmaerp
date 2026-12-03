@@ -1,9 +1,10 @@
-// Recria o banco de integração com migrations e seed. O banco de desenvolvimento não é tocado.
+// Monta o banco-modelo de integração com migrations e seed. Cada arquivo de teste recebe uma
+// cópia nova dele (test/integration-reset.mjs). O banco de desenvolvimento não é tocado.
 import { join } from 'node:path';
 import pg from 'pg';
 import { runMigrations, runSeed } from '../../../db/scripts/lib.mjs';
 
-const DATABASE = 'farmaerp_integration';
+const DATABASE = 'farmaerp_integration_template';
 
 export default async function setup() {
   try {
