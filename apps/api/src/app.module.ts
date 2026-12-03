@@ -75,6 +75,7 @@ import { MailInboxService } from './mail/mail-inbox.service.js';
 import { SaleMailService } from './mail/sale-mail.service.js';
 import { SignupMailService } from './mail/signup-mail.service.js';
 import { MailAccountController } from './mail/mail-account.js';
+import { CommissionsController } from './commissions/commissions.controller.js';
 import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
@@ -142,6 +143,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TerminalPinController,
     MailAccountController,
     PurchaseCorrectionController,
+    CommissionsController,
     DashboardController,
     CatalogSyncController,
     CatalogKeysController,

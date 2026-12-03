@@ -454,7 +454,8 @@
       "payment_form_event_id_uuid_v7_check",
       "signup_request_id_uuid_v7_check",
       "customer_pin_id_uuid_v7_check",
-      "customer_pin_event_id_uuid_v7_check"
+      "customer_pin_event_id_uuid_v7_check",
+      "commission_entry_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -5698,5 +5699,21 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA520": {
+    "message": "Não foi possível registrar a comissão.",
+    "action": "Tente de novo. Se continuar, informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "commission_entry_kind_check",
+      "commission_entry_rate_check",
+      "commission_entry_sign_check",
+      "commission_entry_return_check",
+      "commission_entry_sale_key",
+      "commission_entry_return_key",
+      "commission_entry_cancel_key"
+    ]
   }
 }

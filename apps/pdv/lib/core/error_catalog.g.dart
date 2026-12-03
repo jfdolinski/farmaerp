@@ -658,6 +658,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Fale com o operador do caixa para criar um.',
     retryable: false,
   ),
+  'FA520': ErrorCatalogEntry(
+    code: 'FA520',
+    message: 'Não foi possível registrar a comissão.',
+    action: 'Tente de novo. Se continuar, informe o código ao suporte.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

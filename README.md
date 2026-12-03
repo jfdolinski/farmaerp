@@ -408,6 +408,16 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
   - **Devolução:** a parte do cashback (a mesma conta acumulada da central, com os dados da venda: cashback usado, total já devolvido e cashback já devolvido) volta como cashback; o comprovante mostra "Volta como cashback" e "Para o destino". A sangria e o crédito de devolução feitos sem internet usam o valor para o destino.
   - **Banco local versão 14:** o percentual de cashback do produto e a parte do cashback da devolução. Formato 6 da descida.
 
+**Comissões (Etapa 6, banco e retaguarda)**
+
+- **Quanto:** o percentual do tipo "Comissão" do motor de regras que valia para o produto na filial, na hora da venda (por produto, grupo de comissão ou qualquer outro nível).
+- **Sobre o quê:** o valor pago do item, depois dos descontos. Vale na venda, seja qual for a forma de pagamento.
+- **De quem:** o vendedor do item. Item sem vendedor ou sem regra de comissão não gera comissão.
+- **Extrato:** `commission_entry` é um razão imutável, gravado por triggers: uma linha na venda, uma por devolução (na proporção do valor devolvido, nunca além do que restava) e uma no cancelamento da venda (o que restava). Erro FA520.
+- **Quem vê:** `commissions.view` vê todos os vendedores das filiais em que tem a permissão; quem não tem vê só a própria comissão.
+- **Retaguarda:** `/comissoes` mostra o resumo do período por vendedor (filtro de datas e filial); o nome abre o extrato venda a venda, com o percentual e a regra que o deu.
+- **Pendente:** as telas do app do funcionário (próximas entregas da Etapa 6).
+
 **Fatura do convênio (Etapa 7)**
 
 - **Dia de fechamento** por convênio (`agreement.closing_day`, de 1 a 28, padrão 25; FA860). A prévia sugere fechar no último dia de fechamento que já passou; dá para escolher outra data, até hoje.
