@@ -183,6 +183,43 @@ describe('versões do PDV contra o banco real', () => {
     expect(codeOf(await info().expect(404))).toBe('FA515');
   });
 
+  it('Suri Equipe: baixa sem login só depois de liberado', async () => {
+    const version = `${MAJOR}.3.0`;
+    const content = randomBytes(4000);
+    const signedApk = (platform = 'android') => {
+      const manifest = { app: 'staff', platform, version, sha256: createHash('sha256').update(content).digest('hex'), size: content.length };
+      const signature = sign(null, releaseMessage(manifest), releaseKeys.privateKey).toString('base64');
+      return { ...manifest, signature, fileName: `suri-equipe-${version}.apk` };
+    };
+    const download = () => request(server()).get('/app-equipe').set('X-Forwarded-For', ip).buffer(true).parse((res, done) => {
+      const parts: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => parts.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(parts)));
+    });
+    const info = () => request(server()).get('/app-equipe/versao').set('X-Forwarded-For', ip);
+    expect(codeOf(await upload(signedApk('windows'), content).expect(422))).toBe('FA869');
+    const id = ((await upload(signedApk(), content).expect(201)).body as Json).id as string;
+    const before = await download();
+    expect(Buffer.compare(before.body as Buffer, content)).not.toBe(0);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'general' }).expect(200);
+    const released = await download();
+    expect(released.status).toBe(200);
+    expect(released.headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(released.headers['content-disposition']).toContain('suri-equipe.apk');
+    expect(Buffer.compare(released.body as Buffer, content)).toBe(0);
+    expect((await info().expect(200)).body).toEqual({
+      version, size: content.length, sha256: createHash('sha256').update(content).digest('hex'),
+    });
+    // O app do funcionário não sai pelo endereço do app do tablet.
+    const tablet = await request(server()).get('/app-cliente/versao').set('X-Forwarded-For', ip);
+    expect((tablet.body as Json).version).not.toBe(version);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'withdrawn' }).expect(200);
+    const after = await download();
+    expect(after.status).toBe(404);
+    expect((after.body as Buffer).toString()).toContain('FA560');
+    expect(codeOf(await info().expect(404))).toBe('FA560');
+  });
+
   it('instalador do PDV: a versão liberada mais nova, só para quem pode cadastrar terminal', async () => {
     const version = `9999.${MAJOR}.1`;
     const content = randomBytes(5000);

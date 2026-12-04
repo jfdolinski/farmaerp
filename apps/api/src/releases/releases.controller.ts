@@ -30,8 +30,9 @@ const MAX_SIZE = 500 * 1024 * 1024;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const PLATFORMS = new Set(['windows', 'linux']);
-/** O que cada app publica: o PDV no computador; a tela do cliente, no tablet Android. */
-const APP_PLATFORMS: Record<string, ReadonlySet<string>> = { pdv: PLATFORMS, customer_display: new Set(['android']) };
+/** O que cada app publica: o PDV no computador; a tela do cliente (tablet) e o Suri Equipe (celular), no Android. */
+const ANDROID = new Set(['android']);
+const APP_PLATFORMS: Record<string, ReadonlySet<string>> = { pdv: PLATFORMS, customer_display: ANDROID, staff: ANDROID };
 const REPORTS = new Set(['downloaded', 'applied', 'rolled_back', 'failed']);
 
 /** Pasta das versões (volume da VPS). Sem ela, o envio e o download ficam desligados. */
@@ -124,45 +125,58 @@ export class ReleasesController {
   }
 }
 
-/** Download do app da tela do cliente, aberto pelo QR Code do PDV no navegador do tablet (sem login). */
-@Controller('app-cliente')
-export class CustomerDisplayDownloadController {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+interface PublicApk {
+  app: string;
+  platform: string;
+  version: string;
+  fileName: string;
+  size: number;
+  sha256: string;
+}
 
-  /** Versão liberada, para o app que já está no tablet conferir se há atualização. */
-  @Get('versao')
-  async version() {
-    const info = await this.database.withContext(async (client) => {
-      const { rows } = await client.query<{ info: { version: string; size: number; sha256: string } | null }>(
-        'SELECT app.public_customer_display_file() AS info',
-      );
+/**
+ * Download de um app Android sem login (a tela do cliente e o Suri Equipe): a versão liberada mais
+ * nova. O APK não tem segredo nem dado de cliente.
+ */
+abstract class PublicApkDownload {
+  /** Função do banco que devolve a versão liberada. */
+  protected abstract readonly source: string;
+  /** Erro do catálogo quando ainda não há versão liberada. */
+  protected abstract readonly missing: string;
+  protected abstract readonly title: string;
+  protected abstract readonly downloadName: string;
+
+  constructor(protected readonly database: DatabaseService) {}
+
+  private info(): Promise<PublicApk | null> {
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ info: PublicApk | null }>(`SELECT app.${this.source}() AS info`);
       return rows[0].info;
     });
-    if (!info) throw new AppError('FA515');
+  }
+
+  /** Versão liberada, para o app instalado conferir se há atualização. */
+  @Get('versao')
+  async version() {
+    const info = await this.info();
+    if (!info) throw new AppError(this.missing);
     return { version: info.version, size: info.size, sha256: info.sha256 };
   }
 
   @Get()
   async download(@Res() response: Response) {
     const dir = releasesDir();
-    const info = dir
-      ? await this.database.withContext(async (client) => {
-          const { rows } = await client.query<{
-            info: { app: string; platform: string; version: string; fileName: string } | null;
-          }>('SELECT app.public_customer_display_file() AS info');
-          return rows[0].info;
-        })
-      : null;
+    const info = dir ? await this.info() : null;
     const path = dir && info ? releasePath(dir, info.app, info.platform, info.version, info.fileName) : null;
     const exists = path !== null && (await stat(path).then((file) => file.isFile(), () => false));
     if (!exists) {
-      const { message, action, code } = getError('FA515');
+      const { message, action, code } = getError(this.missing);
       response
         .status(404)
         .type('html')
         .send(
           `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
-            `<title>Suri Cliente</title><p style="font:20px sans-serif;margin:32px">${message} ${action} (${code})</p></html>`,
+            `<title>${this.title}</title><p style="font:20px sans-serif;margin:32px">${message} ${action} (${code})</p></html>`,
         );
       return;
     }
@@ -174,13 +188,39 @@ export class CustomerDisplayDownloadController {
           cacheControl: false,
           headers: {
             'Content-Type': 'application/vnd.android.package-archive',
-            'Content-Disposition': 'attachment; filename="suri-cliente.apk"',
+            'Content-Disposition': `attachment; filename="${this.downloadName}"`,
             'Cache-Control': 'no-store',
           },
         },
         (error) => (error && !response.headersSent ? reject(new AppError('FA875')) : resolve()),
       );
     });
+  }
+}
+
+/** Download do app da tela do cliente, aberto pelo QR Code do PDV no navegador do tablet (sem login). */
+@Controller('app-cliente')
+export class CustomerDisplayDownloadController extends PublicApkDownload {
+  protected readonly source = 'public_customer_display_file';
+  protected readonly missing = 'FA515';
+  protected readonly title = 'Suri Cliente';
+  protected readonly downloadName = 'suri-cliente.apk';
+
+  constructor(@Inject(DatabaseService) database: DatabaseService) {
+    super(database);
+  }
+}
+
+/** Download do Suri Equipe, aberto pelo QR Code de "Minha conta" no navegador do celular (sem login). */
+@Controller('app-equipe')
+export class StaffAppDownloadController extends PublicApkDownload {
+  protected readonly source = 'public_staff_app_file';
+  protected readonly missing = 'FA560';
+  protected readonly title = 'Suri Equipe';
+  protected readonly downloadName = 'suri-equipe.apk';
+
+  constructor(@Inject(DatabaseService) database: DatabaseService) {
+    super(database);
   }
 }
 

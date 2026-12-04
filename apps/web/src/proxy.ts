@@ -15,6 +15,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // O cadastro (/cadastro) é aberto, como a tela de entrada.
-  matcher: ["/((?!login|cadastro|api/health|_next/static|_next/image|favicon.ico).*)"],
+  // O cadastro (/cadastro) é aberto, como a tela de entrada. O download do Suri Equipe (/app-equipe)
+  // também: o celular que lê o QR Code ainda não tem sessão.
+  matcher: ["/((?!login|cadastro|app-equipe|api/health|_next/static|_next/image|favicon.ico).*)"],
 };

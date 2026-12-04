@@ -89,7 +89,7 @@ describe('migrations', () => {
       '0181_sales_target',
       '0182_remote_release',
       '0183_staff_device',
-      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price',
+      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release',
     ]);
   });
 });

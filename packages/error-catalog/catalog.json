@@ -6066,5 +6066,13 @@
       "sale_margin_release_check",
       "sale_margin_sale_id_key"
     ]
+  },
+  "FA560": {
+    "message": "O app Suri Equipe ainda não está disponível.",
+    "action": "Peça ao administrador para liberar a versão do app e tente de novo.",
+    "httpStatus": 404,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

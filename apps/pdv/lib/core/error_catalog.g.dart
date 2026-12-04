@@ -898,6 +898,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo. Se continuar, avise o suporte com o código.',
     retryable: false,
   ),
+  'FA560': ErrorCatalogEntry(
+    code: 'FA560',
+    message: 'O app Suri Equipe ainda não está disponível.',
+    action: 'Peça ao administrador para liberar a versão do app e tente de novo.',
+    retryable: true,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

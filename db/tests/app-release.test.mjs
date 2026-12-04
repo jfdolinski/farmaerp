@@ -126,6 +126,29 @@ describe('versões do PDV', () => {
     expect((await installer(a.admin))?.version).not.toBe(w(10));
   });
 
+  it('Suri Equipe: só no Android; o arquivo público é a liberada mais nova do app do funcionário', async () => {
+    const file = () => run(async () => {}, 'SELECT app.public_staff_app_file() AS r').then((r) => r[0].r);
+    const w = (patch) => `9997.${major}.${patch}`;
+    const staff = (version) => ({ app: 'staff', platform: 'android', fileName: `suri-equipe-${version}.apk` });
+    await expect(publish(w(1), { app: 'staff', platform: 'windows' })).rejects.toThrow();
+    const older = await publish(w(1), staff(w(1)));
+    const newer = await publish(w(2), staff(w(2)));
+    const tablet = await publish(w(3), { app: 'customer_display', platform: 'android', fileName: 'suri-cliente.apk' });
+    try {
+      // Publicada e ainda não liberada: não sai.
+      expect((await file())?.version).not.toBe(w(2));
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [older, 'general']);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [newer, 'general']);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [tablet, 'general']);
+      expect(await file()).toMatchObject({ app: 'staff', platform: 'android', version: w(2), fileName: `suri-equipe-${w(2)}.apk`, size: 1234 });
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [newer, 'withdrawn']);
+      expect((await file()).version).toBe(w(1));
+    } finally {
+      for (const id of [older, tablet]) await asUser(platform, 'SELECT app.set_release_status($1, $2)', [id, 'withdrawn']);
+    }
+    expect((await file())?.version).not.toBe(w(1));
+  });
+
   it('terminal bloqueado não consulta', async () => {
     await ownerPool.query("UPDATE terminal SET status = 'blocked' WHERE id = $1", [b.terminal1.id]);
     await expect(check(b.terminal1)).rejects.toThrow();
