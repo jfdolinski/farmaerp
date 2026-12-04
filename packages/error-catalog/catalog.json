@@ -6074,5 +6074,13 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA561": {
+    "message": "Este código de vínculo não vale mais.",
+    "action": "Gere um código novo em Minha conta, na retaguarda, e tente de novo.",
+    "httpStatus": 401,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

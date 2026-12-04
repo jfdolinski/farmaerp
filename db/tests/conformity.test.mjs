@@ -18,7 +18,7 @@ const EXPECTED_TABLES = [
   'purchase_invoice_item', 'purchase_invoice_item_batch', 'purchase_invoice_item_cost_release', 'purchase_invoice_summary', 'purchase_key_request', 'purchase_payable', 'purchase_payable_confirmation', 'purchase_payable_payment', 'purchase_price_update', 'purchase_return', 'purchase_return_item', 'purchase_return_tax_setting',
   'purchase_shortage', 'quote', 'quote_item', 'quote_separation', 'quote_separation_event', 'quote_separation_item', 'region', 'release_request', 'role', 'role_limit', 'role_permission', 'rule_type', 'sale', 'sale_alert', 'sale_checkout_event', 'sale_delivery', 'sale_delivery_address_change', 'sale_email',
   'sale_item', 'sale_item_discount', 'sale_margin', 'sale_payment', 'sale_return', 'sale_return_item', 'sales_channel', 'sales_goal', 'sales_target', 'service_invoice', 'signup_request', 'sngpc_branch', 'sngpc_credential', 'sngpc_dispensing_complement', 'sngpc_movement',
-  'sngpc_submission', 'staff_device', 'stock_balance', 'stock_count', 'stock_count_item', 'stock_movement', 'supervisor_release', 'supplier', 'supplier_correction', 'sync_change', 'sync_conflict', 'sync_receipt', 'technical_responsible', 'technical_responsible_csrt', 'terminal',
+  'sngpc_submission', 'staff_app_link', 'staff_device', 'stock_balance', 'stock_count', 'stock_count_item', 'stock_movement', 'supervisor_release', 'supplier', 'supplier_correction', 'sync_change', 'sync_conflict', 'sync_receipt', 'technical_responsible', 'technical_responsible_csrt', 'terminal',
   'terminal_credential_delivery', 'terminal_event', 'terminal_fiscal_series', 'terminal_fiscal_series_event', 'terminal_log', 'terminal_pairing_request', 'terminal_status', 'terminal_update_event', 'user_account', 'user_branch', 'user_credential', 'user_pin',
   'user_pin_history', 'user_role', 'user_session'
 ];
@@ -89,7 +89,7 @@ describe('migrations', () => {
       '0181_sales_target',
       '0182_remote_release',
       '0183_staff_device',
-      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release',
+      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link',
     ]);
   });
 });

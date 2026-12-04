@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:staff_app/app.dart';
 import 'package:staff_app/errors.dart';
@@ -52,6 +53,77 @@ void main() {
     expect(find.text('Código FA401 · Ref. 01a240b7'), findsOneWidget);
     expect(store.token, isNull);
     expect(find.byKey(const Key('login-email')), findsOneWidget);
+  });
+
+  /// O Android entrega ao app aberto o endereço do QR Code lido pela câmera.
+  Future<void> pushLink(WidgetTester tester, String location) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'flutter/navigation',
+      const JSONMethodCodec().encodeMethodCall(MethodCall('pushRouteInformation', {'location': location})),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('código da retaguarda digitado: entra, guarda a sessão e mostra o início', (tester) async {
+    await open(tester);
+    expect(find.byKey(const Key('login-code')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('login-code-toggle')));
+    await tester.tap(find.byKey(const Key('login-code-toggle')));
+    await tester.pumpAndSettle();
+    // Vazio não chama a central.
+    await tester.ensureVisible(find.byKey(const Key('login-code-submit')));
+    await tester.tap(find.byKey(const Key('login-code-submit')));
+    await tester.pumpAndSettle();
+    expect(api.calls, isEmpty);
+    await tester.enterText(find.byKey(const Key('login-code')), ' k7qm-2xrp ');
+    await tester.tap(find.byKey(const Key('login-code-submit')));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['link k7qm-2xrp']);
+    expect(store.token, 'token-link');
+    expect(find.text('Olá, Ana Vendedora'), findsOneWidget);
+  });
+
+  testWidgets('código que não vale mais mostra o erro da central, e nada é guardado', (tester) async {
+    api.linkError = const AppFailure('FA561', 'Este código de vínculo não vale mais.', 'Gere um código novo em Minha conta, na retaguarda, e tente de novo.');
+    await open(tester);
+    await tester.ensureVisible(find.byKey(const Key('login-code-toggle')));
+    await tester.tap(find.byKey(const Key('login-code-toggle')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('login-code')), 'K7QM2XRP');
+    await tester.ensureVisible(find.byKey(const Key('login-code-submit')));
+    await tester.tap(find.byKey(const Key('login-code-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Este código de vínculo não vale mais.'), findsOneWidget);
+    expect(store.token, isNull);
+    expect(find.byKey(const Key('login-email')), findsOneWidget);
+  });
+
+  testWidgets('QR Code de vínculo lido com o app na tela de entrada: entra sem digitar nada', (tester) async {
+    await open(tester);
+    await pushLink(tester, '/vincular?codigo=K7QM2XRP');
+    expect(api.calls, ['link K7QM2XRP']);
+    expect(store.token, 'token-link');
+    expect(find.byKey(const Key('home-greeting')), findsOneWidget);
+  });
+
+  testWidgets('QR Code de vínculo abrindo o app fechado: espera a abertura e entra', (tester) async {
+    tester.platformDispatcher.defaultRouteNameTestValue = '/vincular?codigo=K7QM2XRP';
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    await open(tester);
+    expect(api.calls, ['link K7QM2XRP']);
+    expect(store.token, 'token-link');
+    expect(find.byKey(const Key('home-greeting')), findsOneWidget);
+  });
+
+  testWidgets('com alguém já dentro, o QR Code de vínculo não troca de conta; outro endereço é ignorado', (tester) async {
+    await open(tester, token: 'token-0');
+    await pushLink(tester, '/vincular?codigo=K7QM2XRP');
+    expect(api.calls, isEmpty);
+    expect(store.token, 'token-0');
+    expect(find.byKey(const Key('home-greeting')), findsOneWidget);
+    expect(controller.receiveLink('/outra-coisa?codigo=K7QM2XRP'), isFalse);
+    expect(controller.receiveLink('/vincular'), isFalse);
   });
 
   testWidgets('com sessão guardada, abre direto no início; sair apaga a sessão', (tester) async {

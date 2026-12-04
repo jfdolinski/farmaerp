@@ -104,9 +104,12 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
+  final _code = TextEditingController();
+  bool _withCode = false;
 
   @override
   void dispose() {
+    _code.dispose();
     _email.dispose();
     _password.dispose();
     _passwordFocus.dispose();
@@ -116,6 +119,11 @@ class _LoginScreenState extends State<LoginScreen> {
   void _submit() {
     if (_email.text.trim().isEmpty || _password.text.isEmpty) return;
     widget.controller.login(_email.text, _password.text);
+  }
+
+  void _submitCode() {
+    if (_code.text.trim().isEmpty) return;
+    widget.controller.loginWithCode(_code.text);
   }
 
   @override
@@ -163,6 +171,37 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Text(controller.busy ? 'Entrando...' : 'Entrar'),
                     ),
                     if (controller.failure != null) Padding(padding: const EdgeInsets.only(top: 16), child: FailureBox(failure: controller.failure!)),
+                    const SizedBox(height: 24),
+                    if (!_withCode)
+                      TextButton(
+                        key: const Key('login-code-toggle'),
+                        onPressed: () => setState(() => _withCode = true),
+                        child: const Text('Entrar com o código da retaguarda'),
+                      )
+                    else ...[
+                      const Text(
+                        'Na retaguarda, abra Minha conta, toque em "Vincular o meu celular" e digite aqui o código que aparecer.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('login-code'),
+                        controller: _code,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textCapitalization: TextCapitalization.characters,
+                        textAlign: TextAlign.center,
+                        maxLength: 12,
+                        onSubmitted: (_) => _submitCode(),
+                        decoration: const InputDecoration(labelText: 'Código de vínculo', hintText: 'XXXX-XXXX', counterText: ''),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        key: const Key('login-code-submit'),
+                        onPressed: controller.busy ? null : _submitCode,
+                        child: Text(controller.busy ? 'Entrando...' : 'Entrar com o código'),
+                      ),
+                    ],
                   ],
                 ),
               ),

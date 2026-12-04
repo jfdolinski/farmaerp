@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { Suspense } from "react";
 import { apiFetch, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
+import { LinkPhone } from "./link";
+import { siteOrigin } from "./origin";
 import styles from "../terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Minha conta · Suri" };
@@ -33,17 +34,6 @@ async function AccountContent() {
       <AccountData user={user} />
     </Shell>
   );
-}
-
-/** Endereço pelo qual a pessoa abriu a retaguarda: é por ele que o celular vai baixar o app. */
-async function siteOrigin(): Promise<string | null> {
-  const list = await headers();
-  const host = (list.get("x-forwarded-host") ?? list.get("host"))?.split(",")[0].trim();
-  if (!host || !/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host)) return null;
-  const forwarded = list.get("x-forwarded-proto")?.split(",")[0].trim();
-  const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
-  const protocol = forwarded === "http" || forwarded === "https" ? forwarded : local ? "http" : "https";
-  return `${protocol}://${host}`;
 }
 
 async function AccountData({ user }: { user: CurrentUser }) {
@@ -83,7 +73,7 @@ async function AccountData({ user }: { user: CurrentUser }) {
         <h2>Suri Equipe no celular</h2>
         <p className={styles.hint}>
           O app do funcionário (Android): metas, comissões, pedidos de liberação do caixa e presença na filial. Depois de
-          instalar, entre com o mesmo e-mail e senha da retaguarda.
+          instalar, vincule o celular pelo código abaixo ou entre com o mesmo e-mail e senha da retaguarda.
         </p>
         {version.ok && qr && downloadUrl ? (
           <>
@@ -97,6 +87,13 @@ async function AccountData({ user }: { user: CurrentUser }) {
               O Android pode perguntar se permite instalar apps deste navegador: aceite só para esta instalação. Se
               estiver no próprio celular, <a href="/app-equipe">baixe por aqui</a>.
             </p>
+            <h3>Vincular o meu celular</h3>
+            <p className={styles.hint}>
+              Com o app instalado, gere um código e leia com a câmera do celular: o app entra na sua conta sem digitar
+              e-mail e senha. O código vale 5 minutos e uma vez só. Não mostre o código a outra pessoa: quem o usar
+              entra como você.
+            </p>
+            <LinkPhone />
           </>
         ) : (
           <p className={styles.warning} role="status">

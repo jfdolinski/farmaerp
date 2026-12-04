@@ -904,6 +904,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça ao administrador para liberar a versão do app e tente de novo.',
     retryable: true,
   ),
+  'FA561': ErrorCatalogEntry(
+    code: 'FA561',
+    message: 'Este código de vínculo não vale mais.',
+    action: 'Gere um código novo em Minha conta, na retaguarda, e tente de novo.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

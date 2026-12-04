@@ -30,6 +30,7 @@ class FakeApi implements StaffApi {
   String min = '0.0.0';
   Object? minError;
   Object? loginError;
+  Object? linkError;
   Object? meError;
   Object? passwordError;
   Object? revenueError;
@@ -70,6 +71,13 @@ class FakeApi implements StaffApi {
     calls.add('login $email');
     if (loginError != null) _fail(loginError!);
     return (token: 'token-1', mustChangePassword: mustChange);
+  }
+
+  @override
+  Future<({String token, bool mustChangePassword})> linkLogin(String code) async {
+    calls.add('link $code');
+    if (linkError != null) _fail(linkError!);
+    return (token: 'token-link', mustChangePassword: mustChange);
   }
 
   @override

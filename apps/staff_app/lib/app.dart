@@ -204,7 +204,14 @@ class AppController extends ChangeNotifier {
       // Sem resposta sobre a versão: segue; a central recusa o que não puder atender.
     }
     final token = await store.read();
-    if (token == null || token.isEmpty) return _go(Stage.login);
+    if (token == null || token.isEmpty) {
+      final link = _pendingLink;
+      _pendingLink = null;
+      _go(Stage.login);
+      if (link != null) await loginWithCode(link);
+      return;
+    }
+    _pendingLink = null;
     _token = token;
     await _loadUser();
   }
@@ -245,6 +252,42 @@ class AppController extends ChangeNotifier {
     } on AppFailure catch (error) {
       _go(Stage.login, error: error);
     }
+  }
+
+  /// Código de vínculo que chegou pelo QR Code antes de o app saber se há sessão.
+  String? _pendingLink;
+
+  /// Entra com o código de vínculo gerado em "Minha conta", na retaguarda.
+  Future<void> loginWithCode(String code) async {
+    final typed = code.trim();
+    if (busy || typed.isEmpty) return;
+    busy = true;
+    failure = null;
+    notifyListeners();
+    try {
+      final session = await api.linkLogin(typed);
+      _token = session.token;
+      await store.write(session.token);
+      await _loadUser();
+    } on AppFailure catch (error) {
+      _go(Stage.login, error: error);
+    }
+  }
+
+  /// O celular abriu o app pelo QR Code de vínculo ([link] é o endereço recebido). Na tela de
+  /// entrada, entra na hora; durante a abertura, espera saber se há sessão. Com alguém já dentro,
+  /// não troca de conta: para vincular outra pessoa, é preciso sair antes.
+  /// Devolve true quando o endereço era um vínculo.
+  bool receiveLink(String link) {
+    final uri = Uri.tryParse(link);
+    final code = uri?.queryParameters['codigo']?.trim() ?? '';
+    if (uri == null || !uri.path.endsWith('/vincular') || code.isEmpty) return false;
+    if (stage == Stage.login) {
+      unawaited(loginWithCode(code));
+    } else if (stage == Stage.loading) {
+      _pendingLink = code;
+    }
+    return true;
   }
 
   /// Troca a senha (obrigatória no primeiro acesso ou depois de uma redefinição).
@@ -338,6 +381,14 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// O Android entregou um endereço com o app aberto (o QR Code de vínculo lido pela câmera).
+  /// Sempre "tratado": o app não tem outras telas com endereço, e nada é empilhado por fora.
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    widget.controller.receiveLink(routeInformation.uri.toString());
+    return true;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) => widget.controller.setForeground(state == AppLifecycleState.resumed);
 
@@ -358,20 +409,32 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
         cardTheme: const CardThemeData(color: Colors.white, elevation: 1, margin: EdgeInsets.zero),
         inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), filled: true, fillColor: Colors.white),
       ),
-      home: ListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) {
-          final controller = widget.controller;
-          return switch (controller.stage) {
-            Stage.loading => const LoadingScreen(),
-            Stage.offline => MessageScreen(failure: controller.failure!, retry: controller.start),
-            Stage.updateRequired => MessageScreen(failure: controller.failure!, retry: controller.start),
-            Stage.login => LoginScreen(controller: controller),
-            Stage.changePassword => ChangePasswordScreen(controller: controller),
-            Stage.home => HomeScreen(controller: controller),
-          };
-        },
-      ),
+      // O app tem uma tela só na base. Um endereço na abertura é o QR Code de vínculo: o código
+      // segue para o controlador e a base continua a mesma.
+      onGenerateInitialRoutes: (initialRoute) {
+        widget.controller.receiveLink(initialRoute);
+        return [_base()];
+      },
+      onGenerateRoute: (_) => _base(),
+    );
+  }
+
+  Route<void> _base() => MaterialPageRoute<void>(settings: const RouteSettings(name: '/'), builder: (context) => _home());
+
+  Widget _home() {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final controller = widget.controller;
+        return switch (controller.stage) {
+          Stage.loading => const LoadingScreen(),
+          Stage.offline => MessageScreen(failure: controller.failure!, retry: controller.start),
+          Stage.updateRequired => MessageScreen(failure: controller.failure!, retry: controller.start),
+          Stage.login => LoginScreen(controller: controller),
+          Stage.changePassword => ChangePasswordScreen(controller: controller),
+          Stage.home => HomeScreen(controller: controller),
+        };
+      },
     );
   }
 }

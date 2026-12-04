@@ -33,6 +33,9 @@ abstract class StaffApi {
 
   /// Entra e devolve o token da sessão e se a senha precisa ser trocada.
   Future<({String token, bool mustChangePassword})> login(String email, String password);
+
+  /// Entrada pelo código de vínculo gerado em "Minha conta", na retaguarda.
+  Future<({String token, bool mustChangePassword})> linkLogin(String code);
   Future<void> logout(String token);
   Future<StaffUser> me(String token);
   Future<void> changePassword(String token, String currentPassword, String newPassword);
@@ -110,6 +113,14 @@ class HttpStaffApi implements StaffApi {
   @override
   Future<({String token, bool mustChangePassword})> login(String email, String password) async {
     final json = await _map('/auth/login', body: {'email': email, 'password': password});
+    final token = json['token'];
+    if (token is! String || token.isEmpty) throw AppFailure.unexpected;
+    return (token: token, mustChangePassword: json['mustChangePassword'] == true);
+  }
+
+  @override
+  Future<({String token, bool mustChangePassword})> linkLogin(String code) async {
+    final json = await _map('/staff-app/link/redeem', body: {'code': code});
     final token = json['token'];
     if (token is! String || token.isEmpty) throw AppFailure.unexpected;
     return (token: token, mustChangePassword: json['mustChangePassword'] == true);
