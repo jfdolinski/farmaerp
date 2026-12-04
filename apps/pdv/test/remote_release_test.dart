@@ -1,5 +1,6 @@
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
+import 'package:farmaerp_pdv/pos/credit_dialogs.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_dialogs.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
@@ -44,7 +45,7 @@ LocalDatabase seeded(String profile) {
       user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'sales.quote', 'pdv.quote_clear'], const {'sale_discount': 5}),
       user(clerkId, 6, 'Balconista Ana', const ['sales.quote', 'pdv.quote_clear']),
       user(supervisorId, 2, 'Gerente Centro', const ['sales.sell', 'sales.quote', 'pdv.sale_cancel', 'pdv.self_service_cancel'],
-          const {'sale_discount': 15}),
+          const {'sale_discount': 15, 'credit_sale': 100}),
       PullItem(type: 'product', id: dipirona, data: {
         'code': 1, 'name': 'Dipirona 500 mg', 'status': 'active', 'price': 10, 'fraction_quantity': 1, 'batch_required': false,
         'controlled_class': null, 'max_discount': 20,
@@ -336,5 +337,35 @@ void main() {
     expect(line.manualDiscountCents, 240);
     expect(line.release, (supervisorId: supervisorId, supervisorName: 'Gerente Centro', reason: 'CLIENTE ANTIGO'));
     expect(find.byKey(const Key('supervisor-code')), findsNothing);
+  });
+
+  testWidgets('crediário: manda o valor como limite e devolve quem liberou', (tester) async {
+    await tester.runAsync(() => cashierWithItems('cashier'));
+    reply = (path, body) {
+      if (path.endsWith('/consume')) {
+        return <String, dynamic>{'status': 'used', 'releasedBy': {'id': supervisorId, 'name': 'Gerente Centro'}};
+      }
+      return <String, dynamic>{'status': path.isEmpty ? 'pending' : 'approved'};
+    };
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    ({String supervisorId, String supervisorName, String reason})? release;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () async => release = await showCreditReleaseDialog(context, controller, 6000),
+        child: const Text('abrir'),
+      ))),
+    ));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('remote-release')));
+    await tester.pump();
+    await tester.pump(remoteReleasePollInterval);
+    await tester.pumpAndSettle();
+    expect(calls.first.body, containsPair('limitType', 'credit_sale'));
+    expect(calls.first.body, containsPair('value', 60.0));
+    expect(calls.first.body, containsPair('description', 'Crediário de R\$ 60,00 acima do limite'));
+    expect(release?.supervisorId, supervisorId);
+    expect(find.byKey(const Key('credit-release-dialog')), findsNothing);
   });
 }

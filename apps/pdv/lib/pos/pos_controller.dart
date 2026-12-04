@@ -1714,7 +1714,7 @@ class PosController extends ChangeNotifier {
     try {
       _checkMovement(amountCents, reason);
       if (amountCents > database.cashInDrawerCents(open.id)) throw const PosException('FA993');
-      final releaser = await auth.verify(code, pin);
+      final releaser = await _supervisor(code, pin);
       checkWithdrawalReleaser(operator: current, releaser: releaser, amountCents: amountCents);
       await _recordMovement('withdrawal', amountCents, reason, current, releaser, returnId: returnId);
       return true;
@@ -1850,8 +1850,8 @@ class PosController extends ChangeNotifier {
       if (items.isEmpty || totalCents <= 0) throw const PosException('FA871');
       LocalUser? authorizer;
       if (returnNeedsAuthorization(sale)) {
-        if (sale['late'] == true && code.trim().isEmpty) throw const PosException('FA898');
-        authorizer = await auth.verify(code, pin);
+        if (sale['late'] == true && code.trim().isEmpty && _remoteSupervisor == null) throw const PosException('FA898');
+        authorizer = await _supervisor(code, pin);
         if (authorizer.id == current.id || !authorizer.can('sales.return')) throw const PosException('FA895');
       }
       final cashbackRefundCents = returnCashbackRefundCents(sale, totalCents);
@@ -2269,7 +2269,7 @@ class PosController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      final releaser = await auth.verify(code, pin);
+      final releaser = await _supervisor(code, pin);
       if (releaser.id == current.id) throw const PosException('FA845');
       final limit = creditSaleLimitCents(releaser);
       if (limit != null && creditInCartCents + amountCents > limit) throw const PosException('FA845');
@@ -3224,7 +3224,7 @@ class PosController extends ChangeNotifier {
     try {
       final text = reason.trim();
       if (text.length < 15 || text.length > 255) throw const PosException('FA005');
-      final supervisor = await auth.verify(supervisorCode, supervisorPin);
+      final supervisor = await _supervisor(supervisorCode, supervisorPin);
       if (!supervisor.can('fiscal.cancel')) throw const PosException('FA757');
       if (supervisor.id == current.id) throw const PosException('FA982');
       await syncNow?.call();

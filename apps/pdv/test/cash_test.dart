@@ -162,12 +162,29 @@ void main() {
       expect(printer.printed['sangria']!.map((line) => line.text), contains('Liberada por: Supervisora Bia'));
 
       expect(await controller.withdraw(80000, 'Banco'), isFalse);
+      // Liberação à distância: vale o limite de quem liberou no caixa, e nunca o próprio operador.
+      controller.useRemoteRelease(database.userById(supervisorId));
+      expect(await controller.releaseWithdrawal(80000, 'Banco', '', ''), isFalse);
+      expect(noticeCode(), 'FA992');
+      controller.useRemoteRelease(database.userById(operatorId));
+      expect(await controller.releaseWithdrawal(80000, 'Banco', '', ''), isFalse);
+      expect(noticeCode(), 'FA992');
+      // Sem liberação guardada, código e PIN vazios não passam.
+      expect(await controller.releaseWithdrawal(80000, 'Banco', '', ''), isFalse);
+      expect(noticeCode(), 'FA966');
       expect(await controller.releaseWithdrawal(80000, 'Banco', '4', '2468'), isFalse);
       expect(noticeCode(), 'FA992');
       expect(await controller.releaseWithdrawal(80000, 'Banco', '4', '9999'), isFalse);
       expect(noticeCode(), 'FA966');
       expect(await controller.releaseWithdrawal(80000, 'Banco', '2', '2468'), isTrue);
       expect(outbox('cash_movement').map((p) => p['released_by']), [supervisorId, managerId]);
+
+      // À distância com limite que cobre: registra a sangria com quem liberou.
+      expect(await controller.supply(50000, 'Troco'), isTrue);
+      expect(await controller.withdraw(30000, 'Cofre'), isFalse);
+      controller.useRemoteRelease(database.userById(supervisorId));
+      expect(await controller.releaseWithdrawal(30000, 'Cofre', '', ''), isTrue);
+      expect(outbox('cash_movement').last['released_by'], supervisorId);
     });
 
     test('não retira mais do que a gaveta, exige valor e motivo, e não mexe no caixa no meio da venda', () async {

@@ -399,6 +399,15 @@ void main() {
     expect(controller.info, startsWith('Sem resposta da central'));
     expect(database.nfceOfSale(saleId)!.status, 'authorized');
 
+    // Liberação à distância: sem a permissão não vale; com ela, a central recebe quem liberou.
+    controller.useRemoteRelease(database.userById(operatorId));
+    expect(await controller.cancelLastSale(reason: 'Cliente desistiu da compra', supervisorCode: '', supervisorPin: ''), isFalse);
+    expect(noticeCode(), 'FA757');
+    final before = asked.length;
+    controller.useRemoteRelease(database.userById(supervisorId));
+    expect(await controller.cancelLastSale(reason: 'Cliente desistiu da compra', supervisorCode: '', supervisorPin: ''), isFalse);
+    expect([asked.length, asked.last[2]], [before + 1, supervisorId]);
+
     // A central cancela.
     failure = null;
     expect(await controller.cancelLastSale(reason: 'Cliente desistiu da compra', supervisorCode: '7', supervisorPin: '2468'), isTrue);

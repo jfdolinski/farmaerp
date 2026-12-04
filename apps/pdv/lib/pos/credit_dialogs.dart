@@ -10,6 +10,7 @@ import 'credit.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'remote_release.dart';
 
 final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(13)];
 
@@ -297,6 +298,17 @@ class _CreditReleaseDialogState extends State<_CreditReleaseDialog> {
               _pin.clear();
               _confirm();
             },
+          ),
+          RemoteReleaseButton(
+            controller: widget.controller,
+            // O limite de quem libera precisa cobrir o crediário todo da venda, não só esta parte.
+            ask: () => (
+              permission: 'sales.sell',
+              description: releaseSummary('Crediário de ${formatCents(widget.amountCents)} acima do limite'),
+              limitType: 'credit_sale',
+              value: (widget.controller.creditInCartCents + widget.amountCents) / 100,
+            ),
+            onApproved: _confirm,
           ),
         ],
       ),

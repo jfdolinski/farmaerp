@@ -9,6 +9,7 @@ import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'remote_release.dart';
 import 'pos_dialogs.dart' show ReleaseDialog;
 import 'separation_work.dart';
 
@@ -260,6 +261,15 @@ class _SeparationDialogState extends State<SeparationDialog> {
           needsSupervisor: true,
           supervisorHint: 'Quem tem "Liberar venda de orçamento sem conferência" digita o código e o PIN.',
           confirmLabel: 'Liberar',
+          remote: (
+            permission: 'pdv.checkout_release',
+            description: releaseSummary(
+              'Separação do pedido ${_detail?['code'] ?? ''} sem conferência: '
+              '${pending.length == 1 ? '1 item' : '${pending.length} itens'} sem conferir',
+            ),
+            limitType: null,
+            value: null,
+          ),
           onConfirm: (code, pin) async {
             final user = await _controller.authorizeCheckoutRelease(code, pin);
             releaseUserId = user?.id;
