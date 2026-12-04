@@ -270,7 +270,7 @@ void main() {
       controller.startPayment();
       controller.addPayment(Payment(method: PaymentMethod.agreement, amountCents: 1000, agreementId: agreementId, agreementName: 'Convênio Prefeitura', agreementRegistration: 'M-1'));
       await controller.finish();
-      final sale = database.nextOutboxBatch().last.payload;
+      final sale = database.nextOutboxBatch().lastWhere((item) => item.kind == 'sale').payload;
       expect(sale['customer_id'], customerId);
       expect((sale['payments'] as List).single, allOf(containsPair('method', 'agreement'), containsPair('agreement_id', agreementId), containsPair('agreement_registration', 'M-1')));
       final text = printer.printed.values.single.map((line) => line.text).join('\n');

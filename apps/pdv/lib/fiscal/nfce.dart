@@ -243,7 +243,7 @@ class NfceInput {
     this.contingencyReason,
     required this.numericCode,
     required this.appVersion,
-    this.customerCpf,
+    this.customerDocument,
     required this.csc,
     this.ibsCbs = false,
     this.technicalResponsible,
@@ -266,7 +266,9 @@ class NfceInput {
   final String? contingencyReason;
   final String numericCode;
   final String appVersion;
-  final String? customerCpf;
+  /// CPF ou CNPJ na nota (programas estaduais de cidadania fiscal, como o Nota Paraná). Sem ele, a nota
+  /// sai sem destinatário (consumidor não identificado).
+  final String? customerDocument;
   final Csc csc;
 
   /// Grupo IBS/CBS da reforma tributária (ligado por empresa quando o contador confirmar).
@@ -426,10 +428,11 @@ NfceDocument buildNfce(NfceInput input, SigningCredential? credential) {
         b.element('IE', nest: issuer.stateRegistration);
         b.element('CRT', nest: '${issuer.taxRegime}');
       });
-      final cpf = input.customerCpf?.replaceAll(RegExp(r'\D'), '');
-      if (cpf != null && cpf.length == 11) {
+      // CPF ou CNPJ que o consumidor pediu na nota (o CNPJ pode ter letras).
+      final document = input.customerDocument?.replaceAll(RegExp(r'[^0-9A-Za-z]'), '').toUpperCase();
+      if (document != null && (document.length == 11 || document.length == 14)) {
         b.element('dest', nest: () {
-          b.element('CPF', nest: cpf);
+          b.element(document.length == 11 ? 'CPF' : 'CNPJ', nest: document);
           if (homologation) b.element('xNome', nest: homologationRecipient);
           b.element('indIEDest', nest: '9');
         });

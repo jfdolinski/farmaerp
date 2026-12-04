@@ -405,6 +405,12 @@ class Cart {
   final payments = <Payment>[];
   SaleCustomer? customer;
 
+  /// CPF ou CNPJ na nota, só os números (o CNPJ pode ter letras). Null: consumidor não identificado.
+  String? invoiceDocument;
+
+  /// O PDV já perguntou "CPF na nota?" nesta venda (pergunta uma vez, ao ir para o pagamento).
+  bool invoiceDocumentAsked = false;
+
   /// Vendedor que atende (pedido a cada venda ou orçamento novo).
   LocalUser? seller;
 
@@ -537,6 +543,8 @@ class Cart {
     lines.clear();
     payments.clear();
     customer = null;
+    invoiceDocument = null;
+    invoiceDocumentAsked = false;
     seller = null;
     quoteId = null;
     quoteCode = null;
@@ -668,6 +676,8 @@ SaleDraft buildSale({
       'operator_id': operator.id,
       'customer_id': cart.customer?.id,
       'seller_id': cart.seller?.id,
+      // Fica no caixa (para montar a nota de novo) e sobe à parte, como sale_invoice_document.
+      'invoice_document': cart.invoiceDocument,
       'quote_id': cart.quoteId,
       'sold_at': now.toUtc().toIso8601String(),
       'fiscal_model': cart.fiscalModel,

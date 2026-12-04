@@ -54,6 +54,8 @@ interface SaleDetail {
   nfce_resend: NfceResendInfo | null;
   /** Por que a nota não saiu, como o caixa mandou (código do catálogo e detalhe técnico). */
   nfce_pending: { code: string; detail: string | null; at: string } | null;
+  /** CPF ou CNPJ na nota, mascarado. */
+  invoice_document?: string | null;
   nfce: {
     id: string;
     model: string;
@@ -208,6 +210,7 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               Cliente:{" "}
               {sale.customer_name ? `${sale.customer_name} (código ${sale.customer_code})` : "Não identificado"}
             </p>
+            {sale.invoice_document && <p>CPF/CNPJ na nota: {sale.invoice_document}</p>}
             <p>
               {FISCAL_LABELS[sale.fiscal_status] ?? sale.fiscal_status}
               {sale.fiscal_model && ` · modelo ${sale.fiscal_model === "65" ? "NFC-e" : "NF-e"}`}

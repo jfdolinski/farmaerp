@@ -1806,7 +1806,8 @@
       "customer_document_check",
       "customer_dependent_cpf_check",
       "agreement_cnpj_check",
-      "supplier_cnpj_check"
+      "supplier_cnpj_check",
+      "sale_invoice_document_check"
     ]
   },
   "FA903": {

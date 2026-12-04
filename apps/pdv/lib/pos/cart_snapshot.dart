@@ -13,6 +13,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
     'version': 1,
     'paying': paying,
     'customer_id': cart.customer?.id,
+    'invoice_document': cart.invoiceDocument,
+    'invoice_document_asked': cart.invoiceDocumentAsked,
     'seller_id': cart.seller?.id,
     'coupon': cart.coupon,
     'quote_id': cart.quoteId,
@@ -113,6 +115,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
   final customerId = json['customer_id'] as String?;
   final customerData = customerId == null ? null : database.customerById(customerId);
   if (customerId != null && customerData != null) cart.customer = SaleCustomer.fromData(customerId, customerData);
+  cart.invoiceDocument = json['invoice_document'] as String?;
+  cart.invoiceDocumentAsked = json['invoice_document_asked'] == true;
   final sellerId = json['seller_id'] as String?;
   cart.seller = sellerId == null ? null : database.userById(sellerId);
   cart.coupon = json['coupon'] as String?;

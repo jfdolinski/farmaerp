@@ -269,7 +269,7 @@ List<ReceiptLine> buildReceipt({
       const ReceiptLine(''),
     ],
     if (nfce != null && nfce.isNfe) ...nfeReceiptLines(nfce)
-    else if (nfce != null && nfce.printable) ...nfceReceiptLines(nfce, customer: customer)
+    else if (nfce != null && nfce.printable) ...nfceReceiptLines(nfce)
     else
       const ReceiptLine('Nota fiscal pendente de emissão.', center: true),
     const ReceiptLine('Obrigado pela preferência!', center: true),
@@ -365,7 +365,29 @@ List<ReceiptLine> nfeReceiptLines(LocalNfce nfe) {
   ];
 }
 
-List<ReceiptLine> nfceReceiptLines(LocalNfce nfce, {SaleCustomer? customer}) {
+/// Consumidor como está na nota (o que vale é o XML): CPF ou CNPJ formatado, ou não identificado.
+String consumerLine(String xml) {
+  XmlElement? dest;
+  try {
+    dest = XmlDocument.parse(xml).findAllElements('dest').firstOrNull;
+  } on XmlException {
+    dest = null;
+  }
+  final cpf = dest?.getElement('CPF')?.innerText ?? '';
+  final cnpj = dest?.getElement('CNPJ')?.innerText ?? '';
+  if (cpf.length == 11) return 'CONSUMIDOR CPF: ${formatInvoiceDocument(cpf)}';
+  if (cnpj.length == 14) return 'CONSUMIDOR CNPJ: ${formatInvoiceDocument(cnpj)}';
+  return 'CONSUMIDOR NÃO IDENTIFICADO';
+}
+
+/// CPF 529.982.247-25 ou CNPJ 12.345.678/0001-95 (o CNPJ pode ter letras).
+String formatInvoiceDocument(String document) => document.length == 11
+    ? '${document.substring(0, 3)}.${document.substring(3, 6)}.${document.substring(6, 9)}-${document.substring(9)}'
+    : document.length == 14
+    ? '${document.substring(0, 2)}.${document.substring(2, 5)}.${document.substring(5, 8)}/${document.substring(8, 12)}-${document.substring(12)}'
+    : document;
+
+List<ReceiptLine> nfceReceiptLines(LocalNfce nfce) {
   String two(int value) => value.toString().padLeft(2, '0');
   String moment(DateTime value) {
     final local = value.toLocal();
@@ -387,7 +409,7 @@ List<ReceiptLine> nfceReceiptLines(LocalNfce nfce, {SaleCustomer? customer}) {
         const ReceiptLine('SEM VALOR FISCAL', bold: true, center: true),
       ],
       if (nfce.simulated) const ReceiptLine('NOTA SIMULADA, NÃO ENVIADA À SEFAZ', bold: true, center: true),
-      ReceiptLine(customer == null ? 'CONSUMIDOR NÃO IDENTIFICADO' : 'CONSUMIDOR: ${customer.documentMasked ?? customer.name}', center: true),
+      ReceiptLine(consumerLine(nfce.xml), center: true),
       ReceiptLine('NFC-e nº ${nfce.number} Série ${nfce.series} ${moment(nfce.emittedAt)}', center: true),
       if (nfce.protocol != null && nfce.authorizedAt != null) ...[
         const ReceiptLine('Protocolo de autorização:', center: true),

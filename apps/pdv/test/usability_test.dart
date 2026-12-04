@@ -243,6 +243,10 @@ void main() {
       // Pagamento: valor com o que falta, selecionado; depois de um parcial, de novo.
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
       await settle(tester);
+      // CPF na nota: a pergunta vem primeiro, com o cursor nela; Esc segue sem e volta para o valor.
+      expect(focused(const Key('invoice-document-field')), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
       expect(focused(const Key('payment-amount')), isTrue);
       await tester.enterText(find.byKey(const Key('payment-amount')), '4,00');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -273,6 +277,8 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
       // Dinheiro acima do total: lança, finaliza na hora e mostra o troco.
       await tester.enterText(find.byKey(const Key('payment-amount')), '20,00');

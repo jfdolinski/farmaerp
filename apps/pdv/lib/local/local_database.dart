@@ -775,6 +775,10 @@ const _migrations = <String>[
   '''
   ALTER TABLE product ADD COLUMN average_cost_micros INTEGER;
   ''',
+  // CPF ou CNPJ na nota, para montar a nota de novo. NULL: venda de antes (vale o CPF do cliente); '': sem.
+  '''
+  ALTER TABLE sale ADD COLUMN invoice_document TEXT;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2351,15 +2355,17 @@ class LocalDatabase {
   /// preço e o desconto da venda) e pagamentos (com o troco). Null se a venda não é deste caixa.
   ({
     String? customerId,
+    String? invoiceDocument,
     String fiscalModel,
     List<({String productId, int quantityMilli, int unitPriceCents, int discountCents})> items,
     List<({String method, int amountCents, int changeCents, String? cardBrand, String? authorizationCode})> payments,
   })? saleForNote(String saleId) {
-    final sale = _db.select('SELECT customer_id, fiscal_model FROM sale WHERE id = ?', [uuidBytes(saleId)]);
+    final sale = _db.select('SELECT customer_id, fiscal_model, invoice_document FROM sale WHERE id = ?', [uuidBytes(saleId)]);
     if (sale.isEmpty) return null;
     final customer = sale.first['customer_id'] as List<int>?;
     return (
       customerId: customer == null ? null : uuidText(customer),
+      invoiceDocument: sale.first['invoice_document'] as String?,
       fiscalModel: sale.first['fiscal_model'] as String? ?? '65',
       items: [
         for (final row in _db.select(
@@ -2889,7 +2895,7 @@ class LocalDatabase {
         int cents(Object? value) => toCents(value)!;
         _db.execute(
           'INSERT INTO sale (id, number, code, cash_session_id, operator_id, customer_id, sold_at, subtotal_cents, '
-          'discount_cents, total_cents, fiscal_model, created_at, updated_at, seller_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'discount_cents, total_cents, fiscal_model, created_at, updated_at, seller_id, invoice_document) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             uuidBytes(payload['id']! as String),
             payload['number'],
@@ -2905,6 +2911,7 @@ class LocalDatabase {
             at,
             at,
             payload['seller_id'] == null ? null : uuidBytes(payload['seller_id']! as String),
+            payload['invoice_document'] as String? ?? '',
           ],
         );
         for (final item in itemRows) {

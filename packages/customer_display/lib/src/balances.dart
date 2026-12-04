@@ -40,6 +40,23 @@ class DisplayBalances {
   final List<DisplayInstallment> installments;
 }
 
+/// CNPJ só de números com os dígitos certos (o teclado do tablet não tem letras).
+bool isCnpj(String digits) {
+  if (!RegExp(r'^\d{14}$').hasMatch(digits) || RegExp(r'^(\d)\1{13}$').hasMatch(digits)) return false;
+  int digit(String base) {
+    final weights = base.length == 12 ? const [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : const [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    var total = 0;
+    for (var i = 0; i < base.length; i++) {
+      total += int.parse(base[i]) * weights[i];
+    }
+    final rest = total % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  }
+
+  final first = digit(digits.substring(0, 12));
+  return digits.endsWith('$first${digit('${digits.substring(0, 12)}$first')}');
+}
+
 /// CPF com os dígitos certos, para o tablet avisar na hora.
 bool isCpf(String digits) {
   if (!RegExp(r'^\d{11}$').hasMatch(digits) || RegExp(r'^(\d)\1{10}$').hasMatch(digits)) return false;

@@ -98,6 +98,8 @@ void main() {
     controller.setQuantity(controller.cart.lines.single, quantity * 1000);
     controller.cart.customer = const SaleCustomer(id: customerId, name: 'Cliente Demonstração', code: 1);
     controller.startPayment();
+    // Sem CPF na nota: a pergunta do pagamento já respondida.
+    controller.skipInvoiceDocument();
     await controller.loadCashback();
   }
 

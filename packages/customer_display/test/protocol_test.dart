@@ -88,6 +88,22 @@ void main() {
     expect(() => PairingOffer.parse('suri-tela:e30'), throwsFormatException);
   });
 
+  test('CPF na nota vai e volta; PDV antigo deixa tudo desligado', () {
+    const state = DisplayState(invoiceDocument: '111.***.***-35', canInvoiceDocument: true, askInvoiceDocument: true);
+    final back = DisplayState.fromJson(state.toJson().cast());
+    expect((back.invoiceDocument, back.canInvoiceDocument, back.askInvoiceDocument), ('111.***.***-35', true, true));
+    final old = DisplayState.fromJson({'phase': 'sale'});
+    expect((old.invoiceDocument, old.canInvoiceDocument, old.askInvoiceDocument), ('', false, false));
+  });
+
+  test('CNPJ: dígitos verificadores', () {
+    expect(isCnpj('11222333000181'), isTrue);
+    expect(isCnpj('11222333000182'), isFalse);
+    expect(isCnpj('11111111111111'), isFalse);
+    expect(isCnpj('1122233300018'), isFalse);
+    expect(isCnpj('11144477735'), isFalse);
+  });
+
   test('estado com campo novo, faltando ou fase desconhecida não quebra o app antigo', () {
     final state = DisplayState.fromJson({'phase': 'nova', 'items': [{'name': 'A', 'x': 1}, 3], 'novo': true});
     expect([state.phase, state.items.single.name, state.totalCents], [DisplayPhase.idle, 'A', 0]);

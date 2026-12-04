@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/document.dart';
 import '../core/error_display.dart';
 import '../core/local_logger.dart';
 import '../customers/customer_service.dart';
@@ -2645,6 +2646,8 @@ class PosController extends ChangeNotifier {
     try {
       final data = await service.select(id);
       cart.customer = SaleCustomer.fromData(id, data);
+      // O CPF (ou CNPJ) do cadastro já vai na nota, se a venda ainda não tem um.
+      cart.invoiceDocument ??= customerInvoiceDocument(database, id);
       cart.fiscalModel = _defaultFiscalModel();
       // Cliente novo: o cashback do anterior não vale; reservas dele são liberadas.
       _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
@@ -2657,6 +2660,29 @@ class PosController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// CPF ou CNPJ na nota, a qualquer momento antes de fechar a venda. Vazio ou null tira. Devolve o
+  /// código do erro (FA902: dígitos errados) ou null. [asked]: a pergunta do pagamento foi respondida.
+  String? setInvoiceDocument(String? value) {
+    final clean = (value ?? '').replaceAll(RegExp(r'[^0-9A-Za-z]'), '').toUpperCase();
+    if (clean.isNotEmpty && !(clean.length == 11 ? isValidCpf(clean) : isValidCnpj(clean))) return 'FA902';
+    cart.invoiceDocument = clean.isEmpty ? null : clean;
+    cart.invoiceDocumentAsked = true;
+    notifyListeners();
+    return null;
+  }
+
+  /// A venda vai para o pagamento sem documento na nota e ninguém respondeu ainda: o PDV pergunta
+  /// "CPF na nota?" (aqui e no tablet). Só no caixa, na NFC-e.
+  bool get asksInvoiceDocument =>
+      paying && !quoteMode && screen != 'self_service' && cart.fiscalModel == '65' && cart.invoiceDocument == null && !cart.invoiceDocumentAsked;
+
+  /// Respondeu "sem CPF": não pergunta de novo nesta venda.
+  void skipInvoiceDocument() {
+    if (cart.invoiceDocumentAsked) return;
+    cart.invoiceDocumentAsked = true;
+    notifyListeners();
   }
 
   void clearCustomer() {
@@ -2955,6 +2981,10 @@ class PosController extends ChangeNotifier {
         }
       }
       if (document != null) database.saveNfce(document, now: now);
+      // CPF ou CNPJ na nota: sobe à parte, logo depois da venda.
+      if (cart.invoiceDocument case final invoiceDocument?) {
+        database.enqueue('sale_invoice_document', {'sale_id': saleId, 'document': invoiceDocument}, now: now);
+      }
       // Conferência do orçamento: sobe depois da venda, para a auditoria.
       if (cart.checkout && cart.quoteId != null) {
         database.enqueue('sale_checkout', cart.checkoutPayload(saleId, operatorId: current.id, now: now), now: now);
