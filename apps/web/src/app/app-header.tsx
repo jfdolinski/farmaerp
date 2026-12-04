@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cache, type ReactNode, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { leaveTenant, logout } from "./auth-actions";
@@ -184,7 +185,9 @@ export function AppHeader({ user }: { user: CurrentUser }) {
         </div>
       )}
       <header className={shell.topbar} data-shell="">
-        <span className={shell.userName}>{user.name}</span>
+        <Link href="/minha-conta" className={shell.userName} title="Minha conta">
+          {user.name}
+        </Link>
         <form action={logout}>
           <button type="submit" className={shell.logout}>
             Sair

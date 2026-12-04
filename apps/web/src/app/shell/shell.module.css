@@ -246,6 +246,12 @@
 
 .userName {
   font-weight: 500;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.userName:hover {
+  text-decoration: underline;
 }
 
 .topbar .logout {

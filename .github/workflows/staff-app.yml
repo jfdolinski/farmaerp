@@ -1,0 +1,102 @@
+# Suri Equipe, o app do funcionário (celular Android): gera o APK e, na main, assina e publica na
+# homologação. O APK baixado nesta página é só de teste (assinado com uma chave que muda a cada vez).
+# O definitivo é assinado com o segredo CUSTOMER_DISPLAY_KEY, a chave Android do Suri (a mesma do app
+# da tela do cliente; scripts/release/generate-display-key.mjs), e baixado pelo QR Code de "Minha
+# conta" na retaguarda, depois de liberado em /plataforma/versoes. O app guarda o endereço da central
+# no momento em que é gerado: este APK fala com a homologação.
+name: Suri Equipe
+
+on:
+  push:
+    paths:
+      - 'apps/staff_app/**'
+      - 'scripts/release/**'
+      - '.github/workflows/staff-app.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: staff-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+  RELEASE_API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
+
+jobs:
+  apk:
+    name: APK de teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/staff_app
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: >
+          flutter build apk --release --build-name $VERSION --build-number ${{ github.run_number }}
+          --dart-define=API_URL=$RELEASE_API_URL --dart-define=APP_VERSION=$VERSION
+      - name: Permissões do APK final
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tool=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt
+          "$tool" dump badging "$apk" | tee badging.txt | grep -E '^package|uses-permission|application-label:'
+          grep -q "name='br.com.farmaerp.staff_app'" badging.txt
+          grep -q 'android.permission.INTERNET' badging.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Suri-Equipe-teste
+          path: apps/staff_app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+  publish:
+    name: Publica na homologação
+    needs: apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISPLAY_KEY: ${{ secrets.CUSTOMER_DISPLAY_KEY }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: Suri-Equipe-teste
+          path: apk
+      - name: Assina e publica
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          RELEASE_UPLOAD_TOKEN: ${{ secrets.RELEASE_UPLOAD_TOKEN }}
+          RELEASE_NOTES: Suri Equipe, o app do funcionário
+        run: |
+          if [ -z "$DISPLAY_KEY" ]; then
+            echo "::warning::Falta o segredo CUSTOMER_DISPLAY_KEY: o app não foi publicado."
+            exit 0
+          fi
+          umask 077
+          trap 'rm -f all.pem key.pk8 cert.pem' EXIT
+          printf '%s' "$DISPLAY_KEY" | base64 -d > all.pem
+          openssl pkcs8 -topk8 -nocrypt -in all.pem -outform DER -out key.pk8
+          openssl x509 -in all.pem -out cert.pem
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${tools}zipalign" -f -p 4 apk/app-release.apk aligned.apk
+          "${tools}apksigner" sign --key key.pk8 --cert cert.pem --out "suri-equipe-$VERSION.apk" aligned.apk
+          # A assinatura é a da chave definitiva, não a de teste.
+          want=$(openssl x509 -in cert.pem -outform DER | sha256sum | cut -d' ' -f1)
+          "${tools}apksigner" verify --print-certs "suri-equipe-$VERSION.apk" | grep -q "$want"
+          node scripts/release/publish-release.mjs "suri-equipe-$VERSION.apk" "$VERSION" android staff

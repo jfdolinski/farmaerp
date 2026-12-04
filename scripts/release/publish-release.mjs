@@ -1,4 +1,4 @@
-// Assina e publica uma versão do PDV ou da tela do cliente na central. Roda no CI.
+// Assina e publica uma versão do PDV, da tela do cliente ou do Suri Equipe na central. Roda no CI.
 //   node scripts/release/publish-release.mjs <instalador> <versão> [plataforma] [app]
 // Variáveis:
 //   UPDATE_SIGNING_KEY    chave privada (base64 PKCS#8), segredo do GitHub
@@ -13,7 +13,7 @@ import { fileDigest, signRelease, verifyRelease } from './release-format.mjs';
 const [file, version, platform = 'windows', app = 'pdv'] = process.argv.slice(2);
 const { UPDATE_SIGNING_KEY: key, RELEASE_UPLOAD_TOKEN: token, RELEASE_API_URL: api, RELEASE_NOTES: notes = '' } = process.env;
 if (!file || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version ?? '')) {
-  console.error('Uso: publish-release.mjs <instalador> <versão 1.2.3> [windows|linux|android] [pdv|customer_display]');
+  console.error('Uso: publish-release.mjs <instalador> <versão 1.2.3> [windows|linux|android] [pdv|customer_display|staff]');
   process.exit(1);
 }
 if (!key || !token || !api) {
