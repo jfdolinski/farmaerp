@@ -6,10 +6,8 @@ import {
   addPmc,
   ProductFormState,
   reactivateProduct,
-  setPrice,
-  setStatus,
 } from "./actions";
-import { moneyText, noticeText, REGION_LABELS, STATUS_LABELS, statusLabel } from "./commercial-format";
+import { REGION_LABELS, STATUS_LABELS } from "./commercial-format";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 
@@ -53,13 +51,6 @@ export interface StatusEvent {
   created_at: string;
   author: string | null;
 }
-
-const STATUS_STYLES: Record<string, string> = {
-  active: styles.active,
-  on_order: styles.pending,
-  blocked: styles.blocked,
-  inactive: styles.offline,
-};
 
 const STATES = [
   "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
@@ -107,90 +98,6 @@ function useResetOnDone(done?: boolean, state?: unknown) {
   return form;
 }
 
-export function StatusForm({ productId, grid }: { productId: string; grid: BranchRow[] }) {
-  const [state, action, pending] = useActionState<ProductFormState, FormData>(setStatus, {});
-  const form = useResetOnDone(state.done, state);
-
-  return (
-    <form ref={form} action={action} onSubmit={keepValues(action)} className={styles.stack}>
-      <input type="hidden" name="productId" value={productId} />
-      <div className={styles.tableWrap}>
-        <table>
-          <thead>
-            <tr>
-              <th>Marcar</th>
-              <th>Filial</th>
-              <th>Status</th>
-              <th>Preço em vigor</th>
-              <th>PMC</th>
-              <th>Na venda</th>
-            </tr>
-          </thead>
-          <tbody>
-            {grid.map((row) => (
-              <tr key={row.branch_id}>
-                <td>
-                  <input
-                    type="checkbox"
-                    name="branchIds"
-                    value={row.branch_id}
-                    aria-label={`Marcar ${row.branch_name}`}
-                    disabled={row.status === "inactive"}
-                  />
-                </td>
-                <td>
-                  {row.branch_name}
-                  <small>{row.state ?? "Estado não informado"}</small>
-                </td>
-                <td>
-                  <span className={`${styles.badge} ${STATUS_STYLES[row.status] ?? ""}`}>
-                    {statusLabel(row.status)}
-                  </span>
-                </td>
-                <td>
-                  {moneyText(row.effective_price)}
-                  {row.exception_price !== null && <small>Exceção da filial</small>}
-                  {row.above_pmc && <small className={styles.warning}>Acima do PMC</small>}
-                </td>
-                <td>{moneyText(row.pmc)}</td>
-                <td>
-                  {row.sellable ? "Vende" : "Não vende"}
-                  {row.notice && <small className={styles.warning}>{noticeText(row.notice)}</small>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className={styles.inline}>
-        <label>
-          Novo status
-          <select name="status" defaultValue="blocked">
-            {Object.entries(STATUS_LABELS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Motivo
-          <input name="reason" required maxLength={500} size={40} />
-        </label>
-        <button type="submit" disabled={pending}>
-          Aplicar às filiais marcadas
-        </button>
-      </div>
-      <ErrorNotice error={state.error} />
-      {state.done && (
-        <p className={styles.success} role="status">
-          Status atualizado.
-        </p>
-      )}
-    </form>
-  );
-}
-
 export function ReactivateForm({ productId, grid }: { productId: string; grid: BranchRow[] }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(reactivateProduct, {});
   const form = useResetOnDone(state.done, state);
@@ -236,68 +143,6 @@ export function ReactivateForm({ productId, grid }: { productId: string; grid: B
       </div>
       <ErrorNotice error={state.error} />
     </form>
-  );
-}
-
-export function PriceForms({ productId, grid }: { productId: string; grid: BranchRow[] }) {
-  const [network, networkAction, networkPending] = useActionState<ProductFormState, FormData>(setPrice, {});
-  const [exception, exceptionAction, exceptionPending] = useActionState<ProductFormState, FormData>(setPrice, {});
-  const networkForm = useResetOnDone(network.done, network);
-  const exceptionForm = useResetOnDone(exception.done, exception);
-
-  return (
-    <div className={styles.stack}>
-      <form ref={networkForm} action={networkAction} onSubmit={keepValues(networkAction)} className={styles.stack}>
-        <input type="hidden" name="productId" value={productId} />
-        <div className={styles.inline}>
-          <label>
-            Preço da rede
-            <input name="price" inputMode="decimal" required size={10} placeholder="0,00" />
-          </label>
-          <label>
-            Motivo (opcional)
-            <input name="reason" maxLength={500} />
-          </label>
-          <button type="submit" disabled={networkPending}>
-            Salvar preço da rede
-          </button>
-        </div>
-        <ErrorNotice error={network.error} />
-      </form>
-      <form ref={exceptionForm} action={exceptionAction} onSubmit={keepValues(exceptionAction)} className={styles.stack}>
-        <input type="hidden" name="productId" value={productId} />
-        <div className={styles.inline}>
-          <label>
-            Exceção da filial
-            <select name="branchId" required defaultValue="">
-              <option value="" disabled>
-                Selecione
-              </option>
-              {grid.map((row) => (
-                <option key={row.branch_id} value={row.branch_id}>
-                  {row.branch_name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Preço
-            <input name="price" inputMode="decimal" size={10} placeholder="0,00" />
-          </label>
-          <label>
-            Motivo (opcional)
-            <input name="reason" maxLength={500} />
-          </label>
-          <button type="submit" name="intent" value="save" disabled={exceptionPending}>
-            Salvar exceção
-          </button>
-          <button type="submit" name="intent" value="remove" disabled={exceptionPending}>
-            Encerrar exceção
-          </button>
-        </div>
-        <ErrorNotice error={exception.error} />
-      </form>
-    </div>
   );
 }
 

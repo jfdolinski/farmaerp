@@ -5,20 +5,19 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { CatalogResults, CatalogRow, controlledLabel } from "../catalog-results";
-import { moneyText, noticeText, regionLabel, statusLabel } from "../commercial-format";
+import { moneyText, regionLabel, statusLabel } from "../commercial-format";
 import {
   AddPmcForm,
   BranchRow,
   PmcRow,
   PriceEvent,
-  PriceForms,
   ReactivateForm,
   StatusEvent,
-  StatusForm,
 } from "../commercial-ui";
+import { PriceSheet } from "../price-sheet";
 import { BarcodeRow, BarcodeTable, EditProductForm, ProductStructure, ProductValues } from "../ui";
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
-import { type Pricing, PricingSection } from "../pricing-ui";
+import { type Pricing, PricingHistory } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
@@ -164,6 +163,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   const product = productResult.data;
   const structure = structureResult?.ok ? structureResult.data : EMPTY_STRUCTURE;
   const productPath = encodeURIComponent(id);
+  // O histórico vem do mais novo para o mais antigo: o primeiro sem filial é o preço da rede.
+  const networkPrice = product.prices.find((event) => event.branch_id === null)?.price ?? null;
 
   const [productSuppliers, supplierOptions, averageCosts, stock, pricing] = await Promise.all([
     tab === "fornecedores" && canSeeSuppliers
@@ -344,7 +345,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
         {tab === "precos" && (
           <>
             <section className={styles.card}>
-              <h2>Preços e status por filial</h2>
+              <h2>Preços e PMC</h2>
               {product.grid.some((row) => row.above_pmc) && (
                 <p className={styles.warning} role="status">
                   Há filial com preço acima do PMC. Revise os preços abaixo.
@@ -356,47 +357,18 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   <Link href="/produtos/estrutura">Informar em Estrutura</Link>.
                 </p>
               )}
-              {can(user, "products.status") ? (
-                <StatusForm productId={product.id} grid={product.grid} />
-              ) : (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Filial</th>
-                        <th>Status</th>
-                        <th>Preço em vigor</th>
-                        <th>PMC</th>
-                        <th>Na venda</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {product.grid.map((row) => (
-                        <tr key={row.branch_id}>
-                          <td>{row.branch_name}</td>
-                          <td>{statusLabel(row.status)}</td>
-                          <td>
-                            {moneyText(row.effective_price)}
-                            {row.above_pmc && <small className={styles.warning}>Acima do PMC</small>}
-                          </td>
-                          <td>{moneyText(row.pmc)}</td>
-                          <td>
-                            {row.sellable ? "Vende" : "Não vende"}
-                            {row.notice && <small className={styles.warning}>{noticeText(row.notice)}</small>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {pricing && !pricing.ok && <ErrorNotice error={pricing.error} />}
+              <PriceSheet
+                productId={product.id}
+                grid={product.grid}
+                networkPrice={networkPrice}
+                pricing={pricing?.ok ? pricing.data : null}
+                canPrice={canPrice}
+                canStatus={can(user, "products.status")}
+              />
               {can(user, "products.reactivate") && product.grid.some((row) => row.status === "inactive") && (
                 <ReactivateForm productId={product.id} grid={product.grid} />
               )}
-              {canPrice && <PriceForms productId={product.id} grid={product.grid} />}
-              <h3>Margem e custo</h3>
-              {pricing?.ok && <PricingSection productId={product.id} pricing={pricing.data} />}
-              {pricing && !pricing.ok && <ErrorNotice error={pricing.error} />}
               <details className={styles.reason}>
                 <summary>Histórico de preços</summary>
                 <div className={styles.tableWrap}>
@@ -453,11 +425,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   </table>
                 </div>
               </details>
-            </section>
-
-            <section className={styles.card}>
-              <h2>PMC</h2>
-              {product.pmc.length === 0 && <p className={styles.hint}>Nenhum PMC informado.</p>}
+              {pricing?.ok && <PricingHistory history={pricing.data.history} />}
+              <details className={styles.reason}>
+                <summary>PMC por estado e histórico</summary>
+                {product.pmc.length === 0 && <p className={styles.hint}>Nenhum PMC informado.</p>}
               {product.pmc.length > 0 && (
                 <div className={styles.tableWrap}>
                   <table>
@@ -493,6 +464,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 </div>
               )}
               {canPrice && <AddPmcForm productId={product.id} />}
+              </details>
             </section>
           </>
         )}
