@@ -3,7 +3,7 @@
 // (db/tests/remote-release.test.mjs).
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { generateKeyPairSync, randomInt, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomInt, sign } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
@@ -93,6 +93,32 @@ describe('liberação à distância contra o banco real', () => {
 
     const recent = ((await as(ADMIN, 'get', '/admin/release-requests').expect(200)).body as Json).recent as Json[];
     expect(recent.find((r) => r.id === asked.id)).toMatchObject({ status: 'used' });
+  });
+
+  it('no app: autoriza o aparelho com a senha e responde com a chave dele no lugar da senha', async () => {
+    const uuid = async () => ((await ask().expect(200)).body as Json).id as string; // um UUID v7 da central
+    const deviceId = await uuid();
+    const deviceKey = randomBytes(32).toString('base64url');
+    const register = (body: Json, email = ADMIN) => as(email, 'post', '/staff-app/devices').send(body);
+    expect(codeOf(await register({ id: deviceId, name: 'Moto G', key: deviceKey, password: 'senha-errada-123' }).expect(422))).toBe('FA409');
+    expect(codeOf(await register({ id: deviceId, name: 'Moto G', key: 'curta', password: PASSWORD }).expect(422))).toBe('FA005');
+    expect((await register({ id: deviceId, name: 'Moto G', key: deviceKey, password: PASSWORD }).expect(200)).body).toEqual({ id: deviceId, name: 'Moto G' });
+    await request(server()).post('/staff-app/devices').set('X-Forwarded-For', ip()).send({}).expect(401);
+
+    const asked = (await ask().expect(200)).body as Json;
+    // Chave errada, ou o aparelho de outra pessoa, não libera; e sem senha nem aparelho também não.
+    expect(codeOf(await answer(asked.id, { approve: true, deviceId, deviceKey: randomBytes(32).toString('base64url') }).expect(409))).toBe('FA544');
+    expect(codeOf(await answer(asked.id, { approve: true, deviceId, deviceKey }, OPERATOR).expect(409))).toBe('FA544');
+    expect(codeOf(await answer(asked.id, { approve: true }).expect(422))).toBe('FA005');
+    expect((await answer(asked.id, { approve: true, deviceId, deviceKey }).expect(200)).body).toMatchObject({ status: 'approved' });
+    expect((await asTerminal('get', `/terminals/release-requests/${asked.id}`).expect(200)).body).toMatchObject({ status: 'approved' });
+
+    // Removido o aparelho, a chave não vale mais; a senha continua valendo.
+    expect(codeOf(await as(OPERATOR, 'post', `/staff-app/devices/${deviceId}/revoke`).expect(404))).toBe('FA006');
+    await as(ADMIN, 'post', `/staff-app/devices/${deviceId}/revoke`).expect(200);
+    const again = (await ask().expect(200)).body as Json;
+    expect(codeOf(await answer(again.id, { approve: false, deviceId, deviceKey, reason: 'Teste' }).expect(409))).toBe('FA544');
+    await answer(again.id, { approve: false, password: PASSWORD, reason: 'Teste' }).expect(200);
   });
 
   it('recusa com motivo, desistência do caixa e pedido inválido', async () => {

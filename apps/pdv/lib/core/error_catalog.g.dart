@@ -802,6 +802,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize o Suri Equipe pela loja de aplicativos e abra de novo.',
     retryable: false,
   ),
+  'FA544': ErrorCatalogEntry(
+    code: 'FA544',
+    message: 'Este aparelho não está autorizado a liberar.',
+    action: 'Ative de novo a liberação por digital neste aparelho, confirmando a sua senha.',
+    retryable: false,
+  ),
+  'FA545': ErrorCatalogEntry(
+    code: 'FA545',
+    message: 'Os dados do aparelho são inválidos.',
+    action: 'Tente autorizar o aparelho de novo.',
+    retryable: false,
+  ),
+  'FA546': ErrorCatalogEntry(
+    code: 'FA546',
+    message: 'A digital ou o rosto não estão disponíveis neste celular.',
+    action: 'Cadastre a digital ou o rosto nas configurações do celular, ou confirme com a senha.',
+    retryable: false,
+  ),
+  'FA547': ErrorCatalogEntry(
+    code: 'FA547',
+    message: 'A digital ou o rosto não foram reconhecidos.',
+    action: 'Tente de novo ou confirme com a senha.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

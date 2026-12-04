@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'errors.dart';
 import 'format.dart';
+import 'releases.dart';
 
 /// Marca no alto das telas de entrada.
 class Brand extends StatelessWidget {
@@ -289,6 +290,31 @@ class HomeScreen extends StatelessWidget {
               commissions ? 'Comissões' : 'Minhas comissões',
               commissions ? 'As comissões dos vendedores, venda a venda.' : 'Sua comissão do mês, venda a venda.',
               CommissionsScreen(controller: controller),
+            ),
+            const SizedBox(height: 12),
+            ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                final waiting = controller.pendingReleases.length;
+                return Card(
+                  color: waiting > 0 ? Theme.of(context).colorScheme.primaryContainer : null,
+                  child: ListTile(
+                    key: const Key('home-releases'),
+                    leading: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.verified_user_outlined, color: suriOrange)),
+                    title: const Text('Liberações'),
+                    subtitle: Text(
+                      waiting == 0
+                          ? 'Nenhum pedido aguardando a sua resposta.'
+                          : waiting == 1
+                              ? '1 pedido aguardando a sua resposta.'
+                              : '$waiting pedidos aguardando a sua resposta.',
+                      key: const Key('home-releases-count'),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => open(ReleasesScreen(controller: controller)),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 24),
             Text('Versão ${controller.version}', key: const Key('home-version'), style: Theme.of(context).textTheme.bodySmall),

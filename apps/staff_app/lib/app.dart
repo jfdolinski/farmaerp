@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'device.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'screens.dart';
@@ -9,13 +12,30 @@ import 'session.dart';
 /// Em que ponto o app está.
 enum Stage { loading, offline, updateRequired, login, changePassword, home }
 
+/// De quanto em quanto tempo o app consulta os pedidos de liberação enquanto está aberto.
+Duration releasePollInterval = const Duration(seconds: 5);
+
 /// Estado do app: a sessão, quem entrou e para onde a tela vai. As telas chamam a central por
 /// [call], que cuida da sessão vencida.
 class AppController extends ChangeNotifier {
-  AppController({required this.api, required this.store, required this.version});
+  AppController({
+    required this.api,
+    required this.store,
+    required this.version,
+    required this.devices,
+    required this.biometrics,
+    this.alerter = const SilentAlerter(),
+    this.deviceName = 'Celular Android',
+  });
 
   final StaffApi api;
   final SessionStore store;
+  final DeviceStore devices;
+  final Biometrics biometrics;
+  final Alerter alerter;
+
+  /// Nome com que este aparelho aparece na central.
+  final String deviceName;
 
   /// Versão deste app (a do build).
   final String version;
@@ -26,11 +46,142 @@ class AppController extends ChangeNotifier {
   bool busy = false;
   String? _token;
 
+  /// Pedidos de liberação aguardando a resposta desta pessoa e os respondidos recentes.
+  List<Map<String, dynamic>> pendingReleases = const [];
+  List<Map<String, dynamic>> recentReleases = const [];
+
+  /// Erro da última consulta de pedidos (null: deu certo).
+  AppFailure? releasesFailure;
+  bool releasesLoaded = false;
+
+  /// Chave deste aparelho, quando a pessoa ativou a liberação por digital ou rosto.
+  DeviceKey? device;
+  final _seenReleases = <String>{};
+  Timer? _poll;
+  bool _polling = false;
+  bool _foreground = true;
+
   void _go(Stage next, {AppFailure? error}) {
+    final entering = next == Stage.home && stage != Stage.home;
     stage = next;
     failure = error;
     busy = false;
     notifyListeners();
+    if (entering) unawaited(_enterHome());
+    _schedule();
+  }
+
+  /// No início (e com o app na frente), consulta os pedidos de liberação de tempos em tempos.
+  void _schedule() {
+    final wanted = stage == Stage.home && _foreground;
+    if (!wanted) {
+      _poll?.cancel();
+      _poll = null;
+    } else {
+      _poll ??= Timer.periodic(releasePollInterval, (_) => refreshReleases());
+    }
+  }
+
+  /// O app foi para o fundo ou voltou para a frente.
+  void setForeground(bool value) {
+    if (_foreground == value) return;
+    _foreground = value;
+    _schedule();
+    if (value && stage == Stage.home) unawaited(refreshReleases());
+  }
+
+  Future<void> _enterHome() async {
+    final stored = await devices.read();
+    // A chave guardada só vale para quem a criou.
+    device = stored != null && stored.userId == user?.id ? stored : null;
+    notifyListeners();
+    await refreshReleases();
+  }
+
+  void _clearReleases() {
+    pendingReleases = const [];
+    recentReleases = const [];
+    releasesFailure = null;
+    releasesLoaded = false;
+    device = null;
+    _seenReleases.clear();
+  }
+
+  /// Busca os pedidos de liberação; pedido novo na lista toca o aviso.
+  Future<void> refreshReleases() async {
+    if (_polling || stage != Stage.home) return;
+    _polling = true;
+    try {
+      final data = await call(api.releaseRequests);
+      List<Map<String, dynamic>> list(String key) => [for (final item in data[key] as List? ?? const []) item as Map<String, dynamic>];
+      pendingReleases = list('pending');
+      recentReleases = list('recent');
+      releasesFailure = null;
+      releasesLoaded = true;
+      final ids = {for (final item in pendingReleases) item['id'] as String};
+      if (ids.difference(_seenReleases).isNotEmpty) alerter.alert();
+      _seenReleases
+        ..clear()
+        ..addAll(ids);
+    } on AppFailure catch (error) {
+      releasesFailure = error;
+    } finally {
+      _polling = false;
+    }
+    if (stage == Stage.home) notifyListeners();
+  }
+
+  /// Autoriza este aparelho a liberar com a digital ou o rosto. A senha confirma na central.
+  Future<void> enableBiometrics(String password) async {
+    final current = user;
+    if (current == null) throw AppFailure.unexpected;
+    if (!await biometrics.available()) throw AppFailure.biometricsUnavailable;
+    final created = (userId: current.id, id: newDeviceId(), key: newDeviceKey());
+    await call((token) => api.registerDevice(token, id: created.id, name: deviceName, key: created.key, password: password));
+    await devices.write(created);
+    device = created;
+    notifyListeners();
+  }
+
+  /// Remove a autorização deste aparelho, na central e no celular.
+  Future<void> disableBiometrics() async {
+    final current = device;
+    if (current == null) return;
+    try {
+      await call((token) => api.revokeDevice(token, current.id));
+    } on AppFailure catch (error) {
+      // A central já não conhece o aparelho: basta apagar do celular.
+      if (error.code != 'FA006') rethrow;
+    }
+    await devices.clear();
+    device = null;
+    notifyListeners();
+  }
+
+  /// Responde um pedido de liberação. Com [password], confirma pela senha; sem ela, pela digital
+  /// ou rosto deste aparelho.
+  Future<void> answerRelease(String id, {required bool approve, String? reason, String? password}) async {
+    if (password != null) {
+      await call((token) => api.answerRelease(token, id, approve: approve, reason: reason, password: password));
+    } else {
+      final current = device;
+      if (current == null || !await biometrics.available()) throw AppFailure.biometricsUnavailable;
+      if (!await biometrics.confirm(approve ? 'Confirme para aprovar a liberação' : 'Confirme para recusar o pedido')) {
+        throw AppFailure.biometricsRejected;
+      }
+      try {
+        await call((token) => api.answerRelease(token, id, approve: approve, reason: reason, deviceId: current.id, deviceKey: current.key));
+      } on AppFailure catch (error) {
+        if (error.deviceRevoked) {
+          // A senha mudou ou o aparelho foi removido: a chave guardada não serve mais.
+          await devices.clear();
+          device = null;
+          notifyListeners();
+        }
+        rethrow;
+      }
+    }
+    await refreshReleases();
   }
 
   /// Abertura: confere a versão mínima e retoma a sessão guardada.
@@ -66,6 +217,7 @@ class AppController extends ChangeNotifier {
   Future<void> _forget() async {
     _token = null;
     user = null;
+    _clearReleases();
     await store.clear();
   }
 
@@ -105,9 +257,17 @@ class AppController extends ChangeNotifier {
 
   Future<void> logout() async {
     final token = _token;
+    final authorized = device;
     await _forget();
+    // Sair desfaz a autorização do aparelho: quem entrar depois ativa de novo com a própria senha.
+    await devices.clear();
     _go(Stage.login);
     if (token != null) {
+      try {
+        if (authorized != null) await api.revokeDevice(token, authorized.id);
+      } on AppFailure {
+        // A chave já saiu do celular; sem ela, o registro na central não libera nada.
+      }
       try {
         await api.logout(token);
       } on AppFailure {
@@ -146,21 +306,29 @@ class StaffApp extends StatefulWidget {
   State<StaffApp> createState() => _StaffAppState();
 }
 
-class _StaffAppState extends State<StaffApp> {
+class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onChange);
+    widget.controller.setForeground(true);
     widget.controller.start();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onChange);
+    // App fechado: para de consultar os pedidos.
+    widget.controller.setForeground(false);
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => widget.controller.setForeground(state == AppLifecycleState.resumed);
 
   /// Saiu do início (sessão vencida, sair): as telas abertas por cima fecham.
   void _onChange() {

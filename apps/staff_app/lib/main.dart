@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app.dart';
+import 'device.dart';
 import 'session.dart';
 
 /// Endereço da central: definido no build (--dart-define=API_URL=...).
@@ -13,6 +14,13 @@ const _appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0')
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(StaffApp(
-    controller: AppController(api: HttpStaffApi(baseUrl: _apiUrl), store: SecureSessionStore(), version: _appVersion),
+    controller: AppController(
+      api: HttpStaffApi(baseUrl: _apiUrl),
+      store: SecureSessionStore(),
+      version: _appVersion,
+      devices: SecureDeviceStore(),
+      biometrics: PhoneBiometrics(),
+      alerter: PhoneAlerter(),
+    ),
   ));
 }

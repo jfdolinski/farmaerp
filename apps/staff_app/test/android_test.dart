@@ -17,6 +17,15 @@ void main() {
     expect(manifest, contains('android:allowBackup="false"'));
   });
 
+  test('o Android está preparado para a digital e o rosto', () {
+    // Exigências do local_auth: permissão, FragmentActivity e tema AppCompat na abertura.
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.USE_BIOMETRIC'));
+    expect(File('android/app/src/main/kotlin/br/com/farmaerp/staff_app/MainActivity.kt').readAsStringSync(), contains('FlutterFragmentActivity()'));
+    for (final file in ['values', 'values-night']) {
+      expect(File('android/app/src/main/res/$file/styles.xml').readAsStringSync(), contains('name="LaunchTheme" parent="Theme.AppCompat.'));
+    }
+  });
+
   test('as mensagens que o app monta sozinho são as do catálogo de erros', () {
     final catalog = jsonDecode(File('../../packages/error-catalog/catalog.json').readAsStringSync()) as Map<String, dynamic>;
     for (final failure in AppFailure.local) {

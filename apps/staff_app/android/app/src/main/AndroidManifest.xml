@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Internet: o app conversa só com a central. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Digital ou rosto do celular para confirmar as liberações. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- Sem cópia de segurança: a sessão do funcionário não sai do celular. -->
     <application
         android:label="Suri Equipe"

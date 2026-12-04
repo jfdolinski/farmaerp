@@ -4,6 +4,7 @@ import { verifyPassword } from '../auth/password.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, optionalText, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
+import { deviceKeyHash } from '../staff/staff-app.controller.js';
 import { AppError } from '../observability/app-error.js';
 import { TerminalGuard } from '../terminals/terminal.guard.js';
 
@@ -58,8 +59,9 @@ export class TerminalReleaseRequestsController {
 }
 
 /**
- * Liberação à distância, lado de quem libera (retaguarda e, depois, o app): os pedidos pendentes
- * que a pessoa pode responder e os últimos respondidos; aprovar ou recusar confirmando a senha.
+ * Liberação à distância, lado de quem libera (retaguarda e app): os pedidos pendentes
+ * que a pessoa pode responder e os últimos respondidos; aprovar ou recusar confirmando a senha
+ * ou, no app, a chave do aparelho autorizado.
  */
 @Controller('admin/release-requests')
 @UseGuards(SessionGuard)
@@ -80,9 +82,20 @@ export class ReleaseRequestsController {
     const requestId = requireUuid(id);
     const body = asBody(rawBody);
     if (typeof body.approve !== 'boolean') throw new AppError('FA005');
-    const password = requireText(body, 'password', 200);
     const reason = optionalText(body, 'reason', 500);
-    // Quem responde confirma a própria senha: a sessão aberta num computador não basta para liberar.
+    // Quem responde confirma que é ele mesmo: a sessão aberta num computador não basta para liberar.
+    // Na retaguarda, com a senha; no app, com a chave do aparelho autorizado (o celular confere a
+    // digital ou o rosto antes de mandar).
+    if (body.deviceId !== undefined && body.deviceId !== null) {
+      const deviceId = requireUuid(body.deviceId);
+      const keyHash = deviceKeyHash(body.deviceKey);
+      return this.database.withContext(async (client) => {
+        await client.query('SELECT app.confirm_staff_device($1, $2)', [deviceId, keyHash]);
+        return (await client.query<{ result: unknown }>('SELECT app.answer_release_request($1, $2, $3) AS result', [requestId, body.approve, reason ?? null]))
+          .rows[0].result;
+      });
+    }
+    const password = requireText(body, 'password', 200);
     const hash = await this.database.withContext(async (client) =>
       (await client.query<{ hash: string | null }>('SELECT app.current_password_hash() AS hash')).rows[0].hash,
     );
