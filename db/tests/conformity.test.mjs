@@ -16,7 +16,7 @@ const EXPECTED_TABLES = [
   'product_branch_status', 'product_catalog_event', 'product_category', 'product_cost', 'product_group', 'product_import_price_mark', 'product_label_event', 'product_pmc', 'product_price', 'product_pricing', 'product_rule', 'product_status_event', 'product_supplier',
   'product_tax_rule', 'purchase_checkin', 'purchase_checkin_count', 'purchase_correction', 'purchase_correction_email', 'purchase_correction_line', 'purchase_correction_setting', 'purchase_invoice', 'purchase_invoice_audit', 'purchase_invoice_document', 'purchase_invoice_event', 'purchase_invoice_installment',
   'purchase_invoice_item', 'purchase_invoice_item_batch', 'purchase_invoice_item_cost_release', 'purchase_invoice_summary', 'purchase_key_request', 'purchase_payable', 'purchase_payable_confirmation', 'purchase_payable_payment', 'purchase_price_update', 'purchase_return', 'purchase_return_item', 'purchase_return_tax_setting',
-  'purchase_shortage', 'quote', 'quote_item', 'quote_separation', 'quote_separation_event', 'quote_separation_item', 'region', 'role', 'role_limit', 'role_permission', 'rule_type', 'sale', 'sale_alert', 'sale_checkout_event', 'sale_delivery', 'sale_delivery_address_change', 'sale_email',
+  'purchase_shortage', 'quote', 'quote_item', 'quote_separation', 'quote_separation_event', 'quote_separation_item', 'region', 'release_request', 'role', 'role_limit', 'role_permission', 'rule_type', 'sale', 'sale_alert', 'sale_checkout_event', 'sale_delivery', 'sale_delivery_address_change', 'sale_email',
   'sale_item', 'sale_item_discount', 'sale_payment', 'sale_return', 'sale_return_item', 'sales_channel', 'sales_goal', 'sales_target', 'service_invoice', 'signup_request', 'sngpc_branch', 'sngpc_credential', 'sngpc_dispensing_complement', 'sngpc_movement',
   'sngpc_submission', 'stock_balance', 'stock_count', 'stock_count_item', 'stock_movement', 'supervisor_release', 'supplier', 'supplier_correction', 'sync_change', 'sync_conflict', 'sync_receipt', 'technical_responsible', 'technical_responsible_csrt', 'terminal',
   'terminal_credential_delivery', 'terminal_event', 'terminal_fiscal_series', 'terminal_fiscal_series_event', 'terminal_log', 'terminal_pairing_request', 'terminal_status', 'terminal_update_event', 'user_account', 'user_branch', 'user_credential', 'user_pin',
@@ -87,6 +87,7 @@ describe('migrations', () => {
  '0165_terminal_auth_methods', '0166_permission_initplan', '0167_list_permission_initplan', '0168_pdv_pull_targets', '0169_dashboard_refresh_single', '0170_customer_display_release', '0171_customer_pin', '0172_catalog_stock_refresh', '0173_import_catalog_pending', '0174_customer_display_update', '0175_commission', '0176_platform_access', '0177_platform_change', '0178_product_import', '0179_pdv_installer',
       '0180_product_import_legacy_data',
       '0181_sales_target',
+      '0182_remote_release',
     ]);
   });
 });

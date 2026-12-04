@@ -119,7 +119,12 @@ export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: str
                 <div id={id} className={styles.groupBody} data-expanded={expanded}>
                   <ul>
                     {group.links.map((link) => {
-                      const active = isActive(pathname, link.href);
+                      // Um item mais específico do mesmo grupo (/liberacoes/pedidos) ganha do geral (/liberacoes).
+                      const active =
+                        isActive(pathname, link.href) &&
+                        !group.links.some(
+                          (other) => other.href.length > link.href.length && isActive(pathname, other.href),
+                        );
                       return (
                         <li key={link.href}>
                           <Link

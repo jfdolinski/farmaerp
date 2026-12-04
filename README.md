@@ -451,6 +451,16 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **API:** `GET/POST /admin/sales-targets`, `DELETE /admin/sales-targets/:id`, `GET /admin/sales-targets/manufacturers`.
 - **Pendente:** período livre (campanhas), a meta de faturamento continua vindo dos dados do painel (não na hora), e as telas do app do funcionário (entrega 4).
 
+**Liberação à distância (Etapa 6, migration 0182)**
+
+- **O que é:** o caixa, com internet, manda um pedido de liberação para a central em vez de chamar o supervisor ao balcão. Quem tem a permissão daquela operação na filial vê o pedido e aprova ou recusa; a primeira resposta vale.
+- **Regras (no banco):** as mesmas do balcão — permissão na filial, limite cobrindo o valor (desconto, fiado...) e nunca o próprio pedinte. Recusar pede o motivo. O pedido vale 5 minutos; aprovado, o caixa tem 5 minutos para usar, uma única vez. Um pedido novo cancela o pendente do mesmo terminal. O resumo do pedido não leva dado de cliente.
+- **Retaguarda:** `/liberacoes/pedidos` mostra os pedidos aguardando (atualiza sozinha) e os respondidos dos últimos 7 dias. Para responder, a pessoa confirma a própria senha.
+- **API do caixa:** `POST /terminals/release-requests`, `GET /terminals/release-requests/:id`, `POST .../:id/consume`, `POST .../:id/cancel`.
+- **API de quem libera:** `GET /admin/release-requests`, `POST /admin/release-requests/:id/answer` (`approve`, `password`, `reason`). É a mesma que o app do funcionário vai usar.
+- **Pendente:** o botão "Pedir liberação à distância" no PDV (próxima entrega) e o aviso no celular (entrega do app).
+- **Erros:** FA535 (expirou), FA536 (já respondido), FA537 (não disponível), FA538 (sem permissão), FA539 (limite não cobre).
+
 **Fatura do convênio (Etapa 7)**
 
 - **Dia de fechamento** por convênio (`agreement.closing_day`, de 1 a 28, padrão 25; FA860). A prévia sugere fechar no último dia de fechamento que já passou; dá para escolher outra data, até hoje.

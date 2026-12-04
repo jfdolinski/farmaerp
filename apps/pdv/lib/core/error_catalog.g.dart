@@ -748,6 +748,42 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha um fabricante que tenha produto cadastrado na rede.',
     retryable: false,
   ),
+  'FA535': ErrorCatalogEntry(
+    code: 'FA535',
+    message: 'Este pedido de liberação expirou.',
+    action: 'Peça a liberação de novo no caixa.',
+    retryable: false,
+  ),
+  'FA536': ErrorCatalogEntry(
+    code: 'FA536',
+    message: 'Este pedido de liberação já foi respondido.',
+    action: 'Atualize a lista: outra pessoa respondeu ou o caixa desistiu do pedido.',
+    retryable: false,
+  ),
+  'FA537': ErrorCatalogEntry(
+    code: 'FA537',
+    message: 'Esta liberação não está disponível.',
+    action: 'A liberação ainda não foi aprovada ou já foi usada. Peça de novo, se precisar.',
+    retryable: false,
+  ),
+  'FA538': ErrorCatalogEntry(
+    code: 'FA538',
+    message: 'Você não pode liberar esta operação nesta filial.',
+    action: 'Peça a quem tem essa permissão na filial, ou ajuste o seu perfil em Perfis.',
+    retryable: false,
+  ),
+  'FA539': ErrorCatalogEntry(
+    code: 'FA539',
+    message: 'O seu limite não cobre o valor deste pedido.',
+    action: 'Peça a quem tem limite maior, ou recuse o pedido informando o motivo.',
+    retryable: false,
+  ),
+  'FA540': ErrorCatalogEntry(
+    code: 'FA540',
+    message: 'O pedido de liberação é inválido.',
+    action: 'Confira a operação, o valor e a descrição do pedido e tente de novo.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
