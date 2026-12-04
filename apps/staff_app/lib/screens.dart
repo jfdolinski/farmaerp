@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'attendance.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'releases.dart';
@@ -290,6 +291,14 @@ class HomeScreen extends StatelessWidget {
               commissions ? 'Comissões' : 'Minhas comissões',
               commissions ? 'As comissões dos vendedores, venda a venda.' : 'Sua comissão do mês, venda a venda.',
               CommissionsScreen(controller: controller),
+            ),
+            const SizedBox(height: 12),
+            shortcut(
+              'home-attendance',
+              Icons.place_outlined,
+              'Comparecimento',
+              'Registre a sua presença quando estiver na filial.',
+              AttendanceScreen(controller: controller),
             ),
             const SizedBox(height: 12),
             ListenableBuilder(

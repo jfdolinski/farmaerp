@@ -30,8 +30,30 @@ class AppFailure implements Exception {
   /// A pessoa não foi reconhecida (ou desistiu).
   static const biometricsRejected = AppFailure('FA547', 'A digital ou o rosto não foram reconhecidos.', 'Tente de novo ou confirme com a senha.');
 
+  /// Fora do raio da filial (a central devolve a distância; o app monta o aviso).
+  static const outsideBranch = AppFailure('FA549', 'Você está fora da área da filial.', 'Chegue mais perto da filial e registre a presença de novo.');
+
+  /// Localização desligada ou sem permissão para o app.
+  static const locationDenied = AppFailure(
+    'FA554',
+    'O app não tem acesso à localização do celular.',
+    'Ligue a localização e permita o acesso do Suri Equipe nas configurações do celular.',
+  );
+
+  /// O celular não conseguiu dizer onde está.
+  static const locationFailed = AppFailure('FA555', 'Não foi possível obter a localização do celular.', 'Vá para um local aberto e tente de novo.');
+
   /// As que o app monta sozinho; um teste confere que são iguais às do catálogo.
-  static const local = [unavailable, unexpected, updateRequired, biometricsUnavailable, biometricsRejected];
+  static const local = [
+    unavailable,
+    unexpected,
+    updateRequired,
+    biometricsUnavailable,
+    biometricsRejected,
+    outsideBranch,
+    locationDenied,
+    locationFailed,
+  ];
 
   final String code;
   final String message;

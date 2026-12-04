@@ -7,6 +7,7 @@ import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import {
   BranchForm,
+  BranchLocationForm,
   BranchRow,
   CompanyForm,
   CompanyRow,
@@ -104,6 +105,7 @@ async function CompaniesData({ searchParams, user }: { searchParams: SearchParam
                     <div key={branch.id} className={styles.device}>
                       <h3>{branch.name}</h3>
                       <BranchForm branch={branch} companyRoot={company.cnpj_root} canManage={data.canManage} />
+                      <BranchLocationForm branch={branch} canManage={data.canManage} />
                       {data.canManage && <MoveBranchForm branch={branch} companies={data.companies} />}
                     </div>
                   ))}

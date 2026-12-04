@@ -1,5 +1,5 @@
 name: staff_app
-description: "Suri Equipe: app do funcionário (metas, comissões e liberações)."
+description: "Suri Equipe: app do funcionário (metas, comissões, liberações e comparecimento)."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   flutter_ringtone_player: ^4.0.0+4
   flutter_secure_storage: ^11.2.0
+  geolocator: ^14.1.2
   http: ^1.2.2
   local_auth: ^3.0.2
   uuid: ^4.6.0

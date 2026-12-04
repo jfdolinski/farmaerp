@@ -101,6 +101,7 @@ function menu(user: CurrentUser): NavGroup[] {
         any("structure.manage", "branches.view_all") && { href: "/empresas", label: "Empresas" },
         any("terminals.view", "terminals.request") && { href: "/terminais", label: "Terminais" },
         any("users.view", "users.manage") && { href: "/usuarios", label: "Usuários" },
+        can(user, "attendance.view") && { href: "/comparecimento", label: "Comparecimento" },
         any("roles.manage", "roles.assign") && { href: "/perfis", label: "Perfis" },
         can(user, "releases.view") && { href: "/liberacoes", label: "Liberações" },
         any(

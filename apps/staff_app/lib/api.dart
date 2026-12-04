@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'errors.dart';
+import 'location.dart';
 
 /// Quem está no app: o que a central devolve em /auth/me.
 class StaffUser {
@@ -57,6 +58,13 @@ abstract class StaffApi {
   /// Autoriza este aparelho a liberar com a digital ou o rosto; a senha confirma.
   Future<void> registerDevice(String token, {required String id, required String name, required String key, required String password});
   Future<void> revokeDevice(String token, String id);
+
+  /// Registra a presença com a posição do celular. Devolve status "registered" (filial e hora) ou
+  /// "outside" (filial mais próxima e distância).
+  Future<Map<String, dynamic>> registerAttendance(String token, {required String id, required Fix fix});
+
+  /// As últimas presenças da pessoa (entries).
+  Future<Map<String, dynamic>> myAttendance(String token);
 }
 
 class HttpStaffApi implements StaffApi {
@@ -150,4 +158,14 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<void> revokeDevice(String token, String id) => _request('/staff-app/devices/${Uri.encodeComponent(id)}/revoke', token: token, body: const {});
+
+  @override
+  Future<Map<String, dynamic>> registerAttendance(String token, {required String id, required Fix fix}) => _map(
+    '/staff-app/attendance',
+    token: token,
+    body: {'id': id, 'latitude': fix.latitude, 'longitude': fix.longitude, 'accuracy': fix.accuracy, 'mocked': fix.mocked},
+  );
+
+  @override
+  Future<Map<String, dynamic>> myAttendance(String token) => _map('/staff-app/attendance', token: token);
 }

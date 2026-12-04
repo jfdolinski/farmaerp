@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'app.dart';
 import 'device.dart';
+import 'location.dart';
 import 'session.dart';
 
 /// Endereço da central: definido no build (--dart-define=API_URL=...).
@@ -20,6 +21,7 @@ void main() {
       version: _appVersion,
       devices: SecureDeviceStore(),
       biometrics: PhoneBiometrics(),
+      locator: PhoneLocator(),
       alerter: PhoneAlerter(),
     ),
   ));

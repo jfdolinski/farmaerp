@@ -6,6 +6,7 @@ import 'api.dart';
 import 'device.dart';
 import 'errors.dart';
 import 'format.dart';
+import 'location.dart';
 import 'screens.dart';
 import 'session.dart';
 
@@ -24,6 +25,7 @@ class AppController extends ChangeNotifier {
     required this.version,
     required this.devices,
     required this.biometrics,
+    required this.locator,
     this.alerter = const SilentAlerter(),
     this.deviceName = 'Celular Android',
   });
@@ -32,6 +34,7 @@ class AppController extends ChangeNotifier {
   final SessionStore store;
   final DeviceStore devices;
   final Biometrics biometrics;
+  final Locator locator;
   final Alerter alerter;
 
   /// Nome com que este aparelho aparece na central.
@@ -129,6 +132,14 @@ class AppController extends ChangeNotifier {
       _polling = false;
     }
     if (stage == Stage.home) notifyListeners();
+  }
+
+  /// Registra a presença: lê a posição do celular agora e manda para a central, que confere o raio
+  /// da filial. Devolve a resposta da central (status "registered" ou "outside").
+  Future<Map<String, dynamic>> registerPresence() async {
+    final fix = await locator.current();
+    final id = newDeviceId();
+    return call((token) => api.registerAttendance(token, id: id, fix: fix));
   }
 
   /// Autoriza este aparelho a liberar com a digital ou o rosto. A senha confirma na central.
