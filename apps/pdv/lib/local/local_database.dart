@@ -770,6 +770,11 @@ const _migrations = <String>[
   SELECT rowid, id, name, active_ingredient, manufacturer FROM product;
   UPDATE product SET search_rowid = rowid;
   ''',
+  // Custo médio com a precisão da central (milionésimos de real), para a margem mínima da venda dar
+  // a mesma conta da central. Produto que ainda não desceu de novo usa o custo em centavos.
+  '''
+  ALTER TABLE product ADD COLUMN average_cost_micros INTEGER;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1024,7 +1029,12 @@ class SaleProduct {
     this.discountSubject = const {},
     this.cashbackBp,
     this.kind = 'resale',
+    this.costMicros,
   });
+
+  /// Custo médio na filial, em milionésimos de real (vazio: sem entrada por nota). Só entra na conta
+  /// da margem mínima; nunca aparece para o operador.
+  final int? costMicros;
 
   /// Tipo do produto (revenda, consumo interno, brinde, imobilizado ou serviço).
   final String kind;
@@ -1084,6 +1094,7 @@ class SaleProduct {
     discountSubject: discountSubject,
     cashbackBp: cashbackBp,
     kind: kind,
+    costMicros: costMicros,
   );
 }
 
@@ -1611,9 +1622,10 @@ class LocalDatabase {
     _db.execute(
       'INSERT INTO product (id, code, name, manufacturer, active_ingredient, controlled_class, ms_registration, '
       'ncm, cest, status, price_cents, fraction_milli, batch_required, seen_generation, max_discount_bp, max_discount_until, '
-      'discount_subject, cashback_bp, unit, average_cost_cents, kind) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'discount_subject, cashback_bp, unit, average_cost_cents, kind, average_cost_micros) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
       'unit = excluded.unit, average_cost_cents = excluded.average_cost_cents, kind = excluded.kind, '
+      'average_cost_micros = excluded.average_cost_micros, '
       'max_discount_bp = excluded.max_discount_bp, max_discount_until = excluded.max_discount_until, '
       'cashback_bp = excluded.cashback_bp, '
       'discount_subject = excluded.discount_subject, '
@@ -1647,6 +1659,7 @@ class LocalDatabase {
         toCents(data['average_cost']),
         // Central antiga (sem o tipo) ou tipo desconhecido: revenda.
         productKinds.contains(data['kind']) ? data['kind'] : 'resale',
+        data['average_cost'] == null ? null : ((data['average_cost'] as num) * 1000000).round(),
       ],
     );
     _deleteProductSearch(id);
@@ -2282,6 +2295,8 @@ class LocalDatabase {
     maxDiscountUntil: DateTime.tryParse(row['max_discount_until'] as String? ?? ''),
     discountSubject: _subject(row['discount_subject'] as String?, uuidText(row['id'] as List<int>)),
     kind: row['kind'] as String? ?? 'resale',
+    costMicros: row['average_cost_micros'] as int? ??
+        (row['average_cost_cents'] == null ? null : (row['average_cost_cents'] as int) * 10000),
   );
 
   /// Onde o produto está na hierarquia do motor; sem a informação (carga antiga), só o próprio id.
@@ -2680,6 +2695,15 @@ class LocalDatabase {
     final known = value is List ? value.whereType<String>().where(const {'pin', 'face', 'fingerprint'}.contains).toSet() : <String>{};
     return known.isEmpty ? const {'pin'} : known;
   }
+
+  /// Margem mínima da venda na filial, em centésimos de ponto (2250 = 22,5%). Null: desligada.
+  int? get minMarginBp {
+    final value = fiscal?['min_margin_percent'];
+    return value is num && value > 0 ? (value * 100).round() : null;
+  }
+
+  /// A filial aceita a liberação da venda abaixo da margem por quem tem a permissão.
+  bool get minMarginRelease => fiscal?['min_margin_release'] != false;
 
   /// Prazo de devolução da filial, em dias.
   int get returnDays => (fiscal?['return_days'] as num?)?.toInt() ?? 7;

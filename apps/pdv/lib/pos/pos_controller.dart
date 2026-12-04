@@ -25,6 +25,7 @@ import 'danfe_printer.dart';
 import 'pin.dart';
 import 'discount.dart';
 import 'discount_engine.dart';
+import 'margin.dart';
 import 'money.dart';
 import 'pos_auth.dart';
 import 'receipt.dart';
@@ -554,6 +555,7 @@ class PosController extends ChangeNotifier {
     sellerLock = false;
     pendingControlled = null;
     _payAfterControlled = false;
+    marginPending = false;
     pendingZeroStock = null;
     results = const [];
     notice = null;
@@ -2776,6 +2778,7 @@ class PosController extends ChangeNotifier {
 
   void backToItems() {
     paying = false;
+    marginPending = false;
     _clearPayments();
     notifyListeners();
   }
@@ -2832,11 +2835,77 @@ class PosController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Margem da venda em andamento, pela mesma conta da central. Só o caixa usa: nada disto aparece
+  /// para o operador.
+  SaleMargin get _margin => saleMargin([
+    for (final line in cart.lines)
+      (
+        totalCents: line.totalCents,
+        pbmDiscountCents: line.pbm == null ? 0 : line.discountCents,
+        quantityMilli: line.quantityMilli,
+        costMicros: line.product.costMicros,
+      ),
+  ], database.minMarginBp);
+
+  /// A venda está abaixo da margem mínima e espera a liberação de outra pessoa (painel aberto).
+  bool marginPending = false;
+
+  /// O painel da liberação fica aberto enquanto a venda continuar abaixo do mínimo.
+  bool get marginBlocked => marginPending && _margin.below;
+
+  /// Confere a margem mínima antes de gravar. Abaixo do mínimo: vale a liberação já dada (se a venda
+  /// não piorou depois dela); sem liberação, abre o painel ou, na loja que não aceita, só avisa.
+  bool _marginCleared() {
+    final margin = _margin;
+    final release = cart.marginRelease;
+    if (!margin.below) {
+      cart.marginRelease = null;
+      marginPending = false;
+      return true;
+    }
+    if (release != null && margin.marginBp! >= release.marginBp) return true;
+    cart.marginRelease = null;
+    marginPending = database.minMarginRelease;
+    _fail(marginPending ? 'FA557' : 'FA558');
+    return false;
+  }
+
+  /// Libera a venda abaixo da margem mínima: código e PIN (ou câmera, ou à distância) de outra
+  /// pessoa com a permissão. Liberada, a venda segue de onde parou.
+  Future<void> releaseMargin(String code, String pin) async {
+    if (!marginPending || busy) return;
+    final supervisor = await authorize('sales.margin_release', code, pin);
+    if (supervisor == null) return;
+    // Quem abriu o turno não libera a própria venda (no autoatendimento não há operador na tela).
+    if (supervisor.id == operator?.id) return _fail('FA982');
+    final margin = _margin;
+    if (margin.marginBp != null) {
+      cart.marginRelease = (supervisorId: supervisor.id, supervisorName: supervisor.name, marginBp: margin.marginBp!);
+    }
+    marginPending = false;
+    notice = null;
+    logger?.warn('Venda abaixo da margem mínima liberada', fields: {'supervisor_code': supervisor.code});
+    notifyListeners();
+    if (paying) {
+      await finish();
+    } else {
+      await finishOnDelivery();
+    }
+  }
+
+  /// Fecha o painel da margem sem liberar: o operador revê os descontos ou os itens.
+  void cancelMarginRelease() {
+    marginPending = false;
+    notice = null;
+    notifyListeners();
+  }
+
   /// Grava a venda (com a outbox, numa transação) e imprime. Falha na impressão não desfaz a venda.
   Future<void> finish() async {
     final current = operator;
     final open = session;
     if (current == null || open == null || busy) return;
+    if (!_marginCleared()) return;
     busy = true;
     notifyListeners();
     try {
@@ -3107,6 +3176,7 @@ class PosController extends ChangeNotifier {
     }, now: _clock());
     pendingControlled = null;
     _payAfterControlled = false;
+    marginPending = false;
     pendingZeroStock = null;
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
     _undoPbm('Venda cancelada no caixa');
@@ -3138,6 +3208,7 @@ class PosController extends ChangeNotifier {
     final code = cart.quoteCode;
     pendingControlled = null;
     _payAfterControlled = false;
+    marginPending = false;
     pendingZeroStock = null;
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
     _undoPbm('Orçamento devolvido para a lista');

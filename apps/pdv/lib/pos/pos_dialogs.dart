@@ -223,6 +223,141 @@ class _DiscountDialogState extends State<_DiscountDialog> {
   }
 }
 
+/// Venda abaixo da margem mínima da loja: outra pessoa com a permissão libera aqui (código e PIN,
+/// câmera ou à distância). O operador não vê custo nem margem.
+class MarginPanel extends StatefulWidget {
+  const MarginPanel({super.key, required this.controller});
+
+  final PosController controller;
+
+  @override
+  State<MarginPanel> createState() => _MarginPanelState();
+}
+
+class _MarginPanelState extends State<MarginPanel> {
+  final _code = TextEditingController();
+  final _pin = TextEditingController();
+  final _codeFocus = FocusNode();
+  final _pinFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _codeFocus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _pin.dispose();
+    _codeFocus.dispose();
+    _pinFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _approve() async {
+    await widget.controller.releaseMargin(_code.text, _pin.text);
+    _pin.clear();
+    if (mounted && widget.controller.marginBlocked) {
+      (_code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      key: const Key('margin-panel'),
+      color: colors.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Esta venda está abaixo da margem mínima da loja.',
+              key: Key('margin-title'),
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const Text(
+              'Reveja os descontos, ou quem tem "Liberar venda abaixo da margem mínima" digita o código e o PIN. '
+              'Fica registrado para conferência.',
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('margin-code'),
+                    controller: _code,
+                    focusNode: _codeFocus,
+                    onSubmitted: (_) => _pinFocus.requestFocus(),
+                    decoration: const InputDecoration(labelText: 'Código de quem libera'),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const Key('margin-pin'),
+                    controller: _pin,
+                    focusNode: _pinFocus,
+                    onSubmitted: (_) => _approve(),
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'PIN'),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                  ),
+                ),
+              ],
+            ),
+            FaceApproveButton(
+              controller: widget.controller,
+              onApproved: (code) {
+                _code.text = code;
+                _pin.clear();
+                _approve();
+              },
+            ),
+            RemoteReleaseButton(
+              controller: widget.controller,
+              ask: () => widget.controller.marginBlocked
+                  ? (
+                      permission: 'sales.margin_release',
+                      description: releaseSummary(
+                        'Venda abaixo da margem mínima: ${formatCents(widget.controller.cart.totalCents)}',
+                      ),
+                      limitType: null,
+                      value: null,
+                    )
+                  : null,
+              onApproved: _approve,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  key: const Key('margin-cancel'),
+                  onPressed: widget.controller.cancelMarginRelease,
+                  child: const Text('Rever a venda'),
+                ),
+                FilledButton(
+                  key: const Key('margin-approve'),
+                  onPressed: widget.controller.busy ? null : _approve,
+                  child: const Text('Liberar'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Venda sem estoque com o PDV sem internet há bastante tempo: o gerente autoriza aqui.
 class ZeroStockPanel extends StatefulWidget {
   const ZeroStockPanel({super.key, required this.controller, required this.pending, this.focusNode});

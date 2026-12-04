@@ -661,7 +661,7 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - A conta é sobre a **venda inteira**, depois de todos os descontos: (vendido − custo médio) ÷ vendido, em % com duas casas. O desconto do PBM não entra (o item conta pelo valor antes do desconto do programa) e o item sem custo conhecido fica fora. É uma função pura (`app.sale_margin`), conferida pelos casos de `packages/margin-cases/cases.json`, que o PDV também vai usar.
 - Quando a venda chega, a central refaz a conta com o custo médio do momento e guarda em `sale_margin` (vendido, custo, margem, mínimo, se ficou abaixo e quem liberou). Abaixo do mínimo, vale a liberação de **outra pessoa** com a permissão `sales.margin_release` (o Gerente recebe), se a filial aceita. Sem liberação válida a venda continua valendo (já aconteceu) e fica o alerta "Venda abaixo da margem mínima", com o motivo.
 - Custo e margem só aparecem para quem tem `sales.margin_release` na filial (detalhe da venda na retaguarda); o operador não vê.
-- A trava no caixa (FA557/FA558) e a janela de liberação entram na entrega seguinte (PDV).
+- **No caixa:** a conta é a mesma da central (`apps/pdv/lib/pos/margin.dart`, conferida pelos mesmos casos), com o custo médio que desceu com o produto (guardado com a precisão da central). A venda trava no fechamento (FA557), também no "pagar na entrega"; orçamento não trava. O painel pede o código e o PIN de **outra pessoa** com a permissão (ou a câmera, ou a liberação à distância), e a liberação sobe com a venda (`margin_release`). Na loja que não aceita liberação o caixa só avisa (FA558). Se a venda piorar depois de liberada, a liberação deixa de valer. O operador não vê custo nem margem.
 
 **Sangria, suprimento e fechamento**
 

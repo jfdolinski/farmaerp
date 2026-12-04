@@ -427,6 +427,10 @@ class Cart {
   final checkoutEvents = <Map<String, Object?>>[];
   ({String supervisorId, String supervisorName, String at})? checkoutRelease;
 
+  /// Venda abaixo da margem mínima liberada por outra pessoa: quem liberou e a margem (em
+  /// centésimos de ponto) que ela viu. Se a venda piorar depois, a liberação deixa de valer.
+  ({String supervisorId, String supervisorName, int marginBp})? marginRelease;
+
   /// Itens do orçamento que ainda faltam conferir.
   List<CartLine> get checkoutPending => [for (final line in lines) if (line.uncheckedMilli > 0) line];
 
@@ -542,6 +546,7 @@ class Cart {
     lockedDelivery.clear();
     checkoutEvents.clear();
     checkoutRelease = null;
+    marginRelease = null;
     delivery = null;
     fiscalModel = '65';
     pbm = null;
@@ -672,6 +677,8 @@ SaleDraft buildSale({
       'discount_total': money(cart.discountCents),
       'coupon': cart.coupon,
       'total': money(cart.totalCents),
+      // Venda abaixo da margem mínima: quem liberou (a central confere de novo).
+      if (cart.marginRelease != null) 'margin_release': {'supervisor_id': cart.marginRelease!.supervisorId},
     },
   );
 }
