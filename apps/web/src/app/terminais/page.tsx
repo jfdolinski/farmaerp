@@ -16,6 +16,7 @@ import {
   SellerOption,
   UpdateRingForm,
   ReturnDaysForm,
+  MinMarginForm,
   AutoRefresh,
   ReasonAction,
   UnblockButton,
@@ -167,6 +168,8 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
         quote_validity_days: number;
         seller_pin_required: boolean;
         return_days: number;
+        min_margin_percent: number | null;
+        min_margin_release: boolean;
       }[]
     >("/admin/branches"),
     canApprove ? apiFetch<SellerOption[]>("/admin/terminals/seller-options") : null,
@@ -245,17 +248,18 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
 
         {tab === "filiais" && branches.ok && (
           <section className={styles.card}>
-            <h2>Orçamento, vendedor e devolução</h2>
+            <h2>Orçamento, vendedor, devolução e margem mínima</h2>
             <p className={styles.hint}>
-              Por quanto tempo o orçamento vale no caixa, se o vendedor digita o PIN junto com o código e o prazo de
-              devolução.
+              Por quanto tempo o orçamento vale no caixa, se o vendedor digita o PIN junto com o código, o prazo de
+              devolução e a margem mínima da venda.
             </p>
             <ul className={styles.bullets}>
               {branches.data.map((branch) => (
                 <li key={branch.id}>
                   <strong>{branch.name}</strong>{" "}
                   <SaleSettingsForm id={branch.id} days={branch.quote_validity_days} pin={branch.seller_pin_required} />{" "}
-                  <ReturnDaysForm id={branch.id} days={branch.return_days} />
+                  <ReturnDaysForm id={branch.id} days={branch.return_days} />{" "}
+                  <MinMarginForm id={branch.id} percent={branch.min_margin_percent} release={branch.min_margin_release} />
                 </li>
               ))}
             </ul>

@@ -874,6 +874,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Vá para um local aberto e tente de novo.',
     retryable: false,
   ),
+  'FA556': ErrorCatalogEntry(
+    code: 'FA556',
+    message: 'A margem mínima precisa ficar entre 0,01 e 99,99 por cento.',
+    action: 'Informe um percentual nessa faixa, ou deixe em branco para desligar.',
+    retryable: false,
+  ),
+  'FA557': ErrorCatalogEntry(
+    code: 'FA557',
+    message: 'Esta venda está abaixo da margem mínima da loja.',
+    action: 'Reveja os descontos ou chame quem pode liberar.',
+    retryable: false,
+  ),
+  'FA558': ErrorCatalogEntry(
+    code: 'FA558',
+    message: 'Esta venda está abaixo da margem mínima e a loja não aceita liberação.',
+    action: 'Reveja os descontos ou os itens da venda.',
+    retryable: false,
+  ),
+  'FA559': ErrorCatalogEntry(
+    code: 'FA559',
+    message: 'Não foi possível registrar a margem da venda.',
+    action: 'Tente de novo. Se continuar, avise o suporte com o código.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

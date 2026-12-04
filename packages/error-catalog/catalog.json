@@ -460,7 +460,8 @@
       "customer_pin_event_id_uuid_v7_check",
       "commission_entry_id_uuid_v7_check",
       "platform_access_id_uuid_v7_check",
-      "attendance_id_uuid_v7_check"
+      "attendance_id_uuid_v7_check",
+      "sale_margin_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6025,5 +6026,44 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA556": {
+    "message": "A margem mínima precisa ficar entre 0,01 e 99,99 por cento.",
+    "action": "Informe um percentual nessa faixa, ou deixe em branco para desligar.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_min_margin_check"
+    ]
+  },
+  "FA557": {
+    "message": "Esta venda está abaixo da margem mínima da loja.",
+    "action": "Reveja os descontos ou chame quem pode liberar.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA558": {
+    "message": "Esta venda está abaixo da margem mínima e a loja não aceita liberação.",
+    "action": "Reveja os descontos ou os itens da venda.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA559": {
+    "message": "Não foi possível registrar a margem da venda.",
+    "action": "Tente de novo. Se continuar, avise o suporte com o código.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "sale_margin_revenue_check",
+      "sale_margin_cost_check",
+      "sale_margin_release_check",
+      "sale_margin_sale_id_key"
+    ]
   }
 }

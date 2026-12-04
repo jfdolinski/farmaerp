@@ -18,6 +18,8 @@ export const metadata: Metadata = { title: "Venda · Suri" };
 
 type Params = Promise<{ id: string }>;
 
+const percent = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+
 interface SaleDetail {
   id: string;
   code: string;
@@ -74,6 +76,8 @@ interface SaleDetail {
   subtotal: number;
   discount_total: number;
   total: number;
+  /** Margem da venda (null: feita com a margem mínima desligada, ou a pessoa não pode ver). */
+  margin: { revenue: number; cost: number; margin: number | null; min: number; below: boolean; releasedByName: string | null } | null;
   coupon: string | null;
   items: {
     id: string;
@@ -334,6 +338,15 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
             Subtotal {brl(sale.subtotal)} · Descontos {brl(sale.discount_total)} ·{" "}
             <strong>Total {brl(sale.total)}</strong>
           </p>
+          {sale.margin && (
+            <p>
+              {sale.margin.margin === null
+                ? "Margem: sem custo conhecido nos itens."
+                : `Margem ${percent(sale.margin.margin)} (custo médio ${brl(sale.margin.cost)} sobre ${brl(sale.margin.revenue)} vendidos) · mínimo da loja ${percent(sale.margin.min)}`}
+              {sale.margin.below &&
+                (sale.margin.releasedByName ? ` · abaixo do mínimo, liberada por ${sale.margin.releasedByName}` : " · abaixo do mínimo, sem liberação")}
+            </p>
+          )}
         </section>
       )}
 

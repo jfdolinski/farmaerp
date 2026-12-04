@@ -655,6 +655,14 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Na central:** o crédito vale só na loja da devolução. Pagamento acima do saldo, de outra loja ou com documento que não é de crédito vale (a venda já aconteceu) e fica o alerta "Crédito de devolução usado sem saldo ou fora das regras".
 - **Retaguarda:** o detalhe da devolução mostra o uso do crédito (venda, data e valor), e o pagamento no detalhe da venda leva ao documento.
 
+**Margem mínima da venda (Etapa 7, migration 0185)**
+
+- Parâmetro por filial, **desligado por padrão**: em Terminais → Regras por filial, informe o percentual (0,01 a 99,99; em branco desliga) e se a loja aceita liberação (`app.set_branch_min_margin`, permissão `structure.manage`, FA556). Desce para o caixa com os dados da filial (`min_margin_percent`, `min_margin_release`).
+- A conta é sobre a **venda inteira**, depois de todos os descontos: (vendido − custo médio) ÷ vendido, em % com duas casas. O desconto do PBM não entra (o item conta pelo valor antes do desconto do programa) e o item sem custo conhecido fica fora. É uma função pura (`app.sale_margin`), conferida pelos casos de `packages/margin-cases/cases.json`, que o PDV também vai usar.
+- Quando a venda chega, a central refaz a conta com o custo médio do momento e guarda em `sale_margin` (vendido, custo, margem, mínimo, se ficou abaixo e quem liberou). Abaixo do mínimo, vale a liberação de **outra pessoa** com a permissão `sales.margin_release` (o Gerente recebe), se a filial aceita. Sem liberação válida a venda continua valendo (já aconteceu) e fica o alerta "Venda abaixo da margem mínima", com o motivo.
+- Custo e margem só aparecem para quem tem `sales.margin_release` na filial (detalhe da venda na retaguarda); o operador não vê.
+- A trava no caixa (FA557/FA558) e a janela de liberação entram na entrega seguinte (PDV).
+
 **Sangria, suprimento e fechamento**
 
 - **Sangria em três níveis**, pelo limite de sangria (`cash_withdrawal`) dos perfis, que desce com o usuário:

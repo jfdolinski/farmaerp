@@ -57,6 +57,7 @@ export const ALERT_LABELS: Record<string, string> = {
   agreement_limit: "Convênio acima do limite do cliente",
   pbm: "Desconto do PBM que não confere com a autorização do programa",
   product_kind: "Vendido um produto que não é para venda (consumo interno, brinde ou imobilizado)",
+  margin_below: "Venda abaixo da margem mínima, sem liberação válida",
 };
 
 export const brl = (value: number | string | null) =>
@@ -123,6 +124,17 @@ export function alertText(kind: string, detail: Record<string, unknown>): string
         other_branch: "o documento é de outra loja",
       };
       return `${label}: ${detail.return_code}, ${problems[detail.problem as string] ?? detail.problem}.`;
+    }
+    case "margin_below": {
+      const problems: Record<string, string> = {
+        no_release: "o caixa não mandou liberação",
+        release_invalid: "a liberação não é de uma pessoa da rede",
+        release_not_allowed: "a loja não aceita liberação",
+        self_release: "quem liberou foi o próprio operador",
+        release_permission: "quem liberou não tem a permissão",
+      };
+      const pct = (value: unknown) => `${Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+      return `${label}: margem de ${pct(detail.margin)} com mínimo de ${pct(detail.min)}; ${problems[detail.problem as string] ?? detail.problem}.`;
     }
     case "credit_limit":
       return `${label}: ${brl(detail.amount as number)} com ${brl(detail.available as number)} disponível (limite ${brl(detail.credit_limit as number)}).`;
