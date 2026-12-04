@@ -254,6 +254,7 @@ export async function savePriceRow(_previous: ProductFormState, form: FormData):
   const id = encodeURIComponent(text(form, "productId"));
   const branchId = optional(form, "branchId");
   const back = `/produtos/${id}`;
+  const reason = optional(form, "reason");
   // Compara como número: "33,5" e "33,50" são o mesmo valor e não geram outro registro no histórico.
   const changed = (field: string) => moneyValue(text(form, field)) !== moneyValue(text(form, `was-${field}`));
   const send = async (path: string, body: Record<string, unknown>) => {
@@ -267,7 +268,7 @@ export async function savePriceRow(_previous: ProductFormState, form: FormData):
   };
 
   if (text(form, "intent") === "follow") {
-    const error = await send("prices", { branchId, price: null });
+    const error = await send("prices", { branchId, price: null, reason });
     if (error) return fail(error, false);
     refresh();
     return { done: true };
@@ -285,14 +286,14 @@ export async function savePriceRow(_previous: ProductFormState, form: FormData):
     // Preço da rede não fica vazio; na loja, vazio é voltar a seguir a rede.
     const price = text(form, "price") === "" ? null : moneyValue(text(form, "price"));
     if (price !== null || branchId) {
-      const error = await send("prices", { branchId, price });
+      const error = await send("prices", { branchId, price, reason });
       if (error) return fail(error, saved);
       saved = true;
     }
   }
   if (changed("margin") || changed("cost")) {
     const value = (field: string) => (text(form, field) === "" ? null : moneyValue(text(form, field)));
-    const error = await send("pricing", { branchId, margin: value("margin"), cost: value("cost") });
+    const error = await send("pricing", { branchId, margin: value("margin"), cost: value("cost"), reason });
     if (error) return fail(error, saved);
     saved = true;
   }
