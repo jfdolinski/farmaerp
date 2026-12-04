@@ -120,6 +120,18 @@ export async function setReturnDays(
   return post(`/admin/branches/${text(form, "id")}/return-days`, { days: raw === "" ? null : Number(raw) });
 }
 
+export async function setMinMargin(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  // Em branco desliga; aceita vírgula ou ponto.
+  const raw = text(form, "percent").replace(",", ".");
+  return post(`/admin/branches/${text(form, "id")}/min-margin`, {
+    percent: raw === "" ? null : Number(raw),
+    allowRelease: text(form, "release") === "1",
+  });
+}
+
 export async function setSaleSettings(
   _previous: ActionState,
   form: FormData,

@@ -54,4 +54,18 @@ export class ReturnsController {
     await this.database.withContext((client) => client.query('SELECT app.set_branch_return_days($1, $2)', [branchId, days]));
     return { status: 'ok' };
   }
+
+  /** Margem mínima da venda na filial: percentual (vazio desliga) e se aceita liberação. */
+  @Post('branches/:id/min-margin')
+  @HttpCode(200)
+  async minMargin(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const branchId = requireUuid(id);
+    const { percent, allowRelease } = asBody(rawBody);
+    if (percent !== null && (typeof percent !== 'number' || !Number.isFinite(percent))) throw new AppError('FA556');
+    if (typeof allowRelease !== 'boolean') throw new AppError('FA556');
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_branch_min_margin($1, $2, $3)', [branchId, percent, allowRelease]),
+    );
+    return { status: 'ok' };
+  }
 }

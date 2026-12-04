@@ -680,6 +680,31 @@ describe('descida para o PDV contra o banco real', () => {
     }
     expect((await post({ days: 5 }, OPERATOR_EMAIL).expect(403)).body).toMatchObject({ code: 'FA002' });
     await post({ days: 7 }).expect(200);
+
+    // Margem mínima da filial: nasce desligada, desce para o caixa e só a administração muda.
+    const margin = (body: Json, email = ADMIN_EMAIL) =>
+      request(server()).post(`/admin/branches/${BRANCH_CENTRO}/min-margin`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
+    expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ min_margin_percent: null, min_margin_release: true });
+    await margin({ percent: 22.5, allowRelease: false }).expect(200);
+    expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ min_margin_percent: 22.5, min_margin_release: false });
+    for (const body of [{ percent: 100, allowRelease: true }, { percent: '20', allowRelease: true }, { percent: 20 }, { allowRelease: true }, {}]) {
+      expect((await margin(body).expect(422)).body).toMatchObject({ code: 'FA556' });
+    }
+    expect((await margin({ percent: 20, allowRelease: true }, OPERATOR_EMAIL).expect(403)).body).toMatchObject({ code: 'FA002' });
+    // Com a margem ligada, a venda que chega guarda a conta; quem pode liberar vê no detalhe, o operador não.
+    const margined = {
+      ...sold, id: uuidV7(), number: saleNumber + 3,
+      items: [{ id: uuidV7(), line: 1, product_id: DIPIRONA, quantity: 1, unit_price: 12.9, discount: 0, total: 12.9 }],
+      payments: [{ id: uuidV7(), method: 'cash', amount: 12.9 }],
+      subtotal: 12.9, total: 12.9,
+    };
+    await margin({ percent: 22.5, allowRelease: true }).expect(200);
+    expect((await push([{ kind: 'sale', payload: margined }]).expect(200)).body.results[0]).toMatchObject({ status: 'applied' });
+    expect(((await asManagerGet(`/sales/${margined.id}`)).body as Json).margin).toMatchObject({ min: 22.5 });
+    const asOperator = await request(server()).get(`/admin/sales/${margined.id}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(OPERATOR_EMAIL)}`);
+    if (asOperator.status === 200) expect((asOperator.body as Json).margin).toBeNull();
+    await margin({ percent: null, allowRelease: true }).expect(200);
+    expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ min_margin_percent: null, min_margin_release: true });
   });
 
   const asManagerGet = (path: string) =>

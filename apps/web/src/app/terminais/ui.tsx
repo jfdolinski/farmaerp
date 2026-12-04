@@ -10,6 +10,7 @@ import {
   setOfflineMinutes,
   setSaleSettings,
   setReturnDays,
+  setMinMargin,
   setAuthMethods,
   setFixedSeller,
   setTerminalProfile,
@@ -463,6 +464,39 @@ export function ReturnDaysForm({ id, days }: { id: string; days: number }) {
         <label>
           Prazo em dias (0 a 365)
           <input name="days" type="number" min={0} max={365} defaultValue={days} required />
+        </label>
+        <button type="submit" disabled={pending}>
+          Salvar
+        </button>
+        <ErrorNotice error={state.error} />
+        {state.done && <p role="status">Salvo. Chega ao PDV na próxima sincronização.</p>}
+      </form>
+    </details>
+  );
+}
+
+/** Margem mínima da venda na filial: em branco fica desligada. */
+export function MinMarginForm({ id, percent, release }: { id: string; percent: number | null; release: boolean }) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(setMinMargin, {});
+  const shown = percent === null ? null : Number(percent).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  return (
+    <details className={styles.reason}>
+      <summary>
+        {shown === null ? "Margem mínima desligada" : `Margem mínima de ${shown}% (${release ? "com liberação" : "sem liberação"})`}
+      </summary>
+      <form action={action} className={styles.rowForm}>
+        <input type="hidden" name="id" value={id} />
+        <p className={styles.hint}>
+          Conta sobre a venda inteira, depois dos descontos: (vendido − custo médio) ÷ vendido. O desconto do PBM não entra e o
+          item sem custo conhecido fica fora. Abaixo do mínimo, o caixa trava no pagamento. O operador não vê custo nem margem.
+        </p>
+        <label>
+          Margem mínima em % (em branco: desligada)
+          <input name="percent" type="number" min={0.01} max={99.99} step={0.01} defaultValue={percent === null ? "" : Number(percent)} placeholder="ex.: 20" />
+        </label>
+        <label>
+          <input name="release" type="checkbox" value="1" defaultChecked={release} />
+          Aceitar a liberação de quem tem a permissão &ldquo;Liberar venda abaixo da margem mínima&rdquo;
         </label>
         <button type="submit" disabled={pending}>
           Salvar

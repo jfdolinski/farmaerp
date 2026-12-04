@@ -1,0 +1,90 @@
+{
+  "about": "Casos da margem mínima da venda: a função do banco (app.sale_margin) e a do PDV precisam dar o mesmo resultado. Margem = (vendido - custo) / vendido, em %, com duas casas (metade para longe do zero). O item com PBM conta pelo valor antes do desconto do programa (total + pbm_discount). Item sem custo (vazio ou zero) fica fora. O custo de cada item é quantidade x custo médio, arredondado no centavo. Valores em reais.",
+  "margin": [
+    {
+      "name": "margem igual ao mínimo não trava",
+      "min": 30,
+      "items": [{ "total": 100, "pbm_discount": 0, "quantity": 1, "cost": 70 }],
+      "expected": { "revenue": 100, "cost": 70, "margin": 30, "below": false }
+    },
+    {
+      "name": "um centavo de custo a mais fica abaixo do mínimo",
+      "min": 30,
+      "items": [{ "total": 100, "pbm_discount": 0, "quantity": 1, "cost": 70.01 }],
+      "expected": { "revenue": 100, "cost": 70.01, "margin": 29.99, "below": true }
+    },
+    {
+      "name": "conta sobre a venda inteira: um item ruim é compensado pelos outros",
+      "min": 20,
+      "items": [
+        { "total": 50, "pbm_discount": 0, "quantity": 1, "cost": 45 },
+        { "total": 150, "pbm_discount": 0, "quantity": 3, "cost": 20 }
+      ],
+      "expected": { "revenue": 200, "cost": 105, "margin": 47.5, "below": false }
+    },
+    {
+      "name": "desconto do PBM não entra: o item conta pelo valor antes do desconto do programa",
+      "min": 15,
+      "items": [{ "total": 60, "pbm_discount": 40, "quantity": 1, "cost": 80 }],
+      "expected": { "revenue": 100, "cost": 80, "margin": 20, "below": false }
+    },
+    {
+      "name": "item sem custo conhecido (vazio ou zero) fica fora dos dois lados",
+      "min": 35,
+      "items": [
+        { "total": 100, "pbm_discount": 0, "quantity": 2, "cost": 30 },
+        { "total": 50, "pbm_discount": 0, "quantity": 1, "cost": null },
+        { "total": 30, "pbm_discount": 0, "quantity": 1, "cost": 0 }
+      ],
+      "expected": { "revenue": 100, "cost": 60, "margin": 40, "below": false }
+    },
+    {
+      "name": "nenhum item com custo: não há margem e a venda não trava",
+      "min": 30,
+      "items": [{ "total": 25, "pbm_discount": 0, "quantity": 1, "cost": null }],
+      "expected": { "revenue": 0, "cost": 0, "margin": null, "below": false }
+    },
+    {
+      "name": "quantidade fracionada: o custo do item é arredondado no centavo",
+      "min": 18,
+      "items": [{ "total": 5, "pbm_discount": 0, "quantity": 0.333, "cost": 12.345678 }],
+      "expected": { "revenue": 5, "cost": 4.11, "margin": 17.8, "below": true }
+    },
+    {
+      "name": "venda abaixo do custo: margem negativa",
+      "min": 5,
+      "items": [{ "total": 10, "pbm_discount": 0, "quantity": 1, "cost": 15 }],
+      "expected": { "revenue": 10, "cost": 15, "margin": -50, "below": true }
+    },
+    {
+      "name": "arredondamento: metade sobe (0,005% vira 0,01%)",
+      "min": 0.01,
+      "items": [{ "total": 200, "pbm_discount": 0, "quantity": 1, "cost": 199.99 }],
+      "expected": { "revenue": 200, "cost": 199.99, "margin": 0.01, "below": false }
+    },
+    {
+      "name": "arredondamento: metade negativa vai para longe do zero (-0,005% vira -0,01%)",
+      "min": 0.01,
+      "items": [{ "total": 200, "pbm_discount": 0, "quantity": 1, "cost": 200.01 }],
+      "expected": { "revenue": 200, "cost": 200.01, "margin": -0.01, "below": true }
+    },
+    {
+      "name": "dízima: 33,333...% vira 33,33% e fica abaixo de 33,34%",
+      "min": 33.34,
+      "items": [{ "total": 3, "pbm_discount": 0, "quantity": 1, "cost": 2 }],
+      "expected": { "revenue": 3, "cost": 2, "margin": 33.33, "below": true }
+    },
+    {
+      "name": "margem mínima desligada: calcula, mas nunca fica abaixo",
+      "min": null,
+      "items": [{ "total": 10, "pbm_discount": 0, "quantity": 1, "cost": 15 }],
+      "expected": { "revenue": 10, "cost": 15, "margin": -50, "below": false }
+    },
+    {
+      "name": "item de valor zero com custo: sem valor vendido não há margem",
+      "min": 30,
+      "items": [{ "total": 0, "pbm_discount": 0, "quantity": 1, "cost": 4 }],
+      "expected": { "revenue": 0, "cost": 4, "margin": null, "below": false }
+    }
+  ]
+}

@@ -57,8 +57,11 @@ export class SalesController {
       const audit = await client.query<{ a: unknown }>('SELECT app.sale_audit($1) AS a', [saleId]);
       // Pedido ao caixa para reenviar a nota: o último e se pode pedir de novo.
       const resend = await client.query<{ r: unknown }>('SELECT app.sale_nfce_resend($1) AS r', [saleId]);
+      // Margem da venda (só vem para quem pode liberar venda abaixo da margem na filial).
+      const margin = await client.query<{ m: unknown }>('SELECT app.sale_margin_detail($1) AS m', [saleId]);
       return {
         ...rows[0].detail,
+        margin: margin.rows[0].m,
         nfce: fiscal.rows[0].d,
         email: emails.rows[0].e,
         delivery: delivery.rows[0].d,
