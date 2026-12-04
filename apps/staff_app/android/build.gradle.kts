@@ -15,6 +15,18 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Plugins antigos (o do som de notificação) ainda compilam contra o Android 33, e as bibliotecas
+// atuais exigem 34 ou mais: todo plugin passa a compilar contra a versão abaixo. Só muda com que
+// versão o código é compilado; as versões mínima e alvo do app continuam as mesmas.
+subprojects {
+    afterEvaluate {
+        if (plugins.hasPlugin("com.android.library")) {
+            extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
+                if ((compileSdk ?: 0) < 36) compileSdk = 36
+            }
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }
