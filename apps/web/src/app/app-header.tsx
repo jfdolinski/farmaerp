@@ -99,6 +99,8 @@ function menu(user: CurrentUser): NavGroup[] {
     {
       label: "Administração",
       links: [
+        // Todo usuário tem a sua conta: dados, senha e o Suri Equipe no celular.
+        { href: "/minha-conta", label: "Minha conta" },
         any("structure.manage", "branches.view_all") && { href: "/empresas", label: "Empresas" },
         any("terminals.view", "terminals.request") && { href: "/terminais", label: "Terminais" },
         any("users.view", "users.manage") && { href: "/usuarios", label: "Usuários" },
