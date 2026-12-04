@@ -1044,6 +1044,8 @@ class _ItemsPanel extends StatelessWidget {
           SellerPanel(controller: controller, focusNode: sellerFocus, onIdentified: scanFocus.requestFocus),
         if (controller.pendingControlled != null)
           ControlledPanel(controller: controller, pending: controller.pendingControlled!, focusNode: controlledFocus),
+        // Pagar na entrega fecha sem a tela de pagamento: a liberação da margem aparece aqui.
+        if (controller.marginBlocked && !controller.paying) MarginPanel(controller: controller),
         if (controller.pendingZeroStock != null)
           ZeroStockPanel(
             controller: controller,
@@ -2020,6 +2022,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                 ),
               const SizedBox(height: 8),
             ],
+            if (controller.marginBlocked) MarginPanel(controller: controller),
             FilledButton(
               key: const Key('finish'),
               onPressed: ready && !controller.busy ? controller.finish : null,
