@@ -6,11 +6,19 @@ import styles from "../terminais/page.module.css";
 import { dateTimeText, moneyText } from "./format";
 import { applyPrices, PricesState } from "./prices-actions";
 
+interface PriceException {
+  branch_id: string;
+  branch_name: string;
+  price: number;
+}
+
 interface FamilyProduct {
   product_id: string;
   product_code: number;
   product_name: string;
   current_price: number | null;
+  network_price: number | null;
+  exceptions: PriceException[];
   has_pmc: boolean;
 }
 
@@ -22,6 +30,8 @@ interface PriceItem {
   entry_cost: number;
   previous_cost: number | null;
   current_price: number | null;
+  network_price: number | null;
+  exceptions: PriceException[];
   margin_percent: number | null;
   margin_source: "product" | "current" | null;
   suggested_price: number | null;
@@ -58,12 +68,20 @@ function rowTone(current: number | null, next: number | null): React.CSSProperti
 export function PricesSection({ invoiceId, update }: { invoiceId: string; update: PriceUpdate }) {
   const [state, action, pending] = useActionState<PricesState, FormData>(applyPrices, {});
   const [prices, setPrices] = useState<Record<string, string>>(() =>
-    Object.fromEntries(update.items.map((item) => [item.product_id, priceInput(item.suggested_price ?? item.current_price)])),
+    Object.fromEntries(update.items.map((item) => [item.product_id, priceInput(item.suggested_price ?? item.network_price)])),
   );
   const [chosen, setChosen] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(update.items.map((item) => [item.product_id, item.suggested_price !== null && item.suggested_price !== item.current_price])),
+    Object.fromEntries(update.items.map((item) => [item.product_id, item.suggested_price !== null && item.suggested_price !== item.network_price])),
   );
   const families = update.items.filter((item) => item.family);
+  /** Preços específicos de filial do produto e dos relacionados pela família (para o aviso). */
+  const exceptionsOf = (item: PriceItem) => [
+    ...item.exceptions.map((e) => ({ ...e, product: null as string | null })),
+    ...(item.family?.products ?? []).flatMap((related) =>
+      related.has_pmc ? [] : related.exceptions.map((e) => ({ ...e, product: related.product_name as string | null })),
+    ),
+  ];
+  const withExceptions = update.items.filter((item) => exceptionsOf(item).length > 0);
 
   if (!update.posted) {
     return (
@@ -92,6 +110,10 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
             Só aparecem os produtos cujo custo da entrada ficou diferente do custo da filial; os que têm PMC ficam de fora. A sugestão é o
             custo da entrada com a margem (preço = custo ÷ (1 − margem)). Verde: o preço baixa; vermelho: sobe.
           </p>
+          <p className={styles.hint}>
+            O preço novo vale para a <strong>rede</strong> (todas as lojas); o custo e a margem ficam na filial desta nota.
+            {!update.can_apply && !update.done && " Para aplicar é preciso a permissão de preço em todas as filiais."}
+          </p>
           <div className={styles.tableWrap}>
             <table>
               <thead>
@@ -101,8 +123,8 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                   <th>Custo antes</th>
                   <th>Custo da entrada</th>
                   <th>Margem</th>
-                  <th>Preço de hoje</th>
-                  <th>Preço novo</th>
+                  <th>Preço da rede hoje</th>
+                  <th>Preço novo da rede</th>
                   <th>Família de preço</th>
                 </tr>
               </thead>
@@ -110,7 +132,7 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                 {update.items.map((item) => {
                   const next = parsePrice(prices[item.product_id] ?? "");
                   return (
-                    <tr key={item.product_id} style={chosen[item.product_id] ? rowTone(item.current_price, next) : undefined}>
+                    <tr key={item.product_id} style={chosen[item.product_id] ? rowTone(item.network_price, next) : undefined}>
                       <td>
                         <input
                           type="checkbox"
@@ -131,7 +153,7 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                           ? "—"
                           : `${item.margin_percent.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% ${MARGIN_SOURCE[item.margin_source ?? ""] ?? ""}`}
                       </td>
-                      <td>{item.current_price === null ? "sem preço" : moneyText(item.current_price)}</td>
+                      <td>{item.network_price === null ? "sem preço" : moneyText(item.network_price)}</td>
                       <td>
                         <input
                           name={`price-${item.product_id}`}
@@ -161,6 +183,55 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
             </table>
           </div>
 
+          {withExceptions.length > 0 && (
+            <>
+              <h3>Lojas com preço específico</h3>
+              <p className={styles.hint}>
+                Estes produtos têm preço próprio em alguma loja, cadastrado à mão. O preço novo é o da rede: decida, em cada produto, se a
+                loja continua com o preço dela ou passa a seguir a rede.
+              </p>
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Produto da nota</th>
+                      <th>Loja com preço específico</th>
+                      <th>O que fazer</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {withExceptions.map((item) => (
+                      <tr key={item.product_id}>
+                        <td>
+                          {item.product_code} · {item.product_name}
+                        </td>
+                        <td>
+                          {exceptionsOf(item).map((e) => (
+                            <div key={`${e.product ?? ""}-${e.branch_id}`}>
+                              {e.branch_name}: {moneyText(e.price)}
+                              {e.product ? ` (${e.product}, da família)` : ""}
+                            </div>
+                          ))}
+                        </td>
+                        <td>
+                          <select
+                            name={`exceptions-${item.product_id}`}
+                            defaultValue="keep"
+                            disabled={!update.can_apply}
+                            aria-label={`Preço específico de ${item.product_name}`}
+                          >
+                            <option value="keep">Manter o preço específico da loja</option>
+                            <option value="close">Encerrar: a loja passa a seguir a rede</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
           {families.length > 0 && (
             <>
               <h3>Produtos relacionados pela família de preço</h3>
@@ -174,7 +245,7 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                       <th>Família</th>
                       <th>Produto da nota</th>
                       <th>Relacionado</th>
-                      <th>Preço de hoje</th>
+                      <th>Preço da rede hoje</th>
                       <th>Fica com</th>
                     </tr>
                   </thead>
@@ -189,7 +260,7 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                             <td>
                               {related.product_code} · {related.product_name}
                             </td>
-                            <td>{related.current_price === null ? "sem preço" : moneyText(related.current_price)}</td>
+                            <td>{related.network_price === null ? "sem preço" : moneyText(related.network_price)}</td>
                             <td>{related.has_pmc ? "Tem PMC: não muda" : next === null ? "—" : moneyText(next)}</td>
                           </tr>
                         );
@@ -210,7 +281,7 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
           )}
           {state.applied !== undefined && (
             <p className={styles.success}>
-              {state.applied} {state.applied === 1 ? "preço atualizado" : "preços atualizados"}; o custo e a margem do cadastro foram
+              {state.applied} {state.applied === 1 ? "preço da rede atualizado" : "preços da rede atualizados"}; o custo e a margem do cadastro foram
               atualizados na filial.
             </p>
           )}

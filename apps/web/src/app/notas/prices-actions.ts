@@ -16,7 +16,7 @@ function priceOf(raw: string): number | string {
   return /^\d{1,7}(\.\d{1,2})?$/.test(normalized) ? Number(normalized) : text;
 }
 
-/** Aplica os produtos marcados (apply-<id>), com o preço (price-<id>) e a família (family-<id>). */
+/** Aplica os produtos marcados (apply-<id>), com o preço (price-<id>), a família (family-<id>) e a decisão sobre os preços específicos de filial (exceptions-<id>). */
 export async function applyPrices(_previous: PricesState, form: FormData): Promise<PricesState> {
   const id = String(form.get("id") ?? "");
   const items = [...form.keys()]
@@ -26,6 +26,8 @@ export async function applyPrices(_previous: PricesState, form: FormData): Promi
       productId,
       price: priceOf(String(form.get(`price-${productId}`) ?? "")),
       family: form.get(`family-${productId}`) === "on",
+      // Preço específico de filial: "close" encerra, o resto mantém.
+      closeExceptions: form.get(`exceptions-${productId}`) === "close",
     }));
   const result = await apiFetch<{ applied: number }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/prices`, {
     method: "POST",
