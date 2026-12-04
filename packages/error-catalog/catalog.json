@@ -5911,5 +5911,13 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA543": {
+    "message": "Este app precisa ser atualizado.",
+    "action": "Atualize o Suri Equipe pela loja de aplicativos e abra de novo.",
+    "httpStatus": 426,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

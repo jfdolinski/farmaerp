@@ -1,0 +1,29 @@
+name: staff_app
+description: "Suri Equipe: app do funcionário (metas, comissões e liberações)."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  http: ^1.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # Marca do Suri e a fonte do nome (Outfit Light, SIL Open Font License), as mesmas do PDV.
+  assets:
+    - assets/suri_figure.png
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Light.ttf
+          weight: 300

@@ -796,6 +796,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Sincronize o caixa e peça de novo, ou chame o supervisor para digitar o código e o PIN.',
     retryable: false,
   ),
+  'FA543': ErrorCatalogEntry(
+    code: 'FA543',
+    message: 'Este app precisa ser atualizado.',
+    action: 'Atualize o Suri Equipe pela loja de aplicativos e abra de novo.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

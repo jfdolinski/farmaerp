@@ -1,0 +1,123 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'errors.dart';
+
+/// Quem está no app: o que a central devolve em /auth/me.
+class StaffUser {
+  const StaffUser({required this.id, required this.name, required this.permissions, required this.mustChangePassword});
+
+  factory StaffUser.fromJson(Map<String, dynamic> json) => StaffUser(
+    id: json['userId'] as String,
+    name: json['name'] as String,
+    permissions: {for (final code in json['permissions'] as List) code as String},
+    mustChangePassword: json['mustChangePassword'] == true,
+  );
+
+  final String id;
+  final String name;
+  final Set<String> permissions;
+  final bool mustChangePassword;
+
+  bool can(String permission) => permissions.contains(permission);
+}
+
+/// Conversa do app com a central. Tudo o que a pessoa vê já vem recortado pelo banco conforme as
+/// permissões e as filiais dela; o app só mostra.
+abstract class StaffApi {
+  /// Versão mínima que a central aceita.
+  Future<String> minVersion();
+
+  /// Entra e devolve o token da sessão e se a senha precisa ser trocada.
+  Future<({String token, bool mustChangePassword})> login(String email, String password);
+  Future<void> logout(String token);
+  Future<StaffUser> me(String token);
+  Future<void> changePassword(String token, String currentPassword, String newPassword);
+
+  /// Metas de faturamento do mês (aaaa-mm), por filial e vendedor.
+  Future<Map<String, dynamic>> revenueGoals(String token, String month);
+
+  /// Metas por quantidade, produto e fabricante do mês (aaaa-mm).
+  Future<Map<String, dynamic>> targets(String token, String month);
+
+  /// Resumo das comissões no período (datas aaaa-mm-dd).
+  Future<Map<String, dynamic>> commissions(String token, String from, String to);
+
+  /// Extrato de um vendedor no período.
+  Future<Map<String, dynamic>> commissionStatement(String token, String sellerId, String from, String to);
+}
+
+class HttpStaffApi implements StaffApi {
+  HttpStaffApi({required this.baseUrl, http.Client? client, this.timeout = const Duration(seconds: 20)}) : _client = client ?? http.Client();
+
+  final String baseUrl;
+  final Duration timeout;
+  final http.Client _client;
+
+  Future<Object?> _request(String path, {String? token, Map<String, Object?>? body}) async {
+    final headers = {'Content-Type': 'application/json', 'Authorization': ?(token == null ? null : 'Bearer $token')};
+    final uri = Uri.parse('$baseUrl$path');
+    final http.Response response;
+    try {
+      response = await (body == null ? _client.get(uri, headers: headers) : _client.post(uri, headers: headers, body: jsonEncode(body)))
+          .timeout(timeout);
+    } catch (_) {
+      throw AppFailure.unavailable;
+    }
+    Object? json;
+    try {
+      json = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw AppFailure.unexpected;
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) return json;
+    // O erro da central já vem com a mensagem e a ação do catálogo.
+    if (json is Map<String, dynamic> && json['code'] is String && json['message'] is String) {
+      throw AppFailure(json['code'] as String, json['message'] as String, json['action'] as String? ?? '', traceId: json['traceId'] as String?);
+    }
+    throw AppFailure.unexpected;
+  }
+
+  Future<Map<String, dynamic>> _map(String path, {String? token, Map<String, Object?>? body}) async {
+    final json = await _request(path, token: token, body: body);
+    if (json is! Map<String, dynamic>) throw AppFailure.unexpected;
+    return json;
+  }
+
+  @override
+  Future<String> minVersion() async => (await _map('/staff-app/version'))['minVersion'] as String? ?? '0.0.0';
+
+  @override
+  Future<({String token, bool mustChangePassword})> login(String email, String password) async {
+    final json = await _map('/auth/login', body: {'email': email, 'password': password});
+    final token = json['token'];
+    if (token is! String || token.isEmpty) throw AppFailure.unexpected;
+    return (token: token, mustChangePassword: json['mustChangePassword'] == true);
+  }
+
+  @override
+  Future<void> logout(String token) => _request('/auth/logout', token: token, body: const {});
+
+  @override
+  Future<StaffUser> me(String token) async => StaffUser.fromJson(await _map('/auth/me', token: token));
+
+  @override
+  Future<void> changePassword(String token, String currentPassword, String newPassword) =>
+      _request('/auth/change-password', token: token, body: {'currentPassword': currentPassword, 'newPassword': newPassword});
+
+  @override
+  Future<Map<String, dynamic>> revenueGoals(String token, String month) => _map('/admin/dashboard/goals?month=$month', token: token);
+
+  @override
+  Future<Map<String, dynamic>> targets(String token, String month) => _map('/admin/sales-targets?month=$month', token: token);
+
+  @override
+  Future<Map<String, dynamic>> commissions(String token, String from, String to) =>
+      _map('/admin/commissions?from=$from&to=$to', token: token);
+
+  @override
+  Future<Map<String, dynamic>> commissionStatement(String token, String sellerId, String from, String to) =>
+      _map('/admin/commissions/${Uri.encodeComponent(sellerId)}?from=$from&to=$to', token: token);
+}
