@@ -1,7 +1,8 @@
-import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { createHash } from 'node:crypto';
-import { verifyPassword } from '../auth/password.js';
+import { createHash, randomInt } from 'node:crypto';
+import type { Request } from 'express';
+import { generateSessionToken, hashSessionToken, verifyPassword } from '../auth/password.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
@@ -68,5 +69,64 @@ export class StaffDevicesController {
     const deviceId = requireUuid(id);
     await this.database.withContext((client) => client.query('SELECT app.revoke_staff_device($1)', [deviceId]));
     return { status: 'revoked' };
+  }
+}
+
+/** Letras e números que não se confundem na leitura (sem 0, O, 1 e I). */
+const LINK_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LINK_LENGTH = 8;
+
+/** Código de vínculo novo, sorteado com a fonte segura do sistema. */
+export function generateLinkCode(): string {
+  return Array.from({ length: LINK_LENGTH }, () => LINK_ALPHABET[randomInt(LINK_ALPHABET.length)]).join('');
+}
+
+/**
+ * Resumo do código de vínculo, como o banco guarda. Aceita o código como a pessoa digita
+ * (minúsculas, espaços e hífen); o código em si não é gravado nem vai para o log.
+ */
+export function linkCodeHash(code: unknown): string {
+  const value = typeof code === 'string' && code.length <= 40 ? code.toUpperCase().replace(/[\s-]/g, '') : '';
+  if (value.length !== LINK_LENGTH || [...value].some((char) => !LINK_ALPHABET.includes(char))) throw new AppError('FA561');
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/**
+ * Vínculo do Suri Equipe por código: a pessoa gera o código em "Minha conta" (com sessão) e o
+ * celular o troca por uma sessão própria (sem sessão, como o login). As regras ficam no banco.
+ */
+@Controller('staff-app/link')
+export class StaffLinkController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Post()
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async create(@Req() request: Request) {
+    const code = generateLinkCode();
+    const result = await this.database.withContext(async (client) =>
+      (await client.query<{ result: { expiresAt: string } }>('SELECT app.create_staff_app_link($1, $2) AS result', [
+        linkCodeHash(code),
+        request.ip ?? '',
+      ])).rows[0].result,
+    );
+    return { code, expiresAt: result.expiresAt };
+  }
+
+  @Post('redeem')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async redeem(@RequestBody() rawBody: unknown, @Req() request: Request) {
+    const codeHash = linkCodeHash(asBody(rawBody).code);
+    const token = generateSessionToken();
+    const session = await this.database.withContext(async (client) =>
+      (await client.query<{ result: { mustChangePassword: boolean } }>('SELECT app.redeem_staff_app_link($1, $2, $3) AS result', [
+        codeHash,
+        hashSessionToken(token),
+        request.ip ?? '',
+      ])).rows[0].result,
+    );
+    return { token, mustChangePassword: session.mustChangePassword };
   }
 }

@@ -438,6 +438,7 @@
       "sales_target_id_uuid_v7_check",
       "release_request_id_uuid_v7_check",
       "staff_device_id_uuid_v7_check",
+      "staff_app_link_id_uuid_v7_check",
       "sale_delivery_id_uuid_v7_check",
       "sale_checkout_event_id_uuid_v7_check",
       "sale_delivery_address_change_id_uuid_v7_check",
@@ -6074,5 +6075,15 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA561": {
+    "message": "Este código de vínculo não vale mais.",
+    "action": "Gere um código novo em Minha conta, na retaguarda, e tente de novo.",
+    "httpStatus": 401,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "staff_app_link_code_hash_check"
+    ]
   }
 }

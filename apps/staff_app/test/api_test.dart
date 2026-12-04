@@ -25,6 +25,17 @@ void main() {
     );
   });
 
+  test('entrar com o código de vínculo manda o código e devolve o token', () async {
+    answer = (_) => json({'token': 'do-codigo', 'mustChangePassword': false});
+    final session = await api.linkLogin('K7QM-2XRP');
+    expect([session.token, session.mustChangePassword], ['do-codigo', false]);
+    expect([requests.single.method, requests.single.url.path, jsonDecode(requests.single.body), requests.single.headers['Authorization']], [
+      'POST', '/staff-app/link/redeem', {'code': 'K7QM-2XRP'}, null,
+    ]);
+    answer = (_) => json({'mustChangePassword': false});
+    await expectLater(api.linkLogin('K7QM-2XRP'), throwsA(AppFailure.unexpected));
+  });
+
   test('entrar manda e-mail e senha e devolve o token; as consultas levam a sessão', () async {
     answer = (_) => json({'token': 'abc', 'mustChangePassword': true});
     final session = await api.login('ana@loja.com', 'segredo-123');

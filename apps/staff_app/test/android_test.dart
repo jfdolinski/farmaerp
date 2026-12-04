@@ -26,6 +26,15 @@ void main() {
     }
   });
 
+  test('o Android entrega ao app o QR Code de vínculo, e só ele', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('<data android:scheme="suriequipe" android:host="app" android:pathPrefix="/vincular"/>'));
+    expect(manifest, contains('android.intent.category.BROWSABLE'));
+    expect(manifest, contains('android:name="flutter_deeplinking_enabled" android:value="true"'));
+    // Nenhum endereço da internet abre o app: só o do vínculo.
+    expect(manifest, isNot(contains('android:scheme="http')));
+  });
+
   test('a localização é pedida só em uso, sem acompanhamento em segundo plano', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));
