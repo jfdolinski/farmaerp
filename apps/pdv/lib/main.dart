@@ -277,6 +277,7 @@ Future<void> main() async {
     fetchSaleDetail: (userId, kind, id) async =>
         api.saleSearchDetail(accessToken: await controller.accessToken(), userId: userId, kind: kind, id: id),
     separationCall: (path, body) async => api.separation(accessToken: await controller.accessToken(), path: path, body: body),
+    releaseCall: (path, body) async => api.releaseRequest(accessToken: await controller.accessToken(), path: path, body: body),
     syncNow: controller.syncNow,
     returnCredit: (code) async => api.returnCredit(accessToken: await controller.accessToken(), code: code),
     cashbackBalance: (customerId) async => api.cashback(accessToken: await controller.accessToken(), customerId: customerId),
