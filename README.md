@@ -330,6 +330,13 @@ Cobre a venda interna. Cada entrada vale para os regimes (`1` Simples Nacional, 
 - **Recusas:** campo desconhecido, combinação repetida e alíquota com mais de quatro casas cancelam a importação inteira.
 - **Dados reais:** os valores do seed são fictícios. A tributação real precisa vir do contador ou de um fornecedor de dados fiscais.
 
+**Preço de venda é da rede (migration 0187)**
+
+- A grande maioria das redes usa o mesmo preço em todas as lojas. O preço de venda vale para a rede; preço específico de filial só existe quando o usuário cadastra na tela do produto.
+- Nenhuma importação grava preço de filial: a planilha de produtos, o produto criado pela nota e a importação das NFC-e do sistema anterior gravam só o preço da rede.
+- A atualização de preços da entrada de mercadoria grava o preço da **rede** (exige `products.price` em todas as filiais); o custo e a margem do cadastro ficam na filial da nota. Produto com preço específico em alguma loja aparece com o aviso, e o usuário decide, produto a produto, se a loja mantém o preço dela ou passa a seguir a rede.
+- Na migration, os preços de filial criados por importação ou por entrada de nota foram encerrados (`app.close_automatic_branch_prices`): o preço da entrada mais nova que o da rede virou o preço da rede; os cadastrados à mão ficaram.
+
 ## Motor de regras
 
 Responde qual regra vale para um produto em uma filial, e por quê. Os módulos chamam o banco:

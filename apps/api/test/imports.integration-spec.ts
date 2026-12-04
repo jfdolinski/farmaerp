@@ -202,7 +202,7 @@ describe('importação das notas contra o banco real', () => {
     expect(((await call('get', `/admin/imports/${again.id}`).expect(200)).body as Json).totals).toMatchObject({ imported: 0, duplicate: 4 });
   });
 
-  it('as NFC-e entram da mais antiga para a mais recente, e o preço da filial fica o da nota mais recente', async () => {
+  it('as NFC-e entram da mais antiga para a mais recente, e o preço da rede fica o da nota mais recente', async () => {
     const code = `PRC${randomInt(1e9)}`;
     const priced = (emitted: string, price: string) => {
       const k = `${KEY.slice(0, 25)}${String(randomInt(1e9)).padStart(9, '0')}${KEY.slice(34)}`;
@@ -239,9 +239,9 @@ describe('importação das notas contra o banco real', () => {
            FROM product_price pp JOIN product p ON p.id = pp.product_id LEFT JOIN branch b ON b.id = pp.branch_id
           WHERE p.legacy_code = $1 AND pp.deleted_at IS NULL ORDER BY pp.created_at, pp.id`, [code],
       );
-      // Criado pela mais antiga (R$ 8 na rede e na filial); depois a de R$ 9 e a de R$ 10, na filial e na rede.
+      // Criado pela mais antiga (R$ 8 na rede); depois a de R$ 9 e a de R$ 10, só na rede: nenhuma filial ganha preço.
       expect(rows.map((row) => [row.branch, Number(row.price), row.from_note])).toEqual([
-        [null, 8, false], ['Loja Centro', 8, true], ['Loja Centro', 9, true], [null, 9, true], ['Loja Centro', 10, true], [null, 10, true],
+        [null, 8, false], [null, 9, true], [null, 10, true],
       ]);
     } finally {
       await db.end();

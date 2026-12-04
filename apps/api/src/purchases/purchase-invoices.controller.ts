@@ -309,7 +309,7 @@ export class PurchaseInvoicesController {
     );
   }
 
-  /** Aplica os preços escolhidos ([{productId, price, family}]); a nota guarda que a atualização foi feita. */
+  /** Aplica os preços escolhidos ([{productId, price, family, closeExceptions}]) na rede; a nota guarda que a atualização foi feita. */
   @Post('purchase-invoices/:id/prices')
   @HttpCode(200)
   async applyPrices(@Param('id') id: string, @RequestBody() rawBody: unknown) {
@@ -318,7 +318,11 @@ export class PurchaseInvoicesController {
     if (!Array.isArray(raw) || raw.length > 990) throw new AppError('FA637');
     const items = raw.map((entry) => {
       const item = asBody(entry);
-      return { product_id: requireUuid(item.productId), price: item.price ?? null, family: item.family === true };
+      return {
+        product_id: requireUuid(item.productId), price: item.price ?? null, family: item.family === true,
+        // Encerrar os preços específicos de filial do produto (e da família): decisão de quem aplica.
+        close_exceptions: item.closeExceptions === true,
+      };
     });
     const applied = await this.database.withContext(
       async (client) =>
