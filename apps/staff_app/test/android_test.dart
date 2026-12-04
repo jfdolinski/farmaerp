@@ -26,6 +26,12 @@ void main() {
     }
   });
 
+  test('a localização é pedida só em uso, sem acompanhamento em segundo plano', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));
+    expect(manifest, isNot(contains('ACCESS_BACKGROUND_LOCATION')));
+  });
+
   test('as mensagens que o app monta sozinho são as do catálogo de erros', () {
     final catalog = jsonDecode(File('../../packages/error-catalog/catalog.json').readAsStringSync()) as Map<String, dynamic>;
     for (final failure in AppFailure.local) {

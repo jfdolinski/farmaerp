@@ -43,6 +43,7 @@ void main() {
       version: '0.1.0',
       devices: devices,
       biometrics: biometrics,
+      locator: FakeLocator(),
       alerter: alerter,
     );
     await tester.pumpWidget(StaffApp(key: UniqueKey(), controller: controller));

@@ -14,6 +14,7 @@ import {
   LookupState,
   lookupCnpj,
   moveBranch,
+  setBranchLocation,
   StructureFormState,
 } from "./actions";
 
@@ -39,6 +40,9 @@ export interface BranchRow {
   city: string | null;
   city_code: string | null;
   phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  attendance_radius_m: number | null;
 }
 
 export type BranchValues = Partial<Omit<BranchRow, "id" | "company_id">>;
@@ -306,6 +310,46 @@ export function BranchForm({
       {state.done && (
         <p className={styles.success} role="status">
           Filial salva.
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** Ponto e raio da filial para o comparecimento pelo app Suri Equipe. */
+export function BranchLocationForm({ branch, canManage }: { branch: BranchRow; canManage: boolean }) {
+  const [state, action, pending] = useActionState<StructureFormState, FormData>(setBranchLocation, {});
+  return (
+    <form action={action} onSubmit={keepValues(action)} className={styles.stack}>
+      <input type="hidden" name="id" value={branch.id} />
+      <p className={styles.hint}>
+        Localização para o comparecimento pelo app: o funcionário só registra presença dentro do raio. Para achar a
+        latitude e a longitude, toque e segure no ponto da loja no mapa do celular. Deixe os três campos vazios para
+        desligar o comparecimento nesta filial.
+      </p>
+      <div className={styles.inline}>
+        <label>
+          Latitude
+          <input name="latitude" inputMode="decimal" defaultValue={branch.latitude ?? ""} placeholder="-23,561414" size={12} disabled={!canManage} />
+        </label>
+        <label>
+          Longitude
+          <input name="longitude" inputMode="decimal" defaultValue={branch.longitude ?? ""} placeholder="-46,655881" size={12} disabled={!canManage} />
+        </label>
+        <label>
+          Raio (metros)
+          <input name="radius" type="number" min={30} max={1000} step={1} defaultValue={branch.attendance_radius_m ?? ""} placeholder="100" disabled={!canManage} />
+        </label>
+        {canManage && (
+          <button type="submit" disabled={pending}>
+            Salvar localização
+          </button>
+        )}
+      </div>
+      <ErrorNotice error={state.error} />
+      {state.done && (
+        <p className={styles.success} role="status">
+          Localização salva.
         </p>
       )}
     </form>

@@ -153,3 +153,30 @@ export async function moveBranch(
   refresh();
   return { done: true };
 }
+
+/** Vazio vira nulo; aceita vírgula ou ponto nos decimais. O que não for número segue como texto e a central recusa. */
+function numberOrNull(form: FormData, field: string): number | string | null {
+  const value = text(form, field).replace(",", ".");
+  if (value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : value;
+}
+
+/** Localização da filial para o comparecimento pelo app: os três campos, ou os três vazios para tirar. */
+export async function setBranchLocation(
+  _previous: StructureFormState,
+  form: FormData,
+): Promise<StructureFormState> {
+  const id = encodeURIComponent(text(form, "id"));
+  const result = await apiFetch(`/admin/attendance/branches/${id}/location`, {
+    method: "POST",
+    body: {
+      latitude: numberOrNull(form, "latitude"),
+      longitude: numberOrNull(form, "longitude"),
+      radius: numberOrNull(form, "radius"),
+    },
+  });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: true };
+}

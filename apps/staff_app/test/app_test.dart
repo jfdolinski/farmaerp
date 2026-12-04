@@ -16,7 +16,7 @@ void main() {
 
   Future<void> open(WidgetTester tester, {String? token, String version = '0.1.0'}) async {
     store = MemoryStore(token);
-    controller = AppController(api: api, store: store, version: version, devices: MemoryDeviceStore(), biometrics: FakeBiometrics());
+    controller = AppController(api: api, store: store, version: version, devices: MemoryDeviceStore(), biometrics: FakeBiometrics(), locator: FakeLocator());
     // Chave nova a cada abertura: o app recomeça do zero, como ao abrir no celular.
     await tester.pumpWidget(StaffApp(key: UniqueKey(), controller: controller));
     await tester.pumpAndSettle();

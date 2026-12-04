@@ -58,7 +58,8 @@ export class StructureController {
       );
       const { rows: branches } = await client.query(
         `SELECT id, company_id, name, cnpj, state, pmc_region, postal_code, street, street_number,
-                complement, district, city, city_code, phone
+                complement, district, city, city_code, phone,
+                latitude::float8 AS latitude, longitude::float8 AS longitude, attendance_radius_m
            FROM v_branch
           ORDER BY name`,
       );

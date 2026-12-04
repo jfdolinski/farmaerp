@@ -1,6 +1,7 @@
 import 'package:staff_app/api.dart';
 import 'package:staff_app/device.dart';
 import 'package:staff_app/errors.dart';
+import 'package:staff_app/location.dart';
 import 'package:staff_app/session.dart';
 
 // Dublês da central, do cofre do aparelho, da biometria e do aviso, usados pelos testes de tela.
@@ -47,6 +48,13 @@ class FakeApi implements StaffApi {
   final answers = <Map<String, Object?>>[];
   final registered = <({String id, String name, String key, String password})>[];
   final revoked = <String>[];
+
+  // Comparecimento.
+  Map<String, dynamic> attendanceResult = {'status': 'registered', 'branchName': 'Loja Centro', 'occurredAt': '2026-12-04T11:02:00Z', 'distanceM': 12};
+  Map<String, dynamic> attendance = {'entries': []};
+  Object? attendanceError;
+  Object? historyError;
+  final presences = <({String id, Fix fix})>[];
   Map<String, dynamic> revenue = {'sellers': [], 'branches': []};
   Map<String, dynamic> targetList = {'targets': []};
   Map<String, dynamic> summary = {'total': {'sold': 0, 'returned': 0, 'commission': 0}, 'sellers': [], 'view_all': false};
@@ -132,6 +140,24 @@ class FakeApi implements StaffApi {
     if (revokeError != null) _fail(revokeError!);
     revoked.add(id);
   }
+
+  @override
+  Future<Map<String, dynamic>> registerAttendance(String token, {required String id, required Fix fix}) async {
+    presences.add((id: id, fix: fix));
+    if (attendanceError != null) _fail(attendanceError!);
+    if (attendanceResult['status'] == 'registered') {
+      attendance = {
+        'entries': [
+          {'id': id, 'occurredAt': attendanceResult['occurredAt'], 'branchName': attendanceResult['branchName']},
+          ...attendance['entries'] as List,
+        ],
+      };
+    }
+    return attendanceResult;
+  }
+
+  @override
+  Future<Map<String, dynamic>> myAttendance(String token) async => historyError == null ? attendance : _fail(historyError!);
 }
 
 class MemoryDeviceStore implements DeviceStore {
@@ -169,4 +195,17 @@ class FakeAlerter implements Alerter {
 
   @override
   void alert() => alerts++;
+}
+
+class FakeLocator implements Locator {
+  Fix fix = (latitude: -23.561414, longitude: -46.655881, accuracy: 12, mocked: false);
+  Object? error;
+  int reads = 0;
+
+  @override
+  Future<Fix> current() async {
+    reads++;
+    if (error != null) throw error!;
+    return fix;
+  }
 }

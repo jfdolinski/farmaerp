@@ -459,7 +459,8 @@
       "customer_pin_id_uuid_v7_check",
       "customer_pin_event_id_uuid_v7_check",
       "commission_entry_id_uuid_v7_check",
-      "platform_access_id_uuid_v7_check"
+      "platform_access_id_uuid_v7_check",
+      "attendance_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -5951,6 +5952,75 @@
   "FA547": {
     "message": "A digital ou o rosto não foram reconhecidos.",
     "action": "Tente de novo ou confirme com a senha.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA548": {
+    "message": "A localização da filial é inválida.",
+    "action": "Informe a latitude, a longitude e o raio (de 30 a 1000 metros), ou deixe os três em branco.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_location_check"
+    ]
+  },
+  "FA549": {
+    "message": "Você está fora da área da filial.",
+    "action": "Chegue mais perto da filial e registre a presença de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA550": {
+    "message": "Nenhuma das suas filiais tem a localização cadastrada.",
+    "action": "Peça ao administrador para cadastrar a localização da filial na retaguarda.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA551": {
+    "message": "A localização do celular está imprecisa.",
+    "action": "Vá para um local aberto, espere alguns segundos e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA552": {
+    "message": "A localização do celular está sendo simulada.",
+    "action": "Desligue o aplicativo de localização simulada e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA553": {
+    "message": "Os dados da presença são inválidos.",
+    "action": "Tente registrar a presença de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "attendance_distance_check",
+      "attendance_accuracy_check"
+    ]
+  },
+  "FA554": {
+    "message": "O app não tem acesso à localização do celular.",
+    "action": "Ligue a localização e permita o acesso do Suri Equipe nas configurações do celular.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA555": {
+    "message": "Não foi possível obter a localização do celular.",
+    "action": "Vá para um local aberto e tente de novo.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

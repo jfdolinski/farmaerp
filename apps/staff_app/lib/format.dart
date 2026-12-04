@@ -83,3 +83,12 @@ bool isNewerVersion(String next, String current) {
   }
   return false;
 }
+
+/// 560 → "560 m"; 1234 → "1,2 km".
+String meters(num value) => value < 1000 ? '${value.round()} m' : '${units((value / 100).round() / 10)} km';
+
+/// "2026-12-04T13:05:00Z" → "10:05" (Brasília).
+String clock(String iso) {
+  final text = dayTime(iso);
+  return text.isEmpty ? '' : text.substring(text.length - 5);
+}
