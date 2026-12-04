@@ -143,25 +143,6 @@ function moneyValue(raw: string): number | string {
   return value === "" || Number.isNaN(parsed) ? raw : parsed;
 }
 
-export async function setPrice(
-  _previous: ProductFormState,
-  form: FormData,
-): Promise<ProductFormState> {
-  const id = encodeURIComponent(text(form, "productId"));
-  const removing = text(form, "intent") === "remove";
-  const result = await apiFetch(`/admin/products/${id}/prices`, {
-    method: "POST",
-    body: {
-      branchId: optional(form, "branchId"),
-      price: removing ? null : moneyValue(text(form, "price")),
-      reason: optional(form, "reason"),
-    },
-  });
-  if (!result.ok) return handleFailure(result.error, `/produtos/${id}`);
-  refresh();
-  return { done: true };
-}
-
 export async function addPmc(
   _previous: ProductFormState,
   form: FormData,
@@ -264,16 +245,58 @@ export async function changeEntry(
   return { done: true };
 }
 
-/** Margem (sobre o preço) e custo de referência da rede ou da filial; um dos dois pode ficar vazio. */
-export async function setPricing(_previous: ProductFormState, form: FormData): Promise<ProductFormState> {
+/**
+ * Uma linha da planilha de preços: a rede (sem filial) ou uma loja. Grava só o que mudou, na ordem
+ * PMC, preço, margem e custo, porque o preço é conferido contra o PMC. Na loja, "follow" encerra
+ * o preço específico e ela volta a seguir a rede.
+ */
+export async function savePriceRow(_previous: ProductFormState, form: FormData): Promise<ProductFormState> {
   const id = encodeURIComponent(text(form, "productId"));
-  const value = (field: string) => (text(form, field) === "" ? null : moneyValue(text(form, field)));
-  const result = await apiFetch(`/admin/products/${id}/pricing`, {
-    method: "POST",
-    body: { branchId: optional(form, "branchId"), margin: value("margin"), cost: value("cost"), reason: optional(form, "reason") },
-  });
-  if (!result.ok) return handleFailure(result.error, `/produtos/${id}`);
-  refresh();
+  const branchId = optional(form, "branchId");
+  const back = `/produtos/${id}`;
+  // Compara como número: "33,5" e "33,50" são o mesmo valor e não geram outro registro no histórico.
+  const changed = (field: string) => moneyValue(text(form, field)) !== moneyValue(text(form, `was-${field}`));
+  const send = async (path: string, body: Record<string, unknown>) => {
+    const result = await apiFetch(`/admin/products/${id}/${path}`, { method: "POST", body });
+    return result.ok ? null : result.error;
+  };
+  // O que já foi gravado antes de um erro precisa aparecer na tela.
+  const fail = (error: Parameters<typeof handleFailure>[0], saved: boolean) => {
+    if (saved) refresh();
+    return handleFailure(error, back);
+  };
+
+  if (text(form, "intent") === "follow") {
+    const error = await send("prices", { branchId, price: null });
+    if (error) return fail(error, false);
+    refresh();
+    return { done: true };
+  }
+
+  let saved = false;
+  for (const key of [...form.keys()]) {
+    if (!key.startsWith("pmc-") || !changed(key) || text(form, key) === "") continue;
+    const [state, region] = key.slice(4).split("|");
+    const error = await send("pmc", { state, region: region || undefined, value: moneyValue(text(form, key)) });
+    if (error) return fail(error, saved);
+    saved = true;
+  }
+  if (changed("price")) {
+    // Preço da rede não fica vazio; na loja, vazio é voltar a seguir a rede.
+    const price = text(form, "price") === "" ? null : moneyValue(text(form, "price"));
+    if (price !== null || branchId) {
+      const error = await send("prices", { branchId, price });
+      if (error) return fail(error, saved);
+      saved = true;
+    }
+  }
+  if (changed("margin") || changed("cost")) {
+    const value = (field: string) => (text(form, field) === "" ? null : moneyValue(text(form, field)));
+    const error = await send("pricing", { branchId, margin: value("margin"), cost: value("cost") });
+    if (error) return fail(error, saved);
+    saved = true;
+  }
+  if (saved) refresh();
   return { done: true };
 }
 
