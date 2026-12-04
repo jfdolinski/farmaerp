@@ -78,6 +78,7 @@ import { SignupMailService } from './mail/signup-mail.service.js';
 import { MailAccountController } from './mail/mail-account.js';
 import { CommissionsController } from './commissions/commissions.controller.js';
 import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
+import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
 import { HealthProfessionalsController } from './sales/health-professionals.controller.js';
@@ -149,6 +150,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PurchaseCorrectionController,
     CommissionsController,
     DashboardController,
+    SalesTargetsController,
     CatalogSyncController,
     CatalogKeysController,
     FlowKeysController,
