@@ -437,6 +437,7 @@
       "sales_goal_id_uuid_v7_check",
       "sales_target_id_uuid_v7_check",
       "release_request_id_uuid_v7_check",
+      "staff_device_id_uuid_v7_check",
       "sale_delivery_id_uuid_v7_check",
       "sale_checkout_event_id_uuid_v7_check",
       "sale_delivery_address_change_id_uuid_v7_check",
@@ -5916,6 +5917,41 @@
     "message": "Este app precisa ser atualizado.",
     "action": "Atualize o Suri Equipe pela loja de aplicativos e abra de novo.",
     "httpStatus": 426,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA544": {
+    "message": "Este aparelho não está autorizado a liberar.",
+    "action": "Ative de novo a liberação por digital neste aparelho, confirmando a sua senha.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA545": {
+    "message": "Os dados do aparelho são inválidos.",
+    "action": "Tente autorizar o aparelho de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "staff_device_name_check",
+      "staff_device_key_hash_check"
+    ]
+  },
+  "FA546": {
+    "message": "A digital ou o rosto não estão disponíveis neste celular.",
+    "action": "Cadastre a digital ou o rosto nas configurações do celular, ou confirme com a senha.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA547": {
+    "message": "A digital ou o rosto não foram reconhecidos.",
+    "action": "Tente de novo ou confirme com a senha.",
+    "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []

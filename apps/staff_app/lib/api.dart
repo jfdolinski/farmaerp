@@ -47,6 +47,16 @@ abstract class StaffApi {
 
   /// Extrato de um vendedor no período.
   Future<Map<String, dynamic>> commissionStatement(String token, String sellerId, String from, String to);
+
+  /// Pedidos de liberação que a pessoa pode responder (pending) e os respondidos recentes (recent).
+  Future<Map<String, dynamic>> releaseRequests(String token);
+
+  /// Responde um pedido, confirmando com a senha ou com a chave do aparelho autorizado.
+  Future<void> answerRelease(String token, String id, {required bool approve, String? reason, String? password, String? deviceId, String? deviceKey});
+
+  /// Autoriza este aparelho a liberar com a digital ou o rosto; a senha confirma.
+  Future<void> registerDevice(String token, {required String id, required String name, required String key, required String password});
+  Future<void> revokeDevice(String token, String id);
 }
 
 class HttpStaffApi implements StaffApi {
@@ -120,4 +130,24 @@ class HttpStaffApi implements StaffApi {
   @override
   Future<Map<String, dynamic>> commissionStatement(String token, String sellerId, String from, String to) =>
       _map('/admin/commissions/${Uri.encodeComponent(sellerId)}?from=$from&to=$to', token: token);
+
+  @override
+  Future<Map<String, dynamic>> releaseRequests(String token) => _map('/admin/release-requests', token: token);
+
+  @override
+  Future<void> answerRelease(String token, String id, {required bool approve, String? reason, String? password, String? deviceId, String? deviceKey}) =>
+      _request('/admin/release-requests/${Uri.encodeComponent(id)}/answer', token: token, body: {
+        'approve': approve,
+        'reason': ?reason,
+        'password': ?password,
+        'deviceId': ?deviceId,
+        'deviceKey': ?deviceKey,
+      });
+
+  @override
+  Future<void> registerDevice(String token, {required String id, required String name, required String key, required String password}) =>
+      _request('/staff-app/devices', token: token, body: {'id': id, 'name': name, 'key': key, 'password': password});
+
+  @override
+  Future<void> revokeDevice(String token, String id) => _request('/staff-app/devices/${Uri.encodeComponent(id)}/revoke', token: token, body: const {});
 }

@@ -20,8 +20,18 @@ class AppFailure implements Exception {
     'Atualize o Suri Equipe pela loja de aplicativos e abra de novo.',
   );
 
+  /// O celular não tem digital nem rosto para usar.
+  static const biometricsUnavailable = AppFailure(
+    'FA546',
+    'A digital ou o rosto não estão disponíveis neste celular.',
+    'Cadastre a digital ou o rosto nas configurações do celular, ou confirme com a senha.',
+  );
+
+  /// A pessoa não foi reconhecida (ou desistiu).
+  static const biometricsRejected = AppFailure('FA547', 'A digital ou o rosto não foram reconhecidos.', 'Tente de novo ou confirme com a senha.');
+
   /// As que o app monta sozinho; um teste confere que são iguais às do catálogo.
-  static const local = [unavailable, unexpected, updateRequired];
+  static const local = [unavailable, unexpected, updateRequired, biometricsUnavailable, biometricsRejected];
 
   final String code;
   final String message;
@@ -30,6 +40,9 @@ class AppFailure implements Exception {
 
   bool get sessionExpired => code == 'FA402';
   bool get mustChangePassword => code == 'FA403';
+
+  /// A central não reconhece mais a chave deste aparelho.
+  bool get deviceRevoked => code == 'FA544';
 
   /// "Código FA001" ou "Código FA001 · Ref. 01a2b3c4".
   String get reference {

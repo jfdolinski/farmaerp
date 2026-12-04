@@ -1,0 +1,172 @@
+import 'package:staff_app/api.dart';
+import 'package:staff_app/device.dart';
+import 'package:staff_app/errors.dart';
+import 'package:staff_app/session.dart';
+
+// Dublês da central, do cofre do aparelho, da biometria e do aviso, usados pelos testes de tela.
+
+const sellerId = '019a0000-0000-7000-8000-000000000009';
+const otherId = '019a0000-0000-7000-8000-00000000000d';
+const expired = AppFailure('FA402', 'Sua sessão expirou.', 'Entre novamente para continuar.');
+const forbidden = AppFailure('FA002', 'Você não tem permissão para esta operação.', 'Peça a liberação a um administrador.');
+
+class MemoryStore implements SessionStore {
+  MemoryStore([this.token]);
+
+  String? token;
+
+  @override
+  Future<String?> read() async => token;
+
+  @override
+  Future<void> write(String value) async => token = value;
+
+  @override
+  Future<void> clear() async => token = null;
+}
+
+class FakeApi implements StaffApi {
+  String min = '0.0.0';
+  Object? minError;
+  Object? loginError;
+  Object? meError;
+  Object? passwordError;
+  Object? revenueError;
+  Object? targetsError;
+  bool mustChange = false;
+  List<String> permissions = const [];
+  final calls = <String>[];
+
+  // Liberações: as consultas não entram em [calls] (o app consulta sozinho de tempos em tempos).
+  Map<String, dynamic> releases = {'pending': [], 'recent': []};
+  Object? releasesError;
+  Object? answerError;
+  Object? registerError;
+  Object? revokeError;
+  int releaseQueries = 0;
+  final answers = <Map<String, Object?>>[];
+  final registered = <({String id, String name, String key, String password})>[];
+  final revoked = <String>[];
+  Map<String, dynamic> revenue = {'sellers': [], 'branches': []};
+  Map<String, dynamic> targetList = {'targets': []};
+  Map<String, dynamic> summary = {'total': {'sold': 0, 'returned': 0, 'commission': 0}, 'sellers': [], 'view_all': false};
+  Map<String, dynamic> statement = {'seller': {'name': 'Ana'}, 'total': {'sold': 0, 'returned': 0, 'commission': 0}, 'entries': [], 'truncated': false};
+
+  Never _fail(Object error) => throw error;
+
+  @override
+  Future<String> minVersion() async => minError == null ? min : _fail(minError!);
+
+  @override
+  Future<({String token, bool mustChangePassword})> login(String email, String password) async {
+    calls.add('login $email');
+    if (loginError != null) _fail(loginError!);
+    return (token: 'token-1', mustChangePassword: mustChange);
+  }
+
+  @override
+  Future<void> logout(String token) async => calls.add('logout $token');
+
+  @override
+  Future<StaffUser> me(String token) async {
+    if (meError != null) _fail(meError!);
+    return StaffUser(id: sellerId, name: 'Ana Vendedora', permissions: permissions.toSet(), mustChangePassword: mustChange);
+  }
+
+  @override
+  Future<void> changePassword(String token, String currentPassword, String newPassword) async {
+    calls.add('password');
+    if (passwordError != null) _fail(passwordError!);
+    mustChange = false;
+  }
+
+  @override
+  Future<Map<String, dynamic>> revenueGoals(String token, String month) async {
+    calls.add('revenue $month');
+    return revenueError == null ? revenue : _fail(revenueError!);
+  }
+
+  @override
+  Future<Map<String, dynamic>> targets(String token, String month) async {
+    calls.add('targets $month');
+    return targetsError == null ? targetList : _fail(targetsError!);
+  }
+
+  @override
+  Future<Map<String, dynamic>> commissions(String token, String from, String to) async {
+    calls.add('commissions $from $to');
+    return summary;
+  }
+
+  @override
+  Future<Map<String, dynamic>> commissionStatement(String token, String sellerId, String from, String to) async {
+    calls.add('statement $sellerId $from $to');
+    return statement;
+  }
+
+  @override
+  Future<Map<String, dynamic>> releaseRequests(String token) async {
+    releaseQueries++;
+    return releasesError == null ? releases : _fail(releasesError!);
+  }
+
+  @override
+  Future<void> answerRelease(String token, String id, {required bool approve, String? reason, String? password, String? deviceId, String? deviceKey}) async {
+    answers.add({'id': id, 'approve': approve, 'reason': reason, 'password': password, 'deviceId': deviceId, 'deviceKey': deviceKey});
+    if (answerError != null) _fail(answerError!);
+    // Respondido, o pedido sai da fila.
+    releases = {
+      'pending': [for (final item in releases['pending'] as List) if ((item as Map)['id'] != id) item],
+      'recent': releases['recent'],
+    };
+  }
+
+  @override
+  Future<void> registerDevice(String token, {required String id, required String name, required String key, required String password}) async {
+    if (registerError != null) _fail(registerError!);
+    registered.add((id: id, name: name, key: key, password: password));
+  }
+
+  @override
+  Future<void> revokeDevice(String token, String id) async {
+    if (revokeError != null) _fail(revokeError!);
+    revoked.add(id);
+  }
+}
+
+class MemoryDeviceStore implements DeviceStore {
+  MemoryDeviceStore([this.device]);
+
+  DeviceKey? device;
+
+  @override
+  Future<DeviceKey?> read() async => device;
+
+  @override
+  Future<void> write(DeviceKey value) async => device = value;
+
+  @override
+  Future<void> clear() async => device = null;
+}
+
+class FakeBiometrics implements Biometrics {
+  bool has = true;
+  bool recognized = true;
+  final reasons = <String>[];
+
+  @override
+  Future<bool> available() async => has;
+
+  @override
+  Future<bool> confirm(String reason) async {
+    reasons.add(reason);
+    return recognized;
+  }
+}
+
+class FakeAlerter implements Alerter {
+  int alerts = 0;
+
+  @override
+  void alert() => alerts++;
+}
