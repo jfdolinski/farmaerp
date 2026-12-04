@@ -10,6 +10,7 @@ import '../core/error_display.dart';
 import '../core/local_logger.dart';
 import '../core/secret_store.dart';
 import '../local/local_database.dart';
+import '../pos/receipt.dart' show formatInvoiceDocument;
 import '../pos/pos_auth.dart';
 import '../pos/pos_controller.dart';
 import '../terminal/terminal_api.dart';
@@ -258,7 +259,14 @@ class DisplayServer extends ChangeNotifier {
   }
 
   /// CPF que o cliente informou, à espera do operador (null sem pedido).
-  String? get requestedCpf => _cpf == null ? null : '${_cpf!.substring(0, 3)}.${_cpf!.substring(3, 6)}.${_cpf!.substring(6, 9)}-${_cpf!.substring(9)}';
+  String? get requestedCpf => _cpf == null ? null : formatInvoiceDocument(_cpf!);
+
+  /// O CPF à espera do operador veio do "CPF na nota" (já está na nota; falta só identificar o cadastro).
+  bool get requestedOnInvoice => _cpf != null && _cpf == controller.cart.invoiceDocument;
+
+  /// O cliente pode pôr o CPF na nota pelo tablet: caixa aberto, venda com NFC-e.
+  bool get _canInvoiceDocument =>
+      _attended && cashierStatusOf(controller) == CashierStatus.open && !controller.quoteMode && controller.cart.fiscalModel == '65';
 
   /// O cliente está escolhendo o PIN no tablet.
   bool get choosingPin => _step == CustomerStep.newPin;
@@ -323,6 +331,8 @@ class DisplayServer extends ChangeNotifier {
   }
 
   void refuseCpf() {
+    // CPF na nota: recusar só não identifica; o CPF continua na nota.
+    if (requestedOnInvoice) return _setStep(CustomerStep.none);
     if (_cpf != null) _setStep(CustomerStep.refused, answerFor);
   }
 
@@ -346,6 +356,26 @@ class DisplayServer extends ChangeNotifier {
         if (!_canIdentify || cpf is! String || !RegExp(r'^\d{11}$').hasMatch(cpf) || !isValidCpf(cpf)) return;
         _cpf = cpf;
         _setStep(CustomerStep.waiting, askFor);
+      // CPF ou CNPJ na nota: entra direto (quem digita é o próprio cliente). Com cadastro, o operador
+      // pode identificar o cliente na venda.
+      case 'document':
+        final document = message['document'];
+        if (!_canInvoiceDocument || document is! String) return;
+        if (!(document.length == 11 ? isValidCpf(document) : document.length == 14 && RegExp(r'^\d{14}$').hasMatch(document) && isValidCnpj(document))) return;
+        if (controller.setInvoiceDocument(document) != null) return;
+        final service = controller.customers;
+        if (!_canIdentify || service == null) return;
+        try {
+          final found = await service.search(document);
+          if (found.customers.length == 1 && _canIdentify && controller.cart.invoiceDocument == document) {
+            _cpf = document;
+            _setStep(CustomerStep.waiting, askFor);
+          }
+        } on ApiException {
+          // Sem a busca, fica só a nota.
+        }
+      case 'noDocument':
+        if (controller.asksInvoiceDocument) controller.skipInvoiceDocument();
       case 'cancel':
         if (_step == CustomerStep.waiting || choosingPin) _setStep(CustomerStep.none);
       case 'pin' || 'newPin':
@@ -453,7 +483,7 @@ class DisplayServer extends ChangeNotifier {
         final tablet = _tablet;
         if (tablet == null) break;
         final state = displayStateOf(
-          controller, done: _done, customerRef: _customerRef, step: _step, canIdentify: _canIdentify, appUrl: downloadUrl ?? '',
+          controller, done: _done, customerRef: _customerRef, step: _step, canIdentify: _canIdentify, appUrl: downloadUrl ?? '', canInvoiceDocument: _canInvoiceDocument,
         ).toJson();
         final text = jsonEncode(state);
         if (text == _lastSent) break;

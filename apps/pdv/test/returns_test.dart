@@ -249,6 +249,8 @@ void main() {
     controller.scan('7890000000017');
     controller.setQuantity(controller.cart.lines.single, quantity * 1000);
     controller.startPayment();
+    // Sem CPF na nota: a pergunta do pagamento já respondida.
+    controller.skipInvoiceDocument();
   }
 
   Payment credit(({String id, String code, int balanceCents}) found, int cents) => Payment(

@@ -291,6 +291,52 @@ void main() {
     await until(() => server.requestedCpf == null);
   });
 
+  test('CPF na nota pelo tablet: vai direto, mascarado na tela; com cadastro o operador escolhe identificar', () async {
+    await openSale();
+    controller.scan('7890000000017');
+    final (session, _) = await tablet();
+    expect(session.state!.canInvoiceDocument, isTrue);
+    await session.send({'t': 'document', 'document': '11144477734'});
+    await session.send({'t': 'document', 'document': '12ABC34501DE35'});
+    await session.send({'t': 'document', 'document': cpf});
+    await until(() => controller.cart.invoiceDocument == cpf);
+    await until(() => session.state?.invoiceDocument == '111.***.***-35');
+    expect(jsonEncode(session.state!.toJson()), isNot(contains('444')));
+    // Sem cadastro: só a nota, o operador não precisa fazer nada.
+    expect([api.queries, server.requestedCpf, controller.cart.customer], [[cpf], null, null]);
+    api.found = true;
+    await session.send({'t': 'document', 'document': '11222333000181'});
+    await until(() => server.requestedCpf != null);
+    expect([controller.cart.invoiceDocument, server.requestedCpf, server.requestedOnInvoice], ['11222333000181', '11.222.333/0001-81', true]);
+    await until(() => session.state?.step == CustomerStep.waiting);
+    // "Só na nota": o documento fica, sem cliente.
+    server.refuseCpf();
+    await until(() => session.state?.step == CustomerStep.none);
+    expect([controller.cart.invoiceDocument, controller.cart.customer], ['11222333000181', null]);
+    await session.send({'t': 'document', 'document': cpf});
+    await until(() => server.requestedCpf != null);
+    await server.acceptCpf();
+    await until(() => session.state?.customer == 'Fulana');
+    expect([controller.cart.customer!.id, controller.cart.invoiceDocument], [base.customerId, cpf]);
+  });
+
+  test('CPF na nota: o tablet pergunta junto no pagamento; "Não quero" segue sem; caixa fechado não oferece', () async {
+    await openSale();
+    controller.scan('7890000000017');
+    final (session, _) = await tablet();
+    controller.startPayment();
+    await until(() => session.state?.askInvoiceDocument ?? false);
+    await session.send({'t': 'noDocument'});
+    await until(() => !(session.state?.askInvoiceDocument ?? true));
+    expect([controller.asksInvoiceDocument, controller.cart.invoiceDocument], [false, null]);
+    controller.backToItems();
+    controller.logout();
+    await until(() => !(session.state?.canInvoiceDocument ?? true));
+    await session.send({'t': 'document', 'document': cpf});
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(controller.cart.invoiceDocument, isNull);
+  });
+
   test('saldos: PIN conferido na central, recusa com a mensagem do catálogo e nada no log', () async {
     await openSale();
     final (session, replies) = await tablet();

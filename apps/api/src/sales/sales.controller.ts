@@ -53,6 +53,8 @@ export class SalesController {
         [saleId],
       );
       const reason = pending.rows[0]?.code ? pending.rows[0] : null;
+      // CPF ou CNPJ que o consumidor pediu na nota (mascarado).
+      const invoice = await client.query<{ d: string | null }>('SELECT app.mask_document(invoice_document) AS d FROM v_sale WHERE id = $1', [saleId]);
       // Linha do tempo da venda (aba Auditoria).
       const audit = await client.query<{ a: unknown }>('SELECT app.sale_audit($1) AS a', [saleId]);
       // Pedido ao caixa para reenviar a nota: o último e se pode pedir de novo.
@@ -66,6 +68,7 @@ export class SalesController {
         email: emails.rows[0].e,
         delivery: delivery.rows[0].d,
         nfce_pending: reason,
+        invoice_document: invoice.rows[0]?.d ?? null,
         audit: audit.rows[0].a ?? [],
         nfce_resend: resend.rows[0].r,
       };

@@ -1,5 +1,6 @@
 import 'package:customer_display/customer_display.dart';
 
+import '../local/local_database.dart' show maskDocument;
 import '../pos/pos_controller.dart';
 
 /// Monta o que a tela do cliente mostra, campo por campo: nunca o carrinho ou o cliente inteiros.
@@ -23,6 +24,7 @@ DisplayState displayStateOf(
   CustomerStep step = CustomerStep.none,
   bool canIdentify = false,
   String appUrl = '',
+  bool canInvoiceDocument = false,
 }) {
   final cashier = cashierStatusOf(controller);
   final person = cashier == CashierStatus.open ? controller.cart.customer : null;
@@ -31,10 +33,11 @@ DisplayState displayStateOf(
   final company = controller.database.fiscal?['company'];
   final store = company is Map ? '${company['trade_name'] ?? company['legal_name'] ?? ''}' : '';
   final cart = controller.cart;
+  final invoice = maskDocument(cart.invoiceDocument) ?? '';
   final open = controller.quoteMode || (controller.operator != null && controller.session != null);
   if (!open || cart.isEmpty) {
     if (done == null) {
-      return DisplayState(store: store, cashier: cashier, customer: name, customerRef: ref, step: step, canIdentify: canIdentify, appUrl: appUrl);
+      return DisplayState(store: store, cashier: cashier, customer: name, customerRef: ref, step: step, canIdentify: canIdentify, appUrl: appUrl, invoiceDocument: invoice, canInvoiceDocument: canInvoiceDocument, askInvoiceDocument: controller.asksInvoiceDocument);
     }
     return DisplayState(
       phase: DisplayPhase.done, store: store, cashier: cashier, totalCents: done.totalCents, changeCents: done.changeCents, appUrl: appUrl,
@@ -63,6 +66,6 @@ DisplayState displayStateOf(
     customer: name,
     customerRef: ref,
     step: step,
-    canIdentify: canIdentify, appUrl: appUrl,
+    canIdentify: canIdentify, appUrl: appUrl, invoiceDocument: invoice, canInvoiceDocument: canInvoiceDocument, askInvoiceDocument: controller.asksInvoiceDocument,
   );
 }

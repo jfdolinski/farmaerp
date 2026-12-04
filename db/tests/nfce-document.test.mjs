@@ -202,6 +202,29 @@ describe('NFC-e do caixa na central', () => {
     expect((await row()).nfce_pending_code).toBe('FA723');
   });
 
+  it('CPF na nota: o caixa manda o CPF ou CNPJ da venda; inválido, sem venda ou de outro terminal, recusa sem o número no detalhe', async () => {
+    const saleId = await newSale();
+    const row = async () => (await ownerPool.query('SELECT invoice_document, app.mask_document(invoice_document) AS masked FROM v_sale WHERE id = $1', [saleId])).rows[0];
+    expect(await row()).toMatchObject({ invoice_document: null });
+    expect(await push(a.terminal1, 'sale_invoice_document', { sale_id: saleId, document: '111.444.777-35' })).toMatchObject({ status: 'applied' });
+    expect(await row()).toMatchObject({ invoice_document: '11144477735', masked: '111.***.***-35' });
+    // CNPJ, também com letras.
+    expect(await push(a.terminal1, 'sale_invoice_document', { sale_id: saleId, document: '12ABC34501DE35' })).toMatchObject({ status: 'applied' });
+    expect(await row()).toMatchObject({ invoice_document: '12ABC34501DE35', masked: '12.ABC.***/****-35' });
+    for (const document of ['11144477734', '12ABC34501DE36', '', '123']) {
+      const result = await push(a.terminal1, 'sale_invoice_document', { sale_id: saleId, document });
+      expect(result).toMatchObject({ status: 'conflict', code: 'FA902' });
+      expect(JSON.stringify(result)).not.toContain('11144477734');
+    }
+    for (const payload of [{ document: '11144477735' }, { sale_id: 'x', document: '11144477735' }, { sale_id: uuidV7(), document: '11144477735' }]) {
+      expect(await push(a.terminal1, 'sale_invoice_document', payload)).toMatchObject({ status: 'conflict', code: 'FA735' });
+    }
+    expect(await push(a.terminal2, 'sale_invoice_document', { sale_id: saleId, document: '11144477735' })).toMatchObject({ status: 'conflict', code: 'FA735' });
+    expect((await row()).invoice_document).toBe('12ABC34501DE35');
+    // A coluna só aceita documento válido, mesmo fora do caixa.
+    await expect(ownerPool.query("UPDATE sale SET invoice_document = '11144477734' WHERE id = $1", [saleId])).rejects.toMatchObject({ constraint: 'sale_invoice_document_check' });
+  });
+
   it('pedido de reenvio ao caixa: desce nos dados fiscais do caixa da venda, o resultado volta e fica na auditoria', async () => {
     const saleId = await newSale();
     const request = (user = a.admin) => asUser(user, 'SELECT app.request_nfce_resend($1) AS id', [saleId]);

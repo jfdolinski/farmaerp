@@ -31,11 +31,21 @@ class CustomerBar extends StatelessWidget {
       final cpf = server.requestedCpf;
       final List<Widget> content;
       if (cpf != null) {
+        final onInvoice = server.requestedOnInvoice;
         content = [
-          Expanded(child: Text('O cliente informou o CPF $cpf no tablet.', key: const Key('customer-bar-cpf'))),
-          TextButton(key: const Key('customer-bar-refuse'), onPressed: server.refuseCpf, child: const Text('Recusar')),
+          Expanded(
+            child: Text(
+              onInvoice ? 'O cliente pôs o CPF $cpf na nota e tem cadastro.' : 'O cliente informou o CPF $cpf no tablet.',
+              key: const Key('customer-bar-cpf'),
+            ),
+          ),
+          TextButton(key: const Key('customer-bar-refuse'), onPressed: server.refuseCpf, child: Text(onInvoice ? 'Só na nota' : 'Recusar')),
           const SizedBox(width: 8),
-          FilledButton(key: const Key('customer-bar-accept'), onPressed: server.acceptCpf, child: const Text('Usar na venda')),
+          FilledButton(
+            key: const Key('customer-bar-accept'),
+            onPressed: server.acceptCpf,
+            child: Text(onInvoice ? 'Identificar o cliente' : 'Usar na venda'),
+          ),
         ];
       } else if (server.choosingPin) {
         content = [

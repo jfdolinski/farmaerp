@@ -11,6 +11,7 @@ import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'caps_finders.dart';
@@ -363,7 +364,11 @@ void main() {
       expect(controller.cart.totalCents, 2580 + 250);
 
       await tester.tap(find.byKey(const Key('pay')));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      // CPF na nota: a pergunta abre sozinha no pagamento; Esc segue sem.
+      expect(find.byKey(const Key('invoice-document-field')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('payment-amount')), '60,00');
       await tester.tap(find.byKey(const Key('add-payment')));
       await tester.pump();

@@ -83,6 +83,9 @@ class DisplayState {
     this.step = CustomerStep.none,
     this.canIdentify = false,
     this.appUrl = '',
+    this.invoiceDocument = '',
+    this.canInvoiceDocument = false,
+    this.askInvoiceDocument = false,
   });
 
   /// Campo que falta ou que não conhece não derruba o tablet: o PDV atualiza antes do app.
@@ -102,6 +105,9 @@ class DisplayState {
     step: CustomerStep.of(json['step']),
     canIdentify: json['identify'] == true,
     appUrl: _text(json['app_url']),
+    invoiceDocument: _text(json['doc']),
+    canInvoiceDocument: json['can_doc'] == true,
+    askInvoiceDocument: json['ask_doc'] == true,
   );
 
   final DisplayPhase phase;
@@ -128,6 +134,15 @@ class DisplayState {
   /// Onde o app procura a atualização dele (vazio: PDV antigo).
   final String appUrl;
 
+  /// CPF ou CNPJ na nota, mascarado (vazio: sem).
+  final String invoiceDocument;
+
+  /// O cliente pode pôr o CPF na nota agora (PDV antigo: false, e vale o "Informar meu CPF").
+  final bool canInvoiceDocument;
+
+  /// O caixa está perguntando "CPF na nota?": o tablet abre o teclado sozinho.
+  final bool askInvoiceDocument;
+
   Map<String, Object?> toJson() => {
     'phase': phase.name,
     'store': store,
@@ -144,5 +159,8 @@ class DisplayState {
     'step': step.name,
     'identify': canIdentify,
     'app_url': appUrl,
+    'doc': invoiceDocument,
+    'can_doc': canInvoiceDocument,
+    'ask_doc': askInvoiceDocument,
   };
 }

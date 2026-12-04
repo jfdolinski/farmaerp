@@ -474,6 +474,69 @@ void main() {
     }
   });
 
+  testWidgets('CPF na nota: CPF ou CNPJ, confere os dígitos e mostra o que vai na nota', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState(canIdentify: true, canInvoiceDocument: true));
+    await tester.pump();
+    expect(find.byKey(const Key('customer-cpf')), findsNothing);
+    await tap(tester, 'customer-document');
+    expect(find.text('CPF na nota?'), findsOneWidget);
+    await digits(tester, '12345678900');
+    await tap(tester, 'customer-ok');
+    expect(find.textContaining('O CPF ou CNPJ é inválido.'), findsOneWidget);
+    expect(session.sent, isEmpty);
+    // CNPJ: 14 números, com a máscara.
+    await digits(tester, '11222333000181');
+    expect(find.text('11.222.333/0001-81'), findsOneWidget);
+    await tap(tester, 'customer-ok');
+    expect(session.sent, [{'t': 'document', 'document': '11222333000181'}]);
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true, invoiceDocument: '11.222.***/****-81'));
+    await tester.pump();
+    expect(find.text('CPF na nota: 11.222.***/****-81'), findsOneWidget);
+    expect(find.text('Trocar o CPF da nota'), findsOneWidget);
+    // O caixa fechou a NFC-e (orçamento, caixa fechado): o botão some.
+    session.emit(LinkStatus.connected, const DisplayState(canIdentify: true));
+    await tester.pump();
+    expect(find.byKey(const Key('customer-document')), findsNothing);
+    expect(find.byKey(const Key('customer-cpf')), findsOneWidget);
+  });
+
+  testWidgets('CPF na nota: o caixa pergunta no pagamento e o tablet abre sozinho', (tester) async {
+    await open(tester);
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true));
+    await tester.pump();
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true, askInvoiceDocument: true));
+    await tester.pump();
+    expect(find.text('CPF na nota?'), findsOneWidget);
+    await tap(tester, 'customer-close');
+    expect(find.text('Não quero'), findsNothing);
+    expect(session.sent, [{'t': 'noDocument'}]);
+    // Respondida no caixa: o teclado fecha sem mandar nada.
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true));
+    await tester.pump();
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true, askInvoiceDocument: true));
+    await tester.pump();
+    expect(find.text('Não quero'), findsOneWidget);
+    await digits(tester, '111');
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true));
+    await tester.pump();
+    expect(find.text('CPF na nota?'), findsNothing);
+    expect(session.sent, [{'t': 'noDocument'}]);
+    // CPF digitado vai direto.
+    session.emit(LinkStatus.connected, const DisplayState(canInvoiceDocument: true, askInvoiceDocument: true));
+    await tester.pump();
+    await digits(tester, '11144477735');
+    await tap(tester, 'customer-ok');
+    expect(session.sent.last, {'t': 'document', 'document': '11144477735'});
+  });
+
+  test('máscara do documento enquanto digita', () {
+    expect(documentMask('111444'), '111.444');
+    expect(documentMask('11144477735'), '111.444.777-35');
+    expect(documentMask('112223330001'), '11.222.333/0001');
+    expect(documentMask('11222333000181'), '11.222.333/0001-81');
+  });
+
   testWidgets('CPF: confere os dígitos, manda uma vez e mostra a resposta do operador', (tester) async {
     await open(tester);
     session.emit(LinkStatus.connected, const DisplayState(canIdentify: true));

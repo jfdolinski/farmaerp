@@ -7,6 +7,7 @@ import 'package:farmaerp_pdv/fiscal/danfe_nfce.dart';
 import 'package:farmaerp_pdv/fiscal/nfce.dart';
 import 'package:farmaerp_pdv/fiscal/xml_c14n.dart';
 import 'package:farmaerp_pdv/fiscal/xml_signer.dart';
+import 'package:farmaerp_pdv/pos/receipt.dart' show consumerLine;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pointycastle/asn1.dart';
 import 'package:pointycastle/export.dart';
@@ -71,7 +72,7 @@ NfceInput input({
   contingencyReason: emissionType == 9 ? 'Sem conexão com a internet no momento da venda' : null,
   numericCode: '12345678',
   appVersion: '0.3.0',
-  customerCpf: cpf,
+  customerDocument: cpf,
   csc: const Csc(id: '000001', token: 'CSC-SO-DE-TESTE-0123456789'),
   ibsCbs: ibsCbs,
   technicalResponsible: responsible,
@@ -321,6 +322,24 @@ void main() {
     // Para conferir o visual: DANFE_NFCE_OUT=caminho.pdf grava um exemplo.
     final out = Platform.environment['DANFE_NFCE_OUT'];
     if (out != null) File(out).writeAsBytesSync(pdf);
+  });
+
+  test('CPF na nota: CNPJ (também com letras) vai em dest/CNPJ, valida no schema e sai no cupom', () async {
+    final company = buildNfce(input(cpf: '11.222.333/0001-81'), testCredential());
+    expect(await schemaErrors(company.xml), isEmpty);
+    final xml = XmlDocument.parse(company.xml);
+    expect(xml.findAllElements('dest').single.getElement('CNPJ')!.innerText, '11222333000181');
+    expect(xml.findAllElements('dest').single.getElement('CPF'), isNull);
+    expect(consumerLine(company.xml), 'CONSUMIDOR CNPJ: 11.222.333/0001-81');
+    final letters = XmlDocument.parse(buildNfce(input(cpf: '12.abc.345/01de-35'), testCredential()).xml);
+    expect(letters.findAllElements('dest').single.getElement('CNPJ')!.innerText, '12ABC34501DE35');
+    expect(consumerLine(buildNfce(input(cpf: '52998224725'), testCredential()).xml), 'CONSUMIDOR CPF: 529.982.247-25');
+    // Sem documento (ou vazio): sem dest, consumidor não identificado.
+    for (final none in [null, '']) {
+      final plain = buildNfce(input(cpf: none), testCredential()).xml;
+      expect(XmlDocument.parse(plain).findAllElements('dest'), isEmpty);
+      expect(consumerLine(plain), 'CONSUMIDOR NÃO IDENTIFICADO');
+    }
   });
 
   test('nota de referência para a conferência independente da API (xml-crypto)', () {

@@ -24,6 +24,7 @@ import 'delivery_dialog.dart';
 import 'credit.dart';
 import 'credit_dialogs.dart';
 import 'focus_kit.dart';
+import 'invoice_document_dialog.dart';
 import 'money.dart';
 import 'pbm_dialog.dart';
 import 'pos_controller.dart';
@@ -783,8 +784,26 @@ class _SaleViewState extends State<_SaleView> {
     });
   }
 
+  /// A pergunta "CPF na nota?" está aberta.
+  bool _askingDocument = false;
+
   void _onControllerChange() {
     if (controller.sellerLock != _lock.isShowing) _syncLock();
+    // Indo para o pagamento sem documento na nota: o PDV pergunta uma vez (o tablet também).
+    if (controller.asksInvoiceDocument && !_askingDocument) {
+      _askingDocument = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !controller.asksInvoiceDocument) {
+          _askingDocument = false;
+          return;
+        }
+        _dialog(() => showInvoiceDocumentDialog(context, controller, asking: true).whenComplete(() {
+          _askingDocument = false;
+          // Fechou sem responder (venda voltou aos itens): não pergunta de novo na mesma ida.
+          controller.skipInvoiceDocument();
+        }));
+      });
+    }
     final target = _currentTarget();
     if (target != _target) {
       _target = target;
@@ -877,6 +896,9 @@ class _SaleViewState extends State<_SaleView> {
             ? controller.backToItems
             : controller.clearNotice,
         const SingleActivator(LogicalKeyboardKey.f2): _scanFocus.requestFocus,
+        const SingleActivator(LogicalKeyboardKey.f1): () {
+          if (!controller.quoteMode && !controller.cart.isEmpty) _dialog(() => showInvoiceDocumentDialog(context, controller));
+        },
         // Pedido separado: o cliente e os itens não mudam; só a entrega (F5).
         const SingleActivator(LogicalKeyboardKey.f4): () {
           if (!controller.cart.locked) _dialog(() => showCustomerDialog(context, controller));
@@ -1275,6 +1297,8 @@ class _TotalsPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SaleHeader(controller: controller),
+            if (!cart.isEmpty)
+              InvoiceDocumentButton(controller: controller, onOpen: () => dialog(() => showInvoiceDocumentDialog(context, controller))),
             if (cart.customer == null)
               OutlinedButton.icon(
                 key: const Key('identify-customer'),

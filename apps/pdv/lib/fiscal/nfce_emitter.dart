@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../core/document.dart';
 
 import '../core/local_logger.dart';
 import '../local/local_database.dart';
@@ -141,7 +142,22 @@ Cart? cartForSale(LocalDatabase database, String saleId) {
   }
   final customer = sale.customerId;
   if (customer != null) cart.customer = SaleCustomer(id: customer, name: '', code: 0);
+  // Venda de antes do CPF na nota: vale o CPF do cliente identificado, como era.
+  // Vazio: a venda foi sem documento na nota.
+  cart.invoiceDocument = switch (sale.invoiceDocument) {
+    null => customer == null ? null : customerInvoiceDocument(database, customer, cpfOnly: true),
+    '' => null,
+    final document => document,
+  };
   return cart;
+}
+
+/// CPF (ou CNPJ) do cadastro do cliente, para já vir na nota. [cpfOnly]: só pessoa física.
+String? customerInvoiceDocument(LocalDatabase database, String customerId, {bool cpfOnly = false}) {
+  final document = database.customerById(customerId)?['document'] as String?;
+  if (document == null) return null;
+  if (document.length == 11 && isValidCpf(document)) return document;
+  return !cpfOnly && document.length == 14 && isValidCnpj(document) ? document : null;
 }
 
 /// A venda tem mercadoria para a nota? Só serviços: não há nota.
@@ -211,7 +227,7 @@ class NfceEmitter {
           contingencyReason: emissionType == 9 ? contingencyReason : null,
           numericCode: randomNumericCode(numbering.number),
           appVersion: appVersion,
-          customerCpf: _customerCpf(cart),
+          customerDocument: cart.invoiceDocument,
           csc: Csc(id: opened.cscId, token: opened.csc),
           technicalResponsible: technicalResponsibleOf(database.fiscal, opened),
         ),
@@ -454,7 +470,7 @@ class NfceEmitter {
           environment: 2,
           numericCode: randomNumericCode(numbering.number),
           appVersion: appVersion,
-          customerCpf: _customerCpf(cart),
+          customerDocument: cart.invoiceDocument,
           csc: simulatedCsc,
           technicalResponsible: TechnicalResponsible.fromJson((database.fiscal?['nfce'] as Map?)?['technical_responsible']),
         ),
@@ -517,11 +533,4 @@ class NfceEmitter {
     );
   }
 
-  /// CPF do cliente identificado na venda, quando é pessoa física.
-  String? _customerCpf(Cart cart) {
-    final customer = cart.customer;
-    if (customer == null) return null;
-    final document = database.customerById(customer.id)?['document'] as String?;
-    return document != null && document.length == 11 ? document : null;
-  }
 }

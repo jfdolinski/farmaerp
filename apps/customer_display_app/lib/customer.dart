@@ -7,9 +7,9 @@ import 'errors.dart';
 import 'format.dart';
 import 'screens.dart';
 
-enum _Panel { none, cpf, pin, newPin, balances, saved }
+enum _Panel { none, cpf, document, pin, newPin, balances, saved }
 
-/// O que o cliente faz no tablet: informar o CPF, ver os saldos com o PIN e criar o PIN. Tudo fica só
+/// O que o cliente faz no tablet: pôr o CPF na nota, informar o CPF, ver os saldos com o PIN e criar o PIN. Tudo fica só
 /// na memória e some sozinho: parado, com outro cliente, no fim da venda ou sem conexão.
 class CustomerLayer extends StatefulWidget {
   const CustomerLayer({super.key, required this.session, required this.state, required this.builder});
@@ -40,11 +40,18 @@ class _CustomerLayerState extends State<CustomerLayer> {
   Timer? _idleTimer;
   Timer? _answerTimer;
 
+  /// O teclado do CPF na nota abriu porque o caixa perguntou: "Cancelar" vira "Não quero".
+  bool _asked = false;
+
   @override
   void initState() {
     super.initState();
     widget.session.onReply = _onReply;
-    if (widget.state.step == CustomerStep.newPin) _open(_Panel.newPin);
+    if (widget.state.step == CustomerStep.newPin) {
+      _open(_Panel.newPin);
+    } else if (widget.state.askInvoiceDocument) {
+      _openAsked();
+    }
   }
 
   @override
@@ -61,11 +68,20 @@ class _CustomerLayerState extends State<CustomerLayer> {
     final state = widget.state;
     if (state.customerRef != old.state.customerRef || state.phase == DisplayPhase.done) _clear();
     if (_panel == _Panel.cpf && !state.canIdentify && state.step != CustomerStep.waiting) _clear();
+    if (_panel == _Panel.document && (!state.canInvoiceDocument || (_asked && !state.askInvoiceDocument))) _clear();
     if (state.step == CustomerStep.newPin) {
       if (old.state.step != CustomerStep.newPin) _open(_Panel.newPin);
     } else if (_panel == _Panel.newPin) {
       _clear();
+    } else if (state.askInvoiceDocument && !old.state.askInvoiceDocument && _panel != _Panel.balances) {
+      // O caixa foi para o pagamento: o tablet pergunta junto.
+      _openAsked();
     }
+  }
+
+  void _openAsked() {
+    _open(_Panel.document);
+    _asked = true;
   }
 
   void _clear() {
@@ -77,6 +93,7 @@ class _CustomerLayerState extends State<CustomerLayer> {
     _sending = false;
     _error = null;
     _balances = null;
+    _asked = false;
   }
 
   void _open(_Panel panel) {
@@ -94,6 +111,12 @@ class _CustomerLayerState extends State<CustomerLayer> {
     if (!mounted) return;
     // Sem isto o caixa continuaria esperando um PIN que não vem.
     if (_panel == _Panel.newPin) unawaited(_send({'t': 'cancel'}));
+    setState(_clear);
+  }
+
+  /// "Não quero" CPF na nota: o caixa segue sem perguntar de novo.
+  void _refuseDocument() {
+    unawaited(_send({'t': 'noDocument'}));
     setState(_clear);
   }
 
@@ -117,7 +140,11 @@ class _CustomerLayerState extends State<CustomerLayer> {
   });
 
   void _type(String digit) {
-    final limit = _panel == _Panel.cpf ? 11 : 6;
+    final limit = switch (_panel) {
+      _Panel.cpf => 11,
+      _Panel.document => 14,
+      _ => 6,
+    };
     if (_sending || _digits.length >= limit) return;
     _touch();
     setState(() {
@@ -132,7 +159,13 @@ class _CustomerLayerState extends State<CustomerLayer> {
     setState(() => _digits = _digits.substring(0, _digits.length - 1));
   }
 
-  bool get _ready => !_sending && (_panel == _Panel.cpf ? _digits.length == 11 : _digits.length >= 4);
+  bool get _ready =>
+      !_sending &&
+      switch (_panel) {
+        _Panel.cpf => _digits.length == 11,
+        _Panel.document => _digits.length == 11 || _digits.length == 14,
+        _ => _digits.length >= 4,
+      };
 
   Future<void> _confirm() async {
     if (!_ready) return;
@@ -143,6 +176,13 @@ class _CustomerLayerState extends State<CustomerLayer> {
       final cpf = _digits;
       setState(_clear);
       await _send({'t': 'cpf', 'cpf': cpf});
+      return;
+    }
+    if (panel == _Panel.document) {
+      if (!(_digits.length == 11 ? isCpf(_digits) : isCnpj(_digits))) return _fail(DisplayError.cpf);
+      final document = _digits;
+      setState(_clear);
+      await _send({'t': 'document', 'document': document});
       return;
     }
     if (panel == _Panel.newPin) {
@@ -224,10 +264,13 @@ class _CustomerLayerState extends State<CustomerLayer> {
     final state = widget.state;
     if (state.phase == DisplayPhase.done) return null;
     final text = switch (state.step) {
+      CustomerStep.waiting when state.invoiceDocument.isNotEmpty => 'CPF na nota: ${state.invoiceDocument}. Aguarde o operador.',
       CustomerStep.waiting => 'Aguarde: o operador vai confirmar seu CPF.',
       CustomerStep.refused => 'O operador não confirmou o CPF. Fale com o operador do caixa.',
       CustomerStep.notFound => 'CPF sem cadastro. Fale com o operador do caixa.',
       CustomerStep.offline => 'Não foi possível consultar agora. Fale com o operador do caixa.',
+      _ when state.invoiceDocument.isNotEmpty =>
+        state.customer.isEmpty ? 'CPF na nota: ${state.invoiceDocument}' : 'Olá, ${state.customer} · CPF na nota: ${state.invoiceDocument}',
       _ => state.customer.isEmpty ? null : 'Olá, ${state.customer}',
     };
     final (String, Key, VoidCallback)? button;
@@ -235,6 +278,10 @@ class _CustomerLayerState extends State<CustomerLayer> {
       button = ('Cancelar', const Key('customer-cancel'), () => unawaited(_send({'t': 'cancel'})));
     } else if (state.customerRef.isNotEmpty) {
       button = ('Ver meus saldos', const Key('customer-balances'), () => setState(() => _open(_Panel.pin)));
+    } else if (state.canInvoiceDocument && state.invoiceDocument.isEmpty) {
+      button = ('CPF na nota', const Key('customer-document'), () => setState(() => _open(_Panel.document)));
+    } else if (state.canInvoiceDocument) {
+      button = ('Trocar o CPF da nota', const Key('customer-document'), () => setState(() => _open(_Panel.document)));
     } else if (state.canIdentify) {
       button = ('Informar meu CPF', const Key('customer-cpf'), () => setState(() => _open(_Panel.cpf)));
     } else {
@@ -288,12 +335,18 @@ class _CustomerLayerState extends State<CustomerLayer> {
       _ => [
         _Title(switch (_panel) {
           _Panel.cpf => 'Digite seu CPF',
+          _Panel.document => 'CPF na nota?',
           _Panel.newPin => _first == null ? 'Crie seu PIN' : 'Digite o PIN de novo',
           _ => 'Digite seu PIN',
         }),
         if (_panel == _Panel.newPin && _first == null) const _Note('De 4 a 6 números.'),
+        if (_panel == _Panel.document) const _Note('Digite seu CPF (ou o CNPJ da empresa) para ele sair na nota.'),
         Text(
-          _panel == _Panel.cpf ? cpfMask(_digits) : '●' * _digits.length,
+          switch (_panel) {
+            _Panel.cpf => cpfMask(_digits),
+            _Panel.document => documentMask(_digits),
+            _ => '●' * _digits.length,
+          },
           key: const Key('customer-digits'),
           textAlign: TextAlign.center,
           maxLines: 1,
@@ -311,8 +364,8 @@ class _CustomerLayerState extends State<CustomerLayer> {
         _Action(key: const Key('customer-ok'), label: 'Confirmar', onPressed: _ready ? _confirm : null),
         TextButton(
           key: const Key('customer-close'),
-          onPressed: _close,
-          child: const Text('Cancelar', style: TextStyle(color: Tones.inkSoft, fontSize: 20)),
+          onPressed: _asked ? _refuseDocument : _close,
+          child: Text(_asked ? 'Não quero' : 'Cancelar', style: TextStyle(color: Tones.inkSoft, fontSize: 20)),
         ),
       ],
     };

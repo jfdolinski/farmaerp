@@ -125,6 +125,8 @@ void main() {
     controller.setQuantity(controller.cart.lines.single, quantity * 1000);
     identify();
     controller.startPayment();
+    // Sem CPF na nota: a pergunta do pagamento já respondida.
+    controller.skipInvoiceDocument();
   }
 
   List<Map<String, Object?>> outbox(String kind) =>
