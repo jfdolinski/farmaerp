@@ -6081,6 +6081,8 @@
     "httpStatus": 401,
     "severity": "warning",
     "retryable": false,
-    "dbConstraints": []
+    "dbConstraints": [
+      "staff_app_link_code_hash_check"
+    ]
   }
 }
