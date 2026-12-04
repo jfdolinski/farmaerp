@@ -17,6 +17,7 @@ A referência do projeto é o [docs/base.md](docs/base.md).
 | `apps/pdv` | PDV em Flutter (Windows, Linux, Android) |
 | `apps/api` | API em NestJS |
 | `apps/web` | Retaguarda em Next.js |
+| `apps/staff_app` | Suri Equipe: app do funcionário em Flutter (Android) |
 | `db` | Migrations, triggers, funções, views, seed e testes do banco |
 | `packages/error-catalog` | Catálogo de erros usado pelo banco, pela API e pelo PDV |
 
@@ -462,6 +463,18 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **PDV, demais pontos:** o mesmo botão na sangria acima do limite (valor em R$ contra o limite de sangria), no crediário acima do limite (o crediário todo da venda contra o limite de crediário), na devolução que pede liberação (permissão de devolução), no cancelamento da venda/NFC-e (permissão de cancelar NFC-e; o motivo é digitado antes) e na separação concluída sem conferir tudo.
 - **Pendente:** o aviso no celular (entrega do app) e o aviso sonoro na retaguarda.
 - **Erros:** FA535 (expirou), FA536 (já respondido), FA537 (não disponível), FA538 (sem permissão), FA539 (limite não cobre).
+
+**Suri Equipe, o app do funcionário (Etapa 6, `apps/staff_app`)**
+
+- **O que é:** app de celular (Android) para quem trabalha na rede. Nesta primeira entrega: entrar, ver as metas e ver as comissões. Só consulta; precisa de internet.
+- **Entrada:** o mesmo e-mail e senha da retaguarda (`POST /auth/login`). A sessão fica guardada no cofre do aparelho (`flutter_secure_storage`), então a pessoa não digita a senha a cada abertura; "Sair" encerra a sessão na central e apaga do aparelho. Senha provisória: o app pede a troca antes de mostrar qualquer coisa. O backup do Android está desligado para o app.
+- **Metas:** as metas da própria pessoa primeiro (faturamento do mês e metas por produto, fabricante, categoria...), depois as da filial e da equipe, com atingido, percentual, projeção e quanto falta por dia. Usa `GET /admin/sales-targets` e `GET /admin/dashboard/goals`; quem não tem acesso ao painel vê só as demais metas. O que cada pessoa enxerga é decidido pelo banco (permissões e filiais), como na retaguarda.
+- **Comissões:** total do mês, por vendedor (quem tem `commissions.view` vê a equipe; os demais, só as próprias) e o extrato venda a venda (`GET /admin/commissions` e `/admin/commissions/:sellerId`).
+- **Versão mínima:** ao abrir, o app pergunta `GET /staff-app/version`. Abaixo da versão em `STAFF_APP_MIN_VERSION` (variável da API, formato `1.2.3`; sem ela, nenhuma versão é barrada), o app mostra só o aviso para atualizar (FA543). Sem resposta da central, o app segue.
+- **Erros:** os que a central devolve, com mensagem, o que fazer e o código (mais o começo do `traceId` como referência). Do próprio app: FA001 (sem conexão), FA000 e FA543.
+- **Rodar no desenvolvimento:** `cd apps/staff_app; flutter run --dart-define=API_URL=http://10.0.2.2:3001` (emulador Android apontando para a API local). Para gerar o APK: `flutter build apk --dart-define=API_URL=https://<endereço da API> --dart-define=APP_VERSION=0.1.0`. O `APP_VERSION` deve acompanhar a versão do `pubspec.yaml`.
+- **Testes:** `flutter test` em `apps/staff_app` (entrada, sessão guardada, troca de senha, versão mínima, metas, comissões); rodam no CI junto do PDV.
+- **Pendente:** publicação na Play Store (assinatura de produção e conta da loja), liberações no app (aprovar com digital ou rosto e aviso no celular) e comparecimento por geolocalização.
 
 **Fatura do convênio (Etapa 7)**
 

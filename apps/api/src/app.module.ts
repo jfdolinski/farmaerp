@@ -79,6 +79,7 @@ import { MailAccountController } from './mail/mail-account.js';
 import { CommissionsController } from './commissions/commissions.controller.js';
 import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
+import { StaffAppController } from './staff/staff-app.controller.js';
 import { ReleaseRequestsController, TerminalReleaseRequestsController } from './releases/release-requests.controller.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
@@ -152,6 +153,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CommissionsController,
     DashboardController,
     SalesTargetsController,
+    StaffAppController,
     ReleaseRequestsController,
     TerminalReleaseRequestsController,
     CatalogSyncController,

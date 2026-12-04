@@ -1,0 +1,27 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:staff_app/errors.dart';
+
+void main() {
+  test('a identidade do app não muda (com outra, a loja de aplicativos trata como outro app)', () {
+    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+    expect(gradle, contains('applicationId = "br.com.farmaerp.staff_app"'));
+  });
+
+  test('o app tem internet, o nome certo e não faz cópia de segurança da sessão', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android.permission.INTERNET'));
+    expect(manifest, contains('android:label="Suri Equipe"'));
+    expect(manifest, contains('android:allowBackup="false"'));
+  });
+
+  test('as mensagens que o app monta sozinho são as do catálogo de erros', () {
+    final catalog = jsonDecode(File('../../packages/error-catalog/catalog.json').readAsStringSync()) as Map<String, dynamic>;
+    for (final failure in AppFailure.local) {
+      final entry = catalog[failure.code] as Map<String, dynamic>;
+      expect([failure.message, failure.action], [entry['message'], entry['action']], reason: failure.code);
+    }
+  });
+}
