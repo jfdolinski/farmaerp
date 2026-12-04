@@ -16,6 +16,11 @@ const STATUS_STYLES: Record<string, string> = {
   inactive: styles.offline,
 };
 
+// Larguras fixas: a planilha cabe na tela sem rolagem lateral.
+const NUMBER_FIELD = { width: "6.5rem" };
+const PERCENT_FIELD = { width: "5rem" };
+const REASON_FIELD = { width: "10rem" };
+
 /** Valor para o campo de digitação: vírgula decimal, sem separador de milhar. */
 const fieldText = (value: string | number | null | undefined, maxDigits = 2) =>
   value === null || value === undefined || value === ""
@@ -77,7 +82,7 @@ export function PriceSheet({
     if (status.done) statusForm.current?.reset();
   }, [status]);
   const statusFormId = `status-${productId}`;
-  const columns = 7 + (canStatus ? 1 : 0) + (canPrice ? 1 : 0);
+  const columns = 7 + (canStatus ? 1 : 0) + (canPrice ? 2 : 0);
 
   return (
     <div className={styles.stack}>
@@ -93,6 +98,7 @@ export function PriceSheet({
               <th>Custo de referência</th>
               <th>Status</th>
               <th>Na venda</th>
+              {canPrice && <th>Motivo (opcional)</th>}
               {canPrice && <th>Ações</th>}
             </tr>
           </thead>
@@ -169,6 +175,15 @@ export function PriceSheet({
   );
 }
 
+/** Motivo da mudança, que vai para o histórico. Fica vazio de novo depois de salvar. */
+function ReasonField({ form, label, done }: { form: string; label: string; done: ProductFormState }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (done.done && !done.error && input.current) input.current.value = "";
+  }, [done]);
+  return <input ref={input} form={form} name="reason" maxLength={200} size={18} style={REASON_FIELD} aria-label={label} />;
+}
+
 function NetworkRow({
   productId,
   price,
@@ -205,6 +220,7 @@ function NetworkRow({
               name="price"
               inputMode="decimal"
               size={9}
+              style={NUMBER_FIELD}
               placeholder="0,00"
               aria-label="Preço de venda da rede"
               defaultValue={fieldText(price)}
@@ -227,6 +243,7 @@ function NetworkRow({
                 name={`pmc-${item.key}`}
                 inputMode="decimal"
                 size={9}
+                style={NUMBER_FIELD}
                 placeholder="0,00"
                 aria-label={`PMC da rede em ${item.state}`}
                 defaultValue={fieldText(item.value)}
@@ -250,6 +267,7 @@ function NetworkRow({
               name="margin"
               inputMode="decimal"
               size={6}
+              style={PERCENT_FIELD}
               placeholder="35,00"
               aria-label="Margem da rede"
               defaultValue={fieldText(margin)}
@@ -269,6 +287,7 @@ function NetworkRow({
               name="cost"
               inputMode="decimal"
               size={9}
+              style={NUMBER_FIELD}
               placeholder="0,00"
               aria-label="Custo de referência da rede"
               defaultValue={fieldText(cost, 6)}
@@ -281,6 +300,11 @@ function NetworkRow({
       </td>
       <td>—</td>
       <td>—</td>
+      {canPrice && (
+        <td>
+          <ReasonField form={form} label="Motivo da mudança na rede" done={state} />
+        </td>
+      )}
       {canPrice && (
         <td style={{ whiteSpace: "nowrap" }}>
           <form id={form} action={action} onSubmit={keepValues(action)} className={styles.inline}>
@@ -371,6 +395,7 @@ function BranchPriceRow({
               name="price"
               inputMode="decimal"
               size={9}
+              style={NUMBER_FIELD}
               placeholder={networkPrice === null ? "0,00" : fieldText(networkPrice)}
               aria-label={`Preço específico de ${row.branch_name}`}
               defaultValue={fieldText(row.exception_price)}
@@ -393,6 +418,7 @@ function BranchPriceRow({
               name="margin"
               inputMode="decimal"
               size={6}
+              style={PERCENT_FIELD}
               placeholder={fieldText(pricing?.margin_percent) || "35,00"}
               aria-label={`Margem de ${row.branch_name}`}
               defaultValue={fieldText(margin)}
@@ -413,6 +439,7 @@ function BranchPriceRow({
               name="cost"
               inputMode="decimal"
               size={9}
+              style={NUMBER_FIELD}
               placeholder={fieldText(pricing?.reference_cost, 6) || "0,00"}
               aria-label={`Custo de referência de ${row.branch_name}`}
               defaultValue={fieldText(cost, 6)}
@@ -430,6 +457,9 @@ function BranchPriceRow({
         {row.sellable ? "Vende" : "Não vende"}
         {row.notice && <small className={styles.warning}>{noticeText(row.notice)}</small>}
       </td>
+      {canPrice && (
+        <td>{editable && <ReasonField form={form} label={`Motivo da mudança em ${row.branch_name}`} done={state} />}</td>
+      )}
       {canPrice && (
         <td style={{ whiteSpace: "nowrap" }}>
           {editable && (
