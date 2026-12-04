@@ -142,6 +142,14 @@ void main() {
     expect(noticeCode(), 'FA845');
     expect(await controller.releaseCredit(6000, '3', '2468', ''), isNull);
     expect(noticeCode(), 'FA845');
+    // Liberação à distância: o próprio operador não vale; quem tem limite que cobre, sim.
+    controller.useRemoteRelease(database.userById(operatorId));
+    expect(await controller.releaseCredit(6000, '', '', ''), isNull);
+    expect(noticeCode(), 'FA845');
+    controller.useRemoteRelease(database.userById(managerId));
+    expect((await controller.releaseCredit(6000, '', '', 'Cliente antigo'))?.supervisorId, managerId);
+    // Usada uma vez: sem código e PIN, não libera de novo.
+    expect(await controller.releaseCredit(6000, '', '', ''), isNull);
     final release = await controller.releaseCredit(6000, '2', '2468', 'Cliente antigo');
     expect(release?.supervisorName, 'Gerente Centro');
     final plan = controller.creditPlan(6000, 2);

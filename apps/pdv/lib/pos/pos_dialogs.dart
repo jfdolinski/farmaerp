@@ -1033,6 +1033,24 @@ class _CancelSaleDialogState extends State<_CancelSaleDialog> {
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
           ),
+          RemoteReleaseButton(
+            controller: widget.controller,
+            // O motivo vai para a Sefaz: é conferido antes de pedir.
+            ask: () {
+              if (_reason.text.trim().length < 15) {
+                setState(() => _error = 'Escreva o motivo com pelo menos 15 letras.');
+                return null;
+              }
+              final code = widget.saleCode ?? widget.controller.lastSale?.code ?? '';
+              return (
+                permission: 'fiscal.cancel',
+                description: releaseSummary('Cancelar a venda $code e a nota fiscal dela'),
+                limitType: null,
+                value: null,
+              );
+            },
+            onApproved: _confirm,
+          ),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('cancel-error'))),
         ],
       ),

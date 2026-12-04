@@ -115,6 +115,10 @@ void main() {
     expect(noticeCode(), 'FA966');
     expect(await controller.makeReturn(sale: sale, quantities: {itemId: 1000}, reason: 'Defeito', destination: 'credit', code: '3', pin: '2468'), isNull);
     expect(noticeCode(), 'FA895');
+    // Liberação à distância por quem é o próprio operador: não vale.
+    controller.useRemoteRelease(database.userById(operatorId));
+    expect(await controller.makeReturn(sale: sale, quantities: {itemId: 1000}, reason: 'Defeito', destination: 'credit'), isNull);
+    expect(noticeCode(), 'FA895');
     final done = (await controller.makeReturn(
       sale: sale, quantities: {itemId: 1000}, reason: ' Defeito ', destination: 'credit', code: '2', pin: '2468',
     ))!;
@@ -163,6 +167,10 @@ void main() {
     expect(await controller.makeReturn(sale: late, quantities: {itemId: 1000}, reason: 'x', destination: 'cash'), isNull);
     expect(noticeCode(), 'FA898');
     expect(await controller.makeReturn(sale: late, quantities: {itemId: 1000}, reason: 'x', destination: 'cash', code: '2', pin: '2468'), isNull);
+    expect(noticeCode(), 'FA895');
+    // Fora do prazo com liberação à distância: não pede o código, mas continua sendo de outra pessoa.
+    controller.useRemoteRelease(database.userById(managerId));
+    expect(await controller.makeReturn(sale: late, quantities: {itemId: 1000}, reason: 'x', destination: 'cash'), isNull);
     expect(noticeCode(), 'FA895');
     expect(outbox('sale_return'), isEmpty);
   });

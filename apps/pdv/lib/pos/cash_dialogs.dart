@@ -9,6 +9,7 @@ import 'cash.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'remote_release.dart';
 
 final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(13)];
 
@@ -262,6 +263,20 @@ class _CashMovementDialogState extends State<_CashMovementDialog> {
                   _pin.clear();
                   _confirm();
                 },
+              ),
+              RemoteReleaseButton(
+                controller: widget.controller,
+                ask: () {
+                  final cents = parseCents(_amount.text) ?? 0;
+                  if (cents <= 0) return null;
+                  return (
+                    permission: 'sales.sell',
+                    description: releaseSummary('Sangria de ${formatCents(cents)}'),
+                    limitType: 'cash_withdrawal',
+                    value: cents / 100,
+                  );
+                },
+                onApproved: _confirm,
               ),
             ],
           ],

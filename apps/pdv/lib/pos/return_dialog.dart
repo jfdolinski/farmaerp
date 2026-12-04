@@ -9,6 +9,7 @@ import 'cash_dialogs.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'remote_release.dart';
 import 'receipt.dart';
 
 /// Devolução (F9): a venda pelo código do comprovante, as quantidades que voltam, o motivo e o
@@ -304,6 +305,19 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                         _pin.clear();
                         _confirm();
                       },
+                    ),
+                    RemoteReleaseButton(
+                      controller: widget.controller,
+                      ask: () => (
+                        permission: 'sales.return',
+                        description: releaseSummary(
+                          'Devolução da venda ${sale['code']}, de ${formatCents(((sale['total'] as num) * 100).round())}'
+                          '${sale['late'] == true ? ' (fora do prazo)' : ''}',
+                        ),
+                        limitType: null,
+                        value: null,
+                      ),
+                      onApproved: _confirm,
                     ),
                   ],
                 ],
