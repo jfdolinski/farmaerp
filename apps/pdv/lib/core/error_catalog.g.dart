@@ -736,6 +736,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use só números, como 12,50, sem letras nem símbolos, e maior que zero no preço de venda.',
     retryable: false,
   ),
+  'FA533': ErrorCatalogEntry(
+    code: 'FA533',
+    message: 'A meta é inválida.',
+    action: 'Confira o tipo da meta, o alvo e o valor (maior que zero), para um mês a partir de 2020 e até o ano que vem.',
+    retryable: false,
+  ),
+  'FA534': ErrorCatalogEntry(
+    code: 'FA534',
+    message: 'Fabricante não encontrado.',
+    action: 'Escolha um fabricante que tenha produto cadastrado na rede.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

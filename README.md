@@ -439,6 +439,18 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Tempo:** cerca de 2 minutos para 43.000 linhas (40.000 produtos novos).
 - **Pendente:** demais campos do cadastro (NCM, unidade, tipo, vínculo com o Catálogo), estoque inicial (use o Inventário) e planilha `.xlsx` direto.
 
+**Metas por quantidade, produto e fabricante (Etapa 6, migration 0181)**
+
+- **Tipos:** além da meta de faturamento do Painel, cada filial e cada vendedor dela podem ter, por mês: quantidade (todas as unidades), unidades de um produto e unidades ou faturamento de um fabricante.
+- **Fabricante:** vale pelo nome (o do Catálogo ou o próprio do produto), sem diferença de maiúsculas; precisa ter produto cadastrado na rede (FA534).
+- **Atingido na hora:** `app.sales_targets` soma direto as vendas que valem no mês (Brasília), menos as devoluções feitas no mês; venda cancelada sai inteira. Não depende da atualização do painel. Vendas importadas de outro sistema não contam.
+- **Vendedor:** o do item; sem ele, o da venda; sem ele, quem operou o caixa (como no painel e na comissão).
+- **Quem lança:** `goals.manage` na filial (`app.set_sales_target`, `app.remove_sales_target`). Lançar de novo a mesma meta muda o valor; tirar é exclusão lógica.
+- **Quem vê:** `sales.view` ou `goals.manage` na filial vê todas; quem não tem vê só as próprias metas.
+- **Retaguarda:** Vendas → Metas (`/metas`), por mês e filial, com meta, atingido, percentual, quanto falta por dia e projeção do mês.
+- **API:** `GET/POST /admin/sales-targets`, `DELETE /admin/sales-targets/:id`, `GET /admin/sales-targets/manufacturers`.
+- **Pendente:** período livre (campanhas), a meta de faturamento continua vindo dos dados do painel (não na hora), e as telas do app do funcionário (entrega 4).
+
 **Fatura do convênio (Etapa 7)**
 
 - **Dia de fechamento** por convênio (`agreement.closing_day`, de 1 a 28, padrão 25; FA860). A prévia sugere fechar no último dia de fechamento que já passou; dá para escolher outra data, até hoje.
