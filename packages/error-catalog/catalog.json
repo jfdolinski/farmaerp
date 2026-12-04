@@ -5895,5 +5895,21 @@
       "release_request_answer_check",
       "release_request_consumed_check"
     ]
+  },
+  "FA541": {
+    "message": "A liberação à distância precisa de internet.",
+    "action": "Chame o supervisor para digitar o código e o PIN, ou tente de novo quando a conexão voltar.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA542": {
+    "message": "Quem liberou ainda não está cadastrado neste caixa.",
+    "action": "Sincronize o caixa e peça de novo, ou chame o supervisor para digitar o código e o PIN.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

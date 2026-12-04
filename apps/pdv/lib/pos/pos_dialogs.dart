@@ -20,6 +20,7 @@ import 'discount.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'remote_release.dart';
 
 /// Desconto no item, em R$ ou em %. Acima do limite, pede o supervisor na mesma janela.
 Future<void> showDiscountDialog(BuildContext context, PosController controller, CartLine line) {
@@ -71,6 +72,28 @@ class _DiscountDialogState extends State<_DiscountDialog> {
       return bp == null ? null : (gross * bp / 10000).round();
     }
     return parseCents(_value.text);
+  }
+
+  /// Pedido de liberação à distância do desconto: o percentual vai como valor do limite; acima do
+  /// máximo do produto, quem libera precisa da permissão de passar dele. O motivo é digitado antes.
+  RemoteReleaseAsk? _remoteAsk() {
+    final cents = _cents;
+    final line = widget.line;
+    if (cents == null || line.grossCents <= 0) return null;
+    if (_reason.text.trim().isEmpty) {
+      setState(() => _error = 'Digite o motivo antes de pedir a liberação.');
+      return null;
+    }
+    final percentBp = (cents * 10000 / line.grossCents).ceil();
+    final ruleMax = line.product.maxDiscountAt(DateTime.now());
+    final aboveRule = ruleMax != null && percentBp > ruleMax && !widget.controller.can('sales.discount_override');
+    final percent = formatCents(percentBp).replaceFirst('R\$ ', '');
+    return (
+      permission: aboveRule ? 'sales.discount_override' : 'sales.sell',
+      description: releaseSummary('Desconto de $percent% em ${line.product.name}'),
+      limitType: 'sale_discount',
+      value: percentBp / 100,
+    );
   }
 
   Future<void> _apply() async {
@@ -174,6 +197,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
               },
             ),
             TextField(key: const Key('release-reason'), controller: _reason, decoration: const InputDecoration(labelText: 'Motivo')),
+            RemoteReleaseButton(controller: widget.controller, ask: _remoteAsk, onApproved: _apply),
           ],
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('discount-error'))),
         ],
@@ -290,6 +314,20 @@ class _ZeroStockPanelState extends State<ZeroStockPanel> {
                 _pin.clear();
                 _approve();
               },
+            ),
+            RemoteReleaseButton(
+              controller: widget.controller,
+              ask: () {
+                final pending = widget.controller.pendingZeroStock;
+                if (pending == null) return null;
+                return (
+                  permission: 'sales.zero_stock_release',
+                  description: releaseSummary('Venda sem estoque: ${pending.product.name}'),
+                  limitType: null,
+                  value: null,
+                );
+              },
+              onApproved: _approve,
             ),
             const SizedBox(height: 8),
             Row(
@@ -1024,6 +1062,7 @@ class ReleaseDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.onConfirm,
     this.supervisorHint = 'Você não tem esta permissão: chame um supervisor para liberar.',
+    this.remote,
   });
 
   final PosController controller;
@@ -1033,6 +1072,9 @@ class ReleaseDialog extends StatefulWidget {
   final String supervisorHint;
   final String confirmLabel;
   final Future<bool> Function(String code, String pin) onConfirm;
+
+  /// Pedido de liberação à distância desta operação (null: só código e PIN).
+  final RemoteReleaseAsk? remote;
 
   @override
   State<ReleaseDialog> createState() => _ReleaseDialogState();
@@ -1104,6 +1146,8 @@ class _ReleaseDialogState extends State<ReleaseDialog> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
             ),
+            if (widget.remote != null)
+              RemoteReleaseButton(controller: widget.controller, ask: () => widget.remote, onApproved: _confirm),
           ],
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('release-error'))),
         ],
@@ -1139,6 +1183,12 @@ Future<void> showDiscardCartDialog(BuildContext context, PosController controlle
           ? 'No autoatendimento, o cancelamento precisa do código e do PIN de um responsável da loja.'
           : 'Você não tem esta permissão: chame um supervisor para liberar.',
       confirmLabel: controller.discardLabel,
+      remote: (
+        permission: controller.discardPermission,
+        description: releaseSummary('${controller.discardLabel}: ${count == 1 ? '1 item' : '$count itens'}, total ${formatCents(cart.totalCents)}'),
+        limitType: null,
+        value: null,
+      ),
       onConfirm: (code, pin) => controller.discardCart(supervisorCode: code, supervisorPin: pin),
     ),
   );
@@ -1156,6 +1206,7 @@ Future<String?> showRegistrationRelease(BuildContext context, PosController cont
       message: 'Cadastrar $what no PDV precisa de liberação.',
       needsSupervisor: true,
       confirmLabel: 'Liberar',
+      remote: (permission: permission, description: releaseSummary('Cadastro de $what no PDV'), limitType: null, value: null),
       onConfirm: (code, pin) async {
         released = (await controller.authorize(permission, code, pin))?.id;
         return released != null;
@@ -1181,6 +1232,12 @@ Future<void> showStockReleaseDialog(BuildContext context, PosController controll
       needsSupervisor: true,
       supervisorHint: 'Quem tem "Vender com estoque negativo" digita o código e o PIN.',
       confirmLabel: 'Liberar',
+      remote: (
+        permission: 'sales.zero_stock_release',
+        description: releaseSummary('Venda sem estoque: ${lines.map((line) => line.product.name).join(', ')}'),
+        limitType: null,
+        value: null,
+      ),
       onConfirm: (code, pin) => controller.releasePendingStock(code, pin),
     ),
   );

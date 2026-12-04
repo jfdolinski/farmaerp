@@ -458,7 +458,8 @@ SELECT * FROM app.resolve_product_rule('commission', produto, filial);
 - **Retaguarda:** `/liberacoes/pedidos` mostra os pedidos aguardando (atualiza sozinha) e os respondidos dos últimos 7 dias. Para responder, a pessoa confirma a própria senha.
 - **API do caixa:** `POST /terminals/release-requests`, `GET /terminals/release-requests/:id`, `POST .../:id/consume`, `POST .../:id/cancel`.
 - **API de quem libera:** `GET /admin/release-requests`, `POST /admin/release-requests/:id/answer` (`approve`, `password`, `reason`). É a mesma que o app do funcionário vai usar.
-- **Pendente:** o botão "Pedir liberação à distância" no PDV (próxima entrega) e o aviso no celular (entrega do app).
+- **PDV:** botão "Pedir liberação à distância" nas janelas que pedem supervisor — desconto acima do limite, venda com estoque negativo, venda de orçamento sem conferência, descartar a venda e liberar cadastro. O caixa manda o pedido, consulta a central a cada 2 segundos e, aprovado, segue como se o supervisor tivesse digitado o código e o PIN (as permissões e os limites de quem liberou são conferidos de novo no caixa). Recusado, mostra quem recusou e o motivo; "Desistir" cancela o pedido. No autoatendimento o botão não aparece. Sem internet: FA541; quem liberou ainda não desceu para o caixa: FA542.
+- **Pendente:** liberação à distância para cancelar venda/NFC-e, sangria, crediário e devolução, e o aviso no celular (entrega do app).
 - **Erros:** FA535 (expirou), FA536 (já respondido), FA537 (não disponível), FA538 (sem permissão), FA539 (limite não cobre).
 
 **Fatura do convênio (Etapa 7)**

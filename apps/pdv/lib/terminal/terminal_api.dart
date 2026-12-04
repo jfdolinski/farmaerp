@@ -195,6 +195,10 @@ abstract class TerminalApi {
   /// com a busca, ou /{pedido} e a ação); com [body], POST.
   Future<Object?> separation({required String accessToken, required String path, Map<String, Object?>? body});
 
+  /// Liberação à distância (com internet): [path] depois de /terminals/release-requests (vazio para
+  /// pedir, /{pedido} para consultar, /{pedido}/consume e /{pedido}/cancel); com [body], POST.
+  Future<Object?> releaseRequest({required String accessToken, required String path, Map<String, Object?>? body});
+
   /// PBM: programas de benefício ligados na loja (com internet).
   Future<List<Map<String, dynamic>>> pbmPrograms({required String accessToken});
 
@@ -597,6 +601,10 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Object?> separation({required String accessToken, required String path, Map<String, Object?>? body}) =>
       _request('/terminals/separation$path', body: body, accessToken: accessToken);
+
+  @override
+  Future<Object?> releaseRequest({required String accessToken, required String path, Map<String, Object?>? body}) =>
+      _request('/terminals/release-requests$path', body: body, accessToken: accessToken);
 
   @override
   Future<List<Map<String, dynamic>>> openQuotes({required String accessToken}) async {

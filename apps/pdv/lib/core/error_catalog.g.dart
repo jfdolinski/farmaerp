@@ -784,6 +784,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira a operação, o valor e a descrição do pedido e tente de novo.',
     retryable: false,
   ),
+  'FA541': ErrorCatalogEntry(
+    code: 'FA541',
+    message: 'A liberação à distância precisa de internet.',
+    action: 'Chame o supervisor para digitar o código e o PIN, ou tente de novo quando a conexão voltar.',
+    retryable: false,
+  ),
+  'FA542': ErrorCatalogEntry(
+    code: 'FA542',
+    message: 'Quem liberou ainda não está cadastrado neste caixa.',
+    action: 'Sincronize o caixa e peça de novo, ou chame o supervisor para digitar o código e o PIN.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

@@ -101,6 +101,7 @@ class PosController extends ChangeNotifier {
     this.searchSales,
     this.fetchSaleDetail,
     this.separationCall,
+    this.releaseCall,
     this.danfePrinter,
     this.syncNow,
     this.logger,
@@ -219,6 +220,9 @@ class PosController extends ChangeNotifier {
 
   /// Separação dos pedidos de canais na central (caminho depois de /terminals/separation; com corpo, POST).
   final Future<Object?> Function(String path, Map<String, Object?>? body)? separationCall;
+
+  /// Liberação à distância na central (caminho depois de /terminals/release-requests; com corpo, POST).
+  final Future<Object?> Function(String path, Map<String, Object?>? body)? releaseCall;
 
   /// Impressão do DANFE A4 da NF-e de venda (null: o caixa não imprime A4).
   final DanfePrinter? danfePrinter;
@@ -796,7 +800,7 @@ class PosController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      final supervisor = await auth.verify(code, pin);
+      final supervisor = await _supervisor(code, pin);
       if (!supervisor.can('sales.zero_stock_release')) throw const PosException('FA981');
       final line = cart.add(pending.product, quantityMilli: pending.quantityMilli, quote: quoteMode, merge: false);
       line.zeroStockRelease = (
@@ -2514,7 +2518,7 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       if (reason.trim().isEmpty) throw const PosException('FA978');
-      final supervisor = await auth.verify(code, pin);
+      final supervisor = await _supervisor(code, pin);
       checkSupervisor(line: line, discountCents: discountCents, operator: current, supervisor: supervisor, now: _clock());
       line.setDiscount(discountCents);
       line.release = (supervisorId: supervisor.id, supervisorName: supervisor.name, reason: reason.trim());
@@ -3024,12 +3028,50 @@ class PosController extends ChangeNotifier {
   /// quem abriu o turno. Nas outras telas, só quando quem está no terminal não tem a permissão.
   bool get discardNeedsRelease => screen == 'self_service' || !can(discardPermission);
 
+  /// Quem liberou à distância e ainda não foi usado: vale para a próxima conferência de supervisor.
+  LocalUser? _remoteSupervisor;
+
+  /// O caixa pode pedir liberação à distância? Precisa da central e de alguém no terminal; no
+  /// autoatendimento não (quem está na tela é o cliente).
+  bool get canRequestRemoteRelease => releaseCall != null && actor != null && screen != 'self_service';
+
+  /// Chamada da liberação à distância. Devolve a resposta ou o código do erro (sem internet: FA541).
+  Future<({Map<String, dynamic>? data, String? code})> remoteReleaseRequest(String path, [Map<String, Object?>? body]) async {
+    final call = releaseCall;
+    final user = actor;
+    if (call == null || user == null) return (data: null, code: 'FA541');
+    try {
+      final json = await call(path, body == null ? null : {...body, 'operatorId': user.id});
+      return json is Map<String, dynamic> ? (data: json, code: null) : (data: null, code: 'FA000');
+    } on ApiException catch (error) {
+      return (data: null, code: const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA541' : error.code);
+    }
+  }
+
+  /// Quem liberou à distância, pelos dados deste caixa (as permissões e os limites são conferidos
+  /// de novo aqui). Null quando a pessoa ainda não desceu para o terminal.
+  LocalUser? remoteReleaser(String id) => database.userById(id);
+
+  /// Guarda quem liberou à distância para a próxima conferência de supervisor; null desfaz.
+  void useRemoteRelease(LocalUser? supervisor) => _remoteSupervisor = supervisor;
+
+  /// O supervisor da operação: quem liberou à distância (uma vez só) ou o código e o PIN digitados.
+  Future<LocalUser> _supervisor(String code, String pin) async {
+    final remote = _remoteSupervisor;
+    if (remote != null) {
+      _remoteSupervisor = null;
+      logger?.info('Liberação à distância usada', fields: {'supervisor_code': remote.code});
+      return remote;
+    }
+    return auth.verify(code, pin);
+  }
+
   /// Supervisor libera o que quem está no terminal não pode: código e PIN, a permissão e outra
   /// pessoa. Devolve quem liberou, ou null com o aviso.
   /// [allowSelf]: no autoatendimento quem abriu o turno pode liberar (quem pediu foi o cliente).
   Future<LocalUser?> authorize(String permission, String code, String pin, {bool allowSelf = false}) async {
     try {
-      final supervisor = await auth.verify(code, pin);
+      final supervisor = await _supervisor(code, pin);
       if (!supervisor.can(permission)) throw const PosException('FA757');
       if (!allowSelf && supervisor.id == actor?.id) throw const PosException('FA982');
       return supervisor;

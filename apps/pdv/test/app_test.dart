@@ -306,6 +306,18 @@ class FakeApi implements TerminalApi {
     return openQuoteList;
   }
 
+  /// Liberação à distância: o que o caixa pediu e a resposta (um ApiException é lançado).
+  final releaseCalls = <({String path, Map<String, Object?>? body})>[];
+  Object? Function(String path, Map<String, Object?>? body) releaseReply = (_, _) => null;
+
+  @override
+  Future<Object?> releaseRequest({required String accessToken, required String path, Map<String, Object?>? body}) async {
+    releaseCalls.add((path: path, body: body));
+    final reply = releaseReply(path, body);
+    if (reply is ApiException) throw reply;
+    return reply;
+  }
+
   /// Separação: o que o caixa pediu e a resposta (por caminho, ou a função).
   final separationCalls = <({String path, Map<String, Object?>? body})>[];
   Object? Function(String path, Map<String, Object?>? body) separationReply = (_, _) => null;

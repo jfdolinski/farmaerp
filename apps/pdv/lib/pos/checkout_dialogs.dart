@@ -8,6 +8,7 @@ import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 import 'pos_dialogs.dart' show ReleaseDialog;
+import 'remote_release.dart';
 
 /// Conferir quantidade (Ctrl+Q): para quantidades grandes, o operador digita quantas vezes o código
 /// vale e lê (ou digita) o código. Fica na auditoria da venda.
@@ -128,6 +129,12 @@ Future<void> showCheckoutReleaseDialog(BuildContext context, PosController contr
       needsSupervisor: true,
       supervisorHint: 'Quem tem "Liberar venda de orçamento sem conferência" digita o código e o PIN.',
       confirmLabel: 'Liberar',
+      remote: (
+        permission: 'pdv.checkout_release',
+        description: releaseSummary('Venda de orçamento sem conferência: ${pending.length == 1 ? '1 item' : '${pending.length} itens'} sem conferir'),
+        limitType: null,
+        value: null,
+      ),
       onConfirm: (code, pin) => controller.releaseCheckout(code, pin),
     ),
   );
