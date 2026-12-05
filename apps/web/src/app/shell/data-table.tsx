@@ -5,6 +5,7 @@ import styles from "./data-table.module.css";
 import {
   defaultPrefs,
   moveColumn,
+  onScrollbar,
   PAGE_SIZES,
   pageOf,
   parsePrefs,
@@ -127,7 +128,12 @@ export function DataTable<Row>({
     if (!editing) return;
     const close = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!editorRef.current?.contains(target) && !pencilRef.current?.contains(target)) setEditing(false);
+      if (editorRef.current?.contains(target) || pencilRef.current?.contains(target)) return;
+      // Puxar a barra de rolagem (da página ou de uma área com rolagem) não é clicar fora.
+      const root = document.documentElement;
+      if (event.clientX >= root.clientWidth || event.clientY >= root.clientHeight) return;
+      if (target instanceof HTMLElement && onScrollbar(event.offsetX, event.offsetY, target.clientWidth, target.clientHeight)) return;
+      setEditing(false);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);

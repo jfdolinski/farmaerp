@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   defaultPrefs,
   moveColumn,
+  onScrollbar,
   pageOf,
   parsePrefs,
   searchRows,
@@ -87,4 +88,13 @@ test("preferências guardadas: estragadas valem o padrão; coluna que sumiu sai 
   // Tudo oculto no que foi guardado: a primeira volta.
   const none = parsePrefs(JSON.stringify({ order: ["number", "supplier", "cnpj", "key"], hidden: ["number", "supplier", "cnpj", "key"] }), columns);
   assert.deepEqual(visibleColumns(columns, none).map((c) => c.id), ["number"]);
+});
+
+test("barra de rolagem: clique nela não conta como clique fora do editor", () => {
+  // Área de 300 x 200 com barra de 12 px à direita e embaixo.
+  assert.equal(onScrollbar(305, 50, 300, 200), true);
+  assert.equal(onScrollbar(50, 205, 300, 200), true);
+  assert.equal(onScrollbar(150, 100, 300, 200), false);
+  // Elemento sem tamanho (inline): nunca é barra.
+  assert.equal(onScrollbar(10, 10, 0, 0), false);
 });
