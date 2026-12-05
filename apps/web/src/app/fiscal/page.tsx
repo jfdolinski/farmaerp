@@ -254,6 +254,8 @@ interface DfeRow {
   nfse_last_error: string | null;
   auto_awareness: boolean;
   sefaz_environment: number | null;
+  last_nsu: string | null;
+  max_nsu: string | null;
 }
 
 /** Situação do ADN em português. */
@@ -299,6 +301,13 @@ function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
           {row.sefaz_environment === 1
             ? "Busca na Sefaz de produção: notas de verdade."
             : "Busca na Sefaz de homologação: só notas de teste. As notas reais dos fornecedores não aparecem aqui."}
+        </p>
+      )}
+      {row.enabled && row.last_run_at && row.last_nsu && (
+        <p className={styles.hint}>
+          {Number(row.max_nsu ?? row.last_nsu) === 0
+            ? "A Sefaz não tem nenhum documento dos últimos 90 dias para este CNPJ."
+            : `Posição na Sefaz: documento ${Number(row.last_nsu).toLocaleString("pt-BR")} de ${Number(row.max_nsu ?? row.last_nsu).toLocaleString("pt-BR")}.`}
         </p>
       )}
       {row.enabled && row.last_error && (

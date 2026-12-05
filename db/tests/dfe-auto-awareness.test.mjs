@@ -222,7 +222,7 @@ describe('ciência automática', () => {
       await finish(client, a.branch1, { status: '137', waitMinutes: 60 });
       await ctx.as(a.admin.id);
       const { rows } = await client.query('SELECT * FROM app.dfe_sync_status()');
-      expect(rows.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ sefaz_environment: 1, auto_awareness: true });
+      expect(rows.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ sefaz_environment: 1, auto_awareness: true, last_nsu: '000000000000000', max_nsu: null });
       await ctx.worker();
       expect(await claimAwareness(client, 2)).toEqual([]);
       expect((await claimAwareness(client, 1)).map((row) => row.summary_id)).toEqual([id]);
