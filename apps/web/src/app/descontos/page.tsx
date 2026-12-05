@@ -9,6 +9,7 @@ import type { CategoryOption, GroupOption, NamedOption } from "../regras/ui";
 import { DiscountRow, discountText, kindLabel, STACKING_LABELS, STATUS_LABELS } from "./format";
 import { CashbackPolicy, CashbackPolicyForm } from "../cashback/ui";
 import { CreateDiscountForm, CustomerGroupForm, EndDiscountButton, SimulatorForm } from "./ui";
+import { PromotionImportForm } from "./importar/ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
@@ -22,6 +23,10 @@ const STATUS_STYLES: Record<string, string> = {
   expired: styles.offline,
   ended: styles.offline,
 };
+
+/** A promoção importada acaba à meia-noite depois do último dia: mostra o último dia, como na planilha. */
+const lastDay = (row: DiscountRow) =>
+  row.promo_price !== null && row.valid_to ? new Date(Date.parse(row.valid_to) - 1).toISOString() : row.valid_to;
 
 export default function DiscountsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -60,6 +65,7 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
   const showHistory = params.historico === "1";
   const tabs: TabItem[] = [
     { id: "descontos", label: "Descontos" },
+    ...(canManage ? [{ id: "importar", label: "Importar promoções" }] : []),
     { id: "simulador", label: "Simulador" },
     { id: "cashback", label: "Cashback" },
     { id: "grupos", label: "Grupos de clientes" },
@@ -72,7 +78,7 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
     onList && canManage
       ? apiFetch<{ categories: CategoryOption[]; groups: GroupOption[] }>("/admin/product-structure")
       : null,
-    (onList && canManage) || tab === "simulador" ? apiFetch<NamedOption[]>("/admin/branches") : null,
+    (onList && canManage) || tab === "simulador" || tab === "importar" ? apiFetch<NamedOption[]>("/admin/branches") : null,
     (onList && canManage) || tab === "grupos" ? apiFetch<NamedOption[]>("/admin/customer-groups") : null,
     (onList && canManage) || tab === "simulador" ? apiFetch<NamedOption[]>("/admin/agreements") : null,
     tab === "cashback" ? apiFetch<CashbackPolicy>("/admin/cashback-policy") : null,
@@ -153,7 +159,7 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
                           <td>{row.branch_id ? row.branch_name : "Rede inteira"}</td>
                           <td>
                             {dayText(row.valid_from)}
-                            <small>{row.valid_to ? `até ${dayText(row.valid_to)}` : "Sem data final"}</small>
+                            <small>{row.valid_to ? `até ${dayText(lastDay(row))}` : "Sem data final"}</small>
                           </td>
                           <td>
                             <span className={`${styles.badge} ${STATUS_STYLES[row.status] ?? ""}`}>
@@ -170,6 +176,20 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
               )}
             </section>
           </>
+        )}
+
+        {tab === "importar" && canManage && (
+          <section className={styles.card}>
+            <h2>Importar promoções</h2>
+            <p className={styles.hint}>
+              Envie a planilha (.csv) com as colunas codigo_barras, nome_produto, vlr_promocao, data_inicio e data_final.
+              O produto é achado pelo código de barras e o nome serve só para conferência. O caixa cobra o valor da
+              promoção do primeiro ao último dia, inteiros. A promoção não soma com outros descontos (vale o maior) e
+              respeita o PMC e a margem mínima. Importar de novo o mesmo produto, com datas que se cruzam, troca a
+              promoção anterior. As datas vão em dd/mm/aaaa. <a href="/descontos/importar/modelo">Baixar o modelo</a>.
+            </p>
+            <PromotionImportForm branches={branchList} />
+          </section>
         )}
 
         {tab === "simulador" && (

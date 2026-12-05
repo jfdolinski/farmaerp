@@ -45,7 +45,8 @@
       "coupon": null,
       "stacking": "cumulative",
       "valid_from": "2026-01-01T00:00:00Z",
-      "valid_to": null
+      "valid_to": null,
+      "promo_price": null
     }
   },
   "cases": [
@@ -1107,6 +1108,269 @@
         },
         {
           "line": 2,
+          "total_cents": 0,
+          "rules": []
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo: desconto é a diferença para o preço, vezes a quantidade",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 7.5,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P1",
+          "quantity": 2,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 500,
+          "rules": [
+            "r01"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo com quantidade fracionada arredonda metade para cima",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 8.99,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P1",
+          "quantity": 1.5,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 152,
+          "rules": [
+            "r01"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo igual ou acima do preço não dá desconto",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 10,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        },
+        {
+          "id": "r02",
+          "name": "Promoção r02",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P2",
+          "promo_price": 12.5,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P1",
+          "quantity": 1,
+          "unit_price": 10
+        },
+        {
+          "line": 2,
+          "product": "P2",
+          "quantity": 1,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 0,
+          "rules": []
+        },
+        {
+          "line": 2,
+          "total_cents": 0,
+          "rules": []
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo vale só para o produto dela",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 5,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P2",
+          "quantity": 1,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 0,
+          "rules": []
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo exclusiva ganha da soma dos acumuláveis quando dá mais",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 7.5,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        },
+        {
+          "id": "r02",
+          "name": "Loja",
+          "kind": "product",
+          "level": "store_default",
+          "target_id": null,
+          "percent": 10
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P1",
+          "quantity": 1,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 250,
+          "rules": [
+            "r01"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo perde para os acumuláveis quando eles dão mais",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 9.5,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-12-01T03:00:00Z"
+        },
+        {
+          "id": "r02",
+          "name": "Loja",
+          "kind": "product",
+          "level": "store_default",
+          "target_id": null,
+          "percent": 10
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P1",
+          "quantity": 1,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 100,
+          "rules": [
+            "r02"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "promoção de preço fixo termina no fim do último dia",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Promoção r01",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P1",
+          "promo_price": 7.5,
+          "stacking": "exclusive",
+          "valid_from": "2026-11-20T03:00:00Z",
+          "valid_to": "2026-11-24T15:00:00Z"
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P1",
+          "quantity": 1,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
           "total_cents": 0,
           "rules": []
         }

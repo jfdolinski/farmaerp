@@ -2,7 +2,7 @@
 
 export const DISCOUNT_KINDS: { code: string; label: string; hint: string }[] = [
   { code: "product", label: "Percentual fixo", hint: "Desconto fixo para o alvo escolhido." },
-  { code: "promotion", label: "Promoção", hint: "Percentual com início e fim." },
+  { code: "promotion", label: "Promoção", hint: "Percentual com início e fim. Promoção com preço fixo entra pela aba Importar promoções." },
   { code: "buy_x_pay_y", label: "Leve X, pague Y", hint: "A cada X unidades, o cliente paga Y." },
   { code: "quantity", label: "Progressivo por quantidade", hint: "Percentual a partir da unidade escolhida (por exemplo, a 2ª)." },
   { code: "payment_method", label: "Forma de pagamento", hint: "Vale quando a venda inteira é paga nesta forma." },
@@ -61,10 +61,13 @@ export interface DiscountRow {
   ended_at: string | null;
   reason: string | null;
   status: string;
+  /** Promoção de preço fixo (importada pela planilha). */
+  promo_price: string | null;
 }
 
 /** O que o desconto dá, em uma frase. */
 export function discountText(row: DiscountRow): string {
+  if (row.promo_price !== null) return `Por ${brl(row.promo_price)}`;
   switch (row.kind) {
     case "buy_x_pay_y":
       return `Leve ${row.buy_quantity}, pague ${row.pay_quantity}`;

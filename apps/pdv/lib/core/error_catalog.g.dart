@@ -916,6 +916,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe os três percentuais em ordem decrescente (azul maior que verde, verde maior que amarelo), entre 0,01 e 99,99, ou deixe os três em branco para desligar.',
     retryable: false,
   ),
+  'FA563': ErrorCatalogEntry(
+    code: 'FA563',
+    message: 'Nenhum produto com este código de barras.',
+    action: 'Confira o código de barras na planilha ou cadastre o produto antes de importar.',
+    retryable: false,
+  ),
+  'FA564': ErrorCatalogEntry(
+    code: 'FA564',
+    message: 'Uma data da planilha não é válida.',
+    action: 'Use o formato dd/mm/aaaa, como 15/12/2026.',
+    retryable: false,
+  ),
+  'FA565': ErrorCatalogEntry(
+    code: 'FA565',
+    message: 'A data final é anterior à data inicial.',
+    action: 'Confira as datas da promoção na planilha.',
+    retryable: false,
+  ),
+  'FA566': ErrorCatalogEntry(
+    code: 'FA566',
+    message: 'A promoção já terminou.',
+    action: 'Confira a data final: ela precisa ser hoje ou depois.',
+    retryable: false,
+  ),
+  'FA567': ErrorCatalogEntry(
+    code: 'FA567',
+    message: 'O valor da promoção precisa ser maior que zero.',
+    action: 'Informe o preço da promoção, como 12,90.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

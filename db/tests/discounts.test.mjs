@@ -105,7 +105,7 @@ const product = async () => {
       displayName: `Produto ${sourceKey}`, barcode: gtin(), catalogProductId: catalogId,
     })]);
     await client.query('SELECT app.set_product_price($1, NULL, 10, NULL)', [rows[0].id]);
-    return { id: rows[0].id, code: (await client.query('SELECT code FROM product WHERE id = $1', [rows[0].id])).rows[0].code };
+    return { id: rows[0].id, barcode: (await client.query('SELECT code FROM product_barcode WHERE product_id = $1', [rows[0].id])).rows[0].code, code: (await client.query('SELECT code FROM product WHERE id = $1', [rows[0].id])).rows[0].code };
   });
 };
 function gtin() {
@@ -416,5 +416,123 @@ describe('venda com desconto automático (conferência na central)', () => {
     delete old.items[0].auto_discount;
     delete old.items[0].discount_rules;
     expect(codes(await push([['sale', old]]))).toEqual([['applied', null]]);
+  });
+});
+
+describe('importação de promoções por planilha', () => {
+  // Dia de hoje e dias seguintes no horário de Brasília (aaaa-mm-dd, como a API envia).
+  const day = (offset = 0) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
+  const importAs = (actor, branchId, rows, apply) => committed(actor, (client) => client.query(
+    'SELECT app.import_promotions($1, $2::jsonb, $3) AS r', [branchId, JSON.stringify(rows), apply],
+  ).then((r) => r.rows[0].r));
+  const promos = (productId) => ownerPool.query(
+    'SELECT * FROM discount_rule WHERE product_id = $1 AND promo_price IS NOT NULL ORDER BY created_at, id', [productId],
+  ).then((r) => r.rows);
+  const discountOf = async (productId, quantity = 1, branchId = a.branch1.id) => {
+    const result = (await ownerPool.query('SELECT app.auto_discounts($1, $2::jsonb, $3::jsonb) AS r', [
+      branchId, JSON.stringify([{ line: 1, product_id: productId, quantity, unit_price: 10 }]), JSON.stringify({}),
+    ])).rows[0].r;
+    return Number(result[0].total_cents);
+  };
+  const appliedRules = async (productId, branchId = a.branch1.id) => (await ownerPool.query('SELECT app.auto_discounts($1, $2::jsonb, $3::jsonb) AS r', [
+    branchId, JSON.stringify([{ line: 1, product_id: productId, quantity: 1, unit_price: 10 }]), JSON.stringify({}),
+  ])).rows[0].r[0].applied.map((x) => x.rule_id);
+
+  it('conferir não grava; importar cria a promoção exclusiva de preço fixo, do início do 1º dia ao fim do último', async () => {
+    const item = await product();
+    const row = { line: 2, barcode: item.barcode, name: 'Nome só para conferência', price: '7.50', start: day(0), end: day(10) };
+    const preview = await importAs(a.admin, null, [row], false);
+    expect(preview).toMatchObject({ applied: false, total: 1, created: 1, replaced: 0, unchanged: 0, failed: 0, errors: [], warnings: [] });
+    expect(await promos(item.id)).toHaveLength(0);
+
+    const applied = await importAs(a.admin, null, [row], true);
+    expect(applied).toMatchObject({ applied: true, created: 1, failed: 0 });
+    const [saved] = await promos(item.id);
+    expect(saved).toMatchObject({ kind: 'promotion', level: 'product', branch_id: null, stacking: 'exclusive', percent: null });
+    expect(Number(saved.promo_price)).toBe(7.5);
+    expect(saved.name).toMatch(/^Promoção Produto /);
+    const brt = (value) => new Date(new Date(value).getTime() - 3 * 3600_000).toISOString();
+    expect(brt(saved.valid_from)).toBe(`${day(0)}T00:00:00.000Z`);
+    expect(brt(saved.valid_to)).toBe(`${day(11)}T00:00:00.000Z`);
+    // (10,00 − 7,50) × 2 = 5,00 de desconto.
+    expect(await discountOf(item.id, 2)).toBe(500);
+  });
+
+  it('cada linha vale por si: código desconhecido, valor, datas e promoção terminada ficam de fora com o motivo', async () => {
+    const good = await product();
+    const other = await product();
+    const rows = [
+      { line: 2, barcode: '0000000000000', price: '5', start: day(0), end: day(5) },
+      { line: 3, barcode: '', price: '5', start: day(0), end: day(5) },
+      { line: 4, barcode: other.barcode, price: 'abc', start: day(0), end: day(5) },
+      { line: 5, barcode: other.barcode, price: '0', start: day(0), end: day(5) },
+      { line: 6, barcode: other.barcode, price: '5', start: day(0), end: '2026-13-01' },
+      { line: 7, barcode: other.barcode, price: '5', start: '15/12/2026', end: day(5) },
+      { line: 8, barcode: other.barcode, price: '5', start: day(5), end: day(1) },
+      { line: 9, barcode: other.barcode, price: '5', start: day(-10), end: day(-1) },
+      { line: 10, barcode: good.barcode, price: '6', start: day(0), end: day(5) },
+    ];
+    const result = await importAs(a.admin, a.branch1.id, rows, true);
+    expect(result).toMatchObject({ total: 9, created: 1, failed: 8 });
+    expect(result.errors.map((e) => [e.line, e.sqlstate, e.detail])).toEqual([
+      [2, 'FA563', null], [3, 'FA563', null], [4, 'FA532', 'vlr_promocao'], [5, 'FA567', null],
+      [6, 'FA564', 'data_final'], [7, 'FA564', 'data_inicio'], [8, 'FA565', null], [9, 'FA566', null],
+    ]);
+    expect(await promos(other.id)).toHaveLength(0);
+    expect((await promos(good.id))[0].branch_id).toBe(a.branch1.id);
+  });
+
+  it('importar de novo: igual fica; preço novo no período substitui; outra abrangência é outra promoção', async () => {
+    const item = await product();
+    const row = { line: 2, barcode: item.barcode, price: '8', start: day(0), end: day(10) };
+    await importAs(a.admin, null, [row], true);
+    expect(await importAs(a.admin, null, [row], true)).toMatchObject({ created: 0, replaced: 0, unchanged: 1 });
+
+    const replaced = await importAs(a.admin, null, [{ ...row, price: '6.5', start: day(2) }], true);
+    expect(replaced).toMatchObject({ created: 0, replaced: 1, unchanged: 0 });
+    const all = await promos(item.id);
+    expect(all).toHaveLength(2);
+    expect(all[0].deleted_at).not.toBeNull();
+    expect(all[1].deleted_at).toBeNull();
+    expect(Number(all[1].promo_price)).toBe(6.5);
+
+    // Promoção só da filial não mexe na da rede: as duas ficam, e a de maior desconto vale.
+    expect(await importAs(a.admin, a.branch1.id, [{ ...row, price: '9' }], true)).toMatchObject({ created: 1 });
+    expect((await promos(item.id)).filter((r) => r.deleted_at === null)).toHaveLength(2);
+
+    // Mesmo produto duas vezes na planilha, com períodos que se cruzam: vale a última linha.
+    const twice = await importAs(a.admin, null, [{ ...row, price: '7' }, { ...row, line: 3, price: '5' }], true);
+    expect(twice).toMatchObject({ replaced: 2, failed: 0 });
+    const network = (await promos(item.id)).filter((r) => r.deleted_at === null && r.branch_id === null);
+    expect(network.map((r) => Number(r.promo_price))).toEqual([5]);
+  });
+
+  it('valor da promoção igual ou acima do preço entra com o aviso de que não dá desconto hoje', async () => {
+    const item = await product();
+    const result = await importAs(a.admin, a.branch1.id, [
+      { line: 2, barcode: item.barcode, price: '10', start: day(0), end: day(3) },
+    ], true);
+    expect(result).toMatchObject({ created: 1, warnings: [{ line: 2, barcode: item.barcode }] });
+    const [saved] = await promos(item.id);
+    expect(await appliedRules(item.id)).not.toContain(saved.id);
+  });
+
+  it('sem permissão de regras não importa; filial de outro grupo também não', async () => {
+    const item = await product();
+    const row = { line: 2, barcode: item.barcode, price: '5', start: day(0), end: day(3) };
+    await expect(importAs(operator, a.branch1.id, [row], false)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(importAs(a.admin, b.branch1.id, [row], false)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(importAs(a.admin, null, [], false)).rejects.toSatisfy(hasCode('FA005'));
+  });
+
+  it('o preço da promoção não muda depois de gravado (a troca é por outra promoção)', async () => {
+    const item = await product();
+    await importAs(a.admin, null, [{ line: 2, barcode: item.barcode, price: '5', start: day(0), end: day(3) }], true);
+    const [saved] = await promos(item.id);
+    await expect(ownerPool.query('UPDATE discount_rule SET promo_price = 4 WHERE id = $1', [saved.id])).rejects.toThrow();
+    await expect(ownerPool.query(
+      "INSERT INTO discount_rule (economic_group_id, name, kind, level, promo_price, stacking, valid_to) VALUES ($1, 'x', 'product', 'store_default', 5, 'cumulative', now() + interval '1 day')",
+      [a.group.id],
+    )).rejects.toThrow(/discount_rule_fields_check/);
   });
 });
