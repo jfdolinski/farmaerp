@@ -100,6 +100,33 @@ const catalogCodeOf = (error: unknown): string | null => {
   return typeof code === 'string' && /^FA[0-9]{3}$/.test(code) ? code : null;
 };
 
+const NETWORK_CODES = /^(ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|EPIPE)$/;
+
+/**
+ * Motivo da falha da busca em texto para a tela, sem dado pessoal: só o tipo da falha e o código
+ * técnico (HTTP, rede ou TLS). Erro do catálogo que não é o FA944 já tem a própria mensagem.
+ */
+export function failureReason(error: unknown): string | null {
+  if (error instanceof AppError) {
+    if (error.code !== 'FA944') return null;
+    const cause = error.cause instanceof Error ? error.cause.message : '';
+    const http = /^HTTP ([0-9]{3})$/.exec(cause)?.[1];
+    if (http === '403') return 'A Sefaz recusou o acesso (HTTP 403). Confira se o certificado digital é o do CNPJ da filial.';
+    if (http) return `A Sefaz respondeu com erro (HTTP ${http}).`;
+    if (cause === 'tempo esgotado') return 'A Sefaz não respondeu em 30 segundos. Ela pode estar fora do ar ou bloqueando o endereço do servidor.';
+    const code = /^conexão: ([A-Z0-9_]{3,60})$/.exec(cause)?.[1];
+    if (code && NETWORK_CODES.test(code)) {
+      return `O servidor não conseguiu conectar à Sefaz (${code}). Ela pode estar fora do ar ou bloqueando o endereço do servidor.`;
+    }
+    if (code) return `A conexão segura com a Sefaz falhou (${code}).`;
+    return 'A comunicação com a Sefaz falhou.';
+  }
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{3,60}$/.test(code)
+    ? `O sistema não conseguiu preparar ou tratar a busca (${code}).`
+    : 'O sistema não conseguiu preparar ou tratar a busca.';
+}
+
 /**
  * Download automático das NF-e de compra (NFeDistribuicaoDFe) e ciência da operação.
  * A cada minuto busca as filiais ligadas que já podem buscar e consulta as chaves pendentes.
@@ -200,7 +227,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       await finish({ status: '138', message: 'Documentos localizados', ultNsu: lastNsu, waitMinutes: 1 });
     } catch (error) {
       this.logger.pino.warn({ context: 'DfeService', branchId: branch.branch_id, err: error }, 'download da filial falhou');
-      await finish({ ultNsu: lastNsu, error: codeOf(error), message: null, waitMinutes: 15 }).catch(() => undefined);
+      await finish({ ultNsu: lastNsu, error: codeOf(error), message: failureReason(error), waitMinutes: 15 }).catch(() => undefined);
     }
   }
 

@@ -218,6 +218,14 @@ button.danger[type="submit"] {
   background: var(--danger);
 }
 
+/* Sem isto, o botão vermelho de enviar fica com o fundo do botão comum ao passar o dedo ou o mouse. */
+button.danger:hover:not(:disabled),
+button.danger[type="submit"]:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: #ffffff;
+  background: color-mix(in srgb, var(--danger) 85%, #000000);
+}
+
 .appHeader {
   display: flex;
   flex-wrap: wrap;
