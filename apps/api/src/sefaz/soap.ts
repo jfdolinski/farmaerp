@@ -1,12 +1,16 @@
 import { request } from 'node:https';
 import { rootCertificates } from 'node:tls';
 import { ICP_BRASIL_ROOTS } from './icp-brasil-roots.js';
+import { LETS_ENCRYPT_ROOTS } from './lets-encrypt-roots.js';
 import { AppError } from '../observability/app-error.js';
 
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
-/** Raízes do Node e as da ICP-Brasil (a Sefaz-PR, por exemplo, usa certificado da ICP-Brasil). */
-const SEFAZ_CA = [...rootCertificates, ...ICP_BRASIL_ROOTS];
+/**
+ * Raízes do Node, as da ICP-Brasil (a Sefaz-PR, por exemplo, usa certificado da ICP-Brasil) e as
+ * novas da Let's Encrypt (o serviço de eventos do Ambiente Nacional).
+ */
+const SEFAZ_CA = [...rootCertificates, ...ICP_BRASIL_ROOTS, ...LETS_ENCRYPT_ROOTS];
 
 export interface ClientCertificate {
   pfx: Buffer;
