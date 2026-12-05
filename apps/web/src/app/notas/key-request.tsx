@@ -25,6 +25,9 @@ const keyText = (key: string) => key.replace(/(.{4})/g, "$1 ").trim();
 const whenText = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
+/** Espera até a próxima tentativa: 10 minutos a mais a cada tentativa, no máximo 60 (a mesma conta do banco). */
+export const nextWaitMinutes = (attempts: number) => Math.min(10 * Math.max(attempts, 1), 60);
+
 function Situation({ row }: { row: KeyRequestRow }) {
   if (row.status === "done" && row.invoice_id) {
     return (
@@ -49,7 +52,7 @@ function Situation({ row }: { row: KeyRequestRow }) {
         {" "}
         {row.attempts === 0
           ? "Sai em instantes."
-          : `${row.awareness_at ? "Ciência registrada. " : ""}Tentativa ${row.attempts}; a próxima em até 10 minutos.`}
+          : `${row.awareness_at ? "Ciência registrada. " : ""}Tentativa ${row.attempts}; a próxima em até ${nextWaitMinutes(row.attempts)} minutos.`}
         {row.message ? ` Última resposta: ${row.message}` : ""}
       </small>
     </>
