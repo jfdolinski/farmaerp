@@ -237,6 +237,7 @@ Future<void> main() async {
   final pdfDirectory = Directory(
     '${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}comprovantes',
   );
+  applyReceiptWidth(database);
   final pos = PosController(
     nfce: nfceEmitter,
     database: database,

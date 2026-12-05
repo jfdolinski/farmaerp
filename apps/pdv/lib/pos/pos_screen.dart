@@ -36,6 +36,7 @@ import 'product_info.dart';
 import 'product_results.dart';
 import 'profit_dot.dart';
 import 'quote_panels.dart';
+import 'receipt.dart';
 import 'seller_lock.dart';
 import 'return_dialog.dart';
 import 'sale_search_dialog.dart';
@@ -2103,33 +2104,54 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   }
 }
 
-/// Escolha da impressora do comprovante: térmica (ESC/POS) pela fila do Windows ou PDF.
-Future<String?> choosePrinter(
+/// Escolha da impressora do comprovante: térmica (ESC/POS) pela fila do Windows ou PDF, e a largura
+/// da bobina da térmica (48 ou 42 colunas).
+Future<({String printer, int columns})?> choosePrinter(
   BuildContext context, {
   required List<String> printers,
   required String? current,
+  int columns = 48,
 }) {
-  return showDialog<String>(
+  var chosen = receiptWidthChoices.contains(columns) ? columns : 48;
+  return showDialog<({String printer, int columns})>(
     context: context,
     builder: (context) => PdvWindow(
       size: PdvWindowSize.compact,
       title: 'Impressora do comprovante',
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            key: const Key('printer-pdf'),
-            autofocus: true,
-            onTap: () => Navigator.pop(context, 'pdf'),
-            title: Text('Salvar em PDF${current == null || current == 'pdf' ? ' (em uso)' : ''}'),
-          ),
-          for (final name in printers)
+      content: StatefulBuilder(
+        builder: (context, setState) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             ListTile(
-              onTap: () => Navigator.pop(context, 'escpos:$name'),
-              title: Text('$name (térmica ESC/POS)${current == 'escpos:$name' ? ' (em uso)' : ''}'),
+              key: const Key('printer-pdf'),
+              autofocus: true,
+              onTap: () => Navigator.pop(context, (printer: 'pdf', columns: chosen)),
+              title: Text('Salvar em PDF${current == null || current == 'pdf' ? ' (em uso)' : ''}'),
             ),
-          if (printers.isEmpty) const Text('Nenhuma impressora instalada no Windows.'),
-        ],
+            for (final name in printers)
+              ListTile(
+                onTap: () => Navigator.pop(context, (printer: 'escpos:$name', columns: chosen)),
+                title: Text('$name (térmica ESC/POS)${current == 'escpos:$name' ? ' (em uso)' : ''}'),
+              ),
+            if (printers.isEmpty) const Text('Nenhuma impressora instalada no Windows.'),
+            if (printers.isNotEmpty) ...[
+              const Divider(),
+              const Text('Largura do papel da térmica'),
+              const SizedBox(height: 8),
+              SegmentedButton<int>(
+                key: const Key('printer-columns'),
+                segments: const [
+                  ButtonSegment(value: 48, label: Text('48 colunas (padrão)')),
+                  ButtonSegment(value: 42, label: Text('42 colunas')),
+                ],
+                selected: {chosen},
+                onSelectionChanged: (value) => setState(() => chosen = value.first),
+              ),
+              const SizedBox(height: 8),
+              const Text('Se o comprovante sair com as linhas quebradas, escolha 42 colunas e depois a impressora.'),
+            ],
+          ],
+        ),
       ),
     ),
   );

@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/receipt_raster.dart';
+import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Layout do cupom: itens em colunas numa linha só, nenhuma linha quebrada (a que não cabe sai na
@@ -17,6 +19,8 @@ ReceiptItem item(String code, String name, {int qty = 1000, int unit = 2384, int
 );
 
 void main() {
+  tearDown(() => setReceiptWidth(48));
+
   test('descrição com no máximo 15 caracteres, terminando em "..." quando corta', () {
     expect(receiptName('STILGRIP CHA 5 ENV 5G', 15), 'STILGRIP CHA...');
     expect(receiptName('STILGRIP CHA 5 ENV 5G', 15).length, 15);
@@ -104,5 +108,46 @@ void main() {
     // O QR ocupa a esquerda (muito preto); o texto, a direita (algum preto).
     expect(blackIn(0, 200), greaterThan(5000));
     expect(blackIn(216, receiptDots), greaterThan(0));
+  });
+
+  test('bobina de 42 colunas: tracejado, itens e fonte menor acompanham a largura', () {
+    setReceiptWidth(42);
+    expect(receiptWidth, 42);
+    expect(receiptSmallWidth, 56);
+    expect(receiptDots, 504);
+    final lines = receiptItemTable([
+      item('523', 'STILGRIP CHA 5 ENV 5G'),
+      item('44', 'DIPIRONA 500MG', qty: 2000, discount: 300),
+    ]);
+    expect(lines[1].text, '-' * 42);
+    expect(lines.every((line) => line.text.length == 42 && !line.small), isTrue);
+    // Linha de 44 letras não cabe em 42: sai na fonte B, inteira; acima de 56 é cortada.
+    final title = 'COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL';
+    expect(ReceiptLine(title).small, isTrue);
+    final cut = String.fromCharCodes(encodeEscPos([ReceiptLine('X' * 70)]));
+    expect(cut, contains('X' * 56));
+    expect(cut, isNot(contains('X' * 57)));
+    setReceiptWidth(30); // largura desconhecida: volta ao padrão
+    expect(receiptWidth, 48);
+  });
+
+  testWidgets('janela da impressora: devolve a impressora e a largura escolhida', (tester) async {
+    ({String printer, int columns})? choice;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => choice = await choosePrinter(context, printers: ['Térmica'], current: 'pdf'),
+          child: const Text('abrir'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('48 COLUNAS (PADRÃO)'), findsOneWidget);
+    await tester.tap(find.text('42 COLUNAS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TÉRMICA (TÉRMICA ESC/POS)'));
+    await tester.pumpAndSettle();
+    expect(choice, (printer: 'escpos:Térmica', columns: 42));
   });
 }

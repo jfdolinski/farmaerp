@@ -5,8 +5,8 @@ import 'package:barcode/barcode.dart';
 
 import 'receipt.dart';
 
-/// Pontos úteis da bobina de 80 mm (72 mm a 203 dpi).
-const receiptDots = 576;
+/// Pontos úteis da bobina: 12 por coluna da fonte normal (576 em 48 colunas, 504 em 42).
+int get receiptDots => receiptWidth * 12;
 
 /// Lado do QR Code na imagem: 200 pontos, uns 25 mm (o mínimo do DANFE NFC-e).
 const _qrDots = 200;
@@ -44,7 +44,8 @@ ui.Paragraph _fitted(ReceiptLine line, double width) {
 
 /// Bloco fiscal da NFC-e como imagem de 1 bit: o QR Code à esquerda e as linhas [ReceiptLine.side]
 /// à direita, centralizados na altura. É assim que a térmica imprime o texto ao lado do QR.
-Future<MonoImage> renderQrBlock(ReceiptLine block, {int width = receiptDots}) async {
+Future<MonoImage> renderQrBlock(ReceiptLine block, {int? width}) async {
+  width ??= receiptDots;
   const textLeft = _qrDots + _gap;
   final textWidth = (width - textLeft).toDouble();
   final paragraphs = [for (final line in block.side) _fitted(line, textWidth)];

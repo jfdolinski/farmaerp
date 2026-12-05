@@ -10,12 +10,21 @@ import 'cart.dart';
 import 'credit_engine.dart';
 import 'money.dart';
 
-/// Colunas da bobina de 80 mm em fonte normal.
-const receiptWidth = 48;
+/// Larguras de bobina aceitas, em colunas da fonte normal: 48 (o comum na bobina de 80 mm) ou 42
+/// (térmicas com área de impressão menor).
+const receiptWidthChoices = [48, 42];
 
-/// Colunas na letra menor (fonte B da térmica). Linha maior que [receiptWidth] sai nela, inteira:
-/// o comprovante nunca quebra uma linha para caber.
-const receiptSmallWidth = 64;
+int _receiptWidth = 48;
+
+/// Colunas da bobina em fonte normal, conforme a impressora deste terminal.
+int get receiptWidth => _receiptWidth;
+
+/// Colunas na letra menor (fonte B da térmica): 64 na bobina de 48 colunas, 56 na de 42. Linha
+/// maior que [receiptWidth] sai nela, inteira: o comprovante nunca quebra uma linha para caber.
+int get receiptSmallWidth => _receiptWidth * 4 ~/ 3;
+
+/// Ajusta o comprovante à largura da impressora. Valor fora de [receiptWidthChoices] vira 48.
+void setReceiptWidth(int columns) => _receiptWidth = receiptWidthChoices.contains(columns) ? columns : 48;
 
 /// Linha do comprovante, com destaque opcional. [barcode] imprime o texto como código de barras
 /// (Code 128), centralizado e com o texto embaixo.
@@ -629,7 +638,7 @@ Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = co
   void text(ReceiptLine line) {
     bytes.add([0x1B, 0x61, line.center ? 1 : 0]); // ESC a: alinhamento
     bytes.add([0x1B, 0x45, line.bold ? 1 : 0]); // ESC E: negrito
-    bytes.add([0x1B, 0x4D, line.small ? 1 : 0]); // ESC M: fonte A (48 colunas) ou B (64)
+    bytes.add([0x1B, 0x4D, line.small ? 1 : 0]); // ESC M: fonte A (48 ou 42 colunas) ou B (64 ou 56)
     final content = line.text.length > receiptSmallWidth ? line.text.substring(0, receiptSmallWidth) : line.text;
     for (final char in content.split('')) {
       final code = char.codeUnitAt(0);

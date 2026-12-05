@@ -19,6 +19,18 @@ import 'windows_printer.dart';
 /// Configuração da impressora guardada no banco local: `pdf` ou `escpos:` + o nome da impressora no Windows.
 const printerSetting = 'printer';
 
+/// Largura da bobina da térmica guardada no banco local: `48` (padrão) ou `42` colunas.
+const printerColumnsSetting = 'printer_columns';
+
+/// Colunas da térmica deste terminal (48 quando nada foi escolhido).
+int configuredPrinterColumns(LocalDatabase database) => int.tryParse(database.setting(printerColumnsSetting) ?? '') ?? 48;
+
+/// Deixa o comprovante na largura da impressora deste terminal. O PDF usa sempre 48 colunas.
+void applyReceiptWidth(LocalDatabase database) {
+  final thermal = database.setting(printerSetting)?.startsWith('escpos:') ?? false;
+  setReceiptWidth(thermal ? configuredPrinterColumns(database) : 48);
+}
+
 /// Impressora configurada neste terminal. Sem configuração, o comprovante vai para PDF.
 ReceiptPrinter configuredPrinter(LocalDatabase database, Directory pdfDirectory) {
   final value = database.setting(printerSetting);
@@ -76,8 +88,16 @@ class PdvHome extends StatelessWidget {
           onDisplaySettings: display == null ? null : () => showDisplaySettings(context, display!),
           onCustomerDisplay: customerDisplay == null ? null : () => showCustomerDisplaySettings(context, pos, customerDisplay!),
           onPrinterSettings: () async {
-            final choice = await choosePrinter(context, printers: listPrinters(), current: database.setting(printerSetting));
-            if (choice != null) database.setSetting(printerSetting, choice);
+            final choice = await choosePrinter(
+              context,
+              printers: listPrinters(),
+              current: database.setting(printerSetting),
+              columns: configuredPrinterColumns(database),
+            );
+            if (choice == null) return;
+            database.setSetting(printerSetting, choice.printer);
+            database.setSetting(printerColumnsSetting, '${choice.columns}');
+            applyReceiptWidth(database);
           },
         );
         if (tablet == null) return screen;
