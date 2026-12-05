@@ -34,6 +34,9 @@ import { dfeEndpoints, dfeEnvironment, UF_CODES } from './sefaz-config.js';
 import { ClientCertificate, httpsCall, postSoap } from './soap.js';
 
 const TICK_MS = 60_000;
+/** Busca pela chave que só achou o resumo: a Sefaz libera o XML completo um tempo depois da ciência. */
+export const SUMMARY_ONLY = 'A Sefaz já tem a nota, mas ainda não liberou o XML completo.';
+
 // Uma rodada busca até 10 páginas (500 documentos) por filial; o resto fica para o minuto seguinte.
 const MAX_PAGES = 10;
 // A Sefaz pede uma hora entre as buscas sem documentos; a folga cobre a diferença de relógio.
@@ -429,8 +432,9 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         await result('FA648', getError('FA648').message);
       } else if (!arrived) {
         // Só o resumo (138), nada ainda (137) ou recusa da Sefaz: o banco decide se espera ou encerra.
-        // O "documento localizado" do resumo não vai para a tela, que ainda mostra a busca.
-        await result(distribution.status, distribution.status === '138' ? null : distribution.message || null);
+        // O "documento localizado" do resumo não vai para a tela, que ainda mostra a busca: no lugar
+        // vai o aviso de que o XML ainda não saiu (e a falha de uma tentativa anterior some).
+        await result(distribution.status, distribution.status === '138' ? SUMMARY_ONLY : distribution.message || null);
       }
     } catch (error) {
       this.logger.pino.warn({ context: 'DfeService', branchId: request.branch_id, err: error }, 'busca pela chave falhou');
