@@ -1,0 +1,217 @@
+/* Tabela das listas: pesquisa única, páginas e editor de colunas. */
+
+.wrap {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.search {
+  flex: 1 1 280px;
+  max-width: 420px;
+  padding: 7px 12px;
+}
+
+.count {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pageSize {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.pencil {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+.pencil[aria-expanded="true"] {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.editor {
+  position: absolute;
+  z-index: 20;
+  top: 48px;
+  right: 0;
+  display: grid;
+  gap: 10px;
+  width: min(360px, 100%);
+  max-height: min(70vh, 560px);
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  animation: editorIn var(--normal) var(--ease);
+}
+
+@keyframes editorIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor {
+    animation: none;
+  }
+}
+
+.editorHead {
+  display: grid;
+  gap: 2px;
+}
+
+.editorHead span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.columnList {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.columnItem {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.columnItem:hover {
+  background: var(--subtle);
+}
+
+.columnItem[data-dragging] {
+  opacity: 0.5;
+}
+
+.columnItem button {
+  padding: 2px 8px;
+  font-size: 0.8125rem;
+}
+
+.grip {
+  color: var(--muted);
+  cursor: grab;
+}
+
+.columnName {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.editorFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.table th,
+.table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.table td[data-num],
+.table th[data-num] {
+  text-align: right;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort[aria-pressed="true"] {
+  color: var(--foreground);
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover td {
+  background: var(--subtle);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
