@@ -68,6 +68,21 @@ abstract class StaffApi {
 
   /// As últimas presenças da pessoa (entries).
   Future<Map<String, dynamic>> myAttendance(String token);
+
+  /// Recebimento de notas: as filiais em que a pessoa recebe (branches) e os últimos recebimentos dela (recent).
+  Future<Map<String, dynamic>> goodsReceiptHome(String token);
+
+  /// Confere a chave lida no DANFE e devolve os dados da nota (fornecedor, número, valor).
+  Future<Map<String, dynamic>> checkReceiptKey(String token, {required String branchId, required String accessKey});
+
+  /// Registra a entrega: as notas lidas e os volumes. O mesmo [id] reenviado não grava de novo.
+  Future<Map<String, dynamic>> registerGoodsReceipt(
+    String token, {
+    required String id,
+    required String branchId,
+    required List<String> accessKeys,
+    required int volumes,
+  });
 }
 
 class HttpStaffApi implements StaffApi {
@@ -179,4 +194,20 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<Map<String, dynamic>> myAttendance(String token) => _map('/staff-app/attendance', token: token);
+
+  @override
+  Future<Map<String, dynamic>> goodsReceiptHome(String token) => _map('/staff-app/goods-receipts', token: token);
+
+  @override
+  Future<Map<String, dynamic>> checkReceiptKey(String token, {required String branchId, required String accessKey}) =>
+      _map('/staff-app/goods-receipts/check', token: token, body: {'branchId': branchId, 'accessKey': accessKey});
+
+  @override
+  Future<Map<String, dynamic>> registerGoodsReceipt(
+    String token, {
+    required String id,
+    required String branchId,
+    required List<String> accessKeys,
+    required int volumes,
+  }) => _map('/staff-app/goods-receipts', token: token, body: {'id': id, 'branchId': branchId, 'accessKeys': accessKeys, 'volumes': volumes});
 }

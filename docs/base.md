@@ -149,6 +149,7 @@ Documento de estruturação da base do sistema. Stack: Flutter (PDV, multiplataf
 - Metas por filial, funcionário e período (faturamento, quantidade, produto, fabricante), em tempo real.
 - Comissões pelo grupo de comissão e motor de regras, extrato venda a venda, devoluções descontadas.
 - Comparecimento por geolocalização com raio por filial; não é ponto.
+- Recebimento de notas: o recebedor lê o código de barras do DANFE de cada nota do entregador (várias em seguida) e informa os volumes; a central confere se a nota é da filial pelo XML ou pelo resumo da Sefaz (a chave traz o CNPJ do emitente, não o da loja), registra quem recebeu e busca sozinha a nota que ainda não tem.
 - Visibilidade conforme permissões e filiais habilitadas.
 
 ## Etapa 7 – Financeiro do cliente

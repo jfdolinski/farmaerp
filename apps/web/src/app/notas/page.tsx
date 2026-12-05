@@ -7,7 +7,8 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { AwarenessList, SummaryRow, UploadForm } from "./ui";
 import { EntryPanel, type Panel } from "./entry-panel";
-import { dateText } from "./format";
+import { dateText, dateTimeText, moneyText } from "./format";
+import { cnpjText } from "../fornecedores/format";
 import { CorrectionDaysForm } from "./correction-ui";
 import { KeyRequestPanel, type KeyRequestRow } from "./key-request";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
@@ -27,6 +28,24 @@ interface CorrectionRow {
   overdue: boolean;
   created_at: string;
   lines: number;
+}
+
+/** Entrega recebida na loja pelo Suri Equipe: quem recebeu, quando, os volumes e as notas. */
+interface ReceiptRow {
+  id: string;
+  branchName: string;
+  receivedAt: string;
+  receivedByName: string;
+  volumes: number;
+  invoices: {
+    accessKey: string;
+    number: number;
+    series: number;
+    emitterCnpj: string;
+    supplierName: string | null;
+    invoiceId: string | null;
+    total: number | null;
+  }[];
 }
 
 const CORRECTION_STATUS: Record<CorrectionRow["status"], string> = {
@@ -94,7 +113,9 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
       attention: overdue > 0 || (corrections.ok && corrections.data.some((row) => row.status === "open" || row.status === "received")),
     },
   ];
+  tabs.push({ id: "recebimentos", label: "Recebidas na loja" });
   const tab = activeTab(tabs, aba);
+  const receipts = tab === "recebimentos" ? await apiFetch<ReceiptRow[]>("/admin/goods-receipts") : null;
   const panel = tab === "notas" ? (requested ?? (await loadPanel())) : null;
   const setting = tab === "correcoes" ? await apiFetch<{ reminder_days: number; can_edit: boolean }>("/admin/purchase-correction-setting") : null;
   // Busca pela chave: só na aba de entrada e para quem cuida das compras.
@@ -105,7 +126,7 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
           apiFetch<KeyRequestRow[]>("/admin/purchase-key-requests"),
         ])
       : [null, null];
-  const main = panel ?? (tab === "correcoes" ? corrections : summaries);
+  const main = panel ?? receipts ?? (tab === "correcoes" ? corrections : summaries);
   if (!main.ok) redirectIfNeeded(main.error, "/notas");
 
   return (
@@ -189,6 +210,61 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
               </section>
             )}
           </>
+        )}
+        {tab === "recebimentos" && receipts && (
+          <section className={styles.card}>
+            <h2>Notas recebidas na loja</h2>
+            <p className={styles.hint}>
+              Quando a mercadoria chega, o recebedor lê no Suri Equipe o código de barras de cada nota e informa os volumes. Aqui
+              fica quem recebeu, quando e o que veio em cada entrega. A nota que o sistema ainda não tinha é buscada na Sefaz
+              sozinha.
+            </p>
+            {!receipts.ok && <ErrorNotice error={receipts.error} />}
+            {receipts.ok && receipts.data.length === 0 && <p className={styles.hint}>Nenhum recebimento registrado.</p>}
+            {receipts.ok && receipts.data.length > 0 && (
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Recebida em</th>
+                      <th>Filial</th>
+                      <th>Recebedor</th>
+                      <th>Volumes</th>
+                      <th>Notas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {receipts.data.map((row) => (
+                      <tr key={row.id}>
+                        <td>{dateTimeText(row.receivedAt)}</td>
+                        <td>{row.branchName}</td>
+                        <td>{row.receivedByName}</td>
+                        <td>{row.volumes}</td>
+                        <td>
+                          {row.invoices.map((invoice) => (
+                            <div key={invoice.accessKey}>
+                              {invoice.invoiceId ? (
+                                <Link href={`/notas/${invoice.invoiceId}`}>
+                                  {invoice.number} / {invoice.series}
+                                </Link>
+                              ) : (
+                                <>
+                                  {invoice.number} / {invoice.series}
+                                </>
+                              )}{" "}
+                              · {invoice.supplierName ?? `CNPJ ${cnpjText(invoice.emitterCnpj)}`}
+                              {invoice.total !== null && ` · ${moneyText(invoice.total)}`}
+                              {!invoice.invoiceId && <small className={styles.warning}> · aguardando o XML</small>}
+                            </div>
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         )}
         {tab === "notas" && panel && (
           <>

@@ -35,6 +35,10 @@ void main() {
     expect(manifest, isNot(contains('android:scheme="http')));
   });
 
+  test('a câmera está liberada para ler o código de barras das notas', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.CAMERA'));
+  });
+
   test('a localização é pedida só em uso, sem acompanhamento em segundo plano', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));
