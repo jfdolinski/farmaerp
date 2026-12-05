@@ -158,5 +158,9 @@ describe('ciência da operação', () => {
     expect(parseEventResponse(response('650', 'Evento de Ciencia da Operacao para NF-e Cancelada'))).toMatchObject({ registered: false, status: '650' });
     const lotRejected = '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><nfeResultMsg><retEnvEvento><cStat>215</cStat><xMotivo>Falha no schema XML</xMotivo></retEnvEvento></nfeResultMsg></soap:Body></soap:Envelope>';
     expect(parseEventResponse(lotRejected)).toEqual({ registered: false, status: '215', message: 'Falha no schema XML', protocol: null });
+    // O Ambiente Nacional responde dentro de nfeRecepcaoEventoNFResult.
+    const national = response('135').replaceAll('nfeResultMsg', 'nfeRecepcaoEventoNFResult');
+    expect(parseEventResponse(national)).toMatchObject({ registered: true, status: '135', protocol: '891260000000001' });
+    expect(() => parseEventResponse('<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><outro/></soap:Body></soap:Envelope>')).toThrow();
   });
 });
