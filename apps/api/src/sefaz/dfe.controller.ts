@@ -30,6 +30,18 @@ export class DfeController {
     return { status: 'ok' };
   }
 
+  /** Ciência automática: a rotina manifesta a ciência em nome da empresa em cada nota nova da filial. */
+  @Post('branches/:id/dfe-awareness')
+  @ClientOnly()
+  @HttpCode(200)
+  async setAutoAwareness(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const branchId = requireUuid(id);
+    const { enabled } = asBody(rawBody);
+    if (typeof enabled !== 'boolean') throw new AppError('FA005');
+    await this.database.withContext((client) => client.query('SELECT app.set_dfe_auto_awareness($1, $2)', [branchId, enabled]));
+    return { status: 'ok' };
+  }
+
   @Get('purchase-summaries')
   summaries(@Query('branch') branch?: string) {
     const branchId = branch ? requireUuid(branch) : null;

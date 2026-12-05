@@ -50,9 +50,9 @@ function serverCertificate() {
 const zip = (xml: string) => gzipSync(Buffer.from(xml, 'utf8')).toString('base64');
 const digestOf = (xml: string) => /<DigestValue>([^<]+)<\/DigestValue>/.exec(xml)?.[1] ?? '';
 const nsu = (value: number) => String(value).padStart(15, '0');
-const summaryOf = (nfe: { key: string; xml: string; emitterCnpj: string }, situation = 1) =>
+const summaryOf = (nfe: { key: string; xml: string; emitterCnpj: string }, situation = 1, issuedAt = '2026-11-20T10:00:00-03:00') =>
   `<resNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01"><chNFe>${nfe.key}</chNFe><CNPJ>${nfe.emitterCnpj}</CNPJ>` +
-  `<xNome>DISTRIBUIDORA BAIXADA LTDA</xNome><IE>110042490114</IE><dhEmi>2026-11-20T10:00:00-03:00</dhEmi><tpNF>1</tpNF>` +
+  `<xNome>DISTRIBUIDORA BAIXADA LTDA</xNome><IE>110042490114</IE><dhEmi>${issuedAt}</dhEmi><tpNF>1</tpNF>` +
   `<vNF>21.00</vNF><digVal>${digestOf(nfe.xml)}</digVal><dhRecbto>2026-11-20T10:00:05-03:00</dhRecbto>` +
   `<nProt>135260000000001</nProt><cSitNFe>${situation}</cSitNFe></resNFe>`;
 const cancellation = (key: string) =>
@@ -278,6 +278,72 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     received.length = 0;
     await app.get(DfeService).runKeyRequests();
     expect(received).toEqual([]);
+  });
+
+  it('ciência automática: a rotina dá a ciência do resumo novo e o XML chega sem clique', async () => {
+    expect(codeOf(await call('post', `/admin/branches/${CENTRO}/dfe-awareness`, OPERATOR).send({ enabled: true }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/branches/${CENTRO}/dfe-awareness`).send({ enabled: 1 }).expect(422))).toBe('FA005');
+    await call('post', `/admin/branches/${CENTRO}/dfe-awareness`).send({ enabled: true }).expect(200);
+    expect(await status()).toMatchObject({ auto_awareness: true, sefaz_environment: 2 });
+
+    // J chega como resumo de ontem; K também, mas a Sefaz recusa a ciência.
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+    const noteJ = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `J-${randomInt(1e9)}` }] });
+    const noteK = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `K-${randomInt(1e9)}` }] });
+    await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: false }).expect(200);
+    await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
+    respond = (path, body) => {
+      if (path === '/event') {
+        return body.includes(noteK.key)
+          ? { status: 200, body: eventResponse('596', 'Rejeição: Evento apresentado fora do prazo') }
+          : { status: 200, body: eventResponse('135', 'Evento registrado e vinculado a NF-e') };
+      }
+      if (path !== '/dist') return { status: 500, body: '' };
+      if (body.includes('<ultNSU>000000000000003</ultNSU>')) {
+        return { status: 200, body: distribution('138', 5, 5, [[4, 'resNFe_v1.01', summaryOf(noteJ, 1, yesterday)], [5, 'resNFe_v1.01', summaryOf(noteK, 1, yesterday)]]) };
+      }
+      if (body.includes(`<chNFe>${noteJ.key}</chNFe>`)) return { status: 200, body: distribution('138', 0, 0, [[30, 'procNFe_v4.00', noteJ.xml]]) };
+      return { status: 200, body: distribution('137', 5, 5) };
+    };
+    received.length = 0;
+    await app.get(DfeService).tick();
+    const events = received.filter((r) => r.path === '/event');
+    const keyOf = (body: string) => /<chNFe>([0-9]{44})<\/chNFe>/.exec(body)?.[1];
+    expect(new Set(events.map((r) => keyOf(r.body)))).toEqual(new Set([noteJ.key, noteK.key]));
+    expect(events.every((r) => r.clientCertificate && r.body.includes('<SignatureValue>') && r.body.includes('<tpAmb>2</tpAmb>'))).toBe(true);
+
+    const list = (await call('get', '/admin/purchase-invoices').expect(200)).body as Json[];
+    expect(list.find((row) => row.access_key === noteJ.key)).toMatchObject({ source: 'download', confirmation: 'confirmed', status: 'review' });
+    const summaries = (await call('get', '/admin/purchase-summaries').expect(200)).body as Json[];
+    expect(summaries.some((s) => s.access_key === noteJ.key)).toBe(false);
+    expect(summaries.find((s) => s.access_key === noteK.key)).toMatchObject({
+      awareness_at: null, awareness_auto: false, awareness_message: 'Rejeição: Evento apresentado fora do prazo',
+    });
+
+    // Antes de uma hora, a recusada não é tentada de novo.
+    received.length = 0;
+    await app.get(DfeService).runAutoAwareness();
+    expect(received).toEqual([]);
+    await call('post', `/admin/branches/${CENTRO}/dfe-awareness`).send({ enabled: false }).expect(200);
+    expect(await status()).toMatchObject({ auto_awareness: false });
+  });
+
+  it('DFE_REAL_INVOICES=on busca na Sefaz de produção, com o NSU do zero', async () => {
+    process.env.DFE_REAL_INVOICES = 'on';
+    try {
+      await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: false }).expect(200);
+      await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
+      respond = () => ({ status: 200, body: distribution('137', 0, 0) });
+      received.length = 0;
+      await app.get(DfeService).syncBranches();
+      const pages = received.filter((r) => r.path === '/dist');
+      expect(pages).toHaveLength(1);
+      expect(pages[0].body).toContain('<tpAmb>1</tpAmb>');
+      expect(pages[0].body).toContain('<ultNSU>000000000000000</ultNSU>');
+      expect(await status()).toMatchObject({ sefaz_environment: 1, last_status: '137' });
+    } finally {
+      delete process.env.DFE_REAL_INVOICES;
+    }
   });
 
   it('Sefaz fora do ar fica registrada como erro, sem derrubar a rodada', async () => {
