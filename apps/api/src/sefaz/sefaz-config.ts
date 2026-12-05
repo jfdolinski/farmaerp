@@ -43,6 +43,28 @@ export function sefazEndpoints(env: NodeJS.ProcessEnv = process.env): SefazEndpo
   };
 }
 
+/**
+ * Ambiente da Sefaz usado no download das notas de compra. A produção sempre busca na produção.
+ * Fora dela, DFE_REAL_INVOICES=on faz a busca, a ciência e a consulta por chave irem à Sefaz de
+ * produção, para testar com as notas de verdade; a emissão (NFC-e e NF-e) continua na homologação.
+ */
+export function dfeEnvironment(env: NodeJS.ProcessEnv = process.env): 1 | 2 {
+  if (sefazEnvironment() === 1) return 1;
+  return env.DFE_REAL_INVOICES === 'on' ? 1 : 2;
+}
+
+/** Endereços do download no ambiente de dfeEnvironment; a NFS-e segue o ambiente da API. */
+export function dfeEndpoints(env: NodeJS.ProcessEnv = process.env): SefazEndpoints {
+  const base = sefazEndpoints(env);
+  if (sefazEnvironment() === 1) return base;
+  const official = ENDPOINTS[dfeEnvironment(env)];
+  return {
+    ...base,
+    distribution: env.SEFAZ_DIST_URL || official.distribution,
+    event: env.SEFAZ_EVENT_URL || official.event,
+  };
+}
+
 /** Código IBGE da UF, pedido pela distribuição (cUFAutor). */
 export const UF_CODES: Record<string, string> = {
   RO: '11', AC: '12', AM: '13', RR: '14', PA: '15', AP: '16', TO: '17', MA: '21', PI: '22', CE: '23', RN: '24',

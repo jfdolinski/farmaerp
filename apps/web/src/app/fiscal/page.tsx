@@ -13,6 +13,7 @@ import {
   CertificateForm,
   CopyCertificateForm,
   CscForm,
+  DfeAwarenessToggle,
   DfeToggle,
   FiscalRow,
   NfceForm,
@@ -251,6 +252,8 @@ interface DfeRow {
   nfse_last_status: string | null;
   nfse_last_message: string | null;
   nfse_last_error: string | null;
+  auto_awareness: boolean;
+  sefaz_environment: number | null;
 }
 
 /** Situação do ADN em português. */
@@ -291,6 +294,13 @@ function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
           <strong>Desligado.</strong>
         </p>
       )}
+      {row.enabled && row.sefaz_environment && (
+        <p className={styles.hint}>
+          {row.sefaz_environment === 1
+            ? "Busca na Sefaz de produção: notas de verdade."
+            : "Busca na Sefaz de homologação: só notas de teste. As notas reais dos fornecedores não aparecem aqui."}
+        </p>
+      )}
       {row.enabled && row.last_error && (
         <p className={styles.warning}>
           {getError(row.last_error).message}{" "}
@@ -319,6 +329,15 @@ function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
         </p>
       )}
       {row.can_manage && <DfeToggle branchId={branchId} enabled={row.enabled} />}
+      {row.enabled && (
+        <p>
+          <strong>Ciência automática {row.auto_awareness ? "ligada" : "desligada"}.</strong>{" "}
+          {row.auto_awareness
+            ? "O sistema dá a ciência de cada nota nova e o XML completo chega sozinho."
+            : "Cada nota espera a ciência em Notas antes de o XML completo chegar."}
+        </p>
+      )}
+      {row.enabled && row.can_manage && <DfeAwarenessToggle branchId={branchId} enabled={row.auto_awareness} />}
     </>
   );
 }

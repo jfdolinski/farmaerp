@@ -11,6 +11,7 @@ import {
   FiscalFormState,
   setCsc,
   setDfe,
+  setDfeAwareness,
   setNfce,
   setRegime,
   setSeries,
@@ -339,6 +340,39 @@ export function DfeToggle({ branchId, enabled }: { branchId: string; enabled: bo
       <div>
         <button type="submit" className={enabled ? styles.danger : undefined} disabled={pending}>
           {enabled ? "Desligar o download automático" : "Ligar o download automático"}
+        </button>
+      </div>
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
+/**
+ * Ciência automática da filial. A ciência é uma manifestação oficial em nome da empresa, por isso
+ * ligar pede confirmação.
+ */
+export function DfeAwarenessToggle({ branchId, enabled }: { branchId: string; enabled: boolean }) {
+  const [state, action, pending] = useActionState<FiscalFormState, FormData>(setDfeAwareness, {});
+  return (
+    <form
+      action={action}
+      className={styles.stack}
+      onSubmit={(event) => {
+        if (
+          !enabled &&
+          !window.confirm(
+            "Ligar a ciência automática? O sistema vai informar à Sefaz, em nome da empresa, a ciência de cada nota nova emitida para esta filial.",
+          )
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="branchId" value={branchId} />
+      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
+      <div>
+        <button type="submit" className={enabled ? styles.danger : undefined} disabled={pending}>
+          {enabled ? "Desligar a ciência automática" : "Ligar a ciência automática"}
         </button>
       </div>
       <ErrorNotice error={state.error} />

@@ -30,7 +30,7 @@ import {
   readServiceEvent,
   readServiceInvoice,
 } from './nfse.js';
-import { sefazEndpoints, sefazEnvironment, UF_CODES } from './sefaz-config.js';
+import { dfeEndpoints, dfeEnvironment, UF_CODES } from './sefaz-config.js';
 import { ClientCertificate, httpsCall, postSoap } from './soap.js';
 
 const TICK_MS = 60_000;
@@ -66,6 +66,13 @@ interface ClaimedQuery extends SealedCertificate {
   state: string | null;
   access_key: string;
   kind: 'confirm' | 'xml';
+}
+
+interface ClaimedAwareness extends SealedCertificate {
+  summary_id: string;
+  branch_id: string;
+  cnpj: string;
+  access_key: string;
 }
 
 interface ClaimedKeyRequest extends SealedCertificate {
@@ -126,6 +133,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       await runWithContext({ traceId: uuidv7() }, async () => {
         await this.syncBranches();
+        await this.runAutoAwareness();
         await this.runQueries();
         await this.runKeyRequests();
         await this.syncServiceInvoices();
@@ -143,7 +151,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async syncBranches(): Promise<void> {
     const branches = await this.worker(async (client) =>
-      (await client.query<ClaimedBranch>('SELECT * FROM app.dfe_claim_branches(10)')).rows,
+      (await client.query<ClaimedBranch>('SELECT * FROM app.dfe_claim_branches(10, $1::smallint)', [dfeEnvironment()])).rows,
     );
     for (const branch of branches) {
       await this.syncBranch(branch);
@@ -161,12 +169,12 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     let lastNsu = branch.last_nsu;
     try {
       const certificate = certificateOf(branch);
-      const endpoints = sefazEndpoints();
+      const endpoints = dfeEndpoints();
       for (let page = 0; page < MAX_PAGES; page += 1) {
         const response = await postSoap(
           endpoints.distribution,
           DIST_ACTION,
-          distributionEnvelope({ environment: sefazEnvironment(), ufCode, cnpj: branch.cnpj, lastNsu }),
+          distributionEnvelope({ environment: dfeEnvironment(), ufCode, cnpj: branch.cnpj, lastNsu }),
           certificate,
           endpoints.ca,
         );
@@ -231,10 +239,10 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     } else if (document.schema.startsWith('procNFe')) {
       // Os dados completos e as duplicatas ficam para a rotina que lê as notas guardadas.
       const { detail: _detail, ...data } = readAuthorizedNfe(document.xml);
-      if (data.environment !== sefazEnvironment()) throw new AppError('FA928');
+      if (data.environment !== dfeEnvironment()) throw new AppError('FA928');
       await this.worker((client) =>
         client.query('SELECT app.dfe_import_invoice($1, $2::jsonb, $3, $4, $5)', [
-          branchId, JSON.stringify(data), document.xml, sha256(document.xml), sefazEnvironment() === 1,
+          branchId, JSON.stringify(data), document.xml, sha256(document.xml), dfeEnvironment() === 1,
         ]),
       );
     } else if (document.schema.startsWith('resEvento') || document.schema.startsWith('procEventoNFe')) {
@@ -250,12 +258,46 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  /**
+   * Ciência automática das filiais que ligaram a opção: a mesma manifestação da tela, dada pela
+   * rotina em cada resumo novo. Recusa da Sefaz fica no resumo; falha de rede tenta de novo depois.
+   */
+  async runAutoAwareness(): Promise<void> {
+    const summaries = await this.worker(async (client) =>
+      (await client.query<ClaimedAwareness>('SELECT * FROM app.dfe_claim_awareness($1::smallint, 10)', [dfeEnvironment()])).rows,
+    );
+    const endpoints = dfeEndpoints();
+    for (const summary of summaries) {
+      try {
+        const certificate = certificateOf(summary);
+        const response = await postSoap(
+          endpoints.event,
+          EVENT_ACTION,
+          awarenessEnvelope(
+            { environment: dfeEnvironment(), cnpj: summary.cnpj, accessKey: summary.access_key },
+            pemFromPfx(certificate.pfx, certificate.passphrase),
+          ),
+          certificate,
+          endpoints.ca,
+        );
+        const result = parseEventResponse(response);
+        await this.worker((client) =>
+          client.query('SELECT app.dfe_awareness_result($1, $2, $3, $4)', [
+            summary.summary_id, result.registered, result.protocol, result.registered ? null : result.message || `cStat ${result.status}`,
+          ]),
+        );
+      } catch (error) {
+        this.logger.pino.warn({ context: 'DfeService', branchId: summary.branch_id, err: error }, 'ciência automática falhou');
+      }
+    }
+  }
+
   /** Consulta pela chave: confirmação das notas importadas à mão e XML das que tiveram ciência. */
   async runQueries(): Promise<void> {
     const queries = await this.worker(async (client) =>
-      (await client.query<ClaimedQuery>('SELECT * FROM app.dfe_claim_queries($1::smallint, 10)', [sefazEnvironment()])).rows,
+      (await client.query<ClaimedQuery>('SELECT * FROM app.dfe_claim_queries($1::smallint, 10)', [dfeEnvironment()])).rows,
     );
-    const endpoints = sefazEndpoints();
+    const endpoints = dfeEndpoints();
     for (const query of queries) {
       const ufCode = UF_CODES[query.state ?? ''];
       if (!ufCode) continue;
@@ -263,7 +305,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         const response = await postSoap(
           endpoints.distribution,
           DIST_ACTION,
-          distributionEnvelope({ environment: sefazEnvironment(), ufCode, cnpj: query.cnpj, accessKey: query.access_key }),
+          distributionEnvelope({ environment: dfeEnvironment(), ufCode, cnpj: query.cnpj, accessKey: query.access_key }),
           certificateOf(query),
           endpoints.ca,
         );
@@ -318,13 +360,13 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     try {
       const certificate = certificateOf(request);
-      const endpoints = sefazEndpoints();
+      const endpoints = dfeEndpoints();
       if (request.needs_awareness) {
         const response = await postSoap(
           endpoints.event,
           EVENT_ACTION,
           awarenessEnvelope(
-            { environment: sefazEnvironment(), cnpj: request.cnpj, accessKey: request.access_key },
+            { environment: dfeEnvironment(), cnpj: request.cnpj, accessKey: request.access_key },
             pemFromPfx(certificate.pfx, certificate.passphrase),
           ),
           certificate,
@@ -340,7 +382,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       const response = await postSoap(
         endpoints.distribution,
         DIST_ACTION,
-        distributionEnvelope({ environment: sefazEnvironment(), ufCode, cnpj: request.cnpj, accessKey: request.access_key }),
+        distributionEnvelope({ environment: dfeEnvironment(), ufCode, cnpj: request.cnpj, accessKey: request.access_key }),
         certificate,
         endpoints.ca,
       );
@@ -384,7 +426,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     let lastNsu = branch.last_nsu;
     try {
       const certificate = certificateOf(branch);
-      const endpoints = sefazEndpoints();
+      const endpoints = dfeEndpoints();
       for (let page = 0; page < MAX_PAGES; page += 1) {
         if (page > 0) await pause(ADN_PAUSE_MS);
         const response = await httpsCall(
@@ -456,12 +498,12 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       return rows[0];
     });
     const certificate = certificateOf(target);
-    const endpoints = sefazEndpoints();
+    const endpoints = dfeEndpoints();
     const response = await postSoap(
       endpoints.event,
       EVENT_ACTION,
       awarenessEnvelope(
-        { environment: sefazEnvironment(), cnpj: target.cnpj, accessKey: target.access_key },
+        { environment: dfeEnvironment(), cnpj: target.cnpj, accessKey: target.access_key },
         pemFromPfx(certificate.pfx, certificate.passphrase),
       ),
       certificate,

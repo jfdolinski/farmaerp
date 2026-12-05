@@ -598,6 +598,8 @@ export interface SummaryRow {
   awareness_at: string | null;
   awareness_by_name: string | null;
   can_manage: boolean;
+  awareness_auto: boolean;
+  awareness_message: string | null;
 }
 
 const moneyOf = (value: string) => Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -605,7 +607,8 @@ const dayOf = (value: string) => new Date(value).toLocaleDateString("pt-BR", { t
 
 /**
  * Notas que a Sefaz mostrou e ainda não chegaram completas. A ciência é uma manifestação oficial
- * em nome da empresa: só por clique, uma nota de cada vez, mesmo quando várias são marcadas.
+ * em nome da empresa: na tela, só por clique, uma nota de cada vez, mesmo quando várias são marcadas.
+ * A filial que ligou a ciência automática (Fiscal > Download de notas) recebe a ciência pela rotina.
  */
 export function AwarenessList({ rows }: { rows: SummaryRow[] }) {
   const [selected, setSelected] = useState<string[]>([]);
@@ -672,9 +675,12 @@ export function AwarenessList({ rows }: { rows: SummaryRow[] }) {
                     {row.situation === 2 && <span className={styles.warning}>Denegada pela Sefaz</span>}
                     {row.situation === 1 && row.awareness_at && (
                       <span>
-                        Ciência dada por {row.awareness_by_name ?? "usuário"} em {dayOf(row.awareness_at)}. O XML completo
-                        chega em alguns minutos.
+                        Ciência dada {row.awareness_auto ? "pelo sistema" : `por ${row.awareness_by_name ?? "usuário"}`} em{" "}
+                        {dayOf(row.awareness_at)}. O XML completo chega em alguns minutos.
                       </span>
+                    )}
+                    {row.situation === 1 && !row.awareness_at && row.awareness_message && (
+                      <span className={styles.warning}>A Sefaz recusou a ciência automática: {row.awareness_message} </span>
                     )}
                     {canSend && (
                       <button type="button" disabled={busy} onClick={() => void send([row.id])}>

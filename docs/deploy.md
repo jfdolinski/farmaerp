@@ -14,6 +14,17 @@ Guia para publicar a homologação e, depois do login, a produção. Os nomes do
 | Primeiro acesso | Seed, com senha de exemplo | Variáveis `BOOTSTRAP_` | Variáveis `BOOTSTRAP_` |
 | Publicação | Manual | Automática após o CI na `main` | Manual |
 
+### Download de notas reais na homologação
+
+Fora da produção, o download das notas de compra busca na Sefaz de **homologação**, onde as notas reais dos fornecedores não existem. Para testar com as notas de verdade, defina `DFE_REAL_INVOICES=on` na API da homologação e implante de novo.
+
+- Vale só para o download: a busca das notas, a ciência da operação e a consulta pela chave vão à Sefaz de produção. A emissão (NFC-e e NF-e) e a NFS-e continuam no ambiente de teste.
+- A **ciência é de verdade**: fica registrada na Sefaz em nome da empresa, dada na tela ou pela ciência automática.
+- As notas chegam em conferência. Nada entra no estoque nem no financeiro sem alguém lançar a nota.
+- É uma exceção à regra "nunca dados reais": as notas dos fornecedores ficam gravadas no banco da homologação.
+- Na primeira busca depois de ligar (ou desligar), a filial recomeça do início: a Sefaz devolve as notas dos últimos 90 dias.
+- A tela **Fiscal > Download de notas** mostra em qual Sefaz a filial buscou. Em produção a variável é ignorada.
+
 **A produção ainda não deve ser publicada.** Veja [Antes de publicar a produção](#antes-de-publicar-a-produção).
 
 ## Publicar a homologação
@@ -67,6 +78,7 @@ Variáveis:
 | `STAFF_APP_MIN_VERSION` | Opcional. Versão mínima do app Suri Equipe (ex.: `0.2.0`); abaixo dela o app pede para atualizar |
 | `IMPORTS_DIR` | Opcional. Sem ela, a API usa `/data/imports` quando o volume está montado (veja "Atualizar para a importação de notas") |
 | `RELEASE_UPLOAD_TOKEN` | Segredo gerado, com ao menos 32 caracteres (o mesmo do segredo do GitHub) |
+| `DFE_REAL_INVOICES` | Opcional. `on` faz o download das notas de compra buscar na Sefaz de produção (veja "Download de notas reais na homologação") |
 | `POSTGRES_ADMIN_PASSWORD` | Senha do banco (passo 2). **Só no primeiro deploy** |
 | `BOOTSTRAP_ADMIN_EMAIL` | E-mail do primeiro administrador. **Só no primeiro deploy** |
 | `BOOTSTRAP_ADMIN_PASSWORD` | Senha inicial, com ao menos 10 caracteres. **Só no primeiro deploy** |
