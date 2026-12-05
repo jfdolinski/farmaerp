@@ -8,6 +8,7 @@ import { AddressInfo } from 'node:net';
 import { TLSSocket } from 'node:tls';
 import { gzipSync } from 'node:zlib';
 import forge from 'node-forge';
+import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
@@ -85,6 +86,19 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
   const importXml = (xml: string) =>
     call('post', '/admin/purchase-invoices').set('Content-Type', 'application/xml').send(xml).expect(201).then((r) => (r.body as Json).id as string);
   const invoice = (id: string) => call('get', `/admin/purchase-invoices/${id}`).expect(200).then((r) => r.body as Json);
+  /** Passa a espera da Sefaz: a filial volta para a fila agora (ligar de novo não adianta a busca). */
+  const requeue = async () => {
+    const db = new pg.Client({
+      host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 5432),
+      user: 'farmaerp_migrator', password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
+    });
+    await db.connect();
+    try {
+      await db.query('UPDATE branch_dfe_sync SET next_run_at = now() WHERE branch_id = $1', [CENTRO]);
+    } finally {
+      await db.end();
+    }
+  };
   const status = () => call('get', '/admin/dfe/status').expect(200).then((r) => (r.body as Json[]).find((row) => row.branch_id === CENTRO) as Json);
 
   // Notas do teste: A chega como resumo e pede ciência; B chega completa; C foi importada à mão e
@@ -292,6 +306,11 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     const noteK = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `K-${randomInt(1e9)}` }] });
     await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: false }).expect(200);
     await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
+    // Ligar de novo não fura a espera de uma hora da Sefaz.
+    received.length = 0;
+    await app.get(DfeService).syncBranches();
+    expect(received).toEqual([]);
+    await requeue();
     respond = (path, body) => {
       if (path === '/event') {
         return body.includes(noteK.key)
@@ -331,8 +350,7 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
   it('DFE_REAL_INVOICES=on busca na Sefaz de produção, com o NSU do zero', async () => {
     process.env.DFE_REAL_INVOICES = 'on';
     try {
-      await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: false }).expect(200);
-      await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
+      await requeue();
       respond = () => ({ status: 200, body: distribution('137', 0, 0) });
       received.length = 0;
       await app.get(DfeService).syncBranches();
@@ -347,9 +365,7 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
   });
 
   it('Sefaz fora do ar fica registrada como erro, sem derrubar a rodada', async () => {
-    // Desligar e ligar põe a filial de volta na fila na hora.
-    await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: false }).expect(200);
-    await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
+    await requeue();
     respond = () => ({ status: 500, body: 'fora do ar' });
     await app.get(DfeService).tick();
     expect(await status()).toMatchObject({ last_error: 'FA944', last_status: null, last_message: 'A Sefaz respondeu com erro (HTTP 500).' });
