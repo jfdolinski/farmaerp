@@ -36,7 +36,8 @@ import { ClientCertificate, httpsCall, postSoap } from './soap.js';
 const TICK_MS = 60_000;
 // Uma rodada busca até 10 páginas (500 documentos) por filial; o resto fica para o minuto seguinte.
 const MAX_PAGES = 10;
-const HOUR = 60;
+// A Sefaz pede uma hora entre as buscas sem documentos; a folga cobre a diferença de relógio.
+const HOUR = 62;
 // Pausa entre chamadas seguidas ao ADN, como fazem os clientes conhecidos da API.
 const ADN_PAUSE_MS = 1000;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

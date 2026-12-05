@@ -202,7 +202,8 @@ describe('ciência automática', () => {
       await auto(client, a.branch1);
       await ctx.worker();
       expect(await claimBranches(client, 2)).toMatchObject([{ last_nsu: '000000000000000' }]);
-      await finish(client, a.branch1, { status: '138', ultNsu: '000000000000050', maxNsu: '000000000000050', waitMinutes: 60 });
+      // Sem resposta da Sefaz (falha de conexão): ligar de novo põe a filial na fila na hora.
+      await finish(client, a.branch1, { ultNsu: '000000000000050', error: 'FA944', waitMinutes: 15 });
       const id = await record(client, a.branch1, summaryData());
       expect(await claimAwareness(client, 1)).toEqual([]);
 
@@ -215,7 +216,7 @@ describe('ciência automática', () => {
       // Mesmo ambiente: continua de onde parou.
       await due();
       expect(await claimBranches(client, 2)).toMatchObject([{ last_nsu: '000000000000050' }]);
-      await finish(client, a.branch1, { status: '137', waitMinutes: 60 });
+      await finish(client, a.branch1, { error: 'FA944', waitMinutes: 15 });
       // Outro ambiente: do zero.
       await due();
       expect(await claimBranches(client, 1)).toMatchObject([{ last_nsu: '000000000000000' }]);
@@ -223,9 +224,31 @@ describe('ciência automática', () => {
       await ctx.as(a.admin.id);
       const { rows } = await client.query('SELECT * FROM app.dfe_sync_status()');
       expect(rows.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ sefaz_environment: 1, auto_awareness: true, last_nsu: '000000000000000', max_nsu: null });
+      // A Sefaz respondeu que não há documentos: ligar de novo não fura a espera de uma hora.
+      await due();
+      expect(await claimBranches(client, 1)).toEqual([]);
       await ctx.worker();
       expect(await claimAwareness(client, 2)).toEqual([]);
       expect((await claimAwareness(client, 1)).map((row) => row.summary_id)).toEqual([id]);
+    });
+  });
+
+  it('a posição só anda para a frente, e a rejeição da Sefaz não mexe nela', async () => {
+    await session(async (client, ctx) => {
+      await certificate(client, a.branch1);
+      await enable(client, a.branch1);
+      await ctx.worker();
+      await claimBranches(client, 1);
+      await finish(client, a.branch1, { status: '138', ultNsu: '000000000000040', maxNsu: '000000000000090', waitMinutes: 1 });
+      // 656 vem com os NSU zerados.
+      await finish(client, a.branch1, { status: '656', message: 'Consumo Indevido', ultNsu: '000000000000000', maxNsu: '000000000000000', waitMinutes: 62 });
+      await ctx.as(a.admin.id);
+      const row = async () => (await client.query('SELECT * FROM app.dfe_sync_status()')).rows.find((item) => item.branch_id === a.branch1.id);
+      expect(await row()).toMatchObject({ last_status: '656', last_nsu: '000000000000040', max_nsu: '000000000000090' });
+      await ctx.worker();
+      await finish(client, a.branch1, { status: '137', ultNsu: '000000000000010', maxNsu: '000000000000095', waitMinutes: 62 });
+      await ctx.as(a.admin.id);
+      expect(await row()).toMatchObject({ last_status: '137', last_nsu: '000000000000040', max_nsu: '000000000000095' });
     });
   });
 });

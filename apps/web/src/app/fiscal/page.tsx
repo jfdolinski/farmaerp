@@ -303,7 +303,13 @@ function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
             : "Busca na Sefaz de homologação: só notas de teste. As notas reais dos fornecedores não aparecem aqui."}
         </p>
       )}
-      {row.enabled && row.last_run_at && row.last_nsu && (
+      {row.enabled && row.last_status === "656" && (
+        <p className={styles.warning}>
+          A Sefaz pediu para esperar uma hora entre as buscas. A próxima sai sozinha no horário acima; desligar e ligar
+          não adianta a busca.
+        </p>
+      )}
+      {row.enabled && row.last_run_at && row.last_nsu && (row.last_status === "137" || Number(row.max_nsu ?? 0) > 0) && (
         <p className={styles.hint}>
           {Number(row.max_nsu ?? row.last_nsu) === 0
             ? "A Sefaz não tem nenhum documento dos últimos 90 dias para este CNPJ."
