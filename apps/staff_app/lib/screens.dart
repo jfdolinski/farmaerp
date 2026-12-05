@@ -4,6 +4,7 @@ import 'app.dart';
 import 'attendance.dart';
 import 'errors.dart';
 import 'format.dart';
+import 'receiving.dart';
 import 'releases.dart';
 
 /// Marca no alto das telas de entrada.
@@ -339,6 +340,16 @@ class HomeScreen extends StatelessWidget {
               'Registre a sua presença quando estiver na filial.',
               AttendanceScreen(controller: controller),
             ),
+            if (user.can('purchases.receive')) ...[
+              const SizedBox(height: 12),
+              shortcut(
+                'home-receiving',
+                Icons.local_shipping_outlined,
+                'Receber notas',
+                'Leia o código de barras das notas que chegaram com o entregador.',
+                ReceivingScreen(controller: controller),
+              ),
+            ],
             const SizedBox(height: 12),
             ListenableBuilder(
               listenable: controller,

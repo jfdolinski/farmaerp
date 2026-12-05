@@ -43,6 +43,13 @@ class AppFailure implements Exception {
   /// O celular não conseguiu dizer onde está.
   static const locationFailed = AppFailure('FA555', 'Não foi possível obter a localização do celular.', 'Vá para um local aberto e tente de novo.');
 
+  /// Câmera sem permissão ou indisponível.
+  static const cameraDenied = AppFailure(
+    'FA572',
+    'O app não tem acesso à câmera do celular.',
+    'Permita o acesso do Suri Equipe à câmera nas configurações do celular, ou digite o código.',
+  );
+
   /// As que o app monta sozinho; um teste confere que são iguais às do catálogo.
   static const local = [
     unavailable,
@@ -53,6 +60,7 @@ class AppFailure implements Exception {
     outsideBranch,
     locationDenied,
     locationFailed,
+    cameraDenied,
   ];
 
   final String code;

@@ -10,7 +10,7 @@ const EXPECTED_TABLES = [
   'cashback_policy', 'catalog_manufacturer', 'catalog_product', 'catalog_product_barcode', 'catalog_product_image', 'catalog_product_pmc', 'catalog_product_tax', 'catalog_refresh_request', 'catalog_service_tax', 'catalog_sync_run', 'catalog_tax_fetch', 'central_nfe', 'central_nfe_series', 'channel_order_notice', 'code_counter',
   'commission_entry', 'company', 'controlled_dispensing', 'credit_account', 'credit_account_event', 'credit_allocation', 'credit_installment', 'credit_payment', 'credit_policy', 'customer', 'customer_abc', 'customer_abc_event', 'customer_address',
   'customer_agreement', 'customer_consent_event', 'customer_dependent', 'customer_group', 'customer_phone', 'customer_pin', 'customer_pin_event', 'dashboard_refresh', 'dashboard_stock_day', 'delivery_receipt', 'delivery_setting', 'dfe_document', 'discount_rule', 'document_import',
-  'document_import_note', 'economic_group', 'face_template', 'fiscal_document', 'fiscal_event', 'fiscal_number_void', 'flow_order_receipt', 'health_professional', 'import_pending_issuer', 'import_waiting_note', 'imported_sale', 'imported_sale_item',
+  'document_import_note', 'economic_group', 'face_template', 'fiscal_document', 'fiscal_event', 'fiscal_number_void', 'flow_order_receipt', 'goods_receipt', 'goods_receipt_invoice', 'health_professional', 'import_pending_issuer', 'import_waiting_note', 'imported_sale', 'imported_sale_item',
   'imported_sale_payment', 'imported_stock_note', 'imported_stock_note_item', 'limit_type', 'login_image', 'nfce_resend_request', 'nfe_correction', 'payment_form', 'payment_form_event', 'pbm_authorization', 'pbm_authorization_item', 'pbm_program', 'pbm_program_branch', 'pbm_reversal', 'pbm_reversal_item',
   'pbm_test_rule', 'pdv_auth_event', 'pdv_cart_discard', 'pdv_customer_cache', 'permission', 'platform_access', 'platform_admin', 'postal_code', 'product', 'product_barcode', 'product_barcode_channel', 'product_batch', 'product_batch_event',
   'product_branch_status', 'product_catalog_event', 'product_category', 'product_cost', 'product_group', 'product_import_price_mark', 'product_label_event', 'product_pmc', 'product_price', 'product_pricing', 'product_rule', 'product_status_event', 'product_supplier',
@@ -89,7 +89,7 @@ describe('migrations', () => {
       '0181_sales_target',
       '0182_remote_release',
       '0183_staff_device',
-      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link', '0190_pdv_customer_update', '0191_profit_indicator', '0192_dfe_auto_awareness', '0193_dfe_nsu_restart', '0194_dfe_sefaz_wait', '0195_promotion_import',
+      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link', '0190_pdv_customer_update', '0191_profit_indicator', '0192_dfe_auto_awareness', '0193_dfe_nsu_restart', '0194_dfe_sefaz_wait', '0195_promotion_import', '0196_goods_receipt',
     ]);
   });
 });

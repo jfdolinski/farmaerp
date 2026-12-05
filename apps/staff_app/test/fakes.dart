@@ -166,6 +166,49 @@ class FakeApi implements StaffApi {
 
   @override
   Future<Map<String, dynamic>> myAttendance(String token) async => historyError == null ? attendance : _fail(historyError!);
+
+  // Recebimento de notas.
+  Map<String, dynamic> receiptHome = {
+    'branches': [
+      {'id': 'branch-1', 'name': 'Loja Centro'},
+    ],
+    'recent': [],
+  };
+  Object? receiptHomeError;
+
+  /// Erro por chave na conferência (as outras passam).
+  final keyErrors = <String, Object>{};
+  Object? receiptError;
+  final checkedKeys = <({String branchId, String accessKey})>[];
+  final receipts = <({String id, String branchId, List<String> accessKeys, int volumes})>[];
+
+  @override
+  Future<Map<String, dynamic>> goodsReceiptHome(String token) async => receiptHomeError == null ? receiptHome : _fail(receiptHomeError!);
+
+  @override
+  Future<Map<String, dynamic>> checkReceiptKey(String token, {required String branchId, required String accessKey}) async {
+    checkedKeys.add((branchId: branchId, accessKey: accessKey));
+    final error = keyErrors[accessKey];
+    if (error != null) _fail(error);
+    final number = int.parse(accessKey.substring(25, 34));
+    return {
+      'accessKey': accessKey, 'known': number.isEven, 'supplierName': number.isEven ? 'Distribuidora Boa' : null,
+      'emitterCnpj': accessKey.substring(6, 20), 'number': number, 'series': 1, 'total': number.isEven ? 150.5 : null, 'issuedAt': null,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> registerGoodsReceipt(
+    String token, {
+    required String id,
+    required String branchId,
+    required List<String> accessKeys,
+    required int volumes,
+  }) async {
+    receipts.add((id: id, branchId: branchId, accessKeys: accessKeys, volumes: volumes));
+    if (receiptError != null) _fail(receiptError!);
+    return {'id': id, 'branchName': 'Loja Centro', 'receivedAt': '2026-12-05T14:00:00Z', 'volumes': volumes, 'invoices': accessKeys.length, 'searching': 0};
+  }
 }
 
 class MemoryDeviceStore implements DeviceStore {

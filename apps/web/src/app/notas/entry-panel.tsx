@@ -10,6 +10,7 @@ import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, dateTimeText, moneyText,
 
 export interface PanelRow {
   id: string;
+  branch_id: string;
   branch_name: string;
   supplier_name: string;
   emitter_cnpj: string;
@@ -40,7 +41,17 @@ export interface PanelRow {
   pending_count: number;
   for_entry: boolean;
   checkin_status: "divergent" | "done" | "accepted" | null;
+  /** Recebimento na loja, registrado pelo Suri Equipe (nulo: ainda não foi recebida). */
+  receipt: { received_at: string; received_by_name: string; volumes: number; branch_id: string; branch_name: string } | null;
   problems: string[];
+}
+
+/** "05/12/2026, 14:00 · Ana · 7 volumes" (com a filial, quando não é a da nota). */
+export function receiptText(row: Pick<PanelRow, "receipt" | "branch_id">) {
+  const receipt = row.receipt;
+  if (!receipt) return "";
+  const where = receipt.branch_id === row.branch_id ? "" : ` · na ${receipt.branch_name}`;
+  return `${dateTimeText(receipt.received_at)} · ${receipt.received_by_name} · ${receipt.volumes} ${receipt.volumes === 1 ? "volume" : "volumes"}${where}`;
 }
 
 export interface Panel {
@@ -111,6 +122,7 @@ const COLUMNS: DataTableColumn<PanelRow>[] = [
   { id: "authorized_at", label: "Autorização", sort: (r) => r.authorized_at ?? "", text: (r) => (r.authorized_at ? dateTimeText(r.authorized_at) : "") },
   { id: "created_at", label: "Chegou em", sort: (r) => r.created_at, text: (r) => dateTimeText(r.created_at) },
   { id: "source", label: "Chegou por", sort: (r) => r.source, text: (r) => ARRIVAL_LABELS[r.source] ?? r.source },
+  { id: "receipt", label: "Recebida na loja", sort: (r) => r.receipt?.received_at ?? "", text: receiptText },
   { id: "confirmation", label: "Sefaz", sort: (r) => r.confirmation, text: (r) => CONFIRMATION_LABELS[r.confirmation] ?? r.confirmation },
   { id: "status", label: "Situação", sort: (r) => r.status, text: (r) => STATUS_LABELS[r.status] ?? r.status },
   { id: "checkin", label: "Check-in", sort: (r) => r.checkin_status ?? "", text: (r) => (r.checkin_status ? CHECKIN_LABELS[r.checkin_status] : r.for_entry ? "A fazer" : "") },

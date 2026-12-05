@@ -462,7 +462,9 @@
       "commission_entry_id_uuid_v7_check",
       "platform_access_id_uuid_v7_check",
       "attendance_id_uuid_v7_check",
-      "sale_margin_id_uuid_v7_check"
+      "sale_margin_id_uuid_v7_check",
+      "goods_receipt_id_uuid_v7_check",
+      "goods_receipt_invoice_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -5077,7 +5079,8 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": [
-      "purchase_key_request_access_key_check"
+      "purchase_key_request_access_key_check",
+      "goods_receipt_invoice_access_key_check"
     ]
   },
   "FA647": {
@@ -6140,5 +6143,47 @@
     "dbConstraints": [
       "discount_rule_promo_price_check"
     ]
+  },
+  "FA568": {
+    "message": "Esta nota já foi recebida.",
+    "action": "Confira no DANFE se é a nota certa. O recebimento dela já está registrado.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA569": {
+    "message": "Esta nota é de outra filial.",
+    "action": "Confira o destinatário no DANFE e não receba a mercadoria nesta loja.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA570": {
+    "message": "Esta nota foi cancelada pelo fornecedor.",
+    "action": "Não receba a mercadoria e avise o responsável pelas compras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA571": {
+    "message": "A quantidade de volumes é inválida.",
+    "action": "Informe quantos volumes chegaram, de 1 a 9999.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "goods_receipt_volumes_check"
+    ]
+  },
+  "FA572": {
+    "message": "O app não tem acesso à câmera do celular.",
+    "action": "Permita o acesso do Suri Equipe à câmera nas configurações do celular, ou digite o código.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

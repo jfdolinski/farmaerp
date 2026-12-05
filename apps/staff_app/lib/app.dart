@@ -7,6 +7,7 @@ import 'device.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'location.dart';
+import 'scanner.dart';
 import 'screens.dart';
 import 'session.dart';
 
@@ -27,6 +28,7 @@ class AppController extends ChangeNotifier {
     required this.biometrics,
     required this.locator,
     this.alerter = const SilentAlerter(),
+    this.scanner = cameraScanner,
     this.deviceName = 'Celular Android',
   });
 
@@ -36,6 +38,9 @@ class AppController extends ChangeNotifier {
   final Biometrics biometrics;
   final Locator locator;
   final Alerter alerter;
+
+  /// Leitor de código de barras das telas de leitura (a câmera do celular).
+  final ScannerBuilder scanner;
 
   /// Nome com que este aparelho aparece na central.
   final String deviceName;

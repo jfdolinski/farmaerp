@@ -946,6 +946,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o preço da promoção, como 12,90.',
     retryable: false,
   ),
+  'FA568': ErrorCatalogEntry(
+    code: 'FA568',
+    message: 'Esta nota já foi recebida.',
+    action: 'Confira no DANFE se é a nota certa. O recebimento dela já está registrado.',
+    retryable: false,
+  ),
+  'FA569': ErrorCatalogEntry(
+    code: 'FA569',
+    message: 'Esta nota é de outra filial.',
+    action: 'Confira o destinatário no DANFE e não receba a mercadoria nesta loja.',
+    retryable: false,
+  ),
+  'FA570': ErrorCatalogEntry(
+    code: 'FA570',
+    message: 'Esta nota foi cancelada pelo fornecedor.',
+    action: 'Não receba a mercadoria e avise o responsável pelas compras.',
+    retryable: false,
+  ),
+  'FA571': ErrorCatalogEntry(
+    code: 'FA571',
+    message: 'A quantidade de volumes é inválida.',
+    action: 'Informe quantos volumes chegaram, de 1 a 9999.',
+    retryable: false,
+  ),
+  'FA572': ErrorCatalogEntry(
+    code: 'FA572',
+    message: 'O app não tem acesso à câmera do celular.',
+    action: 'Permita o acesso do Suri Equipe à câmera nas configurações do celular, ou digite o código.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
