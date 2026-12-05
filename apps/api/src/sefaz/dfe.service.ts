@@ -434,7 +434,8 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       }
     } catch (error) {
       this.logger.pino.warn({ context: 'DfeService', branchId: request.branch_id, err: error }, 'busca pela chave falhou');
-      await result(null, null).catch(() => undefined);
+      // O motivo vai para a tela; a busca continua tentando.
+      await result(null, failureReason(error)).catch(() => undefined);
     }
   }
 

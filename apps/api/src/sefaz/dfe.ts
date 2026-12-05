@@ -8,7 +8,8 @@ import { isValidAccessKey, MAX_XML_BYTES } from '../purchases/nfe-xml.js';
 const NFE_NS = 'http://www.portalfiscal.inf.br/nfe';
 const SOAP_NS = 'http://www.w3.org/2003/05/soap-envelope';
 export const DIST_ACTION = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe/nfeDistDFeInteresse';
-export const EVENT_ACTION = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4/nfeRecepcaoEvento';
+// O Ambiente Nacional chama a operação de nfeRecepcaoEventoNF (as Sefaz estaduais, de nfeRecepcaoEvento).
+export const EVENT_ACTION = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4/nfeRecepcaoEventoNF';
 /** Ciência da operação: o destinatário sabe da nota; basta para a Sefaz liberar o XML completo. */
 export const AWARENESS_EVENT = '210210';
 export const CANCELLATION_EVENT = '110111';
@@ -306,7 +307,15 @@ export interface EventResult {
 
 export function parseEventResponse(xml: string): EventResult {
   const root = parse(xml);
-  const ret = child(child(child(child(root, 'Envelope'), 'Body'), 'nfeResultMsg'), 'retEnvEvento') ?? fail('retEnvEvento ausente');
+  // O elemento em volta muda conforme o servidor: nfeRecepcaoEventoNFResult no Ambiente Nacional,
+  // nfeResultMsg nas Sefaz estaduais. Vale o retEnvEvento que estiver dentro do Body.
+  const body = child(child(root, 'Envelope'), 'Body');
+  const ret =
+    child(body, 'retEnvEvento') ??
+    Object.keys(body ?? {})
+      .map((name) => child(child(body, name), 'retEnvEvento'))
+      .find((node) => node !== undefined) ??
+    fail('retEnvEvento ausente');
   const events = (ret.retEvento ?? []) as unknown[];
   const info = child(events[0], 'infEvento');
   if (!info) {
