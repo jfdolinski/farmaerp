@@ -726,6 +726,19 @@ describe('descida para o PDV contra o banco real', () => {
     if (asOperator.status === 200) expect((asOperator.body as Json).margin).toBeNull();
     await margin({ percent: null, allowRelease: true }).expect(200);
     expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ min_margin_percent: null, min_margin_release: true });
+
+    // Faixas da cor da lucratividade: nascem desligadas, descem para o caixa e só a administração muda.
+    const bands = (body: Json, email = ADMIN_EMAIL) =>
+      request(server()).post(`/admin/branches/${BRANCH_CENTRO}/profit-bands`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
+    expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ profit_bands: null });
+    await bands({ blue: 40, green: 25.5, yellow: 10 }).expect(200);
+    expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ profit_bands: { blue: 40, green: 25.5, yellow: 10 } });
+    for (const body of [{ blue: 10, green: 25, yellow: 40 }, { blue: '40', green: 25, yellow: 10 }, { blue: 40, green: 25 }, { blue: 40, green: 25, yellow: null }, {}]) {
+      expect((await bands(body).expect(422)).body).toMatchObject({ code: 'FA562' });
+    }
+    expect((await bands({ blue: 40, green: 25, yellow: 10 }, OPERATOR_EMAIL).expect(403)).body).toMatchObject({ code: 'FA002' });
+    await bands({ blue: null, green: null, yellow: null }).expect(200);
+    expect((await pullAll(null)).find('fiscal', BRANCH_CENTRO)?.data).toMatchObject({ profit_bands: null });
   });
 
   const asManagerGet = (path: string) =>

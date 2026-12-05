@@ -28,4 +28,22 @@ void main() {
       expect(result.below, expected['below']);
     });
   }
+
+  // A cor da lucratividade do item: os mesmos casos da função do banco (app.profit_band).
+  for (final c in (cases['profit_band'] as List).cast<Map<String, dynamic>>()) {
+    test('cor: ${c['name']}', () {
+      final bands = c['bands'] as Map<String, dynamic>?;
+      expect(
+        profitBand(
+          priceCents: scaled(c['price'], 100),
+          quantityMilli: 1000,
+          costMicros: c['cost'] == null ? null : scaled(c['cost'], 1000000),
+          bands: bands == null
+              ? null
+              : (blueBp: scaled(bands['blue'], 100), greenBp: scaled(bands['green'], 100), yellowBp: scaled(bands['yellow'], 100)),
+        ),
+        c['expected'],
+      );
+    });
+  }
 }

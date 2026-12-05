@@ -11,6 +11,7 @@ import {
   setSaleSettings,
   setReturnDays,
   setMinMargin,
+  setProfitBands,
   setAuthMethods,
   setFixedSeller,
   setTerminalProfile,
@@ -498,6 +499,70 @@ export function MinMarginForm({ id, percent, release }: { id: string; percent: n
           <input name="release" type="checkbox" value="1" defaultChecked={release} />
           Aceitar a liberação de quem tem a permissão &ldquo;Liberar venda abaixo da margem mínima&rdquo;
         </label>
+        <button type="submit" disabled={pending}>
+          Salvar
+        </button>
+        <ErrorNotice error={state.error} />
+        {state.done && <p role="status">Salvo. Chega ao PDV na próxima sincronização.</p>}
+      </form>
+    </details>
+  );
+}
+
+/** Faixas da cor da lucratividade do item na filial: os três em branco deixam o indicador desligado. */
+export function ProfitBandsForm({
+  id,
+  blue,
+  green,
+  yellow,
+}: {
+  id: string;
+  blue: number | null;
+  green: number | null;
+  yellow: number | null;
+}) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(setProfitBands, {});
+  const shown = (value: number | null) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  // Campos controlados: se a central recusar, o que foi digitado continua na tela para corrigir.
+  const [typed, setTyped] = useState({
+    blue: blue === null ? "" : String(Number(blue)),
+    green: green === null ? "" : String(Number(green)),
+    yellow: yellow === null ? "" : String(Number(yellow)),
+  });
+  const field = (name: "blue" | "green" | "yellow", label: string, placeholder: string) => (
+    <label>
+      {label}
+      <input
+        name={name}
+        type="number"
+        min={0.01}
+        max={99.99}
+        step={0.01}
+        value={typed[name]}
+        onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
+        placeholder={placeholder}
+      />
+    </label>
+  );
+  return (
+    <details className={styles.reason}>
+      <summary>
+        {blue === null
+          ? "Cor da lucratividade desligada"
+          : `Cor da lucratividade: azul a partir de ${shown(blue)}%, verde de ${shown(green)}%, amarelo de ${shown(yellow)}%`}
+      </summary>
+      <form action={action} className={styles.rowForm}>
+        <input type="hidden" name="id" value={id} />
+        <p className={styles.hint}>
+          No caixa e no orçamento, cada produto ganha uma cor pela margem entre o preço à vista (já com os descontos
+          automáticos) e o custo médio: (preço − custo) ÷ preço. Abaixo do amarelo é vermelho, e vendido abaixo do custo
+          fica preto. Produto sem custo conhecido fica sem cor. Só a cor aparece, nunca o custo nem a margem, para quem
+          tem a permissão &ldquo;Ver a cor da lucratividade do item no caixa e no orçamento&rdquo;. Não aparece no
+          autoatendimento. Em branco: desligado.
+        </p>
+        {field("blue", "Azul: margem a partir de (%)", "ex.: 40")}
+        {field("green", "Verde: margem a partir de (%)", "ex.: 25")}
+        {field("yellow", "Amarelo: margem a partir de (%)", "ex.: 10")}
         <button type="submit" disabled={pending}>
           Salvar
         </button>

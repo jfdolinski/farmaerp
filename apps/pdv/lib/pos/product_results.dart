@@ -4,6 +4,7 @@ import '../ui/caps.dart';
 import '../ui/pdv_motion.dart';
 import '../local/local_database.dart' show SaleProduct;
 import 'money.dart';
+import 'profit_dot.dart';
 
 /// Lista de produtos achados pelo nome, embaixo do campo de busca. Mostra até [visibleRows] linhas
 /// (menos, se a tela for baixa) e rola sozinha para a linha escolhida com as setas não sumir.
@@ -15,6 +16,7 @@ class ProductResults extends StatefulWidget {
     required this.onPick,
     required this.onInfo,
     required this.onNetwork,
+    this.profitBand,
     this.visibleRows = 10,
   });
 
@@ -23,6 +25,9 @@ class ProductResults extends StatefulWidget {
   final ValueChanged<SaleProduct> onPick;
   final ValueChanged<SaleProduct> onInfo;
   final ValueChanged<SaleProduct> onNetwork;
+
+  /// Cor da lucratividade de cada produto (null: a lista não mostra a cor).
+  final String? Function(SaleProduct product)? profitBand;
   final int visibleRows;
 
   /// Altura de cada linha (nome e, embaixo, princípio ativo, fabricante e estoque).
@@ -109,6 +114,11 @@ class _ProductResultsState extends State<ProductResults> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (widget.profitBand?.call(product) case final band?)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ProfitDot(key: Key('profit-result-${product.code}'), band: band),
+                    ),
                   Text(product.priceCents == null ? 'Sem preço' : formatCents(product.priceCents!)),
                   IconButton(
                     key: Key('info-result-${product.code}'),

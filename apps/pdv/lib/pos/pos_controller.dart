@@ -2915,6 +2915,57 @@ class PosController extends ChangeNotifier {
       ),
   ], database.minMarginBp);
 
+  /// Permissão de ver a cor da lucratividade do item.
+  static const profitPermission = 'pdv.profit_indicator';
+
+  /// A cor da lucratividade aparece? Só com as faixas da filial, para quem tem a permissão, e nunca
+  /// no autoatendimento (quem está na tela é o cliente).
+  bool get showsProfit => screen != 'self_service' && database.profitBands != null && can(profitPermission);
+
+  /// Descontos automáticos de cada item se a venda fosse paga à vista (em dinheiro), com o cliente, o
+  /// cupom e os itens de agora. [extra]: um produto a mais, fora da venda (a busca), que vem por último.
+  List<LineDiscount> _cashDiscounts([DiscountLine? extra]) =>
+      calculateDiscounts(database.discountRules, [..._discountLines, ?extra], _discountContext(methods: const ['cash']));
+
+  /// Cores da lucratividade dos itens da venda, na ordem deles (null: sem cor). Compara o custo médio
+  /// com o preço à vista: o preço do item menos os descontos automáticos de quem paga em dinheiro e o
+  /// desconto dado no caixa. O desconto do PBM não entra (como na margem mínima) e a taxa de entrega
+  /// não tem cor. Só a cor sai daqui: o custo e a margem não aparecem para o operador.
+  List<String?> get lineProfitBands {
+    if (!showsProfit || cart.lines.isEmpty) return List.filled(cart.lines.length, null);
+    final bands = database.profitBands;
+    final cash = _cashDiscounts();
+    return [
+      for (var index = 0; index < cart.lines.length; index += 1)
+        () {
+          final line = cart.lines[index];
+          if (line.deliveryFee) return null;
+          final automatic = line.pbm == null ? cash[index].totalCents : 0;
+          final price = line.grossCents - math.min<int>(line.grossCents, automatic + line.manualDiscountCents);
+          return profitBand(priceCents: price, quantityMilli: line.quantityMilli, costMicros: line.product.costMicros, bands: bands);
+        }(),
+    ];
+  }
+
+  /// Cor da lucratividade de 1 unidade do produto, antes de entrar na venda (busca e dados do
+  /// produto): o preço à vista com os descontos automáticos que valeriam nesta venda.
+  String? profitBandFor(SaleProduct product) {
+    final price = product.priceCents;
+    if (!showsProfit || price == null || price <= 0) return null;
+    final discount = _cashDiscounts(DiscountLine(
+      line: cart.lines.length + 1,
+      quantityMilli: 1000,
+      unitPriceCents: price,
+      subject: product.discountSubject.isEmpty ? {'id': product.id} : product.discountSubject,
+    )).last.totalCents;
+    return profitBand(
+      priceCents: price - math.min(price, discount),
+      quantityMilli: 1000,
+      costMicros: product.costMicros,
+      bands: database.profitBands,
+    );
+  }
+
   /// A venda está abaixo da margem mínima e espera a liberação de outra pessoa (painel aberto).
   bool marginPending = false;
 

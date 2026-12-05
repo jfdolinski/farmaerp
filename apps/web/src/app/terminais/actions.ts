@@ -132,6 +132,22 @@ export async function setMinMargin(
   });
 }
 
+export async function setProfitBands(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  // Os três em branco desligam; aceita vírgula ou ponto.
+  const value = (name: string) => {
+    const raw = text(form, name).replace(",", ".");
+    return raw === "" ? null : Number(raw);
+  };
+  return post(`/admin/branches/${text(form, "id")}/profit-bands`, {
+    blue: value("blue"),
+    green: value("green"),
+    yellow: value("yellow"),
+  });
+}
+
 export async function setSaleSettings(
   _previous: ActionState,
   form: FormData,

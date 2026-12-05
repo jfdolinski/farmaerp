@@ -34,6 +34,7 @@ import 'display_settings.dart';
 import 'pos_dialogs.dart';
 import 'product_info.dart';
 import 'product_results.dart';
+import 'profit_dot.dart';
 import 'quote_panels.dart';
 import 'seller_lock.dart';
 import 'return_dialog.dart';
@@ -1049,6 +1050,8 @@ class _ItemsPanel extends StatelessWidget {
 
   Widget _build(BuildContext context, int visibleRows) {
     final cart = controller.cart;
+    // Cor da lucratividade de cada item (uma conta só para a lista inteira).
+    final profit = controller.lineProfitBands;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1104,6 +1107,7 @@ class _ItemsPanel extends StatelessWidget {
             },
             onInfo: (product) => dialog(() => showProductInfo(context, controller, product)),
             onNetwork: (product) => dialog(() => showNetworkStock(context, controller, product)),
+            profitBand: controller.showsProfit ? controller.profitBandFor : null,
           ),
         if (cart.checkout) _CheckoutBar(controller: controller, dialog: dialog),
         const SizedBox(height: 12),
@@ -1127,7 +1131,14 @@ class _ItemsPanel extends StatelessWidget {
                       offset: const Offset(-12, 0),
                       child: ListTile(
                       key: Key('line-$index'),
-                      leading: Text('${index + 1}'),
+                      leading: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 8,
+                        children: [
+                          Text('${index + 1}'),
+                          if (profit[index] != null) ProfitDot(key: Key('profit-$index'), band: profit[index]),
+                        ],
+                      ),
                       title: Text(line.product.name),
                       subtitle: Text(
                         [

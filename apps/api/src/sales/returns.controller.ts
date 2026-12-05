@@ -68,4 +68,22 @@ export class ReturnsController {
     );
     return { status: 'ok' };
   }
+
+  /**
+   * Faixas da lucratividade do item na filial: três percentuais em ordem decrescente (azul, verde,
+   * amarelo), ou os três vazios para desligar o indicador.
+   */
+  @Post('branches/:id/profit-bands')
+  @HttpCode(200)
+  async profitBands(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const branchId = requireUuid(id);
+    const { blue, green, yellow } = asBody(rawBody);
+    for (const value of [blue, green, yellow]) {
+      if (value !== null && (typeof value !== 'number' || !Number.isFinite(value))) throw new AppError('FA562');
+    }
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_branch_profit_bands($1, $2, $3, $4)', [branchId, blue, green, yellow]),
+    );
+    return { status: 'ok' };
+  }
 }
