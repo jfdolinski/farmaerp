@@ -42,6 +42,25 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Falha no build do Windows.' }
 
   $source = Join-Path $root 'build\windows\x64\runner\Release'
+
+  # Bibliotecas do Visual C++ (msvcp140, vcruntime140...) ao lado do executável: num Windows que
+  # nunca teve o Visual C++ Redistributable instalado, o PDV nem chega a abrir sem elas. Vão junto
+  # porque o instalador é por usuário, sem administrador, e não pode instalar o pacote da Microsoft.
+  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+  if (-not (Test-Path $vswhere)) { throw 'vswhere.exe não encontrado: instale o Visual Studio com o C++ para desktop.' }
+  $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+  if (-not $vs) { throw 'Visual Studio com as ferramentas de C++ não encontrado.' }
+  $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+    Sort-Object { [version]$_.Name } -Descending |
+    ForEach-Object { Get-ChildItem (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } |
+    Select-Object -First 1
+  if (-not $crt) { throw 'Bibliotecas do Visual C++ (VC\Redist\MSVC\...\x64\Microsoft.VC*.CRT) não encontradas.' }
+  Copy-Item (Join-Path $crt.FullName '*.dll') $source -Force
+  foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+    if (-not (Test-Path (Join-Path $source $dll))) { throw "Faltou $dll na pasta do PDV." }
+  }
+  Write-Host "Bibliotecas do Visual C++: $($crt.FullName)"
   $output = Join-Path $root 'build\installer'
   New-Item -ItemType Directory -Force $output | Out-Null
   & $iscc "/DAppVersion=$Version" "/DSourceDir=$source" "/DOutputDir=$output" (Join-Path $root 'installer\farmaerp-pdv.iss')
