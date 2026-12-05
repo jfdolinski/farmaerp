@@ -277,7 +277,7 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     const rows = await keyRequests();
     const byId = (id: string) => rows.find((r) => r.id === id) as Json;
     expect(byId(ids.E)).toMatchObject({
-      status: 'pending', attempts: 1, awareness_at: expect.any(String), access_key: noteE.key, requested_by_name: expect.any(String), message: null,
+      status: 'pending', attempts: 1, awareness_at: expect.any(String), access_key: noteE.key, requested_by_name: expect.any(String), message: 'A Sefaz já tem a nota, mas ainda não liberou o XML completo.',
     });
     expect(byId(ids.I)).toMatchObject({ status: 'failed', message: 'A Sefaz informa que esta nota foi cancelada ou denegada.' });
     expect(byId(ids.F)).toMatchObject({ status: 'done', invoice_id: expect.any(String), message: null });
