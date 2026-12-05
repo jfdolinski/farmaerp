@@ -31,6 +31,7 @@ import { AllExceptionsFilter } from './observability/all-exceptions.filter.js';
 import { AppLogger, createPinoLogger } from './observability/app-logger.js';
 import { CatalogImagesController } from './products/catalog-images.js';
 import { ProductImportController } from './products/product-import.controller.js';
+import { PromotionImportController } from './products/promotion-import.controller.js';
 import { ProductsController } from './products/products.controller.js';
 import { RulesController } from './products/rules.controller.js';
 import { DiscountsController } from './products/discounts.controller.js';
@@ -110,6 +111,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     UsersController,
     RolesController,
     ProductImportController,
+    PromotionImportController,
     ProductsController,
     CatalogImagesController,
     RulesController,
@@ -245,6 +247,9 @@ export class AppModule implements NestModule {
       .forRoutes(
         { path: 'admin/products/import', method: RequestMethod.POST },
         { path: 'admin/products/import/preview', method: RequestMethod.POST },
+        // A planilha de promoções.
+        { path: 'admin/discount-rules/import', method: RequestMethod.POST },
+        { path: 'admin/discount-rules/import/preview', method: RequestMethod.POST },
       );
   }
 }

@@ -63,6 +63,13 @@ int? _percentE4(Object? value) {
   return number == null ? null : (number * 10000).round();
 }
 
+/// Preço da promoção de preço fixo, em centavos (vazio: a regra é por percentual).
+int? _promoCents(Object? value) {
+  if (value == null) return null;
+  final number = value is num ? value : num.tryParse('$value');
+  return number == null ? null : (number * 100).round();
+}
+
 /// Arredonda numerador/denominador (positivos) para o inteiro mais próximo, metade para cima.
 int _roundDiv(int numerator, int denominator) => (2 * numerator + denominator) ~/ (2 * denominator);
 
@@ -123,7 +130,13 @@ List<LineDiscount> calculateDiscounts(List<Map<String, dynamic>> rules, List<Dis
       final branch = rule['branch_id'];
       if (branch != null && branch != context.branchId) continue;
       if (!targets(rule, line.subject) || !conditions(rule)) continue;
+      final promoCents = _promoCents(rule['promo_price']);
       var amount = switch (rule['kind']) {
+        // Promoção de preço fixo: a diferença para o preço do item, vezes a quantidade.
+        _ when promoCents != null => () {
+          final difference = line.unitPriceCents - promoCents;
+          return difference > 0 ? lineGrossCents(difference, line.quantityMilli) : 0;
+        }(),
         'buy_x_pay_y' => () {
           final buy = (rule['buy_quantity'] as num).toInt();
           final pay = (rule['pay_quantity'] as num).toInt();

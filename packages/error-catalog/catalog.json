@@ -6098,5 +6098,47 @@
     "dbConstraints": [
       "branch_profit_bands_check"
     ]
+  },
+  "FA563": {
+    "message": "Nenhum produto com este código de barras.",
+    "action": "Confira o código de barras na planilha ou cadastre o produto antes de importar.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA564": {
+    "message": "Uma data da planilha não é válida.",
+    "action": "Use o formato dd/mm/aaaa, como 15/12/2026.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA565": {
+    "message": "A data final é anterior à data inicial.",
+    "action": "Confira as datas da promoção na planilha.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA566": {
+    "message": "A promoção já terminou.",
+    "action": "Confira a data final: ela precisa ser hoje ou depois.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA567": {
+    "message": "O valor da promoção precisa ser maior que zero.",
+    "action": "Informe o preço da promoção, como 12,90.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "discount_rule_promo_price_check"
+    ]
   }
 }
