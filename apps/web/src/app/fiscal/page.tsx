@@ -304,7 +304,11 @@ function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
       {row.enabled && row.last_error && (
         <p className={styles.warning}>
           {getError(row.last_error).message}{" "}
-          {row.last_message ? `Sefaz: ${row.last_message}` : getError(row.last_error).action}
+          {row.last_message
+            ? row.last_status
+              ? `Sefaz: ${row.last_message}`
+              : row.last_message
+            : getError(row.last_error).action}
         </p>
       )}
       {row.enabled && !row.last_error && row.last_message && (

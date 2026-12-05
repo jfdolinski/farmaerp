@@ -352,6 +352,6 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
     respond = () => ({ status: 500, body: 'fora do ar' });
     await app.get(DfeService).tick();
-    expect(await status()).toMatchObject({ last_error: 'FA944' });
+    expect(await status()).toMatchObject({ last_error: 'FA944', last_status: null, last_message: 'A Sefaz respondeu com erro (HTTP 500).' });
   });
 });
