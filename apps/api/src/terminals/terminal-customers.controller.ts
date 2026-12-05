@@ -118,6 +118,69 @@ export class TerminalCustomersController {
   }
 
   /**
+   * Correção do cadastro pelo caixa (com internet): nome, documento, nascimento, e-mail, dados da
+   * pessoa jurídica e consentimentos. O banco confere o operador (permissão de cadastrar cliente na
+   * filial) e o documento repetido. Tudo no corpo, nunca na URL. Devolve o cliente atualizado.
+   */
+  @Post(':id/update')
+  @HttpCode(200)
+  update(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const customerId = requireUuid(id);
+    const operatorId = requireUuid(body.operatorId);
+    const text = (field: string, max: number) => {
+      const value = body[field];
+      if (value === undefined || value === null || value === '') return null;
+      if (typeof value !== 'string' || value.length > max) throw new AppError('FA904');
+      return value;
+    };
+    const consents = body.consents;
+    if (consents !== undefined && (consents === null || typeof consents !== 'object' || Array.isArray(consents))) {
+      throw new AppError('FA905');
+    }
+    const flags = (consents ?? {}) as Record<string, unknown>;
+    // Só a decisão informada vai adiante: a que não veio fica como está.
+    const decided: Record<string, boolean> = {};
+    for (const [key, purpose] of [['cashback', 'cashback'], ['marketing', 'marketing'], ['purchaseEmail', 'purchase_email']] as const) {
+      const value = flags[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'boolean') throw new AppError('FA905');
+      decided[purpose] = value;
+    }
+    const data = {
+      name: text('name', 150),
+      document: text('document', 20),
+      tradeName: text('tradeName', 150),
+      email: text('email', 200),
+      birthDate: text('birthDate', 10),
+      stateRegistration: text('stateRegistration', 20),
+      ieIndicator: text('ieIndicator', 1),
+      consents: decided,
+    };
+    if (data.birthDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate)) throw new AppError('FA904');
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_update_customer($1, $2, $3::jsonb) AS result', [
+        operatorId,
+        customerId,
+        JSON.stringify(data),
+      ]);
+      return rows[0].result;
+    });
+  }
+
+  /** Consentimentos atuais do cliente, para a tela de correção do caixa (o operador é conferido no banco). */
+  @Post(':id/consents')
+  @HttpCode(200)
+  consents(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const customerId = requireUuid(id);
+    const operatorId = requireUuid(asBody(rawBody).operatorId);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_customer_consents($1, $2) AS result', [operatorId, customerId]);
+      return rows[0].result;
+    });
+  }
+
+  /**
    * Preenche o cadastro de pessoa jurídica no caixa pelos serviços públicos. Só o operador que pode
    * cadastrar cliente na filial usa; o CNPJ vai no corpo e nada da resposta vai para o log.
    */

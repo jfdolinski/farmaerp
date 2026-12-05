@@ -2615,6 +2615,48 @@ class PosController extends ChangeNotifier {
     return null;
   }
 
+  /// Cadastro do cliente guardado aqui (nome, documento, nascimento, e-mail...), para a tela de
+  /// correção. Null quando o caixa não tem o cliente.
+  Map<String, Object?>? customerRecord(String customerId) => database.customerById(customerId);
+
+  /// Consentimentos atuais do cliente (com internet). Devolve os consentimentos ou o código do erro
+  /// (sem internet, FA984).
+  Future<({Map<String, bool>? data, String? code})> customerConsents(String customerId, {String? authorizedBy}) async {
+    final service = customers;
+    final responsible = authorizedBy ?? actor?.id;
+    if (service == null || responsible == null) return (data: null, code: 'FA000');
+    if (authorizedBy == null && !can('pdv.customer_create')) return (data: null, code: 'FA002');
+    try {
+      return (data: await service.consents(customerId: customerId, operatorId: responsible), code: null);
+    } on ApiException catch (error) {
+      return (data: null, code: const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code);
+    }
+  }
+
+  /// Corrige o cadastro do cliente (com internet). Devolve null quando gravou, ou o código do erro
+  /// (sem internet, FA984). O cliente da venda em andamento passa a mostrar os dados novos.
+  Future<String?> updateCustomer({required String customerId, required Map<String, Object?> data, String? authorizedBy}) async {
+    final service = customers;
+    final responsible = authorizedBy ?? actor?.id;
+    if (service == null || responsible == null) return 'FA000';
+    if (authorizedBy == null && !can('pdv.customer_create')) return 'FA002';
+    final previousDocument = customerInvoiceDocument(database, customerId);
+    try {
+      await service.update(customerId: customerId, operatorId: responsible, data: data);
+    } on ApiException catch (error) {
+      return const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
+    }
+    final saved = database.customerById(customerId);
+    if (saved != null && cart.customer?.id == customerId) {
+      cart.customer = SaleCustomer.fromData(customerId, saved.cast<String, dynamic>());
+      // O documento da nota que veio do cadastro acompanha a correção; o digitado à mão fica.
+      if (cart.invoiceDocument == previousDocument) cart.invoiceDocument = customerInvoiceDocument(database, customerId);
+      reprice();
+    }
+    notifyListeners();
+    return null;
+  }
+
   /// Endereços e telefones do cliente guardados aqui (o principal primeiro).
   ({List<Map<String, Object?>> addresses, List<Map<String, Object?>> phones}) customerContacts(String customerId) {
     final saved = database.customerById(customerId);

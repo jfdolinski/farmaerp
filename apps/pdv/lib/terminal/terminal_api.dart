@@ -101,6 +101,17 @@ abstract class TerminalApi {
   /// Dados públicos do CNPJ, para preencher o cadastro de pessoa jurídica (com internet).
   Future<Map<String, dynamic>> lookupCnpj({required String accessToken, required String operatorId, required String cnpj});
 
+  /// Correção do cadastro do cliente (com internet): devolve o cliente atualizado, como na escolha,
+  /// e os consentimentos como ficaram.
+  Future<({PullItem customer, Map<String, bool> consents})> updateCustomer({
+    required String accessToken,
+    required String customerId,
+    required Map<String, Object?> data,
+  });
+
+  /// Consentimentos atuais do cliente (com internet), para a tela de correção do cadastro.
+  Future<Map<String, bool>> customerConsents({required String accessToken, required String customerId, required String operatorId});
+
   /// Endereço ou telefone do cliente (com internet): inclui (sem [contactId]) ou altera. Devolve o
   /// cliente atualizado, como na escolha.
   Future<PullItem> saveCustomerContact({
@@ -669,6 +680,26 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Map<String, dynamic>> lookupCnpj({required String accessToken, required String operatorId, required String cnpj}) =>
       _post('/terminals/customers/cnpj', {'operatorId': operatorId, 'cnpj': cnpj}, accessToken: accessToken);
+
+  static Map<String, bool> _consents(Object? json) =>
+      {for (final entry in ((json as Map?) ?? const {}).entries) entry.key as String: entry.value == true};
+
+  @override
+  Future<({PullItem customer, Map<String, bool> consents})> updateCustomer({
+    required String accessToken,
+    required String customerId,
+    required Map<String, Object?> data,
+  }) async {
+    final json = await _post('/terminals/customers/${Uri.encodeComponent(customerId)}/update', data, accessToken: accessToken);
+    return (
+      customer: PullItem(type: 'customer', id: customerId, data: json['data'] as Map<String, dynamic>?),
+      consents: _consents(json['consents']),
+    );
+  }
+
+  @override
+  Future<Map<String, bool>> customerConsents({required String accessToken, required String customerId, required String operatorId}) async =>
+      _consents(await _post('/terminals/customers/${Uri.encodeComponent(customerId)}/consents', {'operatorId': operatorId}, accessToken: accessToken));
 
   @override
   Future<PullItem> saveCustomerContact({
