@@ -273,6 +273,17 @@ void main() {
       return buildReceipt(fiscal: database.fiscal, saleCode: '1-000008', soldAt: DateTime(2026, 11, 23, 10, 5), operatorName: 'Operador Centro', cart: cart, terminalNumber: 1);
     }
 
+    test('na bobina de 42 colunas nenhuma linha passa da largura da letra menor', () {
+      setReceiptWidth(42);
+      addTearDown(() => setReceiptWidth(48));
+      final database = seeded();
+      addTearDown(database.close);
+      final lines = receipt(database);
+      expect(lines.every((line) => line.text.length <= receiptSmallWidth), isTrue);
+      expect(lines.where((line) => line.text.startsWith('---')).every((line) => line.text.length == 42), isTrue);
+      expect(lines.where((line) => line.text.length > 42).every((line) => line.small), isTrue);
+    });
+
     test('cabe na bobina e diz que não é fiscal', () {
       final database = seeded();
       addTearDown(database.close);
