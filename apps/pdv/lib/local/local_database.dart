@@ -2708,6 +2708,15 @@ class LocalDatabase {
     return value is num && value > 0 ? (value * 100).round() : null;
   }
 
+  /// Faixas da cor da lucratividade do item na filial, em centésimos de ponto. Null: desligado.
+  ({int blueBp, int greenBp, int yellowBp})? get profitBands {
+    final value = fiscal?['profit_bands'];
+    if (value is! Map) return null;
+    final blue = value['blue'], green = value['green'], yellow = value['yellow'];
+    if (blue is! num || green is! num || yellow is! num) return null;
+    return (blueBp: (blue * 100).round(), greenBp: (green * 100).round(), yellowBp: (yellow * 100).round());
+  }
+
   /// A filial aceita a liberação da venda abaixo da margem por quem tem a permissão.
   bool get minMarginRelease => fiscal?['min_margin_release'] != false;
 

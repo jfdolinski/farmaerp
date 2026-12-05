@@ -17,6 +17,7 @@ import {
   UpdateRingForm,
   ReturnDaysForm,
   MinMarginForm,
+  ProfitBandsForm,
   AutoRefresh,
   ReasonAction,
   UnblockButton,
@@ -170,6 +171,9 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
         return_days: number;
         min_margin_percent: number | null;
         min_margin_release: boolean;
+        profit_blue_percent: number | null;
+        profit_green_percent: number | null;
+        profit_yellow_percent: number | null;
       }[]
     >("/admin/branches"),
     canApprove ? apiFetch<SellerOption[]>("/admin/terminals/seller-options") : null,
@@ -248,10 +252,10 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
 
         {tab === "filiais" && branches.ok && (
           <section className={styles.card}>
-            <h2>Orçamento, vendedor, devolução e margem mínima</h2>
+            <h2>Orçamento, vendedor, devolução, margem mínima e cor da lucratividade</h2>
             <p className={styles.hint}>
               Por quanto tempo o orçamento vale no caixa, se o vendedor digita o PIN junto com o código, o prazo de
-              devolução e a margem mínima da venda.
+              devolução, a margem mínima da venda e as faixas da cor da lucratividade do item.
             </p>
             <ul className={styles.bullets}>
               {branches.data.map((branch) => (
@@ -260,6 +264,12 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
                   <SaleSettingsForm id={branch.id} days={branch.quote_validity_days} pin={branch.seller_pin_required} />{" "}
                   <ReturnDaysForm id={branch.id} days={branch.return_days} />{" "}
                   <MinMarginForm id={branch.id} percent={branch.min_margin_percent} release={branch.min_margin_release} />
+                  <ProfitBandsForm
+                    id={branch.id}
+                    blue={branch.profit_blue_percent}
+                    green={branch.profit_green_percent}
+                    yellow={branch.profit_yellow_percent}
+                  />
                 </li>
               ))}
             </ul>

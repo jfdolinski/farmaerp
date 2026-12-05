@@ -86,5 +86,23 @@
       "items": [{ "total": 0, "pbm_discount": 0, "quantity": 1, "cost": 4 }],
       "expected": { "revenue": 0, "cost": 4, "margin": null, "below": false }
     }
+  ],
+  "profit_band_about": "Casos da cor da lucratividade do item: a função do banco (app.profit_band) e a do PDV precisam dar o mesmo resultado. Margem = (preço - custo) / preço, em %, com duas casas (metade para longe do zero). price é o que o item rende depois dos descontos e cost o custo dele (quantidade x custo médio), em reais. A partir de blue: azul; de green: verde; de yellow: amarelo; de zero: vermelho; preço abaixo do custo: preto. Sem custo (vazio ou zero) ou sem as faixas, não há cor (null).",
+  "profit_band": [
+    { "name": "margem igual ao corte do azul é azul", "price": 100, "cost": 60, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "blue" },
+    { "name": "um centavo de custo a mais cai para o verde", "price": 100, "cost": 60.01, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "green" },
+    { "name": "margem igual ao corte do verde é verde", "price": 100, "cost": 75, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "green" },
+    { "name": "entre o amarelo e o verde é amarelo", "price": 100, "cost": 80, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "yellow" },
+    { "name": "margem igual ao corte do amarelo é amarelo", "price": 100, "cost": 90, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "yellow" },
+    { "name": "abaixo do amarelo é vermelho", "price": 100, "cost": 90.01, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "red" },
+    { "name": "margem zero ainda é vermelho", "price": 100, "cost": 100, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "red" },
+    { "name": "um centavo de prejuízo é preto", "price": 100, "cost": 100.01, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "black" },
+    { "name": "prejuízo mínimo é preto, mesmo quando a margem arredonda para zero", "price": 30000, "cost": 30001, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "black" },
+    { "name": "item dado de graça com custo é prejuízo", "price": 0, "cost": 5, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "black" },
+    { "name": "sem custo conhecido não há cor", "price": 100, "cost": null, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": null },
+    { "name": "custo zero não há cor", "price": 100, "cost": 0, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": null },
+    { "name": "filial sem as faixas não há cor", "price": 100, "cost": 60, "bands": null, "expected": null },
+    { "name": "metade vai para longe do zero: 24,995% vira 25,00% e é verde", "price": 200, "cost": 150.01, "bands": { "blue": 40, "green": 25, "yellow": 10 }, "expected": "green" },
+    { "name": "faixas com centavos de ponto", "price": 59.9, "cost": 40.13, "bands": { "blue": 33.01, "green": 33, "yellow": 5.5 }, "expected": "blue" }
   ]
 }

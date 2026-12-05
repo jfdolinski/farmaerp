@@ -124,8 +124,9 @@ describe('app.permitted_branch_ids', () => {
 
   it('sem usuário na sessão, permissão desconhecida ou vazia: nenhuma filial', async () => {
     expect((await asUser(null, 'SELECT app.permitted_branch_ids($1) AS ids', ['sales.view']))[0].ids).toEqual([]);
-    expect((await asUser(a.admin.id, 'SELECT app.permitted_branch_ids(NULL) AS ids'))[0].ids).toEqual(
-      (await asUser(a.admin.id, 'SELECT array_agg(id) AS ids FROM unnest($1::uuid[]) AS t(id) WHERE app.has_permission(NULL, id)', [branches]))[0].ids ?? [],
+    // A ordem das filiais não faz parte do resultado.
+    expect([...(await asUser(a.admin.id, 'SELECT app.permitted_branch_ids(NULL) AS ids'))[0].ids].sort()).toEqual(
+      [...((await asUser(a.admin.id, 'SELECT array_agg(id) AS ids FROM unnest($1::uuid[]) AS t(id) WHERE app.has_permission(NULL, id)', [branches]))[0].ids ?? [])].sort(),
     );
     expect((await asUser(a.oneBranchUser.id, 'SELECT app.permitted_branch_ids($1) AS ids', ['nao.existe']))[0].ids).toEqual([]);
   });

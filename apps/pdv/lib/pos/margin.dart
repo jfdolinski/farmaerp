@@ -32,3 +32,26 @@ SaleMargin saleMargin(Iterable<MarginItem> items, int? minBp) {
   final margin = revenue > 0 ? _roundDiv((revenue - cost) * 10000, revenue) : null;
   return (revenueCents: revenue, costCents: cost, marginBp: margin, below: margin != null && minBp != null && margin < minBp);
 }
+
+/// Faixas da cor da lucratividade na filial, em centésimos de ponto (4000 = 40%): a partir de
+/// [blueBp] é azul, de [greenBp] verde, de [yellowBp] amarelo; abaixo, vermelho.
+typedef ProfitBands = ({int blueBp, int greenBp, int yellowBp});
+
+/// Cor da lucratividade do item: a mesma conta da central (app.profit_band), conferida pelos casos
+/// de packages/margin-cases/cases.json. [priceCents]: o que o item rende depois dos descontos;
+/// [quantityMilli] e [costMicros]: a quantidade e o custo médio. Devolve 'blue', 'green', 'yellow',
+/// 'red' ou 'black' (vendido abaixo do custo); null sem custo conhecido ou sem as faixas.
+String? profitBand({required int priceCents, required int quantityMilli, required int? costMicros, required ProfitBands? bands}) {
+  if (costMicros == null || costMicros <= 0 || bands == null) return null;
+  // Custo do item em décimos de milésimo de centavo, para comparar sem arredondar: milésimos x
+  // milionésimos de real = 10^-9 real.
+  final costNano = quantityMilli * costMicros;
+  final priceNano = priceCents * 10000000;
+  if (costNano <= 0) return null;
+  if (priceNano < costNano) return 'black';
+  final marginBp = _roundDiv((priceNano - costNano) * 10000, priceNano);
+  if (marginBp >= bands.blueBp) return 'blue';
+  if (marginBp >= bands.greenBp) return 'green';
+  if (marginBp >= bands.yellowBp) return 'yellow';
+  return 'red';
+}

@@ -910,6 +910,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Gere um código novo em Minha conta, na retaguarda, e tente de novo.',
     retryable: false,
   ),
+  'FA562': ErrorCatalogEntry(
+    code: 'FA562',
+    message: 'As faixas de lucratividade são inválidas.',
+    action: 'Informe os três percentuais em ordem decrescente (azul maior que verde, verde maior que amarelo), entre 0,01 e 99,99, ou deixe os três em branco para desligar.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
