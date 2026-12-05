@@ -133,3 +133,11 @@ export function pageOf(total: number, size: number, page: number): { page: numbe
   const end = size === 0 ? total : Math.min(total, start + size);
   return { page: current, pages, start, end };
 }
+
+/**
+ * O clique caiu na barra de rolagem do elemento? A barra fica fora da área útil (clientWidth e
+ * clientHeight não a contam), à direita ou embaixo.
+ */
+export function onScrollbar(offsetX: number, offsetY: number, clientWidth: number, clientHeight: number): boolean {
+  return (clientWidth > 0 && offsetX >= clientWidth) || (clientHeight > 0 && offsetY >= clientHeight);
+}
