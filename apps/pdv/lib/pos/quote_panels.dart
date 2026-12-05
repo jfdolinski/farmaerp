@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../customers/contacts_dialog.dart';
+import '../customers/edit_dialog.dart';
 import 'delivery_dialog.dart';
 import 'display_settings.dart';
 
@@ -311,7 +312,16 @@ class _QuotePanelState extends State<QuotePanel> {
                       'Convênio: ${cart.customer!.agreements.map((a) => a['name']).join(', ')}',
                   ].join(' · '),
                 ),
-                trailing: Row(
+                trailing: IconButtonTheme(
+                  // Quatro atalhos no espaço de três: o nome do cliente não perde largura.
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(36, 36),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                  child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
@@ -321,6 +331,14 @@ class _QuotePanelState extends State<QuotePanel> {
                       onPressed: controller.customers == null
                           ? null
                           : () => (widget.dialog ?? (open) => open())(() => showCustomerHistoryDialog(context, controller)),
+                    ),
+                    IconButton(
+                      key: const Key('customer-edit-open'),
+                      tooltip: 'EDITAR CADASTRO',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: controller.customers == null
+                          ? null
+                          : () => (widget.dialog ?? (open) => open())(() => showCustomerEditDialog(context, controller, customerId: cart.customer!.id)),
                     ),
                     IconButton(
                       key: const Key('customer-contacts-open'),
@@ -333,6 +351,7 @@ class _QuotePanelState extends State<QuotePanel> {
                     ),
                     IconButton(tooltip: 'TIRAR O CLIENTE', icon: const Icon(Icons.close), onPressed: controller.clearCustomer),
                   ],
+                ),
                 ),
               ),
             const SizedBox(height: 8),

@@ -407,6 +407,40 @@ class FakeApi implements TerminalApi {
     return PullItem(type: 'customer', id: id, data: customerData[id]);
   }
 
+  /// Correções de cadastro feitas pelo caixa e os consentimentos que a central devolve.
+  final updatedCustomers = <Map<String, Object?>>[];
+  Map<String, bool> consents = {'cashback': false, 'marketing': false, 'purchase_email': false};
+  ApiException? updateFailure;
+
+  @override
+  Future<({PullItem customer, Map<String, bool> consents})> updateCustomer({
+    required String accessToken,
+    required String customerId,
+    required Map<String, Object?> data,
+  }) async {
+    if (updateFailure != null) throw updateFailure!;
+    updatedCustomers.add({'customerId': customerId, ...data});
+    final current = Map<String, dynamic>.from(customerData[customerId] ?? {'code': 90, 'person_type': 'individual'});
+    current.addAll({
+      'name': data['name'], 'document': (data['document']! as String).replaceAll(RegExp(r'[^0-9A-Za-z]'), ''),
+      'email': data['email'], 'birth_date': data['birthDate'], 'trade_name': data['tradeName'],
+    });
+    customerData[customerId] = current;
+    final sent = (data['consents'] as Map?) ?? const {};
+    consents = {
+      'cashback': sent['cashback'] as bool? ?? consents['cashback']!,
+      'marketing': sent['marketing'] as bool? ?? consents['marketing']!,
+      'purchase_email': sent['purchaseEmail'] as bool? ?? consents['purchase_email']!,
+    };
+    return (customer: PullItem(type: 'customer', id: customerId, data: current), consents: consents);
+  }
+
+  @override
+  Future<Map<String, bool>> customerConsents({required String accessToken, required String customerId, required String operatorId}) async {
+    if (updateFailure != null) throw updateFailure!;
+    return consents;
+  }
+
   /// Endereços e telefones gravados pelo caixa, CEPs da central e a falha (sem internet).
   final savedContacts = <Map<String, Object?>>[];
   final postalCodes = <String, Map<String, dynamic>>{};

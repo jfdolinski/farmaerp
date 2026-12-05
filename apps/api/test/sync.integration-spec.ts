@@ -222,6 +222,27 @@ describe('descida para o PDV contra o banco real', () => {
 
     // Histórico: no caixa e na retaguarda (cliente novo, ainda sem compras).
     const createdId = created.id as string;
+
+    // Correção do cadastro pelo caixa: os consentimentos atuais, os dados novos e os erros com o código certo.
+    const edit = (body: Json) => auth(request(server()).post(`/terminals/customers/${createdId}/update`)).send(body);
+    expect((await auth(request(server()).post(`/terminals/customers/${createdId}/consents`)).send({ operatorId }).expect(200)).body)
+      .toEqual({ cashback: false, marketing: true, purchase_email: false });
+    const edited = (await edit({ operatorId, name: 'Cliente Corrigido', document, email: 'Cliente@Exemplo.test', birthDate: '1990-05-20', consents: { marketing: false, purchaseEmail: true } })
+      .expect(200)).body as Json;
+    expect(edited).toMatchObject({
+      data: { name: 'Cliente Corrigido', document, email: 'cliente@exemplo.test', birth_date: '1990-05-20', phone: '11977776666' },
+      consents: { cashback: false, marketing: false, purchase_email: true },
+    });
+    expect((await edit({ name: 'Sem Operador', document }).expect(422)).body).toMatchObject({ code: 'FA005' });
+    expect((await edit({ operatorId, name: 'Jo', document }).expect(422)).body).toMatchObject({ code: 'FA904' });
+    expect((await edit({ operatorId, name: 'CPF Errado', document: '12345678900', email: 'cliente@exemplo.test' }).expect(422)).body).toMatchObject({ code: 'FA902' });
+    expect((await edit({ operatorId, name: 'Consentimento', document, consents: { cashback: 'sim' } }).expect(422)).body).toMatchObject({ code: 'FA905' });
+    expect((await edit({ operatorId, name: 'Nascimento', document, email: 'cliente@exemplo.test', birthDate: '20/05/1990' }).expect(422)).body)
+      .toMatchObject({ code: 'FA904' });
+    // Quem recebe as compras por e-mail não fica sem o e-mail.
+    expect((await edit({ operatorId, name: 'Cliente Corrigido', document }).expect(409)).body).toMatchObject({ code: 'FA655' });
+    expect((await auth(request(server()).post('/terminals/customers/019a0000-0000-7000-8000-0000000000ff/update')).send({ operatorId, name: 'Não Existe', document }).expect(404)).body)
+      .toMatchObject({ code: 'FA006' });
     const history = (await auth(request(server()).get(`/terminals/customers/${createdId}/history`)).expect(200)).body as Json;
     expect(history).toEqual({ sales_12m: 0, total_12m: 0, average_ticket: null, last_purchase_at: null, last_30_days: [], recurring: [] });
     expect((await admin('get', `/customers/${createdId}/history`).expect(200)).body).toMatchObject({ sales_12m: 0, recurring: [] });

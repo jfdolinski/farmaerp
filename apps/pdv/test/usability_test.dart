@@ -553,6 +553,52 @@ void main() {
       expect(api.savedContacts.last, containsPair('kind', 'address'));
       expect((api.savedContacts.last['data']! as Map), allOf(containsPair('street', 'Rua Amintas de Barros'), containsPair('label', 'home')));
       expect(find.byKey(const Key('contacts-no-address')), findsNothing);
+      await tester.tap(find.byKey(const Key('customer-contacts-close')));
+      await tester.pumpAndSettle();
+
+      // Editar cadastro: os dados vêm preenchidos; a correção vai inteira para a central e o cartão
+      // da venda mostra o nome novo.
+      api.consents = {'cashback': true, 'marketing': false, 'purchase_email': false};
+      await tester.tap(find.byKey(const Key('customer-edit-open')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-edit')), findsOneWidget);
+      String edit(String key) => tester.widget<TextField>(find.byKey(Key('customer-edit-$key'))).controller!.text;
+      final document = api.createdCustomers.single['document']! as String;
+      expect(edit('document').replaceAll(RegExp(r'\D'), ''), document.replaceAll(RegExp(r'\D'), ''));
+      expect(tester.widget<CheckboxListTile>(find.byKey(const Key('customer-edit-cashback'))).value, isTrue);
+      // Nome curto e e-mail errado: não grava.
+      await tester.enterText(find.byKey(const Key('customer-edit-name')), 'Jo');
+      await tester.enterText(find.byKey(const Key('customer-edit-email')), 'sem-arroba');
+      await tester.tap(find.byKey(const Key('customer-edit-save')));
+      await tester.pumpAndSettle();
+      expect(findText('Informe o nome completo'), findsOneWidget);
+      expect(findText('E-mail inválido'), findsOneWidget);
+      expect(api.updatedCustomers, isEmpty);
+      await tester.enterText(find.byKey(const Key('customer-edit-name')), 'Maria Corrigida');
+      await tester.enterText(find.byKey(const Key('customer-edit-email')), 'maria@exemplo.test');
+      await tester.ensureVisible(find.byKey(const Key('customer-edit-marketing')));
+      await tester.tap(find.byKey(const Key('customer-edit-marketing')));
+      await tester.pumpAndSettle();
+      // Sem internet: avisa e a janela continua aberta, com o que foi digitado.
+      api.updateFailure = const ApiException('FA001');
+      await tester.tap(find.byKey(const Key('customer-edit-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-edit-error')), findsOneWidget);
+      expect(edit('name'), 'MARIA CORRIGIDA');
+      api.updateFailure = null;
+      await tester.tap(find.byKey(const Key('customer-edit-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-edit')), findsNothing);
+      expect(api.updatedCustomers.single, allOf(
+        containsPair('customerId', id),
+        containsPair('name', 'MARIA CORRIGIDA'),
+        containsPair('email', 'maria@exemplo.test'),
+        containsPair('consents', {'cashback': true, 'marketing': true, 'purchaseEmail': false}),
+      ));
+      expect(controller.cart.customer!.name, 'MARIA CORRIGIDA');
     });
 
     testWidgets('cliente: pessoa jurídica pelo CNPJ da busca, com os dados da Receita, inscrição e endereço completo', (tester) async {

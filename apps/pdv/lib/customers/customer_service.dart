@@ -183,6 +183,19 @@ class CustomerService {
     return database.customerById(customerId) ?? (throw const ApiException('FA006'));
   }
 
+  /// Correção do cadastro (com internet): a central confere o documento repetido. [data] leva o
+  /// cadastro inteiro da tela (o que vier vazio é apagado). O cliente atualizado fica guardado aqui.
+  Future<void> update({required String customerId, required String operatorId, required Map<String, Object?> data}) async {
+    final result = await api.updateCustomer(accessToken: await accessToken(), customerId: customerId, data: {...data, 'operatorId': operatorId});
+    database.saveCustomer(result.customer);
+    // Sem dados pessoais no log.
+    logger?.info('Cadastro do cliente corrigido no caixa');
+  }
+
+  /// Consentimentos atuais do cliente (com internet).
+  Future<Map<String, bool>> consents({required String customerId, required String operatorId}) async =>
+      api.customerConsents(accessToken: await accessToken(), customerId: customerId, operatorId: operatorId);
+
   /// Dados públicos do CNPJ para preencher o cadastro (com internet). Nada da resposta vai para o log.
   Future<CompanyCustomer> lookupCnpj({required String operatorId, required String cnpj}) async {
     final digits = cnpj.replaceAll(RegExp(r'[^0-9A-Za-z]'), '').toUpperCase();
