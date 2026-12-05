@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { cnpjText } from "../fornecedores/format";
+import { DataTable, type DataTableColumn, useStoredValue } from "../shell/data-table";
 import styles from "./entrada.module.css";
 import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, dateTimeText, moneyText, STATUS_LABELS } from "./format";
 
@@ -76,14 +77,9 @@ const inCard: Record<CardId, (row: PanelRow) => boolean> = {
   all: () => true,
 };
 
-interface Column {
-  id: string;
-  label: string;
-  /** Valor para ordenar (número ou texto). */
-  sort: (row: PanelRow) => number | string;
-  /** Texto mostrado e usado no filtro. */
-  text: (row: PanelRow) => string;
-  numeric?: boolean;
+/** Nota sem problema: o próximo passo dela. */
+function okText(row: PanelRow) {
+  return !row.for_entry ? "Sem problema" : row.checkin_status === "done" ? "Pronta para lançar" : "Pronta para o check-in";
 }
 
 const money = (pick: (row: PanelRow) => number) => ({
@@ -93,8 +89,19 @@ const money = (pick: (row: PanelRow) => number) => ({
 });
 
 /** Todo o cabeçalho da nota. */
-const COLUMNS: Column[] = [
-  { id: "number", label: "Nota", sort: (r) => Number(r.number), text: (r) => String(r.number), numeric: true },
+const COLUMNS: DataTableColumn<PanelRow>[] = [
+  {
+    id: "number",
+    label: "Nota",
+    sort: (r) => Number(r.number),
+    text: (r) => String(r.number),
+    numeric: true,
+    render: (r) => (
+      <Link href={`/notas/${r.id}`} onClick={(event) => event.stopPropagation()}>
+        {r.number}
+      </Link>
+    ),
+  },
   { id: "series", label: "Série", sort: (r) => r.series, text: (r) => String(r.series), numeric: true },
   { id: "supplier", label: "Fornecedor", sort: (r) => r.supplier_name, text: (r) => r.supplier_name },
   { id: "emitter_cnpj", label: "CNPJ do emitente", sort: (r) => r.emitter_cnpj, text: (r) => cnpjText(r.emitter_cnpj) },
@@ -107,7 +114,27 @@ const COLUMNS: Column[] = [
   { id: "confirmation", label: "Sefaz", sort: (r) => r.confirmation, text: (r) => CONFIRMATION_LABELS[r.confirmation] ?? r.confirmation },
   { id: "status", label: "Situação", sort: (r) => r.status, text: (r) => STATUS_LABELS[r.status] ?? r.status },
   { id: "checkin", label: "Check-in", sort: (r) => r.checkin_status ?? "", text: (r) => (r.checkin_status ? CHECKIN_LABELS[r.checkin_status] : r.for_entry ? "A fazer" : "") },
-  { id: "problems", label: "Problemas", sort: (r) => r.problems.length, text: (r) => r.problems.map((p) => PROBLEM_LABELS[p] ?? p).join(", ") },
+  {
+    id: "problems",
+    label: "Problemas",
+    sort: (r) => r.problems.length,
+    text: (r) => (r.problems.length === 0 ? okText(r) : r.problems.map((p) => PROBLEM_LABELS[p] ?? p).join(", ")),
+    render: (r) => (
+      <span className={styles.tags}>
+        {r.problems.length === 0 ? (
+          <span className={styles.tag} data-tone="ok">
+            {okText(r)}
+          </span>
+        ) : (
+          r.problems.map((code) => (
+            <span key={code} className={styles.tag} data-tone="warning">
+              {PROBLEM_LABELS[code] ?? code}
+            </span>
+          ))
+        )}
+      </span>
+    ),
+  },
   { id: "items", label: "Itens", sort: (r) => r.item_count, text: (r) => String(r.item_count), numeric: true },
   { id: "pending", label: "A ligar", sort: (r) => r.pending_count, text: (r) => String(r.pending_count), numeric: true },
   { id: "products_total", label: "Produtos", ...money((r) => r.products_total) },
@@ -125,8 +152,6 @@ const COLUMNS: Column[] = [
   { id: "access_key", label: "Chave de acesso", sort: (r) => r.access_key, text: (r) => r.access_key },
 ];
 
-/** Sem acento e em minúsculas, para o filtro achar "Sao" em "São". */
-const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function Card({
   label,
@@ -152,12 +177,22 @@ function Card({
   );
 }
 
-export function EntryPanel({ panel }: { panel: Panel }) {
+/** Card recolhido: uma etiqueta pequena, que continua filtrando. */
+function Chip({ label, value, pressed, tone, onClick }: { label: string; value: number; pressed: boolean; tone?: "warning"; onClick: () => void }) {
+  return (
+    <button type="button" className={styles.chip} aria-pressed={pressed} data-tone={value > 0 ? tone : undefined} onClick={onClick}>
+      {label} <strong>{value.toLocaleString("pt-BR")}</strong>
+    </button>
+  );
+}
+
+export function EntryPanel({ panel, userId }: { panel: Panel; userId: string }) {
   const router = useRouter();
   const [card, setCard] = useState<CardId>("for_entry");
   const [problem, setProblem] = useState<string | null>(null);
-  const [sort, setSort] = useState<{ id: string; desc: boolean }>({ id: "created_at", desc: true });
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  // Cards recolhidos: escolha da pessoa, guardada no navegador.
+  const [collapsedValue, storeCollapsed] = useStoredValue(`suri.notas-entrada.cards.${userId}`);
+  const collapsed = collapsedValue === "1";
 
   const inTop = useMemo(() => panel.rows.filter(inCard[card]), [panel.rows, card]);
   const problemCounts = useMemo(() => {
@@ -165,157 +200,120 @@ export function EntryPanel({ panel }: { panel: Panel }) {
     for (const row of inTop) for (const code of row.problems) counts[code] = (counts[code] ?? 0) + 1;
     return counts;
   }, [inTop]);
-  const shown = useMemo(() => {
-    const active = Object.entries(filters).filter(([, value]) => value.trim() !== "");
-    const column = COLUMNS.find((c) => c.id === sort.id) ?? COLUMNS[0];
-    return inTop
-      .filter((row) => (problem ? row.problems.includes(problem) : true))
-      .filter((row) =>
-        active.every(([id, value]) => {
-          const col = COLUMNS.find((c) => c.id === id);
-          return col ? fold(col.text(row)).includes(fold(value.trim())) : true;
-        }),
-      )
-      .sort((x, y) => {
-        const a = column.sort(x);
-        const b = column.sort(y);
-        const order = typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "pt-BR");
-        return sort.desc ? -order : order;
-      });
-  }, [inTop, problem, filters, sort]);
+  const rows = useMemo(() => (problem ? inTop.filter((row) => row.problems.includes(problem)) : inTop), [inTop, problem]);
 
   const pickCard = (id: CardId) => {
     setCard(id);
     setProblem(null);
   };
-  const toggleSort = (id: string) => setSort((current) => ({ id, desc: current.id === id ? !current.desc : false }));
+  const pickProblem = (code: string) => setProblem(problem === code ? null : code);
+  const authorizationFoot =
+    panel.cards.awaiting_summaries > 0
+      ? `Inclui ${panel.cards.awaiting_summaries} ${panel.cards.awaiting_summaries === 1 ? "resumo esperando" : "resumos esperando"} ciência`
+      : "Sem a confirmação da Sefaz";
+  const awaiting = card === "authorization" && panel.cards.awaiting_summaries > 0;
 
   return (
     <div className={styles.panel}>
-      <div className={styles.cards}>
-        <Card label="Notas para entrada" value={panel.cards.for_entry} pressed={card === "for_entry"} onClick={() => pickCard("for_entry")} />
-        <Card
-          label="Chegada confirmada"
-          value={panel.cards.confirmed}
-          foot="Confirmadas pela Sefaz"
-          pressed={card === "confirmed"}
-          onClick={() => pickCard("confirmed")}
-        />
-        <Card
-          label="Pendência de autorização"
-          value={panel.cards.authorization}
-          tone="warning"
-          foot={
-            panel.cards.awaiting_summaries > 0
-              ? `Inclui ${panel.cards.awaiting_summaries} ${panel.cards.awaiting_summaries === 1 ? "resumo esperando" : "resumos esperando"} ciência`
-              : "Sem a confirmação da Sefaz"
-          }
-          pressed={card === "authorization"}
-          onClick={() => pickCard("authorization")}
-        />
+      <div className={styles.summaryBar}>
+        <button
+          type="button"
+          className={styles.collapse}
+          aria-expanded={!collapsed}
+          onClick={() => storeCollapsed(collapsed ? null : "1")}
+        >
+          {collapsed ? "Mostrar resumo" : "Recolher resumo"}
+        </button>
       </div>
 
-      <div className={styles.subcards}>
-        {Object.keys(PROBLEM_LABELS).map((code) => (
-          <Card
-            key={code}
-            label={PROBLEM_LABELS[code]}
-            value={problemCounts[code] ?? 0}
+      {collapsed ? (
+        <div className={styles.chips}>
+          <Chip label="Notas para entrada" value={panel.cards.for_entry} pressed={card === "for_entry"} onClick={() => pickCard("for_entry")} />
+          <Chip label="Chegada confirmada" value={panel.cards.confirmed} pressed={card === "confirmed"} onClick={() => pickCard("confirmed")} />
+          <Chip
+            label="Pendência de autorização"
+            value={panel.cards.authorization}
             tone="warning"
-            pressed={problem === code}
-            onClick={() => setProblem(problem === code ? null : code)}
+            pressed={card === "authorization"}
+            onClick={() => pickCard("authorization")}
           />
-        ))}
-        {card === "authorization" && panel.cards.awaiting_summaries > 0 && (
-          <Link className={styles.card} href="/notas?aba=ciencia">
-            <span className={styles.label}>Esperando ciência</span>
-            <span className={styles.value}>{panel.cards.awaiting_summaries}</span>
-            <span className={styles.foot}>Abrir a lista de resumos</span>
-          </Link>
-        )}
-      </div>
-
-      <div className={styles.toolbar}>
-        <p>
-          {shown.length.toLocaleString("pt-BR")} {shown.length === 1 ? "nota" : "notas"}
-          {problem ? ` com "${PROBLEM_LABELS[problem]}"` : ""}. Clique no título para ordenar; digite no campo abaixo dele para filtrar.
-        </p>
-        <div>
-          <button type="button" aria-pressed={card === "all"} onClick={() => pickCard("all")}>
-            Ver todas, inclusive lançadas
-          </button>{" "}
-          {Object.values(filters).some((v) => v.trim()) && (
-            <button type="button" onClick={() => setFilters({})}>
-              Limpar filtros
-            </button>
+          <span className={styles.chipDivider} aria-hidden="true" />
+          {Object.keys(PROBLEM_LABELS).map((code) => (
+            <Chip
+              key={code}
+              label={PROBLEM_LABELS[code]}
+              value={problemCounts[code] ?? 0}
+              tone="warning"
+              pressed={problem === code}
+              onClick={() => pickProblem(code)}
+            />
+          ))}
+          {awaiting && (
+            <Link className={styles.chip} href="/notas?aba=ciencia">
+              Esperando ciência <strong>{panel.cards.awaiting_summaries}</strong>
+            </Link>
           )}
         </div>
-      </div>
+      ) : (
+        <>
+          <div className={styles.cards}>
+            <Card label="Notas para entrada" value={panel.cards.for_entry} pressed={card === "for_entry"} onClick={() => pickCard("for_entry")} />
+            <Card
+              label="Chegada confirmada"
+              value={panel.cards.confirmed}
+              foot="Confirmadas pela Sefaz"
+              pressed={card === "confirmed"}
+              onClick={() => pickCard("confirmed")}
+            />
+            <Card
+              label="Pendência de autorização"
+              value={panel.cards.authorization}
+              tone="warning"
+              foot={authorizationFoot}
+              pressed={card === "authorization"}
+              onClick={() => pickCard("authorization")}
+            />
+          </div>
 
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              {COLUMNS.map((column) => (
-                <th key={column.id}>
-                  <button type="button" className={styles.sort} aria-pressed={sort.id === column.id} onClick={() => toggleSort(column.id)}>
-                    {column.label}
-                    {sort.id === column.id ? (sort.desc ? " ▼" : " ▲") : ""}
-                  </button>
-                </th>
-              ))}
-            </tr>
-            <tr>
-              {COLUMNS.map((column) => (
-                <th key={column.id}>
-                  <input
-                    className={styles.filter}
-                    aria-label={`Filtrar ${column.label.toLowerCase()}`}
-                    value={filters[column.id] ?? ""}
-                    onChange={(event) => setFilters({ ...filters, [column.id]: event.target.value })}
-                  />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.length === 0 && (
-              <tr>
-                <td colSpan={COLUMNS.length}>Nenhuma nota aqui.</td>
-              </tr>
-            )}
-            {shown.map((row) => (
-              <tr key={row.id} className={styles.row} onClick={() => router.push(`/notas/${row.id}`)}>
-                {COLUMNS.map((column) => (
-                  <td key={column.id} data-num={column.numeric ? "" : undefined}>
-                    {column.id === "number" ? (
-                      <Link href={`/notas/${row.id}`} onClick={(event) => event.stopPropagation()}>
-                        {column.text(row)}
-                      </Link>
-                    ) : column.id === "problems" ? (
-                      <span className={styles.tags}>
-                        {row.problems.length === 0 ? (
-                          <span className={styles.tag} data-tone="ok">
-                            {!row.for_entry ? "Sem problema" : row.checkin_status === "done" ? "Pronta para lançar" : "Pronta para o check-in"}
-                          </span>
-                        ) : (
-                          row.problems.map((code) => (
-                            <span key={code} className={styles.tag} data-tone="warning">
-                              {PROBLEM_LABELS[code] ?? code}
-                            </span>
-                          ))
-                        )}
-                      </span>
-                    ) : (
-                      column.text(row)
-                    )}
-                  </td>
-                ))}
-              </tr>
+          <div className={styles.subcards}>
+            {Object.keys(PROBLEM_LABELS).map((code) => (
+              <Card
+                key={code}
+                label={PROBLEM_LABELS[code]}
+                value={problemCounts[code] ?? 0}
+                tone="warning"
+                pressed={problem === code}
+                onClick={() => pickProblem(code)}
+              />
             ))}
-          </tbody>
-        </table>
-      </div>
+            {awaiting && (
+              <Link className={styles.card} href="/notas?aba=ciencia">
+                <span className={styles.label}>Esperando ciência</span>
+                <span className={styles.value}>{panel.cards.awaiting_summaries}</span>
+                <span className={styles.foot}>Abrir a lista de resumos</span>
+              </Link>
+            )}
+          </div>
+        </>
+      )}
+
+      <DataTable
+        rows={rows}
+        columns={COLUMNS}
+        storageKey={`suri.tabela.notas-entrada.${userId}`}
+        rowKey={(row) => row.id}
+        defaultSort={{ id: "created_at", desc: true }}
+        resetKey={`${card}|${problem ?? ""}`}
+        onRowClick={(row) => router.push(`/notas/${row.id}`)}
+        summary={problem ? ` com "${PROBLEM_LABELS[problem]}"` : ""}
+        itemLabel={["nota", "notas"]}
+        emptyText="Nenhuma nota aqui."
+        actions={
+          <button type="button" aria-pressed={card === "all"} onClick={() => pickCard("all")}>
+            Ver todas, inclusive lançadas
+          </button>
+        }
+      />
     </div>
   );
 }
