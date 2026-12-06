@@ -234,6 +234,18 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
         {tab === "cadastro" && (
           <>
             <section className={styles.card}>
+              <h2>Cadastro</h2>
+              <EditProductForm
+                key={linking?.id ?? "cadastro"}
+                values={product}
+                structure={structure}
+                canManage={canManage}
+                linkingTo={linking?.id}
+                linkSource={byBarcode ? "barcode" : "manual"}
+              />
+            </section>
+
+            <section className={styles.card}>
               <h2>Dados do Catálogo</h2>
               {product.catalog_product_id ? (
                 <>
@@ -297,23 +309,11 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   )}
                   {linking && (
                     <p role="status">
-                      Será vinculado a <strong>{linking.name}</strong>. Confira e confirme abaixo.
+                      Será vinculado a <strong>{linking.name}</strong>. Confira e confirme no Cadastro, acima.
                     </p>
                   )}
                 </>
               )}
-            </section>
-
-            <section className={styles.card}>
-              <h2>Cadastro</h2>
-              <EditProductForm
-                key={linking?.id ?? "cadastro"}
-                values={product}
-                structure={structure}
-                canManage={canManage}
-                linkingTo={linking?.id}
-                linkSource={byBarcode ? "barcode" : "manual"}
-              />
             </section>
           </>
         )}

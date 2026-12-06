@@ -53,6 +53,8 @@ export interface ProductSupplierRow {
   supplier_name: string;
   supplier_cnpj: string;
   supplier_code: string;
+  /** Nome do produto no fornecedor (o da nota de compra mais recente). */
+  supplier_description: string | null;
   fraction_quantity: string | null;
   effective_fraction: string;
 }
@@ -208,7 +210,7 @@ export function ProductSupplierForm({
   next,
   title,
 }: {
-  row: { id: string; supplier_code: string; fraction_quantity: string | null; effective_fraction: string };
+  row: { id: string; supplier_code: string; supplier_description: string | null; fraction_quantity: string | null; effective_fraction: string };
   canManage: boolean;
   next: string;
   title: React.ReactNode;
@@ -222,6 +224,10 @@ export function ProductSupplierForm({
         {title}
         <span>
           Código <strong>{row.supplier_code}</strong>
+        </span>
+        <span>
+          Nome no fornecedor{" "}
+          {row.supplier_description ? <strong>{row.supplier_description}</strong> : <span className={styles.hint}>ainda sem nota de compra</span>}
         </span>
         <span className={styles.hint}>Fracionamento em uso: {fractionText(row.effective_fraction)}</span>
       </div>
