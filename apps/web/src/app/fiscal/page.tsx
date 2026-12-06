@@ -268,95 +268,122 @@ const NFSE_STATUS: Record<string, string> = {
 const dateTimeText = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
-/** Situação do download da filial: o que aconteceu na última busca e quando vem a próxima. */
+/**
+ * Situação do download da filial, em dois blocos: as notas de produto (NF-e, pela Sefaz) e as de
+ * serviço (NFS-e, pelo Ambiente Nacional). O liga/desliga é um só e vale para os dois.
+ */
 function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
   if (!row) return null;
   const waiting = Number(row.waiting_awareness);
   return (
     <>
       <p className={styles.hint}>
-        A cada hora, a filial busca na Sefaz as notas emitidas para o CNPJ dela. As notas chegam primeiro como resumo,
-        em Notas, esperando a ciência; depois da ciência, o XML completo chega sozinho. Em produção, uma nota só é
-        lançada depois de confirmada pela Sefaz. As notas de serviço (NFS-e) chegam completas do Ambiente Nacional, em
-        Notas de serviço.
+        A cada hora, a filial busca as notas emitidas para o CNPJ dela: as de produto na Sefaz e as de serviço no
+        Ambiente Nacional. O mesmo botão liga ou desliga as duas buscas.
       </p>
       {!row.has_certificate && (
         <p className={styles.warning}>Sem certificado digital válido: o download não funciona até enviar um.</p>
       )}
-      {row.enabled ? (
-        <p>
-          <strong>Ligado.</strong>{" "}
-          {row.last_run_at
-            ? `Última busca em ${dateTimeText(row.last_run_at)}.`
-            : "A primeira busca começa em até um minuto."}{" "}
-          {row.last_run_at && row.next_run_at && `Próxima a partir de ${dateTimeText(row.next_run_at)}.`}
-        </p>
-      ) : (
-        <p>
-          <strong>Desligado.</strong>
-        </p>
-      )}
-      {row.enabled && row.sefaz_environment && (
-        <p className={styles.hint}>
-          {row.sefaz_environment === 1
-            ? "Busca na Sefaz de produção: notas de verdade."
-            : "Busca na Sefaz de homologação: só notas de teste. As notas reais dos fornecedores não aparecem aqui."}
-        </p>
-      )}
-      {row.enabled && row.last_status === "656" && (
-        <p className={styles.warning}>
-          A Sefaz pediu para esperar uma hora entre as buscas. A próxima sai sozinha no horário acima; desligar e ligar
-          não adianta a busca.
-        </p>
-      )}
-      {row.enabled && row.last_run_at && row.last_nsu && (row.last_status === "137" || Number(row.max_nsu ?? 0) > 0) && (
-        <p className={styles.hint}>
-          {Number(row.max_nsu ?? row.last_nsu) === 0
-            ? "A Sefaz não tem nenhum documento dos últimos 90 dias para este CNPJ."
-            : `Posição na Sefaz: documento ${Number(row.last_nsu).toLocaleString("pt-BR")} de ${Number(row.max_nsu ?? row.last_nsu).toLocaleString("pt-BR")}.`}
-        </p>
-      )}
-      {row.enabled && row.last_error && (
-        <p className={styles.warning}>
-          {getError(row.last_error).message}{" "}
-          {row.last_message
-            ? row.last_status
-              ? `Sefaz: ${row.last_message}`
-              : row.last_message
-            : getError(row.last_error).action}
-        </p>
-      )}
-      {row.enabled && !row.last_error && row.last_message && (
-        <p className={styles.hint}>Resposta da Sefaz: {row.last_message}</p>
-      )}
-      {row.enabled && row.nfse_last_run_at && (
-        <p className={row.nfse_last_error ? styles.warning : styles.hint}>
-          NFS-e: última busca em {dateTimeText(row.nfse_last_run_at)}
-          {row.nfse_last_status && ` · ${NFSE_STATUS[row.nfse_last_status] ?? row.nfse_last_status}`}
-          {row.nfse_last_error && ` · ${getError(row.nfse_last_error).message}`}
-          {row.nfse_last_message && ` · Ambiente Nacional: ${row.nfse_last_message}`}
-          {row.nfse_next_run_at && `. Próxima a partir de ${dateTimeText(row.nfse_next_run_at)}.`}
-        </p>
-      )}
-      {waiting > 0 && (
-        <p>
-          <Link href="/notas?aba=ciencia">
-            {waiting === 1
-              ? "1 nota aguardando ciência"
-              : `${waiting.toLocaleString("pt-BR")} notas aguardando ciência`}
-          </Link>
-        </p>
-      )}
+      <p>
+        <strong>{row.enabled ? "Ligado." : "Desligado."}</strong>
+        {row.enabled && !row.last_run_at && !row.nfse_last_run_at && " A primeira busca começa em até um minuto."}
+      </p>
       {row.can_manage && <DfeToggle branchId={branchId} enabled={row.enabled} />}
-      {row.enabled && (
-        <p>
-          <strong>Ciência automática {row.auto_awareness ? "ligada" : "desligada"}.</strong>{" "}
-          {row.auto_awareness
-            ? "O sistema dá a ciência de cada nota nova e o XML completo chega sozinho."
-            : "Cada nota espera a ciência em Notas antes de o XML completo chegar."}
+
+      <fieldset className={styles.fieldset}>
+        <legend>NF-e · notas de produto (Sefaz)</legend>
+        <p className={styles.hint}>
+          As notas chegam primeiro como resumo, em Notas, esperando a ciência; depois da ciência, o XML completo chega
+          sozinho. Em produção, uma nota só é lançada depois de confirmada pela Sefaz.
         </p>
-      )}
-      {row.enabled && row.can_manage && <DfeAwarenessToggle branchId={branchId} enabled={row.auto_awareness} />}
+        {!row.enabled && <p className={styles.hint}>Busca desligada.</p>}
+        {row.enabled && (
+          <p>
+            {row.last_run_at ? `Última busca em ${dateTimeText(row.last_run_at)}.` : "Ainda não houve busca."}{" "}
+            {row.last_run_at && row.next_run_at && `Próxima a partir de ${dateTimeText(row.next_run_at)}.`}
+          </p>
+        )}
+        {row.enabled && row.sefaz_environment && (
+          <p className={styles.hint}>
+            {row.sefaz_environment === 1
+              ? "Busca na Sefaz de produção: notas de verdade."
+              : "Busca na Sefaz de homologação: só notas de teste. As notas reais dos fornecedores não aparecem aqui."}
+          </p>
+        )}
+        {row.enabled && row.last_status === "656" && (
+          <p className={styles.warning}>
+            A Sefaz pediu para esperar uma hora entre as buscas. A próxima sai sozinha no horário acima; desligar e
+            ligar não adianta a busca.
+          </p>
+        )}
+        {row.enabled && row.last_run_at && row.last_nsu && (row.last_status === "137" || Number(row.max_nsu ?? 0) > 0) && (
+          <p className={styles.hint}>
+            {Number(row.max_nsu ?? row.last_nsu) === 0
+              ? "A Sefaz não tem nenhum documento dos últimos 90 dias para este CNPJ."
+              : `Posição na Sefaz: documento ${Number(row.last_nsu).toLocaleString("pt-BR")} de ${Number(row.max_nsu ?? row.last_nsu).toLocaleString("pt-BR")}.`}
+          </p>
+        )}
+        {row.enabled && row.last_error && (
+          <p className={styles.warning}>
+            {getError(row.last_error).message}{" "}
+            {row.last_message
+              ? row.last_status
+                ? `Sefaz: ${row.last_message}`
+                : row.last_message
+              : getError(row.last_error).action}
+          </p>
+        )}
+        {row.enabled && !row.last_error && row.last_message && (
+          <p className={styles.hint}>Resposta da Sefaz: {row.last_message}</p>
+        )}
+        {waiting > 0 && (
+          <p>
+            <Link href="/notas?aba=ciencia">
+              {waiting === 1
+                ? "1 nota aguardando ciência"
+                : `${waiting.toLocaleString("pt-BR")} notas aguardando ciência`}
+            </Link>
+          </p>
+        )}
+        {row.enabled && (
+          <p>
+            <strong>Ciência automática {row.auto_awareness ? "ligada" : "desligada"}.</strong>{" "}
+            {row.auto_awareness
+              ? "O sistema dá a ciência de cada nota nova e o XML completo chega sozinho."
+              : "Cada nota espera a ciência em Notas antes de o XML completo chegar."}
+          </p>
+        )}
+        {row.enabled && row.can_manage && <DfeAwarenessToggle branchId={branchId} enabled={row.auto_awareness} />}
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>NFS-e · notas de serviço (Ambiente Nacional)</legend>
+        <p className={styles.hint}>
+          As notas de serviço chegam completas, sem ciência, e aparecem em{" "}
+          <Link href="/notas-servico">Notas de serviço</Link>.
+        </p>
+        {!row.enabled && <p className={styles.hint}>Busca desligada.</p>}
+        {row.enabled && (
+          <p>
+            {row.nfse_last_run_at ? `Última busca em ${dateTimeText(row.nfse_last_run_at)}.` : "Ainda não houve busca."}{" "}
+            {row.nfse_last_run_at && row.nfse_next_run_at && `Próxima a partir de ${dateTimeText(row.nfse_next_run_at)}.`}
+          </p>
+        )}
+        {row.enabled && row.nfse_last_run_at && row.nfse_last_error && (
+          <p className={styles.warning}>
+            {getError(row.nfse_last_error).message}{" "}
+            {row.nfse_last_message ? `Ambiente Nacional: ${row.nfse_last_message}` : getError(row.nfse_last_error).action}
+          </p>
+        )}
+        {row.enabled && row.nfse_last_run_at && !row.nfse_last_error && (row.nfse_last_status || row.nfse_last_message) && (
+          <p className={styles.hint}>
+            Resposta do Ambiente Nacional:{" "}
+            {[row.nfse_last_status && (NFSE_STATUS[row.nfse_last_status] ?? row.nfse_last_status), row.nfse_last_message]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
+      </fieldset>
     </>
   );
 }
