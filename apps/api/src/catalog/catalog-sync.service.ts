@@ -3,7 +3,8 @@ import { DatabaseService } from '../database.service.js';
 import { open, seal } from '../fiscal/secret-box.js';
 import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
-import { CATALOG_KEY, CatalogClient, CatalogUnavailable, catalogUrl, Fetcher, MappedItem, mapItem } from './catalog-client.js';
+import { CATALOG_KEY, CatalogClient, CatalogUnavailable, catalogUrl, CompetitorAnswer, Fetcher, MappedItem, mapItem } from './catalog-client.js';
+import { competitorProduct, CompetitorProduct } from './competitor-prices.js';
 import { PreparedImage, prepareImage } from './catalog-images.js';
 
 const WORKER = { worker: 'catalog' };
@@ -25,6 +26,21 @@ interface RefreshRequest {
   external_hash: string | null;
   branch_id: string;
   encrypted_key: Buffer;
+}
+
+/** O que o banco manda procurar nos preços da concorrência: a chave, a cidade da filial e os itens. */
+interface CompetitorLookup {
+  key_branch_id: string;
+  encrypted_key: Buffer;
+  city: string | null;
+  state: string | null;
+  items: { product_id: string; external_id: string | null; barcodes: string[] }[];
+}
+
+export interface CompetitorResult {
+  city: string | null;
+  state: string | null;
+  items: CompetitorProduct[];
 }
 
 /** A chave de uma filial só abre com o contexto dela: copiada para outra filial no banco, não abre. */
@@ -472,6 +488,60 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       if (failures.length) this.logger.pino.warn({ context: 'CatalogSyncService', failed: failures.length }, 'Itens da busca no Catálogo recusados');
     }
     return mapped.map((item) => item.sourceKey);
+  }
+
+  // ===== Preços da concorrência (na hora, nada fica guardado) =====
+
+  /**
+   * Preços da concorrência de até 200 produtos, com a chave da filial principal do usuário; a cidade
+   * que vem primeiro é a da filial informada (a da nota) ou a da chave. Sem permissão: FA002 (banco).
+   */
+  async competitorPrices(productIds: string[], branchId: string | null): Promise<CompetitorResult> {
+    const rows = await this.database.withContext(
+      async (db) =>
+        (await db.query<CompetitorLookup>('SELECT * FROM app.competitor_price_lookup($1::uuid[], $2)', [productIds, branchId])).rows,
+    );
+    return this.competitorFrom(rows[0]);
+  }
+
+  /** No PDV (contexto do terminal): um produto, para o operador com a permissão na filial do terminal. */
+  async terminalCompetitorPrices(operatorId: string, productId: string): Promise<CompetitorResult> {
+    const rows = await this.database.withContext(
+      async (db) => (await db.query<CompetitorLookup>('SELECT * FROM app.pdv_competitor_price_lookup($1, $2)', [operatorId, productId])).rows,
+    );
+    return this.competitorFrom(rows[0]);
+  }
+
+  private async competitorFrom(lookup: CompetitorLookup | undefined): Promise<CompetitorResult> {
+    if (!this.url || !lookup) throw new AppError('FA228');
+    let key: string;
+    try {
+      key = open(lookup.encrypted_key, keyContext(lookup.key_branch_id)).toString('utf8');
+    } catch (error) {
+      throw new AppError('FA228', { cause: error });
+    }
+    const asked = lookup.items
+      .map((item) => ({
+        key: item.product_id,
+        ...(item.external_id && /^d+$/.test(item.external_id) ? { product_id: Number(item.external_id) } : {}),
+        barcodes: item.barcodes,
+      }))
+      .filter((item) => item.product_id !== undefined || item.barcodes.length > 0);
+    let answers: CompetitorAnswer[] = [];
+    if (asked.length) {
+      try {
+        answers = await this.client(key).competitorPrices(asked);
+      } catch (error) {
+        if (error instanceof CatalogUnavailable) throw new AppError('FA583', { cause: error });
+        throw error;
+      }
+    }
+    const byProduct = new Map(answers.map((answer) => [answer.key, answer.prices]));
+    return {
+      city: lookup.city,
+      state: lookup.state,
+      items: lookup.items.map((item) => competitorProduct(item.product_id, byProduct.get(item.product_id) ?? [], lookup.city)),
+    };
   }
 
   // ===== Controle por produto (C3-2) =====

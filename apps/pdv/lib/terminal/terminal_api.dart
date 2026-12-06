@@ -175,6 +175,9 @@ abstract class TerminalApi {
   /// Cashback do cliente: saldo, consentimento e parâmetros (com internet).
   Future<Map<String, dynamic>> cashback({required String accessToken, required String customerId});
 
+  /// Preços da concorrência do produto, vindos do Catálogo (com internet). [operatorId] precisa da permissão.
+  Future<Map<String, dynamic>> competitorPrices({required String accessToken, required String operatorId, required String productId});
+
   /// PIN do cliente (tela do cliente): grava o que ele escolheu no tablet. [operatorId] responde por isso.
   Future<void> saveCustomerPin({required String accessToken, required String customerId, required String operatorId, required String pin});
 
@@ -502,6 +505,17 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<Map<String, dynamic>> cashback({required String accessToken, required String customerId}) async {
     final json = await _request('/terminals/cashback/${Uri.encodeComponent(customerId)}', accessToken: accessToken);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> competitorPrices({required String accessToken, required String operatorId, required String productId}) async {
+    final json = await _request(
+      '/terminals/competitor-prices',
+      accessToken: accessToken,
+      body: {'operatorId': operatorId, 'productId': productId},
+    );
     if (json is! Map<String, dynamic>) throw const ApiException('FA000');
     return json;
   }

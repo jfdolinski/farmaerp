@@ -159,6 +159,19 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
  */
 export class CatalogUnavailable extends Error {}
 
+/** Um item da consulta de preços da concorrência: o número no Catálogo ou os códigos de barras. */
+export interface CompetitorRequest {
+  key: string;
+  product_id?: number;
+  barcodes?: string[];
+}
+
+/** Resposta do Catálogo para um item: as vendas da concorrência como ele guarda. */
+export interface CompetitorAnswer {
+  key: string;
+  prices: Record<string, unknown>[];
+}
+
 function refused(status: number): CatalogUnavailable {
   if (status === 401) return new CatalogUnavailable('O Catálogo recusou a chave de acesso. Confira a CATALOG_API_KEY da API.');
   if (status === 403) return new CatalogUnavailable('A empresa do Suri está suspensa ou cancelada no Catálogo.');
@@ -264,6 +277,25 @@ export class CatalogClient {
     const body = await response.json().catch(() => null);
     if (body === null || typeof body !== 'object') throw offFormat();
     return body as ExternalItem;
+  }
+
+  /**
+   * Preços da concorrência de até 200 itens numa chamada (conta uma consulta). Cada item vai pelo número
+   * no Catálogo ou pelos códigos de barras; código desconhecido não vira cadastro lá. Volta na ordem pedida.
+   */
+  async competitorPrices(items: CompetitorRequest[]): Promise<CompetitorAnswer[]> {
+    const response = await this.call(
+      '/api/v1/competitor-prices',
+      { method: 'POST', headers: this.headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ items }) },
+      15_000,
+    );
+    if (!response.ok) throw refused(response.status);
+    const body = record(await response.json().catch(() => null));
+    if (!Array.isArray(body.items)) throw offFormat();
+    return body.items.map((raw) => {
+      const item = record(raw);
+      return { key: text(item.key) ?? '', prices: Array.isArray(item.prices) ? item.prices.map(record) : [] };
+    });
   }
 
   /** Arquivo de imagem, só do próprio Catálogo e de até 5 MB. */

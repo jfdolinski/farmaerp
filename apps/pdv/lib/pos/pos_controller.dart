@@ -66,6 +66,9 @@ class PendingControlled {
   PrescriptionType get suggestedType => PrescriptionType.forClass(product.controlledClass!);
 }
 
+/// Ver os preços da concorrência (vindos do Catálogo) nas informações do produto.
+const competitorPricesPermission = 'products.competitor_prices';
+
 /// Estado do caixa: quem está operando, o turno, a venda em montagem e o pagamento.
 class PosController extends ChangeNotifier {
   /// Emissão da NFC-e (null: o caixa não emite, como no orçamento).
@@ -86,6 +89,7 @@ class PosController extends ChangeNotifier {
     this.claimDelivery,
     this.correctDeliveryAddress,
     this.networkStock,
+    this.competitorPrices,
     this.openQuotes,
     this.findQuote,
     this.saleForReturn,
@@ -179,6 +183,9 @@ class PosController extends ChangeNotifier {
 
   /// Estoque do produto nas filiais do grupo (com internet).
   final Future<List<Map<String, dynamic>>> Function(String productId)? networkStock;
+
+  /// Preços da concorrência do produto, do Catálogo pela central (com internet), para o operador.
+  final Future<Map<String, dynamic>> Function(String productId, String operatorId)? competitorPrices;
 
   /// Produto sem estoque esperando a autorização do gerente.
   PendingZeroStock? pendingZeroStock;
@@ -2738,6 +2745,24 @@ class PosController extends ChangeNotifier {
         payment.method == PaymentMethod.agreement || payment.method == PaymentMethod.storeCredit || payment.method == PaymentMethod.cashback);
     reprice();
     notifyListeners();
+  }
+
+  /// Quem vê os preços da concorrência: o operador com a permissão, nunca no autoatendimento.
+  bool get canSeeCompetitorPrices =>
+      competitorPrices != null && screen != 'self_service' && actor != null && can(competitorPricesPermission);
+
+  /// Preços da concorrência do produto (com internet). Sem internet, ApiException FA984; os outros erros
+  /// vêm com o código da central.
+  Future<Map<String, dynamic>> loadCompetitorPrices(SaleProduct product) async {
+    final lookup = competitorPrices;
+    final user = actor;
+    if (lookup == null || user == null) throw const ApiException('FA002');
+    try {
+      return await lookup(product.id, user.id);
+    } on ApiException catch (error) {
+      if (const {'FA001', 'FA008', 'FA009'}.contains(error.code)) throw const ApiException('FA984');
+      rethrow;
+    }
   }
 
   /// Estoque nas filiais; sem internet, FA984.

@@ -170,6 +170,12 @@ class FakeApi implements TerminalApi {
   Object networkResponse = const <Map<String, dynamic>>[];
 
   @override
+  Future<Map<String, dynamic>> competitorPrices({required String accessToken, required String operatorId, required String productId}) async {
+    _maybeFail();
+    return {'city': null, 'state': null, 'items': const []};
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> networkStock({required String accessToken, required String productId}) async {
     _maybeFail();
     final response = networkResponse;

@@ -31,6 +31,7 @@ import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
 import { CatalogControl, CatalogState } from "../catalog-control";
 import { CatalogDetails, CatalogDetailsList } from "../catalog-details";
+import { COMPETITOR_PERMISSION, CompetitorResult, CompetitorTable } from "../competitor-prices";
 
 interface AverageCostRow {
   branch_id: string;
@@ -117,6 +118,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   const canPrice = can(user, "products.price");
   const canSeeStock = can(user, "stock.view");
   const canTrack = can(user, "stock.batch");
+  const canSeeCompetitors = can(user, COMPETITOR_PERMISSION);
 
   if (!can(user, "products.view") && !canManage) {
     return (
@@ -139,6 +141,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     ...(canSeeStock || canSeeSuppliers ? [{ id: "estoque", label: "Estoque e custo" }] : []),
     ...(canSeeSuppliers ? [{ id: "fornecedores", label: "Fornecedores" }] : []),
     { id: "codigos", label: "Códigos de barras" },
+    ...(canSeeCompetitors ? [{ id: "concorrencia", label: "Concorrência" }] : []),
     { id: "auditoria", label: "Auditoria" },
   ];
   const tab = activeTab(tabs, aba);
@@ -204,6 +207,11 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     ),
     tab === "auditoria" ? apiFetch<CatalogEvent[]>(`/admin/products/${productPath}/catalog-history`) : null,
   ]);
+  // Preços da concorrência: sempre na hora, no Catálogo (nada fica guardado).
+  const competitors =
+    tab === "concorrencia" && canSeeCompetitors
+      ? await apiFetch<CompetitorResult>("/catalog/competitor-prices", { method: "POST", body: { productIds: [id] }, timeoutMs: 20_000 })
+      : null;
   const items = catalog?.ok ? catalog.data : [];
   const suggestions = codes.flatMap((code, index) => {
     const result = lookups[index];
@@ -590,6 +598,20 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               channels={structure.channels}
               canManage={canManage}
             />
+          </section>
+        )}
+
+        {tab === "concorrencia" && competitors && (
+          <section className={styles.card}>
+            <h2>Preços da concorrência</h2>
+            <p className={styles.hint}>
+              Vendas da concorrência guardadas no Catálogo, consultadas agora. As da cidade da filial vêm primeiro.
+            </p>
+            {competitors.ok ? (
+              <CompetitorTable item={competitors.data.items[0]} city={competitors.data.city} />
+            ) : (
+              <ErrorNotice error={competitors.error} />
+            )}
           </section>
         )}
 

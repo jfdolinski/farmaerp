@@ -25,6 +25,7 @@ import { ReturnsSection, type ReturnNfe, type Returns } from "./returns";
 import { type Checkin, CheckinSection } from "../checkin";
 import { type Payable, PayableSection } from "../payable";
 import { type PriceUpdate, PricesSection } from "../prices";
+import { COMPETITOR_PERMISSION, type CompetitorResult } from "../../produtos/competitor-prices";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import type { PurchaseCorrection } from "../correction-ui";
 import { CorrectionSection } from "./correction";
@@ -108,6 +109,7 @@ interface InvoiceItem {
 
 interface InvoiceDetail {
   id: string;
+  branch_id: string;
   branch_name: string;
   supplier_id: string;
   supplier_name: string;
@@ -274,6 +276,15 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
     { id: "auditoria", label: "Auditoria" },
   ];
   const tab = activeTab(tabs, (await searchParams).aba);
+  // Preços da concorrência dos produtos da atualização de preços: uma consulta ao Catálogo, na hora.
+  const competitors =
+    tab === "precos" && prices?.posted && prices.items.length > 0 && can(user, COMPETITOR_PERMISSION)
+      ? await apiFetch<CompetitorResult>("/catalog/competitor-prices", {
+          method: "POST",
+          body: { productIds: prices.items.map((item) => item.product_id).slice(0, 200), branchId: invoice.branch_id },
+          timeoutMs: 20_000,
+        })
+      : null;
   const totals: [string, string][] = [
     ["Produtos", invoice.products_total],
     ["Desconto", invoice.discount_total],
@@ -554,7 +565,7 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
         {tab === "conferencia" && !checkinResult.ok && <ErrorNotice error={checkinResult.error} />}
         {tab === "pagar" && payable && <PayableSection invoiceId={invoice.id} payable={payable} checkedIn={checkedIn} />}
         {tab === "pagar" && !payableResult.ok && <ErrorNotice error={payableResult.error} />}
-        {tab === "precos" && prices && <PricesSection invoiceId={invoice.id} update={prices} />}
+        {tab === "precos" && prices && <PricesSection invoiceId={invoice.id} update={prices} competitors={competitors} />}
         {tab === "precos" && !pricesResult.ok && <ErrorNotice error={pricesResult.error} />}
         {tab === "auditoria" && <AuditSection audit={invoice.audit} />}
       </Tabs>

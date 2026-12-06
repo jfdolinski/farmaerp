@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import type { ApiResult } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
+import { CompetitorResult, CompetitorTable } from "../produtos/competitor-prices";
 import styles from "../terminais/page.module.css";
 import { dateTimeText, moneyText } from "./format";
 import { applyPrices, PricesState } from "./prices-actions";
@@ -65,7 +67,33 @@ function rowTone(current: number | null, next: number | null): React.CSSProperti
   return next < current ? { background: "var(--success-bg)" } : { background: "var(--danger-bg)" };
 }
 
-export function PricesSection({ invoiceId, update }: { invoiceId: string; update: PriceUpdate }) {
+/** Menor e média da concorrência numa célula: da cidade da filial, se houver; senão, de todas. */
+function CompetitorCell({ result, productId }: { result: CompetitorResult; productId: string }) {
+  const item = result.items.find((entry) => entry.product_id === productId);
+  const summary = item?.city ?? item?.all;
+  if (!item || !summary) return <small>Sem preços</small>;
+  return (
+    <>
+      {moneyText(summary.min)} a {moneyText(summary.max)}
+      <br />
+      <small>
+        média {moneyText(summary.average)} · {summary.count} {summary.count === 1 ? "venda" : "vendas"}
+        {item.city ? ` em ${result.city ?? "sua cidade"}` : " (outras cidades)"}
+      </small>
+    </>
+  );
+}
+
+export function PricesSection({
+  invoiceId,
+  update,
+  competitors = null,
+}: {
+  invoiceId: string;
+  update: PriceUpdate;
+  /** Preços da concorrência (do Catálogo, na hora); null quando o usuário não vê. */
+  competitors?: ApiResult<CompetitorResult> | null;
+}) {
   const [state, action, pending] = useActionState<PricesState, FormData>(applyPrices, {});
   const [prices, setPrices] = useState<Record<string, string>>(() =>
     Object.fromEntries(update.items.map((item) => [item.product_id, priceInput(item.suggested_price ?? item.network_price)])),
@@ -125,6 +153,7 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                   <th>Margem</th>
                   <th>Preço da rede hoje</th>
                   <th>Preço novo da rede</th>
+                  {competitors && <th>Concorrência</th>}
                   <th>Família de preço</th>
                 </tr>
               </thead>
@@ -166,6 +195,9 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
                         />
                         {item.suggested_price === null && <small>Sem margem para sugerir</small>}
                       </td>
+                      {competitors && (
+                        <td>{competitors.ok ? <CompetitorCell result={competitors.data} productId={item.product_id} /> : "—"}</td>
+                      )}
                       <td>
                         {item.family ? (
                           <label className={styles.check}>
@@ -182,6 +214,32 @@ export function PricesSection({ invoiceId, update }: { invoiceId: string; update
               </tbody>
             </table>
           </div>
+
+          {competitors && (
+            <>
+              <h3>Preços da concorrência</h3>
+              {competitors.ok ? (
+                <>
+                  <p className={styles.hint}>
+                    Vendas da concorrência guardadas no Catálogo, consultadas agora. As da cidade da filial desta nota vêm primeiro.
+                  </p>
+                  {update.items.map((item) => (
+                    <details key={item.product_id}>
+                      <summary>
+                        {item.product_code} · {item.product_name}
+                      </summary>
+                      <CompetitorTable
+                        item={competitors.data.items.find((entry) => entry.product_id === item.product_id)}
+                        city={competitors.data.city}
+                      />
+                    </details>
+                  ))}
+                </>
+              ) : (
+                <ErrorNotice error={competitors.error} />
+              )}
+            </>
+          )}
 
           {withExceptions.length > 0 && (
             <>
