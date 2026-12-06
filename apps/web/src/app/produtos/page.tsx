@@ -25,7 +25,25 @@ interface ProductRow {
   online_sale_blocked: boolean;
   all_inactive: boolean;
   kind: string;
+  department: string | null;
+  category: string | null;
+  subcategory: string | null;
+  price_family: string | null;
+  pricing_group: string | null;
+  commission_group: string | null;
+  /** Saldo somado das filiais que a pessoa vê; vazio para quem não vê estoque. */
+  stock: string | null;
 }
+
+/** Família de preço, grupo de preço e grupo de comissão que o produto tem. */
+const groupLines = (product: ProductRow) =>
+  [
+    product.price_family && `Família: ${product.price_family}`,
+    product.pricing_group && `Preço: ${product.pricing_group}`,
+    product.commission_group && `Comissão: ${product.commission_group}`,
+  ].filter((line): line is string => Boolean(line));
+
+const quantity = (value: string) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 type SearchParams = Promise<{ q?: string | string[]; inativos?: string | string[]; tipo?: string | string[] }>;
 
@@ -129,6 +147,9 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
                   <th>Produto</th>
                   <th>Fabricante</th>
                   <th>Código de barras</th>
+                  <th>Agrupamento</th>
+                  <th>Grupos</th>
+                  <th style={{ textAlign: "right" }}>Estoque</th>
                 </tr>
               </thead>
               <tbody>
@@ -151,6 +172,15 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
                     </td>
                     <td>{product.manufacturer ?? "Não informado"}</td>
                     <td>{product.primary_barcode}</td>
+                    <td>
+                      {[product.department, product.category, product.subcategory].filter(Boolean).join(" › ") || "—"}
+                    </td>
+                    <td>
+                      {groupLines(product).length === 0
+                        ? "—"
+                        : groupLines(product).map((line) => <small key={line}>{line}</small>)}
+                    </td>
+                    <td style={{ textAlign: "right" }}>{product.stock === null ? "—" : quantity(product.stock)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1565,3 +1565,91 @@ describe('conferência com leitor: arredondamentos', () => {
     });
   });
 });
+
+describe('NCM e nome no fornecedor pela nota de compra', () => {
+  const productRow = (client, id) => client.query('SELECT own_ncm FROM product WHERE id = $1', [id]).then((r) => r.rows[0]);
+  const supplierCodes = (client, productId) =>
+    client.query('SELECT supplier_code, supplier_description FROM v_product_supplier WHERE product_id = $1 ORDER BY supplier_code', [productId])
+      .then((r) => r.rows);
+
+  it('nota lançada dá o NCM do item ao produto sem NCM; NCM existente, zerado ou nota não lançada não mudam', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const empty = await product(client);
+      const zeroed = await product(client);
+      const id = await importInvoice(client, invoice({
+        items: [
+          item({ number: 1, barcode: empty.code, ncm: '30049099' }),
+          item({ number: 2, barcode: zeroed.code, ncm: '00000000' }),
+        ],
+        totals: { products: '42.00', invoice: '42.00' },
+      }));
+      expect((await productRow(client, empty.id)).own_ncm).toBeNull();
+      await post(client, id);
+      expect((await productRow(client, empty.id)).own_ncm).toBe('30049099');
+      expect((await productRow(client, zeroed.id)).own_ncm).toBeNull();
+
+      // Produto que já tem NCM não muda com a nota seguinte.
+      await post(client, await invoiceFor(client, empty, { ncm: '33049990' }));
+      expect((await productRow(client, empty.id)).own_ncm).toBe('30049099');
+    });
+  });
+
+  it('o código no fornecedor guarda o nome do produto na nota; a nota mais nova atualiza, a mais velha não', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      const emitterCnpj = cnpj();
+      const code = `C-${randomBytes(3).toString('hex')}`;
+      const first = await invoiceFor(client, prod, { supplierCode: code, description: 'DIPIRONA 500MG CX 20' }, { emitterCnpj });
+      await post(client, first);
+      expect(await supplierCodes(client, prod.id)).toEqual([{ supplier_code: code, supplier_description: 'DIPIRONA 500MG CX 20' }]);
+
+      await invoiceFor(client, prod, { supplierCode: code, description: 'DIPIRONA 500 MG C/20 COMP' }, {
+        emitterCnpj, issuedAt: '2026-11-25T10:00:00-03:00', authorizedAt: '2026-11-25T10:00:05-03:00',
+      });
+      expect((await supplierCodes(client, prod.id))[0].supplier_description).toBe('DIPIRONA 500 MG C/20 COMP');
+
+      await invoiceFor(client, prod, { supplierCode: code, description: 'NOME ANTIGO' }, {
+        emitterCnpj, issuedAt: '2026-10-01T10:00:00-03:00', authorizedAt: '2026-10-01T10:00:05-03:00',
+      });
+      expect((await supplierCodes(client, prod.id))[0].supplier_description).toBe('DIPIRONA 500 MG C/20 COMP');
+    });
+  });
+});
+
+describe('pesquisa de produto com agrupamento e estoque', () => {
+  it('traz departamento, categoria, subcategoria, grupos e o estoque; sem permissão de estoque, vazio', async () => {
+    const { rows: [role] } = await ownerPool.query(
+      'INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Consulta ${randomBytes(3).toString('hex')}`],
+    );
+    await ownerPool.query("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'products.view'", [role.id]);
+    const { rows: [viewer] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, 'Consulta de produtos']);
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [viewer.id, a.branch1.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [viewer.id, role.id, a.branch1.id]);
+    const name = `Pesquisa ${randomBytes(4).toString('hex')}`;
+    await asUser(a.admin.id, async (client) => {
+      const one = async (sql, params) => (await client.query(sql, params)).rows[0].id;
+      const dep = await one('SELECT app.create_product_category(NULL, $1) AS id', [`Dep ${name}`]);
+      const cat = await one('SELECT app.create_product_category($1, $2) AS id', [dep, `Cat ${name}`]);
+      const sub = await one('SELECT app.create_product_category($1, $2) AS id', [cat, `Sub ${name}`]);
+      const family = await one("SELECT app.create_product_group('price_family', $1) AS id", [`Família ${name}`]);
+      const pricing = await one("SELECT app.create_product_group('pricing', $1) AS id", [`Preço ${name}`]);
+      const commission = await one("SELECT app.create_product_group('commission', $1) AS id", [`Comissão ${name}`]);
+      const prod = await product(client, {
+        displayName: name, categoryId: sub, priceFamilyId: family, pricingGroupId: pricing, commissionGroupId: commission,
+      });
+      await post(client, await invoiceFor(client, prod));
+
+      const { rows } = await client.query('SELECT * FROM app.search_products($1)', [name]);
+      const found = rows.find((row) => row.id === prod.id);
+      expect(found).toMatchObject({
+        department: `Dep ${name}`, category: `Cat ${name}`, subcategory: `Sub ${name}`,
+        price_family: `Família ${name}`, pricing_group: `Preço ${name}`, commission_group: `Comissão ${name}`, stock: '2.000',
+      });
+
+      // Quem vê produtos mas não vê estoque: a coluna vem vazia.
+      await setUser(client, viewer.id);
+      const asBuyer = (await client.query('SELECT * FROM app.search_products($1)', [name])).rows.find((row) => row.id === prod.id);
+      expect(asBuyer.stock).toBeNull();
+    });
+  });
+});

@@ -83,7 +83,7 @@ export class SuppliersController {
       }
       // Produto que o usuário não enxerga não aparece: a relação existe, mas sem nome para mostrar.
       const products = await client.query(
-        `SELECT ps.id, ps.supplier_code, ps.fraction_quantity, ps.product_id, p.code AS product_code,
+        `SELECT ps.id, ps.supplier_code, ps.supplier_description, ps.fraction_quantity, ps.product_id, p.code AS product_code,
                 p.display_name AS product_name,
                 app.effective_fraction(ps.product_id, NULL, ps.id) AS effective_fraction
            FROM v_product_supplier ps
@@ -131,7 +131,7 @@ export class SuppliersController {
     const productId = requireUuid(id);
     return this.database.withContext(async (client) => {
       const { rows } = await client.query(
-        `SELECT ps.id, ps.supplier_id, s.legal_name AS supplier_name, s.cnpj AS supplier_cnpj, ps.supplier_code,
+        `SELECT ps.id, ps.supplier_id, s.legal_name AS supplier_name, s.cnpj AS supplier_cnpj, ps.supplier_code, ps.supplier_description,
                 ps.fraction_quantity, app.effective_fraction(ps.product_id, NULL, ps.id) AS effective_fraction
            FROM v_product_supplier ps
            JOIN v_supplier s ON s.id = ps.supplier_id

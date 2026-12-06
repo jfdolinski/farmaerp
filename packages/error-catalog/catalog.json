@@ -2113,6 +2113,7 @@
     "retryable": false,
     "dbConstraints": [
       "product_supplier_code_check",
+      "product_supplier_description_check",
       "product_supplier_fraction_quantity_check"
     ]
   },

@@ -14,6 +14,7 @@ interface SupplierDetail extends SupplierRow {
   products: {
     id: string;
     supplier_code: string;
+    supplier_description: string | null;
     fraction_quantity: string | null;
     effective_fraction: string;
     product_id: string;

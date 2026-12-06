@@ -75,7 +75,7 @@ async function stocked(client, { ncm = '30049099', quantity = '4', unitPrice = '
       destCnpj: a.branch1.cnpj, emitter: { cnpj: emitterCnpj, legalName: 'DISTRIBUIDORA DA TRANSFERENCIA LTDA', state: 'SP' },
       totals: { products: value, invoice: value },
       items: [{
-        number: 1, supplierCode: `C-${randomBytes(3).toString('hex')}`, barcode: code, description: 'ITEM DE TESTE', ncm: '30049099',
+        number: 1, supplierCode: `C-${randomBytes(3).toString('hex')}`, barcode: code, description: 'ITEM DE TESTE', ncm: ncm ?? '00',
         cfop: '5102', unit: 'UN', quantity, unitPrice, productsValue: value, batches: [],
       }],
     }), XML, createHash('sha256').update(XML).digest('hex'),
