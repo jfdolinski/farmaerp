@@ -540,7 +540,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
     return {
       city: lookup.city,
       state: lookup.state,
-      items: lookup.items.map((item) => competitorProduct(item.product_id, byProduct.get(item.product_id) ?? [], lookup.city)),
+      items: lookup.items.map((item) => competitorProduct(item.product_id, byProduct.get(item.product_id) ?? [], lookup.city, lookup.state)),
     };
   }
 

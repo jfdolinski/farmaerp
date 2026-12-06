@@ -210,7 +210,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   // Preços da concorrência: sempre na hora, no Catálogo (nada fica guardado).
   const competitors =
     tab === "concorrencia" && canSeeCompetitors
-      ? await apiFetch<CompetitorResult>("/catalog/competitor-prices", { method: "POST", body: { productIds: [id] }, timeoutMs: 20_000 })
+      ? await apiFetch<CompetitorResult>("/catalog/competitor-prices", { method: "POST", body: { productIds: [product.id] }, timeoutMs: 20_000 })
       : null;
   const items = catalog?.ok ? catalog.data : [];
   const suggestions = codes.flatMap((code, index) => {

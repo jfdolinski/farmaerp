@@ -197,7 +197,7 @@ void main() {
             'prices': [
               {
                 'sold_at': '2026-12-04T14:36:00Z', 'store_name': 'Farmácia Perto', 'address': 'Praça Central, 92', 'city': 'CURITIBA',
-                'state': 'PR', 'description': 'DIPIRONA 500MG', 'list_price': 23.84, 'discount': 9.94, 'price': 13.9, 'same_city': true,
+                'state': 'PR', 'description': 'DIPIRONA 500MG', 'ncm': '30049099', 'doc_number': '00006863', 'distance_km': 0.03, 'list_price': 23.84, 'discount': 9.94, 'price': 13.9, 'same_city': true,
               },
               {
                 'sold_at': '2026-12-02T10:00:00Z', 'store_name': 'Farmácia Longe', 'address': '', 'city': 'LONDRINA', 'state': 'PR',
@@ -220,6 +220,9 @@ void main() {
       expect(inTable('Praça Central, 92 · CURITIBA/PR'), findsOneWidget);
       expect(inTable('R\$ 23,84'), findsOneWidget);
       expect(inTable('R\$ 9,94'), findsOneWidget);
+      expect(inTable('30049099'), findsOneWidget);
+      expect(inTable('00006863'), findsOneWidget);
+      expect(inTable('0,03 km'), findsOneWidget);
       expect(inTable('LONDRINA/PR'), findsOneWidget);
       // A cidade da filial vem primeiro, como a central mandou.
       expect(tester.getTopLeft(inTable('Farmácia Perto')).dy, lessThan(tester.getTopLeft(inTable('Farmácia Longe')).dy));

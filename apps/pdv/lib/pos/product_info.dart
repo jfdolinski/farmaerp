@@ -223,6 +223,9 @@ int _cents(Object? value) => ((value as num) * 100).round();
 
 String _moneyOrDash(Object? value) => value is num ? formatCents(_cents(value)) : '—';
 
+String _distance(Object? value) =>
+    value is num ? '${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2).replaceAll('.', ',')} km' : '—';
+
 String _dateTime(Object? value) {
   final parsed = value is String ? DateTime.tryParse(value) : null;
   if (parsed == null) return '—';
@@ -238,7 +241,7 @@ class _CompetitorPrices extends StatelessWidget {
   final Future<Map<String, dynamic>> future;
 
   static const _title = 'Preços da concorrência';
-  static const _columns = ['Data', 'Estabelecimento', 'Endereço', 'Descrição na nota', 'Tabela', 'Desconto', 'Pago'];
+  static const _columns = ['Data', 'Estabelecimento', 'Endereço', 'Descrição na nota', 'NCM', 'Nº doc.', 'Distância', 'Tabela', 'Desconto', 'Pago'];
 
   PdvTable _message(String text) => PdvTable(
         key: const Key('product-info-competitors'),
@@ -271,7 +274,7 @@ class _CompetitorPrices extends StatelessWidget {
           title: title,
           empty: 'Nenhum preço da concorrência no Catálogo para este produto.',
           columns: _columns,
-          numeric: const {4, 5, 6},
+          numeric: const {6, 7, 8, 9},
           rows: [
             for (final price in prices)
               [
@@ -282,6 +285,9 @@ class _CompetitorPrices extends StatelessWidget {
                   [price['city'], price['state']].where((part) => part != null && '$part'.isNotEmpty).join('/'),
                 ].where((part) => part.isNotEmpty).join(' · '),
                 '${price['description'] ?? ''}',
+                '${price['ncm'] ?? ''}',
+                '${price['doc_number'] ?? ''}',
+                _distance(price['distance_km']),
                 _moneyOrDash(price['list_price']),
                 _moneyOrDash(price['discount']),
                 _moneyOrDash(price['price']),

@@ -38,6 +38,15 @@ describe('preços da concorrência', () => {
     expect(product.city).toEqual({ count: 2, min: 10, average: 11.67, max: 13.33 });
   });
 
+  it('cidade de mesmo nome em outro estado não é a da filial', () => {
+    const prices = arrangePrices([sale(10, 'Toledo', { uf: 'PR' }), sale(9, 'TOLEDO', { uf: 'SP' }), sale(11, 'Toledo', { uf: '' })], 'Toledo', 'PR');
+    expect(prices.map((p) => [p.price, p.state, p.same_city])).toEqual([
+      [10, 'PR', true],
+      [11, '', true],
+      [9, 'SP', false],
+    ]);
+  });
+
   it('sem vendas, sem resumo; sem cidade da filial, nenhuma é da cidade', () => {
     expect(competitorProduct('p1', [], 'Curitiba')).toEqual({ product_id: 'p1', prices: [], all: null, city: null });
     const product = competitorProduct('p1', [sale(10, 'CURITIBA')], null);

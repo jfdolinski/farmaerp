@@ -12,6 +12,7 @@ export interface CompetitorPrice {
   city: string;
   state: string;
   description: string;
+  ncm: string;
   doc_number: string;
   distance_km: number | null;
   list_price: number | null;
@@ -68,7 +69,9 @@ export function CompetitorTable({ item, city }: { item: CompetitorProduct | unde
               <th>Estabelecimento</th>
               <th>Endereço</th>
               <th>Descrição na nota</th>
+              <th>NCM</th>
               <th>Nº doc.</th>
+              <th>Distância</th>
               <th>Preço tabela</th>
               <th>Desconto</th>
               <th>Preço pago</th>
@@ -96,7 +99,9 @@ export function CompetitorTable({ item, city }: { item: CompetitorProduct | unde
                   </small>
                 </td>
                 <td>{price.description || "—"}</td>
+                <td>{price.ncm || "—"}</td>
                 <td>{price.doc_number || "—"}</td>
+                <td>{price.distance_km === null ? "—" : `${price.distance_km.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km`}</td>
                 <td>{price.list_price === null ? "—" : moneyText(price.list_price)}</td>
                 <td>{price.discount === null ? "—" : moneyText(price.discount)}</td>
                 <td>

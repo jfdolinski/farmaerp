@@ -10,6 +10,7 @@ export interface CompetitorPrice {
   city: string;
   state: string;
   description: string;
+  ncm: string;
   doc_number: string;
   distance_km: number | null;
   list_price: number | null;
@@ -67,13 +68,15 @@ export function summarize(prices: CompetitorPrice[]): CompetitorSummary | null {
 }
 
 /** As vendas de um item como o Catálogo mandou, arrumadas; venda sem preço válido fica de fora. */
-export function arrangePrices(raw: Record<string, unknown>[], branchCity: string | null): CompetitorPrice[] {
+export function arrangePrices(raw: Record<string, unknown>[], branchCity: string | null, branchState: string | null = null): CompetitorPrice[] {
   const city = branchCity ? fold(branchCity) : '';
+  const uf = branchState ? fold(branchState) : '';
   const prices: CompetitorPrice[] = [];
   for (const item of raw) {
     const price = money(item.price);
     if (price === null || price <= 0) continue;
     const itemCity = text(item.city, 100);
+    const itemState = text(item.uf, 2).toUpperCase();
     prices.push({
       sold_at: date(item.sold_at),
       store_name: text(item.store_name, 200),
@@ -81,14 +84,16 @@ export function arrangePrices(raw: Record<string, unknown>[], branchCity: string
       address: text(item.address),
       district: text(item.district, 100),
       city: itemCity,
-      state: text(item.uf, 2).toUpperCase(),
+      state: itemState,
       description: text(item.description),
+      ncm: text(item.ncm, 10),
       doc_number: text(item.doc_number, 20),
       distance_km: money(item.distance_km),
       list_price: money(item.list_price),
       discount: money(item.discount),
       price,
-      same_city: city !== '' && fold(itemCity) === city,
+      // Mesmo nome de cidade em outro estado não conta (a UF vazia de um dos lados não impede).
+      same_city: city !== '' && fold(itemCity) === city && (uf === '' || itemState === '' || itemState === uf),
     });
   }
   return prices.sort(
@@ -99,7 +104,12 @@ export function arrangePrices(raw: Record<string, unknown>[], branchCity: string
   );
 }
 
-export function competitorProduct(productId: string, raw: Record<string, unknown>[], branchCity: string | null): CompetitorProduct {
-  const prices = arrangePrices(raw, branchCity);
+export function competitorProduct(
+  productId: string,
+  raw: Record<string, unknown>[],
+  branchCity: string | null,
+  branchState: string | null = null,
+): CompetitorProduct {
+  const prices = arrangePrices(raw, branchCity, branchState);
   return { product_id: productId, prices, all: summarize(prices), city: summarize(prices.filter((p) => p.same_city)) };
 }
