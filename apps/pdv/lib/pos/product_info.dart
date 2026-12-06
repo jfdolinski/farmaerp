@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
+import '../core/error_display.dart';
 import '../local/local_database.dart';
+import '../terminal/terminal_api.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_motion.dart';
 import '../ui/pdv_report.dart';
@@ -26,8 +28,12 @@ String _date(DateTime value) {
 
 /// Informações do produto que o terminal tem (sem internet também), no padrão do extrato do cliente:
 /// preço, oferta, custo médio e estoque em cartões; o cadastro, os códigos de barras e os lotes em tabelas.
+/// Com a permissão, os preços da concorrência vêm do Catálogo na hora (só com internet).
 Future<void> showProductInfo(BuildContext context, PosController controller, SaleProduct product) {
   final data = controller.database.productDetails(product.id);
+  final competitor = controller.canSeeCompetitorPrices ? controller.loadCompetitorPrices(product) : null;
+  // A tabela mostra o erro; a consulta pode terminar antes de a janela abrir.
+  competitor?.ignore();
   return showDialog<void>(
     context: context,
     builder: (context) => PdvWindow(
@@ -44,17 +50,21 @@ Future<void> showProductInfo(BuildContext context, PosController controller, Sal
               offer: controller.offerFor(product),
               // No autoatendimento quem está na tela é o cliente: custo nunca.
               showCost: controller.screen != 'self_service' && controller.can(costPermission),
+              competitor: competitor,
             ),
     ),
   );
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.data, required this.offer, required this.showCost});
+  const _Body({required this.data, required this.offer, required this.showCost, this.competitor});
 
   final Map<String, Object?> data;
   final ({int priceCents, String name, DateTime? until})? offer;
   final bool showCost;
+
+  /// Consulta dos preços da concorrência; null quando o operador não vê.
+  final Future<Map<String, dynamic>>? competitor;
 
   @override
   Widget build(BuildContext context) {
@@ -197,8 +207,92 @@ class _Body extends StatelessWidget {
                 const SizedBox(height: 16),
                 lots,
               ],
+              if (competitor != null) ...[
+                const SizedBox(height: 16),
+                _CompetitorPrices(future: competitor!),
+              ],
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+int _cents(Object? value) => ((value as num) * 100).round();
+
+String _moneyOrDash(Object? value) => value is num ? formatCents(_cents(value)) : '—';
+
+String _distance(Object? value) =>
+    value is num ? '${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2).replaceAll('.', ',')} km' : '—';
+
+String _dateTime(Object? value) {
+  final parsed = value is String ? DateTime.tryParse(value) : null;
+  if (parsed == null) return '—';
+  final local = parsed.toLocal();
+  return '${_date(local)} ${_two(local.hour)}:${_two(local.minute)}';
+}
+
+/// Preços da concorrência (do Catálogo, na hora): as vendas da cidade da filial primeiro, depois as
+/// outras, com menor, média e maior no título. Sem internet ou com erro, a mensagem fica na tabela.
+class _CompetitorPrices extends StatelessWidget {
+  const _CompetitorPrices({required this.future});
+
+  final Future<Map<String, dynamic>> future;
+
+  static const _title = 'Preços da concorrência';
+  static const _columns = ['Data', 'Estabelecimento', 'Endereço', 'Descrição na nota', 'NCM', 'Nº doc.', 'Distância', 'Tabela', 'Desconto', 'Pago'];
+
+  PdvTable _message(String text) => PdvTable(
+        key: const Key('product-info-competitors'),
+        title: _title,
+        empty: text,
+        columns: _columns,
+        rows: const [],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return _message('Consultando o Catálogo...');
+        final error = snapshot.error;
+        if (error != null) {
+          final display = ErrorDisplay.fromCode(error is ApiException ? error.code : 'FA000', traceId: error is ApiException ? error.traceId : null);
+          return _message('${display.message} ${display.action} (${display.reference})');
+        }
+        final items = (snapshot.data!['items'] as List? ?? const []).cast<Map<String, dynamic>>();
+        final item = items.isEmpty ? null : items.first;
+        final prices = (item?['prices'] as List? ?? const []).cast<Map<String, dynamic>>();
+        final all = item?['all'] as Map<String, dynamic>?;
+        final title = all == null
+            ? _title
+            : '$_title: menor ${_moneyOrDash(all['min'])}, média ${_moneyOrDash(all['average'])}, maior ${_moneyOrDash(all['max'])}';
+        return PdvTable(
+          key: const Key('product-info-competitors'),
+          title: title,
+          empty: 'Nenhum preço da concorrência no Catálogo para este produto.',
+          columns: _columns,
+          numeric: const {6, 7, 8, 9},
+          rows: [
+            for (final price in prices)
+              [
+                _dateTime(price['sold_at']),
+                '${price['store_name'] ?? ''}',
+                [
+                  '${price['address'] ?? ''}',
+                  [price['city'], price['state']].where((part) => part != null && '$part'.isNotEmpty).join('/'),
+                ].where((part) => part.isNotEmpty).join(' · '),
+                '${price['description'] ?? ''}',
+                '${price['ncm'] ?? ''}',
+                '${price['doc_number'] ?? ''}',
+                _distance(price['distance_km']),
+                _moneyOrDash(price['list_price']),
+                _moneyOrDash(price['discount']),
+                _moneyOrDash(price['price']),
+              ],
+          ],
         );
       },
     );

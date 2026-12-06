@@ -2,6 +2,7 @@ import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/product_info.dart';
+import 'package:farmaerp_pdv/terminal/terminal_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +15,7 @@ import 'pos_test.dart' show FakePrinter, hashFor;
 
 const promotionId = '019b0000-0000-7000-8000-000000000009';
 const buyerId = '019a0000-0000-7000-8000-000000000019';
+const watcherId = '019a0000-0000-7000-8000-00000000001a';
 
 LocalDatabase seeded(String pin, {String profile = 'cashier'}) {
   final database = LocalDatabase.inMemory();
@@ -33,6 +35,10 @@ LocalDatabase seeded(String pin, {String profile = 'cashier'}) {
       PullItem(type: 'user', id: buyerId, data: {
         'code': 8, 'name': 'Comprador Centro', 'is_admin': false, 'roles': const [], 'permissions': const ['sales.sell', 'purchases.view'],
         'limits': const {}, 'pin_hash': pin,
+      }),
+      PullItem(type: 'user', id: watcherId, data: {
+        'code': 9, 'name': 'Gerente Centro', 'is_admin': false, 'roles': const [],
+        'permissions': const ['sales.sell', 'products.competitor_prices'], 'limits': const {}, 'pin_hash': pin,
       }),
       PullItem(type: 'product', id: dipirona, data: {...withCost.data!, 'average_cost': 4.1234}),
       product(soro, 2, 'Soro Fisiológico', '7890000000024', 5, {'id': soro, 'manufacturer_id': 'M2'}),
@@ -66,12 +72,16 @@ void main() {
     pin = await hashFor('2468');
   });
 
-  PosController controllerFor(LocalDatabase database) => PosController(
+  PosController controllerFor(
+    LocalDatabase database, {
+    Future<Map<String, dynamic>> Function(String productId, String operatorId)? competitorPrices,
+  }) => PosController(
     database: database,
     auth: PosAuth(database: database, clock: () => now),
     printer: FakePrinter.new,
     terminalNumber: () => 1,
     clock: () => now,
+    competitorPrices: competitorPrices,
   );
 
   test('oferta: o preço de 1 unidade com as promoções de hoje, sem cliente, pagamento nem cupom', () {
@@ -160,5 +170,100 @@ void main() {
     expect(figure(tester, 'product-info-offer'), contains('R\$ 8,50'));
     await tester.binding.setSurfaceSize(null);
     database.close();
+  });
+
+  group('preços da concorrência (do Catálogo, com internet)', () {
+    final asked = <(String, String)>[];
+    Object answer = const <String, dynamic>{};
+    Future<Map<String, dynamic>> lookup(String productId, String operatorId) async {
+      asked.add((productId, operatorId));
+      final current = answer;
+      if (current is Map<String, dynamic>) return current;
+      throw current;
+    }
+
+    Finder inTable(String text) => find.descendant(of: find.byKey(const Key('product-info-competitors')), matching: findText(text));
+
+    setUp(() {
+      asked.clear();
+      answer = {
+        'city': 'Curitiba',
+        'state': 'PR',
+        'items': [
+          {
+            'product_id': dipirona,
+            'all': {'count': 2, 'min': 13.9, 'average': 14.9, 'max': 15.9},
+            'city': {'count': 1, 'min': 13.9, 'average': 13.9, 'max': 13.9},
+            'prices': [
+              {
+                'sold_at': '2026-12-04T14:36:00Z', 'store_name': 'Farmácia Perto', 'address': 'Praça Central, 92', 'city': 'CURITIBA',
+                'state': 'PR', 'description': 'DIPIRONA 500MG', 'ncm': '30049099', 'doc_number': '00006863', 'distance_km': 0.03, 'list_price': 23.84, 'discount': 9.94, 'price': 13.9, 'same_city': true,
+              },
+              {
+                'sold_at': '2026-12-02T10:00:00Z', 'store_name': 'Farmácia Longe', 'address': '', 'city': 'LONDRINA', 'state': 'PR',
+                'description': 'DIPIRONA', 'list_price': null, 'discount': null, 'price': 15.9, 'same_city': false,
+              },
+            ],
+          },
+        ],
+      };
+    });
+
+    testWidgets('com a permissão: a tabela vem do Catálogo, cidade da filial primeiro, com menor, média e maior', (tester) async {
+      final database = seeded(pin);
+      final controller = controllerFor(database, competitorPrices: lookup);
+      await tester.runAsync(() => controller.login('9', '2468'));
+      await open(tester, database, controller, dipirona);
+      expect(asked, [(dipirona, watcherId)]);
+      expect(inTable('Preços da concorrência: menor R\$ 13,90, média R\$ 14,90, maior R\$ 15,90'), findsOneWidget);
+      expect(inTable('Farmácia Perto'), findsOneWidget);
+      expect(inTable('Praça Central, 92 · CURITIBA/PR'), findsOneWidget);
+      expect(inTable('R\$ 23,84'), findsOneWidget);
+      expect(inTable('R\$ 9,94'), findsOneWidget);
+      expect(inTable('30049099'), findsOneWidget);
+      expect(inTable('00006863'), findsOneWidget);
+      expect(inTable('0,03 km'), findsOneWidget);
+      expect(inTable('LONDRINA/PR'), findsOneWidget);
+      // A cidade da filial vem primeiro, como a central mandou.
+      expect(tester.getTopLeft(inTable('Farmácia Perto')).dy, lessThan(tester.getTopLeft(inTable('Farmácia Longe')).dy));
+      await tester.binding.setSurfaceSize(null);
+      database.close();
+    });
+
+    testWidgets('sem internet ou sem nada no Catálogo: a mensagem fica na tabela; o resto da tela continua', (tester) async {
+      final database = seeded(pin);
+      final controller = controllerFor(database, competitorPrices: lookup);
+      await tester.runAsync(() => controller.login('9', '2468'));
+      answer = const ApiException('FA001');
+      await open(tester, database, controller, dipirona);
+      expect(find.descendant(of: find.byKey(const Key('product-info-competitors')), matching: findTextContaining('A consulta precisa de internet.')), findsOneWidget);
+      expect(figure(tester, 'product-info-price'), contains('R\$ 10,00'));
+      await tester.tap(find.byKey(const Key('product-info-close')));
+      await tester.pumpAndSettle();
+      answer = {'city': 'Curitiba', 'state': 'PR', 'items': [{'product_id': soro, 'all': null, 'city': null, 'prices': []}]};
+      await open(tester, database, controller, soro);
+      expect(inTable('Nenhum preço da concorrência no Catálogo para este produto.'), findsOneWidget);
+      await tester.binding.setSurfaceSize(null);
+      database.close();
+    });
+
+    testWidgets('sem a permissão ou no autoatendimento: não consulta nem mostra', (tester) async {
+      final database = seeded(pin);
+      final controller = controllerFor(database, competitorPrices: lookup);
+      await tester.runAsync(() => controller.login('8', '2468'));
+      await open(tester, database, controller, dipirona);
+      expect(find.byKey(const Key('product-info-competitors')), findsNothing);
+      await tester.tap(find.byKey(const Key('product-info-close')));
+      await tester.pumpAndSettle();
+      final self = seeded(pin, profile: 'self_service');
+      final selfController = controllerFor(self, competitorPrices: lookup);
+      await tester.runAsync(() => selfController.login('9', '2468'));
+      await open(tester, self, selfController, dipirona);
+      expect(find.byKey(const Key('product-info-competitors')), findsNothing);
+      expect(asked, isEmpty);
+      await tester.binding.setSurfaceSize(null);
+      database.close();
+      self.close();
+    });
   });
 }

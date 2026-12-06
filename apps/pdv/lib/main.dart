@@ -267,6 +267,8 @@ Future<void> main() async {
     claimDelivery: (deliveryId, sessionId) async =>
         api.claimDelivery(accessToken: await controller.accessToken(), deliveryId: deliveryId, cashSessionId: sessionId),
     networkStock: (productId) async => api.networkStock(accessToken: await controller.accessToken(), productId: productId),
+    competitorPrices: (productId, operatorId) async =>
+        api.competitorPrices(accessToken: await controller.accessToken(), operatorId: operatorId, productId: productId),
     openQuotes: () async => api.openQuotes(accessToken: await controller.accessToken()),
     saleForReturn: (code) async => api.saleForReturn(accessToken: await controller.accessToken(), code: code),
     returnDocument: (code) async => api.returnDocument(accessToken: await controller.accessToken(), code: code),

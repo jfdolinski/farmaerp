@@ -58,6 +58,7 @@ import { ImportedNotesController } from './purchases/imported-notes.controller.j
 import { StockCountsController } from './stock/stock-counts.controller.js';
 import { CatalogKeysController, CatalogSyncController } from './catalog/catalog-sync.controller.js';
 import { CatalogSyncService } from './catalog/catalog-sync.service.js';
+import { CompetitorPricesController, TerminalCompetitorPricesController } from './catalog/competitor-prices.controller.js';
 import { DeliverySettingsController, FlowKeysController, FlowWebhookController, TerminalFlowController } from './flow/flow.controller.js';
 import { FlowDeliveryService } from './flow/flow-delivery.service.js';
 import { FlowOrderService } from './flow/flow-order.service.js';
@@ -171,6 +172,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TerminalReleaseRequestsController,
     CatalogSyncController,
     CatalogKeysController,
+    CompetitorPricesController,
+    TerminalCompetitorPricesController,
     FlowKeysController,
     FlowWebhookController,
     DeliverySettingsController,

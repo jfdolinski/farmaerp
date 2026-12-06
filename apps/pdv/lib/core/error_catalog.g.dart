@@ -1036,6 +1036,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela e tente de novo. Se continuar, informe o código ao suporte.',
     retryable: false,
   ),
+  'FA583': ErrorCatalogEntry(
+    code: 'FA583',
+    message: 'Os preços da concorrência não vieram do Catálogo.',
+    action: 'Confira a internet e tente de novo em alguns minutos.',
+    retryable: true,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',
