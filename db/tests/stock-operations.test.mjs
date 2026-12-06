@@ -426,14 +426,17 @@ describe('inventário simples', () => {
     });
   });
 
-  it('exige stock.adjust: o Gerente não faz inventário', async () => {
+  it('exige stock.adjust: o Gerente faz inventário; quem só consulta, não', async () => {
     await asOwner(async (client) => {
       await setUser(client, a.admin.id);
       const product = await newProduct(client);
       const manager = await userWith(client, [], { branches: [a.branch1] });
       await client.query('INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)', [manager.id, a.managerRole.id]);
       await setUser(client, manager.id);
-      await expect(count(client, product, a.branch1, 1)).rejects.toSatisfy(hasCode('FA002'));
+      await count(client, product, a.branch1, 1);
+      const viewer = await userWith(client, ['stock.view'], { branches: [a.branch1] });
+      await setUser(client, viewer.id);
+      await expect(count(client, product, a.branch1, 2)).rejects.toSatisfy(hasCode('FA002'));
     });
   });
 

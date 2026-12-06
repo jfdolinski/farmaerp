@@ -464,7 +464,10 @@
       "attendance_id_uuid_v7_check",
       "sale_margin_id_uuid_v7_check",
       "goods_receipt_id_uuid_v7_check",
-      "goods_receipt_invoice_id_uuid_v7_check"
+      "goods_receipt_invoice_id_uuid_v7_check",
+      "sample_count_schedule_id_uuid_v7_check",
+      "sample_count_id_uuid_v7_check",
+      "sample_count_item_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6185,5 +6188,99 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA573": {
+    "message": "As regras da contagem são inválidas.",
+    "action": "Escolha pelo menos uma regra e confira as quantidades e os dias informados.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA574": {
+    "message": "Esta pessoa não pode fazer a contagem nesta filial.",
+    "action": "Escolha alguém com acesso à filial e permissão para contar, ou ajuste o perfil da pessoa.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA575": {
+    "message": "Nenhum produto entrou na contagem.",
+    "action": "A contagem de hoje já foi gerada ou as regras não acharam produto. Confira as regras do agendamento.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA576": {
+    "message": "Esta contagem já foi conferida.",
+    "action": "Ela não pode mais ser alterada. Se precisar, agende uma nova contagem.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA577": {
+    "message": "A quantidade contada é inválida.",
+    "action": "Informe a quantidade que está na prateleira, com até três casas decimais.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "sample_count_item_quantity_check"
+    ]
+  },
+  "FA578": {
+    "message": "Este item não tem diferença para resolver.",
+    "action": "Atualize a tela: o item ainda não foi contado, bateu com o sistema ou já foi resolvido.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA579": {
+    "message": "Este produto é controlado por lote e não pode ser ajustado por aqui.",
+    "action": "Faça o ajuste em Estoque, informando o lote, e depois marque a diferença como vista.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA580": {
+    "message": "Ainda há diferença sem resposta nesta contagem.",
+    "action": "Ajuste o estoque ou mantenha o saldo de cada diferença antes de encerrar.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA581": {
+    "message": "Os dados do agendamento da contagem são inválidos.",
+    "action": "Confira o nome (até 80 letras), a repetição e as regras do agendamento.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "sample_count_schedule_name_check",
+      "sample_count_schedule_frequency_check",
+      "sample_count_schedule_rules_check",
+      "sample_count_name_check"
+    ]
+  },
+  "FA582": {
+    "message": "Os dados da contagem estão inconsistentes.",
+    "action": "Atualize a tela e tente de novo. Se continuar, informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "sample_count_status_check",
+      "sample_count_closed_check",
+      "sample_count_item_reasons_check",
+      "sample_count_item_resolution_check",
+      "sample_count_item_counted_check",
+      "sample_count_item_resolved_check"
+    ]
   }
 }

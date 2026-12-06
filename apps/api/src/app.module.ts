@@ -82,6 +82,7 @@ import { DashboardController, DashboardRefreshService } from './dashboard/dashbo
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { AttendanceController, StaffAttendanceController } from './staff/attendance.controller.js';
 import { GoodsReceiptController, StaffGoodsReceiptController } from './staff/goods-receipt.controller.js';
+import { SampleCountController, StaffSampleCountController } from './staff/sample-count.controller.js';
 import { StaffAppController, StaffDevicesController, StaffLinkController } from './staff/staff-app.controller.js';
 import { ReleaseRequestsController, TerminalReleaseRequestsController } from './releases/release-requests.controller.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
@@ -161,6 +162,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     StaffAttendanceController,
     StaffGoodsReceiptController,
     GoodsReceiptController,
+    StaffSampleCountController,
+    SampleCountController,
     StaffAppController,
     StaffDevicesController,
     StaffLinkController,

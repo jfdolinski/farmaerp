@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'attendance.dart';
+import 'counting.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'receiving.dart';
@@ -348,6 +349,16 @@ class HomeScreen extends StatelessWidget {
                 'Receber notas',
                 'Leia o código de barras das notas que chegaram com o entregador.',
                 ReceivingScreen(controller: controller),
+              ),
+            ],
+            if (user.can('stock.sample_count')) ...[
+              const SizedBox(height: 12),
+              shortcut(
+                'home-counting',
+                Icons.inventory_2_outlined,
+                'Contagem de estoque',
+                'Conte os produtos da amostra que foi agendada para você.',
+                CountingScreen(controller: controller),
               ),
             ],
             const SizedBox(height: 12),
