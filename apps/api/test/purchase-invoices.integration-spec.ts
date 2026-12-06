@@ -80,7 +80,7 @@ describe('notas de compra contra o banco real', () => {
     const detail = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
     expect(detail).toMatchObject({ access_key: nfe.key, status: 'review', emitter_cnpj: nfe.emitterCnpj, can_manage: true, invoice_total: '30.00' });
     expect(detail.items[0]).toMatchObject({ supplier_code: 'A1', quantity: '3.0000', product_id: null, anvisa_code: '1000000000001', pmc: '19.90' });
-    expect(detail.items[0].batches).toEqual([{ number: 'LOTE1', quantity: 3, manufacturedOn: null, expiresOn: '2028-01-31' }]);
+    expect(detail.items[0].batches).toEqual([{ number: 'LOTE1', quantity: 3, manufacturedOn: null, expiresOn: '2028-01-31', barcode: null }]);
     expect(codeOf(await send(nfe.xml).expect(409))).toBe('FA929');
   });
 
