@@ -6,7 +6,15 @@ import 'pdv_theme.dart';
 /// Cartão de um número, grande, com o rótulo em cima e, se houver, uma linha de explicação embaixo.
 /// Usado no extrato do cliente e nas informações do produto (as telas seguem o mesmo padrão).
 class PdvFigure extends StatelessWidget {
-  const PdvFigure({super.key, required this.label, required this.value, this.detail, this.warning = false, this.muted = false});
+  const PdvFigure({
+    super.key,
+    required this.label,
+    required this.value,
+    this.detail,
+    this.warning = false,
+    this.muted = false,
+    this.accent,
+  });
 
   final String label;
   final String value;
@@ -16,6 +24,9 @@ class PdvFigure extends StatelessWidget {
   /// Valor que não é número (sem permissão, sem dado): menor e apagado.
   final bool muted;
 
+  /// Borda mais grossa nesta cor (comparação entre cartões, como os preços do produto).
+  final Color? accent;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -24,7 +35,9 @@ class PdvFigure extends StatelessWidget {
       decoration: BoxDecoration(
         color: PdvColors.surface,
         borderRadius: BorderRadius.circular(PdvShape.panel),
-        border: Border.all(color: warning ? PdvColors.attention : PdvColors.line),
+        border: accent != null
+            ? Border.all(color: accent!, width: 3)
+            : Border.all(color: warning ? PdvColors.attention : PdvColors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -62,6 +75,7 @@ class PdvTable extends StatelessWidget {
     this.rowKeys,
     this.selected,
     this.onSelect,
+    this.compact = false,
   });
 
   final String title;
@@ -77,6 +91,9 @@ class PdvTable extends StatelessWidget {
   final int? selected;
   final ValueChanged<int>? onSelect;
 
+  /// Letra e linhas menores, para caber em telas pequenas (informações do produto).
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -91,7 +108,7 @@ class PdvTable extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            child: Text(title, style: TextStyle(fontSize: compact ? 15 : 17, fontWeight: FontWeight.w700)),
           ),
           if (rows.isEmpty)
             Padding(
@@ -107,12 +124,13 @@ class PdvTable extends StatelessWidget {
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: DataTable(
                 showCheckboxColumn: false,
-                columnSpacing: 24,
-                horizontalMargin: 16,
-                headingRowHeight: 40,
-                dataRowMinHeight: 40,
-                dataRowMaxHeight: 52,
-                headingTextStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
+                columnSpacing: compact ? 16 : 24,
+                horizontalMargin: compact ? 12 : 16,
+                headingRowHeight: compact ? 32 : 40,
+                dataRowMinHeight: compact ? 30 : 40,
+                dataRowMaxHeight: compact ? 40 : 52,
+                headingTextStyle: TextStyle(fontSize: compact ? 11 : 13, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
+                dataTextStyle: compact ? const TextStyle(fontSize: 12, color: PdvColors.ink) : null,
                 columns: [
                   for (var i = 0; i < columns.length; i += 1) DataColumn(label: Text(columns[i]), numeric: numeric.contains(i)),
                 ],
