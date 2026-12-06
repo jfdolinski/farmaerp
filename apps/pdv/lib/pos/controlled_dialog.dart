@@ -91,7 +91,9 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   @override
   void initState() {
     super.initState();
-    _batchId = _batches.isEmpty ? null : _batches.first.id;
+    // Lido pelo código do lote: já vem com aquele lote (se ainda tem saldo); senão, o que vence antes.
+    final read = widget.pending.line.batchId;
+    _batchId = _batches.any((batch) => batch.id == read) ? read : _batches.firstOrNull?.id;
     _focusProblem();
   }
 

@@ -102,7 +102,7 @@ interface InvoiceItem {
   ms_differs: boolean;
   sale_price: string | null;
   pmc_below_price: boolean;
-  batches: { number: string; quantity: number; manufacturedOn: string | null; expiresOn: string }[];
+  batches: { number: string; quantity: number; manufacturedOn: string | null; expiresOn: string; barcode: string | null }[];
   posting: Posting | null;
 }
 
@@ -467,7 +467,7 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
                     {item.batches
                       .map(
                         (batch) =>
-                          `${batch.number} (${quantityText(batch.quantity)}, validade ${dayText(batch.expiresOn)})`,
+                          `${batch.number} (${quantityText(batch.quantity)}, validade ${dayText(batch.expiresOn)}${batch.barcode ? `, código ${batch.barcode}` : ""})`,
                       )
                       .join(", ")}
                     {item.posting?.batch_status === "not_required" &&

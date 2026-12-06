@@ -143,7 +143,7 @@ describe('carga inicial', () => {
     const page = await pullPage(a.terminal1, { limit: 2 });
     expect(page.items).toHaveLength(2);
     expect(page.next).toMatch(/^[1-4]:/);
-    expect(page.format).toBe(10);
+    expect(page.format).toBe(11);
     // O total vem só no primeiro pacote, para o progresso da carga.
     expect(page.total).toBe(single.items.length);
     expect((await pullPage(a.terminal1, { until: page.until, after: page.next, limit: 2 })).total).toBeNull();
@@ -273,7 +273,7 @@ describe('descida incremental', () => {
     const step = await pullAll(a.terminal1, cursor);
     expect(step.get('product', product.id)).toMatchObject({ batch_required: true });
     expect(step.get('stock', product.id)).toEqual({
-      quantity: 4, batches: [{ id: expect.any(String), number: 'L-SYNC', expires_on: '2090-01-31', quantity: 4 }],
+      quantity: 4, batches: [{ id: expect.any(String), number: 'L-SYNC', expires_on: '2090-01-31', quantity: 4, barcode: expect.stringMatching(/^29\d{11}$/) }],
     });
     // Lote esgotado sai da lista.
     await committed(a.admin, (client) => client.query('SELECT app.adjust_stock($1::jsonb)', [JSON.stringify({

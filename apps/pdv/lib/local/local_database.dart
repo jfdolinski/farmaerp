@@ -779,6 +779,11 @@ const _migrations = <String>[
   '''
   ALTER TABLE sale ADD COLUMN invoice_document TEXT;
   ''',
+  // Código de barras do lote (EAN-13 do sistema, com 29): lido no caixa, entra o produto com o lote.
+  '''
+  ALTER TABLE stock_batch ADD COLUMN barcode TEXT;
+  CREATE INDEX stock_batch_barcode_idx ON stock_batch (barcode);
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1034,6 +1039,8 @@ class SaleProduct {
     this.cashbackBp,
     this.kind = 'resale',
     this.costMicros,
+    this.batchId,
+    this.batchNumber,
   });
 
   /// Custo médio na filial, em milionésimos de real (vazio: sem entrada por nota). Só entra na conta
@@ -1078,6 +1085,10 @@ class SaleProduct {
   final String? barcodeId;
   final int? barcodeFractionMilli;
 
+  /// Lote lido pelo código de barras do lote (vazio quando veio pelo código do produto).
+  final String? batchId;
+  final String? batchNumber;
+
   /// O mesmo produto com outro preço (a taxa de entrega vale o que foi combinado, com ou sem preço
   /// no cadastro).
   SaleProduct withPrice(int cents) => SaleProduct(
@@ -1099,6 +1110,8 @@ class SaleProduct {
     cashbackBp: cashbackBp,
     kind: kind,
     costMicros: costMicros,
+    batchId: batchId,
+    batchNumber: batchNumber,
   );
 }
 
@@ -1710,13 +1723,14 @@ class LocalDatabase {
     _db.execute('DELETE FROM stock_batch WHERE product_id = ?', [productId]);
     for (final batch in (data['batches'] as List? ?? const []).cast<Map<String, dynamic>>()) {
       _db.execute(
-        'INSERT INTO stock_batch (id, product_id, number, expires_on, quantity_milli) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO stock_batch (id, product_id, number, expires_on, quantity_milli, barcode) VALUES (?, ?, ?, ?, ?, ?)',
         [
           uuidBytes(batch['id'] as String),
           productId,
           batch['number'],
           batch['expires_on'],
           toMilli(batch['quantity']) ?? 0,
+          batch['barcode'],
         ],
       );
     }
@@ -2176,6 +2190,15 @@ class LocalDatabase {
       [code],
     );
     if (byBarcode.isNotEmpty) return _saleProduct(byBarcode.first);
+    // Código do lote: o produto entra com aquele lote.
+    final byBatch = _db.select(
+      'SELECT p.*, COALESCE(s.quantity_milli, 0) AS stock_milli, NULL AS barcode_id, NULL AS barcode_fraction, '
+      'sb.id AS batch_id, sb.number AS batch_number '
+      'FROM stock_batch sb JOIN product p ON p.id = sb.product_id LEFT JOIN stock s ON s.product_id = p.id '
+      'WHERE sb.barcode = ? LIMIT 1',
+      [code],
+    );
+    if (byBatch.isNotEmpty) return _saleProduct(byBatch.first);
     final number = int.tryParse(code);
     if (number == null) return null;
     final byCode = _db.select(
@@ -2301,6 +2324,8 @@ class LocalDatabase {
     kind: row['kind'] as String? ?? 'resale',
     costMicros: row['average_cost_micros'] as int? ??
         (row['average_cost_cents'] == null ? null : (row['average_cost_cents'] as int) * 10000),
+    batchId: row.containsKey('batch_id') && row['batch_id'] != null ? uuidText(row['batch_id'] as List<int>) : null,
+    batchNumber: row.containsKey('batch_number') ? row['batch_number'] as String? : null,
   );
 
   /// Onde o produto está na hierarquia do motor; sem a informação (carga antiga), só o próprio id.

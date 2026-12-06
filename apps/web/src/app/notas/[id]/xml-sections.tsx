@@ -372,6 +372,8 @@ export interface BatchRow {
   quantity: number;
   manufacturedOn: string | null;
   expiresOn: string;
+  /** Código de barras do lote no estoque; vazio até a nota criar o lote. */
+  barcode: string | null;
 }
 
 /** Todos os lotes da nota, item a item. */
@@ -391,6 +393,7 @@ export function BatchesSection({ rows }: { rows: BatchRow[] }) {
                 <th>Quantidade</th>
                 <th>Fabricação</th>
                 <th>Validade</th>
+              <th>Código do lote</th>
               </tr>
             </thead>
             <tbody>
@@ -405,6 +408,7 @@ export function BatchesSection({ rows }: { rows: BatchRow[] }) {
                   </td>
                   <td>{row.manufacturedOn ? dayText(row.manufacturedOn) : ""}</td>
                   <td>{dayText(row.expiresOn)}</td>
+                <td>{row.barcode ?? ""}</td>
                 </tr>
               ))}
             </tbody>

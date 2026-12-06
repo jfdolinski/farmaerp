@@ -202,6 +202,7 @@ async function StockData({ searchParams, user }: { searchParams: SearchParams; u
                           <td>{row.branch_name}</td>
                           <td>
                             {row.batch_number ?? "Sem lote"}
+                            {row.batch_barcode && <small>Código {row.batch_barcode}</small>}
                             {row.needs_batch && (
                               <small className={styles.warning}>Este produto exige lote: regularize este saldo</small>
                             )}
