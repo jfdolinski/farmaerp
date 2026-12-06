@@ -63,8 +63,8 @@ $$;
 
 /*
  * PDV (online): o operador com products.competitor_prices na filial do terminal vê os preços da
- * concorrência de um produto. A chave é a da filial do terminal; sem ela, a de outra filial do mesmo
- * grupo (os dados do Catálogo são os mesmos). A cidade é a da filial do terminal.
+ * concorrência de um produto, com a chave e a cidade da filial do terminal. Filial sem chave: nenhuma
+ * linha (a ligação com o Catálogo não está configurada nela).
  */
 CREATE FUNCTION app.pdv_competitor_price_lookup(p_operator_id uuid, p_product_id uuid)
 RETURNS TABLE (key_branch_id uuid, encrypted_key bytea, city text, state text, items jsonb)
@@ -87,11 +87,7 @@ BEGIN
   END IF;
   SELECT k.branch_id, k.encrypted_key INTO key_row
     FROM public.branch_catalog_key k
-    JOIN public.branch b ON b.id = k.branch_id AND b.deleted_at IS NULL
-    JOIN public.company c ON c.id = b.company_id AND c.economic_group_id = group_id
-   WHERE k.deleted_at IS NULL
-   ORDER BY k.branch_id = terminal_row.branch_id DESC, b.created_at, b.id
-   LIMIT 1;
+   WHERE k.branch_id = terminal_row.branch_id AND k.deleted_at IS NULL;
   IF NOT FOUND THEN
     RETURN;
   END IF;

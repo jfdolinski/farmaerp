@@ -125,16 +125,17 @@ describe('preços da concorrência', () => {
     await expect(lookup(a.admin, Array.from({ length: 201 }, () => product))).rejects.toSatisfy(hasCode('FA005'));
   });
 
-  it('no PDV: só o operador com a permissão na filial do terminal; cidade do terminal, chave de outra filial se preciso', async () => {
+  it('no PDV: só o operador com a permissão na filial do terminal; chave e cidade da filial do terminal', async () => {
     const cashier = await userAt([], a.branch2);
     await expect(pdvLookup(a.terminal2, cashier, product)).rejects.toSatisfy(hasCode('FA002'));
     await expect(pdvLookup(a.terminal2, null, product)).rejects.toSatisfy(hasCode('FA002'));
     await expect(pdvLookup(a.terminal2, other.admin, product)).rejects.toSatisfy(hasCode('FA002'));
     const viewer = await userAt(['products.competitor_prices'], a.branch2);
-    const [row] = await pdvLookup(a.terminal2, viewer, product);
-    expect(row).toMatchObject({ key_branch_id: a.branch1.id, city: 'Londrina', state: 'PR' });
-    expect(row.items).toHaveLength(1);
+    // A filial do terminal sem chave: nada (a chave de outra filial não serve).
+    expect(await pdvLookup(a.terminal2, viewer, product)).toEqual([]);
     await setKey(a.branch2);
-    expect((await pdvLookup(a.terminal2, viewer, product))[0].key_branch_id).toBe(a.branch2.id);
+    const [row] = await pdvLookup(a.terminal2, viewer, product);
+    expect(row).toMatchObject({ key_branch_id: a.branch2.id, city: 'Londrina', state: 'PR' });
+    expect(row.items).toHaveLength(1);
   });
 });
