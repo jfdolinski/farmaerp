@@ -32,6 +32,7 @@ describe('preços da concorrência contra o banco real', () => {
   let operatorId: string;
   let product: { id: string; code: string };
   let city: string;
+  let state: string;
   let down = false;
   const sessions = new Map<string, string>();
   const ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
@@ -44,8 +45,8 @@ describe('preços da concorrência contra o banco real', () => {
 
   const sales = () => [
     { price: 15.9, city: 'LONDRINA', uf: 'PR', store_name: 'Farmácia Longe', sold_at: '2026-12-02T10:00:00Z' },
-    { price: 13.9, city: city.toUpperCase(), uf: 'PR', store_name: 'Farmácia Perto', sold_at: '2026-12-04T10:00:00Z', list_price: 23.84, discount: 9.94 },
-    { price: 0, city: city, uf: 'PR', store_name: 'Sem preço' },
+    { price: 13.9, city: city.toUpperCase(), uf: state, store_name: 'Farmácia Perto', sold_at: '2026-12-04T10:00:00Z', list_price: 23.84, discount: 9.94 },
+    { price: 0, city: city, uf: state, store_name: 'Sem preço' },
   ];
 
   function answer(req: IncomingMessage, body: Json | null): { status: number; body: unknown } {
@@ -82,8 +83,8 @@ describe('preços da concorrência contra o banco real', () => {
       password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
     });
     try {
-      const { rows } = await pool.query<{ id: string; code: string; city: string }>(
-        `SELECT p.id, pb.code, b.city FROM product p
+      const { rows } = await pool.query<{ id: string; code: string; city: string; state: string }>(
+        `SELECT p.id, pb.code, b.city, b.state FROM product p
            JOIN product_barcode pb ON pb.product_id = p.id AND pb.deleted_at IS NULL AND NOT pb.is_internal
            JOIN branch b ON b.id = $1
           WHERE p.deleted_at IS NULL AND p.economic_group_id = (SELECT c.economic_group_id FROM company c WHERE c.id = b.company_id)
@@ -92,6 +93,7 @@ describe('preços da concorrência contra o banco real', () => {
       );
       product = { id: rows[0].id, code: rows[0].code };
       city = rows[0].city || 'Curitiba';
+      state = rows[0].state;
       if (!rows[0].city) await pool.query('UPDATE branch SET city = $2 WHERE id = $1', [CENTRO, city]);
     } finally {
       await pool.end();
