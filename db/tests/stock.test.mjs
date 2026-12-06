@@ -695,6 +695,6 @@ describe('permissões', () => {
         WHERE rp.role_id = $1 AND p.code LIKE 'stock.%' ORDER BY p.code`,
       [a.managerRole.id],
     );
-    expect(rows.map((row) => row.code)).toEqual(['stock.batch_override', 'stock.loss', 'stock.transfer', 'stock.view']);
+    expect(rows.map((row) => row.code)).toEqual(['stock.batch_override', 'stock.loss', 'stock.sample_count', 'stock.sample_schedule', 'stock.transfer', 'stock.view']);
   });
 });

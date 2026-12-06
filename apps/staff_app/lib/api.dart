@@ -83,6 +83,13 @@ abstract class StaffApi {
     required List<String> accessKeys,
     required int volumes,
   });
+
+  /// Contagem por amostra: as contagens abertas da pessoa (counts), cada uma com os produtos e os
+  /// códigos de barras. O saldo do sistema não vem: a contagem é cega.
+  Future<Map<String, dynamic>> sampleCounts(String token);
+
+  /// Lança (ou corrige) a quantidade contada de um produto. Devolve quantos faltam (pending) e se acabou (done).
+  Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity});
 }
 
 class HttpStaffApi implements StaffApi {
@@ -210,4 +217,11 @@ class HttpStaffApi implements StaffApi {
     required List<String> accessKeys,
     required int volumes,
   }) => _map('/staff-app/goods-receipts', token: token, body: {'id': id, 'branchId': branchId, 'accessKeys': accessKeys, 'volumes': volumes});
+
+  @override
+  Future<Map<String, dynamic>> sampleCounts(String token) => _map('/staff-app/sample-counts', token: token);
+
+  @override
+  Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity}) =>
+      _map('/staff-app/sample-counts/items/$itemId', token: token, body: {'quantity': quantity});
 }

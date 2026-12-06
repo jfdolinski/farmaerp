@@ -209,6 +209,35 @@ class FakeApi implements StaffApi {
     if (receiptError != null) _fail(receiptError!);
     return {'id': id, 'branchName': 'Loja Centro', 'receivedAt': '2026-12-05T14:00:00Z', 'volumes': volumes, 'invoices': accessKeys.length, 'searching': 0};
   }
+
+  // Contagem por amostra.
+  Map<String, dynamic> sampleCountsData = {'counts': []};
+  Object? sampleCountsError;
+  Object? countError;
+  final counted = <({String itemId, num quantity})>[];
+
+  @override
+  Future<Map<String, dynamic>> sampleCounts(String token) async => sampleCountsError == null ? sampleCountsData : _fail(sampleCountsError!);
+
+  @override
+  Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity}) async {
+    counted.add((itemId: itemId, quantity: quantity));
+    if (countError != null) _fail(countError!);
+    var pending = 0;
+    for (final count in sampleCountsData['counts'] as List) {
+      final items = (count as Map<String, dynamic>)['items'] as List;
+      if (!items.any((item) => (item as Map)['id'] == itemId)) continue;
+      for (final item in items) {
+        if ((item as Map)['id'] == itemId) item['countedQuantity'] = quantity;
+        if (item['countedQuantity'] == null) pending++;
+      }
+    }
+    // Como a central: contagem toda contada sai da lista de abertas.
+    if (pending == 0) {
+      (sampleCountsData['counts'] as List).removeWhere((count) => ((count as Map)['items'] as List).any((item) => (item as Map)['id'] == itemId));
+    }
+    return {'pending': pending, 'done': pending == 0};
+  }
 }
 
 class MemoryDeviceStore implements DeviceStore {
