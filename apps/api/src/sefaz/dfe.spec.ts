@@ -68,6 +68,19 @@ describe('resposta da distribuição', () => {
     expect(parsed.skipped.map((s) => s.nsu)).toEqual(['000000000000002', '000000000000003', '1']);
   });
 
+  it('aceita o esquema como a Sefaz manda, com .xsd, e guarda sem a extensão', () => {
+    const parsed = parseDistribution(
+      distResponse(
+        `<cStat>138</cStat><ultNSU>000000000000003</ultNSU><maxNSU>000000000000003</maxNSU><loteDistDFeInt>` +
+          `<docZip NSU="000000000000001" schema="resNFe_v1.01.xsd">${zip(summaryXml())}</docZip>` +
+          `<docZip NSU="000000000000002" schema="procNFe_v4.00.xsd">${zip('<nfeProc/>')}</docZip>` +
+          `<docZip NSU="000000000000003" schema="procNFe_v4.00.exe">${zip('<nfeProc/>')}</docZip></loteDistDFeInt>`,
+      ),
+    );
+    expect(parsed.documents.map((document) => document.schema)).toEqual(['resNFe_v1.01', 'procNFe_v4.00']);
+    expect(parsed.skipped.map((document) => document.nsu)).toEqual(['000000000000003']);
+  });
+
   it('um documento só também é lista; sem documento, nada', () => {
     const one = parseDistribution(distResponse(`<cStat>138</cStat><ultNSU>000000000000001</ultNSU><maxNSU>000000000000001</maxNSU><loteDistDFeInt><docZip NSU="000000000000001" schema="resNFe_v1.01">${zip(summaryXml())}</docZip></loteDistDFeInt>`));
     expect(one.documents).toHaveLength(1);

@@ -101,7 +101,8 @@ export interface DistResult {
 }
 
 const NSU = /^[0-9]{15}$/;
-const SCHEMA = /^[A-Za-z]{1,30}_v[0-9]{1,2}\.[0-9]{2}$/;
+// A Sefaz manda o nome do arquivo do esquema, com a extensão: "procNFe_v4.00.xsd". O sistema guarda sem ela.
+const SCHEMA = /^([A-Za-z]{1,30}_v[0-9]{1,2}\.[0-9]{2})(?:\.xsd)?$/i;
 
 /** Abre a resposta da distribuição. Cada documento vem compactado (gzip) em base64. */
 export function parseDistribution(xml: string): DistResult {
@@ -116,9 +117,9 @@ export function parseDistribution(xml: string): DistResult {
   const zips = (child(result, 'loteDistDFeInt')?.docZip ?? []) as unknown[];
   for (const zip of zips) {
     const nsu = attr(zip, 'NSU');
-    const schema = attr(zip, 'schema');
+    const schema = SCHEMA.exec(attr(zip, 'schema'))?.[1] ?? '';
     const content = typeof zip === 'string' ? zip : text({ value: zip }, 'value');
-    if (!NSU.test(nsu) || !SCHEMA.test(schema) || !content) {
+    if (!NSU.test(nsu) || !schema || !content) {
       skipped.push({ nsu, reason: 'documento sem NSU, esquema ou conteúdo' });
       continue;
     }

@@ -64,7 +64,8 @@ const distribution = (status: string, last: number, max: number, docs: [number, 
   `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><nfeDistDFeInteresseResponse xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe">` +
   `<nfeDistDFeInteresseResult><retDistDFeInt xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01"><tpAmb>2</tpAmb><cStat>${status}</cStat>` +
   `<xMotivo>${status === '137' ? 'Nenhum documento localizado' : 'Documento localizado'}</xMotivo><ultNSU>${nsu(last)}</ultNSU><maxNSU>${nsu(max)}</maxNSU>` +
-  (docs.length ? `<loteDistDFeInt>${docs.map(([n, schema, xml]) => `<docZip NSU="${nsu(n)}" schema="${schema}">${zip(xml)}</docZip>`).join('')}</loteDistDFeInt>` : '') +
+  // Como a Sefaz manda: o esquema vem com a extensão .xsd.
+  (docs.length ? `<loteDistDFeInt>${docs.map(([n, schema, xml]) => `<docZip NSU="${nsu(n)}" schema="${schema}.xsd">${zip(xml)}</docZip>`).join('')}</loteDistDFeInt>` : '') +
   `</retDistDFeInt></nfeDistDFeInteresseResult></nfeDistDFeInteresseResponse></soap:Body></soap:Envelope>`;
 const eventResponse = (status: string, motive: string) =>
   `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><nfeResultMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">` +
