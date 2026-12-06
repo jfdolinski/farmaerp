@@ -359,7 +359,7 @@ export function ReviewTable({ id, items, closed, canAdjust }: { id: string; item
           </div>
           <p className={styles.hint}>
             O ajuste lança no estoque a diferença vista na hora da contagem e fica registrado com o seu nome.
-            {!canAdjust && " Você não tem a permissão de ajustar o estoque: peça a quem tem, ou mantenha o saldo."}
+            {!canAdjust && " Você não tem a permissão de ajustar o estoque pela contagem: peça a quem tem, ou mantenha o saldo."}
             {batchSelected && " Produto controlado por lote é ajustado em Estoque, pelo lote; aqui só dá para manter o saldo."}
           </p>
         </fieldset>
