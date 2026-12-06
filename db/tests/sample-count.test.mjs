@@ -181,11 +181,11 @@ describe('contagem por amostra', () => {
   let items;
   const item = (key) => items.find((i) => i.productId === p[key].id);
 
-  it('o Gerente agenda e conta; as permissões novas existem', async () => {
+  it('o Gerente agenda, conta e ajusta; as permissões novas existem', async () => {
     const rows = await own(
       `SELECT p.code FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
-        WHERE rp.role_id = $1 AND p.code LIKE 'stock.sample%' AND rp.deleted_at IS NULL ORDER BY 1`, [a.managerRole.id]);
-    expect(rows.map((r) => r.code)).toEqual(['stock.sample_count', 'stock.sample_schedule']);
+        WHERE rp.role_id = $1 AND (p.code LIKE 'stock.sample%' OR p.code = 'stock.adjust') AND rp.deleted_at IS NULL ORDER BY 1`, [a.managerRole.id]);
+    expect(rows.map((r) => r.code)).toEqual(['stock.adjust', 'stock.sample_count', 'stock.sample_schedule']);
   });
 
   it('recusa agendamento sem permissão, com regra inválida, data passada ou quem não conta na filial', async () => {

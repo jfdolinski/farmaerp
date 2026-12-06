@@ -85,18 +85,18 @@ describe('contagem por amostra contra o banco real', () => {
     const system = (detail.items as Json[]).find((i) => i.id === second.id)!.systemQuantity as number;
     expect((await put(second.id, system).expect(200)).body).toEqual({ pending: 0, done: true });
 
-    detail = (await as(ADMIN, 'get', `/admin/sample-counts/${count.id}`).expect(200)).body as Json;
+    detail = (await as(MANAGER, 'get', `/admin/sample-counts/${count.id}`).expect(200)).body as Json;
     expect(detail).toMatchObject({ status: 'counted', canAdjust: true });
     const wrong = (detail.items as Json[])[0];
     expect(wrong).toMatchObject({ id: first.id, countedQuantity: 100000, reasons: [{ code: 'subcategory', detail: 'Comprimidos' }] });
-    const resolve = (payload: Json, email = ADMIN) => as(email, 'post', `/admin/sample-counts/${count.id}/resolve`).send(payload);
+    const resolve = (payload: Json, email = MANAGER) => as(email, 'post', `/admin/sample-counts/${count.id}/resolve`).send(payload);
     expect(codeOf(await as(MANAGER, 'post', `/admin/sample-counts/${count.id}/close`).expect(422))).toBe('FA580');
     expect(codeOf(await resolve({ action: 'adjust', itemIds: [first.id] }).expect(422))).toBe('FA005');
     expect(codeOf(await resolve({ action: 'adjust', itemIds: [first.id], password: 'errada' }).expect(422))).toBe('FA409');
     expect(codeOf(await resolve({ action: 'outra', itemIds: [first.id] }).expect(422))).toBe('FA005');
     expect(codeOf(await resolve({ action: 'keep', itemIds: [] }).expect(422))).toBe('FA005');
-    // O Gerente não ajusta estoque.
-    expect(codeOf(await resolve({ action: 'adjust', itemIds: [first.id], password: PASSWORD }, MANAGER).expect(403))).toBe('FA002');
+    // O operador não resolve diferença.
+    expect(codeOf(await resolve({ action: 'adjust', itemIds: [first.id], password: PASSWORD }, OPERATOR).expect(403))).toBe('FA002');
     if (wrong.byBatch) {
       expect(codeOf(await resolve({ action: 'adjust', itemIds: [first.id], password: PASSWORD }).expect(422))).toBe('FA579');
       expect((await resolve({ action: 'keep', itemIds: [first.id] }).expect(200)).body).toEqual({ resolved: 1 });

@@ -606,7 +606,7 @@ describe('permissões', () => {
     expect(rows.every((row) => !row.ins && !row.upd)).toBe(true);
   });
 
-  it('Gerente pode perda, mas não ajuste, nem lote, nem estorno', async () => {
+  it('Gerente pode perda, ajuste e estorno, mas não liga o controle de lote', async () => {
     await asOwner(async (client) => {
       await setUser(client, a.admin.id);
       const product = await newProduct(client);
@@ -615,15 +615,11 @@ describe('permissões', () => {
       await client.query('INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)', [manager.id, a.managerRole.id]);
       await setUser(client, manager.id);
       await loss(client, product, a.branch1, 1);
-      for (const call of [
-        () => adjust(client, product, a.branch1, 1),
-        () => track(client, product, a.branch1),
-        () => reverse(client, id),
-      ]) {
-        await client.query('SAVEPOINT s');
-        await expect(call()).rejects.toSatisfy(hasCode('FA002'));
-        await client.query('ROLLBACK TO s');
-      }
+      await adjust(client, product, a.branch1, 1);
+      await client.query('SAVEPOINT s');
+      await expect(track(client, product, a.branch1)).rejects.toSatisfy(hasCode('FA002'));
+      await client.query('ROLLBACK TO s');
+      await reverse(client, id);
     });
   });
 
@@ -695,6 +691,6 @@ describe('permissões', () => {
         WHERE rp.role_id = $1 AND p.code LIKE 'stock.%' ORDER BY p.code`,
       [a.managerRole.id],
     );
-    expect(rows.map((row) => row.code)).toEqual(['stock.batch_override', 'stock.loss', 'stock.sample_count', 'stock.sample_schedule', 'stock.transfer', 'stock.view']);
+    expect(rows.map((row) => row.code)).toEqual(['stock.adjust', 'stock.batch_override', 'stock.loss', 'stock.sample_count', 'stock.sample_schedule', 'stock.transfer', 'stock.view']);
   });
 });

@@ -252,16 +252,19 @@ describe('estoque contra o banco real', () => {
       expect(zero.changed).toBe(true);
     });
 
-    it('inventário recusa contagem negativa e o Gerente não faz', async () => {
+    it('inventário recusa contagem negativa; o Gerente faz e o operador não', async () => {
       const product = await newProduct();
       const negative = await call('post', '/admin/stock/counts')
         .send({ productLookup: product.barcode, branchId: CENTRO, countedQuantity: -1, reason: 'x' })
         .expect(422);
       expect(codeOf(negative)).toBe('FA005');
-      const manager = await call('post', '/admin/stock/counts', MANAGER)
+      await call('post', '/admin/stock/counts', MANAGER)
+        .send({ productLookup: product.barcode, branchId: CENTRO, countedQuantity: 1, reason: 'x' })
+        .expect(201);
+      const operator = await call('post', '/admin/stock/counts', OPERATOR)
         .send({ productLookup: product.barcode, branchId: CENTRO, countedQuantity: 1, reason: 'x' })
         .expect(403);
-      expect(codeOf(manager)).toBe('FA002');
+      expect(codeOf(operator)).toBe('FA002');
     });
 
     it('a grade do produto diz se vende em cada filial', async () => {
@@ -278,7 +281,7 @@ describe('estoque contra o banco real', () => {
   });
 
   describe('permissões', () => {
-    it('Gerente vê só a filial dele e registra perda nela, mas não ajusta nem liga lote', async () => {
+    it('Gerente vê só a filial dele e registra perda e ajusta nela, mas não liga lote', async () => {
       const { balances } = await stockOf(SEED_PRODUCT, MANAGER);
       expect(balances.map((row) => row.branch_id)).toEqual([CENTRO]);
 
@@ -292,8 +295,7 @@ describe('estoque contra o banco real', () => {
         .send({ productLookup: product.barcode, branchId: SUL, quantity: 1, reason: 'Quebra' })
         .expect(403);
       expect(codeOf(other)).toBe('FA002');
-      const adjustment = await adjust(product.barcode, {}, MANAGER).expect(403);
-      expect(codeOf(adjustment)).toBe('FA002');
+      await adjust(product.barcode, {}, MANAGER).expect(201);
       const tracking = await call('post', `/admin/products/${product.id}/batch-tracking`, MANAGER)
         .send({ branchId: CENTRO, tracks: true })
         .expect(403);

@@ -14,6 +14,7 @@
 --   daquele momento ao lado do contado.
 --   A contagem não mexe no estoque. A diferença fica na retaguarda, com o motivo de cada produto
 --   estar na amostra; quem tem stock.adjust ajusta (a API confirma a senha) ou mantém o saldo.
+--   O Gerente passa a ter stock.adjust, dentro do limite de valor do perfil.
 --   Produto controlado por lote não é ajustado por aqui: o ajuste dele é feito no Estoque, por lote.
 
 INSERT INTO permission (code, module, name) VALUES
@@ -25,12 +26,12 @@ SELECT r.id, p.id
   FROM role r
  CROSS JOIN permission p
  WHERE r.name = 'Gerente' AND r.deleted_at IS NULL AND r.system_key IS NULL
-   AND p.code IN ('stock.sample_schedule', 'stock.sample_count')
+   AND p.code IN ('stock.sample_schedule', 'stock.sample_count', 'stock.adjust')
    AND NOT EXISTS (
      SELECT 1 FROM role_permission rp WHERE rp.role_id = r.id AND rp.permission_id = p.id AND rp.deleted_at IS NULL
    );
 
--- O Gerente dos grupos novos também (a função é a mesma de antes, com as duas permissões).
+-- O Gerente dos grupos novos também (a função é a mesma de antes, com as três permissões).
 CREATE OR REPLACE FUNCTION app.create_default_roles(p_group_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -58,7 +59,7 @@ BEGIN
     FROM public.permission p
    WHERE p.code IN (
      'users.view', 'users.reset_password', 'terminals.view', 'terminals.request', 'terminals.block',
-     'products.view', 'stock.view', 'stock.sample_schedule', 'stock.sample_count', 'stock.loss', 'stock.transfer', 'stock.batch_override',
+     'products.view', 'stock.view', 'stock.adjust', 'stock.sample_schedule', 'stock.sample_count', 'stock.loss', 'stock.transfer', 'stock.batch_override',
      'customers.view', 'customers.manage', 'fiscal.certificate', 'purchases.view', 'purchases.manage', 'purchases.receive',
      'purchases.post', 'releases.view', 'attendance.view', 'sales.margin_release', 'sync.view', 'sync.resolve', 'sales.sell', 'sales.view', 'sales.zero_stock_release', 'controlled.view', 'sales.quote', 'sales.return',
      'users.release_login', 'users.biometrics', 'credit.view', 'credit.manage', 'health_professionals.manage',
