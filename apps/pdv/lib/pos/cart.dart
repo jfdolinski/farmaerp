@@ -67,6 +67,14 @@ class CartLine {
   SaleProduct product;
   int quantityMilli;
 
+  /// Lote lido pelo código de barras do lote: a venda tira o estoque deste lote. No controlado, o
+  /// lote que vale é o da liberação ([controlled]); antes dela, o lido só vem marcado na janela da receita.
+  String? batchId;
+  String? batchNumber;
+
+  /// Lote que a venda leva para a central.
+  String? get saleBatchId => product.controlledClass != null ? controlled?.batch?.id : batchId;
+
   /// Taxa de entrega: o preço é o da entrega (do Flow ou digitado), não o do cadastro.
   bool deliveryFee = false;
 
@@ -506,9 +514,9 @@ class Cart {
   int creditInCart(String returnId) =>
       payments.where((p) => p.returnId == returnId).fold(0, (sum, p) => sum + p.amountCents);
 
-  /// Quanto deste lote já está na venda (itens de controlado).
+  /// Quanto deste lote já está na venda (controlados liberados e itens lidos pelo código do lote).
   int quantityOfBatch(String batchId) => lines
-      .where((line) => line.controlled?.batch?.id == batchId)
+      .where((line) => line.saleBatchId == batchId)
       .fold(0, (sum, line) => sum + line.quantityMilli);
 
   /// Acrescenta o produto (ou soma no item igual que já está na venda). Controlado só entra com a
@@ -528,13 +536,16 @@ class Cart {
         ? quantityMilli
         : (quantityMilli * product.barcodeFractionMilli! / 1000).round();
     for (final line in lines) {
-      if (merge && controlled == null && line.controlled == null && line.pbm == null && line.product.id == product.id && line.manualDiscountCents == 0 &&
+      if (merge && controlled == null && line.controlled == null && line.pbm == null && line.product.id == product.id && line.batchId == product.batchId && line.manualDiscountCents == 0 &&
           line.zeroStockRelease == null && !line.needsStockRelease && line.quoteId == null) {
         line.quantityMilli += quantity;
         return line;
       }
     }
-    final line = CartLine(product: product, quantityMilli: quantity, unitPriceCents: product.priceCents!)..controlled = controlled;
+    final line = CartLine(product: product, quantityMilli: quantity, unitPriceCents: product.priceCents!)
+      ..controlled = controlled
+      ..batchId = product.batchId
+      ..batchNumber = product.batchNumber;
     lines.add(line);
     return line;
   }
@@ -611,7 +622,7 @@ SaleDraft buildSale({
           ? null
           : [for (final applied in line.autoApplied) {'rule_id': applied.ruleId, 'amount': money(applied.amountCents)}],
       'total': money(line.totalCents),
-      'batch_id': line.controlled?.batch?.id,
+      'batch_id': line.saleBatchId,
       'release': line.release == null ? null : {'supervisor_id': line.release!.supervisorId, 'reason': line.release!.reason},
       'zero_stock_release': line.zeroStockRelease == null
           ? null

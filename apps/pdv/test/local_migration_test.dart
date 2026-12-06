@@ -47,7 +47,7 @@ void main() {
     raw.execute("INSERT INTO customer (id, code, person_type, name, document, agreements, search_text, saved_at) VALUES (randomblob(16), 7, 'company', 'Empresa', '11222333000181', '[]', 'empresa', '2026-11-27T10:00:00Z')");
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(raw.select('SELECT name, state_registration, ie_indicator FROM customer').first, {'name': 'Empresa', 'state_registration': null, 'ie_indicator': null});
     raw.execute("UPDATE customer SET state_registration = '110042490114', ie_indicator = 1");
     expect(() => raw.execute('UPDATE customer SET ie_indicator = 3'), throwsA(anything));
@@ -65,7 +65,7 @@ void main() {
     );
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(raw.select('SELECT model, number FROM nfce_document').first, {'model': '65', 'number': 42});
     // A NF-e com a mesma série e número entra; outra NFC-e com o mesmo número, não.
     raw.execute(
@@ -95,7 +95,7 @@ void main() {
     raw.execute("INSERT INTO customer (id, code, person_type, name, document, agreements, search_text, saved_at) VALUES (randomblob(16), 7, 'individual', 'Cliente', '11144477735', '[]', 'cliente', '2026-11-27T10:00:00Z')");
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(raw.select('SELECT name, abc_curve FROM customer').first, {'name': 'Cliente', 'abc_curve': null});
     raw.execute("UPDATE customer SET abc_curve = 'A'");
     expect(() => raw.execute("UPDATE customer SET abc_curve = 'D'"), throwsA(anything));
@@ -113,7 +113,7 @@ void main() {
     );
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(raw.select('SELECT number, status, protocol FROM nfce_document').first, {'number': 42, 'status': 'authorized', 'protocol': '135260000000123'});
     raw.execute("UPDATE nfce_document SET status = 'canceled'");
     expect(raw.select('SELECT status FROM nfce_document').first['status'], 'canceled');
@@ -126,7 +126,7 @@ void main() {
     raw.execute("INSERT INTO sync_state (key, value) VALUES ('format', '9'), ('cursor', '123'), ('initial_load_done', '1')");
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     final state = database.syncState;
     // Formato diferente do da central: a descida refaz a cópia; o caixa continua liberado.
     expect([state.format, state.cursor, state.initialLoadDone], [0, '123', true]);
@@ -141,7 +141,7 @@ void main() {
     );
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(raw.select('SELECT kind FROM product').single['kind'], 'resale');
     final state = database.syncState;
     expect([state.format, state.cursor, state.initialLoadDone], [0, '77', true]);
@@ -152,7 +152,7 @@ void main() {
     raw.execute("INSERT INTO sync_state (key, value) VALUES ('format', '10'), ('cursor', '88'), ('initial_load_done', '1')");
     final database = LocalDatabase.fromDatabase(raw);
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(database.paymentForms, isEmpty);
     final state = database.syncState;
     // Mesmo já no formato da central, a descida refaz a cópia para trazer as formas.
@@ -162,7 +162,7 @@ void main() {
   test('versão 31 atualiza para a 32: a venda em andamento passa a ficar guardada (começa vazia)', () {
     final database = LocalDatabase.fromDatabase(LocalDatabase.migratedInMemory(31));
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(database.openCart, isNull);
     database.saveOpenCart('{"lines": []}', now: DateTime.utc(2026, 11, 30));
     expect(database.openCart, {'lines': []});
@@ -173,11 +173,27 @@ void main() {
   test('versão 32 atualiza para a 33: os pedidos de reenvio da nota atendidos ficam guardados', () {
     final database = LocalDatabase.fromDatabase(LocalDatabase.migratedInMemory(32));
     addTearDown(database.close);
-    expect(database.schemaVersion, 38);
+    expect(database.schemaVersion, 39);
     expect(database.nfceRequestDone('r1'), isFalse);
     database.markNfceRequestDone('r1', now: DateTime.utc(2026, 11, 30));
     database.markNfceRequestDone('r1', now: DateTime.utc(2026, 11, 30, 1));
     expect(database.nfceRequestDone('r1'), isTrue);
+  });
+
+  test('versão 38 atualiza para a 39: o lote ganha o código de barras e o caixa acha o produto por ele', () {
+    final raw = LocalDatabase.migratedInMemory(38);
+    raw.execute(
+      "INSERT INTO product (id, code, name, status, price_cents, fraction_milli, batch_required, seen_generation) "
+      "VALUES (zeroblob(16), 9, 'Produto Fictício', 'active', 1000, 1000, 1, 1)",
+    );
+    raw.execute("INSERT INTO stock_batch (id, product_id, number, expires_on, quantity_milli) VALUES (randomblob(16), zeroblob(16), 'L1', '2030-01-31', 1000)");
+    final database = LocalDatabase.fromDatabase(raw);
+    addTearDown(database.close);
+    expect(database.schemaVersion, 39);
+    // O lote que já estava fica sem código até a próxima descida (o formato novo recarrega tudo).
+    expect(raw.select('SELECT barcode FROM stock_batch').single['barcode'], isNull);
+    raw.execute("UPDATE stock_batch SET barcode = '2900000000018'");
+    expect(database.saleProductByCode('2900000000018')?.batchNumber, 'L1');
   });
 
   test('versão 26 sem descida ainda: nada a refazer', () {

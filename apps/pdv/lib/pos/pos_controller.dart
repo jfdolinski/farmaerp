@@ -634,7 +634,8 @@ class PosController extends ChangeNotifier {
         final user = actor;
         if (!stockReleaseAlwaysAsks && user != null && user.can('sales.zero_stock_release')) {
           final same = cart.lines.where((line) =>
-              line.product.id == product.id && line.zeroStockRelease?.supervisorId == user.id && line.quoteId == null &&
+              line.product.id == product.id && line.batchId == product.batchId &&
+              line.zeroStockRelease?.supervisorId == user.id && line.quoteId == null &&
               line.manualDiscountCents == 0 && line.controlled == null && !line.needsStockRelease).firstOrNull;
           if (same != null) {
             same.quantityMilli += quantity;

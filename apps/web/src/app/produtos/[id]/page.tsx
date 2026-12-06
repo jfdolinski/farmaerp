@@ -494,7 +494,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                         {stock.data.balances.map((row) => (
                           <tr key={row.balance_id}>
                             <td>{row.branch_name}</td>
-                            <td>{row.batch_number ?? "Sem lote"}</td>
+                            <td>
+                              {row.batch_number ?? "Sem lote"}
+                              {row.batch_barcode && <small>Código {row.batch_barcode}</small>}
+                            </td>
                             <td>
                               {dayText(row.expires_on)}
                               {row.is_expired && <small className={styles.warning}>Vencido</small>}

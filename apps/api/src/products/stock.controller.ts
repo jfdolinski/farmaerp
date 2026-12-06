@@ -30,7 +30,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // A validade é uma data: como texto, não muda de dia conforme o fuso do servidor.
 const OVERVIEW_COLUMNS = `balance_id, branch_id, branch_name, product_id, product_code, product_name,
   batch_id, batch_number, expires_on::text AS expires_on, ms_registration, ms_original, base_ms,
-  quantity, is_expired, days_to_expire, ms_diverges, needs_batch`;
+  quantity, is_expired, days_to_expire, ms_diverges, needs_batch, batch_barcode`;
 
 /** Mais de três decimais seria arredondado em silêncio pelo banco, então é recusado aqui. */
 function quantityOf(value: unknown): number {

@@ -56,6 +56,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
           'product_id': line.product.id,
           'quantity_milli': line.quantityMilli,
           'unit_price_cents': line.unitPriceCents,
+          'batch_id': line.batchId,
+          'batch_number': line.batchNumber,
           'delivery_fee': line.deliveryFee,
           'manual_discount_cents': line.manualDiscountCents,
           'discount_rate': line.discountRate,
@@ -165,6 +167,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
       continue;
     }
     final line = CartLine(product: product, quantityMilli: l['quantity_milli']! as int, unitPriceCents: l['unit_price_cents']! as int)
+      ..batchId = l['batch_id'] as String?
+      ..batchNumber = l['batch_number'] as String?
       ..deliveryFee = l['delivery_fee'] == true
       ..manualDiscountCents = l['manual_discount_cents'] as int? ?? 0
       ..discountRate = (l['discount_rate'] as num?)?.toDouble()

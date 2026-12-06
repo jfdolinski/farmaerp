@@ -1695,6 +1695,7 @@
     "retryable": false,
     "dbConstraints": [
       "product_batch_number_check",
+      "product_batch_barcode_check",
       "product_batch_ms_check",
       "product_batch_ms_original_check"
     ]

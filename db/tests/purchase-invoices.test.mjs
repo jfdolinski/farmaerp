@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setUser,
+  appPool, asOwner, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setUser,
 } from './helpers.mjs';
 
 let a;
@@ -319,6 +319,25 @@ describe('ligação automática', () => {
       const id = await importInvoice(client, data);
       const [row] = (await client.query('SELECT * FROM app.purchase_invoice_items($1)', [id])).rows;
       expect(row).toMatchObject({ product_id: productId, match_source: 'supplier_code', fraction: '12.000', stock_quantity: '24.000' });
+    });
+  });
+
+  it('lote da nota mostra o código de barras do lote do estoque, quando ele existe', async () => {
+    // Como dono: o lote do estoque só nasce por função interna (aqui, direto, sem lançar a nota).
+    await asOwner(async (client) => {
+      await setUser(client, a.admin.id);
+      const productId = await createProduct(client);
+      const { rows: [barcode] } = await client.query('SELECT code FROM v_product_barcode WHERE product_id = $1', [productId]);
+      const id = await importInvoice(client, invoice({
+        items: [item({ barcode: barcode.code, batches: [{ number: 'cb1', quantity: '2', manufacturedOn: '2026-01-01', expiresOn: '2028-01-01' }] })],
+      }));
+      const shown = async () => (await client.query('SELECT batches FROM app.purchase_invoice_items($1)', [id])).rows[0].batches;
+      expect((await shown())[0]).toMatchObject({ number: 'CB1', barcode: null });
+      const { rows: [batch] } = await client.query(
+        'SELECT app.batch_for_entry($1, $2, $3, $4, $5, NULL) AS id', [a.group.id, a.branch1.id, productId, 'CB1', '2028-01-01'],
+      );
+      const { rows: [stock] } = await client.query('SELECT barcode FROM v_product_batch WHERE id = $1', [batch.id]);
+      expect((await shown())[0]).toMatchObject({ number: 'CB1', barcode: stock.barcode });
     });
   });
 

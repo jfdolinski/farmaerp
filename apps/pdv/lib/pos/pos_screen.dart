@@ -1144,6 +1144,7 @@ class _ItemsPanel extends StatelessWidget {
                       subtitle: Text(
                         [
                           '${formatMilli(line.quantityMilli)} × ${formatCents(line.unitPriceCents)}',
+                          if (line.controlled == null && line.batchNumber != null) 'lote ${line.batchNumber}',
                           if (line.manualDiscountCents > 0)
                             'desconto ${formatCents(line.manualDiscountCents)}',
                           if (line.checkedMilli != null)

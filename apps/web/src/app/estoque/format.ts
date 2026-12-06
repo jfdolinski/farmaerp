@@ -18,6 +18,8 @@ export interface BalanceRow {
   days_to_expire: number | null;
   ms_diverges: boolean;
   needs_batch: boolean;
+  /** Código de barras do lote (EAN-13 do sistema), aceito no caixa. */
+  batch_barcode: string | null;
 }
 
 export const MOVEMENT_LABELS: Record<string, string> = {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:farmaerp_pdv/core/local_logger.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
+import 'package:farmaerp_pdv/pos/cart_snapshot.dart';
 import 'package:farmaerp_pdv/pos/controlled.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
@@ -30,6 +31,14 @@ const drBruno = '019a0000-0000-7000-8000-0000000000a2';
 const batchOld = '019a0000-0000-7000-8000-000000000036';
 const batchNew = '019a0000-0000-7000-8000-000000000038';
 const batchExpired = '019a0000-0000-7000-8000-000000000039';
+const dipirona = '019a0000-0000-7000-8000-000000000073';
+const batchDipA = '019a0000-0000-7000-8000-000000000076';
+const batchDipB = '019a0000-0000-7000-8000-000000000077';
+
+// Códigos de barras dos lotes (EAN-13 do sistema, com 29).
+const codeClz02 = '2900000000018';
+const codeDipA = '2900000000025';
+const codeDipB = '2900000000032';
 
 final synced = DateTime(2026, 11, 23, 12);
 late String pin;
@@ -84,12 +93,27 @@ LocalDatabase seeded() {
       const PullItem(type: 'stock', id: clonazepam, data: {
         'quantity': 5,
         'batches': [
-          {'id': batchNew, 'number': 'CLZ02', 'expires_on': '2031-01-31', 'quantity': 3},
+          {'id': batchNew, 'number': 'CLZ02', 'expires_on': '2031-01-31', 'quantity': 3, 'barcode': codeClz02},
           {'id': batchOld, 'number': 'CLZ01', 'expires_on': '2030-03-31', 'quantity': 2},
           {'id': batchExpired, 'number': 'CLZ00', 'expires_on': '2026-01-31', 'quantity': 4},
         ],
       }),
       const PullItem(type: 'stock', id: amoxicilina, data: {'quantity': -1, 'batches': []}),
+      const PullItem(type: 'product', id: dipirona, data: {
+        'code': 9, 'name': 'Dipirona 500 mg', 'status': 'active', 'price': 24.5, 'fraction_quantity': 1, 'batch_required': true,
+        'controlled_class': null,
+        'barcodes': [
+          {'id': '019a0000-0000-7001-8000-000000000073', 'code': '7890000000086', 'is_primary': true, 'fraction_quantity': null},
+        ],
+        'taxes': [],
+      }),
+      const PullItem(type: 'stock', id: dipirona, data: {
+        'quantity': 10,
+        'batches': [
+          {'id': batchDipA, 'number': 'DIP-A', 'expires_on': '2030-01-31', 'quantity': 4, 'barcode': codeDipA},
+          {'id': batchDipB, 'number': 'DIP-B', 'expires_on': '2031-01-31', 'quantity': 6, 'barcode': codeDipB},
+        ],
+      }),
       const PullItem(type: 'health_professional', id: drAna, data: {
         'name': 'Dra. Fictícia Antônia', 'council': 'CRM', 'registration': '012345', 'state': 'SP', 'specialty': 'Psiquiatria',
       }),
@@ -477,6 +501,51 @@ void main() {
     });
   });
 
+  group('código de barras do lote', () {
+    test('lido no caixa, entra o produto com o lote; cada lote no seu item e a venda tira dele', () async {
+      await ready();
+      controller.scan(codeDipA);
+      controller.scan(codeDipA);
+      controller.scan('7890000000086');
+      controller.scan(codeDipB);
+      expect(controller.notice, isNull);
+      expect(controller.cart.lines.map((line) => (line.product.id, line.batchNumber, line.quantityMilli)), [
+        (dipirona, 'DIP-A', 2000),
+        (dipirona, null, 1000),
+        (dipirona, 'DIP-B', 1000),
+      ]);
+      // A venda guardada (queda de energia) volta com o lote de cada item.
+      final copy = Cart();
+      restoreCartSnapshot(jsonDecode(jsonEncode(cartSnapshot(controller.cart, paying: false))) as Map<String, dynamic>, copy, database);
+      expect(copy.lines.map((line) => line.batchId), [batchDipA, null, batchDipB]);
+
+      controller.startPayment();
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 9800));
+      await controller.finish();
+      expect(controller.notice, isNull);
+      final items = (database.nextOutboxBatch().last.payload['items'] as List).cast<Map<String, dynamic>>();
+      expect(items.map((item) => item['batch_id']), [batchDipA, null, batchDipB]);
+    });
+
+    test('controlado lido pelo código do lote: a receita vem com aquele lote, sem descontar o próprio item', () async {
+      await ready();
+      controller.scan(codeClz02);
+      final line = controller.cart.lines.single;
+      expect([line.product.id, line.batchId, line.controlled], [clonazepam, batchNew, null]);
+      controller.startPayment();
+      expect(controller.pendingControlled!.line.batchId, batchNew);
+      expect(controller.controlledBatches(controller.pendingControlled!.product).map((b) => (b.number, b.availableMilli)), [
+        ('CLZ01', 2000),
+        ('CLZ02', 3000),
+      ]);
+      expect(await controller.releaseControlled(form: filled(), batchId: batchNew, quantityMilli: 1000, code: '7', pin: '2468'), isTrue);
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 2450));
+      await controller.finish();
+      final item = (database.nextOutboxBatch().last.payload['items'] as List).single as Map<String, dynamic>;
+      expect(item['batch_id'], batchNew);
+    });
+  });
+
   group('profissionais da saúde', () {
     test('descem da central; busca por nome sem acento ou pelo número; inativo some', () {
       expect(database.searchProfessionals('antonia').map((p) => p.id), [drAna]);
@@ -581,6 +650,19 @@ void main() {
       expect(find.byKey(const Key('controlled-panel')), findsNothing);
       expect(controller.cart.lines.single.controlled!.form!.prescriberState, 'SP');
       expect(controller.paying, isTrue);
+    });
+
+    testWidgets('janela da receita já marca o lote lido pelo código do lote', (tester) async {
+      await tester.runAsync(ready);
+      controller.scan(codeClz02);
+      await pump(tester);
+      expect(findTextContaining('lote CLZ02'), findsOneWidget);
+      controller.startPayment();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('controlled-open')));
+      await tester.pumpAndSettle();
+      expect(findTextContaining('CLZ02 · vence 31/01/2031 · saldo 3'), findsOneWidget);
+      expect(findTextContaining('CLZ01 · vence'), findsNothing);
     });
 
     testWidgets('janela da receita: Enter passa de campo em campo, na ordem da tela', (tester) async {
