@@ -3,6 +3,7 @@ import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/product_info.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
+import 'package:farmaerp_pdv/ui/pdv_report.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -172,6 +173,14 @@ void main() {
     database.close();
   });
 
+  test('cores dos preços: menor azul, seguinte verde, do meio amarelo, maior vermelho; iguais com a mesma cor', () {
+    expect(priceTones({'a': 1000, 'b': 900, 'c': 1500, 'd': 1200}),
+        {'a': priceToneSecond, 'b': priceToneLowest, 'c': priceToneHighest, 'd': priceToneMiddle});
+    expect(priceTones({'a': 1000, 'b': 1000, 'c': 1500, 'd': null}), {'a': priceToneLowest, 'b': priceToneLowest, 'c': priceToneHighest});
+    expect(priceTones({'a': 1000, 'b': null}), isEmpty);
+    expect(priceTones({'a': 1000, 'b': 1000}), isEmpty);
+  });
+
   group('preços da concorrência (do Catálogo, com internet)', () {
     final asked = <(String, String)>[];
     Object answer = const <String, dynamic>{};
@@ -215,7 +224,17 @@ void main() {
       await tester.runAsync(() => controller.login('9', '2468'));
       await open(tester, database, controller, dipirona);
       expect(asked, [(dipirona, watcherId)]);
-      expect(inTable('Preços da concorrência: menor R\$ 13,90, média R\$ 14,90, maior R\$ 15,90'), findsOneWidget);
+      // Menor, média e maior em cartões, depois a tabela.
+      expect(figure(tester, 'product-info-competitor-min'), allOf(contains('R\$ 13,90'), contains('2 VENDAS')));
+      expect(figure(tester, 'product-info-competitor-average'), contains('R\$ 14,90'));
+      expect(figure(tester, 'product-info-competitor-max'), contains('R\$ 15,90'));
+      expect(tester.getTopLeft(find.byKey(const Key('product-info-competitors'))).dy,
+          lessThan(tester.getTopLeft(find.byKey(const Key('product-info-details'))).dy));
+      // Bordas: oferta 8,50 (menor) azul, preço 10,00 verde, 13,90 e 14,90 amarelas, 15,90 (maior) vermelha; custo sem cor.
+      Color? accent(String key) => tester.widget<PdvFigure>(find.byKey(Key(key))).accent;
+      expect([
+        for (final key in ['offer', 'price', 'competitor-min', 'competitor-average', 'competitor-max', 'cost']) accent('product-info-$key'),
+      ], [priceToneLowest, priceToneSecond, priceToneMiddle, priceToneMiddle, priceToneHighest, null]);
       expect(inTable('Farmácia Perto'), findsOneWidget);
       expect(inTable('Praça Central, 92 · CURITIBA/PR'), findsOneWidget);
       expect(inTable('R\$ 23,84'), findsOneWidget);
