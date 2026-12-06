@@ -181,11 +181,11 @@ describe('contagem por amostra', () => {
   let items;
   const item = (key) => items.find((i) => i.productId === p[key].id);
 
-  it('o Gerente agenda, conta e ajusta; as permissões novas existem', async () => {
+  it('o Gerente agenda, conta e ajusta pela contagem, sem o ajuste manual de estoque', async () => {
     const rows = await own(
       `SELECT p.code FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
         WHERE rp.role_id = $1 AND (p.code LIKE 'stock.sample%' OR p.code = 'stock.adjust') AND rp.deleted_at IS NULL ORDER BY 1`, [a.managerRole.id]);
-    expect(rows.map((r) => r.code)).toEqual(['stock.adjust', 'stock.sample_count', 'stock.sample_schedule']);
+    expect(rows.map((r) => r.code)).toEqual(['stock.sample_adjust', 'stock.sample_count', 'stock.sample_schedule']);
   });
 
   it('recusa agendamento sem permissão, com regra inválida, data passada ou quem não conta na filial', async () => {
@@ -298,7 +298,23 @@ describe('contagem por amostra', () => {
     expect(await balance(p.s2.id)).toBe(6);
     await fails(value(a.admin, 'SELECT app.close_sample_count($1) AS r', [countId]), 'FA580');
 
-    expect(await resolve(countId, [item('s2').id, item('returned').id], 'adjust')).toBe(2);
+    // Quem só agenda mantém o saldo, mas não ajusta; o Gerente ajusta pela contagem (stock.sample_adjust)
+    // sem ter o ajuste manual de estoque (stock.adjust).
+    const [{ id: roleId }] = await own("INSERT INTO role (economic_group_id, name) VALUES ($1, 'Agenda') RETURNING id", [a.group.id]);
+    await own("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'stock.sample_schedule'", [roleId]);
+    const person = async (name, role) => {
+      const [user] = await own('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, name]);
+      await own('INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)', [user.id, role]);
+      await own('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
+      return user;
+    };
+    const scheduler = await person('Só agenda', roleId);
+    const manager = await person('Gerente da loja', a.managerRole.id);
+    await fails(resolve(countId, [item('s2').id], 'adjust', scheduler), 'FA002');
+    expect((await detail(countId, scheduler)).canAdjust).toBe(false);
+    expect((await detail(countId, manager)).canAdjust).toBe(true);
+    expect((await own("SELECT app.user_has_permission($1, 'stock.adjust', $2) AS r", [manager.id, a.branch1.id]))[0].r).toBe(false);
+    expect(await resolve(countId, [item('s2').id, item('returned').id], 'adjust', manager)).toBe(2);
     expect(await balance(p.s2.id)).toBe(4);
     expect(await balance(p.returned.id)).toBe(3);
     const [movement] = await own(
@@ -310,7 +326,7 @@ describe('contagem por amostra', () => {
     expect(await resolve(countId, [item('canceled').id], 'keep')).toBe(1);
     expect(await balance(p.canceled.id)).toBe(2);
     items = (await detail(countId)).items;
-    expect(item('s2')).toMatchObject({ resolution: 'adjusted', resolvedByName: a.admin.name });
+    expect(item('s2')).toMatchObject({ resolution: 'adjusted', resolvedByName: 'Gerente da loja' });
     expect(item('canceled')).toMatchObject({ resolution: 'kept' });
 
     await value(a.admin, 'SELECT app.close_sample_count($1) AS r', [countId]);
