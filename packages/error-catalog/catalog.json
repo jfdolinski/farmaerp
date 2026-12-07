@@ -480,7 +480,9 @@
       "product_abc_event_id_uuid_v7_check",
       "support_conversation_id_uuid_v7_check",
       "support_message_id_uuid_v7_check",
-      "support_event_id_uuid_v7_check"
+      "support_event_id_uuid_v7_check",
+      "push_device_id_uuid_v7_check",
+      "push_notification_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6507,5 +6509,19 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA245": {
+    "message": "Os dados do aviso ao celular são inválidos.",
+    "action": "Tente novamente. Se continuar, informe o código e a referência ao suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "push_device_token_check",
+      "push_notification_kind_check",
+      "push_notification_status_check",
+      "push_notification_attempts_check",
+      "push_notification_finished_check"
+    ]
   }
 }

@@ -8,9 +8,12 @@ import 'errors.dart';
 import 'format.dart';
 import 'location.dart';
 import 'media.dart';
+import 'push.dart';
+import 'releases.dart';
 import 'scanner.dart';
 import 'screens.dart';
 import 'session.dart';
+import 'support.dart';
 import 'updater.dart';
 
 /// Em que ponto o app está.
@@ -35,6 +38,7 @@ class AppController extends ChangeNotifier {
     this.updater = const NoUpdater(),
     this.media = const NoMedia(),
     this.attachmentBuilder = deviceAttachment,
+    this.push = const NoPush(),
     this.deviceName = 'Celular Android',
   });
 
@@ -59,6 +63,9 @@ class AppController extends ChangeNotifier {
 
   /// Como o anexo de uma mensagem do suporte aparece (imagem, áudio, vídeo).
   final AttachmentBuilder attachmentBuilder;
+
+  /// Aviso com o app fechado (mensagem do suporte, pedido de liberação).
+  final PushService push;
 
   /// Nome com que este aparelho aparece na central.
   final String deviceName;
@@ -92,6 +99,12 @@ class AppController extends ChangeNotifier {
 
   /// Mensagens do suporte que a pessoa ainda não leu (selo do atalho).
   int supportUnread = 0;
+
+  /// A pessoa tocou num aviso: a tela a abrir ([pushSupport] ou [pushRelease]). Quem abre é o app,
+  /// por [takeOpenRequest].
+  String? _openRequest;
+  bool _pushListening = false;
+  final _pushSubscriptions = <StreamSubscription<String>>[];
 
   /// O app está na frente (com ele no fundo, as telas param de consultar).
   bool get foreground => _foreground;
@@ -148,7 +161,58 @@ class AppController extends ChangeNotifier {
     device = stored != null && stored.userId == user?.id ? stored : null;
     notifyListeners();
     unawaited(refreshSupport());
+    unawaited(_startPush());
     await refreshReleases();
+  }
+
+  /// Liga os avisos com o app fechado e informa à central o endereço deste aparelho, preso à sessão.
+  /// Sem aviso neste aparelho (ou sem internet agora), o app segue igual.
+  Future<void> _startPush() async {
+    if (!_pushListening) {
+      _pushListening = true;
+      _pushSubscriptions
+        ..add(push.addressChanges.listen((address) => unawaited(_registerPush(address))))
+        ..add(push.opened.listen(_requestOpen))
+        ..add(push.received.listen((_) {
+          unawaited(refreshReleases());
+          unawaited(refreshSupport());
+        }));
+      final initial = await push.initialKind();
+      if (initial != null) _requestOpen(initial);
+    }
+    final address = await push.start();
+    if (address != null) await _registerPush(address);
+  }
+
+  Future<void> _registerPush(String address) async {
+    if (stage != Stage.home) return;
+    try {
+      await call((token) => api.registerPushDevice(token, address));
+    } on AppFailure {
+      // Na próxima abertura o app informa de novo.
+    }
+  }
+
+  void _requestOpen(String kind) {
+    _openRequest = kind;
+    notifyListeners();
+  }
+
+  /// A tela pedida pelo toque num aviso, uma vez só e só com a pessoa dentro do app.
+  String? takeOpenRequest() {
+    if (stage != Stage.home) return null;
+    final kind = _openRequest;
+    _openRequest = null;
+    return kind;
+  }
+
+  @override
+  void dispose() {
+    for (final subscription in _pushSubscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _poll?.cancel();
+    super.dispose();
   }
 
   /// Atualiza o selo de mensagens do suporte (só para quem conversa com o suporte). Falha não aparece:
@@ -348,6 +412,7 @@ class AppController extends ChangeNotifier {
     _token = null;
     user = null;
     _clearReleases();
+    _openRequest = null;
     await store.clear();
   }
 
@@ -435,6 +500,12 @@ class AppController extends ChangeNotifier {
         // A chave já saiu do celular; sem ela, o registro na central não libera nada.
       }
       try {
+        // O aparelho para de receber avisos desta pessoa.
+        await api.unregisterPushDevice(token);
+      } on AppFailure {
+        // Encerrada a sessão, a central já não avisa este aparelho.
+      }
+      try {
         await api.logout(token);
       } on AppFailure {
         // A sessão já saiu do celular; na central ela vence sozinha.
@@ -512,7 +583,23 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
 
   /// Saiu do início (sessão vencida, sair): as telas abertas por cima fecham.
   void _onChange() {
-    if (widget.controller.stage != Stage.home) _navigator.currentState?.popUntil((route) => route.isFirst);
+    final controller = widget.controller;
+    if (controller.stage != Stage.home) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    // Toque num aviso: abre a tela dele por cima do início.
+    final kind = controller.takeOpenRequest();
+    final Widget? screen = switch (kind) {
+      pushSupport when controller.user?.can('support.chat') ?? false => SupportScreen(controller: controller),
+      pushRelease => ReleasesScreen(controller: controller),
+      _ => null,
+    };
+    if (screen == null) return;
+    navigator.popUntil((route) => route.isFirst);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   @override

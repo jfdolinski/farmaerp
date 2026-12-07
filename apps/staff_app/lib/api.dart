@@ -97,6 +97,12 @@ abstract class StaffApi {
   /// Lança (ou corrige) a quantidade contada de um produto. Devolve quantos faltam (pending) e se acabou (done).
   Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity});
 
+  /// Avisos com o app fechado: informa o endereço de aviso deste aparelho, preso à sessão.
+  Future<void> registerPushDevice(String token, String address);
+
+  /// Avisos com o app fechado: este aparelho deixa de receber (ao sair do app).
+  Future<void> unregisterPushDevice(String token);
+
   /// Suporte: quantas mensagens do suporte a pessoa ainda não leu.
   Future<int> supportUnread(String token);
 
@@ -276,6 +282,12 @@ class HttpStaffApi implements StaffApi {
   @override
   Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity}) =>
       _map('/staff-app/sample-counts/items/$itemId', token: token, body: {'quantity': quantity});
+
+  @override
+  Future<void> registerPushDevice(String token, String address) => _request('/staff-app/push-device', token: token, body: {'token': address});
+
+  @override
+  Future<void> unregisterPushDevice(String token) => _request('/staff-app/push-device/remove', token: token, body: const {});
 
   @override
   Future<int> supportUnread(String token) async => ((await _map('/staff-app/support/unread', token: token))['unread'] as num?)?.toInt() ?? 0;

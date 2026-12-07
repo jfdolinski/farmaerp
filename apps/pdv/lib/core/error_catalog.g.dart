@@ -448,6 +448,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira os dados e tente novamente.',
     retryable: false,
   ),
+  'FA245': ErrorCatalogEntry(
+    code: 'FA245',
+    message: 'Os dados do aviso ao celular são inválidos.',
+    action: 'Tente novamente. Se continuar, informe o código e a referência ao suporte.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
