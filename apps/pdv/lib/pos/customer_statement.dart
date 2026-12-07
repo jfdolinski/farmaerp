@@ -124,8 +124,8 @@ class _Body extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
-                spacing: 16,
-                runSpacing: 16,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (var i = 0; i < cards.length; i += 1)
                     PdvAppear(delay: PdvMotion.stagger * i, child: cards[i]),

@@ -632,13 +632,15 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
 
-      // Clicar na venda: detalhe embaixo, com o lote do primeiro item à esquerda.
+      // Clicar na venda: detalhe embaixo, com o lote do primeiro item à direita dos itens.
       await tester.tap(find.byKey(Key('sales-row-$saleId')));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sales-detail')), findsOneWidget);
       expect(find.byKey(const Key('sales-batch-LT77')), findsOneWidget);
       expect(find.text('LOTES DO ITEM 1'), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('sales-batches'))).dx,
+          greaterThan(tester.getTopRight(find.byKey(const Key('sales-items'))).dx));
       // Clicar no item sem lote.
       await tester.ensureVisible(find.byKey(const Key('sales-item-2')));
       await tester.pumpAndSettle();
