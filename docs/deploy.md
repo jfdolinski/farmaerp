@@ -77,6 +77,7 @@ Variáveis:
 | `RELEASES_DIR` | `/data/releases` (volume das versões do PDV; veja "Atualizar para as versões do PDV") |
 | `STAFF_APP_MIN_VERSION` | Opcional. Versão mínima do app Suri Equipe (ex.: `0.2.0`); abaixo dela o app pede para atualizar |
 | `SUPPORT_FILES_DIR` | Opcional. Sem ela, a API usa `/data/support` quando o volume está montado (veja "Atualizar para o chat de suporte") |
+| `FCM_SERVICE_ACCOUNT` | Opcional. Chave do Firebase que envia os avisos ao Suri Equipe com o app fechado (veja "Atualizar para os avisos com o app fechado"). Sem ela, os avisos ficam desligados |
 | `IMPORTS_DIR` | Opcional. Sem ela, a API usa `/data/imports` quando o volume está montado (veja "Atualizar para a importação de notas") |
 | `RELEASE_UPLOAD_TOKEN` | Segredo gerado, com ao menos 32 caracteres (o mesmo do segredo do GitHub) |
 | `DFE_REAL_INVOICES` | Opcional. `on` faz o download das notas de compra buscar na Sefaz de produção (veja "Download de notas reais na homologação") |
@@ -381,3 +382,42 @@ O chat de suporte (Suri Equipe ↔ Plataforma) guarda as imagens, os áudios e o
 Não precisa de variável: a API encontra o volume em `/data/support` (`SUPPORT_FILES_DIR` só para outro caminho). Sem a pasta, o chat funciona só com texto e o envio de anexo responde FA599. Sem o volume, os arquivos somem a cada deploy. `SUPPORT_WORKER=off` desliga a rotina que apaga os anexos vencidos (só para testes).
 
 Espaço: imagem e áudio têm até 10 MB e vídeo até 50 MB, guardados por 10 dias. Acompanhe o uso do disco da VPS nas primeiras semanas.
+
+## Atualizar para os avisos com o app fechado
+
+O Suri Equipe avisa na barra do celular, mesmo fechado, quando chega mensagem do suporte ou pedido de liberação do PDV. O aviso leva só "Nova mensagem do suporte." ou "Novo pedido de liberação aguardando a sua resposta.": nunca o conteúdo. Quem entrega o aviso ao celular é o Firebase Cloud Messaging, do Google (gratuito). Sem a configuração abaixo, tudo o mais funciona igual, só sem os avisos.
+
+São dois arquivos do Firebase, e **nenhum deles vai para o repositório**: um entra no GitHub (para gerar o app) e o outro no EasyPanel (para a API enviar).
+
+**1. Criar o projeto (uma vez)**
+
+1. Abra <https://console.firebase.google.com> com uma conta Google da empresa e clique em **Criar um projeto** (nome sugerido: `Suri`). O Google Analytics pode ficar desligado.
+2. Na página do projeto, clique no ícone do **Android** para adicionar um app. Em **Nome do pacote Android** informe exatamente `br.com.farmaerp.staff_app` e clique em **Registrar app**.
+3. Clique em **Fazer o download do google-services.json** e guarde o arquivo. Os passos seguintes da tela ("Adicionar o SDK") podem ser pulados: clique em **Próxima** até o fim.
+
+**2. Segredo do GitHub (para o app)**
+
+1. No repositório, abra **Settings → Secrets and variables → Actions → New repository secret**.
+2. Nome: `STAFF_APP_GOOGLE_SERVICES`. Valor: o conteúdo inteiro do `google-services.json` (abra o arquivo no Bloco de Notas, selecione tudo e cole).
+3. Gere o app de novo: **Actions → Suri Equipe → Run workflow** (ou espere a próxima alteração do app). Sem o segredo, o app é gerado sem os avisos e a execução mostra um alerta.
+
+**3. Variável do EasyPanel (para a API)**
+
+1. No console do Firebase, abra a engrenagem → **Configurações do projeto → Contas de serviço** e clique em **Gerar nova chave privada**. Baixa um arquivo `.json`: é uma chave secreta, guarde-a fora do repositório.
+2. No PowerShell, na pasta onde o arquivo foi salvo, copie o conteúdo em uma linha só (troque o nome do arquivo):
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("suri-firebase-adminsdk.json")) | Set-Clipboard
+   ```
+
+3. No EasyPanel, serviço `api`, em **Environment**, crie `FCM_SERVICE_ACCOUNT` e cole o valor copiado. Implante a API.
+
+**4. Liberar a versão do app**
+
+Em **Plataforma → Versões**, libere a versão nova do Suri Equipe. Na primeira abertura depois de atualizar, o Android (13 ou mais novo) pergunta se o app pode enviar notificações: a pessoa precisa permitir.
+
+**Como conferir**: com o app fechado num celular, responda uma conversa pela tela Suporte da Plataforma (ou peça uma liberação no PDV). O aviso deve chegar em alguns segundos; ao tocar, o app abre na conversa (ou nos pedidos).
+
+Como funciona: o aparelho informa o endereço de aviso dele ao entrar e deixa de receber ao sair, quando a sessão vence ou quando o Google recusa o endereço. Os avisos entram numa fila no banco e a API os envia de 10 em 10 segundos; falhou, tenta de novo (até 5 vezes). Quem já leu a mensagem ou já teve o pedido respondido não é avisado. Com o app aberto, o aviso não aparece na barra: a tela se atualiza. `PUSH_WORKER=off` desliga a rotina (só para testes). Se a variável estiver preenchida com algo que não é a chave, o log da API mostra "avisos ao celular desligados".
+
+Limites: alguns fabricantes (Xiaomi, Samsung, Motorola) atrasam ou seguram avisos de apps com a economia de bateria ligada; se acontecer, tire o Suri Equipe da economia de bateria nas configurações do celular.

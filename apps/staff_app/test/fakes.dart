@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:staff_app/api.dart';
 import 'package:staff_app/device.dart';
 import 'package:staff_app/errors.dart';
 import 'package:staff_app/location.dart';
 import 'package:staff_app/media.dart';
+import 'package:staff_app/push.dart';
 import 'package:staff_app/session.dart';
 import 'package:staff_app/updater.dart';
 
@@ -279,6 +282,20 @@ class FakeApi implements StaffApi {
     return message;
   }
 
+  Object? pushError;
+
+  @override
+  Future<void> registerPushDevice(String token, String address) async {
+    if (pushError != null) _fail(pushError!);
+    calls.add('push $token $address');
+  }
+
+  @override
+  Future<void> unregisterPushDevice(String token) async {
+    if (pushError != null) _fail(pushError!);
+    calls.add('push-remove $token');
+  }
+
   @override
   Future<int> supportUnread(String token) async => supportError == null ? supportUnreadCount : _fail(supportError!);
 
@@ -437,4 +454,32 @@ class FakeMedia implements SupportMedia {
     recording = false;
     cancelled++;
   }
+}
+
+/// Avisos simulados: o teste escolhe o endereço do aparelho e dispara toques e trocas de endereço.
+class FakePush implements PushService {
+  String? address = 'endereco-do-aparelho';
+  String? initial;
+  int starts = 0;
+  final addresses = StreamController<String>.broadcast();
+  final taps = StreamController<String>.broadcast();
+  final arrivals = StreamController<String>.broadcast();
+
+  @override
+  Future<String?> start() async {
+    starts += 1;
+    return address;
+  }
+
+  @override
+  Stream<String> get addressChanges => addresses.stream;
+
+  @override
+  Stream<String> get opened => taps.stream;
+
+  @override
+  Stream<String> get received => arrivals.stream;
+
+  @override
+  Future<String?> initialKind() async => initial;
 }

@@ -43,6 +43,16 @@ void main() {
     expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.RECORD_AUDIO'));
   });
 
+  test('os avisos com o app fechado têm a permissão, o ícone e a cor declarados', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android.permission.POST_NOTIFICATIONS'));
+    expect(manifest, contains('com.google.firebase.messaging.default_notification_icon'));
+    expect(File('android/app/src/main/res/drawable/ic_notification.xml').existsSync(), isTrue);
+    expect(File('android/app/src/main/res/values/colors.xml').readAsStringSync(), contains('name="notification"'));
+    // A configuração do Firebase vem no build: o arquivo do projeto não fica no repositório.
+    expect(File('android/app/google-services.json').existsSync(), isFalse);
+  });
+
   test('a localização é pedida só em uso, sem acompanhamento em segundo plano', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));

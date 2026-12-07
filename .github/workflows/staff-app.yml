@@ -45,9 +45,36 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      # Avisos com o app fechado: os dados do projeto do Firebase saem do google-services.json guardado
+      # no segredo STAFF_APP_GOOGLE_SERVICES (o arquivo não fica no repositório). Sem o segredo, o app
+      # é gerado do mesmo jeito, só que sem os avisos.
+      - name: Configuração dos avisos (Firebase)
+        env:
+          GOOGLE_SERVICES: ${{ secrets.STAFF_APP_GOOGLE_SERVICES }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES" ]; then
+            echo "::warning::Falta o segredo STAFF_APP_GOOGLE_SERVICES: o app sai sem os avisos com o app fechado."
+            exit 0
+          fi
+          value() { printf '%s' "$GOOGLE_SERVICES" | jq -er "$1" 2>/dev/null; }
+          client='.client[] | select(.client_info.android_client_info.package_name == "br.com.farmaerp.staff_app")'
+          if ! project=$(value '.project_info.project_id') || ! sender=$(value '.project_info.project_number') \
+            || ! app=$(value "[$client][0].client_info.mobilesdk_app_id") || ! key=$(value "[$client][0].api_key[0].current_key"); then
+            echo "::error::O segredo STAFF_APP_GOOGLE_SERVICES não é o google-services.json do app br.com.farmaerp.staff_app."
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          {
+            echo "FIREBASE_PROJECT_ID=$project"
+            echo "FIREBASE_SENDER_ID=$sender"
+            echo "FIREBASE_APP_ID=$app"
+            echo "FIREBASE_API_KEY=$key"
+          } >> "$GITHUB_ENV"
       - run: >
           flutter build apk --release --build-name $VERSION --build-number ${{ github.run_number }}
           --dart-define=API_URL=$RELEASE_API_URL --dart-define=APP_VERSION=$VERSION
+          --dart-define=FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID --dart-define=FIREBASE_SENDER_ID=$FIREBASE_SENDER_ID
+          --dart-define=FIREBASE_APP_ID=$FIREBASE_APP_ID --dart-define=FIREBASE_API_KEY=$FIREBASE_API_KEY
       - name: Permissões do APK final
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
@@ -55,6 +82,7 @@ jobs:
           "$tool" dump badging "$apk" | tee badging.txt | grep -E '^package|uses-permission|application-label:'
           grep -q "name='br.com.farmaerp.staff_app'" badging.txt
           grep -q 'android.permission.INTERNET' badging.txt
+          grep -q 'android.permission.POST_NOTIFICATIONS' badging.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Suri-Equipe-teste

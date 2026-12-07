@@ -88,6 +88,15 @@ void main() {
     expect(await api.minVersion(), '0.0.0');
   });
 
+  test('avisos: informa e retira o endereço de aviso do aparelho com a sessão', () async {
+    answer = (_) => http.Response('', 204);
+    await api.registerPushDevice('abc', 'endereco-do-aparelho');
+    expect([requests.last.method, requests.last.url.path, requests.last.headers['Authorization'], requests.last.body],
+        ['POST', '/staff-app/push-device', 'Bearer abc', '{"token":"endereco-do-aparelho"}']);
+    await api.unregisterPushDevice('abc');
+    expect([requests.last.method, requests.last.url.path, requests.last.headers['Authorization']], ['POST', '/staff-app/push-device/remove', 'Bearer abc']);
+  });
+
   test('suporte: consulta só o que falta, manda o texto e o arquivo do anexo com a sessão', () async {
     answer = (_) => json({'unread': 3});
     expect(await api.supportUnread('abc'), 3);

@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.byKey(const Key('logout')));
     await tester.pumpAndSettle();
     expect(store.token, isNull);
-    expect(api.calls, ['logout token-0']);
+    expect(api.calls, ['push-remove token-0', 'logout token-0']);
     expect(find.byKey(const Key('login-email')), findsOneWidget);
   });
 
