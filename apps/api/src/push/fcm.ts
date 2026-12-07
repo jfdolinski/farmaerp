@@ -1,7 +1,7 @@
 import { createSign } from 'node:crypto';
 
-/** Tipos de aviso que o banco põe na fila. */
-export type PushKind = 'support_message' | 'release_request';
+/** Tipos de aviso que o banco põe na fila: mensagem do suporte, pedido de liberação e chamada do suporte. */
+export type PushKind = 'support_message' | 'release_request' | 'support_call';
 /**
  * Resultado de um envio: entregue ao serviço de mensagens; endereço que não vale mais (o aparelho
  * sai de uso); tentar depois (serviço fora, limite, credencial); ou recusado sem culpa do aparelho.
@@ -22,6 +22,7 @@ const TIMEOUT_MS = 10_000;
 const TEXTS: Record<PushKind, { title: string; body: string }> = {
   support_message: { title: 'Suporte', body: 'Nova mensagem do suporte.' },
   release_request: { title: 'Liberações', body: 'Novo pedido de liberação aguardando a sua resposta.' },
+  support_call: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },
 };
 
 /**
@@ -69,7 +70,8 @@ export function fcmMessage(token: string, kind: PushKind): Record<string, unknow
       notification: TEXTS[kind],
       data: { kind },
       // "tag": um aviso novo do mesmo tipo substitui o anterior na barra do celular.
-      android: { priority: 'HIGH', notification: { tag: kind } },
+      // A chamada toca por 45 segundos: aviso que não chegou nesse tempo não é entregue depois.
+      android: { priority: 'HIGH', notification: { tag: kind }, ...(kind === 'support_call' ? { ttl: '45s' } : {}) },
     },
   };
 }

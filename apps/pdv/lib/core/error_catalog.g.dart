@@ -454,6 +454,48 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente novamente. Se continuar, informe o código e a referência ao suporte.',
     retryable: false,
   ),
+  'FA246': ErrorCatalogEntry(
+    code: 'FA246',
+    message: 'A chamada só pode ser feita enquanto um atendente está na conversa.',
+    action: 'Envie uma mensagem e ligue quando o atendimento começar.',
+    retryable: false,
+  ),
+  'FA247': ErrorCatalogEntry(
+    code: 'FA247',
+    message: 'Já existe uma chamada em andamento nesta conversa.',
+    action: 'Encerre a chamada atual antes de ligar de novo.',
+    retryable: false,
+  ),
+  'FA248': ErrorCatalogEntry(
+    code: 'FA248',
+    message: 'A chamada já foi encerrada.',
+    action: 'Ligue de novo, se precisar.',
+    retryable: false,
+  ),
+  'FA249': ErrorCatalogEntry(
+    code: 'FA249',
+    message: 'Os dados da chamada são inválidos.',
+    action: 'Tente novamente. Se continuar, informe o código e a referência ao suporte.',
+    retryable: false,
+  ),
+  'FA250': ErrorCatalogEntry(
+    code: 'FA250',
+    message: 'O app não tem acesso ao microfone ou à câmera do celular.',
+    action: 'Permita o acesso do Suri Equipe ao microfone e à câmera nas configurações do celular e ligue de novo.',
+    retryable: false,
+  ),
+  'FA251': ErrorCatalogEntry(
+    code: 'FA251',
+    message: 'O navegador não tem acesso ao microfone ou à câmera.',
+    action: 'Permita o microfone e a câmera para este site no navegador e ligue de novo.',
+    retryable: false,
+  ),
+  'FA252': ErrorCatalogEntry(
+    code: 'FA252',
+    message: 'Não foi possível conectar a chamada.',
+    action: 'Confira a internet e ligue de novo.',
+    retryable: true,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

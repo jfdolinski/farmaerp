@@ -483,7 +483,9 @@
       "support_message_id_uuid_v7_check",
       "support_event_id_uuid_v7_check",
       "push_device_id_uuid_v7_check",
-      "push_notification_id_uuid_v7_check"
+      "push_notification_id_uuid_v7_check",
+      "support_call_id_uuid_v7_check",
+      "support_call_signal_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6524,5 +6526,67 @@
       "push_notification_attempts_check",
       "push_notification_finished_check"
     ]
+  },
+  "FA246": {
+    "message": "A chamada só pode ser feita enquanto um atendente está na conversa.",
+    "action": "Envie uma mensagem e ligue quando o atendimento começar.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA247": {
+    "message": "Já existe uma chamada em andamento nesta conversa.",
+    "action": "Encerre a chamada atual antes de ligar de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA248": {
+    "message": "A chamada já foi encerrada.",
+    "action": "Ligue de novo, se precisar.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA249": {
+    "message": "Os dados da chamada são inválidos.",
+    "action": "Tente novamente. Se continuar, informe o código e a referência ao suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "support_call_kind_check",
+      "support_call_status_check",
+      "support_call_times_check",
+      "support_call_signal_kind_check",
+      "support_call_signal_payload_check"
+    ]
+  },
+  "FA250": {
+    "message": "O app não tem acesso ao microfone ou à câmera do celular.",
+    "action": "Permita o acesso do Suri Equipe ao microfone e à câmera nas configurações do celular e ligue de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA251": {
+    "message": "O navegador não tem acesso ao microfone ou à câmera.",
+    "action": "Permita o microfone e a câmera para este site no navegador e ligue de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA252": {
+    "message": "Não foi possível conectar a chamada.",
+    "action": "Confira a internet e ligue de novo.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }
