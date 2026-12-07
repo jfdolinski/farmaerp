@@ -107,7 +107,10 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
     <>
       <div className={styles.header}>
         <h1>Plataforma</h1>
-        <Link href="/plataforma/versoes">Versões do PDV</Link>
+        <nav className={styles.inline} aria-label="Outras telas da plataforma">
+          <Link href="/plataforma/suporte">Suporte</Link>
+          <Link href="/plataforma/versoes">Versões do PDV</Link>
+        </nav>
       </div>
       <Tabs base="/plataforma" items={tabs} active={tab}>
         {tab === "clientes" && (

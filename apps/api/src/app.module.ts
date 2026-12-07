@@ -86,6 +86,7 @@ import { PdvHabitsRefreshService } from './terminals/pdv-habits.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { AttendanceController, StaffAttendanceController } from './staff/attendance.controller.js';
 import { GoodsReceiptController, StaffGoodsReceiptController } from './staff/goods-receipt.controller.js';
+import { PlatformSupportController, StaffSupportController, SupportFilesService, SupportService } from './support/support.controller.js';
 import { SampleCountController, StaffSampleCountController } from './staff/sample-count.controller.js';
 import { StaffAppController, StaffDevicesController, StaffLinkController } from './staff/staff-app.controller.js';
 import { ReleaseRequestsController, TerminalReleaseRequestsController } from './releases/release-requests.controller.js';
@@ -167,6 +168,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     StaffAttendanceController,
     StaffGoodsReceiptController,
     GoodsReceiptController,
+    StaffSupportController,
+    PlatformSupportController,
     StaffSampleCountController,
     SampleCountController,
     StaffAppController,
@@ -233,6 +236,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     SaleMailService,
     SignupMailService,
     DashboardRefreshService,
+    SupportService,
+    SupportFilesService,
     PdvHabitsRefreshService,
     SessionGuard,
     TerminalGuard,

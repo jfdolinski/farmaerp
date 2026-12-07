@@ -76,6 +76,7 @@ Variáveis:
 | `FISCAL_ENCRYPTION_KEY` | Chave gerada, 32 bytes em base64 (veja "Atualizar para a configuração fiscal") |
 | `RELEASES_DIR` | `/data/releases` (volume das versões do PDV; veja "Atualizar para as versões do PDV") |
 | `STAFF_APP_MIN_VERSION` | Opcional. Versão mínima do app Suri Equipe (ex.: `0.2.0`); abaixo dela o app pede para atualizar |
+| `SUPPORT_FILES_DIR` | Opcional. Sem ela, a API usa `/data/support` quando o volume está montado (veja "Atualizar para o chat de suporte") |
 | `IMPORTS_DIR` | Opcional. Sem ela, a API usa `/data/imports` quando o volume está montado (veja "Atualizar para a importação de notas") |
 | `RELEASE_UPLOAD_TOKEN` | Segredo gerado, com ao menos 32 caracteres (o mesmo do segredo do GitHub) |
 | `DFE_REAL_INVOICES` | Opcional. `on` faz o download das notas de compra buscar na Sefaz de produção (veja "Download de notas reais na homologação") |
@@ -367,3 +368,16 @@ A importação das notas do sistema anterior (.zip de até 1 GB) guarda o arquiv
 Não precisa de variável: a API encontra o volume em `/data/imports` (`IMPORTS_DIR` só para outro caminho). Sem a pasta, a importação responde FA740 e o resto da API funciona normalmente. `IMPORTS_WORKER=off` desliga o processamento (só para testes).
 
 A rotina que lê os dados completos do XML das notas de compra já recebidas (e das baixadas da Sefaz) roda de minuto em minuto, sem variável. `PURCHASE_CONTENT_WORKER=off` desliga (só para testes).
+
+## Atualizar para o chat de suporte
+
+O chat de suporte (Suri Equipe ↔ Plataforma) guarda as imagens, os áudios e os vídeos numa pasta da API, fora do banco. Cada arquivo fica 10 dias; depois disso a rotina da API o apaga e a mensagem passa a mostrar "anexo expirado". O texto das conversas fica no banco.
+
+1. No serviço `api`, em **Montagens** (Mounts), crie um **volume** com o nome `support` e o caminho de montagem `/data/support`.
+2. Inclua o volume no backup da VPS (os arquivos não estão no backup do banco).
+3. Implante a API, confira e implante a retaguarda.
+4. Em **Perfis**, ligue a permissão "Conversar com o suporte pelo Suri Equipe" para quem deve falar com o suporte. Nenhum perfil recebe sozinho (só o Administrador, que tem todas).
+
+Não precisa de variável: a API encontra o volume em `/data/support` (`SUPPORT_FILES_DIR` só para outro caminho). Sem a pasta, o chat funciona só com texto e o envio de anexo responde FA599. Sem o volume, os arquivos somem a cada deploy. `SUPPORT_WORKER=off` desliga a rotina que apaga os anexos vencidos (só para testes).
+
+Espaço: imagem e áudio têm até 10 MB e vídeo até 50 MB, guardados por 10 dias. Acompanhe o uso do disco da VPS nas primeiras semanas.

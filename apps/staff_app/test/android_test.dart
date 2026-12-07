@@ -39,6 +39,10 @@ void main() {
     expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.CAMERA'));
   });
 
+  test('o microfone está liberado para o áudio do suporte', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.RECORD_AUDIO'));
+  });
+
   test('a localização é pedida só em uso, sem acompanhamento em segundo plano', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));

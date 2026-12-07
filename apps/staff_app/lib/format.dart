@@ -92,3 +92,6 @@ String clock(String iso) {
   final text = dayTime(iso);
   return text.isEmpty ? '' : text.substring(text.length - 5);
 }
+
+/// Duração em minutos e segundos: 75 → "1:15".
+String minutesSeconds(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';

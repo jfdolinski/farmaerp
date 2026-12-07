@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:staff_app/api.dart';
 import 'package:staff_app/errors.dart';
+import 'package:staff_app/media.dart';
 
 void main() {
   final requests = <http.Request>[];
@@ -84,5 +86,49 @@ void main() {
     expect(requests.single.headers.containsKey('Authorization'), isFalse);
     answer = (_) => json(<String, dynamic>{});
     expect(await api.minVersion(), '0.0.0');
+  });
+
+  test('suporte: consulta só o que falta, manda o texto e o arquivo do anexo com a sessão', () async {
+    answer = (_) => json({'unread': 3});
+    expect(await api.supportUnread('abc'), 3);
+    expect([requests.last.method, requests.last.url.path, requests.last.headers['Authorization']], ['GET', '/staff-app/support/unread', 'Bearer abc']);
+
+    answer = (_) => json({'status': 'waiting', 'messages': []});
+    await api.supportChat('abc', read: true);
+    expect(requests.last.url.toString(), 'https://api.exemplo/staff-app/support?read=1');
+    await api.supportChat('abc', after: 42, read: false);
+    expect(requests.last.url.toString(), 'https://api.exemplo/staff-app/support?read=0&after=42');
+
+    answer = (_) => json({'id': 'm1', 'seq': 43});
+    await api.sendSupportText('abc', id: 'm1', body: 'Oi 😀');
+    expect([requests.last.method, requests.last.url.path, jsonDecode(requests.last.body)], ['POST', '/staff-app/support/messages', {'id': 'm1', 'body': 'Oi 😀'}]);
+
+    final directory = Directory.systemTemp.createTempSync('suporte');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/audio.m4a')..writeAsBytesSync(List.generate(5000, (index) => index % 251));
+    answer = (_) => json({'id': 'm2', 'seq': 44, 'kind': 'audio'});
+    final sent = await api.sendSupportFile('abc', id: 'm2', file: MediaFile(path: file.path, kind: 'audio', mime: 'audio/mp4', durationSeconds: 9));
+    expect(sent['seq'], 44);
+    expect(
+      [requests.last.method, requests.last.url.toString(), requests.last.headers['Authorization'], requests.last.headers['Content-Type'], requests.last.bodyBytes.length],
+      ['PUT', 'https://api.exemplo/staff-app/support/messages/m2/file?kind=audio&duration=9', 'Bearer abc', 'audio/mp4', 5000],
+    );
+    expect(requests.last.bodyBytes, file.readAsBytesSync());
+
+    // Áudio acima de 5 minutos nem sai do celular; a recusa da central chega com o código dela.
+    final before = requests.length;
+    await expectLater(
+      api.sendSupportFile('abc', id: 'm3', file: MediaFile(path: file.path, kind: 'audio', mime: 'audio/mp4', durationSeconds: 301)),
+      throwsA(AppFailure.supportFileTooLarge),
+    );
+    expect(requests.length, before);
+    answer = (_) => json({'code': 'FA594', 'message': 'Este tipo de arquivo não é aceito no suporte.', 'action': 'Envie imagem.'}, 415);
+    await expectLater(
+      api.sendSupportFile('abc', id: 'm4', file: MediaFile(path: file.path, kind: 'image', mime: 'image/gif')),
+      throwsA(isA<AppFailure>().having((failure) => failure.code, 'code', 'FA594')),
+    );
+
+    final attachment = api.supportAttachment('abc', messageId: 'm2', kind: 'audio', durationSeconds: 9);
+    expect([attachment.uri.toString(), attachment.headers, attachment.kind], ['https://api.exemplo/staff-app/support/messages/m2/file', {'Authorization': 'Bearer abc'}, 'audio']);
   });
 }
