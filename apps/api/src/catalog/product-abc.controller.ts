@@ -1,0 +1,161 @@
+import { Body as RequestBody, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { SessionGuard } from '../auth/session.guard.js';
+import { asBody, requireUuid } from '../common/parse.js';
+import { DatabaseService } from '../database.service.js';
+import { AppError } from '../observability/app-error.js';
+
+const DAYS = ['periodDays', 'aIntervalDays', 'bIntervalDays', 'cIntervalDays', 'dIntervalDays'] as const;
+const MINS = ['aMin', 'bMin', 'cMin', 'dMin'] as const;
+const WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'holiday'] as const;
+const MODES = ['full', 'half', 'closed'];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** As quatro faixas (média mensal mínima de cada curva), com até duas casas. O banco confere a ordem. */
+function mins(body: Record<string, unknown>): Record<string, number> {
+  const data: Record<string, number> = {};
+  for (const field of MINS) {
+    const value = body[field];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 999999) throw new AppError('FA584');
+    data[field] = Math.round(value * 100) / 100;
+  }
+  return data;
+}
+
+/**
+ * Curva ABC de produtos por filial, com o expediente e os feriados que entram na conta dos dias úteis.
+ * O banco confere quem vê e quem configura.
+ */
+@Controller('admin/product-abc')
+@UseGuards(SessionGuard)
+export class ProductAbcController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  /** Parâmetros, expediente, período de agora e contagem por curva das filiais que a pessoa vê. */
+  @Get('settings')
+  settings() {
+    return this.database.withContext(async (client) => (await client.query('SELECT * FROM app.product_abc_settings()')).rows);
+  }
+
+  @Put('settings/:branchId')
+  @HttpCode(200)
+  async save(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const body = asBody(rawBody);
+    const data: Record<string, number> = mins(body);
+    for (const field of DAYS) {
+      const value = body[field];
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 999) throw new AppError('FA584');
+      data[field] = value;
+    }
+    await this.database.withContext((client) => client.query('SELECT app.set_product_abc_settings($1, $2::jsonb)', [branch, JSON.stringify(data)]));
+    return { ok: true };
+  }
+
+  /** Subcategorias com as faixas próprias na filial. */
+  @Get('category-rules')
+  rules(@Query('branch') branch: string | undefined) {
+    const branchId = requireUuid(branch);
+    return this.database.withContext(
+      async (client) => (await client.query('SELECT * FROM app.product_abc_category_rules($1)', [branchId])).rows,
+    );
+  }
+
+  @Put('category-rules/:branchId/:categoryId')
+  @HttpCode(200)
+  async saveRule(@Param('branchId') branchId: string, @Param('categoryId') categoryId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const category = requireUuid(categoryId);
+    const data = mins(asBody(rawBody));
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_product_abc_category_rule($1, $2, $3::jsonb)', [branch, category, JSON.stringify(data)]));
+    return { ok: true };
+  }
+
+  /** Tira a exceção: a subcategoria volta a usar as faixas da filial. */
+  @Delete('category-rules/:branchId/:categoryId')
+  @HttpCode(200)
+  async removeRule(@Param('branchId') branchId: string, @Param('categoryId') categoryId: string) {
+    const branch = requireUuid(branchId);
+    const category = requireUuid(categoryId);
+    await this.database.withContext((client) => client.query('SELECT app.set_product_abc_category_rule($1, $2, NULL)', [branch, category]));
+    return { ok: true };
+  }
+
+  @Post('recalculate/:branchId')
+  @HttpCode(200)
+  async recalculate(@Param('branchId') branchId: string) {
+    const branch = requireUuid(branchId);
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.product_abc_recalculate_now($1) AS r', [branch])).rows[0].r,
+    );
+  }
+
+  /** Produtos da curva (A, B, C ou D; sem curva, todas) na filial, com busca por nome, código ou código de barras. */
+  @Get('products')
+  products(@Query('branch') branch: string | undefined, @Query('curve') curve: string | undefined, @Query('q') search: string | undefined) {
+    const branchId = requireUuid(branch);
+    if (curve !== undefined && curve !== '' && !['A', 'B', 'C', 'D'].includes(curve)) throw new AppError('FA005');
+    if (search !== undefined && search.length > 100) throw new AppError('FA005');
+    return this.database.withContext(
+      async (client) =>
+        (await client.query('SELECT * FROM app.product_abc_products($1, $2, $3)', [branchId, curve || null, search?.trim() || null])).rows,
+    );
+  }
+
+  /** Curva do produto em cada filial, com as últimas mudanças. */
+  @Get('products/:id')
+  product(@Param('id') id: string) {
+    const productId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query('SELECT * FROM app.product_abc_curves($1)', [productId])).rows,
+    );
+  }
+
+  /** Expediente da filial em cada dia da semana e nos feriados: full, half ou closed. */
+  @Put('calendar/:branchId')
+  @HttpCode(200)
+  async saveCalendar(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const body = asBody(rawBody);
+    const data: Record<string, string> = {};
+    for (const field of WEEK) {
+      const value = body[field];
+      if (typeof value !== 'string' || !MODES.includes(value)) throw new AppError('FA585');
+      data[field] = value;
+    }
+    await this.database.withContext((client) => client.query('SELECT app.set_branch_calendar($1, $2::jsonb)', [branch, JSON.stringify(data)]));
+    return { ok: true };
+  }
+
+  /** Feriados do ano: os nacionais (já contados) e os cadastrados. */
+  @Get('holidays')
+  holidays(@Query('year') year: string | undefined) {
+    if (year === undefined || !/^\d{4}$/.test(year)) throw new AppError('FA005');
+    return this.database.withContext(
+      async (client) =>
+        (await client.query("SELECT id, to_char(holiday_on, 'YYYY-MM-DD') AS holiday_on, name, branch_id, branch_name, is_national, can_manage FROM app.holidays($1)", [Number(year)])).rows,
+    );
+  }
+
+  /** Feriado de uma filial ou, sem filial, do grupo todo. */
+  @Post('holidays')
+  @HttpCode(200)
+  async addHoliday(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const branch = body.branchId === null || body.branchId === undefined || body.branchId === '' ? null : requireUuid(body.branchId as string);
+    if (typeof body.day !== 'string' || !DATE.test(body.day) || Number.isNaN(Date.parse(body.day))) throw new AppError('FA585');
+    if (typeof body.name !== 'string' || body.name.trim().length < 1 || body.name.trim().length > 80) throw new AppError('FA585');
+    const { day, name } = body;
+    return this.database.withContext(
+      async (client) => ({ id: (await client.query<{ id: string }>('SELECT app.add_holiday($1, $2::date, $3) AS id', [branch, day, name.trim()])).rows[0].id }),
+    );
+  }
+
+  @Delete('holidays/:id')
+  @HttpCode(200)
+  async removeHoliday(@Param('id') id: string) {
+    const holidayId = requireUuid(id);
+    await this.database.withContext((client) => client.query('SELECT app.remove_holiday($1)', [holidayId]));
+    return { ok: true };
+  }
+}

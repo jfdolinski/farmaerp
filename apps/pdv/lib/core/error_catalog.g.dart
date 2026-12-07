@@ -1042,6 +1042,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira a internet e tente de novo em alguns minutos.',
     retryable: true,
   ),
+  'FA584': ErrorCatalogEntry(
+    code: 'FA584',
+    message: 'Os parâmetros da curva ABC de produtos são inválidos.',
+    action: 'Use período de 7 a 730 dias, recálculo de 1 a 365 dias e faixas em ordem: A maior que B, B maior que C, C maior que D, e D a partir de 0,01.',
+    retryable: false,
+  ),
+  'FA585': ErrorCatalogEntry(
+    code: 'FA585',
+    message: 'O expediente ou o feriado informado é inválido.',
+    action: 'Confira o expediente de cada dia e, no feriado, a data e o nome (até 80 letras).',
+    retryable: false,
+  ),
+  'FA586': ErrorCatalogEntry(
+    code: 'FA586',
+    message: 'Já existe um feriado nesse dia.',
+    action: 'Confira a lista de feriados; os nacionais já são contados.',
+    retryable: false,
+  ),
+  'FA587': ErrorCatalogEntry(
+    code: 'FA587',
+    message: 'Escolha uma subcategoria para a exceção da curva ABC.',
+    action: 'A exceção vale para o último nível das categorias. Escolha uma subcategoria da lista.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

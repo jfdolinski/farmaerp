@@ -467,7 +467,13 @@
       "goods_receipt_invoice_id_uuid_v7_check",
       "sample_count_schedule_id_uuid_v7_check",
       "sample_count_id_uuid_v7_check",
-      "sample_count_item_id_uuid_v7_check"
+      "sample_count_item_id_uuid_v7_check",
+      "branch_calendar_id_uuid_v7_check",
+      "holiday_id_uuid_v7_check",
+      "product_abc_setting_id_uuid_v7_check",
+      "product_abc_category_rule_id_uuid_v7_check",
+      "product_abc_id_uuid_v7_check",
+      "product_abc_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6291,6 +6297,66 @@
     "httpStatus": 503,
     "severity": "warning",
     "retryable": true,
+    "dbConstraints": []
+  },
+  "FA584": {
+    "message": "Os parâmetros da curva ABC de produtos são inválidos.",
+    "action": "Use período de 7 a 730 dias, recálculo de 1 a 365 dias e faixas em ordem: A maior que B, B maior que C, C maior que D, e D a partir de 0,01.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_abc_branch_product_key",
+      "product_abc_category_rule_key",
+      "product_abc_category_rule_min_check",
+      "product_abc_curve_check",
+      "product_abc_event_change_check",
+      "product_abc_event_from_check",
+      "product_abc_event_period_check",
+      "product_abc_event_to_check",
+      "product_abc_event_working_days_check",
+      "product_abc_setting_branch_key",
+      "product_abc_setting_interval_check",
+      "product_abc_setting_min_check",
+      "product_abc_setting_period_check",
+      "product_abc_working_days_check"
+    ]
+  },
+  "FA585": {
+    "message": "O expediente ou o feriado informado é inválido.",
+    "action": "Confira o expediente de cada dia e, no feriado, a data e o nome (até 80 letras).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_calendar_branch_key",
+      "branch_calendar_friday_check",
+      "branch_calendar_holiday_check",
+      "branch_calendar_monday_check",
+      "branch_calendar_saturday_check",
+      "branch_calendar_sunday_check",
+      "branch_calendar_thursday_check",
+      "branch_calendar_tuesday_check",
+      "branch_calendar_wednesday_check",
+      "holiday_name_check"
+    ]
+  },
+  "FA586": {
+    "message": "Já existe um feriado nesse dia.",
+    "action": "Confira a lista de feriados; os nacionais já são contados.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "holiday_day_key"
+    ]
+  },
+  "FA587": {
+    "message": "Escolha uma subcategoria para a exceção da curva ABC.",
+    "action": "A exceção vale para o último nível das categorias. Escolha uma subcategoria da lista.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
     "dbConstraints": []
   }
 }

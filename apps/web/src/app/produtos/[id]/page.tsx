@@ -23,6 +23,7 @@ import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
 import { cnpjText } from "../../fornecedores/format";
 import { costText, dateTimeText } from "../../notas/format";
+import { decimal } from "../curva-abc/format";
 import styles from "../../terminais/page.module.css";
 import { ProductGallery, ProductImage } from "../images";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
@@ -65,6 +66,17 @@ interface ProductDetail extends ProductValues {
   pmc: PmcRow[];
   prices: PriceEvent[];
   status_events: StatusEvent[];
+}
+
+interface AbcCurveRow {
+  branch_id: string;
+  branch_name: string;
+  curve: string | null;
+  quantity: string;
+  working_days: string;
+  monthly_average: string;
+  calculated_at: string;
+  history: { from: string | null; to: string | null; monthlyAverage: number; occurredAt: string }[];
 }
 
 const dateText = (value: string) =>
@@ -169,7 +181,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   // O histórico vem do mais novo para o mais antigo: o primeiro sem filial é o preço da rede.
   const networkPrice = product.prices.find((event) => event.branch_id === null)?.price ?? null;
 
-  const [productSuppliers, supplierOptions, averageCosts, stock, pricing] = await Promise.all([
+  const [productSuppliers, supplierOptions, averageCosts, stock, pricing, abcCurves] = await Promise.all([
     tab === "fornecedores" && canSeeSuppliers
       ? apiFetch<ProductSupplierRow[]>(`/admin/products/${productPath}/suppliers`)
       : null,
@@ -181,6 +193,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
       ? apiFetch<{ balances: BalanceRow[]; tracking: TrackingRow[] }>(`/admin/products/${productPath}/stock`)
       : null,
     tab === "precos" ? apiFetch<Pricing>(`/admin/products/${productPath}/pricing`) : null,
+    tab === "estoque" ? apiFetch<AbcCurveRow[]>(`/admin/product-abc/products/${productPath}`) : null,
   ]);
 
   const query = typeof catalogo === "string" ? catalogo.trim() : "";
@@ -521,6 +534,39 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 {stock.data.tracking.map((row) => (
                   <BatchTrackingRow key={row.branch_id} productId={product.id} row={row} canManage={canTrack} />
                 ))}
+              </section>
+            )}
+
+            {abcCurves && (
+              <section className={styles.card}>
+                <h2>Curva ABC</h2>
+                {!abcCurves.ok && <ErrorNotice error={abcCurves.error} />}
+                {abcCurves.ok && abcCurves.data.length === 0 && (
+                  <p className={styles.hint}>Ainda sem curva: o produto entra na curva da filial no recálculo depois de vender.</p>
+                )}
+                {abcCurves.ok && abcCurves.data.length > 0 && (
+                  <ul className={styles.bullets}>
+                    {abcCurves.data.map((row) => (
+                      <li key={row.branch_id}>
+                        {row.branch_name}: <strong>{row.curve ? `curva ${row.curve}` : "sem curva"}</strong> (média de{" "}
+                        {decimal(row.monthly_average)} por mês: {decimal(row.quantity, 3)} em {decimal(row.working_days, 1)} dias úteis,
+                        calculado em {dateText(row.calculated_at)})
+                        {row.history.length > 1 && (
+                          <small>
+                            {" "}
+                            · mudanças:{" "}
+                            {row.history
+                              .map((entry) => `${dateText(entry.occurredAt)} ${entry.from ?? "sem curva"} → ${entry.to ?? "sem curva"}`)
+                              .join("; ")}
+                          </small>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className={styles.hint}>
+                  <Link href="/produtos/curva-abc">Ver a curva ABC da filial</Link>
+                </p>
               </section>
             )}
 
