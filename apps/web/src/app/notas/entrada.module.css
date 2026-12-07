@@ -150,3 +150,33 @@
   background: color-mix(in srgb, var(--success) 14%, transparent);
   color: var(--success);
 }
+
+/* Conferência em grupo: leitura da chave e as notas escolhidas. */
+.groupBar {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.groupBar label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.groupBar label input {
+  max-width: 520px;
+}
+
+.groupNote {
+  font-size: 0.9rem;
+  color: var(--success);
+}
+
+.groupNote[data-tone="warning"] {
+  color: var(--danger);
+}

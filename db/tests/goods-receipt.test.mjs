@@ -92,6 +92,7 @@ describe('recebimento de notas na loja', () => {
       // Nota que o sistema não conhece: número, série e emitente saem da chave.
       expect(await check(client, a.branch1, key.replace(/(.{4})/g, '$1 ').trim())).toEqual({
         accessKey: key, known: false, supplierName: null, emitterCnpj: key.slice(6, 20), number: 4321, series: 1, total: null, issuedAt: null,
+        hasXml: false, volumes: null,
       });
       const wrongDigit = `${key.slice(0, 43)}${(Number(key[43]) + 1) % 10}`;
       await expectCode(client, () => check(client, a.branch1, wrongDigit), 'FA646');
@@ -194,6 +195,44 @@ describe('recebimento de notas na loja', () => {
       await client.query('SAVEPOINT s');
       await expect(client.query('UPDATE goods_receipt SET volumes = 9 WHERE id = $1', [id])).rejects.toThrow();
       await client.query('ROLLBACK TO s');
+    });
+  });
+
+  it('mostra os volumes do frete da nota na leitura da chave, no recebimento e no painel da entrada', async () => {
+    await session(async (client, { as, worker }) => {
+      const content = (client2, id, value) => client2.query('SELECT app.store_purchase_content($1, $2::jsonb, $3::jsonb)', [id, JSON.stringify(value), '[]']);
+      const contentWorker = () => client.query(`SELECT set_config('app.user_id', '', true), set_config('app.worker', 'purchase_content', true)`);
+      const several = accessKey();
+      const single = accessKey();
+      const silent = accessKey();
+      const noXml = accessKey();
+      await worker();
+      const severalId = await importDownloaded(client, a.branch1, invoice(several));
+      const singleId = await importDownloaded(client, a.branch1, invoice(single));
+      const silentId = await importDownloaded(client, a.branch1, invoice(silent));
+      await record(client, a.branch1, summary(noXml));
+      await contentWorker();
+      // Vários grupos de volumes somam; um só vem como objeto; frete sem volumes (ou zero) não informa.
+      await content(client, severalId, { transp: { modFrete: '0', vol: [{ qVol: '3', esp: 'CAIXA' }, { qVol: '2' }, { esp: 'FARDO' }] } });
+      await content(client, singleId, { transp: { modFrete: '0', vol: { qVol: '4', esp: 'VOLUME' } } });
+      await content(client, silentId, { transp: { modFrete: '9', vol: { qVol: '0' } } });
+      await as(a.admin.id);
+      expect(await check(client, a.branch1, several)).toMatchObject({ hasXml: true, volumes: 5 });
+      expect(await check(client, a.branch1, single)).toMatchObject({ hasXml: true, volumes: 4 });
+      expect(await check(client, a.branch1, silent)).toMatchObject({ hasXml: true, volumes: null });
+      expect(await check(client, a.branch1, noXml)).toMatchObject({ known: true, hasXml: false, volumes: null });
+
+      const id = await uuid(client);
+      await register(client, id, a.branch1, [several, single, silent, noXml], 8);
+      const receipts = (await client.query('SELECT app.goods_receipts($1) AS r', [a.branch1.id])).rows[0].r;
+      const receipt = receipts.find((row) => row.id === id);
+      expect(receipt).toMatchObject({ volumes: 8, invoiceVolumes: { expected: 9, unknown: 2 } });
+      expect(receipt.invoices.map((row) => row.volumes)).toEqual([5, 4, null, null]);
+      const panel = (await client.query('SELECT app.purchase_entry_panel($1) AS p', [a.branch1.id])).rows[0].p;
+      expect(panel.rows.find((row) => row.id === severalId)).toMatchObject({
+        volumes: 5, receipt: { volumes: 8, invoice_volumes: { expected: 9, unknown: 2 } },
+      });
+      expect(panel.rows.find((row) => row.id === silentId).volumes).toBeNull();
     });
   });
 });

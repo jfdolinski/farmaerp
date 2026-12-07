@@ -482,7 +482,11 @@ void main() {
       await discountOn(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('discount-history-local')), findsNothing);
-      for (final cell in ['2-000041', '1-000007', '23/11/2026 10:30', 'VENDEDORA ANA', '10,00', r'R$ 2,40', r'R$ 21,55']) {
+      // Data e hora no fuso da máquina (o teste roda em qualquer fuso).
+      final local = DateTime.parse('2026-11-23T13:30:00Z').toLocal();
+      String two(int value) => value.toString().padLeft(2, '0');
+      final when = '${two(local.day)}/${two(local.month)}/${local.year} ${two(local.hour)}:${two(local.minute)}';
+      for (final cell in ['2-000041', '1-000007', when, 'VENDEDORA ANA', '10,00', r'R$ 2,40', r'R$ 21,55']) {
         expect(findText(cell), findsWidgets, reason: cell);
       }
       expect(findText('Custo médio'), findsNothing);

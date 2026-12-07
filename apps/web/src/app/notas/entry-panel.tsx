@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { cnpjText } from "../fornecedores/format";
 import { DataTable, type DataTableColumn, useStoredValue } from "../shell/data-table";
 import styles from "./entrada.module.css";
+import { GROUP_MAX, groupProblem, type InvoiceVolumes, keyOf, volumesComparison } from "./checkin-group";
 import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, dateTimeText, moneyText, STATUS_LABELS } from "./format";
 
 export interface PanelRow {
@@ -35,6 +36,7 @@ export interface PanelRow {
   status: string;
   source: string;
   confirmation: string;
+  confirmation_required?: boolean;
   cancelled_at: string | null;
   created_at: string;
   item_count: number;
@@ -42,16 +44,27 @@ export interface PanelRow {
   for_entry: boolean;
   checkin_status: "divergent" | "done" | "accepted" | null;
   /** Recebimento na loja, registrado pelo Suri Equipe (nulo: ainda não foi recebida). */
-  receipt: { received_at: string; received_by_name: string; volumes: number; branch_id: string; branch_name: string } | null;
+  receipt: {
+    received_at: string;
+    received_by_name: string;
+    volumes: number;
+    branch_id: string;
+    branch_name: string;
+    /** Volumes que as notas da entrega informam no frete. */
+    invoice_volumes?: InvoiceVolumes;
+  } | null;
+  /** Volumes do frete desta nota (nulo: o XML não informa). */
+  volumes?: number | null;
   problems: string[];
 }
 
-/** "05/12/2026, 14:00 · Ana · 7 volumes" (com a filial, quando não é a da nota). */
+/** "05/12/2026, 14:00 · Ana · 7 volumes · nas notas: 8 (falta 1)" (com a filial, quando não é a da nota). */
 export function receiptText(row: Pick<PanelRow, "receipt" | "branch_id">) {
   const receipt = row.receipt;
   if (!receipt) return "";
   const where = receipt.branch_id === row.branch_id ? "" : ` · na ${receipt.branch_name}`;
-  return `${dateTimeText(receipt.received_at)} · ${receipt.received_by_name} · ${receipt.volumes} ${receipt.volumes === 1 ? "volume" : "volumes"}${where}`;
+  const compared = volumesComparison(receipt.volumes, receipt.invoice_volumes);
+  return `${dateTimeText(receipt.received_at)} · ${receipt.received_by_name} · ${receipt.volumes} ${receipt.volumes === 1 ? "volume" : "volumes"}${compared ? ` · ${compared}` : ""}${where}`;
 }
 
 export interface Panel {
@@ -123,6 +136,7 @@ const COLUMNS: DataTableColumn<PanelRow>[] = [
   { id: "created_at", label: "Chegou em", sort: (r) => r.created_at, text: (r) => dateTimeText(r.created_at) },
   { id: "source", label: "Chegou por", sort: (r) => r.source, text: (r) => ARRIVAL_LABELS[r.source] ?? r.source },
   { id: "receipt", label: "Recebida na loja", sort: (r) => r.receipt?.received_at ?? "", text: receiptText },
+  { id: "volumes", label: "Volumes da nota", sort: (r) => r.volumes ?? -1, text: (r) => (r.volumes == null ? "" : String(r.volumes)), numeric: true },
   { id: "confirmation", label: "Sefaz", sort: (r) => r.confirmation, text: (r) => CONFIRMATION_LABELS[r.confirmation] ?? r.confirmation },
   { id: "status", label: "Situação", sort: (r) => r.status, text: (r) => STATUS_LABELS[r.status] ?? r.status },
   { id: "checkin", label: "Check-in", sort: (r) => r.checkin_status ?? "", text: (r) => (r.checkin_status ? CHECKIN_LABELS[r.checkin_status] : r.for_entry ? "A fazer" : "") },
@@ -219,6 +233,65 @@ export function EntryPanel({ panel, userId }: { panel: Panel; userId: string }) 
     setProblem(null);
   };
   const pickProblem = (code: string) => setProblem(problem === code ? null : code);
+
+  // Conferência em grupo: notas marcadas na lista ou lidas pela chave.
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [groupKey, setGroupKey] = useState("");
+  const [groupNote, setGroupNote] = useState<{ kind: "ok" | "warning"; text: string } | null>(null);
+  const group = useMemo(
+    () => groupIds.map((id) => panel.rows.find((row) => row.id === id)).filter((row): row is PanelRow => row !== undefined),
+    [groupIds, panel.rows],
+  );
+  const addToGroup = (row: PanelRow) => {
+    const reason = groupProblem(group, row);
+    if (reason) {
+      setGroupNote({ kind: "warning", text: reason });
+      return;
+    }
+    setGroupIds([...group.map((item) => item.id), row.id]);
+    setGroupNote({ kind: "ok", text: `Nota ${row.number} de ${row.supplier_name} no grupo.` });
+  };
+  const removeFromGroup = (id: string) => {
+    setGroupIds(group.filter((item) => item.id !== id).map((item) => item.id));
+    setGroupNote(null);
+  };
+  const readKey = () => {
+    const key = keyOf(groupKey);
+    if (!key) return;
+    setGroupKey("");
+    const row = panel.rows.find((item) => item.access_key === key);
+    if (!row) {
+      setGroupNote({
+        kind: "warning",
+        text: key.length === 44 ? "Não há nota com essa chave na entrada de mercadoria." : "A chave de acesso tem 44 caracteres. Leia ou digite de novo.",
+      });
+      return;
+    }
+    addToGroup(row);
+  };
+  const columns = useMemo<DataTableColumn<PanelRow>[]>(
+    () => [
+      {
+        id: "group",
+        label: "Grupo",
+        sort: (row) => (groupIds.includes(row.id) ? 0 : 1),
+        text: (row) => (groupIds.includes(row.id) ? "No grupo" : ""),
+        render: (row) =>
+          row.for_entry && row.checkin_status !== "done" && row.checkin_status !== "accepted" ? (
+            <input
+              type="checkbox"
+              checked={groupIds.includes(row.id)}
+              aria-label={`Conferir a nota ${row.number} em grupo`}
+              onClick={(event) => event.stopPropagation()}
+              onChange={() => (groupIds.includes(row.id) ? removeFromGroup(row.id) : addToGroup(row))}
+            />
+          ) : null,
+      },
+      ...COLUMNS,
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as funções mudam junto com o grupo
+    [groupIds, panel.rows],
+  );
   const authorizationFoot =
     panel.cards.awaiting_summaries > 0
       ? `Inclui ${panel.cards.awaiting_summaries} ${panel.cards.awaiting_summaries === 1 ? "resumo esperando" : "resumos esperando"} ciência`
@@ -309,9 +382,51 @@ export function EntryPanel({ panel, userId }: { panel: Panel; userId: string }) 
         </>
       )}
 
+      <div className={styles.groupBar}>
+        <label>
+          Conferência em grupo: marque as notas na lista ou leia a chave de cada uma
+          <input
+            value={groupKey}
+            placeholder="Chave de acesso da nota (código de barras do DANFE)"
+            inputMode="numeric"
+            onChange={(event) => setGroupKey(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                readKey();
+              }
+            }}
+          />
+        </label>
+        {groupNote && (
+          <p className={styles.groupNote} data-tone={groupNote.kind} role="status" aria-live="polite">
+            {groupNote.text}
+          </p>
+        )}
+        {group.length > 0 && (
+          <div className={styles.chips}>
+            {group.map((row) => (
+              <button key={row.id} type="button" className={styles.chip} title="Tirar do grupo" onClick={() => removeFromGroup(row.id)}>
+                Nota {row.number} <strong aria-hidden="true">×</strong>
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={group.length < 2}
+              onClick={() => router.push(`/notas/conferencia?notas=${group.map((row) => row.id).join(",")}`)}
+            >
+              {group.length < 2 ? "Escolha mais uma nota do fornecedor" : `Conferir as ${group.length} notas juntas`}
+            </button>
+            <small>
+              {group[0].supplier_name} · até {GROUP_MAX} notas
+            </small>
+          </div>
+        )}
+      </div>
+
       <DataTable
         rows={rows}
-        columns={COLUMNS}
+        columns={columns}
         storageKey={`suri.tabela.notas-entrada.${userId}`}
         rowKey={(row) => row.id}
         defaultSort={{ id: "created_at", desc: true }}

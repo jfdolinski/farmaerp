@@ -27,6 +27,13 @@ function optionalUuid(body: Body, field: string): string | null {
   return value === undefined || value === null || value === '' ? null : requireUuid(value);
 }
 
+/** As notas de um grupo de conferência: o banco confere quantas são, o fornecedor e a filial. */
+function groupInvoiceIds(body: Body): string[] {
+  const value = body.invoiceIds;
+  if (!Array.isArray(value) || value.length > 100) throw new AppError('FA589');
+  return value.map((id: unknown) => requireUuid(id));
+}
+
 /** Lotes digitados: só confere o formato; o banco confere número, datas, quantidade e repetição. */
 function batchList(body: Body): unknown[] {
   const value = body.batches;
@@ -234,6 +241,57 @@ export class PurchaseInvoicesController {
       async (client) =>
         (await client.query<{ r: unknown }>('SELECT app.submit_purchase_checkin($1, $2::jsonb) AS r', [invoiceId, JSON.stringify(parsed)])).rows[0].r,
     );
+  }
+
+  /** Conferência pela quantidade da nota, sem contagem (permissão própria). */
+  @Post('purchase-invoices/:id/checkin/by-invoice')
+  @HttpCode(200)
+  checkinByInvoice(@Param('id') id: string) {
+    return this.checkinGroupCall('SELECT app.submit_purchase_checkin_by_invoice($1) AS r', [[requireUuid(id)]]);
+  }
+
+  /** Conferência em grupo: as notas (mesmo fornecedor e filial) e os produtos somados, sem a quantidade das notas. */
+  @Post('purchase-checkin-groups/view')
+  @HttpCode(200)
+  checkinGroup(@RequestBody() rawBody: unknown) {
+    return this.checkinGroupCall('SELECT app.purchase_checkin_group($1) AS r', [groupInvoiceIds(asBody(rawBody))]);
+  }
+
+  /** Compara o contado de um produto com a soma das notas do grupo: under, match ou over. */
+  @Post('purchase-checkin-groups/compare')
+  @HttpCode(200)
+  compareCheckinGroup(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    if (typeof body.stockQuantity !== 'number' || !Number.isFinite(body.stockQuantity)) throw new AppError('FA629');
+    return this.checkinGroupCall('SELECT app.purchase_checkin_group_compare($1, $2, $3) AS r', [
+      groupInvoiceIds(body), requireUuid(body.productId), body.stockQuantity,
+    ]);
+  }
+
+  /** A contagem do grupo, por produto, em unidades de estoque; o banco reparte entre as notas. */
+  @Post('purchase-checkin-groups/submit')
+  @HttpCode(200)
+  submitCheckinGroup(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const counts = body.counts;
+    if (!Array.isArray(counts) || counts.length === 0 || counts.length > 5000) throw new AppError('FA005');
+    const parsed = counts.map((raw) => {
+      const entry = asBody(raw);
+      if (typeof entry.stockQuantity !== 'number' || !Number.isFinite(entry.stockQuantity)) throw new AppError('FA005');
+      return { product_id: requireUuid(entry.productId), stock_quantity: entry.stockQuantity };
+    });
+    return this.checkinGroupCall('SELECT app.submit_purchase_checkin_group($1, $2::jsonb) AS r', [groupInvoiceIds(body), JSON.stringify(parsed)]);
+  }
+
+  /** O grupo conferido pela quantidade das notas, sem contagem. */
+  @Post('purchase-checkin-groups/by-invoice')
+  @HttpCode(200)
+  checkinGroupByInvoice(@RequestBody() rawBody: unknown) {
+    return this.checkinGroupCall('SELECT app.submit_purchase_checkin_by_invoice($1) AS r', [groupInvoiceIds(asBody(rawBody))]);
+  }
+
+  private checkinGroupCall(sql: string, params: unknown[]) {
+    return this.database.withContext(async (client) => (await client.query<{ r: unknown }>(sql, params)).rows[0].r);
   }
 
   /** Aceita a divergência: entra o contado e a falta vira devolução pendente. */
