@@ -7,6 +7,7 @@ import 'device.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'location.dart';
+import 'media.dart';
 import 'scanner.dart';
 import 'screens.dart';
 import 'session.dart';
@@ -32,6 +33,8 @@ class AppController extends ChangeNotifier {
     this.scanner = cameraScanner,
     this.qrScanner = cameraQrScanner,
     this.updater = const NoUpdater(),
+    this.media = const NoMedia(),
+    this.attachmentBuilder = deviceAttachment,
     this.deviceName = 'Celular Android',
   });
 
@@ -50,6 +53,12 @@ class AppController extends ChangeNotifier {
 
   /// Atualização do app (download e instalação do APK liberado).
   final AppUpdater updater;
+
+  /// Câmera, galeria e microfone para os anexos do suporte.
+  final SupportMedia media;
+
+  /// Como o anexo de uma mensagem do suporte aparece (imagem, áudio, vídeo).
+  final AttachmentBuilder attachmentBuilder;
 
   /// Nome com que este aparelho aparece na central.
   final String deviceName;
@@ -81,6 +90,12 @@ class AppController extends ChangeNotifier {
   AppFailure? releasesFailure;
   bool releasesLoaded = false;
 
+  /// Mensagens do suporte que a pessoa ainda não leu (selo do atalho).
+  int supportUnread = 0;
+
+  /// O app está na frente (com ele no fundo, as telas param de consultar).
+  bool get foreground => _foreground;
+
   /// Chave deste aparelho, quando a pessoa ativou a liberação por digital ou rosto.
   DeviceKey? device;
   final _seenReleases = <String>{};
@@ -105,7 +120,10 @@ class AppController extends ChangeNotifier {
       _poll?.cancel();
       _poll = null;
     } else {
-      _poll ??= Timer.periodic(releasePollInterval, (_) => refreshReleases());
+      _poll ??= Timer.periodic(releasePollInterval, (_) {
+        unawaited(refreshReleases());
+        unawaited(refreshSupport());
+      });
     }
   }
 
@@ -114,7 +132,10 @@ class AppController extends ChangeNotifier {
     if (_foreground == value) return;
     _foreground = value;
     _schedule();
-    if (value && stage == Stage.home) unawaited(refreshReleases());
+    if (value && stage == Stage.home) {
+      unawaited(refreshReleases());
+      unawaited(refreshSupport());
+    }
     // De volta à frente: confere de novo se saiu versão (no máximo uma vez por hora).
     if (value && (_updateCheckedAt == null || DateTime.now().difference(_updateCheckedAt!) > const Duration(hours: 1))) {
       unawaited(checkUpdate());
@@ -126,7 +147,23 @@ class AppController extends ChangeNotifier {
     // A chave guardada só vale para quem a criou.
     device = stored != null && stored.userId == user?.id ? stored : null;
     notifyListeners();
+    unawaited(refreshSupport());
     await refreshReleases();
+  }
+
+  /// Atualiza o selo de mensagens do suporte (só para quem conversa com o suporte). Falha não aparece:
+  /// a tela do suporte mostra o erro quando a pessoa abre.
+  Future<void> refreshSupport() async {
+    if (stage != Stage.home || !(user?.can('support.chat') ?? false)) return;
+    try {
+      final unread = await call(api.supportUnread);
+      if (unread != supportUnread) {
+        supportUnread = unread;
+        notifyListeners();
+      }
+    } on AppFailure {
+      // Fica o que estava.
+    }
   }
 
   void _clearReleases() {
@@ -135,6 +172,7 @@ class AppController extends ChangeNotifier {
     releasesFailure = null;
     releasesLoaded = false;
     device = null;
+    supportUnread = 0;
     _seenReleases.clear();
   }
 
@@ -402,6 +440,12 @@ class AppController extends ChangeNotifier {
         // A sessão já saiu do celular; na central ela vence sozinha.
       }
     }
+  }
+
+  /// Onde baixar o anexo de uma mensagem do suporte, com a sessão atual.
+  SupportAttachment? supportAttachment({required String messageId, required String kind, int? durationSeconds}) {
+    final token = _token;
+    return token == null ? null : api.supportAttachment(token, messageId: messageId, kind: kind, durationSeconds: durationSeconds);
   }
 
   /// Chamada de uma tela à central com a sessão atual. Sessão vencida ou senha a trocar levam para

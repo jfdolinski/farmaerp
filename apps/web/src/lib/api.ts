@@ -154,6 +154,43 @@ export async function apiUpload<T>(
   }
 }
 
+/**
+ * Chamada crua à API com a sessão, para repassar arquivo em fluxo (sem guardar na memória): o corpo
+ * do pedido segue como chega e a resposta volta para quem chamou repassar. `signal` é o de quem pediu:
+ * se o navegador desiste (trocou o ponto do vídeo), a chamada à API também para.
+ */
+export async function apiStream(
+  path: string,
+  options: {
+    method?: "GET" | "PUT";
+    headers?: Record<string, string>;
+    body?: ReadableStream<Uint8Array> | null;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {},
+): Promise<Response> {
+  const apiUrl = process.env.API_URL ?? "http://127.0.0.1:3001";
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const ip = await clientIp();
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 10 * 60_000);
+  try {
+    return await fetch(`${apiUrl}${path}`, {
+      method: options.method ?? "GET",
+      cache: "no-store",
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+      headers: {
+        ...options.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(ip ? { "X-Forwarded-For": ip } : {}),
+      },
+      // Corpo em fluxo exige `duplex` (ainda fora dos tipos do fetch).
+      ...(options.body ? { body: options.body, duplex: "half" } : {}),
+    } as RequestInit);
+  } catch {
+    return Response.json(unavailable(), { status: 503 });
+  }
+}
+
 /** Só decide o que aparece na tela: quem barra de verdade é o banco. */
 export const can = (user: CurrentUser, code: string) =>
   user.permissions.includes(code);

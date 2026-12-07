@@ -64,6 +64,30 @@ class AppFailure implements Exception {
     'Permita que o Suri Equipe instale apps nas configurações do celular e tente de novo.',
   );
 
+  /// Microfone sem permissão para gravar o áudio do suporte.
+  static const microphoneDenied = AppFailure(
+    'FA236',
+    'O app não tem acesso ao microfone do celular.',
+    'Permita o acesso do Suri Equipe ao microfone nas configurações do celular.',
+  );
+
+  /// A gravação não começou ou não ficou guardada.
+  static const recordingFailed = AppFailure('FA237', 'Não foi possível gravar o áudio.', 'Tente gravar de novo. Se continuar, envie a mensagem por texto.');
+
+  /// Arquivo que o suporte não aceita.
+  static const supportFileType = AppFailure(
+    'FA594',
+    'Este tipo de arquivo não é aceito no suporte.',
+    'Envie imagem (JPG, PNG ou WebP), áudio ou vídeo (MP4 ou WebM).',
+  );
+
+  /// Arquivo acima do limite do suporte.
+  static const supportFileTooLarge = AppFailure(
+    'FA595',
+    'O arquivo é grande demais para o suporte.',
+    'Imagem e áudio até 10 MB (áudio de até 5 minutos) e vídeo até 50 MB.',
+  );
+
   /// As que o app monta sozinho; um teste confere que são iguais às do catálogo.
   static const local = [
     unavailable,
@@ -77,6 +101,10 @@ class AppFailure implements Exception {
     cameraDenied,
     updateDownloadFailed,
     updateInstallFailed,
+    microphoneDenied,
+    recordingFailed,
+    supportFileType,
+    supportFileTooLarge,
   ];
 
   final String code;

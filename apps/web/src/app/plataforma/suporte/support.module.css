@@ -1,0 +1,501 @@
+/* Atendimento do suporte: a fila à esquerda e a conversa à direita, as duas com rolagem própria. */
+.desk {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  /* Barra de cima, título e margens da página. */
+  height: calc(100dvh - var(--banner-height, 0px) - var(--topbar-height) - 110px);
+  min-height: 440px;
+}
+
+.queue,
+.chat {
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.group h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--subtle);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+}
+
+.count[data-attention] {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+
+.empty,
+.placeholder {
+  color: var(--muted);
+}
+
+.placeholder {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 10px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 400;
+  text-align: left;
+}
+
+.row[aria-current="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.rowTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rowTop strong,
+.rowPlace,
+.rowPreview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowPlace,
+.rowMeta {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.unread {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--on-mark);
+  background: var(--mark);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chatHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.who {
+  flex: 1;
+  min-width: 140px;
+}
+
+.who p {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.back {
+  display: none;
+}
+
+.readOnly {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.chat > :global([role="alert"]) {
+  margin: 12px 14px;
+}
+
+.threadWrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  overflow-y: auto;
+  background: var(--background);
+}
+
+.thread:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.event {
+  align-self: center;
+  max-width: 90%;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--subtle);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(76%, 560px);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.bubble[data-side="person"] {
+  align-self: flex-start;
+  border-bottom-left-radius: 2px;
+}
+
+.bubble[data-side="support"] {
+  align-self: flex-end;
+  border-color: color-mix(in srgb, var(--brand) 25%, var(--border));
+  border-bottom-right-radius: 2px;
+  background: var(--brand-soft);
+}
+
+.bubble[data-state="sending"] {
+  opacity: 0.7;
+}
+
+.bubble[data-state="failed"] {
+  border-color: var(--danger);
+}
+
+.bubble header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.bubble time,
+.bubble footer,
+.media small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.bubble footer {
+  align-self: flex-end;
+}
+
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.expired {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Tamanho fixo: a conversa não pula quando a imagem termina de carregar. */
+.thumb {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: 160px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--subtle);
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.media audio {
+  width: 280px;
+  max-width: 100%;
+  height: 40px;
+}
+
+.video {
+  width: 320px;
+  max-width: 100%;
+  height: 200px;
+  border-radius: var(--radius-sm);
+  background: #000;
+}
+
+.failed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+.failed small {
+  color: var(--muted);
+}
+
+.failedActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.newBelow {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  border-color: var(--brand);
+  border-radius: 999px;
+  color: var(--on-brand);
+  background: var(--brand);
+  box-shadow: var(--shadow-2);
+  transform: translateX(-50%);
+}
+
+.newBelow:hover:not(:disabled) {
+  background: var(--brand-strong);
+}
+
+.zoom {
+  max-width: 96vw;
+  max-height: 96dvh;
+  margin: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  background: var(--surface);
+}
+
+.zoom::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.zoom img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(96dvh - 90px);
+  margin-bottom: 10px;
+  object-fit: contain;
+}
+
+.zoom form {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 14px 0;
+}
+
+.notice > :first-child {
+  align-self: stretch;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.field textarea {
+  width: 100%;
+  max-height: 180px;
+  resize: vertical;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.send {
+  margin-left: auto;
+}
+
+.over,
+.micProblem {
+  color: var(--danger);
+}
+
+.locked {
+  color: var(--muted);
+}
+
+.emojis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.emojis button {
+  min-width: 36px;
+  padding: 4px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 1.125rem;
+}
+
+.recording {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recording > span {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Tela menor: a fila vira a lista da página e a conversa abre no lugar dela. */
+@media (max-width: 900px) {
+  .desk {
+    display: block;
+    height: auto;
+    min-height: 0;
+  }
+
+  .desk[data-view="chat"] .queue,
+  .desk[data-view="list"] .chat {
+    display: none;
+  }
+
+  .queue {
+    overflow: visible;
+  }
+
+  .chat {
+    height: calc(100dvh - var(--banner-height, 0px) - var(--topbar-height) - 90px);
+    min-height: 380px;
+  }
+
+  .back {
+    display: inline-block;
+  }
+
+  .bubble {
+    max-width: 90%;
+  }
+}

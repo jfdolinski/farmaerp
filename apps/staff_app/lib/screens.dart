@@ -7,6 +7,7 @@ import 'errors.dart';
 import 'format.dart';
 import 'receiving.dart';
 import 'releases.dart';
+import 'support.dart';
 
 /// Marca no alto das telas de entrada.
 class Brand extends StatelessWidget {
@@ -481,6 +482,33 @@ class HomeScreen extends StatelessWidget {
                 'Contagem de estoque',
                 'Conte os produtos da amostra que foi agendada para você.',
                 CountingScreen(controller: controller),
+              ),
+            ],
+            if (user.can('support.chat')) ...[
+              const SizedBox(height: 12),
+              ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final unread = controller.supportUnread;
+                  return Card(
+                    color: unread > 0 ? Theme.of(context).colorScheme.primaryContainer : null,
+                    child: ListTile(
+                      key: const Key('home-support'),
+                      leading: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.support_agent_outlined, color: suriOrange)),
+                      title: const Text('Suporte'),
+                      subtitle: Text(
+                        unread == 0
+                            ? 'Fale com o suporte por texto, foto, áudio ou vídeo.'
+                            : unread == 1
+                                ? '1 mensagem nova do suporte.'
+                                : '$unread mensagens novas do suporte.',
+                        key: const Key('home-support-count'),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => open(SupportScreen(controller: controller)),
+                    ),
+                  );
+                },
               ),
             ],
             const SizedBox(height: 12),
