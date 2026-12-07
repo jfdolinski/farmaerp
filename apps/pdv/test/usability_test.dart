@@ -197,6 +197,34 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('entrada: janela que volta a ficar ativa devolve o cursor ao código, sem tirar de quem digita', (tester) async {
+      await pump(tester);
+      Future<void> reactivate() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+      }
+
+      // Ninguém com o cursor (a janela abriu sem estar ativa): volta para o código.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      expect(focused(const Key('login-code')), isFalse);
+      await reactivate();
+      expect(focused(const Key('login-code')), isTrue);
+      // Código preenchido: vai para o PIN.
+      await tester.enterText(find.byKey(const Key('login-code')), '3');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await reactivate();
+      expect(focused(const Key('login-pin')), isTrue);
+      // Quem já está num campo continua nele.
+      await tester.tap(find.byKey(const Key('login-code')));
+      await tester.pump();
+      await reactivate();
+      expect(focused(const Key('login-code')), isTrue);
+    });
+
     testWidgets('entrada: PIN errado volta para o PIN; turno com o fundo de troco selecionado', (tester) async {
       await pump(tester);
       expect(focused(const Key('login-code')), isTrue);
