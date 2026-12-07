@@ -30,32 +30,33 @@ class PdvFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 230,
-      padding: const EdgeInsets.all(16),
+      // Pequeno para caber vários na tela (metade do tamanho antigo).
+      width: 115,
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: PdvColors.surface,
         borderRadius: BorderRadius.circular(PdvShape.panel),
         border: accent != null
-            ? Border.all(color: accent!, width: 3)
+            ? Border.all(color: accent!, width: 2)
             : Border.all(color: warning ? PdvColors.attention : PdvColors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: PdvColors.inkSoft)),
-          const SizedBox(height: 6),
+          Text(label, style: const TextStyle(fontSize: 10, color: PdvColors.inkSoft)),
+          const SizedBox(height: 3),
           Text(
             value,
             style: TextStyle(
-              fontSize: muted ? 18 : 26,
+              fontSize: muted ? 11 : 15,
               fontWeight: muted ? FontWeight.w500 : FontWeight.w700,
               fontFeatures: tabularFigures,
               color: warning ? PdvColors.attention : (muted ? PdvColors.inkSoft : PdvColors.ink),
             ),
           ),
           if (detail != null) ...[
-            const SizedBox(height: 4),
-            Text(detail!, style: const TextStyle(fontSize: 13, color: PdvColors.inkSoft)),
+            const SizedBox(height: 2),
+            Text(detail!, style: const TextStyle(fontSize: 10, color: PdvColors.inkSoft)),
           ],
         ],
       ),
@@ -75,7 +76,6 @@ class PdvTable extends StatelessWidget {
     this.rowKeys,
     this.selected,
     this.onSelect,
-    this.compact = false,
   });
 
   final String title;
@@ -91,9 +91,6 @@ class PdvTable extends StatelessWidget {
   final int? selected;
   final ValueChanged<int>? onSelect;
 
-  /// Letra e linhas menores, para caber em telas pequenas (informações do produto).
-  final bool compact;
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -108,7 +105,7 @@ class PdvTable extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Text(title, style: TextStyle(fontSize: compact ? 15 : 17, fontWeight: FontWeight.w700)),
+            child: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           ),
           if (rows.isEmpty)
             Padding(
@@ -124,13 +121,14 @@ class PdvTable extends StatelessWidget {
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: DataTable(
                 showCheckboxColumn: false,
-                columnSpacing: compact ? 16 : 24,
-                horizontalMargin: compact ? 12 : 16,
-                headingRowHeight: compact ? 32 : 40,
-                dataRowMinHeight: compact ? 30 : 40,
-                dataRowMaxHeight: compact ? 40 : 52,
-                headingTextStyle: TextStyle(fontSize: compact ? 11 : 13, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
-                dataTextStyle: compact ? const TextStyle(fontSize: 12, color: PdvColors.ink) : null,
+                // Letra e espaços pequenos para caber todas as colunas em telas pequenas.
+                columnSpacing: 12,
+                horizontalMargin: 10,
+                headingRowHeight: 32,
+                dataRowMinHeight: 30,
+                dataRowMaxHeight: 40,
+                headingTextStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
+                dataTextStyle: const TextStyle(fontSize: 12, color: PdvColors.ink),
                 columns: [
                   for (var i = 0; i < columns.length; i += 1) DataColumn(label: Text(columns[i]), numeric: numeric.contains(i)),
                 ],

@@ -15,7 +15,7 @@ import 'pos_dialogs.dart';
 
 /// Consulta de vendas (Ctrl+H): as vendas e os orçamentos da loja num período, com filtro de tipo e
 /// de situação. Clicar na venda mostra o detalhe embaixo; clicar no item mostra o lote dele à
-/// esquerda. Venda deste caixa pode ser cancelada (no prazo, com supervisor) e reimpressa. Só com
+/// direita. Venda deste caixa pode ser cancelada (no prazo, com supervisor) e reimpressa. Só com
 /// internet: tudo vem da central.
 Future<void> showSaleSearchDialog(BuildContext context, PosController controller) => showDialog<void>(
   context: context,
@@ -354,28 +354,12 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
       if (quote && detail['expires_at'] != null) 'Vale até ${_dateTime(detail['expires_at'])}',
       if (quote && detail['converted_sale_code'] != null) 'Virou a venda ${detail['converted_sale_code']}',
     ];
-    // Lote à esquerda, itens no meio e os dados da venda à direita: a altura fica para as tabelas.
+    // Itens à esquerda, os dados da venda no meio e o lote do item à direita: a altura fica para as tabelas.
     return Row(
       key: const Key('sales-detail'),
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        SizedBox(
-          width: 320,
-          child: SingleChildScrollView(
-            child: PdvTable(
-              key: const Key('sales-batches'),
-              title: item == null ? 'Lotes' : 'Lotes do item ${item['line']}',
-              empty: item == null ? 'Clique num item para ver o lote.' : 'Sem lote neste item.',
-              columns: const ['Lote', 'Validade', 'Qtd.'],
-              numeric: const {2},
-              rowKeys: [for (final b in batches) Key('sales-batch-${b['batch_number']}')],
-              rows: [
-                for (final b in batches) ['${b['batch_number']}', _day(b['expires_on']), _quantity(b['quantity'])],
-              ],
-            ),
-          ),
-        ),
         Expanded(
           child: SingleChildScrollView(
             child: PdvTable(
@@ -404,12 +388,28 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
           ),
         ),
         SizedBox(
-          width: 340,
+          width: 300,
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [for (final fact in facts) Text(fact, style: const TextStyle(fontSize: 14))],
+              spacing: 6,
+              children: [for (final fact in facts) Text(fact, style: const TextStyle(fontSize: 12))],
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 260,
+          child: SingleChildScrollView(
+            child: PdvTable(
+              key: const Key('sales-batches'),
+              title: item == null ? 'Lotes' : 'Lotes do item ${item['line']}',
+              empty: item == null ? 'Clique num item para ver o lote.' : 'Sem lote neste item.',
+              columns: const ['Lote', 'Validade', 'Qtd.'],
+              numeric: const {2},
+              rowKeys: [for (final b in batches) Key('sales-batch-${b['batch_number']}')],
+              rows: [
+                for (final b in batches) ['${b['batch_number']}', _day(b['expires_on']), _quantity(b['quantity'])],
+              ],
             ),
           ),
         ),

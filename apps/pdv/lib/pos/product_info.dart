@@ -202,7 +202,6 @@ class _Body extends StatelessWidget {
       key: const Key('product-info-details'),
       title: 'Cadastro',
       empty: '',
-      compact: true,
       columns: const ['Informação', 'Valor'],
       rowKeys: [for (final (label, _) in details) Key('info-$label')],
       rows: [
@@ -213,7 +212,6 @@ class _Body extends StatelessWidget {
       key: const Key('product-info-barcodes'),
       title: 'Códigos de barras',
       empty: 'Nenhum código de barras.',
-      compact: true,
       columns: const ['Código', 'Principal', 'Vale'],
       numeric: const {2},
       rows: [
@@ -229,7 +227,6 @@ class _Body extends StatelessWidget {
       key: const Key('product-info-batches'),
       title: 'Lotes',
       empty: 'Nenhum lote na cópia local.',
-      compact: true,
       columns: const ['Lote', 'Vence', 'Saldo'],
       numeric: const {2},
       rows: [
@@ -250,8 +247,8 @@ class _Body extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
-                spacing: 16,
-                runSpacing: 16,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (var i = 0; i < cards.length; i += 1)
                     PdvAppear(delay: PdvMotion.stagger * i, child: cards[i]),
@@ -315,7 +312,6 @@ Widget _competitorTable(AsyncSnapshot<Map<String, dynamic>> snapshot) {
         key: const Key('product-info-competitors'),
         title: 'Preços da concorrência',
         empty: text,
-        compact: true,
         columns: _competitorColumns,
         rows: const [],
       );
@@ -331,7 +327,6 @@ Widget _competitorTable(AsyncSnapshot<Map<String, dynamic>> snapshot) {
     key: const Key('product-info-competitors'),
     title: 'Preços da concorrência',
     empty: 'Nenhum preço da concorrência no Catálogo para este produto.',
-    compact: true,
     columns: _competitorColumns,
     numeric: const {6, 7, 8, 9},
     rows: [
