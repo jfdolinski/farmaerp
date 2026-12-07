@@ -341,7 +341,7 @@ void main() {
       await pump(tester);
       await tester.tap(find.byKey(const Key('discount-0')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('discount-value')), '7');
+      await tester.enterText(find.byKey(const Key('discount-percent')), '7');
       await tester.tap(find.byKey(const Key('discount-apply')));
       await tester.pumpAndSettle();
       expect(findText('Este desconto passa do seu limite.'), findsOneWidget);
@@ -352,6 +352,105 @@ void main() {
       await tester.pump();
       expect(controller.cart.lines.single.discountCents, 70);
       expect(controller.cart.totalCents, 930);
+    });
+
+    // Produto de R$ 23,95, sem regra de desconto; a forma mais usada vem dos hábitos da pessoa.
+    Future<void> discountOn(WidgetTester tester, {String? habit}) async {
+      database.applyPage(
+        PullPage(format: 3, until: '11', items: [
+          product('019a0000-0000-7000-8000-000000000081', 4, 'Protetor Solar', '7890000000048', price: 23.95),
+          const PullItem(type: 'stock', id: '019a0000-0000-7000-8000-000000000081', data: {'quantity': 10, 'batches': []}),
+          if (habit != null)
+            PullItem(type: 'user', id: operatorId, data: {...user(operatorId, 3, 'Operador Centro', limits: const {'sale_discount': 5}).data!, 'habits': {'payment_order': const [], 'discount_mode': habit}}),
+        ]),
+        now: synced,
+      );
+      await tester.runAsync(ready);
+      controller.scan('7890000000048');
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('discount-0')));
+      await tester.pumpAndSettle();
+    }
+    String fieldText(WidgetTester tester, String key) =>
+        tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).controller.text;
+    bool focused(WidgetTester tester, String key) =>
+        tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).focusNode.hasFocus;
+
+    testWidgets('desconto: os três campos andam juntos (23,95 com preço final 20,00 tira 3,95)', (tester) async {
+      await discountOn(tester);
+      expect(focused(tester, 'discount-percent'), isTrue);
+      await tester.enterText(find.byKey(const Key('discount-final')), '20,00');
+      await tester.pump();
+      expect([fieldText(tester, 'discount-amount'), fieldText(tester, 'discount-percent'), fieldText(tester, 'discount-final')], ['3,95', '16,49', '20,00']);
+      await tester.enterText(find.byKey(const Key('discount-percent')), '10');
+      await tester.pump();
+      expect([fieldText(tester, 'discount-amount'), fieldText(tester, 'discount-final')], ['2,40', '21,55']);
+      await tester.enterText(find.byKey(const Key('discount-amount')), '1');
+      await tester.pump();
+      expect([fieldText(tester, 'discount-percent'), fieldText(tester, 'discount-final')], ['4,18', '22,95']);
+      // Preço final acima do item não vale.
+      await tester.enterText(find.byKey(const Key('discount-final')), '30,00');
+      await tester.pump();
+      expect([fieldText(tester, 'discount-amount'), fieldText(tester, 'discount-percent')], ['', '']);
+      await tester.tap(find.byKey(const Key('discount-apply')));
+      await tester.pump();
+      expect(findTextContaining('Digite o preço final, até R\$ 23,95'), findsOneWidget);
+      expect(controller.cart.lines.single.manualDiscountCents, 0);
+    });
+
+    testWidgets('desconto pelo preço final: aplica, guarda a forma e ela sobe com a venda', (tester) async {
+      await discountOn(tester);
+      await tester.enterText(find.byKey(const Key('discount-final')), '23,00');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('discount-apply')));
+      await tester.pumpAndSettle();
+      final line = controller.cart.lines.single;
+      expect([line.manualDiscountCents, line.discountMode], [95, 'final_price']);
+      controller.cart.payments.add(Payment(method: PaymentMethod.cash, amountCents: 2395));
+      final draft = buildSale(cart: controller.cart, session: database.openCashSession!, operator: controller.operator!, number: 1, terminalNumber: 1, now: now);
+      final item = (draft.payload['items']! as List).single as Map;
+      expect(item['discount_mode'], 'final_price');
+      // Tirar o desconto apaga a forma (não conta como uso).
+      controller.applyDiscount(line, 0);
+      expect(line.discountMode, isNull);
+      controller.cart.payments.add(Payment(method: PaymentMethod.cash, amountCents: 2395));
+      final again = buildSale(cart: controller.cart, session: database.openCashSession!, operator: controller.operator!, number: 1, terminalNumber: 1, now: now);
+      expect(((again.payload['items']! as List).single as Map)['discount_mode'], isNull);
+    });
+
+    testWidgets('desconto abre no campo que a pessoa mais usa e mostra o desconto já lançado', (tester) async {
+      await discountOn(tester, habit: 'amount');
+      expect(focused(tester, 'discount-amount'), isTrue);
+      await tester.enterText(find.byKey(const Key('discount-amount')), '1');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('discount-apply')));
+      await tester.pumpAndSettle();
+      expect(controller.cart.lines.single.discountMode, 'amount');
+      await tester.tap(find.byKey(const Key('discount-0')));
+      await tester.pumpAndSettle();
+      expect([fieldText(tester, 'discount-percent'), fieldText(tester, 'discount-amount'), fieldText(tester, 'discount-final')], ['4,18', '1,00', '22,95']);
+    });
+
+    testWidgets('desconto acima do limite: a forma vai junto com a liberação do supervisor', (tester) async {
+      await discountOn(tester, habit: 'final_price');
+      expect(focused(tester, 'discount-final'), isTrue);
+      await tester.enterText(find.byKey(const Key('discount-final')), '20,00');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('discount-apply')));
+      await tester.pumpAndSettle();
+      expect(findText('Este desconto passa do seu limite.'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('supervisor-code')), '1');
+      await tester.enterText(find.byKey(const Key('supervisor-pin')), '2468');
+      await tester.enterText(find.byKey(const Key('release-reason')), 'Cliente fiel');
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('discount-apply')));
+        for (var i = 0; i < 20 && controller.cart.lines.single.release == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
+      await tester.pump();
+      final line = controller.cart.lines.single;
+      expect([line.manualDiscountCents, line.discountMode, line.release?.supervisorId], [395, 'final_price', adminId]);
     });
 
     testWidgets('painel de venda sem estoque aparece e o gerente autoriza', (tester) async {

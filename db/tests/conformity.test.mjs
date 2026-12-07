@@ -89,7 +89,7 @@ describe('migrations', () => {
       '0181_sales_target',
       '0182_remote_release',
       '0183_staff_device',
-      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link', '0190_pdv_customer_update', '0191_profit_indicator', '0192_dfe_auto_awareness', '0193_dfe_nsu_restart', '0194_dfe_sefaz_wait', '0195_promotion_import', '0196_goods_receipt', '0197_sample_count', '0198_sample_adjust', '0199_product_search_supplier_name', '0200_batch_barcode', '0201_dfe_schema_restart', '0202_competitor_prices', '0203_product_abc_curve', '0204_product_search_curve', '0205_pdv_product_curve', '0206_user_table_layout', '0207_user_pdv_habit',
+      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link', '0190_pdv_customer_update', '0191_profit_indicator', '0192_dfe_auto_awareness', '0193_dfe_nsu_restart', '0194_dfe_sefaz_wait', '0195_promotion_import', '0196_goods_receipt', '0197_sample_count', '0198_sample_adjust', '0199_product_search_supplier_name', '0200_batch_barcode', '0201_dfe_schema_restart', '0202_competitor_prices', '0203_product_abc_curve', '0204_product_search_curve', '0205_pdv_product_curve', '0206_user_table_layout', '0207_user_pdv_habit', '0208_sale_item_discount_mode',
     ]);
   });
 });

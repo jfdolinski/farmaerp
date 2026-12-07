@@ -313,7 +313,7 @@ void main() {
     ));
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('discount-value')), '12');
+    await tester.enterText(find.byKey(const Key('discount-percent')), '12');
     await tester.tap(find.byKey(const Key('discount-apply')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('supervisor-code')), findsOneWidget);

@@ -72,6 +72,24 @@ async function sell(who, payments) {
   }]]);
   expect(result).toMatchObject({ status: 'applied' });
 }
+// Venda com descontos manuais: cada item é [desconto em R$, forma usada]; devolve os ids dos itens.
+async function sellDiscounts(who, lines) {
+  saleNumber += 1;
+  const items = lines.map(([discount, mode], index) => ({
+    id: uuidV7(), line: index + 1, product_id: product, quantity: 1, unit_price: 10, discount, total: 10 - discount,
+    ...(mode === undefined ? {} : { discount_mode: mode }),
+  }));
+  const total = items.reduce((sum, item) => sum + item.total, 0);
+  const discountTotal = items.reduce((sum, item) => sum + item.discount, 0);
+  const [result] = await push(who.terminal, [['sale', {
+    id: uuidV7(), number: saleNumber, cash_session_id: who.session, operator_id: who.user.id, customer_id: null, seller_id: null,
+    quote_id: null, sold_at: new Date().toISOString(), fiscal_model: '65', items,
+    payments: [{ id: uuidV7(), amount: total, method: 'cash' }],
+    subtotal: items.length * 10, discount_total: discountTotal, total,
+  }]]);
+  expect(result).toMatchObject({ status: 'applied' });
+  return items.map((item) => item.id);
+}
 const forms = async () => Object.fromEntries((await ownerPool.query(
   'SELECT id, kind, name, position FROM payment_form WHERE economic_group_id = $1 AND deleted_at IS NULL', [a.group.id],
 )).rows.map((f) => [f.kind === 'credit_card' && f.name !== 'Cartão de crédito' ? f.name : f.kind, f]));
@@ -176,5 +194,38 @@ describe('rotina diária', () => {
     }
     const someone = (await ownerPool.query('SELECT user_id FROM user_pdv_habit WHERE deleted_at IS NULL LIMIT 1')).rows[0];
     await expect(ownerPool.query('UPDATE user_pdv_habit SET user_id = $1 WHERE user_id = $2', [a.admin.id, someone.user_id])).rejects.toThrow();
+  });
+});
+
+describe('forma de lançar o desconto', () => {
+  it('fica no item com desconto manual; sem desconto ou forma desconhecida, fica vazia', async () => {
+    const dani = await cashier(a.terminal1);
+    const ids = await sellDiscounts(dani, [[1, 'final_price'], [0, 'percent'], [2, 'outra'], [1.5, undefined]]);
+    const modes = (await ownerPool.query('SELECT id, discount_mode FROM sale_item WHERE id = ANY($1::uuid[])', [ids])).rows;
+    expect(ids.map((id) => modes.find((m) => m.id === id).discount_mode)).toEqual(['final_price', null, null, null]);
+    // Fato da venda: a forma gravada não muda depois.
+    await expect(ownerPool.query("UPDATE sale_item SET discount_mode = 'amount' WHERE id = $1", [ids[0]])).rejects.toThrow(/não pode ser alterado/);
+  });
+
+  it('a mais usada nos 30 dias vai para os hábitos e desce com a pessoa; empate fica no percentual; sem uso volta a vazio', async () => {
+    const edu = await cashier(a.terminal2);
+    await sellDiscounts(edu, [[1, 'final_price'], [1, 'final_price'], [1, 'amount']]);
+    await compute();
+    expect((await habitOf(edu.user.id)).discount_mode).toBe('final_price');
+    expect((await habitsData(edu.user.id)).discount_mode).toBe('final_price');
+    // Sem venda nova, nada muda (não desce de novo).
+    const version = (await habitOf(edu.user.id)).version;
+    await compute();
+    expect((await habitOf(edu.user.id)).version).toBe(version);
+
+    const fabi = await cashier(a.terminal1);
+    await sellDiscounts(fabi, [[1, 'amount'], [1, 'percent']]);
+    await compute();
+    expect((await habitOf(fabi.user.id)).discount_mode).toBe('percent');
+    expect((await habitOf(fabi.user.id)).payment_order).toHaveLength(0);
+
+    await compute(31);
+    expect((await habitOf(edu.user.id)).discount_mode).toBeNull();
+    await compute();
   });
 });

@@ -102,10 +102,16 @@ class CartLine {
   /// Desconto manual como fração do bruto: é ele que o recálculo mantém quando preço ou quantidade mudam.
   double? discountRate;
 
-  /// Grava o desconto manual em centavos e a fração que o recálculo mantém.
-  void setDiscount(int cents) {
+  /// Forma como a pessoa lançou o desconto manual (percent, amount ou final_price); sobe com a venda
+  /// para a central contar a mais usada de cada pessoa.
+  String? discountMode;
+
+  /// Grava o desconto manual em centavos e a fração que o recálculo mantém. Sem [mode], fica a forma
+  /// que já estava (recálculo); sem desconto, não há forma.
+  void setDiscount(int cents, {String? mode}) {
     manualDiscountCents = cents;
     discountRate = cents <= 0 || grossCents == 0 ? null : cents / grossCents;
+    discountMode = cents <= 0 ? null : mode ?? discountMode;
   }
 
   /// Liberação do desconto feita no PDV por outra pessoa (supervisor).
@@ -622,6 +628,7 @@ SaleDraft buildSale({
           ? null
           : [for (final applied in line.autoApplied) {'rule_id': applied.ruleId, 'amount': money(applied.amountCents)}],
       'total': money(line.totalCents),
+      'discount_mode': line.manualDiscountCents > 0 && line.pbm == null ? line.discountMode : null,
       'batch_id': line.saleBatchId,
       'release': line.release == null ? null : {'supervisor_id': line.release!.supervisorId, 'reason': line.release!.reason},
       'zero_stock_release': line.zeroStockRelease == null

@@ -2706,7 +2706,7 @@
       "user_table_layout_key_check",
       "user_table_layout_shown_check",
       "user_table_layout_hidden_check",
-      "user_pdv_habit_discount_mode_check",
+      "user_pdv_habit_discount_mode_check", "sale_item_discount_mode_check",
       "user_pdv_habit_run_changed_check",
       "sale_item_auto_discount_check",
       "sale_coupon_check",

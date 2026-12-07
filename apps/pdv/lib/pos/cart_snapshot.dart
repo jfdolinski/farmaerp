@@ -61,6 +61,7 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
           'delivery_fee': line.deliveryFee,
           'manual_discount_cents': line.manualDiscountCents,
           'discount_rate': line.discountRate,
+          'discount_mode': line.discountMode,
           if (line.pbm case final p?)
             'pbm': {'quantity_milli': p.quantityMilli, 'list_price_cents': p.listPriceCents, 'pbm_price_cents': p.pbmPriceCents},
           if (line.release case final r?)
@@ -172,6 +173,7 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
       ..deliveryFee = l['delivery_fee'] == true
       ..manualDiscountCents = l['manual_discount_cents'] as int? ?? 0
       ..discountRate = (l['discount_rate'] as num?)?.toDouble()
+      ..discountMode = l['discount_mode'] as String?
       ..pbm = map(l['pbm'], (p) => PbmLine(
             quantityMilli: p['quantity_milli']! as int,
             listPriceCents: p['list_price_cents']! as int,

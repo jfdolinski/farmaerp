@@ -2492,7 +2492,8 @@ class PosController extends ChangeNotifier {
 
   /// Desconto em centavos no item. Dentro do limite do operador vale na hora; acima, devolve
   /// [DiscountNeed.release] e a tela pede o supervisor.
-  DiscountNeed applyDiscount(CartLine line, int discountCents) {
+  /// [mode]: campo que a pessoa usou (percent, amount ou final_price), contado na central.
+  DiscountNeed applyDiscount(CartLine line, int discountCents, {String? mode}) {
     final current = actor;
     if (current == null) return DiscountNeed.none;
     if (cart.locked) {
@@ -2507,7 +2508,7 @@ class PosController extends ChangeNotifier {
     try {
       final need = checkDiscount(line: line, discountCents: discountCents, operator: current, now: _clock());
       if (need == DiscountNeed.none) {
-        line.setDiscount(discountCents);
+        line.setDiscount(discountCents, mode: mode);
         line.release = null;
         _clearPayments();
         notice = null;
@@ -2521,7 +2522,7 @@ class PosController extends ChangeNotifier {
   }
 
   /// O supervisor libera o desconto com o código e o PIN dele, e o motivo fica registrado.
-  Future<bool> releaseDiscount(CartLine line, int discountCents, String code, String pin, String reason) async {
+  Future<bool> releaseDiscount(CartLine line, int discountCents, String code, String pin, String reason, {String? mode}) async {
     final current = actor;
     if (current == null || busy) return false;
     busy = true;
@@ -2531,7 +2532,7 @@ class PosController extends ChangeNotifier {
       if (reason.trim().isEmpty) throw const PosException('FA978');
       final supervisor = await _supervisor(code, pin);
       checkSupervisor(line: line, discountCents: discountCents, operator: current, supervisor: supervisor, now: _clock());
-      line.setDiscount(discountCents);
+      line.setDiscount(discountCents, mode: mode);
       line.release = (supervisorId: supervisor.id, supervisorName: supervisor.name, reason: reason.trim());
       _clearPayments();
       logger?.info('Desconto liberado por supervisor', fields: {'product_code': line.product.code, 'supervisor_code': supervisor.code});
