@@ -345,6 +345,11 @@ Future<void> main() async {
     loginImage: loginImage,
     tableLayouts: PosTableLayouts(pos, database),
   ));
+  // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
+  // ir direto para o código da entrada (sem precisar clicar).
+  unawaited(Future<void>.delayed(const Duration(milliseconds: 800), () {
+    if (Platform.isWindows && !raiseOwnWindow()) logger.info('Janela do PDV não veio para a frente ao abrir');
+  }));
   unawaited(controller.start());
   updates.start();
 }
