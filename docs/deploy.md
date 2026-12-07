@@ -368,7 +368,7 @@ A importação das notas do sistema anterior (.zip de até 1 GB) guarda o arquiv
 1. No serviço `api`, em **Montagens** (Mounts), crie um **volume** com o nome `imports` e o caminho de montagem `/data/imports`.
 2. Implante a API, confira e implante a retaguarda.
 
-Não precisa de variável: a API encontra o volume em `/data/imports` (`IMPORTS_DIR` só para outro caminho). Sem a pasta, a importação responde FA740 e o resto da API funciona normalmente. `IMPORTS_WORKER=off` desliga o processamento (só para testes).
+Não precisa de variável: a API encontra o volume em `/data/imports` (`IMPORTS_DIR` só para outro caminho). Sem o volume, os arquivos ficam dentro do contêiner e somem a cada deploy. Se a importação responder FA740, a API não conseguiu usar a pasta: confira o caminho de montagem do volume. `IMPORTS_WORKER=off` desliga o processamento (só para testes).
 
 A rotina que lê os dados completos do XML das notas de compra já recebidas (e das baixadas da Sefaz) roda de minuto em minuto, sem variável. `PURCHASE_CONTENT_WORKER=off` desliga (só para testes).
 
@@ -381,7 +381,7 @@ O chat de suporte (Suri Equipe ↔ Plataforma) guarda as imagens, os áudios e o
 3. Implante a API, confira e implante a retaguarda.
 4. Em **Perfis**, ligue a permissão "Conversar com o suporte pelo Suri Equipe" para quem deve falar com o suporte. Nenhum perfil recebe sozinho (só o Administrador, que tem todas).
 
-Não precisa de variável: a API encontra o volume em `/data/support` (`SUPPORT_FILES_DIR` só para outro caminho). Sem a pasta, o chat funciona só com texto e o envio de anexo responde FA599. Sem o volume, os arquivos somem a cada deploy. `SUPPORT_WORKER=off` desliga a rotina que apaga os anexos vencidos (só para testes).
+Não precisa de variável: a API encontra o volume em `/data/support` (`SUPPORT_FILES_DIR` só para outro caminho). Sem o volume, os arquivos ficam dentro do contêiner e somem a cada deploy. Se o envio de anexo responder FA599, a API não conseguiu gravar na pasta: confira o caminho de montagem do volume. `SUPPORT_WORKER=off` desliga a rotina que apaga os anexos vencidos (só para testes).
 
 Espaço: imagem e áudio têm até 10 MB e vídeo até 50 MB, guardados por 10 dias. Acompanhe o uso do disco da VPS nas primeiras semanas.
 

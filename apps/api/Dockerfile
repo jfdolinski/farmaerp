@@ -43,6 +43,9 @@ COPY packages/fiscal-js/package.json packages/fiscal-js/package.json
 COPY packages/fiscal-js/index.js packages/fiscal-js/index.js
 COPY packages/fiscal-js/dist/fiscal.js packages/fiscal-js/dist/fiscal.js
 COPY --chmod=755 apps/api/docker-entrypoint.sh docker-entrypoint.sh
+# Pastas dos volumes (anexos do suporte e importações) já pertencem ao usuário da API: um volume
+# novo herda o dono da pasta da imagem; sem isso ele nasce do root e a API não consegue gravar.
+RUN mkdir -p /data/support /data/imports && chown node:node /data/support /data/imports
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
