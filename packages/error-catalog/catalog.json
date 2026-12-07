@@ -6588,5 +6588,13 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA253": {
+    "message": "Os parâmetros da média mensal são inválidos.",
+    "action": "Use sensibilidade de 2 a 50, piso a partir de 1 unidade e de 3 a 100 vendas no período para haver corte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

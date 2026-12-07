@@ -496,6 +496,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira a internet e ligue de novo.',
     retryable: true,
   ),
+  'FA253': ErrorCatalogEntry(
+    code: 'FA253',
+    message: 'Os parâmetros da média mensal são inválidos.',
+    action: 'Use sensibilidade de 2 a 50, piso a partir de 1 unidade e de 3 a 100 vendas no período para haver corte.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

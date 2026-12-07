@@ -129,6 +129,32 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect(after).toEqual(before);
   });
 
+  it('calculadora, média mensal: simula com o corte das vendas atípicas; valores errados e quem não pode são recusados', async () => {
+    const path = `/admin/product-abc/average/${BRANCH_CENTRO}`;
+    const TRY = { periodDays: 60, calendar: OPEN };
+    const result = (await call('post', path).send({ ...TRY, sensitivity: 4, floor: 20, minSales: 6, onlyAffected: false, search: '' }).expect(200)).body as Json;
+    expect(result).toMatchObject({ periodDays: 60, workingDays: 60, cut: { sensitivity: 4, floor: 20, minSales: 6 }, total: expect.any(Number), withAtypical: expect.any(Number), withZeroDays: expect.any(Number) });
+    expect(Array.isArray(result.products)).toBe(true);
+    const defaults = (await call('post', path).send(TRY).expect(200)).body as Json;
+    expect(defaults.cut).toEqual({ sensitivity: 3, floor: 10, minSales: 5 });
+    const affected = (await call('post', path).send({ ...TRY, onlyAffected: true }).expect(200)).body as Json;
+    expect((affected.products as Json[]).every((row) => (row.atypicalSales as number) > 0 || (row.zeroDays as number) > 0)).toBe(true);
+    const products = defaults.products as Json[];
+    if (products.length > 0) {
+      const cut = (await call('post', `${path}/${products[0].id as string}`).send(TRY).expect(200)).body as Json;
+      expect(Array.isArray(cut.sales)).toBe(true);
+      expect(Array.isArray(cut.zeroRanges)).toBe(true);
+    }
+    expect(codeOf(await call('post', path).send({ ...TRY, sensitivity: 1 }).expect(422))).toBe('FA253');
+    expect(codeOf(await call('post', path).send({ ...TRY, floor: '10' }).expect(422))).toBe('FA253');
+    expect(codeOf(await call('post', path).send({ ...TRY, minSales: 500 }).expect(422))).toBe('FA253');
+    expect(codeOf(await call('post', path).send({ ...TRY, periodDays: 3 }).expect(422))).toBe('FA584');
+    expect(codeOf(await call('post', path).send({ ...TRY, onlyAffected: 1 }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `${path}/nada`).send(TRY).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', path, OPERATOR).send(TRY).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `${path}/${BRANCH_CENTRO}`, OPERATOR).send(TRY).expect(403))).toBe('FA002');
+  });
+
   it('recalcular agora, a lista por curva, a curva do produto e a rotina', async () => {
     expect(codeOf(await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');
     expect((await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`).expect(200)).body).toMatchObject({ changed: expect.any(Number) });
