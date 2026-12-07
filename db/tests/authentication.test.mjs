@@ -399,6 +399,43 @@ describe('sessão', () => {
     });
   });
 
+  it('sessão do celular vale 30 dias sem uso e não tem o limite de 12 horas; cai com o usuário desativado', async () => {
+    await asOwner(async (client) => {
+      const insert = async (lastSeen, created) => {
+        const hash = tokenHash();
+        await client.query(
+          `INSERT INTO user_session (user_id, token_hash, long_lived, last_seen_at, created_at)
+           VALUES ($1, $2, true, now() - $3::interval, now() - $4::interval)`,
+          [a.noBranchUser.id, hash, lastSeen, created],
+        );
+        return hash;
+      };
+      const alive = await insert('29 days', '200 days');
+      expect(await validate(client, alive)).toMatchObject({ userId: a.noBranchUser.id });
+      // O uso renova: a sessão de 200 dias continua valendo enquanto for usada.
+      const { rows: [seen] } = await client.query(`SELECT last_seen_at > now() - interval '1 minute' AS fresh FROM user_session WHERE token_hash = $1`, [alive]);
+      expect(seen.fresh).toBe(true);
+      expect(await validate(client, await insert('30 days 1 minute', '31 days'))).toBeNull();
+      // A marca do celular não muda depois de criada.
+      await client.query('SAVEPOINT s');
+      await expect(client.query('UPDATE user_session SET long_lived = false WHERE token_hash = $1', [alive])).rejects.toSatisfy(hasCode('FA104'));
+      await client.query('ROLLBACK TO s');
+      await client.query('UPDATE user_account SET is_active = false WHERE id = $1', [a.noBranchUser.id]);
+      expect(await validate(client, alive)).toBeNull();
+    });
+  });
+
+  it('o login diz se a sessão é do celular; sem dizer, é a da retaguarda', async () => {
+    await asOwner(async (client) => {
+      const web = tokenHash();
+      const phone = tokenHash();
+      await client.query('SELECT app.auth_login_succeeded($1, $2, $3)', [a.noBranchUser.id, web, '10.0.0.1']);
+      await client.query('SELECT app.auth_login_succeeded($1, $2, $3, true)', [a.noBranchUser.id, phone, '10.0.0.1']);
+      const { rows } = await client.query('SELECT token_hash, long_lived FROM user_session WHERE token_hash = ANY ($1)', [[web, phone]]);
+      expect(Object.fromEntries(rows.map((row) => [row.token_hash, row.long_lived]))).toEqual({ [web]: false, [phone]: true });
+    });
+  });
+
   it('renova o último uso no máximo uma vez por minuto', async () => {
     await asOwner(async (client) => {
       const hash = tokenHash();

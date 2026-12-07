@@ -93,6 +93,92 @@ class MessageScreen extends StatelessWidget {
   }
 }
 
+/// Versão abaixo da mínima: o app não segue sem atualizar. O botão baixa e abre a instalação.
+class UpdateScreen extends StatelessWidget {
+  const UpdateScreen({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = controller.updateFailure;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                const Brand(),
+                const SizedBox(height: 24),
+                FailureBox(failure: controller.failure ?? AppFailure.updateRequired),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const Key('update-now'),
+                  onPressed: controller.updating ? null : controller.installUpdate,
+                  icon: const Icon(Icons.system_update),
+                  label: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(controller.updating ? 'Baixando a atualização...' : 'Atualizar agora'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text('O celular vai pedir a sua confirmação para instalar. Depois, abra o app de novo.', textAlign: TextAlign.center),
+                if (failure != null) Padding(padding: const EdgeInsets.only(top: 16), child: FailureBox(failure: failure)),
+                TextButton(key: const Key('update-retry'), onPressed: controller.start, child: const Text('Já atualizei: abrir de novo')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Aviso de versão nova já baixada, no início: a pessoa instala quando quiser.
+class UpdateBanner extends StatelessWidget {
+  const UpdateBanner({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = controller.updateFailure;
+    return Card(
+      key: const Key('update-banner'),
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Versão ${controller.updateVersion} pronta para instalar', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text('Já foi baixada. O celular pede a sua confirmação e o app reabre atualizado, sem perder o login.'),
+            const SizedBox(height: 8),
+            FilledButton(
+              key: const Key('update-install'),
+              onPressed: controller.updating ? null : controller.installUpdate,
+              child: Text(controller.updating ? 'Abrindo a instalação...' : 'Instalar agora'),
+            ),
+            if (failure != null) Padding(padding: const EdgeInsets.only(top: 8), child: FailureBox(failure: failure)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// O código de vínculo dentro do que a câmera leu: o endereço do QR Code de "Minha conta"
+/// (.../vincular?codigo=XXXXXXXX) ou o próprio código. Nulo quando não é um vínculo.
+String? linkCodeOf(String scanned) {
+  final text = scanned.trim();
+  final uri = Uri.tryParse(text);
+  final fromLink = uri != null && uri.path.endsWith('/vincular') ? uri.queryParameters['codigo'] : null;
+  final code = (fromLink ?? text).toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+  return RegExp(r'^[A-HJ-NP-Z2-9]{8}$').hasMatch(code) ? code : null;
+}
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.controller});
 
@@ -126,6 +212,20 @@ class _LoginScreenState extends State<LoginScreen> {
   void _submitCode() {
     if (_code.text.trim().isEmpty) return;
     widget.controller.loginWithCode(_code.text);
+  }
+
+  bool _camera = false;
+  String? _qrNote;
+
+  /// QR Code lido pela câmera do app: o de "Minha conta" traz o endereço de vínculo com o código.
+  void _scanned(String value) {
+    if (!_camera) return;
+    final code = linkCodeOf(value);
+    setState(() {
+      _camera = false;
+      _qrNote = code == null ? 'Este QR Code não é o de vínculo. Leia o que aparece em Minha conta, na retaguarda.' : null;
+    });
+    if (code != null) widget.controller.loginWithCode(code);
   }
 
   @override
@@ -182,10 +282,31 @@ class _LoginScreenState extends State<LoginScreen> {
                       )
                     else ...[
                       const Text(
-                        'Na retaguarda, abra Minha conta, toque em "Vincular o meu celular" e digite aqui o código que aparecer.',
+                        'Na retaguarda, abra Minha conta e toque em "Vincular o meu celular". Leia o QR Code que aparecer ou digite o código.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
+                      if (_camera)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(key: const Key('login-qr-camera'), height: 260, child: controller.qrScanner(context, _scanned)),
+                        ),
+                      if (_camera) const SizedBox(height: 8),
+                      FilledButton.icon(
+                        key: const Key('login-qr'),
+                        onPressed: controller.busy ? null : () => setState(() {
+                          _camera = !_camera;
+                          _qrNote = null;
+                        }),
+                        icon: Icon(_camera ? Icons.videocam_off_outlined : Icons.qr_code_scanner),
+                        label: Text(_camera ? 'Fechar a câmera' : 'Ler o QR Code'),
+                      ),
+                      if (_qrNote != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(_qrNote!, key: const Key('login-qr-note'), textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        ),
+                      const SizedBox(height: 16),
                       TextField(
                         key: const Key('login-code'),
                         controller: _code,
@@ -318,6 +439,7 @@ class HomeScreen extends StatelessWidget {
           children: [
             Text('Olá, ${user.name}', key: const Key('home-greeting'), style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 16),
+            if (controller.updateVersion != null) ...[UpdateBanner(controller: controller), const SizedBox(height: 12)],
             shortcut(
               'home-targets',
               Icons.flag_outlined,

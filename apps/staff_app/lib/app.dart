@@ -10,6 +10,7 @@ import 'location.dart';
 import 'scanner.dart';
 import 'screens.dart';
 import 'session.dart';
+import 'updater.dart';
 
 /// Em que ponto o app está.
 enum Stage { loading, offline, updateRequired, login, changePassword, home }
@@ -29,6 +30,8 @@ class AppController extends ChangeNotifier {
     required this.locator,
     this.alerter = const SilentAlerter(),
     this.scanner = cameraScanner,
+    this.qrScanner = cameraQrScanner,
+    this.updater = const NoUpdater(),
     this.deviceName = 'Celular Android',
   });
 
@@ -42,6 +45,12 @@ class AppController extends ChangeNotifier {
   /// Leitor de código de barras das telas de leitura (a câmera do celular).
   final ScannerBuilder scanner;
 
+  /// Leitor do QR Code de vínculo de "Minha conta", na tela de entrada.
+  final ScannerBuilder qrScanner;
+
+  /// Atualização do app (download e instalação do APK liberado).
+  final AppUpdater updater;
+
   /// Nome com que este aparelho aparece na central.
   final String deviceName;
 
@@ -53,6 +62,16 @@ class AppController extends ChangeNotifier {
   AppFailure? failure;
   bool busy = false;
   String? _token;
+
+  /// Versão nova já baixada e conferida, pronta para instalar (nulo: não há).
+  String? updateVersion;
+  String? _updateFile;
+
+  /// Baixando ou abrindo a instalação a pedido da pessoa.
+  bool updating = false;
+  AppFailure? updateFailure;
+  bool _checkingUpdate = false;
+  DateTime? _updateCheckedAt;
 
   /// Pedidos de liberação aguardando a resposta desta pessoa e os respondidos recentes.
   List<Map<String, dynamic>> pendingReleases = const [];
@@ -96,6 +115,10 @@ class AppController extends ChangeNotifier {
     _foreground = value;
     _schedule();
     if (value && stage == Stage.home) unawaited(refreshReleases());
+    // De volta à frente: confere de novo se saiu versão (no máximo uma vez por hora).
+    if (value && (_updateCheckedAt == null || DateTime.now().difference(_updateCheckedAt!) > const Duration(hours: 1))) {
+      unawaited(checkUpdate());
+    }
   }
 
   Future<void> _enterHome() async {
@@ -200,9 +223,55 @@ class AppController extends ChangeNotifier {
     await refreshReleases();
   }
 
+  /// Procura versão nova e a baixa em segundo plano; a instalação fica para quando a pessoa tocar
+  /// (nunca no meio de uma tarefa). Falha aqui não incomoda: tenta de novo na próxima abertura.
+  /// Devolve o erro do download, para quem pediu a atualização na hora.
+  Future<AppFailure?> checkUpdate() async {
+    if (_checkingUpdate) return null;
+    _checkingUpdate = true;
+    _updateCheckedAt = DateTime.now();
+    try {
+      final release = await api.latestRelease();
+      if (release == null || !isNewerVersion(release.version, version)) return null;
+      if (updateVersion == release.version && _updateFile != null) return null;
+      _updateFile = await updater.download(release);
+      updateVersion = release.version;
+      notifyListeners();
+      return null;
+    } on AppFailure catch (error) {
+      return error;
+    } finally {
+      _checkingUpdate = false;
+    }
+  }
+
+  /// A pessoa tocou em atualizar: baixa (se ainda não baixou) e abre a instalação do Android.
+  Future<void> installUpdate() async {
+    if (updating) return;
+    updating = true;
+    updateFailure = null;
+    notifyListeners();
+    try {
+      if (_updateFile == null) {
+        final error = await checkUpdate();
+        if (error != null) throw error;
+      }
+      final file = _updateFile;
+      // Nada para instalar: a central não tem versão mais nova liberada.
+      if (file == null) throw AppFailure.updateDownloadFailed;
+      await updater.install(file);
+    } on AppFailure catch (error) {
+      updateFailure = error;
+    } finally {
+      updating = false;
+      notifyListeners();
+    }
+  }
+
   /// Abertura: confere a versão mínima e retoma a sessão guardada.
   Future<void> start() async {
     _go(Stage.loading);
+    unawaited(checkUpdate());
     try {
       if (isNewerVersion(await api.minVersion(), version)) return _go(Stage.updateRequired, error: AppFailure.updateRequired);
     } on AppFailure {
@@ -434,7 +503,7 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
         return switch (controller.stage) {
           Stage.loading => const LoadingScreen(),
           Stage.offline => MessageScreen(failure: controller.failure!, retry: controller.start),
-          Stage.updateRequired => MessageScreen(failure: controller.failure!, retry: controller.start),
+          Stage.updateRequired => UpdateScreen(controller: controller),
           Stage.login => LoginScreen(controller: controller),
           Stage.changePassword => ChangePasswordScreen(controller: controller),
           Stage.home => HomeScreen(controller: controller),

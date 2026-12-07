@@ -5945,7 +5945,7 @@
   },
   "FA543": {
     "message": "Este app precisa ser atualizado.",
-    "action": "Atualize o Suri Equipe pela loja de aplicativos e abra de novo.",
+    "action": "Toque em \"Atualizar agora\" para baixar e instalar a versão nova.",
     "httpStatus": 426,
     "severity": "warning",
     "retryable": false,
@@ -6390,6 +6390,22 @@
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,
+    "dbConstraints": []
+  },
+  "FA591": {
+    "message": "Não foi possível baixar a atualização do app.",
+    "action": "Confira a internet do celular e tente de novo.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA592": {
+    "message": "O celular não abriu a instalação da atualização.",
+    "action": "Permita que o Suri Equipe instale apps nas configurações do celular e tente de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": true,
     "dbConstraints": []
   }
 }

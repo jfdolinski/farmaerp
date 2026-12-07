@@ -109,6 +109,36 @@ describe('login e usuários contra o banco real', () => {
       expect(JSON.stringify(me.body)).not.toContain('argon2');
     });
 
+    it('login feito no app do celular cria a sessão de 30 dias; o da retaguarda, não', async () => {
+      const owner = new pg.Client({
+        host: process.env.DB_HOST ?? '127.0.0.1',
+        port: Number(process.env.DB_PORT ?? 5432),
+        user: 'farmaerp_migrator',
+        password: process.env.FARMAERP_MIGRATOR_PASSWORD,
+        database: 'farmaerp_integration',
+      });
+      await owner.connect();
+      try {
+        const before = new Date().toISOString();
+        const phone = await server().post('/auth/login').set('X-Forwarded-For', ip)
+          .send({ email: ADMIN_EMAIL, password: DEV_PASSWORD, client: 'staff-app' }).expect(200);
+        await login(ADMIN_EMAIL, DEV_PASSWORD).expect(200);
+        const { rows } = await owner.query<{ long_lived: boolean }>(
+          `SELECT s.long_lived FROM user_session s JOIN user_account u ON u.id = s.user_id
+            WHERE u.email = $1 AND s.created_at >= $2 ORDER BY s.created_at, s.id`,
+          [ADMIN_EMAIL, before],
+        );
+        expect(rows.map((row) => row.long_lived)).toEqual([true, false]);
+        // A sessão do celular continua valendo depois das 8 horas sem uso da retaguarda.
+        await owner.query(
+          `UPDATE user_session SET last_seen_at = now() - interval '2 days' WHERE long_lived AND created_at >= $1`, [before],
+        );
+        await as((phone.body as Json).token as string).get('/auth/me').expect(200);
+      } finally {
+        await owner.end();
+      }
+    });
+
     it('senha errada e e-mail desconhecido dão a mesma resposta', async () => {
       const wrong = await login(ADMIN_EMAIL, 'senha-errada-aqui').expect(401);
       const unknown = await login('ninguem@exemplo.com.br', 'senha-errada-aqui').expect(401);

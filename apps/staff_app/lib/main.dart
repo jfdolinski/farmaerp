@@ -5,6 +5,7 @@ import 'app.dart';
 import 'device.dart';
 import 'location.dart';
 import 'session.dart';
+import 'updater.dart';
 
 /// Endereço da central: definido no build (--dart-define=API_URL=...).
 const _apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:3001');
@@ -23,6 +24,7 @@ void main() {
       biometrics: PhoneBiometrics(),
       locator: PhoneLocator(),
       alerter: PhoneAlerter(),
+      updater: AndroidUpdater(baseUrl: _apiUrl),
     ),
   ));
 }

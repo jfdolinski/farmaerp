@@ -49,6 +49,8 @@ export class AuthController {
     const email = requireText(body, 'email', 254);
     const password = requireText(body, 'password', 200);
     const ip = request.ip ?? '';
+    // Login feito no app do celular (Suri Equipe): a sessão vale 30 dias sem uso.
+    const longLived = body.client === 'staff-app';
 
     const lookup = await this.database.withContext(async (client) => {
       const { rows } = await client.query<{ result: LoginLookup | null }>(
@@ -80,10 +82,11 @@ export class AuthController {
     const session = await this.database.withContext(async (client) => {
       const { rows } = await client.query<{
         result: { mustChangePassword: boolean };
-      }>('SELECT app.auth_login_succeeded($1, $2, $3) AS result', [
+      }>('SELECT app.auth_login_succeeded($1, $2, $3, $4) AS result', [
         lookup!.userId,
         hashSessionToken(token),
         ip,
+        longLived,
       ]);
       return rows[0].result;
     });

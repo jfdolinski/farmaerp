@@ -799,7 +799,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA543': ErrorCatalogEntry(
     code: 'FA543',
     message: 'Este app precisa ser atualizado.',
-    action: 'Atualize o Suri Equipe pela loja de aplicativos e abra de novo.',
+    action: 'Toque em "Atualizar agora" para baixar e instalar a versão nova.',
     retryable: false,
   ),
   'FA544': ErrorCatalogEntry(
@@ -1083,6 +1083,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     message: 'Há nota com produto sem ligação no grupo.',
     action: 'Ligue todos os itens da nota aos produtos (aba Itens) antes da conferência em grupo, ou tire a nota do grupo.',
     retryable: false,
+  ),
+  'FA591': ErrorCatalogEntry(
+    code: 'FA591',
+    message: 'Não foi possível baixar a atualização do app.',
+    action: 'Confira a internet do celular e tente de novo.',
+    retryable: true,
+  ),
+  'FA592': ErrorCatalogEntry(
+    code: 'FA592',
+    message: 'O celular não abriu a instalação da atualização.',
+    action: 'Permita que o Suri Equipe instale apps nas configurações do celular e tente de novo.',
+    retryable: true,
   ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',

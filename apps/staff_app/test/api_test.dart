@@ -41,7 +41,7 @@ void main() {
     final session = await api.login('ana@loja.com', 'segredo-123');
     expect([session.token, session.mustChangePassword], ['abc', true]);
     expect([requests.single.method, requests.single.url.path, jsonDecode(requests.single.body)], [
-      'POST', '/auth/login', {'email': 'ana@loja.com', 'password': 'segredo-123'},
+      'POST', '/auth/login', {'email': 'ana@loja.com', 'password': 'segredo-123', 'client': 'staff-app'},
     ]);
 
     answer = (_) => json({'targets': []});
