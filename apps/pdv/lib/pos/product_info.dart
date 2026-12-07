@@ -188,6 +188,7 @@ class _Body extends StatelessWidget {
       ('Princípio ativo', text('active_ingredient')),
       ('Fabricante', text('manufacturer')),
       ('Situação na loja', _statusLabels[data['status']] ?? text('status')),
+      ('Curva ABC', data['abc_curve'] == null ? 'Sem curva' : '${data['abc_curve']}'),
       ('Desconto máximo', percent == null ? 'Sem regra' : '$percent%${until == null ? '' : ' até ${_date(until)}'}'),
       ('Controlado', data['controlled_class'] == null ? 'Não' : 'Lista ${data['controlled_class']}'),
       ('Registro no MS', text('ms_registration')),

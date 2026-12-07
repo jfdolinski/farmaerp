@@ -41,7 +41,7 @@ LocalDatabase seeded(String pin, {String profile = 'cashier'}) {
         'code': 9, 'name': 'Gerente Centro', 'is_admin': false, 'roles': const [],
         'permissions': const ['sales.sell', 'products.competitor_prices'], 'limits': const {}, 'pin_hash': pin,
       }),
-      PullItem(type: 'product', id: dipirona, data: {...withCost.data!, 'average_cost': 4.1234}),
+      PullItem(type: 'product', id: dipirona, data: {...withCost.data!, 'average_cost': 4.1234, 'abc_curve': 'A'}),
       product(soro, 2, 'Soro Fisiológico', '7890000000024', 5, {'id': soro, 'manufacturer_id': 'M2'}),
       const PullItem(type: 'stock', id: dipirona, data: {
         'quantity': 7,
@@ -101,6 +101,24 @@ void main() {
     final again = product(soro, 2, 'Soro Fisiológico', '7890000000024', 5, {'id': soro, 'manufacturer_id': 'M2'});
     database.applyPage(PullPage(format: 4, until: '11', items: [PullItem(type: 'product', id: soro, data: {...again.data!, 'average_cost': 2.005})]), now: now);
     expect(database.productDetails(soro)!['average_cost_cents'], 201);
+    database.close();
+  });
+
+  test('a curva ABC do produto fica na cópia local; sem curva, letra desconhecida ou central antiga ficam vazias', () {
+    final database = seeded(pin);
+    expect(database.productDetails(dipirona)!['abc_curve'], 'A');
+    expect(database.saleProductById(dipirona)!.abcCurve, 'A');
+    expect(database.productDetails(soro)!['abc_curve'], isNull);
+    expect(database.saleProductById(soro)!.abcCurve, isNull);
+    final base = product(soro, 2, 'Soro Fisiológico', '7890000000024', 5, {'id': soro, 'manufacturer_id': 'M2'});
+    // Entra na curva D; depois a central manda uma letra que este caixa não conhece; por fim, sai da curva.
+    database.applyPage(PullPage(format: 4, until: '11', items: [PullItem(type: 'product', id: soro, data: {...base.data!, 'abc_curve': 'D'})]), now: now);
+    expect(database.saleProductById(soro)!.abcCurve, 'D');
+    database.applyPage(PullPage(format: 4, until: '12', items: [PullItem(type: 'product', id: soro, data: {...base.data!, 'abc_curve': 'Z'})]), now: now);
+    expect(database.saleProductById(soro)!.abcCurve, isNull);
+    final first = product(dipirona, 1, 'Dipirona 500 mg', '7890000000017', 10, {'id': dipirona, 'manufacturer_id': 'M1'});
+    database.applyPage(PullPage(format: 4, until: '13', items: [PullItem(type: 'product', id: dipirona, data: {...first.data!})]), now: now);
+    expect(database.saleProductById(dipirona)!.abcCurve, isNull);
     database.close();
   });
 

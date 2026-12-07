@@ -384,6 +384,26 @@ describe('parâmetros e telas', () => {
     expect(await search(b.admin, 'A')).toEqual([]);
   });
 
+  it('a curva desce ao caixa nos dados do produto, só a da filial do terminal; mudar de curva marca a sincronização', async () => {
+    const data = async (branch, product) =>
+      (await ownerPool.query('SELECT data FROM app.pdv_product_data($1, $2::uuid[])', [branch, [product]])).rows[0].data;
+    expect((await data(a.branch1.id, pB)).abc_curve).toBe('B');
+    expect((await data(a.branch1.id, pOld)).abc_curve).toBeNull();
+    const marks = async (product) => (await ownerPool.query(
+      "SELECT xid::text AS xid FROM sync_change WHERE entity = 'product' AND entity_id = $1 AND branch_id = $2 AND deleted_at IS NULL", [product, a.branch1.id])).rows[0]?.xid;
+    const before = await marks(pD);
+    // Sem mudar de curva, não marca; mudando (D sai da faixa), marca.
+    await recalc('D');
+    expect(await marks(pD)).toBe(before);
+    await asUser(manager, 'SELECT app.set_product_abc_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ ...SETTINGS, dMin: 0.5 })]);
+    expect(await recalc('D')).toBe(1);
+    expect(await marks(pD)).not.toBe(before);
+    expect((await data(a.branch1.id, pD)).abc_curve).toBeNull();
+    await asUser(manager, 'SELECT app.set_product_abc_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify(SETTINGS)]);
+    expect(await recalc('D')).toBe(1);
+    expect((await data(a.branch1.id, pD)).abc_curve).toBe('D');
+  });
+
   it('"Recalcular agora" roda as quatro curvas; só quem configura a filial', async () => {
     await expect(asUser(a.oneBranchUser, 'SELECT app.product_abc_recalculate_now($1)', [a.branch1.id])).rejects.toSatisfy(hasCode('FA002'));
     const result = (await asUser(manager, 'SELECT app.product_abc_recalculate_now($1) AS r', [a.branch1.id]))[0].r;
