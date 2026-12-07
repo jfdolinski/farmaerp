@@ -13,6 +13,7 @@ import '../ui/login_image.dart';
 import '../ui/pdv_motion.dart';
 import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
+import '../ui/qr_code.dart';
 import '../ui/window_chrome.dart';
 import '../customers/contacts_dialog.dart';
 import '../customers/edit_dialog.dart';
@@ -28,6 +29,7 @@ import 'focus_kit.dart';
 import 'invoice_document_dialog.dart';
 import 'money.dart';
 import 'pbm_dialog.dart';
+import 'pix.dart';
 import 'pos_controller.dart';
 import 'controlled_dialog.dart';
 import 'display_settings.dart';
@@ -1638,9 +1640,34 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     }
     _fillRemaining();
     // No crediário, as parcelas mostradas acompanham o valor digitado.
+    // No Pix por QR Code, o QR acompanha o valor (no caixa e no tablet).
     _amount.addListener(() {
       if (_method == PaymentMethod.storeCredit && mounted) setState(() {});
+      if (_form?.pixQrCode == true || widget.controller.pixCharge != null) {
+        if (mounted) setState(() => _copied = false);
+        _syncPix();
+      }
     });
+  }
+
+  /// Pix copiado agora (o aviso some quando o valor muda).
+  bool _copied = false;
+
+  /// Pix por QR Code da forma escolhida, com o valor digitado. Nulo: outra forma ou valor zero.
+  PixCharge? _pixCharge() {
+    final form = _form;
+    if (form == null || !form.pixQrCode) return null;
+    final cents = parseCents(_amount.text);
+    if (cents == null || cents <= 0) return null;
+    return PixCharge(key: form.pixKey!, receiver: form.pixName!, city: form.pixCity!, cents: cents, txid: widget.controller.pixTxid);
+  }
+
+  /// Leva o QR Code para o tablet depois do quadro (nunca no meio da montagem da tela).
+  void _syncPix() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.controller.showPix(_pixCharge());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Escolhe a forma cadastrada: o tipo dela vale para as regras; a bandeira fixa já vem preenchida.
@@ -1649,6 +1676,8 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     _method = PaymentMethod.values.firstWhere((method) => method.code == form.kind);
     _brand.text = form.cardBrand ?? '';
     _error = null;
+    _copied = false;
+    _syncPix();
   }
 
   /// Forma disponível para esta venda: convênio só com convênio, crediário só com conta, cashback só com cliente.
@@ -1681,6 +1710,8 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     _coupon.dispose();
     _brand.dispose();
     _authorization.dispose();
+    // Saiu do pagamento: o tablet deixa de mostrar o QR (sem avisar no meio da troca de tela).
+    widget.controller.pixCharge = null;
     super.dispose();
   }
 
@@ -1751,6 +1782,50 @@ class _PaymentPanelState extends State<_PaymentPanel> {
       _fillRemaining();
     });
     _afterPayment();
+  }
+
+  /// QR Code do Pix com o valor: o cliente lê no app do banco. O sistema não vê o pagamento, então
+  /// o operador confere o comprovante antes de lançar. O mesmo QR aparece no tablet.
+  Widget _pixPanel(BuildContext context) {
+    final charge = _pixCharge();
+    if (charge == null) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text('Digite o valor para gerar o QR Code do Pix.', key: Key('pix-empty')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: QrCodeView(charge.code, key: const Key('pix-qr'), size: 220)),
+          const SizedBox(height: 8),
+          Text(
+            'Pix de ${formatCents(charge.cents)} para ${charge.receiver}',
+            key: const Key('pix-info'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const Text(
+            'Peça para o cliente ler o QR Code no app do banco. Confira o comprovante antes de lançar.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: TextButton.icon(
+              key: const Key('pix-copy'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: charge.code));
+                if (mounted) setState(() => _copied = true);
+              },
+              icon: Icon(_copied ? Icons.check : Icons.copy),
+              label: Text(_copied ? 'Pix copia e cola copiado' : 'Copiar Pix copia e cola'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Crediário: confere conta, limite e parcelas; acima do limite do operador, pede quem libere.
@@ -2043,11 +2118,12 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                   labelText: asksAuthorization ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
                 ),
               ),
+            if (_form?.pixQrCode == true) _pixPanel(context),
             const SizedBox(height: 8),
             OutlinedButton(
               key: const Key('add-payment'),
               onPressed: _add,
-              child: const Text('Lançar pagamento'),
+              child: Text(_form?.pixQrCode == true ? 'Recebi o Pix, lançar' : 'Lançar pagamento'),
             ),
             const SizedBox(height: 8),
             for (final payment in cart.payments)

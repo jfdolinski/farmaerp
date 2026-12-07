@@ -86,6 +86,9 @@ class DisplayState {
     this.invoiceDocument = '',
     this.canInvoiceDocument = false,
     this.askInvoiceDocument = false,
+    this.pixCode = '',
+    this.pixCents = 0,
+    this.pixReceiver = '',
   });
 
   /// Campo que falta ou que não conhece não derruba o tablet: o PDV atualiza antes do app.
@@ -108,6 +111,9 @@ class DisplayState {
     invoiceDocument: _text(json['doc']),
     canInvoiceDocument: json['can_doc'] == true,
     askInvoiceDocument: json['ask_doc'] == true,
+    pixCode: _text(json['pix']),
+    pixCents: _int(json['pix_cents']),
+    pixReceiver: _text(json['pix_receiver']),
   );
 
   final DisplayPhase phase;
@@ -143,6 +149,13 @@ class DisplayState {
   /// O caixa está perguntando "CPF na nota?": o tablet abre o teclado sozinho.
   final bool askInvoiceDocument;
 
+  /// Pix copia e cola do pagamento em aberto (vazio: sem Pix por QR Code). O tablet mostra o QR.
+  final String pixCode;
+
+  /// Valor e quem recebe, para o cliente conferir antes de pagar.
+  final int pixCents;
+  final String pixReceiver;
+
   Map<String, Object?> toJson() => {
     'phase': phase.name,
     'store': store,
@@ -162,5 +175,6 @@ class DisplayState {
     'doc': invoiceDocument,
     'can_doc': canInvoiceDocument,
     'ask_doc': askInvoiceDocument,
+    if (pixCode.isNotEmpty) ...{'pix': pixCode, 'pix_cents': pixCents, 'pix_receiver': pixReceiver},
   };
 }

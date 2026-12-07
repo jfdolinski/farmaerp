@@ -14,7 +14,7 @@ type SearchParams = Promise<{ inativas?: string; historico?: string }>;
 
 interface HistoryRow {
   kind: "created" | "changed" | "activated" | "deactivated";
-  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number };
+  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix_name?: string | null };
   user_name: string | null;
   at: string;
 }
@@ -116,6 +116,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                         {event.data.name} · {kindLabel(event.data.kind)}
                         {event.data.card_brand ? ` · ${event.data.card_brand}` : ""} · taxa {percentText(event.data.fee_percent)}% ·{" "}
                         {event.data.settlement_days} dias · ordem {event.data.position}
+                        {event.data.pix_name ? ` · QR Code Pix para ${event.data.pix_name}` : ""}
                       </td>
                     </tr>
                   ))}
@@ -163,7 +164,10 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                       {row.name}
                       {row.used && <small>Já usada em vendas</small>}
                     </td>
-                    <td>{kindLabel(row.kind)}</td>
+                    <td>
+                      {kindLabel(row.kind)}
+                      {row.pix_key && <small>QR Code Pix</small>}
+                    </td>
                     <td>{kindNfce(row.kind)}</td>
                     <td>{row.card_brand ?? "—"}</td>
                     <td>{row.asks_authorization ? "Pede" : "—"}</td>

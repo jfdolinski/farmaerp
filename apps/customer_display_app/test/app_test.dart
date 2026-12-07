@@ -171,6 +171,27 @@ void main() {
     expect(find.text('Seu troco R\$ 3,00'), findsOneWidget);
   });
 
+  testWidgets('Pix por QR Code: o QR em tela cheia com o valor e quem recebe; sem Pix, volta à venda', (tester) async {
+    await open(tester);
+    final paying = DisplayState(phase: DisplayPhase.paying, items: [item('Vitamina C')], totalCents: 2000, remainingCents: 2000);
+    session.emit(LinkStatus.connected, DisplayState(
+      phase: DisplayPhase.paying, items: [item('Vitamina C')], totalCents: 2000, remainingCents: 2000,
+      pixCode: '00020126580014br.gov.bcb.pix', pixCents: 2000, pixReceiver: 'Farmacia Exemplo',
+    ));
+    await tester.pump();
+    expect(find.byKey(const Key('pix-qr')), findsOneWidget);
+    expect(find.text('Pague com Pix'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('pix-value'))).data, 'R\$ 20,00');
+    expect(find.text('Para Farmacia Exemplo'), findsOneWidget);
+    // QR grande e quadrado: metade do lado menor da tela (800), com a margem branca.
+    expect(tester.getSize(find.byKey(const Key('pix-qr'))), const Size(432, 432));
+
+    session.emit(LinkStatus.connected, paying);
+    await tester.pump();
+    expect(find.byKey(const Key('pix-qr')), findsNothing);
+    expect(find.text('Falta pagar'), findsOneWidget);
+  });
+
   testWidgets('o último item fica à vista numa venda longa', (tester) async {
     await open(tester);
     DisplayState sale(int count) => DisplayState(
