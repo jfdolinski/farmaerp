@@ -107,7 +107,10 @@ async function ProductAbcData({ searchParams, user }: { searchParams: Search; us
     <>
       <div className={styles.header}>
         <h1>Curva ABC de produtos</h1>
-        <Link href="/produtos">Voltar para produtos</Link>
+        <div className={styles.inline}>
+          {selected?.can_manage && <Link href={`/produtos/curva-abc/calculadora?filial=${selected.branch_id}`}>Calculadora</Link>}
+          <Link href="/produtos">Voltar para produtos</Link>
+        </div>
       </div>
       <p className={styles.hint}>
         Classifica cada produto pela quantidade vendida na filial no período, que termina sempre ontem. Entram as vendas do
