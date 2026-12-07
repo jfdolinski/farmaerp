@@ -123,6 +123,44 @@ void main() {
       expect(findText('Crédito Visa'), findsOneWidget);
     });
 
+    // Hábitos da pessoa calculados na central: a ordem de uso das formas nos últimos 30 dias.
+    void habits(Object? habits) {
+      final item = base.user(base.operatorId, 3, 'Operador Centro', const ['sales.sell', 'sales.quote'], const {'sale_discount': 5});
+      database.applyPage(
+        PullPage(format: 3, until: '14', items: [PullItem(type: 'user', id: item.id, data: {...item.data!, 'habits': habits})]),
+        now: base.synced,
+      );
+    }
+
+    testWidgets('com uso: formas na ordem de quem está no caixa, a mais usada já marcada; as não usadas depois, na ordem da retaguarda', (tester) async {
+      habits({'payment_order': [pixPos, visa, unknown], 'discount_mode': 'final_price'});
+      expect(database.userById(base.operatorId)?.paymentOrder, [pixPos, visa, unknown]);
+      expect(database.userById(base.operatorId)?.discountMode, 'final_price');
+      await paying(tester);
+      expect(controller.paymentForms.map((f) => f.id).toList(), [pixPos, visa, cash, storeCredit]);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$pixPos'))).selected, isTrue);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$cash'))).selected, isFalse);
+      final xs = [pixPos, visa, cash].map((id) => tester.getTopLeft(find.byKey(Key('form-$id'))).dx).toList();
+      expect(xs, orderedEquals([...xs]..sort()));
+    });
+
+    testWidgets('sem uso (lista vazia ou hábito fora do formato): ordem da retaguarda e começa no dinheiro', (tester) async {
+      habits({'payment_order': 'x', 'discount_mode': 'outro'});
+      expect(database.userById(base.operatorId)?.paymentOrder, isEmpty);
+      expect(database.userById(base.operatorId)?.discountMode, isNull);
+      habits({'payment_order': const [], 'discount_mode': null});
+      await paying(tester);
+      expect(controller.paymentForms.map((f) => f.id).toList(), [cash, visa, pixPos, storeCredit]);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$cash'))).selected, isTrue);
+    });
+
+    testWidgets('a forma mais usada que não vale para esta venda (crediário sem conta) cede para a próxima', (tester) async {
+      habits({'payment_order': [storeCredit, visa]});
+      await paying(tester);
+      expect(find.byKey(const Key('form-$storeCredit')), findsNothing);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$visa'))).selected, isTrue);
+    });
+
     testWidgets('sem forma de dinheiro, começa na primeira que vale para a venda (crediário sem conta não)', (tester) async {
       database.applyPage(
         PullPage(format: 3, until: '13', items: [const PullItem(type: 'payment_form', id: cash), form(storeCredit, 'Crediário', 'store_credit', 5)]),

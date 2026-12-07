@@ -1614,13 +1614,18 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   @override
   void initState() {
     super.initState();
-    // Com o cadastro, começa na primeira forma de dinheiro (ou na primeira que vale para esta venda).
+    // Com o cadastro, começa na forma que a pessoa mais usa (a primeira da ordem de uso). Sem uso nos
+    // últimos 30 dias, na primeira de dinheiro (ou na primeira que vale para esta venda).
     final cart = widget.controller.cart;
     final forms = [
       for (final form in widget.controller.paymentForms)
         if (_available(PaymentMethod.values.firstWhere((m) => m.code == form.kind), cart)) form,
     ];
-    if (forms.isNotEmpty) _pickForm(forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first));
+    if (forms.isNotEmpty) {
+      _pickForm(widget.controller.hasPaymentHabit
+          ? forms.first
+          : forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first));
+    }
     _fillRemaining();
     // No crediário, as parcelas mostradas acompanham o valor digitado.
     _amount.addListener(() {

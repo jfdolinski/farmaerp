@@ -221,7 +221,7 @@ void main() {
 
       final database = LocalDatabase.fromDatabase(raw);
       addTearDown(database.close);
-      expect(database.schemaVersion, 41);
+      expect(database.schemaVersion, 42);
       expectIndexConsistent(raw);
       expect(database.searchSaleProducts('fantasma'), isEmpty);
       expect(database.searchSaleProducts('repetida'), isEmpty);
