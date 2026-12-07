@@ -3,6 +3,7 @@ import 'package:staff_app/device.dart';
 import 'package:staff_app/errors.dart';
 import 'package:staff_app/location.dart';
 import 'package:staff_app/session.dart';
+import 'package:staff_app/updater.dart';
 
 // Dublês da central, do cofre do aparelho, da biometria e do aviso, usados pelos testes de tela.
 
@@ -65,6 +66,13 @@ class FakeApi implements StaffApi {
 
   @override
   Future<String> minVersion() async => minError == null ? min : _fail(minError!);
+
+  /// Versão liberada na central (nulo: nenhuma).
+  AppRelease? release;
+  Object? releaseError;
+
+  @override
+  Future<AppRelease?> latestRelease() async => releaseError == null ? release : _fail(releaseError!);
 
   @override
   Future<({String token, bool mustChangePassword})> login(String email, String password) async {
@@ -290,5 +298,26 @@ class FakeLocator implements Locator {
     reads++;
     if (error != null) throw error!;
     return fix;
+  }
+}
+
+/// Atualização de teste: guarda o que foi baixado e instalado.
+class FakeUpdater implements AppUpdater {
+  final downloads = <String>[];
+  final installs = <String>[];
+  Object? downloadError;
+  Object? installError;
+
+  @override
+  Future<String> download(AppRelease release) async {
+    if (downloadError != null) throw downloadError!;
+    downloads.add(release.version);
+    return '/cache/update/suri-equipe-${release.version}.apk';
+  }
+
+  @override
+  Future<void> install(String path) async {
+    if (installError != null) throw installError!;
+    installs.add(path);
   }
 }

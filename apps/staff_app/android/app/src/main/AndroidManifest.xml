@@ -8,6 +8,8 @@
     <!-- Localização só no toque de "Registrar presença"; sem acompanhamento em segundo plano. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Atualização do app fora da loja: abre a instalação do APK baixado da central (o Android pede a confirmação). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Sem cópia de segurança: a sessão do funcionário não sai do celular. -->
     <application
         android:label="Suri Equipe"
@@ -45,6 +47,14 @@
                 <data android:scheme="suriequipe" android:host="app" android:pathPrefix="/vincular"/>
             </intent-filter>
         </activity>
+        <!-- Entrega o APK da atualização (pasta do cache do app) ao instalador do Android. -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.update"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

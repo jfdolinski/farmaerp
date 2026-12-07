@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'errors.dart';
+import 'updater.dart';
 import 'location.dart';
 
 /// Quem está no app: o que a central devolve em /auth/me.
@@ -30,6 +31,9 @@ class StaffUser {
 abstract class StaffApi {
   /// Versão mínima que a central aceita.
   Future<String> minVersion();
+
+  /// Versão liberada do app (nulo: nenhuma liberada ainda).
+  Future<AppRelease?> latestRelease();
 
   /// Entra e devolve o token da sessão e se a senha precisa ser trocada.
   Future<({String token, bool mustChangePassword})> login(String email, String password);
@@ -133,8 +137,25 @@ class HttpStaffApi implements StaffApi {
   Future<String> minVersion() async => (await _map('/staff-app/version'))['minVersion'] as String? ?? '0.0.0';
 
   @override
+  Future<AppRelease?> latestRelease() async {
+    try {
+      final json = await _map('/app-equipe/versao');
+      final version = json['version'];
+      final size = json['size'];
+      final sha256 = json['sha256'];
+      if (version is! String || size is! num || sha256 is! String) return null;
+      return (version: version, size: size.toInt(), sha256: sha256);
+    } on AppFailure catch (failure) {
+      // Nenhuma versão liberada ainda.
+      if (failure.code == 'FA560') return null;
+      rethrow;
+    }
+  }
+
+  @override
   Future<({String token, bool mustChangePassword})> login(String email, String password) async {
-    final json = await _map('/auth/login', body: {'email': email, 'password': password});
+    // "client" diz à central que a sessão é a do celular (30 dias sem uso).
+    final json = await _map('/auth/login', body: {'email': email, 'password': password, 'client': 'staff-app'});
     final token = json['token'];
     if (token is! String || token.isEmpty) throw AppFailure.unexpected;
     return (token: token, mustChangePassword: json['mustChangePassword'] == true);

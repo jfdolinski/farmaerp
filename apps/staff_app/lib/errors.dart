@@ -17,7 +17,7 @@ class AppFailure implements Exception {
   static const updateRequired = AppFailure(
     'FA543',
     'Este app precisa ser atualizado.',
-    'Atualize o Suri Equipe pela loja de aplicativos e abra de novo.',
+    'Toque em "Atualizar agora" para baixar e instalar a versão nova.',
   );
 
   /// O celular não tem digital nem rosto para usar.
@@ -50,6 +50,20 @@ class AppFailure implements Exception {
     'Permita o acesso do Suri Equipe à câmera nas configurações do celular, ou digite o código.',
   );
 
+  /// O download da versão nova falhou ou o arquivo não confere.
+  static const updateDownloadFailed = AppFailure(
+    'FA591',
+    'Não foi possível baixar a atualização do app.',
+    'Confira a internet do celular e tente de novo.',
+  );
+
+  /// O Android não abriu a instalação.
+  static const updateInstallFailed = AppFailure(
+    'FA592',
+    'O celular não abriu a instalação da atualização.',
+    'Permita que o Suri Equipe instale apps nas configurações do celular e tente de novo.',
+  );
+
   /// As que o app monta sozinho; um teste confere que são iguais às do catálogo.
   static const local = [
     unavailable,
@@ -61,6 +75,8 @@ class AppFailure implements Exception {
     locationDenied,
     locationFailed,
     cameraDenied,
+    updateDownloadFailed,
+    updateInstallFailed,
   ];
 
   final String code;

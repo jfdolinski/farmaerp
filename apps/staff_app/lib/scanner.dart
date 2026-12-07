@@ -11,18 +11,24 @@ typedef ScannerBuilder = Widget Function(BuildContext context, void Function(Str
 /// A câmera do celular lendo códigos de barras em linha (Code 128, o do DANFE e o EAN dos produtos).
 Widget cameraScanner(BuildContext context, void Function(String code) onCode) => _CameraScanner(onCode: onCode);
 
+/// A câmera lendo o QR Code de vínculo de "Minha conta".
+Widget cameraQrScanner(BuildContext context, void Function(String code) onCode) => _CameraScanner(onCode: onCode, qr: true);
+
 class _CameraScanner extends StatefulWidget {
-  const _CameraScanner({required this.onCode});
+  const _CameraScanner({required this.onCode, this.qr = false});
 
   final void Function(String code) onCode;
+
+  /// Lê QR Code em vez dos códigos de barras em linha.
+  final bool qr;
 
   @override
   State<_CameraScanner> createState() => _CameraScannerState();
 }
 
 class _CameraScannerState extends State<_CameraScanner> {
-  final _camera = MobileScannerController(
-    formats: const [BarcodeFormat.code128, BarcodeFormat.ean13, BarcodeFormat.ean8],
+  late final _camera = MobileScannerController(
+    formats: widget.qr ? const [BarcodeFormat.qrCode] : const [BarcodeFormat.code128, BarcodeFormat.ean13, BarcodeFormat.ean8],
     detectionSpeed: DetectionSpeed.normal,
   );
 
@@ -51,7 +57,7 @@ class _CameraScannerState extends State<_CameraScanner> {
           ),
         ),
         // Linha guia: o código comprido do DANFE precisa caber inteiro na largura.
-        const Center(child: FractionallySizedBox(widthFactor: 0.92, child: Divider(color: Colors.redAccent, thickness: 2))),
+        if (!widget.qr) const Center(child: FractionallySizedBox(widthFactor: 0.92, child: Divider(color: Colors.redAccent, thickness: 2))),
         Positioned(
           right: 4,
           bottom: 4,

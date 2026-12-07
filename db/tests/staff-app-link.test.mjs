@@ -53,6 +53,8 @@ describe('vínculo do app do funcionário por código', () => {
 
     expect(await redeem(code, token)).toEqual({ mustChangePassword: false });
     const session = await ownerPool.query('SELECT user_id, revoked_at FROM user_session WHERE token_hash = $1', [token]);
+    // A sessão do vínculo é a do celular (30 dias sem uso).
+    expect((await ownerPool.query('SELECT long_lived FROM user_session WHERE token_hash = $1', [token])).rows[0].long_lived).toBe(true);
     expect(session.rows).toEqual([{ user_id: a.admin.id, revoked_at: null }]);
     const events = await ownerPool.query(
       `SELECT event_type, host(ip_address) AS ip FROM auth_event WHERE user_id = $1 AND event_type LIKE 'app_link%' ORDER BY created_at DESC LIMIT 2`,

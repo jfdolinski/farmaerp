@@ -186,6 +186,8 @@ Documento de estruturação da base do sistema. Stack: Flutter (PDV, multiplataf
 - Serviço de atualizações na VPS, arquivos assinados; PDV baixa em segundo plano e aplica só em momento seguro (fechamento de caixa ou próxima abertura), com migração do SQLite e retorno à versão anterior em caso de falha.
 - Liberação gradual pela retaguarda e visão da versão de cada terminal.
 - Apps de celular pela Play Store com atualização dentro do app e versão mínima obrigatória.
+- Suri Equipe (APK fora da loja): ao abrir, o app consulta a versão liberada na Plataforma, baixa o arquivo em segundo plano, confere o tamanho e o resumo SHA-256 do arquivo e oferece instalar; o Android sempre pede a confirmação da pessoa. Abaixo da versão mínima, a atualização é obrigatória.
+- Sessão do Suri Equipe: a entrada feita no app (e-mail e senha ou vínculo por Minha conta, lendo o QR Code pela câmera do próprio app ou digitando o código) vale 30 dias sem uso e se renova a cada uso; cai se a pessoa for desativada, trocar a senha ou encerrar a sessão. As liberações continuam pedindo digital, rosto ou senha.
 
 ## Pendências
 
