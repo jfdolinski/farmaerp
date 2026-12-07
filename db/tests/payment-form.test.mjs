@@ -245,55 +245,101 @@ function cpf() {
   return [...base, first, digit([...base, first])].join('');
 }
 
-describe('Pix por QR Code', () => {
-  const pix = (extra = {}) => ({ name: `Pix QR ${tag()}`, kind: 'pix', pix_key: 'Loja@Exemplo.test', pix_name: 'Farmácia São João', pix_city: 'Curitiba', ...extra });
+describe('Pix por QR Code, por filial', () => {
+  const account = (extra = {}) => ({ branch_id: null, pix_key: 'Loja@Exemplo.test', pix_name: 'Farmácia São João', pix_city: 'Curitiba', ...extra });
+  const pix = (accounts = [account()], extra = {}) => ({ name: `Pix QR ${tag()}`, kind: 'pix', pix: accounts, ...extra });
+  const accountsOf = async (id) => (await ownerPool.query(
+    'SELECT branch_id, pix_key, pix_name, pix_city, deleted_at IS NOT NULL AS removed FROM payment_form_pix WHERE payment_form_id = $1 ORDER BY id', [id],
+  )).rows;
 
-  it('guarda chave limpa, nome e cidade sem acento; histórico e lista trazem o Pix', async () => {
-    const id = await save(a.admin, pix());
-    expect(await row(id)).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
-    expect((await list(a.admin)).find((f) => f.id === id)).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
-    expect((await history(a.admin, id))[0].data).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao' });
+  it('guarda a conta padrão e as das filiais, limpas; lista e histórico trazem as contas com a filial', async () => {
+    const id = await save(a.admin, pix([account(), account({ branch_id: a.branch2.id, pix_key: '+55 (41) 99999-0000', pix_name: 'Filial Dois', pix_city: 'Sao Jose' })]));
+    expect(await accountsOf(id)).toEqual([
+      { branch_id: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba', removed: false },
+      { branch_id: a.branch2.id, pix_key: '+5541999990000', pix_name: 'Filial Dois', pix_city: 'Sao Jose', removed: false },
+    ]);
+    const listed = (await list(a.admin)).find((f) => f.id === id).pix;
+    expect(listed).toEqual([
+      { branch_id: null, branch_name: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' },
+      { branch_id: a.branch2.id, branch_name: a.branch2.name, pix_key: '+5541999990000', pix_name: 'Filial Dois', pix_city: 'Sao Jose' },
+    ]);
+    expect((await history(a.admin, id))[0].data.pix).toEqual(listed);
 
     // Cada tipo de chave, como o banco guarda.
     const document = cpf();
-    const kinds = [
+    for (const [typed, stored] of [
       [`${document.slice(0, 3)}.${document.slice(3, 6)}.${document.slice(6, 9)}-${document.slice(9)}`, document],
-      ['+55 (41) 99999-0000', '+5541999990000'],
       ['123E4567-E12B-12D1-A456-426655440000', '123e4567-e12b-12d1-a456-426655440000'],
-    ];
-    for (const [typed, stored] of kinds) {
-      const other = await save(a.admin, pix({ pix_key: typed }));
-      expect((await row(other)).pix_key, typed).toBe(stored);
+    ]) {
+      const other = await save(a.admin, pix([account({ pix_key: typed })]));
+      expect((await accountsOf(other))[0].pix_key, typed).toBe(stored);
     }
 
-    // Sem a chave, o Pix fica sem QR Code: nome e cidade também saem.
+    // A lista substitui: conta que sai é tirada (exclusão lógica), a que muda é atualizada, sem chave sai.
     const name = (await row(id)).name;
-    await save(a.admin, pix({ name, pix_key: '  ' }), id);
-    expect(await row(id)).toMatchObject({ pix_key: null, pix_name: null, pix_city: null });
+    await save(a.admin, pix([account({ pix_city: 'Londrina' }), account({ branch_id: a.branch2.id, pix_key: ' ' })], { name }), id);
+    const after = await accountsOf(id);
+    expect(after.filter((x) => !x.removed)).toEqual([{ branch_id: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Londrina', removed: false }]);
+    expect(after.filter((x) => x.removed).map((x) => x.branch_id)).toEqual([a.branch2.id]);
+    // A filial pode voltar a ter conta.
+    await save(a.admin, pix([account(), account({ branch_id: a.branch2.id })], { name }), id);
+    expect((await accountsOf(id)).filter((x) => !x.removed)).toHaveLength(2);
+    // Sem a lista, as contas saem; a forma pode deixar de ser PIX.
+    await save(a.admin, { name, kind: 'pix' }, id);
+    expect((await accountsOf(id)).filter((x) => !x.removed)).toEqual([]);
   });
 
-  it('recusa chave, nome ou cidade inválidos e Pix fora do tipo PIX', async () => {
-    // CPF com o último dígito trocado: nunca vale.
+  it('recusa conta inválida, filial repetida ou de outro grupo e conta fora do PIX', async () => {
     const document = cpf();
     const wrongCpf = `${document.slice(0, 10)}${(Number(document[10]) + 1) % 10}`;
-    for (const bad of [
-      { pix_key: 'sem-arroba' }, { pix_key: '41999990000' /* celular sem +55 */ }, { pix_key: '+1 555 1234567' },
-      { pix_key: `${'a'.repeat(70)}@exemplo.test` }, { pix_name: '' }, { pix_name: 'N'.repeat(26) }, { pix_city: 'C'.repeat(16) },
-      { pix_city: null }, { pix_name: 'Loja ★' }, { kind: 'cash' }, { pix_key: wrongCpf },
+    for (const accounts of [
+      [account({ pix_key: 'sem-arroba' })], [account({ pix_key: '41999990000' })], [account({ pix_key: wrongCpf })],
+      [account({ pix_name: '' })], [account({ pix_name: 'N'.repeat(26) })], [account({ pix_city: 'C'.repeat(16) })], [account({ pix_city: null })],
+      [account(), account()], [account({ branch_id: a.branch1.id }), account({ branch_id: a.branch1.id })],
+      [account({ branch_id: b.branch1.id })], [account({ branch_id: 'filial' })], ['texto'],
     ]) {
-      await expect(save(a.admin, pix(bad)), JSON.stringify(bad)).rejects.toSatisfy(hasCode('FA017'));
+      await expect(save(a.admin, pix(accounts)), JSON.stringify(accounts)).rejects.toSatisfy(hasCode('FA017'));
     }
-    // Direto na tabela, a regra também vale.
+    await expect(save(a.admin, pix([account()], { kind: 'cash' }))).rejects.toSatisfy(hasCode('FA017'));
+    await expect(save(a.admin, { ...pix(), pix: 'texto' })).rejects.toSatisfy(hasCode('FA017'));
+    // Direto na tabela, as regras também valem.
     const id = await save(a.admin, pix());
-    await expect(ownerPool.query("UPDATE payment_form SET pix_city = NULL WHERE id = $1", [id])).rejects.toThrow(/payment_form_pix_check/);
-    await expect(ownerPool.query("UPDATE payment_form SET kind = 'cash' WHERE id = $1", [id])).rejects.toThrow(/payment_form_pix_check/);
+    await expect(ownerPool.query("UPDATE payment_form SET kind = 'cash' WHERE id = $1", [id])).rejects.toSatisfy(hasCode('FA017'));
+    await expect(ownerPool.query("UPDATE payment_form_pix SET pix_city = 'C' || repeat('x', 20) WHERE payment_form_id = $1", [id]))
+      .rejects.toThrow(/payment_form_pix_data_check/);
+    const cash = await save(a.admin, { name: `Dinheiro ${tag()}`, kind: 'cash' });
+    await expect(ownerPool.query(
+      "INSERT INTO payment_form_pix (economic_group_id, payment_form_id, pix_key, pix_name, pix_city) VALUES ($1, $2, 'k@x.test', 'A', 'B')",
+      [a.group.id, cash],
+    )).rejects.toSatisfy(hasCode('FA017'));
+    await expect(asUser(a.admin, "UPDATE payment_form_pix SET pix_city = 'X' WHERE payment_form_id = $1 RETURNING id", [id])).rejects.toThrow();
+    // Outro grupo não vê as contas.
+    expect(await asUser(b.admin, 'SELECT id FROM v_payment_form_pix WHERE payment_form_id = $1', [id])).toEqual([]);
   });
 
-  it('desce para o caixa só quando tem a chave', async () => {
-    const withQr = await save(a.admin, pix());
+  it('cada caixa recebe a conta da filial dele, ou a padrão; sem nenhuma, sem QR; mudança desce de novo', async () => {
+    const id = await save(a.admin, pix([account(), account({ branch_id: a.branch2.id, pix_name: 'Filial Dois' })]));
+    const first1 = await pull(a.terminal1);
+    const first2 = await pull(a.terminal2);
+    expect(formsIn(first1).get(id)).toMatchObject({ kind: 'pix', pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
+    expect(formsIn(first2).get(id)).toMatchObject({ pix_name: 'Filial Dois' });
+
+    // Só a conta da filial 2: a filial 1 fica sem QR (a mudança desce para os dois).
+    const name = (await row(id)).name;
+    await save(a.admin, pix([account({ branch_id: a.branch2.id, pix_name: 'Filial Dois' })], { name }), id);
+    const step1 = formsIn(await pull(a.terminal1, first1.until));
+    expect(step1.has(id)).toBe(true);
+    expect(step1.get(id)).not.toHaveProperty('pix_key');
+    expect(formsIn(await pull(a.terminal2, first2.until)).get(id)).toMatchObject({ pix_name: 'Filial Dois' });
+
     const without = await save(a.admin, { name: `Pix sem QR ${tag()}`, kind: 'pix' });
-    const forms = formsIn(await pull(a.terminal1));
-    expect(forms.get(withQr)).toMatchObject({ kind: 'pix', pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
-    expect(forms.get(without)).not.toHaveProperty('pix_key');
+    expect(formsIn(await pull(a.terminal1)).get(without)).not.toHaveProperty('pix_key');
+  });
+
+  it('as colunas do Pix na própria forma saíram (a conta fica só por filial)', async () => {
+    const columns = (await ownerPool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'payment_form' AND column_name LIKE 'pix%'",
+    )).rows;
+    expect(columns).toEqual([]);
   });
 });

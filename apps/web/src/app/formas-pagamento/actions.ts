@@ -21,6 +21,16 @@ function numberValue(raw: string): number | string {
   return Number.isNaN(parsed) ? raw : parsed;
 }
 
+/** Contas do Pix por filial, montadas pela tela (JSON). Vazio: sem QR Code. Fora do formato vai como veio, para o banco recusar. */
+function pixAccounts(raw: string): unknown {
+  if (raw === "") return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
 /** Inclui (sem id) ou altera. As regras (nome repetido, bandeira só em cartão, tipo usado) ficam no banco. */
 export async function savePaymentForm(_previous: PaymentFormState, form: FormData): Promise<PaymentFormState> {
   const id = text(form, "id");
@@ -33,9 +43,7 @@ export async function savePaymentForm(_previous: PaymentFormState, form: FormDat
     settlement_days: numberValue(text(form, "settlement_days")),
     position: numberValue(text(form, "position")),
     // Sem a chave (ou fora do PIX), o banco tira o QR Code: nome e cidade saem junto.
-    pix_key: text(form, "pix_key"),
-    pix_name: text(form, "pix_name"),
-    pix_city: text(form, "pix_city"),
+    pix: pixAccounts(text(form, "pix")),
     ...(id ? { active: text(form, "active") === "true" } : {}),
   };
   const result = id
