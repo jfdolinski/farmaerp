@@ -90,6 +90,43 @@ export class ProductAbcController {
     );
   }
 
+  /**
+   * Calculadora: refaz a curva da filial com as vendas reais e parâmetros de teste (período, data
+   * final, faixas e expediente). Nada é gravado; o banco confere quem configura a filial.
+   */
+  @Post('simulate/:branchId')
+  @HttpCode(200)
+  async simulate(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const body = asBody(rawBody);
+    const data: Record<string, unknown> = mins(body);
+    if (typeof body.periodDays !== 'number' || !Number.isInteger(body.periodDays) || body.periodDays < 0 || body.periodDays > 999) throw new AppError('FA584');
+    data.periodDays = body.periodDays;
+    if (body.endOn !== undefined && body.endOn !== null) {
+      if (typeof body.endOn !== 'string' || !DATE.test(body.endOn)) throw new AppError('FA584');
+      data.endOn = body.endOn;
+    }
+    if (body.calendar !== undefined && body.calendar !== null) {
+      const calendar = asBody(body.calendar);
+      const modes: Record<string, string> = {};
+      for (const field of WEEK) {
+        const mode = calendar[field];
+        if (typeof mode !== 'string' || !MODES.includes(mode)) throw new AppError('FA584');
+        modes[field] = mode;
+      }
+      data.calendar = modes;
+    }
+    const search = body.search;
+    if (search !== undefined && search !== null && (typeof search !== 'string' || search.length > 100)) throw new AppError('FA005');
+    if (body.onlyChanged !== undefined && typeof body.onlyChanged !== 'boolean') throw new AppError('FA005');
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ r: unknown }>('SELECT app.product_abc_simulate($1, $2::jsonb, $3, $4) AS r', [
+          branch, JSON.stringify(data), typeof search === 'string' ? search.trim() || null : null, body.onlyChanged === true,
+        ])).rows[0].r,
+    );
+  }
+
   /** Produtos da curva (A, B, C ou D; sem curva, todas) na filial, com busca por nome, código ou código de barras. */
   @Get('products')
   products(@Query('branch') branch: string | undefined, @Query('curve') curve: string | undefined, @Query('q') search: string | undefined) {

@@ -413,6 +413,104 @@ describe('parâmetros e telas', () => {
   });
 });
 
+describe('calculadora (simulação)', () => {
+  // Período de 120 dias terminando na véspera do "agora" dos testes; expediente aberto todos os dias.
+  const END = new Date(NOW.getTime() - DAY).toISOString().slice(0, 10);
+  const BASE = { periodDays: 120, endOn: END, aMin: 10, bMin: 5, cMin: 2, dMin: 0.01, calendar: OPEN };
+  const simulate = async (data, search = null, onlyChanged = false, user = manager, branch = a.branch1.id) =>
+    (await asUser(user, 'SELECT app.product_abc_simulate($1, $2::jsonb, $3, $4) AS r', [branch, JSON.stringify(data), search, onlyChanged]))[0].r;
+  const row = (result, product) => result.products.find((item) => item.id === product);
+  const snapshot = async () => (await ownerPool.query(
+    `SELECT (SELECT count(*)::int FROM product_abc_event WHERE branch_id = $1) AS events,
+            (SELECT md5(string_agg(product_id::text || coalesce(curve, '-') || monthly_average::text, ',' ORDER BY product_id)) FROM product_abc WHERE branch_id = $1) AS curves,
+            (SELECT md5(row(s.period_days, s.a_min, s.b_min, s.c_min, s.d_min)::text) FROM product_abc_setting s WHERE s.branch_id = $1 AND s.deleted_at IS NULL) AS setting,
+            (SELECT md5(row(c.sunday, c.saturday, c.monday, c.holiday)::text) FROM branch_calendar c WHERE c.branch_id = $1 AND c.deleted_at IS NULL) AS calendar`,
+    [a.branch1.id])).rows[0];
+
+  it('refaz a conta com as vendas reais: período, dias úteis, média e curva de cada produto, sem gravar nada', async () => {
+    const before = await snapshot();
+    const result = await simulate(BASE);
+    expect(result).toMatchObject({ periodDays: 120, periodTo: END, workingDays: 120, fullDays: 120, halfDays: 0, closedDays: 0 });
+    expect(result.periodFrom).toBe(new Date(NOW.getTime() - 120 * DAY).toISOString().slice(0, 10));
+    expect(row(result, pA)).toMatchObject({ quantity: 40, average: 10, simulatedCurve: 'A', categoryRule: false, aMin: 10, dMin: 0.01 });
+    expect(row(result, pB)).toMatchObject({ quantity: 20, average: 5, simulatedCurve: 'B' });
+    expect(row(result, pC)).toMatchObject({ quantity: 8, average: 2, simulatedCurve: 'C' });
+    expect(row(result, pD)).toMatchObject({ quantity: 1, average: 0.25, simulatedCurve: 'D' });
+    expect(row(result, pReturned)).toMatchObject({ quantity: 7, average: 1.75, simulatedCurve: 'D' });
+    expect(row(result, pImported)).toMatchObject({ quantity: 8, simulatedCurve: 'C' });
+    // A curva de hoje é a gravada.
+    expect(row(result, pA).currentCurve).toBe((await curveOf(pA))?.curve ?? null);
+    // Cancelada e vendida depois do fim do período: sem venda na conta.
+    for (const product of [pCanceled, pToday]) expect(row(result, product)?.quantity ?? 0).toBe(0);
+    // As contagens fecham com o total, e a lista vem da maior média para a menor.
+    const sum = (counts) => counts.A + counts.B + counts.C + counts.D + counts.none;
+    expect(sum(result.simulated)).toBe(result.total);
+    expect(sum(result.current)).toBe(result.total);
+    expect(result.listed).toBe(result.total);
+    const averages = result.products.map((item) => item.average);
+    expect(averages).toEqual([...averages].sort((x, y) => y - x));
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('faixas de teste mudam a curva simulada; "só os que mudam" e a busca filtram a lista, não as contagens', async () => {
+    const result = await simulate({ ...BASE, aMin: 4, bMin: 2, cMin: 1, dMin: 0.5 });
+    expect(row(result, pB).simulatedCurve).toBe('A');
+    expect(row(result, pC).simulatedCurve).toBe('B');
+    expect(row(result, pReturned).simulatedCurve).toBe('C');
+    expect(row(result, pD).simulatedCurve).toBeNull();
+    expect(result.mins).toEqual({ aMin: 4, bMin: 2, cMin: 1, dMin: 0.5 });
+    const changed = await simulate({ ...BASE, aMin: 4, bMin: 2, cMin: 1, dMin: 0.5 }, null, true);
+    expect(changed.total).toBe(result.total);
+    expect(changed.changed).toBe(result.changed);
+    expect(changed.listed).toBe(result.changed);
+    expect(changed.products.every((item) => item.currentCurve !== item.simulatedCurve)).toBe(true);
+    const name = (await ownerPool.query('SELECT display_name FROM product WHERE id = $1', [pC])).rows[0].display_name;
+    const found = await simulate(BASE, name);
+    expect(found.products.map((item) => item.id)).toEqual([pC]);
+    expect(found.total).toBe(result.total);
+  });
+
+  it('expediente e período de teste: menos dias úteis aumentam a média; o período menor deixa vendas de fora', async () => {
+    const result = await simulate({ ...BASE, calendar: { ...OPEN, sunday: 'closed', saturday: 'half', holiday: 'closed' } });
+    expect(result.fullDays + result.halfDays + result.closedDays).toBe(120);
+    expect(result.workingDays).toBe(result.fullDays + result.halfDays * 0.5);
+    expect(result.workingDays).toBeLessThan(120);
+    expect(row(result, pB).average).toBeGreaterThan(5);
+    expect(row(result, pB).average).toBeCloseTo(20 / result.workingDays * 30, 4);
+    // Sem o expediente nos dados, vale o gravado da filial.
+    const saved = await simulate({ ...BASE, calendar: undefined });
+    expect(saved.workingDays).toBe(await workingDays(a.branch1.id, saved.periodFrom, saved.periodTo));
+    // 30 dias terminando 11 dias antes: a venda do B (10 dias atrás) e as do A ficam de fora.
+    const short = await simulate({ ...BASE, periodDays: 30, endOn: new Date(NOW.getTime() - 11 * DAY).toISOString().slice(0, 10) });
+    expect(short.workingDays).toBe(30);
+    expect(row(short, pB)?.quantity ?? 0).toBe(0);
+    expect(row(short, pReturned)).toMatchObject({ quantity: 7, average: 7 });
+  });
+
+  it('a exceção da subcategoria continua valendo na simulação', async () => {
+    await asUser(manager, 'SELECT app.set_product_abc_category_rule($1, $2, $3::jsonb)', [a.branch1.id, subcategory, JSON.stringify({ aMin: 0.2, bMin: 0.15, cMin: 0.1, dMin: 0.05 })]);
+    const result = await simulate(BASE);
+    expect(row(result, pD)).toMatchObject({ average: 0.25, simulatedCurve: 'A', categoryRule: true, aMin: 0.2, dMin: 0.05 });
+    expect(row(result, pA)).toMatchObject({ categoryRule: false, aMin: 10 });
+    await asUser(manager, 'SELECT app.set_product_abc_category_rule($1, $2, NULL)', [a.branch1.id, subcategory]);
+  });
+
+  it('dados inválidos e quem não pode', async () => {
+    const tomorrow = new Date(Date.now() + DAY).toISOString().slice(0, 10);
+    for (const data of [
+      { ...BASE, periodDays: 6 }, { ...BASE, periodDays: 731 }, { ...BASE, periodDays: '120' }, { ...BASE, bMin: 12 }, { ...BASE, dMin: 0 },
+      { ...BASE, endOn: tomorrow }, { ...BASE, endOn: '2026-02-31' }, { ...BASE, endOn: 'ontem' },
+      { ...BASE, calendar: { ...OPEN, sunday: 'talvez' } }, { ...BASE, calendar: { sunday: 'full' } }, { ...BASE, calendar: 'full' },
+    ]) {
+      await expect(simulate(data)).rejects.toSatisfy(hasCode('FA584'));
+    }
+    await expect(asUser(manager, 'SELECT app.product_abc_simulate($1, $2::jsonb)', [a.branch1.id, '[]'])).rejects.toSatisfy(hasCode('FA584'));
+    await expect(simulate(BASE, null, false, manager, a.branch2.id)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(simulate(BASE, null, false, a.oneBranchUser)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(simulate(BASE, null, false, b.admin)).rejects.toSatisfy(hasCode('FA002'));
+  });
+});
+
 describe('rotina', () => {
   it('só a rotina roda; cada curva no seu intervalo', async () => {
     await expect(asUser(a.admin, 'SELECT app.product_abc_run_due(now())')).rejects.toSatisfy(hasCode('FA002'));
