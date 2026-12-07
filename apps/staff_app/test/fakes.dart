@@ -2,6 +2,7 @@ import 'package:staff_app/api.dart';
 import 'package:staff_app/device.dart';
 import 'package:staff_app/errors.dart';
 import 'package:staff_app/location.dart';
+import 'package:staff_app/media.dart';
 import 'package:staff_app/session.dart';
 import 'package:staff_app/updater.dart';
 
@@ -249,6 +250,79 @@ class FakeApi implements StaffApi {
     }
     return {'pending': pending, 'done': pending == 0};
   }
+
+  // Suporte: a conversa da pessoa, como a central a guarda.
+  String supportStatus = 'none';
+  String? supportAttendant;
+  int supportReadSeq = 0;
+  int supportUnreadCount = 0;
+  final supportMessages = <Map<String, dynamic>>[];
+  Object? supportError;
+  Object? supportSendError;
+  final supportQueries = <({int? after, bool read})>[];
+  final supportSent = <({String id, String? body, MediaFile? file})>[];
+  int _supportSeq = 100;
+
+  /// Mensagem que o suporte mandou (ou que já estava na conversa).
+  Map<String, dynamic> supportMessage(String body, {bool fromSupport = true, String kind = 'text', Map<String, dynamic>? file, String? id}) {
+    final message = {
+      'id': id ?? 'm-${_supportSeq + 1}',
+      'seq': ++_supportSeq,
+      'fromSupport': fromSupport,
+      'authorName': fromSupport ? 'Carla do Suporte' : 'Ana',
+      'kind': kind,
+      'body': body,
+      'sentAt': '2026-12-07T14:05:00Z',
+      'file': file,
+    };
+    supportMessages.add(message);
+    return message;
+  }
+
+  @override
+  Future<int> supportUnread(String token) async => supportError == null ? supportUnreadCount : _fail(supportError!);
+
+  @override
+  Future<Map<String, dynamic>> supportChat(String token, {int? after, required bool read}) async {
+    supportQueries.add((after: after, read: read));
+    if (supportError != null) _fail(supportError!);
+    if (read) supportUnreadCount = 0;
+    return {
+      'status': supportStatus,
+      'supportReadSeq': supportReadSeq,
+      'attendantName': supportAttendant,
+      'messages': [for (final message in supportMessages) if ((message['seq'] as int) > (after ?? 0)) message],
+    };
+  }
+
+  Map<String, dynamic> _supportStore(String id, String kind, String body, Map<String, dynamic>? file) {
+    if (supportSendError != null) _fail(supportSendError!);
+    for (final message in supportMessages) {
+      if (message['id'] == id) return message;
+    }
+    if (supportStatus == 'none' || supportStatus == 'closed') supportStatus = 'waiting';
+    return supportMessage(body, fromSupport: false, kind: kind, file: file, id: id);
+  }
+
+  @override
+  Future<Map<String, dynamic>> sendSupportText(String token, {required String id, required String body}) async {
+    supportSent.add((id: id, body: body, file: null));
+    return _supportStore(id, 'text', body, null);
+  }
+
+  @override
+  Future<Map<String, dynamic>> sendSupportFile(String token, {required String id, required MediaFile file}) async {
+    supportSent.add((id: id, body: null, file: file));
+    return _supportStore(id, file.kind, '', {'mime': file.mime, 'size': 1000, 'durationSeconds': file.durationSeconds, 'expired': false});
+  }
+
+  @override
+  SupportAttachment supportAttachment(String token, {required String messageId, required String kind, int? durationSeconds}) => SupportAttachment(
+    kind: kind,
+    uri: Uri.parse('https://api.exemplo/staff-app/support/messages/$messageId/file'),
+    headers: {'Authorization': 'Bearer $token'},
+    durationSeconds: durationSeconds,
+  );
 }
 
 class MemoryDeviceStore implements DeviceStore {
@@ -319,5 +393,48 @@ class FakeUpdater implements AppUpdater {
   Future<void> install(String path) async {
     if (installError != null) throw installError!;
     installs.add(path);
+  }
+}
+
+/// Câmera, galeria e microfone de teste.
+class FakeMedia implements SupportMedia {
+  MediaFile? image = const MediaFile(path: '/tmp/foto.jpg', kind: 'image', mime: 'image/jpeg');
+  MediaFile? video = const MediaFile(path: '/tmp/video.mp4', kind: 'video', mime: 'video/mp4');
+  Object? pickError;
+  Object? recordError;
+  bool recording = false;
+  int cancelled = 0;
+  final picks = <String>[];
+
+  @override
+  Future<MediaFile?> pickImage({required bool camera}) async {
+    picks.add('image ${camera ? 'camera' : 'gallery'}');
+    if (pickError != null) throw pickError!;
+    return image;
+  }
+
+  @override
+  Future<MediaFile?> pickVideo({required bool camera}) async {
+    picks.add('video ${camera ? 'camera' : 'gallery'}');
+    if (pickError != null) throw pickError!;
+    return video;
+  }
+
+  @override
+  Future<void> startRecording() async {
+    if (recordError != null) throw recordError!;
+    recording = true;
+  }
+
+  @override
+  Future<MediaFile> stopRecording(int seconds) async {
+    recording = false;
+    return MediaFile(path: '/tmp/audio.m4a', kind: 'audio', mime: 'audio/mp4', durationSeconds: seconds);
+  }
+
+  @override
+  Future<void> cancelRecording() async {
+    recording = false;
+    cancelled++;
   }
 }

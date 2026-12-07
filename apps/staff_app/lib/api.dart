@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import 'errors.dart';
 import 'updater.dart';
 import 'location.dart';
+import 'media.dart';
 
 /// Quem está no app: o que a central devolve em /auth/me.
 class StaffUser {
@@ -94,13 +96,37 @@ abstract class StaffApi {
 
   /// Lança (ou corrige) a quantidade contada de um produto. Devolve quantos faltam (pending) e se acabou (done).
   Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity});
+
+  /// Suporte: quantas mensagens do suporte a pessoa ainda não leu.
+  Future<int> supportUnread(String token);
+
+  /// Suporte: a situação da conversa (status), até onde o suporte leu (supportReadSeq) e as mensagens
+  /// (messages) depois da posição [after]. Com [read], a tela está aberta e tudo fica lido.
+  Future<Map<String, dynamic>> supportChat(String token, {int? after, required bool read});
+
+  /// Suporte: envia um texto. O mesmo [id] reenviado não grava de novo. Devolve a mensagem.
+  Future<Map<String, dynamic>> sendSupportText(String token, {required String id, required String body});
+
+  /// Suporte: envia imagem, áudio ou vídeo. O mesmo [id] reenviado não grava de novo. Devolve a mensagem.
+  Future<Map<String, dynamic>> sendSupportFile(String token, {required String id, required MediaFile file});
+
+  /// Suporte: onde baixar o anexo de uma mensagem, com a sessão.
+  SupportAttachment supportAttachment(String token, {required String messageId, required String kind, int? durationSeconds});
 }
 
 class HttpStaffApi implements StaffApi {
-  HttpStaffApi({required this.baseUrl, http.Client? client, this.timeout = const Duration(seconds: 20)}) : _client = client ?? http.Client();
+  HttpStaffApi({
+    required this.baseUrl,
+    http.Client? client,
+    this.timeout = const Duration(seconds: 20),
+    this.uploadTimeout = const Duration(minutes: 5),
+  }) : _client = client ?? http.Client();
 
   final String baseUrl;
   final Duration timeout;
+
+  /// Prazo do envio de um anexo.
+  final Duration uploadTimeout;
   final http.Client _client;
 
   Future<Object?> _request(String path, {String? token, Map<String, Object?>? body}) async {
@@ -113,6 +139,11 @@ class HttpStaffApi implements StaffApi {
     } catch (_) {
       throw AppFailure.unavailable;
     }
+    return _decode(response);
+  }
+
+  /// A resposta da central: o conteúdo, ou o erro dela como falha.
+  Object? _decode(http.Response response) {
     Object? json;
     try {
       json = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
@@ -245,4 +276,55 @@ class HttpStaffApi implements StaffApi {
   @override
   Future<Map<String, dynamic>> setSampleCountItem(String token, {required String itemId, required num quantity}) =>
       _map('/staff-app/sample-counts/items/$itemId', token: token, body: {'quantity': quantity});
+
+  @override
+  Future<int> supportUnread(String token) async => ((await _map('/staff-app/support/unread', token: token))['unread'] as num?)?.toInt() ?? 0;
+
+  @override
+  Future<Map<String, dynamic>> supportChat(String token, {int? after, required bool read}) =>
+      _map('/staff-app/support?read=${read ? 1 : 0}${after == null ? '' : '&after=$after'}', token: token);
+
+  @override
+  Future<Map<String, dynamic>> sendSupportText(String token, {required String id, required String body}) =>
+      _map('/staff-app/support/messages', token: token, body: {'id': id, 'body': body});
+
+  @override
+  Future<Map<String, dynamic>> sendSupportFile(String token, {required String id, required MediaFile file}) async {
+    final source = File(file.path);
+    final int size;
+    try {
+      size = await source.length();
+    } catch (_) {
+      throw AppFailure.unexpected;
+    }
+    // Conferido antes de gastar a internet da pessoa; a central confere de novo.
+    if (size > supportFileLimit(file.kind) || (file.durationSeconds ?? 0) > supportAudioLimitSeconds) throw AppFailure.supportFileTooLarge;
+    final duration = file.durationSeconds;
+    final request = http.StreamedRequest(
+      'PUT',
+      Uri.parse('$baseUrl/staff-app/support/messages/${Uri.encodeComponent(id)}/file?kind=${file.kind}${duration == null ? '' : '&duration=$duration'}'),
+    )
+      ..headers['Authorization'] = 'Bearer $token'
+      ..headers['Content-Type'] = file.mime
+      ..contentLength = size;
+    final http.Response response;
+    try {
+      // O arquivo vai aos poucos, sem carregar inteiro na memória; vídeo em rede lenta demora.
+      unawaited(source.openRead().pipe(request.sink).catchError((Object _) => request.sink.close()));
+      response = await http.Response.fromStream(await _client.send(request)).timeout(uploadTimeout);
+    } catch (_) {
+      throw AppFailure.unavailable;
+    }
+    final json = _decode(response);
+    if (json is! Map<String, dynamic>) throw AppFailure.unexpected;
+    return json;
+  }
+
+  @override
+  SupportAttachment supportAttachment(String token, {required String messageId, required String kind, int? durationSeconds}) => SupportAttachment(
+    kind: kind,
+    uri: Uri.parse('$baseUrl/staff-app/support/messages/${Uri.encodeComponent(messageId)}/file'),
+    headers: {'Authorization': 'Bearer $token'},
+    durationSeconds: durationSeconds,
+  );
 }

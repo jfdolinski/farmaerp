@@ -4,6 +4,7 @@ import 'api.dart';
 import 'app.dart';
 import 'device.dart';
 import 'location.dart';
+import 'media.dart';
 import 'session.dart';
 import 'updater.dart';
 
@@ -25,6 +26,7 @@ void main() {
       locator: PhoneLocator(),
       alerter: PhoneAlerter(),
       updater: AndroidUpdater(baseUrl: _apiUrl),
+      media: DeviceMedia(),
     ),
   ));
 }

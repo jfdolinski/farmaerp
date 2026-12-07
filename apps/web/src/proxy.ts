@@ -16,6 +16,8 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // O cadastro (/cadastro) é aberto, como a tela de entrada. O download do Suri Equipe (/app-equipe)
-  // também: o celular que lê o QR Code ainda não tem sessão.
-  matcher: ["/((?!login|cadastro|app-equipe|api/health|_next/static|_next/image|favicon.ico).*)"],
+  // também: o celular que lê o QR Code ainda não tem sessão. O envio de anexo do suporte
+  // (/plataforma/suporte/envio) fica de fora porque o proxy guarda o corpo na memória e corta em
+  // 10 MB (um vídeo tem até 50 MB); a rota confere o cookie ela mesma e a API confere a sessão.
+  matcher: ["/((?!login|cadastro|app-equipe|api/health|plataforma/suporte/envio/|_next/static|_next/image|favicon.ico).*)"],
 };
