@@ -160,15 +160,15 @@ class _Body extends StatelessWidget {
       ),
       PdvFigure(
         key: const Key('product-info-stock'),
-        label: 'Estoque na cópia local',
+        label: 'Estoque local',
         value: stock == null ? 'Sem saldo' : formatMilli(stock),
         muted: stock == null,
       ),
       if (snapshot != null) ...[
         for (final (key, label, value) in [
-          ('min', 'Menor da concorrência', competitorMin),
-          ('average', 'Média da concorrência', competitorAverage),
-          ('max', 'Maior da concorrência', competitorMax),
+          ('min', 'Menor concorrente', competitorMin),
+          ('average', 'Média concorrentes', competitorAverage),
+          ('max', 'Maior concorrente', competitorMax),
         ])
           PdvFigure(
             key: Key('product-info-competitor-$key'),
@@ -247,9 +247,7 @@ class _Body extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              PdvFigureGrid(
                 children: [
                   for (var i = 0; i < cards.length; i += 1)
                     PdvAppear(delay: PdvMotion.stagger * i, child: cards[i]),

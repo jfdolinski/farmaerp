@@ -293,8 +293,8 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   Widget _list() {
     if (_loading) return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator());
     if (_error != null) return Text(_error!, key: const Key('sales-error'), style: const TextStyle(fontSize: 16));
-    return SingleChildScrollView(
-      child: PdvTable(
+    return PdvTable(
+      fill: true,
         key: const Key('sales-table'),
         title: _truncated ? 'Vendas (as ${_rows.length} mais recentes; diminua o período para ver as outras)' : 'Vendas',
         empty: _searched ? 'Nenhuma venda nem orçamento com estes filtros.' : 'Escolha os filtros e busque.',
@@ -319,7 +319,6 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
               row['mine'] == true ? 'Este caixa' : '${row['terminal'] ?? ''}',
             ],
         ],
-      ),
     );
   }
 
@@ -361,8 +360,8 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
       spacing: 12,
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            child: PdvTable(
+          child: PdvTable(
+            fill: true,
               key: const Key('sales-items'),
               title: 'Itens',
               empty: 'Sem itens.',
@@ -384,7 +383,6 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
                     if (!quote) _quantity(i['returned_quantity']),
                   ],
               ],
-            ),
           ),
         ),
         SizedBox(
@@ -399,8 +397,8 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
         ),
         SizedBox(
           width: 260,
-          child: SingleChildScrollView(
-            child: PdvTable(
+          child: PdvTable(
+            fill: true,
               key: const Key('sales-batches'),
               title: item == null ? 'Lotes' : 'Lotes do item ${item['line']}',
               empty: item == null ? 'Clique num item para ver o lote.' : 'Sem lote neste item.',
@@ -410,7 +408,6 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
               rows: [
                 for (final b in batches) ['${b['batch_number']}', _day(b['expires_on']), _quantity(b['quantity'])],
               ],
-            ),
           ),
         ),
       ],

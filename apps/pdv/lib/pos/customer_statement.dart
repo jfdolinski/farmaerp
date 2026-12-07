@@ -76,7 +76,7 @@ class _Body extends StatelessWidget {
     final cards = <Widget>[
       PdvFigure(
         key: const Key('customer-history-ticket'),
-        label: 'Ticket médio (12 meses)',
+        label: 'Ticket médio 12 meses',
         value: history.averageTicketCents == null ? 'Sem compras' : formatCents(history.averageTicketCents!),
       ),
       PdvFigure(label: 'Compras em 12 meses', value: '${history.sales12m}'),
@@ -123,9 +123,7 @@ class _Body extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              PdvFigureGrid(
                 children: [
                   for (var i = 0; i < cards.length; i += 1)
                     PdvAppear(delay: PdvMotion.stagger * i, child: cards[i]),
