@@ -499,3 +499,147 @@
     max-width: 90%;
   }
 }
+
+/* Chamadas de áudio e vídeo: o painel fica acima da fila e da conversa, à vista em qualquer ponto. */
+.callArea {
+  position: sticky;
+  top: calc(var(--banner-height, 0px) + var(--topbar-height) + 8px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.call,
+.callNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.call {
+  border-color: var(--brand);
+}
+
+.call[data-phase="incoming"] {
+  background: var(--brand-soft);
+}
+
+.callNote {
+  justify-content: space-between;
+  color: var(--muted);
+  box-shadow: var(--shadow-1);
+}
+
+.callInfo {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+
+.callInfo > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.callStatus {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.callAvatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--on-brand);
+  background: var(--brand);
+  font-weight: 600;
+}
+
+.call[data-phase="incoming"] .callAvatar {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.callActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.callActions button[aria-pressed="true"] {
+  border-color: var(--warning);
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.callEnd {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.callStage {
+  position: relative;
+  flex-shrink: 0;
+  width: min(100%, 320px);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #000;
+}
+
+.callRemote {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.callSelf {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 28%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #000;
+  object-fit: cover;
+  /* Como num espelho, que é como a pessoa espera se ver. */
+  transform: scaleX(-1);
+}
+
+.callProblem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.callProblem > :first-child {
+  align-self: stretch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call[data-phase="incoming"] .callAvatar {
+    animation: none;
+  }
+}

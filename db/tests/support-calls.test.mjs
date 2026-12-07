@@ -181,6 +181,11 @@ describe('chamadas do suporte', () => {
     expect((await state(ana, false, call.id)).call.status).toBe('active');
     const { rows: [seen] } = await ownerPool.query(`SELECT user_seen_at > now() - interval '2 seconds' AS fresh FROM support_call WHERE id = $1`, [call.id]);
     expect(seen.fresh).toBe(true);
+    // Só a tela da chamada conta como presença: a consulta "há chamada?" não a mantém viva.
+    await age(call.id, { user_seen_at: '20 seconds', agent_seen_at: '20 seconds' });
+    expect(await current(agent, true)).toMatchObject({ id: call.id, status: 'active' });
+    const { rows: [idle] } = await ownerPool.query(`SELECT agent_seen_at < now() - interval '15 seconds' AS stale FROM support_call WHERE id = $1`, [call.id]);
+    expect(idle.stale).toBe(true);
     await age(call.id, { agent_seen_at: '31 seconds' });
     expect((await state(ana, false, call.id)).call.status).toBe('ended');
   });

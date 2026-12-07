@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import 'app.dart';
+import 'calls.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'media.dart';
@@ -85,6 +86,13 @@ class _SupportScreenState extends State<SupportScreen> {
     // O que foi lido aqui sai do selo do início.
     unawaited(controller.refreshSupport());
     super.dispose();
+  }
+
+  /// Liga para quem está atendendo a conversa. Na volta, a linha da chamada já está na conversa.
+  Future<void> _call({required bool video}) async {
+    final session = CallSession.outgoing(controller, video: video, peerName: _attendant);
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CallScreen(session: session)));
+    if (mounted) unawaited(_refresh());
   }
 
   /// Junta as mensagens que chegaram, sem repetir, na ordem da conversa.
@@ -402,7 +410,26 @@ class _SupportScreenState extends State<SupportScreen> {
     // De baixo para cima: primeiro as que estão saindo, depois as da conversa, da mais nova para a mais antiga.
     final items = [..._outgoing.reversed.map((item) => _pending(context, item)), ..._messages.reversed.map((item) => _message(context, item))];
     return Scaffold(
-      appBar: AppBar(title: const Text('Suporte')),
+      appBar: AppBar(
+        title: const Text('Suporte'),
+        actions: [
+          // Chamada só com um atendente na conversa, e uma por vez.
+          if (_status == 'attending') ...[
+            IconButton(
+              key: const Key('support-call-audio'),
+              tooltip: 'Ligar para o suporte',
+              icon: const Icon(Icons.call),
+              onPressed: controller.activeCall == null ? () => _call(video: false) : null,
+            ),
+            IconButton(
+              key: const Key('support-call-video'),
+              tooltip: 'Chamada de vídeo com o suporte',
+              icon: const Icon(Icons.videocam),
+              onPressed: controller.activeCall == null ? () => _call(video: true) : null,
+            ),
+          ],
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [

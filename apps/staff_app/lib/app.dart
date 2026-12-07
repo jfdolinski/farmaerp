@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'calls.dart';
 import 'device.dart';
 import 'errors.dart';
 import 'format.dart';
@@ -39,6 +40,7 @@ class AppController extends ChangeNotifier {
     this.media = const NoMedia(),
     this.attachmentBuilder = deviceAttachment,
     this.push = const NoPush(),
+    this.callEngine = _noCallEngine,
     this.deviceName = 'Celular Android',
   });
 
@@ -66,6 +68,16 @@ class AppController extends ChangeNotifier {
 
   /// Aviso com o app fechado (mensagem do suporte, pedido de liberação).
   final PushService push;
+
+  /// A parte do celular nas chamadas de áudio e vídeo do suporte (microfone, câmera e conexão).
+  final CallEngineFactory callEngine;
+
+  /// A chamada com o suporte em andamento nesta tela (nulo: nenhuma).
+  CallSession? activeCall;
+
+  /// Chamada do suporte tocando, ainda não mostrada; quem abre a tela é o app, por [takeIncomingCall].
+  Map<String, dynamic>? _incomingCall;
+  final _shownCalls = <String>{};
 
   /// Nome com que este aparelho aparece na central.
   final String deviceName;
@@ -194,8 +206,21 @@ class AppController extends ChangeNotifier {
   }
 
   void _requestOpen(String kind) {
+    // Aviso de chamada: a tela de atender abre assim que a consulta achar a chamada tocando.
+    if (kind == pushCall) {
+      unawaited(refreshSupport());
+      return;
+    }
     _openRequest = kind;
     notifyListeners();
+  }
+
+  /// A chamada do suporte que está tocando e ainda não foi mostrada (uma vez só).
+  Map<String, dynamic>? takeIncomingCall() {
+    if (stage != Stage.home || activeCall != null) return null;
+    final call = _incomingCall;
+    _incomingCall = null;
+    return call;
   }
 
   /// A tela pedida pelo toque num aviso, uma vez só e só com a pessoa dentro do app.
@@ -227,6 +252,22 @@ class AppController extends ChangeNotifier {
       }
     } on AppFailure {
       // Fica o que estava.
+    }
+    await _checkIncomingCall();
+  }
+
+  /// O suporte está chamando? Cada chamada abre a tela de atender uma vez só.
+  Future<void> _checkIncomingCall() async {
+    if (activeCall != null) return;
+    try {
+      final ringing = await call(api.supportCall);
+      if (ringing == null || activeCall != null || stage != Stage.home) return;
+      final id = ringing['id'];
+      if (id is! String || ringing['status'] != 'ringing' || ringing['fromSupport'] != true || !_shownCalls.add(id)) return;
+      _incomingCall = ringing;
+      notifyListeners();
+    } on AppFailure {
+      // A próxima consulta confere de novo.
     }
   }
 
@@ -413,6 +454,7 @@ class AppController extends ChangeNotifier {
     user = null;
     _clearReleases();
     _openRequest = null;
+    _incomingCall = null;
     await store.clear();
   }
 
@@ -538,6 +580,8 @@ class AppController extends ChangeNotifier {
   }
 }
 
+CallEngine _noCallEngine() => const NoCallEngine();
+
 const suriOrange = Color(0xFFC8401F);
 
 class StaffApp extends StatefulWidget {
@@ -597,9 +641,15 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
       pushRelease => ReleasesScreen(controller: controller),
       _ => null,
     };
-    if (screen == null) return;
-    navigator.popUntil((route) => route.isFirst);
-    navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
+    if (screen != null && controller.activeCall == null) {
+      navigator.popUntil((route) => route.isFirst);
+      navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
+    }
+    // O suporte está chamando: a tela de atender abre por cima do que estiver aberto.
+    final incoming = controller.takeIncomingCall();
+    if (incoming != null) {
+      navigator.push(MaterialPageRoute<void>(builder: (_) => CallScreen(session: CallSession.incoming(controller, incoming))));
+    }
   }
 
   @override

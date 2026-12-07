@@ -5,7 +5,10 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import type { ApiError, ApiResult } from "@/lib/api";
 import { ErrorNotice } from "../../error-notice";
 import { changeConversation, sendText } from "./actions";
+import { CallPanel, useSupportCalls } from "./call";
+import { startLabel } from "./call-logic";
 import { Composer } from "./composer";
+import { type DeskErrors, request } from "./desk-request";
 import {
   assigneeLabel, buildTimeline, checkAttachment, type Conversation, conversationMode, type ConversationStatus, groupQueue,
   lastSeq, mergeConversation, mergeMessages, type Message, type PendingMessage, previewLabel, type QueueItem, queueTimeLabel,
@@ -14,8 +17,7 @@ import {
 import { Thread } from "./thread";
 import look from "./support.module.css";
 
-/** Erros que a tela mostra sem passar pela API; vêm prontos do servidor (o catálogo só existe lá). */
-export type DeskErrors = Record<"FA001" | "FA402" | "FA593" | "FA594" | "FA595" | "FA239", ApiError>;
+export type { DeskErrors };
 
 /** Mensagem em envio, com o que é preciso para tentar de novo com o mesmo identificador. */
 export interface Outgoing extends PendingMessage {
@@ -35,20 +37,6 @@ const GROUPS: { status: ConversationStatus; title: string; empty: string }[] = [
   { status: "attending", title: "Em atendimento", empty: "Nenhuma conversa em atendimento." },
   { status: "closed", title: "Encerradas", empty: "Nenhuma conversa encerrada." },
 ];
-
-/** Consulta pela retaguarda; qualquer falha volta como erro do catálogo, pronto para mostrar. */
-async function request<T>(url: string, errors: DeskErrors, init?: RequestInit): Promise<ApiResult<T>> {
-  try {
-    const response = await fetch(url, { cache: "no-store", ...init });
-    // Sem o cookie, a retaguarda manda para a tela de entrada.
-    if (response.redirected && new URL(response.url).pathname.startsWith("/login")) return { ok: false, error: errors.FA402 };
-    const payload: unknown = await response.json();
-    return response.ok ? { ok: true, data: payload as T } : { ok: false, error: payload as ApiError };
-  } catch {
-    return { ok: false, error: errors.FA001 };
-  }
-}
-
 
 export function SupportDesk({ initialQueue, now: initialNow, errors }: { initialQueue: ApiResult<QueueItem[]>; now: number; errors: DeskErrors }) {
   const [queue, setQueue] = useState<QueueItem[]>(initialQueue.ok ? initialQueue.data : []);
@@ -83,6 +71,8 @@ export function SupportDesk({ initialQueue, now: initialNow, errors }: { initial
     },
     [router],
   );
+
+  const calls = useSupportCalls(errors, leaveIfNeeded);
 
   const refreshQueue = useCallback(async () => {
     const result = await request<QueueItem[]>(`${BASE}/fila`, errors);
@@ -287,6 +277,8 @@ export function SupportDesk({ initialQueue, now: initialNow, errors }: { initial
   const heading = conversation ?? queue.find((item) => item.id === selectedId) ?? null;
 
   return (
+    <>
+    <CallPanel calls={calls} />
     <div className={look.desk} data-view={selectedId ? "chat" : "list"}>
       <nav className={look.queue} aria-label="Fila do suporte">
         {queueError && <ErrorNotice error={queueError} />}
@@ -337,6 +329,25 @@ export function SupportDesk({ initialQueue, now: initialNow, errors }: { initial
                   )}
                   {mode === "mine" && (
                     <>
+                      {/* Só quem está com a conversa liga; com uma chamada na tela, não dá para começar outra. */}
+                      <button
+                        type="button"
+                        onClick={() => calls.start(conversation.id, "audio")}
+                        disabled={calls.busy}
+                        aria-label={startLabel("audio", conversation.userName)}
+                        title="Chamada de áudio"
+                      >
+                        <span aria-hidden="true">📞</span> Ligar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => calls.start(conversation.id, "video")}
+                        disabled={calls.busy}
+                        aria-label={startLabel("video", conversation.userName)}
+                        title="Chamada de vídeo"
+                      >
+                        <span aria-hidden="true">🎥</span> Vídeo
+                      </button>
                       <button type="button" onClick={() => void change("release")} disabled={changing}>
                         Devolver à fila
                       </button>
@@ -401,6 +412,7 @@ export function SupportDesk({ initialQueue, now: initialNow, errors }: { initial
         )}
       </section>
     </div>
+    </>
   );
 }
 

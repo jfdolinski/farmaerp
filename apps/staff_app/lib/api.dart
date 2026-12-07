@@ -103,6 +103,25 @@ abstract class StaffApi {
   /// Avisos com o app fechado: este aparelho deixa de receber (ao sair do app).
   Future<void> unregisterPushDevice(String token);
 
+  /// Chamada do suporte tocando ou em andamento para a pessoa (nulo: nenhuma).
+  Future<Map<String, dynamic>?> supportCall(String token);
+
+  /// Liga para quem atende a conversa (kind: audio ou video). O mesmo [id] repetido não abre outra
+  /// chamada. Devolve a chamada (call) e os servidores de apoio da conexão (iceServers).
+  Future<Map<String, dynamic>> startSupportCall(String token, {required String id, required String kind});
+
+  /// A situação da chamada (call) e os recados de conexão do outro lado depois de [after] (signals).
+  Future<Map<String, dynamic>> supportCallState(String token, String id, {required int after});
+
+  /// Atende ou recusa a chamada do suporte. Devolve a chamada e os servidores de apoio.
+  Future<Map<String, dynamic>> answerSupportCall(String token, String id, {required bool accept});
+
+  /// Deixa um recado de conexão (offer, answer ou candidate) para o outro lado.
+  Future<void> sendSupportCallSignal(String token, String id, {required String kind, required String payload});
+
+  /// Desliga a chamada (ou cancela, se ainda toca).
+  Future<void> endSupportCall(String token, String id);
+
   /// Suporte: quantas mensagens do suporte a pessoa ainda não leu.
   Future<int> supportUnread(String token);
 
@@ -288,6 +307,31 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<void> unregisterPushDevice(String token) => _request('/staff-app/push-device/remove', token: token, body: const {});
+
+  @override
+  Future<Map<String, dynamic>?> supportCall(String token) async {
+    final call = (await _map('/staff-app/support/call', token: token))['call'];
+    return call is Map<String, dynamic> ? call : null;
+  }
+
+  @override
+  Future<Map<String, dynamic>> startSupportCall(String token, {required String id, required String kind}) =>
+      _map('/staff-app/support/calls', token: token, body: {'id': id, 'kind': kind});
+
+  @override
+  Future<Map<String, dynamic>> supportCallState(String token, String id, {required int after}) =>
+      _map('/staff-app/support/calls/$id?after=$after', token: token);
+
+  @override
+  Future<Map<String, dynamic>> answerSupportCall(String token, String id, {required bool accept}) =>
+      _map('/staff-app/support/calls/$id/answer', token: token, body: {'accept': accept});
+
+  @override
+  Future<void> sendSupportCallSignal(String token, String id, {required String kind, required String payload}) =>
+      _request('/staff-app/support/calls/$id/signals', token: token, body: {'kind': kind, 'payload': payload});
+
+  @override
+  Future<void> endSupportCall(String token, String id) => _request('/staff-app/support/calls/$id/end', token: token, body: const {});
 
   @override
   Future<int> supportUnread(String token) async => ((await _map('/staff-app/support/unread', token: token))['unread'] as num?)?.toInt() ?? 0;

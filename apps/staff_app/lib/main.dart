@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app.dart';
+import 'calls.dart';
 import 'device.dart';
 import 'location.dart';
 import 'media.dart';
@@ -35,6 +36,7 @@ void main() {
       alerter: PhoneAlerter(),
       updater: AndroidUpdater(baseUrl: _apiUrl),
       media: DeviceMedia(),
+      callEngine: WebRtcCallEngine.new,
       push: FirebasePush(apiKey: _firebaseApiKey, appId: _firebaseAppId, senderId: _firebaseSenderId, projectId: _firebaseProjectId),
     ),
   ));

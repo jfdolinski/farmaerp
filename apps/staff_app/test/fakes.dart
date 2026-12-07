@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:staff_app/api.dart';
+import 'package:staff_app/calls.dart';
 import 'package:staff_app/device.dart';
 import 'package:staff_app/errors.dart';
 import 'package:staff_app/location.dart';
@@ -282,6 +284,50 @@ class FakeApi implements StaffApi {
     return message;
   }
 
+  /// Chamada do suporte: a que está tocando ou em andamento, os recados do outro lado e os enviados.
+  Map<String, dynamic>? currentCall;
+  final callSignals = <Map<String, dynamic>>[];
+  final callSent = <({String kind, String payload})>[];
+  Object? callStartError;
+  Object? callStateError;
+
+  @override
+  Future<Map<String, dynamic>?> supportCall(String token) async => currentCall == null ? null : Map<String, dynamic>.from(currentCall!);
+
+  @override
+  Future<Map<String, dynamic>> startSupportCall(String token, {required String id, required String kind}) async {
+    if (callStartError != null) _fail(callStartError!);
+    calls.add('call-start $kind');
+    currentCall = {'id': id, 'kind': kind, 'status': 'ringing', 'fromSupport': false, 'agentName': 'Carla'};
+    return {'call': Map<String, dynamic>.from(currentCall!), 'iceServers': [{'urls': ['stun:apoio.exemplo:3478']}]};
+  }
+
+  @override
+  Future<Map<String, dynamic>> supportCallState(String token, String id, {required int after}) async {
+    if (callStateError != null) _fail(callStateError!);
+    return {
+      'call': {...?currentCall, 'id': id},
+      'signals': [for (final signal in callSignals) if ((signal['seq'] as int) > after) signal],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> answerSupportCall(String token, String id, {required bool accept}) async {
+    calls.add('call-answer $accept');
+    currentCall?['status'] = accept ? 'active' : 'declined';
+    return {'call': {...?currentCall}, 'iceServers': [{'urls': ['stun:apoio.exemplo:3478']}]};
+  }
+
+  @override
+  Future<void> sendSupportCallSignal(String token, String id, {required String kind, required String payload}) async =>
+      callSent.add((kind: kind, payload: payload));
+
+  @override
+  Future<void> endSupportCall(String token, String id) async {
+    calls.add('call-end');
+    if (currentCall?['status'] == 'ringing' || currentCall?['status'] == 'active') currentCall?['status'] = 'ended';
+  }
+
   Object? pushError;
 
   @override
@@ -482,4 +528,66 @@ class FakePush implements PushService {
 
   @override
   Future<String?> initialKind() async => initial;
+}
+
+/// Chamada simulada: anota o que o app pede ao celular e deixa o teste dizer quando a ligação fecha.
+class FakeCallEngine implements CallEngine {
+  final log = <String>[];
+  Object? prepareError;
+  final localCandidates = StreamController<String>.broadcast();
+  final links = StreamController<CallLink>.broadcast();
+
+  @override
+  Future<void> prepare({required bool video}) async {
+    if (prepareError != null) throw prepareError!;
+    log.add('prepare ${video ? 'video' : 'audio'}');
+  }
+
+  @override
+  Future<void> connect(List<Map<String, dynamic>> iceServers) async => log.add('connect ${(iceServers.first['urls'] as List).first}');
+
+  @override
+  Future<String> createOffer() async {
+    log.add('offer');
+    return 'oferta-do-celular';
+  }
+
+  @override
+  Future<String> acceptOffer(String sdp) async {
+    log.add('remote-offer $sdp');
+    return 'resposta-do-celular';
+  }
+
+  @override
+  Future<void> acceptAnswer(String sdp) async => log.add('remote-answer $sdp');
+
+  @override
+  Future<void> addCandidate(String payload) async => log.add('candidate $payload');
+
+  @override
+  Stream<String> get candidates => localCandidates.stream;
+
+  @override
+  Stream<CallLink> get link => links.stream;
+
+  @override
+  void setMuted(bool muted) => log.add('muted $muted');
+
+  @override
+  void setCameraOn(bool on) => log.add('camera $on');
+
+  @override
+  Future<void> switchCamera() async => log.add('switch');
+
+  @override
+  Future<void> setSpeaker(bool on) async => log.add('speaker $on');
+
+  @override
+  Widget remoteView() => const Text('vídeo do suporte');
+
+  @override
+  Widget localView() => const Text('vídeo deste celular');
+
+  @override
+  Future<void> close() async => log.add('close');
 }

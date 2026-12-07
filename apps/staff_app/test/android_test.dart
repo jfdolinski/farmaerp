@@ -53,6 +53,10 @@ void main() {
     expect(File('android/app/google-services.json').existsSync(), isFalse);
   });
 
+  test('a chamada com o suporte troca entre o fone e o viva-voz', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.MODIFY_AUDIO_SETTINGS'));
+  });
+
   test('a localização é pedida só em uso, sem acompanhamento em segundo plano', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));

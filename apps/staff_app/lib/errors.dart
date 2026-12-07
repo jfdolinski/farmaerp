@@ -74,6 +74,16 @@ class AppFailure implements Exception {
   /// A gravação não começou ou não ficou guardada.
   static const recordingFailed = AppFailure('FA237', 'Não foi possível gravar o áudio.', 'Tente gravar de novo. Se continuar, envie a mensagem por texto.');
 
+  /// Chamada sem microfone ou câmera (permissão negada ou aparelho sem).
+  static const callMediaDenied = AppFailure(
+    'FA250',
+    'O app não tem acesso ao microfone ou à câmera do celular.',
+    'Permita o acesso do Suri Equipe ao microfone e à câmera nas configurações do celular e ligue de novo.',
+  );
+
+  /// A ligação direta entre os aparelhos não fechou ou caiu.
+  static const callFailed = AppFailure('FA252', 'Não foi possível conectar a chamada.', 'Confira a internet e ligue de novo.');
+
   /// Arquivo que o suporte não aceita.
   static const supportFileType = AppFailure(
     'FA594',
@@ -103,6 +113,8 @@ class AppFailure implements Exception {
     updateInstallFailed,
     microphoneDenied,
     recordingFailed,
+    callMediaDenied,
+    callFailed,
     supportFileType,
     supportFileTooLarge,
   ];

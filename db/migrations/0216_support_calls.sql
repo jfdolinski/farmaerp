@@ -198,8 +198,8 @@ END;
 $$;
 
 -- A chamada, para um dos dois lados dela: a pessoa (pelo app) ou o atendente (pela Plataforma).
--- Marca que este lado está presente.
-CREATE FUNCTION app.support_call_for(p_call_id uuid, p_platform boolean) RETURNS public.support_call
+-- Com p_present, marca que este lado está na chamada (a tela dela aberta e consultando).
+CREATE FUNCTION app.support_call_for(p_call_id uuid, p_platform boolean, p_present boolean) RETURNS public.support_call
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
@@ -217,7 +217,7 @@ BEGIN
       USING ERRCODE = 'FA006', DETAIL = pg_catalog.format('support_call %s.', p_call_id);
   END IF;
   -- A presença é anotada no máximo a cada 5 segundos, para a consulta de segundo em segundo não regravar a linha.
-  IF call.status IN ('ringing', 'active') THEN
+  IF p_present AND call.status IN ('ringing', 'active') THEN
     IF COALESCE(p_platform, false) AND call.agent_seen_at < pg_catalog.now() - interval '5 seconds' THEN
       UPDATE public.support_call k SET agent_seen_at = pg_catalog.now() WHERE k.id = call.id RETURNING * INTO call;
     ELSIF NOT COALESCE(p_platform, false) AND call.user_seen_at < pg_catalog.now() - interval '5 seconds' THEN
@@ -281,7 +281,8 @@ END;
 $$;
 
 -- A chamada tocando ou em andamento para quem consulta (nulo: nenhuma). É por aqui que o outro lado
--- fica sabendo que está sendo chamado.
+-- fica sabendo que está sendo chamado. Não conta como presença: chamada sem ninguém na tela dela
+-- (app fechado no meio, página recarregada) termina sozinha em 30 segundos.
 CREATE FUNCTION app.support_call_current(p_platform boolean) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
@@ -304,7 +305,7 @@ BEGIN
   IF found IS NULL THEN
     RETURN NULL;
   END IF;
-  call := app.support_call_for(found, p_platform);
+  call := app.support_call_for(found, p_platform, false);
   RETURN CASE WHEN call.status IN ('ringing', 'active') THEN app.support_call_json(call) END;
 END;
 $$;
@@ -315,7 +316,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  call public.support_call := app.support_call_for(p_call_id, p_platform);
+  call public.support_call := app.support_call_for(p_call_id, p_platform, true);
 BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'call', app.support_call_json(call),
@@ -334,7 +335,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  call public.support_call := app.support_call_for(p_call_id, p_platform);
+  call public.support_call := app.support_call_for(p_call_id, p_platform, true);
 BEGIN
   -- Quem ligou não atende a própria chamada.
   IF call.from_support = COALESCE(p_platform, false) THEN
@@ -360,7 +361,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  call public.support_call := app.support_call_for(p_call_id, p_platform);
+  call public.support_call := app.support_call_for(p_call_id, p_platform, true);
   stored bigint;
 BEGIN
   IF p_kind IS NULL OR p_kind NOT IN ('offer', 'answer', 'candidate')
@@ -387,7 +388,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  call public.support_call := app.support_call_for(p_call_id, p_platform);
+  call public.support_call := app.support_call_for(p_call_id, p_platform, true);
 BEGIN
   IF call.status = 'ringing' THEN
     call := app.support_call_finish(call, CASE WHEN call.from_support = COALESCE(p_platform, false) THEN 'canceled' ELSE 'declined' END);

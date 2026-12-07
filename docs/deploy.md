@@ -78,6 +78,8 @@ Variáveis:
 | `STAFF_APP_MIN_VERSION` | Opcional. Versão mínima do app Suri Equipe (ex.: `0.2.0`); abaixo dela o app pede para atualizar |
 | `SUPPORT_FILES_DIR` | Opcional. Sem ela, a API usa `/data/support` quando o volume está montado (veja "Atualizar para o chat de suporte") |
 | `FCM_SERVICE_ACCOUNT` | Opcional. Chave do Firebase que envia os avisos ao Suri Equipe com o app fechado (veja "Atualizar para os avisos com o app fechado"). Sem ela, os avisos ficam desligados |
+| `TURN_URLS`, `TURN_SECRET` | Opcionais. Servidor de apoio das chamadas de áudio e vídeo do suporte (veja "Atualizar para as chamadas do suporte"). Sem elas, a chamada só fecha quando as duas redes permitem a ligação direta |
+| `STUN_URLS` | Opcional. Sem ela, usa o endereço público do Google para cada aparelho descobrir o próprio endereço; `off` desliga |
 | `IMPORTS_DIR` | Opcional. Sem ela, a API usa `/data/imports` quando o volume está montado (veja "Atualizar para a importação de notas") |
 | `RELEASE_UPLOAD_TOKEN` | Segredo gerado, com ao menos 32 caracteres (o mesmo do segredo do GitHub) |
 | `DFE_REAL_INVOICES` | Opcional. `on` faz o download das notas de compra buscar na Sefaz de produção (veja "Download de notas reais na homologação") |
@@ -421,3 +423,50 @@ Em **Plataforma → Versões**, libere a versão nova do Suri Equipe. Na primeir
 Como funciona: o aparelho informa o endereço de aviso dele ao entrar e deixa de receber ao sair, quando a sessão vence ou quando o Google recusa o endereço. Os avisos entram numa fila no banco e a API os envia de 10 em 10 segundos; falhou, tenta de novo (até 5 vezes). Quem já leu a mensagem ou já teve o pedido respondido não é avisado. Com o app aberto, o aviso não aparece na barra: a tela se atualiza. `PUSH_WORKER=off` desliga a rotina (só para testes). Se a variável estiver preenchida com algo que não é a chave, o log da API mostra "avisos ao celular desligados".
 
 Limites: alguns fabricantes (Xiaomi, Samsung, Motorola) atrasam ou seguram avisos de apps com a economia de bateria ligada; se acontecer, tire o Suri Equipe da economia de bateria nas configurações do celular.
+
+## Atualizar para as chamadas do suporte
+
+Na conversa do suporte, a pessoa (Suri Equipe) e o atendente (tela Suporte da Plataforma) podem ligar um para o outro, por áudio ou vídeo, enquanto a conversa está em atendimento. O som e a imagem vão direto de um aparelho para o outro e não são gravados; na conversa fica só a linha da chamada (atendida com a duração, não atendida ou recusada). A chamada toca por 45 segundos.
+
+Não precisa de nada para funcionar entre aparelhos cujas redes permitem a ligação direta (o mesmo Wi-Fi, por exemplo). Em rede de loja e em 4G isso muitas vezes não acontece: aí a chamada precisa passar por um **servidor de apoio** (TURN). Sem ele, a chamada é atendida mas não conecta, e a tela mostra FA252.
+
+**1. Gerar o segredo**
+
+No PowerShell, gere um segredo e copie (ele vai em dois lugares):
+
+```powershell
+-join ((48..57) + (97..122) | Get-Random -Count 40 | ForEach-Object { [char]$_ }) | Set-Clipboard
+```
+
+**2. Criar o serviço `turn` no EasyPanel**
+
+1. No projeto, **+ Serviço → App**, nome `turn`. Em **Source**, escolha **Docker Image** e informe `coturn/coturn:latest`.
+2. Em **Advanced → Deploy → Command**, informe (uma linha só; troque `IP_DA_VPS` pelo IP público da VPS e `SEGREDO` pelo segredo gerado):
+
+   ```
+   turnserver -n --log-file=stdout --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret=SEGREDO --realm=suri --min-port=49160 --max-port=49200 --external-ip=IP_DA_VPS --no-cli --no-multicast-peers --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255
+   ```
+
+3. Em **Advanced → Ports**, publique: `3478` TCP, `3478` UDP e a faixa `49160-49200` UDP (mesma porta dentro e fora).
+4. No painel da Hostinger, se o **firewall** da VPS estiver ligado, libere as mesmas portas: 3478 TCP e UDP, e 49160 a 49200 UDP.
+5. Implante o serviço. Ele não precisa de domínio nem de volume.
+
+**3. Variáveis da API**
+
+No serviço `api`, em **Environment**:
+
+```
+TURN_URLS=turn:IP_DA_VPS:3478,turn:IP_DA_VPS:3478?transport=tcp
+TURN_SECRET=SEGREDO
+STUN_URLS=stun:IP_DA_VPS:3478
+```
+
+Implante a API. O segredo nunca sai da API: a cada chamada ela entrega aos dois aparelhos uma senha temporária derivada dele.
+
+**4. Liberar a versão do app** em **Plataforma → Versões**. Na primeira chamada, o Android pede a permissão do microfone (e da câmera, na de vídeo), e o navegador do atendente também.
+
+**Como conferir**: com o celular no 4G (Wi-Fi desligado) e o atendente no computador, abra uma conversa, clique em **Atender** e ligue de um lado para o outro. Deve conectar em poucos segundos. Se a chamada for atendida e ficar em "Conectando…" até mostrar FA252, o servidor de apoio não está alcançável: confira as portas, o IP e se o segredo é o mesmo nos dois lugares.
+
+Como funciona: a API guarda só a situação da chamada e passa os recados de conexão de um lado para o outro (apagados quando a chamada termina; nunca vão para o log). Cada lado consulta a API de segundo em segundo durante a chamada; um lado que some por 30 segundos encerra a chamada. A chamada do suporte avisa o celular mesmo com o app fechado (pelo aviso da seção anterior): o aviso é uma notificação comum, e a pessoa toca nela para abrir o app e atender.
+
+Consumo: chamada que passa pelo servidor de apoio usa a banda da VPS (vídeo: cerca de 1 a 2 Mbps em cada sentido). A faixa de 41 portas atende umas 20 chamadas ao mesmo tempo; aumente `--max-port` (e a faixa publicada) se precisar de mais.
