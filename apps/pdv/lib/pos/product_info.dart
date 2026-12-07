@@ -211,6 +211,7 @@ class _Body extends StatelessWidget {
     );
     final codes = PdvTable(
       key: const Key('product-info-barcodes'),
+      layoutKey: 'product.barcodes',
       title: 'Códigos de barras',
       empty: 'Nenhum código de barras.',
       columns: const ['Código', 'Principal', 'Vale'],
@@ -226,6 +227,7 @@ class _Body extends StatelessWidget {
     );
     final lots = PdvTable(
       key: const Key('product-info-batches'),
+      layoutKey: 'product.batches',
       title: 'Lotes',
       empty: 'Nenhum lote na cópia local.',
       columns: const ['Lote', 'Vence', 'Saldo'],
@@ -324,6 +326,7 @@ Widget _competitorTable(AsyncSnapshot<Map<String, dynamic>> snapshot) {
   final prices = ((items.isEmpty ? null : items.first['prices']) as List? ?? const []).cast<Map<String, dynamic>>();
   return PdvTable(
     key: const Key('product-info-competitors'),
+    layoutKey: 'product.competitors',
     title: 'Preços da concorrência',
     empty: 'Nenhum preço da concorrência no Catálogo para este produto.',
     columns: _competitorColumns,

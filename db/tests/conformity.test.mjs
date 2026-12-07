@@ -20,7 +20,7 @@ const EXPECTED_TABLES = [
   'sale_delivery_address_change', 'sale_email', 'sale_item', 'sale_item_discount', 'sale_margin', 'sale_payment', 'sale_return', 'sale_return_item', 'sales_channel', 'sales_goal', 'sales_target', 'sample_count', 'sample_count_item', 'sample_count_schedule', 'service_invoice', 'signup_request',
   'sngpc_branch', 'sngpc_credential', 'sngpc_dispensing_complement', 'sngpc_movement', 'sngpc_submission', 'staff_app_link', 'staff_device', 'stock_balance', 'stock_count', 'stock_count_item', 'stock_movement', 'supervisor_release', 'supplier', 'supplier_correction', 'sync_change', 'sync_conflict',
   'sync_receipt', 'technical_responsible', 'technical_responsible_csrt', 'terminal', 'terminal_credential_delivery', 'terminal_event', 'terminal_fiscal_series', 'terminal_fiscal_series_event', 'terminal_log', 'terminal_pairing_request', 'terminal_status', 'terminal_update_event', 'user_account',
-  'user_branch', 'user_credential', 'user_pin', 'user_pin_history', 'user_role', 'user_session'
+  'user_branch', 'user_credential', 'user_pin', 'user_pin_history', 'user_role', 'user_session', 'user_table_layout'
 ];
 
 async function publicTables() {
@@ -89,7 +89,7 @@ describe('migrations', () => {
       '0181_sales_target',
       '0182_remote_release',
       '0183_staff_device',
-      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link', '0190_pdv_customer_update', '0191_profit_indicator', '0192_dfe_auto_awareness', '0193_dfe_nsu_restart', '0194_dfe_sefaz_wait', '0195_promotion_import', '0196_goods_receipt', '0197_sample_count', '0198_sample_adjust', '0199_product_search_supplier_name', '0200_batch_barcode', '0201_dfe_schema_restart', '0202_competitor_prices', '0203_product_abc_curve', '0204_product_search_curve', '0205_pdv_product_curve',
+      '0184_attendance', '0185_min_margin', '0186_sale_invoice_document', '0187_network_price', '0188_staff_app_release', '0189_staff_app_link', '0190_pdv_customer_update', '0191_profit_indicator', '0192_dfe_auto_awareness', '0193_dfe_nsu_restart', '0194_dfe_sefaz_wait', '0195_promotion_import', '0196_goods_receipt', '0197_sample_count', '0198_sample_adjust', '0199_product_search_supplier_name', '0200_batch_barcode', '0201_dfe_schema_restart', '0202_competitor_prices', '0203_product_abc_curve', '0204_product_search_curve', '0205_pdv_product_curve', '0206_user_table_layout',
     ]);
   });
 });

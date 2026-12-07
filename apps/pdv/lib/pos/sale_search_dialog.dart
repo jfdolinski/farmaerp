@@ -296,6 +296,7 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
     return PdvTable(
       fill: true,
         key: const Key('sales-table'),
+        layoutKey: 'sales.list',
         title: _truncated ? 'Vendas (as ${_rows.length} mais recentes; diminua o período para ver as outras)' : 'Vendas',
         empty: _searched ? 'Nenhuma venda nem orçamento com estes filtros.' : 'Escolha os filtros e busque.',
         columns: const ['Código', 'Data e hora', 'Tipo', 'Nota', 'Cliente', 'Vendedor', 'Operador', 'Pagamento', 'Total', 'Situação', 'Caixa'],
@@ -363,6 +364,7 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
           child: PdvTable(
             fill: true,
               key: const Key('sales-items'),
+              layoutKey: 'sales.items',
               title: 'Itens',
               empty: 'Sem itens.',
               columns: ['Item', 'Código', 'Produto', 'Qtd.', 'Preço', 'Desconto', 'Total', if (!quote) 'Devolvido'],
@@ -400,6 +402,7 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
           child: PdvTable(
             fill: true,
               key: const Key('sales-batches'),
+              layoutKey: 'sales.batches',
               title: item == null ? 'Lotes' : 'Lotes do item ${item['line']}',
               empty: item == null ? 'Clique num item para ver o lote.' : 'Sem lote neste item.',
               columns: const ['Lote', 'Validade', 'Qtd.'],

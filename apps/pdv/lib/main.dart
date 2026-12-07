@@ -23,6 +23,7 @@ import 'fiscal/nfce_resend.dart';
 import 'fiscal/nfce_retransmitter.dart';
 import 'fiscal/sefaz.dart';
 import 'local/local_database.dart';
+import 'pos/table_layouts.dart';
 import 'pos/danfe_printer.dart';
 import 'customers/postal_service.dart';
 import 'pos/display_settings.dart';
@@ -33,6 +34,7 @@ import 'sync/sync_service.dart';
 import 'terminal/terminal_api.dart';
 import 'terminal/terminal_controller.dart';
 import 'terminal/terminal_screen.dart';
+import 'ui/table_layout.dart';
 import 'ui/caps.dart';
 import 'ui/login_image.dart';
 import 'update/update_api.dart';
@@ -341,6 +343,7 @@ Future<void> main() async {
     appVersion: _appVersion,
     face: face,
     loginImage: loginImage,
+    tableLayouts: PosTableLayouts(pos, database),
   ));
   unawaited(controller.start());
   updates.start();
@@ -378,6 +381,7 @@ class FarmaErpPdvApp extends StatelessWidget {
     this.display,
     this.appVersion,
     this.face,
+    this.tableLayouts,
     this.loginImage,
   });
 
@@ -400,6 +404,9 @@ class FarmaErpPdvApp extends StatelessWidget {
   /// Tela do cliente (tablet na rede da loja).
   final DisplayServer? customerDisplay;
 
+  /// Colunas que cada usuário escolheu nas tabelas de consulta (vale em todas as telas e janelas).
+  final TableLayoutStore? tableLayouts;
+
   @override
   Widget build(BuildContext context) {
     final settings = display;
@@ -412,7 +419,9 @@ class FarmaErpPdvApp extends StatelessWidget {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) {
-        final content = child ?? const SizedBox.shrink();
+        final base = child ?? const SizedBox.shrink();
+        final layouts = tableLayouts;
+        final content = layouts == null ? base : PdvTableLayouts(store: layouts, child: base);
         return settings == null ? content : settings.apply(context, content);
       },
       home: pos == null || database == null
