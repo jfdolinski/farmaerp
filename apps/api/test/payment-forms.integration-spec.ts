@@ -64,6 +64,16 @@ describe('formas de pagamento contra o banco real', () => {
     expect(codeOf(await call('put', '/admin/payment-forms/nada').send(data).expect(422))).toBe('FA005');
   });
 
+  it('Pix por QR Code: guarda a chave limpa, nome e cidade sem acento; chave inválida dá FA017', async () => {
+    const name = `Pix QR Integração ${randomInt(1e6)}`;
+    const data = { name, kind: 'pix', pix_key: 'Loja@Exemplo.test', pix_name: 'Farmácia Exemplo', pix_city: 'Curitiba' };
+    const { id } = (await call('post', '/admin/payment-forms').send(data).expect(201)).body as { id: string };
+    const forms = (await call('get', '/admin/payment-forms').expect(200)).body as Json[];
+    expect(forms.find((f) => f.id === id)).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Exemplo', pix_city: 'Curitiba' });
+    expect(codeOf(await call('put', `/admin/payment-forms/${id}`).send({ ...data, pix_key: 'sem-arroba' }).expect(422))).toBe('FA017');
+    expect(codeOf(await call('put', `/admin/payment-forms/${id}`).send({ ...data, pix_key: 7 }).expect(422))).toBe('FA017');
+  });
+
   it('quem vê as vendas lista, mas não cadastra; o operador de caixa nem lista', async () => {
     expect(((await call('get', '/admin/payment-forms', MANAGER).expect(200)).body as Json[])[0]).toMatchObject({ can_manage: false });
     expect(codeOf(await call('post', '/admin/payment-forms', MANAGER).send({ name: 'Sem permissão', kind: 'pix' }).expect(403))).toBe('FA002');

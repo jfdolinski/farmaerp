@@ -121,7 +121,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA017': ErrorCatalogEntry(
     code: 'FA017',
     message: 'Os dados da forma de pagamento são inválidos.',
-    action: 'Informe o nome (2 a 40 letras) e o tipo. Bandeira só em cartão; autorização só em cartão ou PIX; taxa de 0 a 99,99%; prazo de 0 a 365 dias; ordem de 0 a 999. Para tirar do caixa, desative.',
+    action: 'Informe o nome (2 a 40 letras) e o tipo. Bandeira só em cartão; autorização só em cartão ou PIX; taxa de 0 a 99,99%; prazo de 0 a 365 dias; ordem de 0 a 999. Pix por QR Code: chave válida (e-mail, CPF/CNPJ, celular com +55 ou chave aleatória), nome até 25 e cidade até 15 letras. Para tirar do caixa, desative.',
     retryable: false,
   ),
   'FA018': ErrorCatalogEntry(

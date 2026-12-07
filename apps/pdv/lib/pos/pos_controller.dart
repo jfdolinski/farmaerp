@@ -24,6 +24,7 @@ import 'credit.dart';
 import 'credit_engine.dart';
 import 'danfe_printer.dart';
 import 'pin.dart';
+import 'pix.dart';
 import 'discount.dart';
 import 'discount_engine.dart';
 import 'margin.dart';
@@ -373,6 +374,19 @@ class PosController extends ChangeNotifier {
   final cart = Cart();
   bool paying = false;
   bool busy = false;
+
+  /// Pix por QR Code aberto no pagamento agora: o caixa e o tablet mostram o mesmo. Nulo: nenhum.
+  PixCharge? pixCharge;
+
+  /// Mostra (ou tira) o QR Code do Pix. Mesmo texto: nada muda.
+  void showPix(PixCharge? charge) {
+    if (charge?.code == pixCharge?.code) return;
+    pixCharge = charge;
+    notifyListeners();
+  }
+
+  /// Identificador da venda no extrato do banco: caixa e número da próxima venda (ex.: CX4V000123).
+  String get pixTxid => 'CX${terminalNumber() ?? 0}V${database.nextSaleNumber.toString().padLeft(6, '0')}';
   ErrorDisplay? notice;
   CompletedSale? lastSale;
 

@@ -232,3 +232,68 @@ describe('caixa', () => {
     expect((await row(unused)).kind).toBe('debit_card');
   });
 });
+
+// CPF fictício com os dígitos certos (nunca um CPF real).
+function cpf() {
+  const base = Array.from({ length: 9 }, () => randomInt(10));
+  if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+  const digit = (digits) => {
+    const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  const first = digit(base);
+  return [...base, first, digit([...base, first])].join('');
+}
+
+describe('Pix por QR Code', () => {
+  const pix = (extra = {}) => ({ name: `Pix QR ${tag()}`, kind: 'pix', pix_key: 'Loja@Exemplo.test', pix_name: 'Farmácia São João', pix_city: 'Curitiba', ...extra });
+
+  it('guarda chave limpa, nome e cidade sem acento; histórico e lista trazem o Pix', async () => {
+    const id = await save(a.admin, pix());
+    expect(await row(id)).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
+    expect((await list(a.admin)).find((f) => f.id === id)).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
+    expect((await history(a.admin, id))[0].data).toMatchObject({ pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao' });
+
+    // Cada tipo de chave, como o banco guarda.
+    const document = cpf();
+    const kinds = [
+      [`${document.slice(0, 3)}.${document.slice(3, 6)}.${document.slice(6, 9)}-${document.slice(9)}`, document],
+      ['+55 (41) 99999-0000', '+5541999990000'],
+      ['123E4567-E12B-12D1-A456-426655440000', '123e4567-e12b-12d1-a456-426655440000'],
+    ];
+    for (const [typed, stored] of kinds) {
+      const other = await save(a.admin, pix({ pix_key: typed }));
+      expect((await row(other)).pix_key, typed).toBe(stored);
+    }
+
+    // Sem a chave, o Pix fica sem QR Code: nome e cidade também saem.
+    const name = (await row(id)).name;
+    await save(a.admin, pix({ name, pix_key: '  ' }), id);
+    expect(await row(id)).toMatchObject({ pix_key: null, pix_name: null, pix_city: null });
+  });
+
+  it('recusa chave, nome ou cidade inválidos e Pix fora do tipo PIX', async () => {
+    // CPF com o último dígito trocado: nunca vale.
+    const document = cpf();
+    const wrongCpf = `${document.slice(0, 10)}${(Number(document[10]) + 1) % 10}`;
+    for (const bad of [
+      { pix_key: 'sem-arroba' }, { pix_key: '41999990000' /* celular sem +55 */ }, { pix_key: '+1 555 1234567' },
+      { pix_key: `${'a'.repeat(70)}@exemplo.test` }, { pix_name: '' }, { pix_name: 'N'.repeat(26) }, { pix_city: 'C'.repeat(16) },
+      { pix_city: null }, { pix_name: 'Loja ★' }, { kind: 'cash' }, { pix_key: wrongCpf },
+    ]) {
+      await expect(save(a.admin, pix(bad)), JSON.stringify(bad)).rejects.toSatisfy(hasCode('FA017'));
+    }
+    // Direto na tabela, a regra também vale.
+    const id = await save(a.admin, pix());
+    await expect(ownerPool.query("UPDATE payment_form SET pix_city = NULL WHERE id = $1", [id])).rejects.toThrow(/payment_form_pix_check/);
+    await expect(ownerPool.query("UPDATE payment_form SET kind = 'cash' WHERE id = $1", [id])).rejects.toThrow(/payment_form_pix_check/);
+  });
+
+  it('desce para o caixa só quando tem a chave', async () => {
+    const withQr = await save(a.admin, pix());
+    const without = await save(a.admin, { name: `Pix sem QR ${tag()}`, kind: 'pix' });
+    const forms = formsIn(await pull(a.terminal1));
+    expect(forms.get(withQr)).toMatchObject({ kind: 'pix', pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
+    expect(forms.get(without)).not.toHaveProperty('pix_key');
+  });
+});

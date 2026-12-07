@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:barcode/barcode.dart';
 import 'package:customer_display/customer_display.dart';
 import 'package:flutter/material.dart';
 
@@ -193,6 +196,73 @@ class WaitingScreen extends StatelessWidget {
       ],
     ],
   );
+}
+
+/// Pagamento por Pix: o QR Code grande para o cliente ler no app do banco, com o valor e quem recebe.
+/// O mesmo texto que o caixa mostra; o caixa é quem confere o comprovante.
+class PixScreen extends StatelessWidget {
+  const PixScreen({super.key, required this.state, this.bar});
+
+  final DisplayState state;
+  final Widget? bar;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final side = (math.min(screen.width, screen.height) * 0.5).clamp(200.0, 440.0);
+    return _Dark(
+      store: state.store,
+      bar: bar,
+      children: [
+        const Text('Pague com Pix', style: TextStyle(color: Tones.cream, fontSize: 30, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 20),
+        Container(
+          key: const Key('pix-qr'),
+          color: Colors.white,
+          padding: const EdgeInsets.all(16),
+          child: CustomPaint(size: Size.square(side), painter: _QrPainter(state.pixCode)),
+        ),
+        const SizedBox(height: 20),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            money(state.pixCents),
+            key: const Key('pix-value'),
+            style: const TextStyle(color: Tones.cream, fontSize: 48, fontWeight: FontWeight.w700, fontFeatures: _figures),
+          ),
+        ),
+        if (state.pixReceiver.isNotEmpty)
+          Text('Para ${state.pixReceiver}', key: const Key('pix-receiver'), style: const TextStyle(color: Tones.faint, fontSize: 20)),
+        const SizedBox(height: 16),
+        const Text(
+          'Abra o app do seu banco, escolha pagar com Pix e leia o QR Code.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Tones.cream, fontSize: 20),
+        ),
+      ],
+    );
+  }
+}
+
+class _QrPainter extends CustomPainter {
+  _QrPainter(this.text);
+
+  final String text;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.black
+      ..isAntiAlias = false;
+    for (final element in Barcode.qrCode().make(text, width: size.width, height: size.height, drawText: false)) {
+      if (element is BarcodeBar && element.black) {
+        canvas.drawRect(Rect.fromLTWH(element.left, element.top, element.width, element.height), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_QrPainter old) => old.text != text;
 }
 
 /// Venda aberta e pagamento: itens e valores, lado a lado no tablet deitado e um sobre o outro em pé.

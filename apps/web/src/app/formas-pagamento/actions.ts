@@ -32,6 +32,10 @@ export async function savePaymentForm(_previous: PaymentFormState, form: FormDat
     fee_percent: numberValue(text(form, "fee_percent")),
     settlement_days: numberValue(text(form, "settlement_days")),
     position: numberValue(text(form, "position")),
+    // Sem a chave (ou fora do PIX), o banco tira o QR Code: nome e cidade saem junto.
+    pix_key: text(form, "pix_key"),
+    pix_name: text(form, "pix_name"),
+    pix_city: text(form, "pix_city"),
     ...(id ? { active: text(form, "active") === "true" } : {}),
   };
   const result = id

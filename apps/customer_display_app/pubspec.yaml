@@ -7,6 +7,7 @@ environment:
   sdk: ^3.13.7
 
 dependencies:
+  barcode: 2.2.9
   customer_display:
     path: ../../packages/customer_display
   flutter:

@@ -14,7 +14,7 @@ import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
-const TEXT_FIELDS = ['name', 'kind', 'card_brand'] as const;
+const TEXT_FIELDS = ['name', 'kind', 'card_brand', 'pix_key', 'pix_name', 'pix_city'] as const;
 const NUMBER_FIELDS = ['fee_percent', 'settlement_days', 'position'] as const;
 const BOOLEAN_FIELDS = ['asks_authorization', 'active'] as const;
 

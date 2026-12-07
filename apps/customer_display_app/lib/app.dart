@@ -229,6 +229,8 @@ class _DisplayHomeState extends State<DisplayHome> with WidgetsBindingObserver {
             bar: bar,
           ),
           DisplayPhase.done => DoneScreen(state: state, version: _version),
+          // Pix por QR Code no caixa: o QR em tela cheia para o cliente pagar.
+          DisplayPhase.paying when state.pixCode.isNotEmpty => PixScreen(state: state, bar: bar),
           DisplayPhase.sale || DisplayPhase.paying => SaleScreen(state: state, bar: bar),
         },
       );
