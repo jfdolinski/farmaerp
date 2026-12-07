@@ -105,6 +105,83 @@ void main() {
     expect(find.text('câmera de teste'), findsNothing);
   });
 
+  test('volumes das notas: soma as que informam e separa as sem volumes no XML das sem XML', () {
+    final all = InvoiceVolumes.of([{'hasXml': true, 'volumes': 3}, {'hasXml': true, 'volumes': 2}]);
+    expect(all.expected, 5);
+    expect(all.complete, isTrue);
+    expect(all.headline, 'As notas informam 5 volumes.');
+    expect(all.warnings, isEmpty);
+    expect(all.difference(5), isNull);
+    expect(all.difference(4), 'Diferente das notas: faltam 1 (as notas dizem 5).');
+    expect(all.difference(7), 'Diferente das notas: 2 a mais (as notas dizem 5).');
+    final partial = InvoiceVolumes.of([{'hasXml': true, 'volumes': 1}, {'hasXml': true, 'volumes': null}, {'hasXml': false, 'volumes': null}]);
+    expect(partial.headline, 'As notas informam 1 volume (só das notas que informam).');
+    expect(partial.warnings, [
+      '1 nota não traz os volumes no XML.',
+      '1 nota ainda não tem o XML no sistema.',
+      'Sem esse número não dá para comparar: conte os volumes com atenção.',
+    ]);
+    expect(partial.difference(9), isNull);
+    final none = InvoiceVolumes.of([{'hasXml': true, 'volumes': 0}, {'hasXml': true}]);
+    expect(none.headline, 'As notas não informam a quantidade de volumes.');
+    expect(none.warnings.first, '2 notas não trazem os volumes no XML.');
+    expect(invoiceVolumesText({'hasXml': true, 'volumes': 1}), ' · 1 volume');
+    expect(invoiceVolumesText({'hasXml': true, 'volumes': null}), ' · sem volumes no XML');
+    expect(invoiceVolumesText({'hasXml': false}), '');
+  });
+
+  testWidgets('mostra os volumes das notas antes de pedir os da entrega e avisa a diferença', (tester) async {
+    api.keyVolumes[key(4002)] = 3;
+    api.keyVolumes[key(4004)] = 2;
+    await enter(tester);
+    await tester.tap(find.byKey(const Key('receiving-scan')));
+    await tester.pumpAndSettle();
+    await read(tester, key(4002));
+    await read(tester, key(4004));
+    expect(find.text('Distribuidora Boa · 3 volumes'), findsOneWidget);
+    // Antes de informar: o total das notas já aparece na lista.
+    await tester.scrollUntilVisible(find.byKey(const Key('receiving-finish')), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.descendant(of: find.byKey(const Key('receiving-expected')), matching: find.text('As notas informam 5 volumes.')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receiving-finish')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('receiving-volumes-expected')), matching: find.text('As notas informam 5 volumes.')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('receiving-volumes')), '5');
+    await tester.pump();
+    expect(find.byKey(const Key('receiving-volumes-match')), findsOneWidget);
+    expect(find.text('Registrar'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('receiving-volumes')), '4');
+    await tester.pump();
+    expect(find.textContaining('Diferente das notas: faltam 1 (as notas dizem 5).'), findsOneWidget);
+    // A diferença avisa, mas não impede: o recebedor registra o que chegou.
+    await tester.tap(find.text('Registrar assim mesmo'));
+    await tester.pumpAndSettle();
+    expect(api.receipts.single.volumes, 4);
+  });
+
+  testWidgets('nota sem volumes no XML ou sem XML: avisa o recebedor e não compara', (tester) async {
+    api.keyVolumes[key(5002)] = 3;
+    api.keyVolumes[key(5004)] = null;
+    await enter(tester);
+    await tester.tap(find.byKey(const Key('receiving-scan')));
+    await tester.pumpAndSettle();
+    await read(tester, key(5002));
+    await read(tester, key(5004));
+    await read(tester, key(5005));
+    expect(find.text('Distribuidora Boa · sem volumes no XML'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('receiving-finish')), 200, scrollable: find.byType(Scrollable).first);
+    final notice = find.byKey(const Key('receiving-expected'));
+    expect(find.descendant(of: notice, matching: find.text('As notas informam 3 volumes (só das notas que informam).')), findsOneWidget);
+    expect(find.descendant(of: notice, matching: find.text('1 nota não traz os volumes no XML.')), findsOneWidget);
+    expect(find.descendant(of: notice, matching: find.text('1 nota ainda não tem o XML no sistema.')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receiving-finish')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('receiving-volumes-expected')), matching: find.textContaining('conte os volumes com atenção')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('receiving-volumes')), '9');
+    await tester.pump();
+    expect(find.byKey(const Key('receiving-volumes-difference')), findsNothing);
+    expect(find.text('Registrar'), findsOneWidget);
+  });
+
   testWidgets('nota recusada pela central mostra o motivo e não entra na lista; a lida por engano sai', (tester) async {
     api.keyErrors[key(2001)] = received;
     await enter(tester);

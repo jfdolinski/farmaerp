@@ -451,9 +451,13 @@ export function auditText(entry: AuditEntry): string {
     case "discarded":
       return `Nota descartada${d.reason ? `: ${text(d.reason)}` : ""}`;
     case "checkin_counted":
-      return d.status === "done"
-        ? `Conferência (${text(d.attempt)}ª contagem): bateu com a nota`
-        : `Conferência (${text(d.attempt)}ª contagem): ${text(d.divergent_items)} ${d.divergent_items === 1 ? "item não bateu" : "itens não bateram"}`;
+      if (d.by_invoice) return `Conferência pela quantidade da nota, sem contagem${d.grouped ? " (em grupo)" : ""}`;
+      return (
+        (d.status === "done"
+          ? `Conferência (${text(d.attempt)}ª contagem): bateu com a nota`
+          : `Conferência (${text(d.attempt)}ª contagem): ${text(d.divergent_items)} ${d.divergent_items === 1 ? "item não bateu" : "itens não bateram"}`) +
+        (d.grouped ? " (em grupo)" : "")
+      );
     case "checkin_accepted":
       return `Divergência da conferência aceita (entrada com erro)${d.reason ? `: ${text(d.reason)}` : ""}${d.shortages ? `; ${text(d.shortages)} ${d.shortages === 1 ? "item virou devolução pendente" : "itens viraram devolução pendente"}` : ""}`;
     case "payable_confirmed": {

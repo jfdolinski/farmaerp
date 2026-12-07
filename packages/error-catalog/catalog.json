@@ -2706,7 +2706,8 @@
       "user_table_layout_key_check",
       "user_table_layout_shown_check",
       "user_table_layout_hidden_check",
-      "user_pdv_habit_discount_mode_check", "sale_item_discount_mode_check",
+      "user_pdv_habit_discount_mode_check",
+      "sale_item_discount_mode_check",
       "user_pdv_habit_run_changed_check",
       "sale_item_auto_discount_check",
       "sale_coupon_check",
@@ -6363,6 +6364,30 @@
     "message": "Escolha uma subcategoria para a exceção da curva ABC.",
     "action": "A exceção vale para o último nível das categorias. Escolha uma subcategoria da lista.",
     "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA588": {
+    "message": "As notas escolhidas são de fornecedores diferentes.",
+    "action": "Faça a conferência em grupo só com notas do mesmo fornecedor.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA589": {
+    "message": "A conferência em grupo precisa de 2 a 30 notas da mesma filial.",
+    "action": "Escolha de 2 a 30 notas da mesma filial e tente de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA590": {
+    "message": "Há nota com produto sem ligação no grupo.",
+    "action": "Ligue todos os itens da nota aos produtos (aba Itens) antes da conferência em grupo, ou tire a nota do grupo.",
+    "httpStatus": 409,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []

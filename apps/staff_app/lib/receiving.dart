@@ -144,7 +144,10 @@ class _ReceivingScreenState extends State<ReceivingScreen> {
   Future<void> _finish() async {
     final branchId = _branchId;
     if (_sending || _invoices.isEmpty || branchId == null) return;
-    final volumes = await showDialog<int>(context: context, builder: (_) => _VolumesDialog(invoices: _invoices.length));
+    final volumes = await showDialog<int>(
+      context: context,
+      builder: (_) => _VolumesDialog(invoices: _invoices.length, expected: InvoiceVolumes.of(_invoices)),
+    );
     if (volumes == null || !mounted) return;
     setState(() {
       _sending = true;
@@ -183,7 +186,9 @@ class _ReceivingScreenState extends State<ReceivingScreen> {
       contentPadding: EdgeInsets.zero,
       leading: Icon(known ? Icons.receipt_long_outlined : Icons.hourglass_bottom_outlined),
       title: Text('${invoiceLabel(invoice)}${total is num ? ' · ${money(total)}' : ''}'),
-      subtitle: Text(known ? supplier : '$supplier\nO sistema ainda não tem esta nota: ela será buscada na Sefaz.'),
+      subtitle: Text(
+        known ? '$supplier${invoiceVolumesText(invoice)}' : '$supplier\nO sistema ainda não tem esta nota: ela será buscada na Sefaz.',
+      ),
       isThreeLine: !known,
       trailing: remove == null ? null : IconButton(tooltip: 'Tirar da lista', onPressed: remove, icon: const Icon(Icons.close)),
     );
@@ -279,6 +284,9 @@ class _ReceivingScreenState extends State<ReceivingScreen> {
             for (final invoice in _invoices)
               _invoiceTile(invoice, remove: _sending ? null : () => setState(() => _invoices.remove(invoice))),
             const SizedBox(height: 8),
+            // Os volumes que as notas dizem, antes de o recebedor informar os dele.
+            _VolumesNotice(volumes: InvoiceVolumes.of(_invoices), key: const Key('receiving-expected')),
+            const SizedBox(height: 8),
             FilledButton.icon(
               key: const Key('receiving-finish'),
               onPressed: _sending || _checking ? null : _finish,
@@ -362,11 +370,110 @@ class _KeyDialogState extends State<_KeyDialog> {
   }
 }
 
-/// Quantidade de volumes da entrega, pedida no fim.
+/// Volumes que as notas lidas informam no frete do XML: a soma das que informam, quantas têm o
+/// XML sem os volumes e quantas o sistema ainda não tem.
+class InvoiceVolumes {
+  const InvoiceVolumes({required this.expected, required this.silent, required this.missing});
+
+  /// Soma dos volumes das notas que informam (nulo: nenhuma informa).
+  final int? expected;
+
+  /// Notas com o XML no sistema, mas sem os volumes no frete.
+  final int silent;
+
+  /// Notas que o sistema ainda não tem (o XML vai ser buscado).
+  final int missing;
+
+  /// Todas as notas informam: dá para comparar com o que chegou.
+  bool get complete => expected != null && silent == 0 && missing == 0;
+
+  static InvoiceVolumes of(List<Map<String, dynamic>> invoices) {
+    int? expected;
+    var silent = 0;
+    var missing = 0;
+    for (final invoice in invoices) {
+      final volumes = invoice['volumes'];
+      if (volumes is num && volumes > 0) {
+        expected = (expected ?? 0) + volumes.toInt();
+      } else if (invoice['hasXml'] == true) {
+        silent += 1;
+      } else {
+        missing += 1;
+      }
+    }
+    return InvoiceVolumes(expected: expected, silent: silent, missing: missing);
+  }
+
+  /// "As notas informam 12 volumes." ou o aviso de que não informam.
+  String get headline {
+    final total = expected;
+    if (total == null) return 'As notas não informam a quantidade de volumes.';
+    final some = silent + missing > 0 ? ' (só das notas que informam)' : '';
+    return total == 1 ? 'As notas informam 1 volume$some.' : 'As notas informam $total volumes$some.';
+  }
+
+  /// Avisos das notas sem o número, para o recebedor contar com cuidado.
+  List<String> get warnings => [
+    if (silent == 1) '1 nota não traz os volumes no XML.',
+    if (silent > 1) '$silent notas não trazem os volumes no XML.',
+    if (missing == 1) '1 nota ainda não tem o XML no sistema.',
+    if (missing > 1) '$missing notas ainda não têm o XML no sistema.',
+    if (silent + missing > 0) 'Sem esse número não dá para comparar: conte os volumes com atenção.',
+  ];
+
+  /// O que dizer do número digitado (nulo: confere ou não dá para comparar).
+  String? difference(int received) {
+    final total = expected;
+    if (!complete || total == null || received == total) return null;
+    return received < total
+        ? 'Diferente das notas: faltam ${total - received} (as notas dizem $total).'
+        : 'Diferente das notas: ${received - total} a mais (as notas dizem $total).';
+  }
+}
+
+/// " · 3 volumes" na linha da nota; vazio quando o XML não informa.
+String invoiceVolumesText(Map<String, dynamic> invoice) {
+  final volumes = invoice['volumes'];
+  if (volumes is num && volumes > 0) return volumes == 1 ? ' · 1 volume' : ' · ${volumes.toInt()} volumes';
+  return invoice['hasXml'] == true ? ' · sem volumes no XML' : '';
+}
+
+/// Os volumes das notas e os avisos, na lista e na pergunta dos volumes.
+class _VolumesNotice extends StatelessWidget {
+  const _VolumesNotice({required this.volumes, super.key});
+
+  final InvoiceVolumes volumes;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(volumes.headline, style: theme.textTheme.titleSmall),
+        for (final warning in volumes.warnings)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_outlined, size: 18, color: theme.colorScheme.error),
+                const SizedBox(width: 6),
+                Expanded(child: Text(warning, style: TextStyle(color: theme.colorScheme.error))),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Quantidade de volumes da entrega, pedida no fim, com o que as notas dizem para comparar.
 class _VolumesDialog extends StatefulWidget {
-  const _VolumesDialog({required this.invoices});
+  const _VolumesDialog({required this.invoices, required this.expected});
 
   final int invoices;
+  final InvoiceVolumes expected;
 
   @override
   State<_VolumesDialog> createState() => _VolumesDialogState();
@@ -389,13 +496,17 @@ class _VolumesDialogState extends State<_VolumesDialog> {
   @override
   Widget build(BuildContext context) {
     final volumes = _volumes;
+    final difference = volumes == null ? null : widget.expected.difference(volumes);
     return AlertDialog(
       title: const Text('Quantos volumes chegaram?'),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(widget.invoices == 1 ? 'Total de volumes da nota lida.' : 'Total de volumes das ${widget.invoices} notas lidas.'),
+          const SizedBox(height: 12),
+          _VolumesNotice(volumes: widget.expected, key: const Key('receiving-volumes-expected')),
           const SizedBox(height: 12),
           TextField(
             key: const Key('receiving-volumes'),
@@ -409,6 +520,20 @@ class _VolumesDialogState extends State<_VolumesDialog> {
               if (_volumes != null) Navigator.pop(context, _volumes);
             },
           ),
+          if (difference != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '$difference Confira a contagem; se for isso mesmo, registre.',
+                key: const Key('receiving-volumes-difference'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (volumes != null && difference == null && widget.expected.complete)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Confere com as notas.', key: Key('receiving-volumes-match')),
+            ),
         ],
       ),
       actions: [
@@ -416,7 +541,7 @@ class _VolumesDialogState extends State<_VolumesDialog> {
         FilledButton(
           key: const Key('receiving-volumes-ok'),
           onPressed: volumes == null ? null : () => Navigator.pop(context, volumes),
-          child: const Text('Registrar'),
+          child: Text(difference == null ? 'Registrar' : 'Registrar assim mesmo'),
         ),
       ],
     );

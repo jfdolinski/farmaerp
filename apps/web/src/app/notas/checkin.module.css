@@ -94,3 +94,35 @@
     transition: none;
   }
 }
+
+/* Conferência pela quantidade da nota: fica acima da contagem, sem competir com ela. */
+.fillBox {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.fillBox small {
+  color: var(--muted);
+}
+
+/* Notas do grupo e resultado da conferência em grupo. */
+.groupNotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.groupNotes li {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.9rem;
+}

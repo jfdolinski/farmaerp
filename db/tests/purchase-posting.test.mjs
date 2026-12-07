@@ -1653,3 +1653,187 @@ describe('pesquisa de produto com agrupamento e estoque', () => {
     });
   });
 });
+
+describe('conferência pela quantidade da nota e em grupo', () => {
+  const checkin = (client, id) => client.query('SELECT app.purchase_checkin($1) AS c', [id]).then((r) => r.rows[0].c);
+  const byInvoice = (client, ids) => client.query('SELECT app.submit_purchase_checkin_by_invoice($1) AS r', [ids]).then((r) => r.rows[0].r);
+  const group = (client, ids) => client.query('SELECT app.purchase_checkin_group($1) AS g', [ids]).then((r) => r.rows[0].g);
+  const submitGroup = (client, ids, counts) =>
+    client.query('SELECT app.submit_purchase_checkin_group($1, $2::jsonb) AS r', [ids, JSON.stringify(counts)]).then((r) => r.rows[0].r);
+  const compare = (client, ids, productId, quantity) =>
+    client.query('SELECT app.purchase_checkin_group_compare($1, $2, $3) AS r', [ids, productId, quantity]).then((r) => r.rows[0].r);
+  const lastCounts = (client, id) =>
+    client.query(
+      `SELECT it.item_number, c.counted_stock::float8 AS counted, c.invoice_stock::float8 AS expected
+         FROM purchase_checkin k JOIN purchase_checkin_count c ON c.checkin_id = k.id AND c.attempt = k.attempts
+         JOIN purchase_invoice_item it ON it.id = c.item_id
+        WHERE k.invoice_id = $1 ORDER BY it.item_number`, [id],
+    ).then((r) => r.rows);
+  const numberOf = (client, id) => client.query('SELECT number FROM purchase_invoice WHERE id = $1', [id]).then((r) => Number(r.rows[0].number));
+  /** Três notas do mesmo fornecedor: A em todas (2, 3 e 1 caixas) e B só na segunda (4 caixas). Em ordem de número. */
+  async function threeInvoices(client) {
+    const emitterCnpj = cnpj();
+    const prodA = await product(client);
+    const prodB = await product(client);
+    const base = randomInt(1, 900_000_000);
+    const make = (number, items) => {
+      const data = invoice({ emitterCnpj, items, totals: { products: '51.00', invoice: '51.00' } });
+      return importInvoice(client, { ...data, number, accessKey: accessKey(emitterCnpj, number) });
+    };
+    const first = await make(base, [item({ barcode: prodA.code, quantity: '2.0000' })]);
+    const second = await make(base + 1, [
+      item({ barcode: prodA.code, quantity: '3.0000' }),
+      item({ number: 2, barcode: prodB.code, quantity: '4.0000', productsValue: '30.00' }),
+    ]);
+    const third = await make(base + 2, [item({ barcode: prodA.code, quantity: '1.0000' })]);
+    return { emitterCnpj, prodA, prodB, first, second, third, ids: [third, first, second] };
+  }
+
+  it('confere pela quantidade da nota sem contar, com a permissão própria, e registra na conferência e na auditoria', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      const id = await invoiceFor(client, prod, { quantity: '2.0000' });
+      expect(await checkin(client, id)).toMatchObject({ can_fill: true, by_invoice: null, grouped: false });
+      // O comprador (liga produtos, mas não confere) não pode; o gerente pode, sem a permissão da contagem.
+      await setUser(client, buyer.id);
+      expect((await checkin(client, id)).can_fill).toBe(false);
+      await expectCode(client, () => byInvoice(client, [id]), 'FA002');
+      await setUser(client, manager.id);
+      expect(await checkin(client, id)).toMatchObject({ can_fill: true, can_count: false });
+      // O fracionamento corrigido antes vale na conferência: 2 caixas de 12.
+      const [it] = await itemsOf(client, id);
+      await client.query('SELECT app.set_purchase_item_fraction($1, 12)', [it.id]);
+      const result = await byInvoice(client, [id]);
+      expect(result).toMatchObject({ group: null, invoices: [{ id, status: 'done', divergent: 0 }] });
+      expect(await lastCounts(client, id)).toEqual([{ item_number: 1, counted: 24, expected: 24 }]);
+      expect(await checkin(client, id)).toMatchObject({ status: 'done', by_invoice: true, grouped: false, counted_by: 'Gerente lançamento' });
+      const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'checkin_counted'", [id])).rows;
+      expect(audit).toEqual([{ detail: { attempt: 1, status: 'done', divergent_items: 0, by_invoice: true } }]);
+      // Conferência terminada não muda; nota com produto sem ligação não entra.
+      await expectCode(client, () => byInvoice(client, [id]), 'FA630');
+      await setUser(client, a.admin.id);
+      const loose = await importInvoice(client, invoice());
+      await expectCode(client, () => byInvoice(client, [loose]), 'FA628');
+      await expectCode(client, () => byInvoice(client, []), 'FA589');
+      // Depois de uma contagem que não bateu, a conferência pela nota fecha a divergência.
+      const other = await invoiceFor(client, prod, { quantity: '2.0000' });
+      const [otherItem] = await itemsOf(client, other);
+      await client.query('SELECT app.submit_purchase_checkin($1, $2::jsonb)', [other, JSON.stringify([{ item_id: otherItem.id, stock_quantity: 1 }])]);
+      expect(await checkin(client, other)).toMatchObject({ status: 'divergent', by_invoice: false });
+      await byInvoice(client, [other]);
+      expect(await checkin(client, other)).toMatchObject({ status: 'done', attempts: 2, by_invoice: true });
+    });
+  });
+
+  it('o grupo só aceita notas do mesmo fornecedor e da mesma filial, com os produtos ligados e sem conferência terminada', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { prodA, first, second, third, ids } = await threeInvoices(client);
+      await expectCode(client, () => group(client, [first]), 'FA589');
+      await expectCode(client, () => group(client, [first, first]), 'FA589');
+      await expectCode(client, () => group(client, null), 'FA589');
+      // Outro fornecedor.
+      const stranger = await invoiceFor(client, prodA);
+      await expectCode(client, () => group(client, [first, stranger]), 'FA588');
+      await expectCode(client, () => submitGroup(client, [first, stranger], []), 'FA588');
+      await expectCode(client, () => byInvoice(client, [first, stranger]), 'FA588');
+      // Produto sem ligação.
+      const { rows: [{ emitter_cnpj: emitterCnpj }] } = await client.query('SELECT emitter_cnpj FROM purchase_invoice WHERE id = $1', [first]);
+      const loose = await importInvoice(client, invoice({ emitterCnpj }));
+      await expectCode(client, () => group(client, [first, loose]), 'FA590');
+      await expectCode(client, () => submitGroup(client, [first, loose], []), 'FA590');
+      // Outra rede não vê; sem permissão de conferir não abre.
+      await setUser(client, b.admin.id);
+      await expectCode(client, () => group(client, ids), 'FA006');
+      await setUser(client, buyer.id);
+      await expectCode(client, () => group(client, ids), 'FA002');
+      // O gerente abre o grupo pela permissão da conferência pela nota, mas não envia contagem.
+      await setUser(client, manager.id);
+      expect(await group(client, ids)).toMatchObject({ can_count: false, can_fill: true });
+      await expectCode(client, () => submitGroup(client, ids, []), 'FA002');
+      // Nota já conferida sai do grupo.
+      await setUser(client, a.admin.id);
+      await byInvoice(client, [third]);
+      await expectCode(client, () => group(client, ids), 'FA630');
+      expect(await group(client, [first, second])).toMatchObject({ can_count: true });
+    });
+  });
+
+  it('a tela do grupo é cega e soma o mesmo produto numa linha; a comparação diz abaixo, confere ou passou', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { prodA, prodB, first, second, third, ids } = await threeInvoices(client);
+      const screen = await group(client, ids);
+      expect(screen.supplier_name).toBe('DISTRIBUIDORA DO LANCAMENTO LTDA');
+      expect(screen.invoices.map((row) => row.id)).toEqual([first, second, third]);
+      expect(screen.invoices[1]).toMatchObject({ item_count: 2, checkin_status: null });
+      expect(screen.items).toHaveLength(2);
+      const lineA = screen.items.find((row) => row.product_id === prodA.id);
+      expect(lineA).toMatchObject({ fraction: 1, units: ['CX'], barcodes: [prodA.code] });
+      expect(lineA.invoice_numbers).toHaveLength(3);
+      expect(JSON.stringify(screen)).not.toMatch(/quantity|expected|invoice_stock/);
+      expect(await compare(client, ids, prodA.id, 5)).toEqual({ status: 'under' });
+      expect(await compare(client, ids, prodA.id, 6)).toEqual({ status: 'match' });
+      expect(await compare(client, ids, prodA.id, 7)).toEqual({ status: 'over' });
+      expect(await compare(client, ids, prodB.id, 4)).toEqual({ status: 'match' });
+      await expectCode(client, () => compare(client, ids, prodA.id, -1), 'FA629');
+      await expectCode(client, () => compare(client, ids, a.branch1.id, 1), 'FA629');
+    });
+  });
+
+  it('a contagem do grupo é repartida na ordem do número; a falta fica na última nota do produto', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { prodA, prodB, first, second, third, ids } = await threeInvoices(client);
+      const counts = (qa, qb) => [{ product_id: prodA.id, stock_quantity: qa }, { product_id: prodB.id, stock_quantity: qb }];
+      await expectCode(client, () => submitGroup(client, ids, [{ product_id: prodA.id, stock_quantity: 6 }]), 'FA629');
+      await expectCode(client, () => submitGroup(client, ids, counts(6, 'x')), 'FA629');
+      await expectCode(client, () => submitGroup(client, ids, [...counts(6, 4), { product_id: a.branch1.id, stock_quantity: 1 }]), 'FA629');
+      await expectCode(client, () => submitGroup(client, ids, null), 'FA629');
+      // A: 6 nas notas, 5 contados -> falta 1 na terceira. B confere.
+      const result = await submitGroup(client, ids, counts(5, 4));
+      expect(result.group).not.toBeNull();
+      expect(result.invoices).toEqual([
+        { id: first, number: await numberOf(client, first), series: 1, status: 'done', divergent: 0 },
+        { id: second, number: await numberOf(client, second), series: 1, status: 'done', divergent: 0 },
+        { id: third, number: await numberOf(client, third), series: 1, status: 'divergent', divergent: 1 },
+      ]);
+      expect(await lastCounts(client, first)).toEqual([{ item_number: 1, counted: 2, expected: 2 }]);
+      expect(await lastCounts(client, second)).toEqual([{ item_number: 1, counted: 3, expected: 3 }, { item_number: 2, counted: 4, expected: 4 }]);
+      expect(await lastCounts(client, third)).toEqual([{ item_number: 1, counted: 0, expected: 1 }]);
+      expect(await checkin(client, third)).toMatchObject({ status: 'divergent', grouped: true, by_invoice: false });
+      const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'checkin_counted'", [first])).rows;
+      expect(audit).toEqual([{ detail: { attempt: 1, status: 'done', divergent_items: 0, grouped: true } }]);
+      const { rows: refs } = await client.query('SELECT DISTINCT group_ref FROM purchase_checkin WHERE invoice_id = ANY ($1)', [ids]);
+      expect(refs).toEqual([{ group_ref: result.group }]);
+      // A nota que ficou com a falta segue o fluxo de sempre: aceite da divergência.
+      await client.query('SELECT app.accept_purchase_checkin($1, $2)', [third, 'Faltou 1 caixa na entrega do grupo']);
+      expect((await checkin(client, third)).shortages).toHaveLength(1);
+    });
+  });
+
+  it('falta maior que a última nota desce para a anterior; a sobra fica na última; o grupo também confere pela nota', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const short = await threeInvoices(client);
+      const countsOf = (set, qa, qb) => [{ product_id: set.prodA.id, stock_quantity: qa }, { product_id: set.prodB.id, stock_quantity: qb }];
+      // A: 6 nas notas, 3 contados -> a primeira recebe 2, a segunda 1 de 3 e a terceira nada. B passou em 2.
+      const shortResult = await submitGroup(client, short.ids, countsOf(short, 3, 6));
+      expect(shortResult.invoices.map((row) => [row.status, row.divergent])).toEqual([['done', 0], ['divergent', 2], ['divergent', 1]]);
+      expect(await lastCounts(client, short.second)).toEqual([{ item_number: 1, counted: 1, expected: 3 }, { item_number: 2, counted: 6, expected: 4 }]);
+      expect(await lastCounts(client, short.third)).toEqual([{ item_number: 1, counted: 0, expected: 1 }]);
+      // Recontagem das duas que ficaram divergentes, agora batendo (A: 3 + 1).
+      const again = await submitGroup(client, [short.second, short.third], countsOf(short, 4, 4));
+      expect(again.invoices.map((row) => row.status)).toEqual(['done', 'done']);
+
+      const over = await threeInvoices(client);
+      const overResult = await submitGroup(client, over.ids, countsOf(over, 8, 4));
+      expect(overResult.invoices.map((row) => row.status)).toEqual(['done', 'done', 'divergent']);
+      expect(await lastCounts(client, over.third)).toEqual([{ item_number: 1, counted: 3, expected: 1 }]);
+
+      const filled = await threeInvoices(client);
+      await setUser(client, manager.id);
+      const filledResult = await byInvoice(client, filled.ids);
+      expect(filledResult.group).not.toBeNull();
+      expect(filledResult.invoices.map((row) => row.status)).toEqual(['done', 'done', 'done']);
+      expect(await checkin(client, filled.second)).toMatchObject({ status: 'done', by_invoice: true, grouped: true });
+    });
+  });
+});
+

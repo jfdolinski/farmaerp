@@ -1066,6 +1066,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A exceção vale para o último nível das categorias. Escolha uma subcategoria da lista.',
     retryable: false,
   ),
+  'FA588': ErrorCatalogEntry(
+    code: 'FA588',
+    message: 'As notas escolhidas são de fornecedores diferentes.',
+    action: 'Faça a conferência em grupo só com notas do mesmo fornecedor.',
+    retryable: false,
+  ),
+  'FA589': ErrorCatalogEntry(
+    code: 'FA589',
+    message: 'A conferência em grupo precisa de 2 a 30 notas da mesma filial.',
+    action: 'Escolha de 2 a 30 notas da mesma filial e tente de novo.',
+    retryable: false,
+  ),
+  'FA590': ErrorCatalogEntry(
+    code: 'FA590',
+    message: 'Há nota com produto sem ligação no grupo.',
+    action: 'Ligue todos os itens da nota aos produtos (aba Itens) antes da conferência em grupo, ou tire a nota do grupo.',
+    retryable: false,
+  ),
   'FA600': ErrorCatalogEntry(
     code: 'FA600',
     message: 'Não foi possível ligar a tela do cliente.',

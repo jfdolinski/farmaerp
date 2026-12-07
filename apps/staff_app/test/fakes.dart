@@ -178,6 +178,7 @@ class FakeApi implements StaffApi {
 
   /// Erro por chave na conferência (as outras passam).
   final keyErrors = <String, Object>{};
+  final keyVolumes = <String, int?>{};
   Object? receiptError;
   final checkedKeys = <({String branchId, String accessKey})>[];
   final receipts = <({String id, String branchId, List<String> accessKeys, int volumes})>[];
@@ -194,6 +195,8 @@ class FakeApi implements StaffApi {
     return {
       'accessKey': accessKey, 'known': number.isEven, 'supplierName': number.isEven ? 'Distribuidora Boa' : null,
       'emitterCnpj': accessKey.substring(6, 20), 'number': number, 'series': 1, 'total': number.isEven ? 150.5 : null, 'issuedAt': null,
+      // Volumes do frete: só das notas postas em keyVolumes (com o XML); nulo é XML sem os volumes.
+      'hasXml': keyVolumes.containsKey(accessKey), 'volumes': keyVolumes[accessKey],
     };
   }
 
