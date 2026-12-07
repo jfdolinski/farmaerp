@@ -444,12 +444,13 @@ No PowerShell, gere um segredo e copie (ele vai em dois lugares):
 2. Em **Advanced → Deploy → Command**, informe (uma linha só; troque `IP_DA_VPS` pelo IP público da VPS e `SEGREDO` pelo segredo gerado):
 
    ```
-   turnserver -n --log-file=stdout --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret=SEGREDO --realm=suri --min-port=49160 --max-port=49200 --external-ip=IP_DA_VPS --no-cli --no-multicast-peers --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255
+   turnserver -n --log-file=stdout --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret=SEGREDO --realm=suri --min-port=49160 --max-port=49200 --external-ip=IP_DA_VPS --no-multicast-peers --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255
    ```
 
 3. Em **Advanced → Ports**, publique: `3478` TCP, `3478` UDP e a faixa `49160-49200` UDP (mesma porta dentro e fora).
 4. No painel da Hostinger, se o **firewall** da VPS estiver ligado, libere as mesmas portas: 3478 TCP e UDP, e 49160 a 49200 UDP.
 5. Implante o serviço. Ele não precisa de domínio nem de volume.
+6. Confira o **log** do serviço: ele deve terminar a partida com `Total relay threads` e ficar parado. Avisos sobre certificado (`cannot find certificate file`), arquivo de configuração e a linha `CONFIG: Unknown argument:` são esperados e não atrapalham.
 
 **3. Variáveis da API**
 
