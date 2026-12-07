@@ -60,6 +60,8 @@ async function SupportData({ user }: { user: CurrentUser }) {
           FA594: catalogError("FA594"),
           FA595: catalogError("FA595"),
           FA239: catalogError("FA239"),
+          FA251: catalogError("FA251"),
+          FA252: catalogError("FA252"),
         }}
       />
     </>

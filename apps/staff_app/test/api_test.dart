@@ -97,6 +97,28 @@ void main() {
     expect([requests.last.method, requests.last.url.path, requests.last.headers['Authorization']], ['POST', '/staff-app/push-device/remove', 'Bearer abc']);
   });
 
+  test('chamadas: consulta, liga, atende, manda recado e desliga com a sessão', () async {
+    answer = (_) => json({'call': null});
+    expect(await api.supportCall('abc'), isNull);
+    expect([requests.last.method, requests.last.url.path, requests.last.headers['Authorization']], ['GET', '/staff-app/support/call', 'Bearer abc']);
+    answer = (_) => json({'call': {'id': 'c1', 'status': 'ringing'}});
+    expect((await api.supportCall('abc'))!['id'], 'c1');
+
+    answer = (_) => json({'call': {'id': 'c1'}, 'iceServers': []});
+    await api.startSupportCall('abc', id: 'c1', kind: 'video');
+    expect([requests.last.method, requests.last.url.path, requests.last.body], ['POST', '/staff-app/support/calls', '{"id":"c1","kind":"video"}']);
+    await api.answerSupportCall('abc', 'c1', accept: true);
+    expect([requests.last.url.path, requests.last.body], ['/staff-app/support/calls/c1/answer', '{"accept":true}']);
+    answer = (_) => json({'call': {'id': 'c1'}, 'signals': []});
+    await api.supportCallState('abc', 'c1', after: 7);
+    expect([requests.last.method, requests.last.url.toString()], ['GET', 'https://api.exemplo/staff-app/support/calls/c1?after=7']);
+    answer = (_) => json({'seq': 8});
+    await api.sendSupportCallSignal('abc', 'c1', kind: 'offer', payload: 'v=0');
+    expect([requests.last.url.path, requests.last.body], ['/staff-app/support/calls/c1/signals', '{"kind":"offer","payload":"v=0"}']);
+    await api.endSupportCall('abc', 'c1');
+    expect([requests.last.method, requests.last.url.path], ['POST', '/staff-app/support/calls/c1/end']);
+  });
+
   test('suporte: consulta só o que falta, manda o texto e o arquivo do anexo com a sessão', () async {
     answer = (_) => json({'unread': 3});
     expect(await api.supportUnread('abc'), 3);

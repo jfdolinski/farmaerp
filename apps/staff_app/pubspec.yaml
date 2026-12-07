@@ -22,6 +22,8 @@ dependencies:
   video_player: ^2.14.1
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
+  flutter_webrtc: ^1.7.0
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:

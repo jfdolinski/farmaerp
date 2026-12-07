@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
-/// Tipos de aviso que a central envia: mensagem do suporte e pedido de liberação.
+/// Tipos de aviso que a central envia: mensagem do suporte, pedido de liberação e chamada do suporte.
 const pushSupport = 'support_message';
 const pushRelease = 'release_request';
+const pushCall = 'support_call';
 
 /// Aviso com o app fechado. O aviso leva só o tipo (nunca o conteúdo); ao tocar, o app abre a tela.
 abstract class PushService {

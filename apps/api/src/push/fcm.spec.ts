@@ -51,6 +51,15 @@ describe('aviso enviado', () => {
     });
   });
 
+  it('a chamada avisa com prazo: depois de 45 segundos não é mais entregue', () => {
+    expect(fcmMessage('endereco', 'support_call')).toEqual({
+      message: {
+        token: 'endereco', notification: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },
+        data: { kind: 'support_call' }, android: { priority: 'HIGH', notification: { tag: 'support_call' }, ttl: '45s' },
+      },
+    });
+  });
+
   it('traduz a resposta do serviço de mensagens', () => {
     const detail = (errorCode: string) => ({ error: { details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode }] } });
     expect(outcomeOf(200, { name: 'projects/x/messages/1' })).toBe('sent');

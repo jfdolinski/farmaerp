@@ -3,10 +3,12 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Digital ou rosto do celular para confirmar as liberações. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <!-- Câmera: leitura do código de barras das notas e dos produtos; foto e vídeo para o suporte. -->
+    <!-- Câmera: leitura do código de barras das notas e dos produtos; foto, vídeo e chamada de vídeo com o suporte. -->
     <uses-permission android:name="android.permission.CAMERA"/>
-    <!-- Microfone: só enquanto a pessoa grava um áudio para o suporte. -->
+    <!-- Microfone: só enquanto a pessoa grava um áudio para o suporte ou está numa chamada com ele. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Chamada com o suporte: troca entre o fone e o viva-voz. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Localização só no toque de "Registrar presença"; sem acompanhamento em segundo plano. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
