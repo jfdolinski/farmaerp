@@ -22,7 +22,8 @@ import 'money.dart';
 import 'pos_controller.dart';
 import 'remote_release.dart';
 
-/// Desconto no item, em R$ ou em %. Acima do limite, pede o supervisor na mesma janela.
+/// Desconto no item: percentual, valor ou preço final, ligados (digitar num atualiza os outros). Abre no
+/// campo que a pessoa mais usa. Acima do limite, pede o supervisor na mesma janela.
 Future<void> showDiscountDialog(BuildContext context, PosController controller, CartLine line) {
   return showDialog<void>(context: context, builder: (_) => _DiscountDialog(controller: controller, line: line));
 }
@@ -37,15 +38,57 @@ class _DiscountDialog extends StatefulWidget {
   State<_DiscountDialog> createState() => _DiscountDialogState();
 }
 
+/// Campos do desconto, na ordem da tela: o código é o que sobe com a venda (forma usada).
+const discountModes = ['percent', 'amount', 'final_price'];
+
 class _DiscountDialogState extends State<_DiscountDialog> {
-  final _value = TextEditingController();
+  final _fields = {for (final mode in discountModes) mode: TextEditingController()};
+  final _focusOf = {for (final mode in discountModes) mode: FocusNode()};
   final _code = TextEditingController();
   final _pin = TextEditingController();
   final _reason = TextEditingController();
-  final _valueFocus = FocusNode();
   final _codeFocus = FocusNode();
   final _pinFocus = FocusNode();
-  bool _percent = true;
+
+  /// Campo que vale: o último em que a pessoa digitou (abre no que ela mais usa).
+  late String _mode;
+
+  FocusNode get _valueFocus => _focusOf[_mode]!;
+
+  @override
+  void initState() {
+    super.initState();
+    final habit = widget.controller.operator?.discountMode;
+    _mode = discountModes.contains(habit) ? habit! : 'percent';
+    // Desconto já lançado: os três campos mostram o atual.
+    if (widget.line.manualDiscountCents > 0) _fill(widget.line.manualDiscountCents);
+    _focus(_valueFocus);
+  }
+
+  static String _plain(int cents) => formatCents(cents).replaceFirst('R\$ ', '');
+
+  /// Mostra o desconto nos campos que não são o que a pessoa está digitando.
+  void _fill(int? cents) {
+    final gross = widget.line.grossCents;
+    for (final mode in discountModes) {
+      if (mode == _mode && _fields[mode]!.text.isNotEmpty) continue;
+      _fields[mode]!.text = cents == null || gross <= 0
+          ? ''
+          : switch (mode) {
+              'percent' => _plain((cents * 10000 / gross).round()),
+              'amount' => _plain(cents),
+              _ => _plain(gross - cents),
+            };
+    }
+  }
+
+  void _changed(String mode) {
+    setState(() {
+      _mode = mode;
+      _error = null;
+      _fill(_cents);
+    });
+  }
 
   void _focus(FocusNode node) => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) node.requestFocus();
@@ -55,23 +98,30 @@ class _DiscountDialogState extends State<_DiscountDialog> {
 
   @override
   void dispose() {
-    _value.dispose();
+    for (final field in _fields.values) {
+      field.dispose();
+    }
+    for (final node in _focusOf.values) {
+      node.dispose();
+    }
     _code.dispose();
     _pin.dispose();
     _reason.dispose();
-    _valueFocus.dispose();
     _codeFocus.dispose();
     _pinFocus.dispose();
     super.dispose();
   }
 
+  /// Desconto em centavos pelo campo que vale. Preço final acima do valor do item: inválido.
   int? get _cents {
     final gross = widget.line.grossCents;
-    if (_percent) {
-      final bp = parseCents(_value.text); // "8,5" → 850 centésimos de ponto
-      return bp == null ? null : (gross * bp / 10000).round();
-    }
-    return parseCents(_value.text);
+    final typed = parseCents(_fields[_mode]!.text); // no percentual, "8,5" → 850 centésimos de ponto
+    if (typed == null) return null;
+    return switch (_mode) {
+      'percent' => (gross * typed / 10000).round(),
+      'amount' => typed,
+      _ => typed > gross ? null : gross - typed,
+    };
   }
 
   /// Pedido de liberação à distância do desconto: o percentual vai como valor do limite; acima do
@@ -99,12 +149,16 @@ class _DiscountDialogState extends State<_DiscountDialog> {
   Future<void> _apply() async {
     final cents = _cents;
     if (cents == null) {
-      setState(() => _error = _percent ? 'Digite o percentual, por exemplo 5 ou 7,5.' : 'Digite o valor, por exemplo 1,50.');
+      setState(() => _error = switch (_mode) {
+            'percent' => 'Digite o percentual, por exemplo 5 ou 7,5.',
+            'amount' => 'Digite o valor do desconto, por exemplo 1,50.',
+            _ => 'Digite o preço final, até ${formatCents(widget.line.grossCents)}.',
+          });
       _focus(_valueFocus);
       return;
     }
     if (!_needsRelease) {
-      final need = widget.controller.applyDiscount(widget.line, cents);
+      final need = widget.controller.applyDiscount(widget.line, cents, mode: _mode);
       if (widget.controller.notice != null) {
         setState(() => _error = widget.controller.notice!.message);
         _focus(_valueFocus);
@@ -121,7 +175,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
       if (mounted) Navigator.pop(context);
       return;
     }
-    final ok = await widget.controller.releaseDiscount(widget.line, cents, _code.text, _pin.text, _reason.text);
+    final ok = await widget.controller.releaseDiscount(widget.line, cents, _code.text, _pin.text, _reason.text, mode: _mode);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
@@ -151,20 +205,27 @@ class _DiscountDialogState extends State<_DiscountDialog> {
           if (line.product.maxDiscountBp != null)
             Text('Máximo do produto: ${formatCents(line.product.maxDiscountBp!).replaceFirst('R\$ ', '')}%'),
           const SizedBox(height: 8),
-          SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: true, label: Text('%')), ButtonSegment(value: false, label: Text('R\$'))],
-            selected: {_percent},
-            onSelectionChanged: _needsRelease ? null : (value) => setState(() => _percent = value.first),
-          ),
-          NumberField(
-            key: const Key('discount-value'),
-            controller: _value,
-            focusNode: _valueFocus,
-            autofocus: true,
-            decimal: true,
-            enabled: !_needsRelease,
-            decoration: InputDecoration(labelText: _percent ? 'Desconto (%)' : 'Desconto (R\$)'),
-            onSubmitted: (_) => _apply(),
+          Row(
+            spacing: 8,
+            children: [
+              for (final (mode, key, label) in const [
+                ('percent', 'discount-percent', 'Desconto (%)'),
+                ('amount', 'discount-amount', 'Desconto (R\$)'),
+                ('final_price', 'discount-final', 'Preço final (R\$)'),
+              ])
+                Expanded(
+                  child: NumberField(
+                    key: Key(key),
+                    controller: _fields[mode]!,
+                    focusNode: _focusOf[mode],
+                    decimal: true,
+                    enabled: !_needsRelease,
+                    decoration: InputDecoration(labelText: label),
+                    onChanged: (_) => _changed(mode),
+                    onSubmitted: (_) => _apply(),
+                  ),
+                ),
+            ],
           ),
           if (notice != null) ...[
             const SizedBox(height: 12),
