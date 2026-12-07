@@ -6,7 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { kindLabel, kindNfce, PAYMENT_KINDS, percentText } from "./kinds";
-import { PaymentFormEditor, type PaymentFormRow } from "./ui";
+import { type BranchOption, PaymentFormEditor, type PaymentFormRow } from "./ui";
 
 export const metadata: Metadata = { title: "Formas de pagamento · Suri" };
 
@@ -14,7 +14,7 @@ type SearchParams = Promise<{ inativas?: string; historico?: string }>;
 
 interface HistoryRow {
   kind: "created" | "changed" | "activated" | "deactivated";
-  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix_name?: string | null };
+  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[] };
   user_name: string | null;
   at: string;
 }
@@ -67,10 +67,13 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
 
   const historyId = canManage && params.historico && /^[0-9a-f-]{36}$/.test(params.historico) ? params.historico : null;
   // O histórico só precisa do id que veio no endereço: sai junto com a lista.
-  const [result, history] = await Promise.all([
+  const [result, history, branchList] = await Promise.all([
     apiFetch<PaymentFormRow[]>(`/admin/payment-forms${inactive ? "?inativas=1" : ""}`),
     historyId ? apiFetch<HistoryRow[]>(`/admin/payment-forms/${historyId}/history`) : null,
+    // Filiais para a conta do Pix por QR Code (só quem cadastra).
+    canManage ? apiFetch<BranchOption[]>("/admin/branches") : null,
   ]);
+  const branches = branchList?.ok ? branchList.data.map(({ id, name }) => ({ id, name })) : [];
   if (!result.ok) redirectIfNeeded(result.error, "/formas-pagamento");
   const rows = result.ok ? result.data : [];
   const historyRow = historyId ? rows.find((row) => row.id === historyId) : undefined;
@@ -87,7 +90,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
       {canManage && (
         <section className={styles.card}>
           <h2>Nova forma de pagamento</h2>
-          <PaymentFormEditor />
+          <PaymentFormEditor branches={branches} />
         </section>
       )}
       {historyId && (
@@ -116,7 +119,9 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                         {event.data.name} · {kindLabel(event.data.kind)}
                         {event.data.card_brand ? ` · ${event.data.card_brand}` : ""} · taxa {percentText(event.data.fee_percent)}% ·{" "}
                         {event.data.settlement_days} dias · ordem {event.data.position}
-                        {event.data.pix_name ? ` · QR Code Pix para ${event.data.pix_name}` : ""}
+                        {event.data.pix?.length
+                          ? ` · QR Code Pix: ${event.data.pix.map((p) => `${p.branch_name ?? "todas as filiais"} (${p.pix_name})`).join(", ")}`
+                          : ""}
                       </td>
                     </tr>
                   ))}
@@ -166,7 +171,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                     </td>
                     <td>
                       {kindLabel(row.kind)}
-                      {row.pix_key && <small>QR Code Pix</small>}
+                      {row.pix.length > 0 && <small>QR Code Pix</small>}
                     </td>
                     <td>{kindNfce(row.kind)}</td>
                     <td>{row.card_brand ?? "—"}</td>
@@ -178,7 +183,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                       <td>
                         <details>
                           <summary>Editar</summary>
-                          <PaymentFormEditor row={row} />
+                          <PaymentFormEditor row={row} branches={branches} />
                         </details>
                         <Link href={`/formas-pagamento?${keep}historico=${row.id}`}>Histórico</Link>
                       </td>

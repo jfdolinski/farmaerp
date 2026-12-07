@@ -20,16 +20,31 @@ export interface PaymentFormRow {
   used: boolean;
   updated_at: string;
   can_manage: boolean;
-  pix_key: string | null;
-  pix_name: string | null;
-  pix_city: string | null;
+  pix: PixAccount[];
 }
 
+/** Conta que recebe o Pix por QR Code. Sem filial: a conta padrão de todas as filiais. */
+export interface PixAccount {
+  branch_id: string | null;
+  branch_name?: string | null;
+  pix_key: string;
+  pix_name: string;
+  pix_city: string;
+}
+
+export interface BranchOption {
+  id: string;
+  name: string;
+}
+
+const emptyAccount = (branchId: string | null): PixAccount => ({ branch_id: branchId, pix_key: "", pix_name: "", pix_city: "" });
+
 /** Cadastro (sem row) ou edição de uma forma. Bandeira só aparece no cartão; autorização no cartão e no PIX. */
-export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
+export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow; branches?: BranchOption[] }) {
   const [state, action, pending] = useActionState<PaymentFormState, FormData>(savePaymentForm, {});
   const [kind, setKind] = useState(row?.kind ?? "credit_card");
-  const [qrCode, setQrCode] = useState(Boolean(row?.pix_key));
+  const [qrCode, setQrCode] = useState((row?.pix.length ?? 0) > 0);
+  const [accounts, setAccounts] = useState<PixAccount[]>(row?.pix.length ? row.pix : [emptyAccount(null)]);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state.done && !row) form.current?.reset();
@@ -44,7 +59,8 @@ export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
       onSubmit={keepValues(action)}
       onReset={() => {
         setKind(row?.kind ?? "credit_card");
-        setQrCode(Boolean(row?.pix_key));
+        setQrCode((row?.pix.length ?? 0) > 0);
+        setAccounts(row?.pix.length ? row.pix : [emptyAccount(null)]);
       }}
       className={styles.stack}
     >
@@ -91,29 +107,16 @@ export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
         </label>
       )}
       {kind === "pix" && qrCode && (
-        <div className={styles.inline}>
-          <label>
-            Chave Pix
-            <input
-              name="pix_key"
-              required
-              maxLength={77}
-              size={30}
-              placeholder="E-mail, CPF/CNPJ, +55 e celular ou chave aleatória"
-              defaultValue={row?.pix_key ?? ""}
-            />
-          </label>
-          <label>
-            Nome de quem recebe
-            <input name="pix_name" required maxLength={25} size={25} defaultValue={row?.pix_name ?? ""} />
-            <small>Até 25 letras, sem acento no Pix.</small>
-          </label>
-          <label>
-            Cidade de quem recebe
-            <input name="pix_city" required maxLength={15} size={15} defaultValue={row?.pix_city ?? ""} />
-            <small>Até 15 letras.</small>
-          </label>
-        </div>
+        <PixAccounts accounts={accounts} branches={branches} onChange={setAccounts} />
+      )}
+      {kind === "pix" && qrCode && (
+        <input
+          type="hidden"
+          name="pix"
+          value={JSON.stringify(
+            accounts.map(({ branch_id, pix_key, pix_name, pix_city }) => ({ branch_id, pix_key, pix_name, pix_city })),
+          )}
+        />
       )}
       <div className={styles.inline}>
         <label>
@@ -144,5 +147,98 @@ export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
       <ErrorNotice error={state.error} />
       {state.done && <p className={styles.success}>{row ? "Forma de pagamento salva." : "Forma de pagamento cadastrada."}</p>}
     </form>
+  );
+}
+
+/**
+ * Contas do Pix por filial: a padrão (todas as filiais) e as próprias de cada filial. O caixa usa a
+ * da filial dele; sem ela, a padrão.
+ */
+function PixAccounts({
+  accounts,
+  branches,
+  onChange,
+}: {
+  accounts: PixAccount[];
+  branches: BranchOption[];
+  onChange: (accounts: PixAccount[]) => void;
+}) {
+  const used = new Set(accounts.map((account) => account.branch_id ?? ""));
+  const free = [{ id: "", name: "Todas as filiais" }, ...branches].filter((branch) => !used.has(branch.id));
+  const change = (index: number, patch: Partial<PixAccount>) =>
+    onChange(accounts.map((account, i) => (i === index ? { ...account, ...patch } : account)));
+  const branchName = (account: PixAccount) =>
+    account.branch_id === null
+      ? "Todas as filiais"
+      : (branches.find((branch) => branch.id === account.branch_id)?.name ?? account.branch_name ?? "Filial");
+
+  return (
+    <div className={styles.stack}>
+      <p className={styles.hint}>
+        Cada caixa usa a conta da filial dele. Filial sem conta própria usa a de &quot;Todas as filiais&quot;; sem
+        nenhuma, o Pix fica sem QR Code.
+      </p>
+      {accounts.map((account, index) => (
+        <div key={account.branch_id ?? "todas"} className={styles.inline}>
+          <label>
+            Filial
+            <select
+              value={account.branch_id ?? ""}
+              onChange={(event) => change(index, { branch_id: event.target.value || null })}
+            >
+              <option value={account.branch_id ?? ""}>{branchName(account)}</option>
+              {free.map((branch) => (
+                <option key={branch.id || "todas"} value={branch.id}>
+                  {branch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Chave Pix
+            <input
+              required
+              maxLength={77}
+              size={30}
+              placeholder="E-mail, CPF/CNPJ, +55 e celular ou chave aleatória"
+              value={account.pix_key}
+              onChange={(event) => change(index, { pix_key: event.target.value })}
+            />
+          </label>
+          <label>
+            Nome de quem recebe
+            <input
+              required
+              maxLength={25}
+              size={25}
+              value={account.pix_name}
+              onChange={(event) => change(index, { pix_name: event.target.value })}
+            />
+            <small>Até 25 letras, sem acento no Pix.</small>
+          </label>
+          <label>
+            Cidade de quem recebe
+            <input
+              required
+              maxLength={15}
+              size={15}
+              value={account.pix_city}
+              onChange={(event) => change(index, { pix_city: event.target.value })}
+            />
+            <small>Até 15 letras.</small>
+          </label>
+          <button type="button" onClick={() => onChange(accounts.filter((_, i) => i !== index))}>
+            Tirar
+          </button>
+        </div>
+      ))}
+      {free.length > 0 && (
+        <div>
+          <button type="button" onClick={() => onChange([...accounts, emptyAccount(free[0].id || null)])}>
+            Adicionar conta de outra filial
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

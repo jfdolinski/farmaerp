@@ -228,7 +228,7 @@
       "payment_form_fee_check",
       "payment_form_settlement_check",
       "payment_form_position_check",
-      "payment_form_pix_check",
+      "payment_form_pix_data_check",
       "payment_form_event_kind_check",
       "payment_form_event_data_check"
     ]

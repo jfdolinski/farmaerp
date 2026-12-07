@@ -14,7 +14,8 @@ import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
-const TEXT_FIELDS = ['name', 'kind', 'card_brand', 'pix_key', 'pix_name', 'pix_city'] as const;
+const TEXT_FIELDS = ['name', 'kind', 'card_brand'] as const;
+const PIX_FIELDS = ['branch_id', 'pix_key', 'pix_name', 'pix_city'] as const;
 const NUMBER_FIELDS = ['fee_percent', 'settlement_days', 'position'] as const;
 const BOOLEAN_FIELDS = ['asks_authorization', 'active'] as const;
 
@@ -39,6 +40,25 @@ export function paymentFormData(rawBody: unknown): Record<string, unknown> {
     if (value === undefined) continue;
     if (typeof value !== 'boolean') throw new AppError('FA017');
     data[field] = value;
+  }
+  // Contas Pix por filial: lista curta, só texto (ou nulo). O banco limpa e confere.
+  const pix = body.pix;
+  if (pix !== undefined && pix !== null) {
+    if (!Array.isArray(pix) || pix.length > 200) throw new AppError('FA017');
+    data.pix = pix.map((raw: unknown) => {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new AppError('FA017');
+      const account: Record<string, string | null> = {};
+      for (const field of PIX_FIELDS) {
+        const value = (raw as Record<string, unknown>)[field];
+        if (value === undefined || value === null || value === '') {
+          account[field] = null;
+          continue;
+        }
+        if (typeof value !== 'string' || value.length > 100) throw new AppError('FA017');
+        account[field] = value;
+      }
+      return account;
+    });
   }
   return data;
 }
