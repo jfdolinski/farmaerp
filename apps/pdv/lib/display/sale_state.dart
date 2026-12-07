@@ -34,6 +34,7 @@ DisplayState displayStateOf(
   final store = company is Map ? '${company['trade_name'] ?? company['legal_name'] ?? ''}' : '';
   final cart = controller.cart;
   final invoice = maskDocument(cart.invoiceDocument) ?? '';
+  final pix = controller.paying ? controller.pixCharge : null;
   final open = controller.quoteMode || (controller.operator != null && controller.session != null);
   if (!open || cart.isEmpty) {
     if (done == null) {
@@ -67,5 +68,9 @@ DisplayState displayStateOf(
     customerRef: ref,
     step: step,
     canIdentify: canIdentify, appUrl: appUrl, invoiceDocument: invoice, canInvoiceDocument: canInvoiceDocument, askInvoiceDocument: controller.asksInvoiceDocument,
+    // Pix por QR Code: só no pagamento. O texto é o mesmo que o caixa mostra (chave de quem recebe, nunca do cliente).
+    pixCode: pix?.code ?? '',
+    pixCents: pix?.cents ?? 0,
+    pixReceiver: pix?.receiver ?? '',
   );
 }

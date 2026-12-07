@@ -939,6 +939,9 @@ class LocalPaymentForm {
     this.cardBrand,
     this.asksAuthorization = false,
     this.position = 0,
+    this.pixKey,
+    this.pixName,
+    this.pixCity,
   });
 
   factory LocalPaymentForm.fromJson(String id, Map<String, dynamic> data) => LocalPaymentForm(
@@ -948,6 +951,9 @@ class LocalPaymentForm {
     cardBrand: data['card_brand'] as String?,
     asksAuthorization: data['asks_authorization'] == true,
     position: (data['position'] as num?)?.toInt() ?? 0,
+    pixKey: data['pix_key'] as String?,
+    pixName: data['pix_name'] as String?,
+    pixCity: data['pix_city'] as String?,
   );
 
   final String id;
@@ -956,6 +962,13 @@ class LocalPaymentForm {
   final String? cardBrand;
   final bool asksAuthorization;
   final int position;
+
+  /// Pix por QR Code: chave, nome e cidade de quem recebe (nulos: Pix sem QR Code no caixa).
+  final String? pixKey;
+  final String? pixName;
+  final String? pixCity;
+
+  bool get pixQrCode => kind == 'pix' && pixKey != null && pixName != null && pixCity != null;
 }
 
 /// Profissional da saúde (prescritor) na cópia local.

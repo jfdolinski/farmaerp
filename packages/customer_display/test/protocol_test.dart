@@ -96,6 +96,15 @@ void main() {
     expect((old.invoiceDocument, old.canInvoiceDocument, old.askInvoiceDocument), ('', false, false));
   });
 
+  test('Pix por QR Code vai e volta; sem Pix, nem vai no estado; PDV antigo deixa vazio', () {
+    const state = DisplayState(phase: DisplayPhase.paying, pixCode: '00020126BR', pixCents: 1599, pixReceiver: 'Farmacia Exemplo');
+    final back = DisplayState.fromJson(state.toJson().cast());
+    expect((back.pixCode, back.pixCents, back.pixReceiver), ('00020126BR', 1599, 'Farmacia Exemplo'));
+    expect(const DisplayState(phase: DisplayPhase.paying).toJson().containsKey('pix'), isFalse);
+    final old = DisplayState.fromJson({'phase': 'paying'});
+    expect((old.pixCode, old.pixCents, old.pixReceiver), ('', 0, ''));
+  });
+
   test('CNPJ: dígitos verificadores', () {
     expect(isCnpj('11222333000181'), isTrue);
     expect(isCnpj('11222333000182'), isFalse);

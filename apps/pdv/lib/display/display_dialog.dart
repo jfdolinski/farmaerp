@@ -1,4 +1,3 @@
-import 'package:barcode/barcode.dart';
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
 import '../core/error_display.dart';
@@ -7,6 +6,7 @@ import '../pos/pos_controller.dart';
 import '../pos/pos_dialogs.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_window.dart';
+import '../ui/qr_code.dart';
 import 'display_server.dart';
 
 /// Quem mexe na tela do cliente: a mesma permissão de liberar a entrada no caixa (gerente).
@@ -77,14 +77,7 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
     setState(() => _download = true);
   }
 
-  Widget _qr(Key key, String text) => Center(
-    child: Container(
-      key: key,
-      color: Colors.white,
-      padding: const EdgeInsets.all(12),
-      child: CustomPaint(size: const Size.square(260), painter: _QrPainter(text)),
-    ),
-  );
+  Widget _qr(Key key, String text) => Center(child: QrCodeView(text, key: key));
 
   @override
   Widget build(BuildContext context) {
@@ -173,23 +166,3 @@ class _CustomerDisplayDialogState extends State<CustomerDisplayDialog> {
   }
 }
 
-class _QrPainter extends CustomPainter {
-  _QrPainter(this.text);
-
-  final String text;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.black
-      ..isAntiAlias = false;
-    for (final element in Barcode.qrCode().make(text, width: size.width, height: size.height, drawText: false)) {
-      if (element is BarcodeBar && element.black) {
-        canvas.drawRect(Rect.fromLTWH(element.left, element.top, element.width, element.height), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_QrPainter old) => old.text != text;
-}

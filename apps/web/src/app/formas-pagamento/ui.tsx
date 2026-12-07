@@ -20,12 +20,16 @@ export interface PaymentFormRow {
   used: boolean;
   updated_at: string;
   can_manage: boolean;
+  pix_key: string | null;
+  pix_name: string | null;
+  pix_city: string | null;
 }
 
 /** Cadastro (sem row) ou edição de uma forma. Bandeira só aparece no cartão; autorização no cartão e no PIX. */
 export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
   const [state, action, pending] = useActionState<PaymentFormState, FormData>(savePaymentForm, {});
   const [kind, setKind] = useState(row?.kind ?? "credit_card");
+  const [qrCode, setQrCode] = useState(Boolean(row?.pix_key));
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state.done && !row) form.current?.reset();
@@ -38,7 +42,10 @@ export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
       ref={form}
       action={action}
       onSubmit={keepValues(action)}
-      onReset={() => setKind(row?.kind ?? "credit_card")}
+      onReset={() => {
+        setKind(row?.kind ?? "credit_card");
+        setQrCode(Boolean(row?.pix_key));
+      }}
       className={styles.stack}
     >
       {row && <input type="hidden" name="id" value={row.id} />}
@@ -77,6 +84,37 @@ export function PaymentFormEditor({ row }: { row?: PaymentFormRow }) {
           </label>
         )}
       </div>
+      {kind === "pix" && (
+        <label className={styles.check}>
+          <input type="checkbox" checked={qrCode} onChange={(event) => setQrCode(event.target.checked)} />
+          Receber por QR Code (o caixa mostra o QR com o valor para o cliente pagar pelo banco)
+        </label>
+      )}
+      {kind === "pix" && qrCode && (
+        <div className={styles.inline}>
+          <label>
+            Chave Pix
+            <input
+              name="pix_key"
+              required
+              maxLength={77}
+              size={30}
+              placeholder="E-mail, CPF/CNPJ, +55 e celular ou chave aleatória"
+              defaultValue={row?.pix_key ?? ""}
+            />
+          </label>
+          <label>
+            Nome de quem recebe
+            <input name="pix_name" required maxLength={25} size={25} defaultValue={row?.pix_name ?? ""} />
+            <small>Até 25 letras, sem acento no Pix.</small>
+          </label>
+          <label>
+            Cidade de quem recebe
+            <input name="pix_city" required maxLength={15} size={15} defaultValue={row?.pix_city ?? ""} />
+            <small>Até 15 letras.</small>
+          </label>
+        </div>
+      )}
       <div className={styles.inline}>
         <label>
           Taxa (%)
