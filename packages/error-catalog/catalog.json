@@ -460,6 +460,7 @@
       "nfce_resend_request_id_uuid_v7_check",
       "payment_form_id_uuid_v7_check",
       "payment_form_event_id_uuid_v7_check",
+      "payment_form_pix_id_uuid_v7_check",
       "signup_request_id_uuid_v7_check",
       "customer_pin_id_uuid_v7_check",
       "customer_pin_event_id_uuid_v7_check",

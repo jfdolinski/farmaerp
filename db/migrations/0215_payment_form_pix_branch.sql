@@ -35,7 +35,7 @@ CALL app.apply_table_standard('public.payment_form_pix');
 CREATE TRIGGER block_immutable_columns BEFORE UPDATE ON payment_form_pix
   FOR EACH ROW EXECUTE FUNCTION app.block_immutable_columns('economic_group_id', 'payment_form_id', 'branch_id');
 CREATE POLICY payment_form_pix_select ON payment_form_pix FOR SELECT TO farmaerp_app
-  USING (economic_group_id = app.current_user_group());
+  USING (economic_group_id = (SELECT app.current_user_group()));
 CREATE VIEW v_payment_form_pix WITH (security_invoker = true) AS
   SELECT * FROM payment_form_pix WHERE deleted_at IS NULL;
 GRANT SELECT ON payment_form_pix, v_payment_form_pix TO farmaerp_app;
