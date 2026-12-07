@@ -441,14 +441,14 @@ No PowerShell, gere um segredo e copie (ele vai em dois lugares):
 **2. Criar o serviço `turn` no EasyPanel**
 
 1. No projeto, **+ Serviço → App**, nome `turn`. Em **Source**, escolha **Docker Image** e informe `coturn/coturn:latest`.
-2. Em **Advanced → Deploy → Command**, informe (uma linha só; troque `IP_DA_VPS` pelo IP público da VPS e `SEGREDO` pelo segredo gerado):
+2. Em **Advanced → Deploy → Command**, informe (uma linha só; troque `SEGREDO` pelo segredo gerado):
 
    ```
-   turnserver -n --log-file=stdout --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret=SEGREDO --realm=suri --min-port=49160 --max-port=49200 --external-ip=IP_DA_VPS --no-multicast-peers --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255
+   turnserver -n --log-file=stdout --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret=SEGREDO --realm=suri --relay-ip=127.0.0.1 --allow-loopback-peers --allowed-peer-ip=127.0.0.1 --denied-peer-ip=0.0.0.0-255.255.255.255 --no-multicast-peers --no-tcp-relay
    ```
 
-3. Em **Advanced → Ports**, publique: `3478` TCP, `3478` UDP e a faixa `49160-49200` UDP (mesma porta dentro e fora).
-4. No painel da Hostinger, se o **firewall** da VPS estiver ligado, libere as mesmas portas: 3478 TCP e UDP, e 49160 a 49200 UDP.
+3. Em **Advanced → Ports**, publique só a porta `3478`, em TCP e em UDP (mesma porta dentro e fora).
+4. No painel da Hostinger, se o **firewall** da VPS estiver ligado, libere a porta 3478, TCP e UDP.
 5. Implante o serviço. Ele não precisa de domínio nem de volume.
 6. Confira o **log** do serviço: ele deve terminar a partida com `Total relay threads` e ficar parado. Avisos sobre certificado (`cannot find certificate file`), arquivo de configuração e a linha `CONFIG: Unknown argument:` são esperados e não atrapalham.
 
@@ -470,4 +470,6 @@ Implante a API. O segredo nunca sai da API: a cada chamada ela entrega aos dois 
 
 Como funciona: a API guarda só a situação da chamada e passa os recados de conexão de um lado para o outro (apagados quando a chamada termina; nunca vão para o log). Cada lado consulta a API de segundo em segundo durante a chamada; um lado que some por 30 segundos encerra a chamada. A chamada do suporte avisa o celular mesmo com o app fechado (pelo aviso da seção anterior): o aviso é uma notificação comum, e a pessoa toca nela para abrir o app e atender.
 
-Consumo: chamada que passa pelo servidor de apoio usa a banda da VPS (vídeo: cerca de 1 a 2 Mbps em cada sentido). A faixa de 41 portas atende umas 20 chamadas ao mesmo tempo; aumente `--max-port` (e a faixa publicada) se precisar de mais.
+Consumo: chamada que passa pelo servidor de apoio usa a banda da VPS (vídeo: cerca de 1 a 2 Mbps em cada sentido).
+
+Por que só uma porta: os dois aparelhos falam com o servidor de apoio pela 3478, e ele repassa a chamada de um para o outro dentro dele mesmo. Assim não é preciso publicar faixa de portas nem informar o IP da VPS ao serviço, e o servidor não repassa nada para outros endereços (nem da internet, nem da rede interna dos serviços).
