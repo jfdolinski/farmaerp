@@ -26,6 +26,7 @@ import { DfeService } from './sefaz/dfe.service.js';
 import { SngpcService } from './sngpc/sngpc.service.js';
 import { AbcController } from './customers/abc.controller.js';
 import { AbcService } from './customers/abc.service.js';
+import { ProductAbcController } from './catalog/product-abc.controller.js';
 import { SuppliersController } from './purchases/suppliers.controller.js';
 import { AllExceptionsFilter } from './observability/all-exceptions.filter.js';
 import { AppLogger, createPinoLogger } from './observability/app-logger.js';
@@ -109,6 +110,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
   ],
   controllers: [
     AbcController,
+    ProductAbcController,
     HealthController,
     AuthController,
     UsersController,

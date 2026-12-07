@@ -26,6 +26,16 @@ void main() {
     ),
   );
 
+  testWidgets('a curva ABC aparece na linha do produto; sem curva, não aparece nada', (tester) async {
+    await tester.pumpWidget(host(0, results: const [
+      SaleProduct(id: 'a', code: 1, name: 'Com curva', status: 'active', priceCents: 1000, stockMilli: 1000, fractionMilli: 1000, abcCurve: 'B'),
+      SaleProduct(id: 'b', code: 2, name: 'Sem curva', status: 'active', priceCents: 1000, stockMilli: 1000, fractionMilli: 1000),
+    ]));
+    // O caixa mostra tudo em maiúsculas.
+    expect(find.textContaining('CURVA B'), findsOneWidget);
+    expect(find.textContaining('CURVA'), findsNWidgets(3));
+  });
+
   /// A linha aparece inteira dentro da lista.
   bool shown(WidgetTester tester, int code) {
     final row = find.byKey(Key('result-$code'));

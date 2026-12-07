@@ -784,6 +784,10 @@ const _migrations = <String>[
   ALTER TABLE stock_batch ADD COLUMN barcode TEXT;
   CREATE INDEX stock_batch_barcode_idx ON stock_batch (barcode);
   ''',
+  // Curva ABC do produto na filial do terminal (vem com os dados do produto; vazio é sem curva).
+  '''
+  ALTER TABLE product ADD COLUMN abc_curve TEXT CHECK (abc_curve IN ('A', 'B', 'C', 'D'));
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1019,6 +1023,9 @@ class LocalUser {
 /// Tipos do produto. Só revenda e serviço são vendidos no caixa; serviço não controla estoque.
 const productKinds = {'resale', 'internal_use', 'gift', 'fixed_asset', 'service'};
 
+/// Curvas ABC do produto.
+const productCurves = {'A', 'B', 'C', 'D'};
+
 class SaleProduct {
   const SaleProduct({
     required this.id,
@@ -1039,9 +1046,13 @@ class SaleProduct {
     this.cashbackBp,
     this.kind = 'resale',
     this.costMicros,
+    this.abcCurve,
     this.batchId,
     this.batchNumber,
   });
+
+  /// Curva ABC do produto na filial do terminal (A, B, C ou D; sem venda no período, nenhuma).
+  final String? abcCurve;
 
   /// Custo médio na filial, em milionésimos de real (vazio: sem entrada por nota). Só entra na conta
   /// da margem mínima; nunca aparece para o operador.
@@ -1110,6 +1121,7 @@ class SaleProduct {
     cashbackBp: cashbackBp,
     kind: kind,
     costMicros: costMicros,
+    abcCurve: abcCurve,
     batchId: batchId,
     batchNumber: batchNumber,
   );
@@ -1639,10 +1651,10 @@ class LocalDatabase {
     _db.execute(
       'INSERT INTO product (id, code, name, manufacturer, active_ingredient, controlled_class, ms_registration, '
       'ncm, cest, status, price_cents, fraction_milli, batch_required, seen_generation, max_discount_bp, max_discount_until, '
-      'discount_subject, cashback_bp, unit, average_cost_cents, kind, average_cost_micros) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'discount_subject, cashback_bp, unit, average_cost_cents, kind, average_cost_micros, abc_curve) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
       'unit = excluded.unit, average_cost_cents = excluded.average_cost_cents, kind = excluded.kind, '
-      'average_cost_micros = excluded.average_cost_micros, '
+      'average_cost_micros = excluded.average_cost_micros, abc_curve = excluded.abc_curve, '
       'max_discount_bp = excluded.max_discount_bp, max_discount_until = excluded.max_discount_until, '
       'cashback_bp = excluded.cashback_bp, '
       'discount_subject = excluded.discount_subject, '
@@ -1677,6 +1689,8 @@ class LocalDatabase {
         // Central antiga (sem o tipo) ou tipo desconhecido: revenda.
         productKinds.contains(data['kind']) ? data['kind'] : 'resale',
         data['average_cost'] == null ? null : ((data['average_cost'] as num) * 1000000).round(),
+        // Central antiga (sem a curva), produto sem curva ou letra desconhecida: vazio.
+        productCurves.contains(data['abc_curve']) ? data['abc_curve'] : null,
       ],
     );
     _deleteProductSearch(id);
@@ -2277,6 +2291,7 @@ class LocalDatabase {
       'max_discount_until': row['max_discount_until'],
       'stock_milli': row['stock_milli'],
       'average_cost_cents': row['average_cost_cents'],
+      'abc_curve': row['abc_curve'],
       'barcodes': [
         for (final barcode in _db.select(
           'SELECT code, is_primary, fraction_milli FROM product_barcode WHERE product_id = ? ORDER BY is_primary DESC, code',
@@ -2324,6 +2339,7 @@ class LocalDatabase {
     kind: row['kind'] as String? ?? 'resale',
     costMicros: row['average_cost_micros'] as int? ??
         (row['average_cost_cents'] == null ? null : (row['average_cost_cents'] as int) * 10000),
+    abcCurve: row.containsKey('abc_curve') ? row['abc_curve'] as String? : null,
     batchId: row.containsKey('batch_id') && row['batch_id'] != null ? uuidText(row['batch_id'] as List<int>) : null,
     batchNumber: row.containsKey('batch_number') ? row['batch_number'] as String? : null,
   );

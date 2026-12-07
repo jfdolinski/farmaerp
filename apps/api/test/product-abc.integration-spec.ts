@@ -1,0 +1,133 @@
+// Curva ABC de produtos contra o banco real: parâmetros, expediente, feriados, exceção por
+// subcategoria, recálculo, listas e a rotina.
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { randomInt } from 'node:crypto';
+import { Writable } from 'node:stream';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from './../src/app.module.js';
+import { AbcService } from './../src/customers/abc.service.js';
+import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
+
+const PASSWORD = 'farmaerp-dev-123';
+const ADMIN = 'admin@farmaerp.test';
+const OPERATOR = 'operador@farmaerp.test';
+const BRANCH_CENTRO = '019a0000-0000-7000-8000-000000000005';
+const SUBCATEGORY = '019a0000-0000-7000-8000-000000000022';
+const CATEGORY = '019a0000-0000-7000-8000-000000000021';
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+describe('curva ABC de produtos contra o banco real', () => {
+  let app: INestApplication<App>;
+  const sessions = new Map<string, string>();
+  const ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
+  const previous = { ...process.env };
+  const call = (method: 'get' | 'post' | 'put' | 'delete', path: string, email = ADMIN) =>
+    request(app.getHttpServer())[method](path).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
+  const codeOf = (response: request.Response) => (response.body as Json).code as string;
+  const DATA = { periodDays: 120, aMin: 10, bMin: 5, cMin: 2, dMin: 0.01, aIntervalDays: 7, bIntervalDays: 5, cIntervalDays: 3, dIntervalDays: 2 };
+  const OPEN = { sunday: 'full', monday: 'full', tuesday: 'full', wednesday: 'full', thursday: 'full', friday: 'full', saturday: 'full', holiday: 'full' };
+
+  beforeAll(async () => {
+    process.env.ABC_WORKER = 'off';
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AppLogger).useValue(new AppLogger(createPinoLogger(new Writable({ write: (_c, _e, cb) => cb() })))).compile();
+    moduleFixture.useLogger(false);
+    app = moduleFixture.createNestApplication();
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+    await app.init();
+    for (const email of [ADMIN, OPERATOR]) {
+      sessions.set(email, ((await request(app.getHttpServer()).post('/auth/login').set('X-Forwarded-For', ip)
+        .send({ email, password: PASSWORD }).expect(200)).body as Json).token as string);
+    }
+  });
+
+  afterAll(async () => {
+    await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send(DATA);
+    await call('put', `/admin/product-abc/calendar/${BRANCH_CENTRO}`).send(OPEN);
+    await app.close();
+    process.env = previous;
+  });
+
+  it('parâmetros: quem configura troca; valores errados e quem não pode são recusados', async () => {
+    const before = ((await call('get', '/admin/product-abc/settings').expect(200)).body as Json[]).find((row) => row.branch_id === BRANCH_CENTRO);
+    expect(before).toMatchObject({ branch_name: 'Loja Centro', can_manage: true });
+    expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, aMin: '10' }).expect(422))).toBe('FA584');
+    expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, bMin: 20 }).expect(422))).toBe('FA584');
+    expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, periodDays: 3 }).expect(422))).toBe('FA584');
+    expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`, OPERATOR).send(DATA).expect(403))).toBe('FA002');
+    await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, periodDays: 180, cMin: 2.5 }).expect(200);
+    const after = ((await call('get', '/admin/product-abc/settings').expect(200)).body as Json[]).find((row) => row.branch_id === BRANCH_CENTRO);
+    expect(after).toMatchObject({ period_days: 180, a_min: '10.00', c_min: '2.50', d_interval_days: 2 });
+  });
+
+  it('expediente e feriados mudam os dias úteis do período', async () => {
+    const days = async () => Number(((await call('get', '/admin/product-abc/settings').expect(200)).body as Json[]).find((row) => row.branch_id === BRANCH_CENTRO)!.working_days);
+    await call('put', `/admin/product-abc/calendar/${BRANCH_CENTRO}`).send(OPEN).expect(200);
+    expect(await days()).toBe(180);
+    expect(codeOf(await call('put', `/admin/product-abc/calendar/${BRANCH_CENTRO}`).send({ ...OPEN, sunday: 'never' }).expect(422))).toBe('FA585');
+    expect(codeOf(await call('put', `/admin/product-abc/calendar/${BRANCH_CENTRO}`, OPERATOR).send(OPEN).expect(403))).toBe('FA002');
+    await call('put', `/admin/product-abc/calendar/${BRANCH_CENTRO}`).send({ ...OPEN, sunday: 'closed', saturday: 'half' }).expect(200);
+    expect(await days()).toBeLessThan(150);
+
+    const year = new Date().getFullYear();
+    const listed = (await call('get', `/admin/product-abc/holidays?year=${year}`).expect(200)).body as Json[];
+    expect(listed.filter((row) => row.is_national).map((row) => row.holiday_on)).toContain(`${year}-12-25`);
+    expect(codeOf(await call('get', '/admin/product-abc/holidays').expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/product-abc/holidays').send({ branchId: BRANCH_CENTRO, day: `${year}-12-25`, name: 'Natal' }).expect(409))).toBe('FA586');
+    expect(codeOf(await call('post', '/admin/product-abc/holidays').send({ branchId: BRANCH_CENTRO, day: '25/12/2026', name: 'Natal' }).expect(422))).toBe('FA585');
+    expect(codeOf(await call('post', '/admin/product-abc/holidays', OPERATOR).send({ branchId: BRANCH_CENTRO, day: `${year}-08-11`, name: 'Teste' }).expect(403))).toBe('FA002');
+    // Dia sorteado para o teste poder rodar de novo no mesmo banco (a exclusão é lógica, o dia fica livre).
+    const day = `${year + 1}-0${1 + randomInt(9)}-${10 + randomInt(9)}`;
+    const existing = ((await call('get', `/admin/product-abc/holidays?year=${year + 1}`).expect(200)).body as Json[]).find((row) => row.holiday_on === day);
+    if (existing?.id) await call('delete', `/admin/product-abc/holidays/${existing.id as string}`).expect(200);
+    if (!existing?.is_national) {
+      const created = (await call('post', '/admin/product-abc/holidays').send({ branchId: BRANCH_CENTRO, day, name: ' Aniversário da cidade ' }).expect(200)).body as Json;
+      const mine = ((await call('get', `/admin/product-abc/holidays?year=${year + 1}`).expect(200)).body as Json[]).find((row) => row.id === created.id);
+      expect(mine).toMatchObject({ holiday_on: day, name: 'Aniversário da cidade', branch_id: BRANCH_CENTRO, is_national: false, can_manage: true });
+      expect(codeOf(await call('delete', `/admin/product-abc/holidays/${created.id as string}`, OPERATOR).expect(403))).toBe('FA002');
+      await call('delete', `/admin/product-abc/holidays/${created.id as string}`).expect(200);
+    }
+  });
+
+  it('exceção por subcategoria: grava, lista e tira; categoria do meio é recusada', async () => {
+    const rule = { aMin: 30, bMin: 20, cMin: 10, dMin: 1 };
+    expect(codeOf(await call('put', `/admin/product-abc/category-rules/${BRANCH_CENTRO}/${CATEGORY}`).send(rule).expect(422))).toBe('FA587');
+    expect(codeOf(await call('put', `/admin/product-abc/category-rules/${BRANCH_CENTRO}/${SUBCATEGORY}`).send({ ...rule, dMin: 10 }).expect(422))).toBe('FA584');
+    expect(codeOf(await call('put', `/admin/product-abc/category-rules/${BRANCH_CENTRO}/${SUBCATEGORY}`, OPERATOR).send(rule).expect(403))).toBe('FA002');
+    await call('put', `/admin/product-abc/category-rules/${BRANCH_CENTRO}/${SUBCATEGORY}`).send(rule).expect(200);
+    const find = async () => ((await call('get', `/admin/product-abc/category-rules?branch=${BRANCH_CENTRO}`).expect(200)).body as Json[]).find((row) => row.category_id === SUBCATEGORY);
+    expect(await find()).toMatchObject({ a_min: '30.00', d_min: '1.00' });
+    await call('delete', `/admin/product-abc/category-rules/${BRANCH_CENTRO}/${SUBCATEGORY}`).expect(200);
+    expect(await find()).toMatchObject({ a_min: null });
+  });
+
+  it('recalcular agora, a lista por curva, a curva do produto e a rotina', async () => {
+    expect(codeOf(await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');
+    expect((await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`).expect(200)).body).toMatchObject({ changed: expect.any(Number) });
+    const all = (await call('get', `/admin/product-abc/products?branch=${BRANCH_CENTRO}`).expect(200)).body as Json[];
+    expect(Array.isArray(all)).toBe(true);
+    expect(codeOf(await call('get', `/admin/product-abc/products?branch=${BRANCH_CENTRO}&curve=E`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/product-abc/products?branch=nada').expect(422))).toBe('FA005');
+    for (const curve of ['A', 'B', 'C', 'D']) {
+      const rows = (await call('get', `/admin/product-abc/products?branch=${BRANCH_CENTRO}&curve=${curve}`).expect(200)).body as Json[];
+      expect(rows.every((row) => row.curve === curve)).toBe(true);
+    }
+    if (all.length > 0) {
+      const curves = (await call('get', `/admin/product-abc/products/${all[0].product_id as string}`).expect(200)).body as Json[];
+      expect(curves).toEqual(expect.arrayContaining([expect.objectContaining({ branch_id: BRANCH_CENTRO, curve: all[0].curve })]));
+    }
+    // A lista de produtos traz a curva e filtra por ela.
+    const listed = (await call('get', '/admin/products?q=').expect(200)).body as Json[];
+    expect(listed.every((row) => Array.isArray(row.curves))).toBe(true);
+    const onlyA = (await call('get', '/admin/products?q=&curva=A').expect(200)).body as Json[];
+    expect(onlyA.every((row) => (row.curves as Json[]).some((entry) => entry.curve === 'A'))).toBe(true);
+    const without = (await call('get', '/admin/products?q=&curva=none').expect(200)).body as Json[];
+    expect(without.every((row) => (row.curves as Json[]).length === 0)).toBe(true);
+    expect(codeOf(await call('get', '/admin/products?q=&curva=Z').expect(422))).toBe('FA005');
+    const result = await app.get(AbcService).tick();
+    expect(result).toMatchObject({ runs: expect.any(Number), changed: expect.any(Number) });
+  });
+});

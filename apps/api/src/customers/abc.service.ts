@@ -7,8 +7,8 @@ import { runWithContext } from '../observability/request-context.js';
 const TICK_MS = 60 * 60_000;
 
 /**
- * Curva ABC de clientes: de hora em hora roda as curvas que venceram em cada filial (cada curva tem o
- * seu intervalo). Na primeira rodada, a filial sem parâmetros calcula as três com os padrões.
+ * Curva ABC de clientes e de produtos: de hora em hora roda as curvas que venceram em cada filial (cada
+ * curva tem o seu intervalo). Na primeira rodada, a filial sem parâmetros calcula todas com os padrões.
  * ABC_WORKER=off desliga.
  */
 @Injectable()
@@ -40,7 +40,11 @@ export class AbcService implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       return await runWithContext({ traceId: uuidv7() }, async () => {
         const result = await this.database.withContext(
-          async (client) => (await client.query<{ r: { runs: number; changed: number } }>('SELECT app.abc_run_due(now()) AS r')).rows[0].r,
+          async (client) => {
+            const customers = (await client.query<{ r: { runs: number; changed: number } }>('SELECT app.abc_run_due(now()) AS r')).rows[0].r;
+            const products = (await client.query<{ r: { runs: number; changed: number } }>('SELECT app.product_abc_run_due(now()) AS r')).rows[0].r;
+            return { runs: customers.runs + products.runs, changed: customers.changed + products.changed };
+          },
           { worker: 'abc' },
         );
         if (result.runs > 0) this.logger.pino.info({ context: 'AbcService', ...result }, 'curva ABC recalculada');

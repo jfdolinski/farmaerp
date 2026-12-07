@@ -171,15 +171,24 @@ export class ProductsController {
   }
 
   @Get('products')
-  search(@Query('q') query?: string, @Query('inativos') inactive?: string, @Query('tipo') kind?: string) {
+  search(
+    @Query('q') query?: string,
+    @Query('inativos') inactive?: string,
+    @Query('tipo') kind?: string,
+    @Query('curva') curve?: string,
+  ) {
     if (query !== undefined && (typeof query !== 'string' || query.length > 200)) {
+      throw new AppError('FA005');
+    }
+    // Curva ABC em alguma filial que a pessoa vê; "none" são os produtos sem curva.
+    if (curve !== undefined && curve !== '' && !['A', 'B', 'C', 'D', 'none'].includes(curve)) {
       throw new AppError('FA005');
     }
     const kindFilter = productKind(kind) ?? null;
     return this.database.withContext(async (client) => {
       const { rows } = await client.query(
-        'SELECT * FROM app.search_products($1, 50, $2, $3)',
-        [query ?? '', inactive === '1', kindFilter],
+        'SELECT * FROM app.search_products($1, 50, $2, $3, $4)',
+        [query ?? '', inactive === '1', kindFilter, curve || null],
       );
       return withMainImage(client, rows, 'catalog_product_id');
     });

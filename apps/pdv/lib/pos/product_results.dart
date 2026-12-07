@@ -107,6 +107,7 @@ class _ProductResultsState extends State<ProductResults> {
                   if (product.manufacturer != null) product.manufacturer!,
                   'Estoque ${formatMilli(product.stockMilli < 0 ? 0 : product.stockMilli)}',
                   if (product.controlledClass != null) 'Controlado',
+                  if (product.abcCurve != null) 'Curva ${product.abcCurve}',
                 ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
