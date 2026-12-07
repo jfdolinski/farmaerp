@@ -93,6 +93,7 @@ void main() {
       terminalNumber: () => 1,
       customers: CustomerService(api: api, database: database, accessToken: () async => 't'),
       networkStock: (productId) => api.networkStock(accessToken: 't', productId: productId),
+      productSales: (productId, userId) => api.productSales(accessToken: 't', operatorId: userId, productId: productId),
       clock: () => now,
     );
   });
@@ -106,6 +107,24 @@ void main() {
   }
 
   group('desconto', () {
+    test('últimas vendas deste caixa: as mais recentes primeiro, com o desconto e o percentual', () async {
+      await ready();
+      for (final cents in [50, 30]) {
+        controller.scan('7890000000017');
+        expect(controller.applyDiscount(controller.cart.lines.single, cents), DiscountNeed.none);
+        controller.startPayment();
+        controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents));
+        await controller.finish();
+        now = now.add(const Duration(minutes: 1));
+      }
+      final rows = database.localProductSales(dipirona);
+      expect(rows.map((r) => [r.discountCents, r.discountBp, r.totalCents, r.sellerName]).toList(), [
+        [30, 300, 970, 'Operador Centro'],
+        [50, 500, 950, 'Operador Centro'],
+      ]);
+      expect(database.localProductSales(semEstoque), isEmpty);
+    });
+
     test('dentro do limite do operador e da regra vale na hora', () async {
       await ready();
       controller.scan('7890000000017');
@@ -451,6 +470,90 @@ void main() {
       await tester.pump();
       final line = controller.cart.lines.single;
       expect([line.manualDiscountCents, line.discountMode, line.release?.supervisorId], [395, 'final_price', adminId]);
+    });
+
+    Map<String, dynamic> centralSale(String code, num discount, num percent) => {
+      'sale_code': code, 'sold_at': '2026-11-23T13:30:00Z', 'seller_name': 'Vendedora Ana', 'quantity': 1,
+      'unit_price': 23.95, 'discount': discount, 'discount_percent': percent, 'total': 23.95 - discount,
+    };
+
+    testWidgets('desconto: últimas vendas da filial; clicar numa repete o percentual no preço de hoje; custo só com a permissão', (tester) async {
+      api.productSalesResponse = [centralSale('2-000041', 2.4, 10), centralSale('1-000007', 0, 0)];
+      await discountOn(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('discount-history-local')), findsNothing);
+      // Data e hora no fuso da máquina (o teste roda em qualquer fuso).
+      final local = DateTime.parse('2026-11-23T13:30:00Z').toLocal();
+      String two(int value) => value.toString().padLeft(2, '0');
+      final when = '${two(local.day)}/${two(local.month)}/${local.year} ${two(local.hour)}:${two(local.minute)}';
+      for (final cell in ['2-000041', '1-000007', when, 'VENDEDORA ANA', '10,00', r'R$ 2,40', r'R$ 21,55']) {
+        expect(findText(cell), findsWidgets, reason: cell);
+      }
+      expect(findText('Custo médio'), findsNothing);
+      await tester.tap(find.byKey(const Key('discount-history-0')));
+      await tester.pump();
+      expect([fieldText(tester, 'discount-percent'), fieldText(tester, 'discount-amount'), fieldText(tester, 'discount-final')], ['10,00', '2,40', '21,55']);
+      await tester.tap(find.byKey(const Key('discount-apply')));
+      await tester.pumpAndSettle();
+      // 10% passa do limite de 5% do operador: o supervisor continua valendo.
+      expect(findText('Este desconto passa do seu limite.'), findsOneWidget);
+      expect(find.byKey(const Key('discount-history')), findsNothing);
+    });
+
+    testWidgets('desconto: com a permissão de custo, a coluna aparece com o custo médio do produto', (tester) async {
+      database.applyPage(
+        PullPage(format: 3, until: '12', items: [
+          user(operatorId, 3, 'Operador Centro', permissions: const ['sales.sell', 'pdv.view_cost'], limits: const {'sale_discount': 5}),
+        ]),
+        now: synced,
+      );
+      api.productSalesResponse = [centralSale('2-000041', 1, 4.18)];
+      await discountOn(tester);
+      await tester.pumpAndSettle();
+      expect(findText('Custo médio'), findsOneWidget);
+      expect(findText('Sem custo'), findsOneWidget);
+    });
+
+    testWidgets('desconto: sem internet, mostra as vendas deste caixa e avisa', (tester) async {
+      api.failure = const ApiException('FA001');
+      await discountOn(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('discount-history-local')), findsOneWidget);
+      expect(findText('Sem vendas deste produto.'), findsOneWidget);
+    });
+
+    testWidgets('linha do item: nome com o fabricante; valor em negrito, do tamanho do nome', (tester) async {
+      final data = {...product(dipirona, 1, 'Dipirona Sódica 500 mg', '7890000000017', maxDiscount: 8).data!, 'manufacturer': 'EMS'};
+      database.applyPage(PullPage(format: 3, until: '11', items: [PullItem(type: 'product', id: dipirona, data: data)]), now: synced);
+      await tester.runAsync(ready);
+      controller.scan('7890000000017');
+      await pump(tester);
+      expect(findText('Dipirona Sódica 500 mg · EMS'), findsOneWidget);
+      final name = tester.widget<Text>(findText('Dipirona Sódica 500 mg · EMS'));
+      final total = tester.widget<Text>(find.byKey(const Key('line-total-0')));
+      expect(total.data, r'R$ 10,00');
+      expect([total.style?.fontSize, total.style?.fontWeight], [name.style?.fontSize, FontWeight.w700]);
+      expect(name.style?.fontWeight, FontWeight.w700);
+    });
+
+    testWidgets('estoque nas filiais em tabela, com a curva ABC de cada filial', (tester) async {
+      api.networkResponse = [
+        {'branch_id': branchId, 'branch_name': 'Loja Centro', 'own': true, 'quantity': 10, 'city': 'Curitiba', 'phone': null, 'abc_curve': 'A'},
+        {'branch_id': 'b2', 'branch_name': 'Loja Sul', 'own': false, 'quantity': 4, 'city': null, 'phone': '4133334444', 'abc_curve': null},
+      ];
+      await tester.runAsync(ready);
+      controller.scan('7890000000017');
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('stock-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('network-stock')), findsOneWidget);
+      for (final header in ['Filial', 'Cidade', 'Telefone', 'Estoque', 'Curva ABC']) {
+        expect(findText(header), findsOneWidget, reason: header);
+      }
+      expect(find.byKey(const Key('network-b2')), findsOneWidget);
+      for (final cell in ['Loja Centro (esta filial)', 'Curitiba', 'A', 'Loja Sul', '4133334444', 'Sem curva']) {
+        expect(findText(cell), findsWidgets, reason: cell);
+      }
     });
 
     testWidgets('painel de venda sem estoque aparece e o gerente autoriza', (tester) async {

@@ -187,6 +187,15 @@ describe('estoque das outras filiais', () => {
     expect(list.map((row) => [row.branch_id, row.own, Number(row.quantity)])).toEqual([
       [a.branch1.id, true, 0], [a.branchFree.id, false, 9], [a.branch2.id, false, 4],
     ]);
+    // Curva ABC de cada filial (sem cálculo na filial, vazia).
+    expect(list.map((row) => row.abc_curve)).toEqual([null, null, null]);
+    await ownerPool.query(
+      `INSERT INTO product_abc (economic_group_id, branch_id, product_id, curve, quantity, working_days, monthly_average, calculated_at)
+       VALUES ($1, $2, $3, 'B', 10, 20, 15, now())`,
+      [a.group.id, a.branch2.id, product.id],
+    );
+    const curves = await asTerminal(a.terminal1, 'SELECT app.pdv_network_stock($1) AS r', [product.id]);
+    expect(curves.map((row) => [row.branch_id, row.abc_curve])).toEqual([[a.branch1.id, null], [a.branchFree.id, null], [a.branch2.id, 'B']]);
     const foreign = await newProduct(b);
     await expect(asTerminal(a.terminal1, 'SELECT app.pdv_network_stock($1) AS r', [foreign.id])).rejects.toSatisfy(hasCode('FA006'));
     const blocked = (await ownerPool.query(

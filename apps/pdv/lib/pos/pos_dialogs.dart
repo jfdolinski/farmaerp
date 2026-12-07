@@ -11,6 +11,7 @@ import '../face/face_widgets.dart';
 import '../local/local_database.dart';
 import '../terminal/terminal_api.dart';
 import '../ui/caps.dart';
+import '../ui/pdv_report.dart';
 import '../ui/pdv_window.dart';
 import '../ui/keys_hint.dart';
 import '../ui/date_field.dart';
@@ -23,7 +24,8 @@ import 'pos_controller.dart';
 import 'remote_release.dart';
 
 /// Desconto no item: percentual, valor ou preço final, ligados (digitar num atualiza os outros). Abre no
-/// campo que a pessoa mais usa. Acima do limite, pede o supervisor na mesma janela.
+/// campo que a pessoa mais usa. Abaixo, as últimas 10 vendas do produto: clicar numa repete o percentual
+/// dela. Acima do limite, pede o supervisor na mesma janela.
 Future<void> showDiscountDialog(BuildContext context, PosController controller, CartLine line) {
   return showDialog<void>(context: context, builder: (_) => _DiscountDialog(controller: controller, line: line));
 }
@@ -63,6 +65,77 @@ class _DiscountDialogState extends State<_DiscountDialog> {
     // Desconto já lançado: os três campos mostram o atual.
     if (widget.line.manualDiscountCents > 0) _fill(widget.line.manualDiscountCents);
     _focus(_valueFocus);
+    // As últimas vendas chegam depois, sem travar a digitação.
+    widget.controller.loadProductSales(widget.line.product).then((value) {
+      if (mounted) setState(() => _history = value);
+    });
+  }
+
+  ({List<ProductSaleRow> rows, bool local})? _history;
+
+  /// Venda escolhida na lista: o mesmo percentual dela, ajustado ao preço de hoje.
+  void _repeat(ProductSaleRow sale) {
+    if (_needsRelease) return;
+    setState(() {
+      _mode = 'percent';
+      _error = null;
+      _fields['percent']!.text = _plain(sale.discountBp);
+      _fill(_cents);
+    });
+    _focus(_valueFocus);
+  }
+
+  static String _two(int value) => value.toString().padLeft(2, '0');
+  static String _when(DateTime value) {
+    final local = value.toLocal();
+    return '${_two(local.day)}/${_two(local.month)}/${local.year} ${_two(local.hour)}:${_two(local.minute)}';
+  }
+
+  static String _quantity(int milli) => milli % 1000 == 0 ? '${milli ~/ 1000}' : (milli / 1000).toStringAsFixed(3).replaceAll('.', ',');
+
+  Widget _historyTable() {
+    final history = _history;
+    if (history == null) return const Text('Buscando as últimas vendas do produto…', key: Key('discount-history-loading'));
+    final product = widget.line.product;
+    final showCost = widget.controller.canSeeCost;
+    final cost = product.costMicros == null ? null : (product.costMicros! / 10000).round();
+    final columns = [
+      'Venda', 'Data', 'Vendedor', 'Qtde',
+      if (showCost) 'Custo médio',
+      'Curva', 'Desconto %', 'Desconto R\$', 'Valor vendido',
+    ];
+    final costColumn = showCost ? 4 : -1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        if (history.local) const Text('Sem internet: vendas só deste caixa.', key: Key('discount-history-local')),
+        PdvTable(
+          key: const Key('discount-history'),
+          title: 'Últimas vendas',
+          empty: 'Sem vendas deste produto.',
+          layoutKey: 'discount.history',
+          columns: columns,
+          numeric: {3, if (showCost) costColumn, columns.length - 3, columns.length - 2, columns.length - 1},
+          rowKeys: [for (var i = 0; i < history.rows.length; i += 1) Key('discount-history-$i')],
+          rows: [
+            for (final sale in history.rows)
+              [
+                sale.saleCode,
+                _when(sale.soldAt),
+                sale.sellerName ?? '',
+                _quantity(sale.quantityMilli),
+                if (showCost) cost == null ? 'Sem custo' : formatCents(cost),
+                product.abcCurve ?? '',
+                _plain(sale.discountBp),
+                formatCents(sale.discountCents),
+                formatCents(sale.totalCents),
+              ],
+          ],
+          onSelect: _needsRelease ? null : (index) => _repeat(history.rows[index]),
+        ),
+      ],
+    );
   }
 
   static String _plain(int cents) => formatCents(cents).replaceFirst('R\$ ', '');
@@ -261,6 +334,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
             RemoteReleaseButton(controller: widget.controller, ask: _remoteAsk, onApproved: _apply),
           ],
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('discount-error'))),
+          if (!_needsRelease) _historyTable(),
         ],
       ),
       actions: [
@@ -544,7 +618,7 @@ class _ZeroStockPanelState extends State<ZeroStockPanel> {
   }
 }
 
-/// Estoque do produto nas filiais (com internet).
+/// Estoque do produto nas filiais (com internet), em tabela, com a curva ABC de cada filial.
 Future<void> showNetworkStock(BuildContext context, PosController controller, SaleProduct product) async {
   final rows = await controller.stockElsewhere(product);
   if (rows == null || !context.mounted) return;
@@ -554,16 +628,22 @@ Future<void> showNetworkStock(BuildContext context, PosController controller, Sa
       key: const Key('network-stock'),
       title: 'Estoque nas filiais',
       subtitle: product.name,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      content: PdvTable(
+        title: 'Filiais',
+        empty: 'Nenhuma filial encontrada.',
+        layoutKey: 'product.network_stock',
+        columns: const ['Filial', 'Cidade', 'Telefone', 'Estoque', 'Curva ABC'],
+        numeric: const {3},
+        rowKeys: [for (final row in rows) Key('network-${row['branch_id']}')],
+        rows: [
           for (final row in rows)
-            ListTile(
-              key: Key('network-${row['branch_id']}'),
-              title: Text('${row['branch_name']}${row['own'] == true ? ' (esta filial)' : ''}'),
-              subtitle: Text([row['city'], row['phone']].whereType<String>().join(' · ')),
-              trailing: Text(formatMilli(((row['quantity'] as num) * 1000).round().clamp(0, 1 << 40))),
-            ),
+            [
+              '${row['branch_name']}${row['own'] == true ? ' (esta filial)' : ''}',
+              row['city'] as String? ?? '',
+              row['phone'] as String? ?? '',
+              formatMilli(((row['quantity'] as num) * 1000).round().clamp(0, 1 << 40)),
+              row['abc_curve'] as String? ?? 'Sem curva',
+            ],
         ],
       ),
       actions: [TextButton(autofocus: true, onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],

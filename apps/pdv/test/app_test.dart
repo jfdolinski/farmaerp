@@ -169,6 +169,16 @@ class FakeApi implements TerminalApi {
   /// Estoque nas filiais: lista fixa, ou exceção.
   Object networkResponse = const <Map<String, dynamic>>[];
 
+  Object productSalesResponse = const <Map<String, dynamic>>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> productSales({required String accessToken, required String operatorId, required String productId}) async {
+    _maybeFail();
+    final response = productSalesResponse;
+    if (response is List<Map<String, dynamic>>) return response;
+    throw response;
+  }
+
   @override
   Future<Map<String, dynamic>> competitorPrices({required String accessToken, required String operatorId, required String productId}) async {
     _maybeFail();
