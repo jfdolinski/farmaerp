@@ -336,8 +336,8 @@ class _SeparationDialogState extends State<SeparationDialog> {
               ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator())
               : _error != null
               ? Text(_error!, key: const Key('separation-error'))
-              : SingleChildScrollView(
-                  child: PdvTable(
+              : PdvTable(
+                    fill: true,
                     key: const Key('separation-table'),
                     title: 'Pedidos',
                     empty: 'Nenhum pedido com este andamento.',
@@ -361,7 +361,6 @@ class _SeparationDialogState extends State<SeparationDialog> {
                         ],
                     ],
                   ),
-                ),
         ),
       ],
     );

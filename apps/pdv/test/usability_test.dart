@@ -786,7 +786,7 @@ void main() {
       expect(tester.getSize(find.byKey(const Key('pdv-window-frame'))), const Size(1200, 800));
       expect(findText('Extrato de ${controller.cart.customer!.name}'), findsOneWidget);
       final ticket = find.byKey(const Key('customer-history-ticket'));
-      expect(find.descendant(of: ticket, matching: findText('Ticket médio (12 meses)')), findsOneWidget);
+      expect(find.descendant(of: ticket, matching: findText('Ticket médio 12 meses')), findsOneWidget);
       expect(find.descendant(of: ticket, matching: findText('R\$ 45,00')), findsOneWidget);
       expect(findText('R\$ 90,00'), findsOneWidget);
       expect(findText('20/11/2026'), findsNWidgets(3));
