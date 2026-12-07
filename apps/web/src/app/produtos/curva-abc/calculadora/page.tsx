@@ -5,12 +5,13 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../../../app-header";
 import { ErrorNotice } from "../../../error-notice";
 import type { ProductAbcSettingRow } from "../ui";
+import { AverageCalculator } from "./average-ui";
 import { AbcCalculator } from "./ui";
 import styles from "../../../terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Calculadora de estoque · Suri" };
 
-type Search = Promise<{ filial?: string }>;
+type Search = Promise<{ filial?: string; aba?: string }>;
 const PATH = "/produtos/curva-abc/calculadora";
 
 export default function AbcCalculatorPage({ searchParams }: { searchParams: Search }) {
@@ -49,7 +50,8 @@ async function AbcCalculatorData({ searchParams, user }: { searchParams: Search;
       </>
     );
   }
-  const { filial } = await searchParams;
+  const { filial, aba } = await searchParams;
+  const tab = aba === "media" ? "media" : "curva";
   const settings = await apiFetch<ProductAbcSettingRow[]>("/admin/product-abc/settings");
   if (!settings.ok) redirectIfNeeded(settings.error, PATH);
   const branches = settings.ok ? settings.data.filter((row) => row.can_manage) : [];
@@ -59,9 +61,8 @@ async function AbcCalculatorData({ searchParams, user }: { searchParams: Search;
     <>
       {header}
       <p className={styles.hint}>
-        Fase 1: curva ABC. Refaz a conta da curva com as vendas reais da filial e parâmetros de teste (período, faixas e
-        expediente), para ver o efeito antes de mudar a configuração. Nada do que é feito aqui é gravado; para valer, leve os
-        valores para a tela da curva ABC.
+        Refaz as contas do estoque com as vendas reais da filial e parâmetros de teste, para ver o efeito antes de mudar a
+        configuração. Nada do que é feito aqui é gravado.
       </p>
       {!settings.ok && <ErrorNotice error={settings.error} />}
       {settings.ok && !selected && (
@@ -71,6 +72,7 @@ async function AbcCalculatorData({ searchParams, user }: { searchParams: Search;
       )}
       {branches.length > 1 && (
         <form action={PATH} className={styles.inline}>
+          {tab === "media" && <input type="hidden" name="aba" value="media" />}
           <label>
             Filial
             <select name="filial" defaultValue={selected?.branch_id}>
@@ -84,8 +86,27 @@ async function AbcCalculatorData({ searchParams, user }: { searchParams: Search;
           <button type="submit">Ver</button>
         </form>
       )}
+      {selected && (
+        <nav className={styles.inline} aria-label="Fases da calculadora">
+          {[
+            { key: "curva", label: "Fase 1: curva ABC" },
+            { key: "media", label: "Fase 2: média mensal" },
+          ].map((item) =>
+            item.key === tab ? (
+              <strong key={item.key} aria-current="page">
+                {item.label}
+              </strong>
+            ) : (
+              <Link key={item.key} href={`${PATH}?filial=${selected.branch_id}${item.key === "media" ? "&aba=media" : ""}`}>
+                {item.label}
+              </Link>
+            ),
+          )}
+        </nav>
+      )}
       {/* O período da filial termina ontem (horário de Brasília): é o último dia que a conta aceita. */}
-      {selected && <AbcCalculator key={selected.branch_id} setting={selected} yesterday={selected.period_to.slice(0, 10)} />}
+      {selected && tab === "curva" && <AbcCalculator key={selected.branch_id} setting={selected} yesterday={selected.period_to.slice(0, 10)} />}
+      {selected && tab === "media" && <AverageCalculator key={selected.branch_id} setting={selected} yesterday={selected.period_to.slice(0, 10)} />}
     </>
   );
 }
