@@ -802,6 +802,13 @@ const _migrations = <String>[
   ) STRICT;
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Hábitos da pessoa calculados na central (últimos 30 dias): a ordem das formas de pagamento que ela
+  // mais usa e a forma de lançar o desconto. A cópia é refeita para trazer os de quem já estava aqui.
+  '''
+  ALTER TABLE app_user ADD COLUMN payment_order TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE app_user ADD COLUMN discount_mode TEXT;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1003,6 +1010,8 @@ class LocalUser {
     this.pinSetAt,
     this.pinComplexity = 'simple',
     this.pinMaxAgeDays,
+    this.paymentOrder = const [],
+    this.discountMode,
   });
 
   final String id;
@@ -1029,6 +1038,12 @@ class LocalUser {
 
   /// Prazo de troca do PIN em dias (null: não vence).
   final int? pinMaxAgeDays;
+
+  /// Formas de pagamento que a pessoa usou nos últimos 30 dias, da mais usada para a menos usada (ids).
+  final List<String> paymentOrder;
+
+  /// Forma de lançar o desconto que a pessoa mais usou (percent, amount ou final_price); null: sem hábito.
+  final String? discountMode;
 
   bool can(String permission) => isAdmin || permissions.contains(permission);
 }
@@ -1577,13 +1592,14 @@ class LocalDatabase {
           _applyTableLayouts(id, data['table_layouts']);
           _db.execute(
             'INSERT INTO app_user (id, code, name, is_admin, roles, permissions, limits, pin_hash, auth_mode, face_model, face_template, seen_generation, '
-            'pin_set_at, pin_complexity, pin_max_age_days) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET code = excluded.code, '
+            'pin_set_at, pin_complexity, pin_max_age_days, payment_order, discount_mode) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET code = excluded.code, '
             'name = excluded.name, is_admin = excluded.is_admin, roles = excluded.roles, '
             'permissions = excluded.permissions, limits = excluded.limits, pin_hash = excluded.pin_hash, auth_mode = excluded.auth_mode, '
             'face_model = excluded.face_model, face_template = excluded.face_template, '
             'seen_generation = excluded.seen_generation, pin_set_at = excluded.pin_set_at, '
-            'pin_complexity = excluded.pin_complexity, pin_max_age_days = excluded.pin_max_age_days',
+            'pin_complexity = excluded.pin_complexity, pin_max_age_days = excluded.pin_max_age_days, '
+            'payment_order = excluded.payment_order, discount_mode = excluded.discount_mode',
             [
               id,
               data['code'],
@@ -1598,6 +1614,7 @@ class LocalDatabase {
               generation,
               data['pin_set_at'] is String ? data['pin_set_at'] : null,
               ..._pinPolicy(data['pin_policy']),
+              ..._habits(data['habits']),
             ],
           );
         }
@@ -2218,6 +2235,16 @@ class LocalDatabase {
     }, now: now);
   });
 
+  /// Hábitos que vieram da central: ids das formas de pagamento na ordem de uso e a forma do desconto
+  /// (fora do formato, sem hábito).
+  static List<Object?> _habits(Object? habits) {
+    final map = habits is Map ? habits : const {};
+    final order = map['payment_order'];
+    final ids = order is List ? [for (final id in order) if (id is String) id] : const <String>[];
+    final mode = const {'percent', 'amount', 'final_price'}.contains(map['discount_mode']) ? map['discount_mode'] : null;
+    return [jsonEncode(ids), mode];
+  }
+
   /// Regra do PIN que veio da central: complexidade conhecida e prazo positivo (o resto vira o padrão).
   static List<Object?> _pinPolicy(Object? policy) {
     final map = policy is Map ? policy : const {};
@@ -2253,6 +2280,8 @@ class LocalDatabase {
     pinSetAt: row['pin_set_at'] == null ? null : DateTime.tryParse(row['pin_set_at'] as String),
     pinComplexity: row['pin_complexity'] as String? ?? 'simple',
     pinMaxAgeDays: row['pin_max_age_days'] as int?,
+    paymentOrder: (jsonDecode(row['payment_order'] as String? ?? '[]') as List).cast<String>(),
+    discountMode: row['discount_mode'] as String?,
   );
 
   /// Tentativas erradas e bloqueio do PIN desta pessoa neste terminal.

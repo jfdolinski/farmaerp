@@ -19,6 +19,7 @@ export default defineConfig({
       // Nunca consulta o ViaCEP de verdade: os testes usam um falso.
       VIACEP_URL: 'off',
       DASHBOARD_WORKER: 'off',
+      HABITS_WORKER: 'off',
       PBM_WORKER: 'off',
       MAIL_WORKER: 'off',
       DB_NAME: 'farmaerp_integration',

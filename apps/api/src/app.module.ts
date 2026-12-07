@@ -81,6 +81,7 @@ import { SignupMailService } from './mail/signup-mail.service.js';
 import { MailAccountController } from './mail/mail-account.js';
 import { CommissionsController } from './commissions/commissions.controller.js';
 import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
+import { PdvHabitsRefreshService } from './terminals/pdv-habits.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { AttendanceController, StaffAttendanceController } from './staff/attendance.controller.js';
 import { GoodsReceiptController, StaffGoodsReceiptController } from './staff/goods-receipt.controller.js';
@@ -230,6 +231,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     SaleMailService,
     SignupMailService,
     DashboardRefreshService,
+    PdvHabitsRefreshService,
     SessionGuard,
     TerminalGuard,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

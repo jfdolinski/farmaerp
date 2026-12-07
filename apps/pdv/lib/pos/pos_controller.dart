@@ -3515,12 +3515,28 @@ class PosController extends ChangeNotifier {
   /// A consulta de vendas aparece para quem está no caixa com a permissão (e com a central ligada).
   bool get canSearchSales => searchSales != null && can('pdv.sales_search');
 
-  /// Formas de pagamento do caixa: as cadastradas na retaguarda (só as de tipo conhecido). Vazia, o
-  /// pagamento mostra os tipos de sempre.
-  List<LocalPaymentForm> get paymentForms => [
-    for (final form in database.paymentForms)
-      if (PaymentMethod.values.any((method) => method.code == form.kind)) form,
-  ];
+  /// Formas de pagamento do caixa: as cadastradas na retaguarda (só as de tipo conhecido), na ordem
+  /// de uso de quem está no caixa nos últimos 30 dias (calculada na central); as que a pessoa não usou
+  /// vêm depois, na ordem da retaguarda. Vazia, o pagamento mostra os tipos de sempre.
+  List<LocalPaymentForm> get paymentForms {
+    final forms = [
+      for (final form in database.paymentForms)
+        if (PaymentMethod.values.any((method) => method.code == form.kind)) form,
+    ];
+    final order = operator?.paymentOrder ?? const <String>[];
+    if (order.isEmpty) return forms;
+    int rank(LocalPaymentForm form) {
+      final index = order.indexOf(form.id);
+      return index < 0 ? order.length : index;
+    }
+    // Ordenação estável: entre as não usadas, fica a ordem da retaguarda.
+    final indexed = [for (var i = 0; i < forms.length; i += 1) (i, forms[i])];
+    indexed.sort((x, y) => rank(x.$2) != rank(y.$2) ? rank(x.$2).compareTo(rank(y.$2)) : x.$1.compareTo(y.$1));
+    return [for (final (_, form) in indexed) form];
+  }
+
+  /// A pessoa no caixa tem ordem de uso das formas de pagamento (a mais usada já vem marcada).
+  bool get hasPaymentHabit => operator?.paymentOrder.isNotEmpty ?? false;
 
   /// Separação dos pedidos: só com a permissão e a ligação com a central.
   bool get canSeparate => separationCall != null && can('pdv.separation');
