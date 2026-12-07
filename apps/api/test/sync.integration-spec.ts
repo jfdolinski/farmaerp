@@ -541,6 +541,25 @@ describe('descida para o PDV contra o banco real', () => {
     expect(after.face_enrolled_at).toBeNull();
   });
 
+  it('colunas das consultas: a escolha sobe pela outbox e desce com os dados do usuário', async () => {
+    const push = (items: Json[]) =>
+      request(server()).post('/terminals/sync/push').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`)
+        .send({ items: items.map((item) => { sequence += 1; return { id: uuidV7(), sequence, ...item }; }) });
+    const operatorId = '019a0000-0000-7000-8000-000000000009';
+    const before = (await pull({}).expect(200)).body as Json;
+    const changedAt = new Date().toISOString();
+    const payload = { user_id: operatorId, table_key: 'sales.list', shown: ['total', 'codigo'], hidden: ['caixa'], changed_at: changedAt };
+    const results = (await push([{ kind: 'table_layout', payload }]).expect(200)).body.results as Json[];
+    expect(results.map((r) => [r.status, r.code])).toEqual([['applied', null]]);
+    const changes = await pullAll(before.until as string);
+    expect(changes.find('user', operatorId)?.data.table_layouts).toEqual({
+      'sales.list': { shown: ['total', 'codigo'], hidden: ['caixa'], changed_at: changedAt },
+    });
+    // Fora do formato: conflito, sem gravar.
+    const bad = (await push([{ kind: 'table_layout', payload: { ...payload, shown: ['Total'] } }]).expect(200)).body.results as Json[];
+    expect(bad.map((r) => [r.status, r.code])).toEqual([['conflict', 'FA962']]);
+  });
+
   it('orçamento: sobe pela outbox, plaquinha, parâmetros da filial e vendedor na venda', async () => {
     const push = (items: Json[]) =>
       request(server()).post('/terminals/sync/push').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`)

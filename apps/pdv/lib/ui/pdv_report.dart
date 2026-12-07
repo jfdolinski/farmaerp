@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
 import 'caps.dart';
 import 'pdv_theme.dart';
+import 'table_layout.dart';
 
 /// Cartão de um número, com o rótulo em cima e uma linha de explicação embaixo. Todos do mesmo
 /// tamanho ([PdvFigure.width] x [PdvFigure.height]), em grade: rótulo, valor e explicação numa linha
@@ -103,6 +104,7 @@ class PdvTable extends StatefulWidget {
     this.selected,
     this.onSelect,
     this.fill = false,
+    this.layoutKey,
   });
 
   final String title;
@@ -121,6 +123,10 @@ class PdvTable extends StatefulWidget {
   /// Ocupa a altura do pai e rola por dentro (o pai precisa dar uma altura limitada).
   final bool fill;
 
+  /// Nome da tabela para a escolha de colunas de cada usuário ("sales.list"). Com ele, o título
+  /// ganha o botão "Colunas" e a tabela mostra só as colunas escolhidas, na ordem escolhida.
+  final String? layoutKey;
+
   @override
   State<PdvTable> createState() => _PdvTableState();
 }
@@ -136,15 +142,30 @@ class _PdvTableState extends State<PdvTable> {
     super.dispose();
   }
 
-  Widget _cell(String text, int row, int column) {
-    final key = column == 0 && widget.rowKeys != null ? widget.rowKeys![row] : null;
+  /// Colunas mostradas, na ordem: as da escolha do usuário, ou todas.
+  List<int> _visible(TableLayoutStore? store) {
+    final key = widget.layoutKey;
+    if (key == null || store == null || !store.available) {
+      return [for (var i = 0; i < widget.columns.length; i += 1) i];
+    }
+    return store.read(key).visible(widget.columns);
+  }
+
+  Future<void> _editColumns(TableLayoutStore store) async {
+    final key = widget.layoutKey!;
+    final chosen = await showTableLayoutDialog(context, title: widget.title, columns: widget.columns, current: store.read(key));
+    if (chosen != null) store.save(key, chosen);
+  }
+
+  Widget _cell(String text, int row, int column, bool first) {
+    final key = first && widget.rowKeys != null ? widget.rowKeys![row] : null;
     final label = Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (widget.numeric.contains(column)) return label;
     final box = ConstrainedBox(constraints: const BoxConstraints(maxWidth: pdvCellMaxWidth), child: label);
     return text.length > 24 ? Tooltip(message: text, waitDuration: const Duration(milliseconds: 500), child: box) : box;
   }
 
-  Widget _table() => DataTable(
+  Widget _table(List<int> visible) => DataTable(
         showCheckboxColumn: false,
         // Letra e espaços pequenos para caber todas as colunas em telas pequenas.
         columnSpacing: 12,
@@ -155,23 +176,25 @@ class _PdvTableState extends State<PdvTable> {
         headingTextStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
         dataTextStyle: const TextStyle(fontSize: 12, color: PdvColors.ink),
         columns: [
-          for (var i = 0; i < widget.columns.length; i += 1)
-            DataColumn(label: Text(widget.columns[i]), numeric: widget.numeric.contains(i)),
+          for (final i in visible) DataColumn(label: Text(widget.columns[i]), numeric: widget.numeric.contains(i)),
         ],
         rows: [
           for (var r = 0; r < widget.rows.length; r += 1)
             DataRow(
               selected: widget.selected == r,
               onSelectChanged: widget.onSelect == null ? null : (_) => widget.onSelect!(r),
-              cells: [for (var c = 0; c < widget.rows[r].length; c += 1) DataCell(_cell(widget.rows[r][c], r, c))],
+              cells: [
+                for (final c in visible)
+                  DataCell(_cell(c < widget.rows[r].length ? widget.rows[r][c] : '', r, c, c == visible.first)),
+              ],
             ),
         ],
       );
 
   /// A tabela ocupa o quadro todo; se não couber, rola para o lado (e, com [PdvTable.fill], para baixo).
-  Widget _scrolling() => LayoutBuilder(
+  Widget _scrolling(List<int> visible) => LayoutBuilder(
         builder: (context, constraints) {
-          final wide = ConstrainedBox(constraints: BoxConstraints(minWidth: constraints.maxWidth), child: _table());
+          final wide = ConstrainedBox(constraints: BoxConstraints(minWidth: constraints.maxWidth), child: _table(visible));
           if (!widget.fill) {
             return Scrollbar(
               key: const Key('pdv-table-hscroll'),
@@ -203,7 +226,7 @@ class _PdvTableState extends State<PdvTable> {
                   child: SingleChildScrollView(
                     controller: _vertical,
                     padding: const EdgeInsets.only(bottom: 10, right: 10),
-                    child: _table(),
+                    child: _table(visible),
                   ),
                 ),
               ),
@@ -214,12 +237,14 @@ class _PdvTableState extends State<PdvTable> {
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.layoutKey == null ? null : PdvTableLayouts.of(context);
+    final editable = store != null && store.available;
     final body = widget.rows.isEmpty
         ? Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Text(widget.empty, style: const TextStyle(color: PdvColors.inkSoft)),
           )
-        : _scrolling();
+        : _scrolling(_visible(store));
     return Container(
       decoration: BoxDecoration(
         color: PdvColors.surface,
@@ -232,8 +257,19 @@ class _PdvTableState extends State<PdvTable> {
         mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Text(widget.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            padding: EdgeInsets.fromLTRB(16, editable ? 6 : 14, editable ? 6 : 16, editable ? 0 : 6),
+            child: Row(
+              children: [
+                Expanded(child: Text(widget.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+                if (editable)
+                  TextButton.icon(
+                    key: Key('pdv-table-columns-${widget.layoutKey}'),
+                    onPressed: () => _editColumns(store),
+                    icon: const Icon(Icons.view_column_outlined, size: 18),
+                    label: const Text('Colunas', style: TextStyle(fontSize: 12)),
+                  ),
+              ],
+            ),
           ),
           if (widget.fill && widget.rows.isNotEmpty) Expanded(child: body) else body,
         ],

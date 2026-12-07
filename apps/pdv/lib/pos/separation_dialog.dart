@@ -339,6 +339,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
               : PdvTable(
                     fill: true,
                     key: const Key('separation-table'),
+                    layoutKey: 'separation.list',
                     title: 'Pedidos',
                     empty: 'Nenhum pedido com este andamento.',
                     columns: const ['Pedido', 'Canal', 'Como', 'Cliente', 'Itens', 'Andamento'],
@@ -396,6 +397,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
     final rows = proposal.isEmpty ? ordered : proposal;
     return PdvTable(
       key: const Key('separation-items'),
+      layoutKey: 'separation.items',
       title: proposal.isEmpty ? 'Itens do pedido' : 'Itens separados',
       empty: 'Sem itens.',
       columns: const ['Código', 'Produto', 'Qtd.', 'Total'],
@@ -436,6 +438,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
         ),
         PdvTable(
           key: const Key('separation-lines'),
+          layoutKey: 'separation.lines',
           title: 'Separação',
           empty: 'Sem itens.',
           columns: const ['Código', 'Produto', 'Pedido', 'Separar', 'Conferido'],

@@ -40,6 +40,7 @@ const KINDS: Record<string, string> = {
   cash_session_close: "Fechamento de turno",
   auth_event: "Entrada no PDV",
   face_enrollment: "Cadastro do rosto",
+  table_layout: "Colunas das consultas",
 };
 const STATUS = { abertos: "open", resolvidos: "resolved", todos: "all" } as const;
 type StatusKey = keyof typeof STATUS;

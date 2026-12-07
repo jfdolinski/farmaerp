@@ -95,6 +95,7 @@ class _Body extends StatelessWidget {
     ];
     final recent = PdvTable(
       key: const Key('customer-history-recent'),
+      layoutKey: 'customer.recent',
       title: 'Compras dos últimos 30 dias',
       empty: 'Nenhuma compra nos últimos 30 dias.',
       columns: const ['Data', 'Venda', 'Filial', 'Itens', 'Total'],
@@ -106,6 +107,7 @@ class _Body extends StatelessWidget {
     );
     final recurring = PdvTable(
       key: const Key('customer-history-recurring'),
+      layoutKey: 'customer.recurring',
       title: 'Produtos que o cliente repete (180 dias)',
       empty: 'Nenhum produto comprado mais de uma vez.',
       columns: const ['Produto', 'Compras', 'Quantidade', 'Última compra'],

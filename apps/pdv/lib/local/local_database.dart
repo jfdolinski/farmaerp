@@ -788,6 +788,20 @@ const _migrations = <String>[
   '''
   ALTER TABLE product ADD COLUMN abc_curve TEXT CHECK (abc_curve IN ('A', 'B', 'C', 'D'));
   ''',
+  // Colunas que cada usuário escolheu ver nas tabelas de consulta (mostradas na ordem e escondidas).
+  // Vem com os dados do usuário; a cópia é refeita na próxima descida para trazer as escolhas feitas
+  // em outros caixas antes desta versão.
+  '''
+  CREATE TABLE user_table_layout (
+    user_id BLOB NOT NULL CHECK (length(user_id) = 16),
+    table_key TEXT NOT NULL,
+    shown TEXT NOT NULL,
+    hidden TEXT NOT NULL,
+    changed_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, table_key)
+  ) STRICT;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1528,6 +1542,7 @@ class LocalDatabase {
         _db.execute('DELETE FROM $table WHERE seen_generation < ?', [state.generation]);
       }
       _db.execute('DELETE FROM product_search WHERE product_id NOT IN (SELECT id FROM product)');
+      _db.execute('DELETE FROM user_table_layout WHERE user_id NOT IN (SELECT id FROM app_user)');
       _setState('initial_load_done', 1);
     }
     _setState('cursor', page.until);
@@ -1557,7 +1572,9 @@ class LocalDatabase {
       case 'user':
         if (data == null) {
           _db.execute('DELETE FROM app_user WHERE id = ?', [id]);
+          _db.execute('DELETE FROM user_table_layout WHERE user_id = ?', [id]);
         } else {
+          _applyTableLayouts(id, data['table_layouts']);
           _db.execute(
             'INSERT INTO app_user (id, code, name, is_admin, roles, permissions, limits, pin_hash, auth_mode, face_model, face_template, seen_generation, '
             'pin_set_at, pin_complexity, pin_max_age_days) '
@@ -2140,6 +2157,65 @@ class LocalDatabase {
       [payload['model'], template, uuidBytes(payload['user_id']! as String)],
     );
     enqueue('face_enrollment', payload, now: now);
+  });
+
+  /// Escolhas de colunas que vieram da central. A mais nova vale: a feita aqui e ainda não enviada
+  /// (ou enviada depois desta descida) não volta atrás.
+  void _applyTableLayouts(Uint8List userId, Object? layouts) {
+    if (layouts is! Map) return;
+    List<String>? codes(Object? value) =>
+        value is List && value.every((code) => code is String) ? value.cast<String>() : null;
+    for (final MapEntry(:key, :value) in layouts.entries) {
+      if (key is! String || value is! Map) continue;
+      final shown = codes(value['shown']);
+      final hidden = codes(value['hidden']);
+      final changedAt = value['changed_at'];
+      if (shown == null || hidden == null || changedAt is! String) continue;
+      _db.execute(
+        'INSERT INTO user_table_layout (user_id, table_key, shown, hidden, changed_at) VALUES (?, ?, ?, ?, ?) '
+        'ON CONFLICT (user_id, table_key) DO UPDATE SET shown = excluded.shown, hidden = excluded.hidden, '
+        'changed_at = excluded.changed_at WHERE excluded.changed_at >= user_table_layout.changed_at',
+        [userId, key, jsonEncode(shown), jsonEncode(hidden), changedAt],
+      );
+    }
+  }
+
+  /// Colunas que a pessoa escolheu para uma tabela; nada quando ela não escolheu.
+  ({List<String> shown, List<String> hidden})? tableLayout(String userId, String tableKey) {
+    final rows = _db.select(
+      'SELECT shown, hidden FROM user_table_layout WHERE user_id = ? AND table_key = ?',
+      [uuidBytes(userId), tableKey],
+    );
+    if (rows.isEmpty) return null;
+    return (
+      shown: (jsonDecode(rows.first['shown'] as String) as List).cast<String>(),
+      hidden: (jsonDecode(rows.first['hidden'] as String) as List).cast<String>(),
+    );
+  }
+
+  /// Escolha de colunas feita aqui: vale na hora e sobe para a central (outbox), na mesma transação,
+  /// para valer nos outros caixas.
+  void saveTableLayout(
+    String userId,
+    String tableKey, {
+    required List<String> shown,
+    required List<String> hidden,
+    required DateTime now,
+  }) => _transaction(() {
+    final changedAt = now.toUtc().toIso8601String();
+    _db.execute(
+      'INSERT INTO user_table_layout (user_id, table_key, shown, hidden, changed_at) VALUES (?, ?, ?, ?, ?) '
+      'ON CONFLICT (user_id, table_key) DO UPDATE SET shown = excluded.shown, hidden = excluded.hidden, '
+      'changed_at = excluded.changed_at',
+      [uuidBytes(userId), tableKey, jsonEncode(shown), jsonEncode(hidden), changedAt],
+    );
+    enqueue('table_layout', {
+      'user_id': userId,
+      'table_key': tableKey,
+      'shown': shown,
+      'hidden': hidden,
+      'changed_at': changedAt,
+    }, now: now);
   });
 
   /// Regra do PIN que veio da central: complexidade conhecida e prazo positivo (o resto vira o padrão).
