@@ -368,6 +368,22 @@ describe('parâmetros e telas', () => {
     expect((await asUser(manager, 'SELECT id FROM v_product_abc')).length).toBeGreaterThan(0);
   });
 
+  it('a pesquisa de produtos traz a curva de cada filial que a pessoa vê e filtra por curva', async () => {
+    const search = (user, curve) => asUser(user, 'SELECT id, curves FROM app.search_products($1, 200, false, NULL, $2)', ['', curve]);
+    const all = await search(manager, null);
+    expect(all.find((row) => row.id === pB).curves).toEqual([{ branch: a.branch1.name, curve: 'B' }]);
+    expect(all.find((row) => row.id === pOld).curves).toEqual([]);
+    expect((await search(manager, 'A')).map((row) => row.id)).toEqual([pA]);
+    expect((await search(manager, 'C')).map((row) => row.id).sort()).toEqual([pC, pImported].sort());
+    const none = (await search(manager, 'none')).map((row) => row.id);
+    expect(none).toEqual(expect.arrayContaining([pOld, pToday, pCanceled]));
+    expect(none).not.toContain(pA);
+    // Quem não vê produtos na filial não recebe a curva dela; outro grupo não vê nada.
+    expect((await search(a.oneBranchUser, null)).every((row) => row.curves.length === 0)).toBe(true);
+    expect(await search(a.oneBranchUser, 'A')).toEqual([]);
+    expect(await search(b.admin, 'A')).toEqual([]);
+  });
+
   it('"Recalcular agora" roda as quatro curvas; só quem configura a filial', async () => {
     await expect(asUser(a.oneBranchUser, 'SELECT app.product_abc_recalculate_now($1)', [a.branch1.id])).rejects.toSatisfy(hasCode('FA002'));
     const result = (await asUser(manager, 'SELECT app.product_abc_recalculate_now($1) AS r', [a.branch1.id]))[0].r;

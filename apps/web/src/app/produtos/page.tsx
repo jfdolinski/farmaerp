@@ -33,6 +33,8 @@ interface ProductRow {
   commission_group: string | null;
   /** Saldo somado das filiais que a pessoa vê; vazio para quem não vê estoque. */
   stock: string | null;
+  /** Curva ABC em cada filial que a pessoa vê; vazio para quem está sem curva. */
+  curves: { branch: string; curve: string }[];
 }
 
 /** Família de preço, grupo de preço e grupo de comissão que o produto tem. */
@@ -45,7 +47,27 @@ const groupLines = (product: ProductRow) =>
 
 const quantity = (value: string) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
-type SearchParams = Promise<{ q?: string | string[]; inativos?: string | string[]; tipo?: string | string[] }>;
+type SearchParams = Promise<{
+  q?: string | string[];
+  inativos?: string | string[];
+  tipo?: string | string[];
+  curva?: string | string[];
+}>;
+
+const CURVE_FILTERS = [
+  { value: "A", label: "A" },
+  { value: "B", label: "B" },
+  { value: "C", label: "C" },
+  { value: "D", label: "D" },
+  { value: "none", label: "Sem curva" },
+];
+
+/** Uma filial só: a letra. Várias com a mesma curva: a letra. Curvas diferentes: uma linha por filial. */
+function curveLines(curves: ProductRow["curves"]): string[] {
+  if (curves.length === 0) return [];
+  if (new Set(curves.map((row) => row.curve)).size === 1) return [curves[0].curve];
+  return curves.map((row) => `${row.branch}: ${row.curve}`);
+}
 
 export default function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -81,12 +103,13 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
     );
   }
 
-  const { q, inativos, tipo } = await searchParams;
+  const { q, inativos, tipo, curva } = await searchParams;
   const query = typeof q === "string" ? q.trim() : "";
   const showInactive = inativos === "1";
   const kind = PRODUCT_KINDS.find((k) => k.value === tipo)?.value ?? "";
+  const curve = CURVE_FILTERS.find((option) => option.value === curva)?.value ?? "";
   const products = await apiFetch<ProductRow[]>(
-    `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}`,
+    `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}${curve ? `&curva=${curve}` : ""}`,
   );
   if (!products.ok) redirectIfNeeded(products.error, "/produtos");
 
@@ -126,6 +149,17 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
               ))}
             </select>
           </label>
+          <label>
+            Curva ABC
+            <select name="curva" defaultValue={curve}>
+              <option value="">Todas</option>
+              {CURVE_FILTERS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className={styles.check}>
             <input type="checkbox" name="inativos" value="1" defaultChecked={showInactive} />
             Mostrar inativos
@@ -135,7 +169,7 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
         {!products.ok && <ErrorNotice error={products.error} />}
         {products.ok && products.data.length === 0 && (
           <p className={styles.hint}>
-            {query || kind ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
+            {query || kind || curve ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
           </p>
         )}
         {products.ok && products.data.length > 0 && (
@@ -150,6 +184,7 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
                   <th>Código de barras</th>
                   <th>Agrupamento</th>
                   <th>Grupos</th>
+                  <th>Curva ABC</th>
                   <th style={{ textAlign: "right" }}>Estoque</th>
                 </tr>
               </thead>
@@ -180,6 +215,12 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
                       {groupLines(product).length === 0
                         ? "—"
                         : groupLines(product).map((line) => <small key={line}>{line}</small>)}
+                    </td>
+                    <td>
+                      {curveLines(product.curves).length === 0 && "—"}
+                      {curveLines(product.curves).length === 1 && curveLines(product.curves)[0]}
+                      {curveLines(product.curves).length > 1 &&
+                        curveLines(product.curves).map((line) => <small key={line}>{line}</small>)}
                     </td>
                     <td style={{ textAlign: "right" }}>{product.stock === null ? "—" : quantity(product.stock)}</td>
                   </tr>

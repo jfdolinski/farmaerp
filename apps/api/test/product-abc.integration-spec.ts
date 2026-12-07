@@ -119,6 +119,14 @@ describe('curva ABC de produtos contra o banco real', () => {
       const curves = (await call('get', `/admin/product-abc/products/${all[0].product_id as string}`).expect(200)).body as Json[];
       expect(curves).toEqual(expect.arrayContaining([expect.objectContaining({ branch_id: BRANCH_CENTRO, curve: all[0].curve })]));
     }
+    // A lista de produtos traz a curva e filtra por ela.
+    const listed = (await call('get', '/admin/products?q=').expect(200)).body as Json[];
+    expect(listed.every((row) => Array.isArray(row.curves))).toBe(true);
+    const onlyA = (await call('get', '/admin/products?q=&curva=A').expect(200)).body as Json[];
+    expect(onlyA.every((row) => (row.curves as Json[]).some((entry) => entry.curve === 'A'))).toBe(true);
+    const without = (await call('get', '/admin/products?q=&curva=none').expect(200)).body as Json[];
+    expect(without.every((row) => (row.curves as Json[]).length === 0)).toBe(true);
+    expect(codeOf(await call('get', '/admin/products?q=&curva=Z').expect(422))).toBe('FA005');
     const result = await app.get(AbcService).tick();
     expect(result).toMatchObject({ runs: expect.any(Number), changed: expect.any(Number) });
   });
