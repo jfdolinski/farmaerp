@@ -69,6 +69,9 @@ class PendingControlled {
 /// Ver os preços da concorrência (vindos do Catálogo) nas informações do produto.
 const competitorPricesPermission = 'products.competitor_prices';
 
+/// Quem vê o custo médio nas últimas vendas da janela do desconto (perfis em /perfis).
+const viewCostPermission = 'pdv.view_cost';
+
 /// Estado do caixa: quem está operando, o turno, a venda em montagem e o pagamento.
 class PosController extends ChangeNotifier {
   /// Emissão da NFC-e (null: o caixa não emite, como no orçamento).
@@ -90,6 +93,7 @@ class PosController extends ChangeNotifier {
     this.correctDeliveryAddress,
     this.networkStock,
     this.competitorPrices,
+    this.productSales,
     this.openQuotes,
     this.findQuote,
     this.saleForReturn,
@@ -186,6 +190,9 @@ class PosController extends ChangeNotifier {
 
   /// Preços da concorrência do produto, do Catálogo pela central (com internet), para o operador.
   final Future<Map<String, dynamic>> Function(String productId, String operatorId)? competitorPrices;
+
+  /// Últimas vendas do produto na filial (central, com internet), para a janela do desconto.
+  final Future<List<Map<String, dynamic>>> Function(String productId, String operatorId)? productSales;
 
   /// Produto sem estoque esperando a autorização do gerente.
   PendingZeroStock? pendingZeroStock;
@@ -2746,6 +2753,26 @@ class PosController extends ChangeNotifier {
         payment.method == PaymentMethod.agreement || payment.method == PaymentMethod.storeCredit || payment.method == PaymentMethod.cashback);
     reprice();
     notifyListeners();
+  }
+
+  /// Quem vê o custo médio na janela do desconto: com a permissão, nunca no autoatendimento.
+  bool get canSeeCost => screen != 'self_service' && actor != null && can(viewCostPermission);
+
+  /// Últimas 10 vendas do produto: da filial pela central; sem internet (ou central com erro ou
+  /// demorando), as deste caixa, com [local] marcado para a tela avisar.
+  Future<({List<ProductSaleRow> rows, bool local})> loadProductSales(SaleProduct product) async {
+    final lookup = productSales;
+    final user = actor;
+    if (lookup != null && user != null) {
+      try {
+        final rows = await lookup(product.id, user.id).timeout(const Duration(seconds: 5));
+        return (rows: [for (final row in rows) ProductSaleRow.fromCentral(row)], local: false);
+      } on Object catch (error) {
+        logger?.info('Últimas vendas do produto pela central falharam; usando as do caixa',
+            fields: {'error': error is ApiException ? error.code : error.runtimeType.toString()});
+      }
+    }
+    return (rows: database.localProductSales(product.id), local: true);
   }
 
   /// Quem vê os preços da concorrência: o operador com a permissão, nunca no autoatendimento.

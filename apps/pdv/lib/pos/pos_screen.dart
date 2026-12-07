@@ -1168,7 +1168,11 @@ class _ItemsPanel extends StatelessWidget {
                           if (profit[index] != null) ProfitDot(key: Key('profit-$index'), band: profit[index]),
                         ],
                       ),
-                      title: Text(line.product.name),
+                      // Nome com o fabricante; o valor do item no mesmo tamanho e negrito do nome.
+                      title: Text(
+                        [line.product.name, ?line.product.manufacturer].join(' · '),
+                        style: lineTitleStyle(context),
+                      ),
                       subtitle: Text(
                         [
                           '${formatMilli(line.quantityMilli)} × ${formatCents(line.unitPriceCents)}',
@@ -1241,7 +1245,9 @@ class _ItemsPanel extends StatelessWidget {
                             width: 96,
                             child: Text(
                               formatCents(line.totalCents),
+                              key: Key('line-total-$index'),
                               textAlign: TextAlign.right,
+                              style: lineTitleStyle(context),
                             ),
                           ),
                           IconButton(
@@ -1263,6 +1269,10 @@ class _ItemsPanel extends StatelessWidget {
     );
   }
 }
+
+/// Nome do item na venda (e o valor dele): o texto do título da linha, em negrito, com algarismos alinhados.
+TextStyle? lineTitleStyle(BuildContext context) =>
+    Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700, fontFeatures: tabularFigures);
 
 /// Conferência do orçamento puxado: quanto falta, a quantidade grande (Ctrl+Q) e o reinício (Ctrl+R).
 class _CheckoutBar extends StatelessWidget {
