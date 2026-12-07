@@ -6,6 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { AwarenessList, SummaryRow, UploadForm } from "./ui";
+import { type InvoiceVolumes, volumesComparison, volumesDiffer } from "./checkin-group";
 import { EntryPanel, type Panel } from "./entry-panel";
 import { dateText, dateTimeText, moneyText } from "./format";
 import { cnpjText } from "../fornecedores/format";
@@ -37,6 +38,8 @@ interface ReceiptRow {
   receivedAt: string;
   receivedByName: string;
   volumes: number;
+  /** Volumes que as notas da entrega informam no frete do XML. */
+  invoiceVolumes?: InvoiceVolumes;
   invoices: {
     accessKey: string;
     number: number;
@@ -45,6 +48,7 @@ interface ReceiptRow {
     supplierName: string | null;
     invoiceId: string | null;
     total: number | null;
+    volumes?: number | null;
   }[];
 }
 
@@ -216,7 +220,7 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
             <h2>Notas recebidas na loja</h2>
             <p className={styles.hint}>
               Quando a mercadoria chega, o recebedor lê no Suri Equipe o código de barras de cada nota e informa os volumes. Aqui
-              fica quem recebeu, quando e o que veio em cada entrega. A nota que o sistema ainda não tinha é buscada na Sefaz
+              fica quem recebeu, quando e o que veio em cada entrega, com os volumes que as notas informam no frete para comparar. A nota que o sistema ainda não tinha é buscada na Sefaz
               sozinha.
             </p>
             {!receipts.ok && <ErrorNotice error={receipts.error} />}
@@ -239,7 +243,14 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
                         <td>{dateTimeText(row.receivedAt)}</td>
                         <td>{row.branchName}</td>
                         <td>{row.receivedByName}</td>
-                        <td>{row.volumes}</td>
+                        <td>
+                          {row.volumes}
+                          {volumesComparison(row.volumes, row.invoiceVolumes) && (
+                            <small className={volumesDiffer(row.volumes, row.invoiceVolumes) ? styles.warning : undefined}>
+                              {volumesComparison(row.volumes, row.invoiceVolumes)}
+                            </small>
+                          )}
+                        </td>
                         <td>
                           {row.invoices.map((invoice) => (
                             <div key={invoice.accessKey}>
@@ -254,6 +265,7 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
                               )}{" "}
                               · {invoice.supplierName ?? `CNPJ ${cnpjText(invoice.emitterCnpj)}`}
                               {invoice.total !== null && ` · ${moneyText(invoice.total)}`}
+                              {invoice.volumes != null && ` · ${invoice.volumes} ${invoice.volumes === 1 ? "volume" : "volumes"}`}
                               {!invoice.invoiceId && <small className={styles.warning}> · aguardando o XML</small>}
                             </div>
                           ))}

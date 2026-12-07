@@ -212,6 +212,72 @@ describe('notas de compra contra o banco real', () => {
     await call('post', `/admin/purchase-invoices/${id}/payable`).send({}).expect(200);
   });
 
+  it('conferência pela quantidade da nota e em grupo pela API; os volumes do frete saem do XML', async () => {
+    const emitterCnpj = testCnpj();
+    const ean = testGtin();
+    const note = (quantity: string, volumes = '') =>
+      buildNfe({
+        destCnpj: CENTRO_CNPJ, emitterCnpj,
+        items: [{ code: 'GRUPO-1', ean, quantity, value: '20.00', description: 'ITEM DO GRUPO' }],
+        beforeSign: (x) => x.replace('</total>', `</total><transp><modFrete>0</modFrete>${volumes}</transp>`),
+      });
+    const first = note('2.0000', '<vol><qVol>3</qVol><esp>CAIXA</esp></vol><vol><qVol>1</qVol></vol>');
+    const firstId = ((await send(first.xml).expect(201)).body as Json).id as string;
+    const [item] = ((await call('get', `/admin/purchase-invoices/${firstId}`).expect(200)).body as Json).items as Json[];
+    await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    const second = note('3.0000');
+    const secondId = ((await send(second.xml).expect(201)).body as Json).id as string;
+    const third = note('1.0000');
+    const thirdId = ((await send(third.xml).expect(201)).body as Json).id as string;
+
+    // Volumes na leitura da chave (Suri Equipe) e no painel da entrada.
+    const check = (accessKey: string) => call('post', '/staff-app/goods-receipts/check', MANAGER).send({ branchId: CENTRO, accessKey });
+    expect((await check(first.key).expect(200)).body).toMatchObject({ hasXml: true, volumes: 4 });
+    expect((await check(second.key).expect(200)).body).toMatchObject({ hasXml: true, volumes: null });
+    const panel = (await call('get', `/admin/purchase-entry-panel?branch=${CENTRO}`).expect(200)).body as Json;
+    expect((panel.rows as Json[]).find((row) => row.id === firstId)).toMatchObject({ volumes: 4 });
+
+    // Grupo: validação do corpo, fornecedor diferente e a tela cega.
+    const groups = '/admin/purchase-checkin-groups';
+    const ids = [firstId, secondId];
+    expect(codeOf(await call('post', `${groups}/view`).send({}).expect(409))).toBe('FA589');
+    expect(codeOf(await call('post', `${groups}/view`).send({ invoiceIds: ['x'] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `${groups}/view`).send({ invoiceIds: [firstId] }).expect(409))).toBe('FA589');
+    expect(codeOf(await call('post', `${groups}/view`, OPERATOR).send({ invoiceIds: ids }).expect(403))).toBe('FA002');
+    const stranger = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: 'GRUPO-2', ean, quantity: '1.0000', value: '10.00', description: 'ITEM DE OUTRO' }] });
+    const strangerId = ((await send(stranger.xml).expect(201)).body as Json).id as string;
+    expect(codeOf(await call('post', `${groups}/view`).send({ invoiceIds: [firstId, strangerId] }).expect(409))).toBe('FA588');
+    const loose = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj, items: [{ code: `SOLTO-${randomInt(1e9)}`, ean: testGtin(), quantity: '1.0000', value: '10.00', description: 'ITEM SEM LIGAR' }] });
+    const looseId = ((await send(loose.xml).expect(201)).body as Json).id as string;
+    expect(codeOf(await call('post', `${groups}/view`).send({ invoiceIds: [firstId, looseId] }).expect(409))).toBe('FA590');
+    const screen = (await call('post', `${groups}/view`).send({ invoiceIds: ids }).expect(200)).body as Json;
+    expect(screen).toMatchObject({ can_count: true, can_fill: true });
+    expect(new Set((screen.invoices as Json[]).map((row) => row.id as string))).toEqual(new Set(ids));
+    expect(screen.items).toHaveLength(1);
+    const productId = (screen.items as Json[])[0].product_id as string;
+    expect(JSON.stringify(screen)).not.toMatch(/invoice_quantity|invoice_stock/);
+
+    // Comparação e contagem: 5 nas notas, 4 contados; a falta fica na nota de número maior.
+    expect(codeOf(await call('post', `${groups}/compare`).send({ invoiceIds: ids, productId, stockQuantity: '5' }).expect(422))).toBe('FA629');
+    expect((await call('post', `${groups}/compare`).send({ invoiceIds: ids, productId, stockQuantity: 5 }).expect(200)).body).toEqual({ status: 'match' });
+    expect(codeOf(await call('post', `${groups}/submit`).send({ invoiceIds: ids, counts: [] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `${groups}/submit`, MANAGER).send({ invoiceIds: ids, counts: [{ productId, stockQuantity: 4 }] }).expect(403))).toBe('FA002');
+    const counted = (await call('post', `${groups}/submit`).send({ invoiceIds: ids, counts: [{ productId, stockQuantity: 4 }] }).expect(200)).body as Json;
+    const last = first.number > second.number ? firstId : secondId;
+    expect(Object.fromEntries((counted.invoices as Json[]).map((row) => [row.id as string, row.status as string]))).toEqual(
+      Object.fromEntries(ids.map((id) => [id, id === last ? 'divergent' : 'done'])),
+    );
+    expect((await call('get', `/admin/purchase-invoices/${last}/checkin`).expect(200)).body).toMatchObject({ status: 'divergent', grouped: true });
+
+    // Pela quantidade da nota: o operador não pode; o gerente pode, na nota e no grupo.
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${thirdId}/checkin/by-invoice`, OPERATOR).expect(403))).toBe('FA002');
+    const filled = (await call('post', `/admin/purchase-invoices/${thirdId}/checkin/by-invoice`, MANAGER).expect(200)).body as Json;
+    expect(filled).toMatchObject({ group: null, invoices: [{ id: thirdId, status: 'done' }] });
+    expect((await call('get', `/admin/purchase-invoices/${thirdId}/checkin`).expect(200)).body).toMatchObject({ status: 'done', by_invoice: true });
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${thirdId}/checkin/by-invoice`, MANAGER).expect(409))).toBe('FA630');
+    expect(codeOf(await call('post', `${groups}/by-invoice`, MANAGER).send({ invoiceIds: [last, strangerId] }).expect(409))).toBe('FA588');
+  });
+
   it('recusa XML alterado, corpo que não é XML e nota de filial de fora', async () => {
     const tampered = buildNfe({ destCnpj: CENTRO_CNPJ, afterSign: (xml) => xml.replace('<qCom>2.0000</qCom>', '<qCom>9.0000</qCom>') });
     expect(codeOf(await send(tampered.xml).expect(422))).toBe('FA930');

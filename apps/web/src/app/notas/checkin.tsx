@@ -4,7 +4,7 @@ import { Fragment, useActionState, useCallback, useEffect, useId, useRef, useSta
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { acceptCheckin, CheckinComparison, CheckinState, compareCheckin, setCheckinFraction, submitCheckin } from "./checkin-actions";
+import { acceptCheckin, CheckinComparison, CheckinState, compareCheckin, fillCheckin, setCheckinFraction, submitCheckin } from "./checkin-actions";
 import local from "./checkin.module.css";
 import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne } from "./checkin-scan";
 import { BatchForm } from "./ui";
@@ -44,6 +44,12 @@ export interface Checkin {
   accept_reason: string | null;
   can_count: boolean;
   can_accept: boolean;
+  /** A última conferência foi pela quantidade da nota, sem contagem. */
+  by_invoice?: boolean | null;
+  /** A última conferência foi feita em grupo, com outras notas do fornecedor. */
+  grouped?: boolean;
+  /** Pode conferir pela quantidade da nota (permissão própria). */
+  can_fill?: boolean;
   /** Quem liga códigos de fornecedor muda o fracionamento, com a conferência por terminar. */
   can_edit_fraction?: boolean;
   items: CheckinItem[];
@@ -340,6 +346,66 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
   );
 }
 
+/**
+ * Conferência pela quantidade da nota: grava o check-in com as quantidades da nota, sem contagem.
+ * Para quem não conta a mercadoria; o fracionamento ainda pode ser corrigido antes, nas linhas.
+ */
+export function FillButton({ label, confirmText, run }: { label: string; confirmText: string; run: () => Promise<{ error?: ApiError }> }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<ApiError | undefined>();
+  return (
+    <div className={local.fillBox}>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (!window.confirm(confirmText)) return;
+          start(async () => setError((await run()).error));
+        }}
+      >
+        {pending ? "Conferindo..." : label}
+      </button>
+      <small>
+        Sem contagem: o sistema considera que chegou exatamente o que está na nota. Se o fracionamento de algum item estiver errado,
+        corrija antes.
+      </small>
+      <ErrorNotice error={error} />
+    </div>
+  );
+}
+
+/** Só o fracionamento, para quem confere pela quantidade da nota e não conta. */
+function FractionList({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin }) {
+  return (
+    <div className={styles.tableWrap}>
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Produto</th>
+            <th>Código do fornecedor</th>
+            <th>Unidade da nota</th>
+            <th>Fracionamento</th>
+          </tr>
+        </thead>
+        <tbody>
+          {checkin.items.map((item) => (
+            <tr key={item.item_id}>
+              <td>{item.item_number}</td>
+              <td>{item.product_name ?? item.description}</td>
+              <td>{item.supplier_code}</td>
+              <td>{item.unit}</td>
+              <td>
+                <FractionCell invoiceId={invoiceId} item={item} editable={checkin.can_edit_fraction === true && item.fraction_editable === true} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Aceite da divergência, com o motivo: a nota fica como entrada com erro. */
 function AcceptForm({ invoiceId }: { invoiceId: string }) {
   const [state, action, pending] = useActionState<CheckinState, FormData>(acceptCheckin, {});
@@ -371,7 +437,9 @@ export function CheckinSection({ invoiceId, checkin }: { invoiceId: string; chec
       <h2>Conferência (check-in)</h2>
       {checkin.status === "done" && (
         <p className={styles.success}>
-          Check-in feito por {checkin.counted_by} em {checkin.counted_at ? dateTimeText(checkin.counted_at) : ""}: a contagem bateu com a nota.
+          Check-in feito por {checkin.counted_by} em {checkin.counted_at ? dateTimeText(checkin.counted_at) : ""}
+          {checkin.grouped ? ", em grupo com outras notas" : ""}:{" "}
+          {checkin.by_invoice ? "conferida pela quantidade da nota, sem contagem." : "a contagem bateu com a nota."}
         </p>
       )}
       {checkin.status === "accepted" && (
@@ -381,8 +449,19 @@ export function CheckinSection({ invoiceId, checkin }: { invoiceId: string; chec
         </p>
       )}
       {!finished && checkin.blocker && <p className={styles.warning}>{BLOCKERS[checkin.blocker] ?? checkin.blocker}</p>}
+      {checkin.status === "divergent" && checkin.grouped && (
+        <p className={styles.hint}>A última contagem foi em grupo: a diferença do produto ficou nesta nota, a última dele no grupo.</p>
+      )}
+      {!finished && !checkin.blocker && checkin.can_fill && (
+        <FillButton
+          label="Conferir pela quantidade da nota"
+          confirmText="Fazer o check-in com as quantidades da nota, sem contagem? Depois disso a conferência não pode ser refeita."
+          run={() => fillCheckin(invoiceId)}
+        />
+      )}
       {!finished && !checkin.blocker && checkin.can_count && <CountForm invoiceId={invoiceId} checkin={checkin} />}
-      {!finished && !checkin.blocker && !checkin.can_count && (
+      {!finished && !checkin.blocker && !checkin.can_count && checkin.can_fill && <FractionList invoiceId={invoiceId} checkin={checkin} />}
+      {!finished && !checkin.blocker && !checkin.can_count && !checkin.can_fill && (
         <p className={styles.hint}>Você não tem permissão para fazer a conferência desta nota.</p>
       )}
       {checkin.status === "divergent" && checkin.can_accept && <AcceptForm invoiceId={invoiceId} />}
