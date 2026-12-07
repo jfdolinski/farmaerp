@@ -809,6 +809,10 @@ const _migrations = <String>[
   ALTER TABLE app_user ADD COLUMN discount_mode TEXT;
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Últimas vendas do produto deste caixa (janela do desconto, sem internet).
+  '''
+  CREATE INDEX sale_item_product_idx ON sale_item (product_id);
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1357,6 +1361,31 @@ class LocalDatabase {
   }
 
   int get schemaVersion => _db.select('PRAGMA user_version').first.columnAt(0) as int;
+
+  /// Últimas vendas do produto feitas neste caixa (as mais recentes primeiro; nota cancelada fica
+  /// fora). Reserva da janela do desconto quando a central não responde.
+  List<ProductSaleRow> localProductSales(String productId, {int limit = 10}) => [
+    for (final row in _db.select(
+      'SELECT s.code, s.sold_at, COALESCE(seller.name, op.name) AS seller_name, i.quantity_milli, i.unit_price_cents, '
+      'i.discount_cents, i.total_cents '
+      'FROM sale_item i JOIN sale s ON s.id = i.sale_id '
+      'LEFT JOIN app_user seller ON seller.id = s.seller_id '
+      'LEFT JOIN app_user op ON op.id = s.operator_id '
+      'WHERE i.product_id = ? AND i.deleted_at IS NULL AND s.deleted_at IS NULL '
+      "AND NOT EXISTS (SELECT 1 FROM nfce_document d WHERE d.sale_id = s.id AND d.status = 'canceled') "
+      'ORDER BY s.sold_at DESC, i.id DESC LIMIT ?',
+      [uuidBytes(productId), limit],
+    ))
+      ProductSaleRow(
+        saleCode: row['code'] as String,
+        soldAt: DateTime.parse(row['sold_at'] as String),
+        sellerName: row['seller_name'] as String?,
+        quantityMilli: row['quantity_milli'] as int,
+        unitPriceCents: row['unit_price_cents'] as int,
+        discountCents: row['discount_cents'] as int,
+        totalCents: row['total_cents'] as int,
+      ),
+  ];
 
   void _migrate() => _migrateTo(_db, _migrations.length);
 
@@ -3298,4 +3327,50 @@ class LocalDatabase {
   /// Leitura direta, só para os testes.
   ResultSet debugSelect(String sql, [List<Object?> parameters = const []]) =>
       _db.select(sql, parameters);
+}
+
+/// Uma venda do produto (janela do desconto): da central ou deste caixa.
+class ProductSaleRow {
+  const ProductSaleRow({
+    required this.saleCode,
+    required this.soldAt,
+    required this.sellerName,
+    required this.quantityMilli,
+    required this.unitPriceCents,
+    required this.discountCents,
+    required this.totalCents,
+    int? discountBp,
+  }) : _discountBp = discountBp; // ignore: prefer_initializing_formals
+
+  /// Linha da central (valores em reais; percentual com duas casas).
+  factory ProductSaleRow.fromCentral(Map<String, dynamic> json) {
+    int cents(Object? value) => ((value as num? ?? 0) * 100).round();
+    return ProductSaleRow(
+      saleCode: json['sale_code'] as String,
+      soldAt: DateTime.parse(json['sold_at'] as String),
+      sellerName: json['seller_name'] as String?,
+      quantityMilli: ((json['quantity'] as num? ?? 0) * 1000).round(),
+      unitPriceCents: cents(json['unit_price']),
+      discountCents: cents(json['discount']),
+      totalCents: cents(json['total']),
+      discountBp: cents(json['discount_percent']),
+    );
+  }
+
+  final String saleCode;
+  final DateTime soldAt;
+  final String? sellerName;
+  final int quantityMilli;
+  final int unitPriceCents;
+  final int discountCents;
+  final int totalCents;
+  final int? _discountBp;
+
+  /// Desconto em centésimos de ponto percentual (1650 = 16,50%) sobre o bruto da linha.
+  int get discountBp {
+    final known = _discountBp;
+    if (known != null) return known;
+    final gross = (unitPriceCents * quantityMilli / 1000).round();
+    return gross <= 0 ? 0 : (discountCents * 10000 / gross).round();
+  }
 }

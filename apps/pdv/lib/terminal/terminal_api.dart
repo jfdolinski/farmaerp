@@ -157,6 +157,9 @@ abstract class TerminalApi {
   /// CEPs da cidade da loja que mudaram depois de ([afterAt], [afterId]), em partes.
   Future<List<Map<String, dynamic>>> cityPostalCodes({required String accessToken, String? afterAt, String? afterId});
 
+  /// Últimas 10 vendas do produto na filial do terminal (com internet), para a janela do desconto.
+  Future<List<Map<String, dynamic>>> productSales({required String accessToken, required String operatorId, required String productId});
+
   /// Estoque do produto em cada filial do grupo (com internet).
   Future<List<Map<String, dynamic>>> networkStock({
     required String accessToken,
@@ -469,6 +472,16 @@ class HttpTerminalApi implements TerminalApi {
       id: json['id'] as String,
       data: json['data'] as Map<String, dynamic>?,
     );
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> productSales({required String accessToken, required String operatorId, required String productId}) async {
+    final json = await _request(
+      '/terminals/product-sales/${Uri.encodeComponent(productId)}?userId=${Uri.encodeQueryComponent(operatorId)}',
+      accessToken: accessToken,
+    );
+    if (json is! List) throw const ApiException('FA000');
+    return json.cast<Map<String, dynamic>>();
   }
 
   @override
