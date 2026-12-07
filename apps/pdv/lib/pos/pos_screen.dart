@@ -444,6 +444,9 @@ class _LoginViewState extends State<_LoginView> {
   /// A pessoa escolheu "Entrar de outra forma" (ou a câmera não está disponível).
   bool _otherWay = false;
 
+  /// Janela do PDV voltando a ficar ativa (abrir o sistema, voltar de outro programa).
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
@@ -451,10 +454,35 @@ class _LoginViewState extends State<_LoginView> {
       final release = widget.controller.loginNeedsRelease(_code.text);
       if (release != _release) setState(() => _release = release);
     });
+    _lifecycle = AppLifecycleListener(onResume: _ensureFocus);
+    // Ao abrir o sistema o cursor vai para o código, mesmo se a janela ainda não estava ativa.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) {
+        widget.controller.logger?.info('Tela de entrada aberta com a janela inativa', fields: {'state': state.name});
+      }
+      _ensureFocus();
+    });
+  }
+
+  /// Nenhum campo da entrada com o cursor: ele vai para o código (ou para o PIN, se o código já
+  /// estiver preenchido). Quem já está digitando num campo não perde o lugar.
+  void _ensureFocus() {
+    if (!mounted || widget.controller.operator != null) return;
+    if (widget.face != null && !_otherWay) return;
+    final nodes = [_codeFocus, _pinFocus, _managerCodeFocus, _managerPinFocus];
+    if (nodes.any((node) => node.hasFocus)) return;
+    final current = FocusManager.instance.primaryFocus;
+    // Outra janela do PDV por cima (aviso, liberação): não tira o cursor dela.
+    if (current != null && current is! FocusScopeNode && current.context?.findAncestorWidgetOfExactType<_LoginView>() == null) {
+      return;
+    }
+    (_code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _code.dispose();
     _pin.dispose();
     _managerCode.dispose();
