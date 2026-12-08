@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { appPool, closePools, createFixtures, hasCode, openTransactionsDone, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 // Profissionais da saúde (prescritores): cadastro na retaguarda, descida para os caixas do grupo e
 // cadastro rápido feito no caixa (subida pela outbox).
@@ -45,6 +45,8 @@ const list = (user, search = null, inactive = false) =>
   asUser(user, 'SELECT * FROM app.list_health_professionals($1, $2)', [search, inactive]);
 
 async function pull(terminal, cursor = null) {
+  // Descida incremental: espera as transações abertas, que seguram o cursor.
+  if (cursor !== null) await openTransactionsDone();
   const client = await appPool.connect();
   try {
     await client.query('BEGIN');

@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { appPool, closePools, createFixtures, hasCode, openTransactionsDone, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 let a;
 let b;
@@ -56,6 +56,8 @@ const fetchCustomer = (terminal, id) => asTerminal(terminal, 'SELECT app.pdv_get
 const pullPage = (terminal, cursor = null, until = null, after = null, limit = 1000) =>
   asTerminal(terminal, 'SELECT app.pdv_pull($1, $2, $3, $4) AS r', [cursor, until, after, limit]);
 async function pullAll(terminal, cursor = null) {
+  // Descida incremental: espera as transações abertas, que seguram o cursor.
+  if (cursor !== null) await openTransactionsDone();
   let page = await pullPage(terminal, cursor);
   const items = [...page.items];
   while (page.next) {

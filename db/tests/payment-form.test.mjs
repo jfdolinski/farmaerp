@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { appPool, closePools, createFixtures, hasCode, openTransactionsDone, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 // Formas de pagamento: cadastro na retaguarda (com histórico), formas padrão em todo grupo, descida
 // para os caixas e a forma usada gravada no pagamento da venda que sobe do caixa.
@@ -51,7 +51,9 @@ const push = (terminal, entries) => committed((c) => setTerminal(c, terminal.id)
   })),
 ])).rows[0].r.results);
 
-async function pull(terminal, cursor = null) {
+async function pull(terminal, cursor = null, wait = true) {
+  // Descida incremental: espera as transações abertas, que seguram o cursor (wait = false: desce já).
+  if (cursor !== null && wait) await openTransactionsDone();
   const client = await appPool.connect();
   try {
     await client.query('BEGIN');
@@ -334,6 +336,39 @@ describe('Pix por QR Code, por filial', () => {
 
     const without = await save(a.admin, { name: `Pix sem QR ${tag()}`, kind: 'pix' });
     expect(formsIn(await pull(a.terminal1)).get(without)).not.toHaveProperty('pix_key');
+  });
+
+  // Foi o que falhou uma vez no CI: o cursor da descida para na transação aberta mais antiga do
+  // servidor, mesmo uma que não mexe em forma de pagamento. A mudança atrasa uma descida; não se perde.
+  it('transação aberta antes da mudança segura o cursor: a forma desce na descida seguinte', async () => {
+    const id = await save(a.admin, pix());
+    const first = await pull(a.terminal1);
+    expect(formsIn(first).get(id)).toMatchObject({ pix_key: 'loja@exemplo.test' });
+
+    const open = await ownerPool.connect();
+    try {
+      // Só pega um número de transação; não toca em nada.
+      await open.query('BEGIN');
+      const held = (await open.query('SELECT pg_current_xact_id()::text AS x')).rows[0].x;
+      const name = (await row(id)).name;
+      await save(a.admin, { name, kind: 'pix' }, id);
+
+      // Sem esperar: a janela acaba na transação aberta e a mudança fica fora dela.
+      const during = await pull(a.terminal1, first.until, false);
+      expect(formsIn(during).has(id)).toBe(false);
+      expect(BigInt(during.until)).toBeLessThanOrEqual(BigInt(held));
+      expect(BigInt(during.until)).toBeGreaterThanOrEqual(BigInt(first.until));
+      await open.query('COMMIT');
+
+      // A descida seguinte parte de onde a anterior parou e traz a forma, já sem a conta.
+      const after = formsIn(await pull(a.terminal1, during.until));
+      expect(after.has(id)).toBe(true);
+      expect(after.get(id)).toMatchObject({ kind: 'pix' });
+      expect(after.get(id)).not.toHaveProperty('pix_key');
+    } finally {
+      await open.query('ROLLBACK');
+      open.release();
+    }
   });
 
   it('as colunas do Pix na própria forma saíram (a conta fica só por filial)', async () => {
