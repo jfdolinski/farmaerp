@@ -7013,5 +7013,17 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA289": {
+    "message": "A ligação entre o cliente e o profissional da saúde está inválida.",
+    "action": "Tente de novo. Se continuar, avise o suporte.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "customer_professional_prescriptions_check",
+      "customer_professional_dates_check",
+      "customer_professional_id_uuid_v7_check"
+    ]
   }
 }

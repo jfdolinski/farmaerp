@@ -57,6 +57,10 @@ describe('profissionais da saúde contra o banco real', () => {
     expect(((await call('get', `/admin/health-professionals?busca=${number}&inativos=1`).expect(200)).body as Json[])[0])
       .toMatchObject({ id, active: false });
     expect(codeOf(await call('put', '/admin/health-professionals/nada').send(data).expect(422))).toBe('FA005');
+
+    // Pacientes: profissional novo ainda não tem; id inválido dá o código certo.
+    expect((await call('get', `/admin/health-professionals/${id}/patients`).expect(200)).body).toEqual([]);
+    expect(codeOf(await call('get', '/admin/health-professionals/nada/patients').expect(422))).toBe('FA005');
   });
 
   it('o operador de caixa não cadastra nem lista', async () => {

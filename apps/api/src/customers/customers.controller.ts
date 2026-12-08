@@ -197,6 +197,16 @@ export class CustomersController {
     });
   }
 
+  /** Médicos do cliente: prescritores das receitas de controlado, o mais recente primeiro. */
+  @Get(':id/professionals')
+  professionals(@Param('id') id: string) {
+    const customerId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.customer_professionals($1)', [customerId]);
+      return rows;
+    });
+  }
+
   @Get(':id')
   detail(@Param('id') id: string) {
     const customerId = requireUuid(id);

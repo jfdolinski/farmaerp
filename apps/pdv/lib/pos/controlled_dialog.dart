@@ -182,6 +182,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   String? _reuseMessage;
   final _prescriberSearch = TextEditingController();
   List<LocalProfessional> _prescribers = const [];
+  late final List<LocalProfessional> _customerPrescribers = widget.controller.customerPrescribers();
   String? _prescriberMessage;
 
   /// Preenche o prescritor com um do cadastro.
@@ -550,6 +551,19 @@ class _ControlledDialogState extends State<_ControlledDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_customerPrescribers.isNotEmpty) ...[
+              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                const Text('Médicos do cliente:', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final (index, professional) in _customerPrescribers.indexed)
+                  ActionChip(
+                    key: Key('rx-customer-prescriber-$index'),
+                    avatar: const Icon(Icons.medical_services_outlined, size: 18),
+                    label: Text(professional.label),
+                    onPressed: () => _choosePrescriber(professional),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               width: 520,
               child: TextField(

@@ -55,6 +55,22 @@ const moment = (value: string) =>
     timeZone: "America/Sao_Paulo",
   });
 
+/** Prescritor das receitas de controlado do cliente (aba Médicos). */
+interface CustomerProfessional {
+  id: string;
+  name: string;
+  council: string;
+  registration: string;
+  state: string;
+  specialty: string | null;
+  active: boolean;
+  first_prescribed_at: string;
+  last_prescribed_at: string;
+  prescriptions: number;
+}
+
+const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+
 export default function CustomerPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <main className={styles.page}>
@@ -112,10 +128,11 @@ async function CustomerData({ params, searchParams, user }: { params: Params; se
     { id: "credito", label: can(user, "credit.view") ? "Crediário e cashback" : "Cashback" },
     { id: "convenios", label: "Convênios", count: customer.agreements.length },
     { id: "dependentes", label: "Dependentes", count: customer.dependents.length },
+    { id: "medicos", label: "Médicos" },
     { id: "lgpd", label: "Consentimentos" },
   ];
   const tab = activeTab(tabs, (await searchParams).aba);
-  const [agreements, groups, curves, contacts] = await Promise.all([
+  const [agreements, groups, curves, contacts, professionals] = await Promise.all([
     tab === "convenios" && canAgree ? apiFetch<AgreementRow[]>("/admin/agreements") : null,
     tab === "cadastro" ? apiFetch<{ id: string; name: string }[]>("/admin/customer-groups") : null,
     tab === "compras"
@@ -124,6 +141,9 @@ async function CustomerData({ params, searchParams, user }: { params: Params; se
         >(`/admin/abc/customers/${encodeURIComponent(customer.id)}`)
       : null,
     tab === "cadastro" ? apiFetch<CustomerContacts>(`/admin/customers/${encodeURIComponent(customer.id)}/contacts`) : null,
+    tab === "medicos"
+      ? apiFetch<CustomerProfessional[]>(`/admin/customers/${encodeURIComponent(customer.id)}/professionals`)
+      : null,
   ]);
   const available = agreements?.ok
     ? agreements.data.filter((agreement) => !customer.agreements.some((link) => link.agreement_id === agreement.id))
@@ -222,6 +242,54 @@ async function CustomerData({ params, searchParams, user }: { params: Params; se
               <DependentForm key={dependent.id} customerId={customer.id} dependent={dependent} canManage={canManage} />
             ))}
             {canManage && <DependentForm customerId={customer.id} canManage={canManage} />}
+          </section>
+        )}
+
+        {tab === "medicos" && professionals && (
+          <section className={styles.card}>
+            <h2>Médicos</h2>
+            <p className={styles.hint}>
+              Prescritores das receitas de controlado deste cliente, ligados sozinhos quando o prescritor está no
+              cadastro de <Link href="/profissionais">profissionais da saúde</Link>. O caixa sugere estes primeiro na
+              próxima receita.
+            </p>
+            {!professionals.ok && <ErrorNotice error={professionals.error} />}
+            {professionals.ok && professionals.data.length === 0 && (
+              <p className={styles.hint}>Nenhuma receita com prescritor cadastrado.</p>
+            )}
+            {professionals.ok && professionals.data.length > 0 && (
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nome</th>
+                      <th>Registro</th>
+                      <th>Especialidade</th>
+                      <th>Receitas</th>
+                      <th>Primeira</th>
+                      <th>Última</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {professionals.data.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <Link href={`/profissionais?pacientes=${row.id}`}>{row.name}</Link>
+                          {!row.active && " (inativo)"}
+                        </td>
+                        <td>
+                          {row.council} {row.registration}/{row.state}
+                        </td>
+                        <td>{row.specialty ?? "—"}</td>
+                        <td>{row.prescriptions}</td>
+                        <td>{day(row.first_prescribed_at)}</td>
+                        <td>{day(row.last_prescribed_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         )}
 
