@@ -64,6 +64,17 @@ export async function cancelTask(_previous: TaskState, form: FormData): Promise<
   return { done: "Tarefa cancelada." };
 }
 
+/** O gerente avalia a tarefa finalizada: de 1 a 5 estrelas, com comentário opcional. */
+export async function rateTask(_previous: TaskState, form: FormData): Promise<TaskState> {
+  const result = await apiFetch(`/admin/tasks/${encodeURIComponent(String(form.get("id") ?? ""))}/rate`, {
+    method: "POST",
+    body: { rating: Number(form.get("rating")), comment: String(form.get("comment") ?? "").trim() || null },
+  });
+  if (!result.ok) return failure(result.error, "/tarefas/acompanhamento");
+  refresh();
+  return { done: "Avaliação gravada." };
+}
+
 /** Cria ou altera a rotina: o formulário monta os dados e o banco confere. */
 export async function saveTaskRoutine(_previous: TaskState, form: FormData): Promise<TaskState> {
   const id = String(form.get("id") ?? "");

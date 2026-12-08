@@ -149,6 +149,27 @@ describe('tarefas contra o banco real', () => {
     expect(codeOf(await send('photo', 'image/png').expect(409))).toBe('FA278');
   });
 
+  it('o gerente avalia a tarefa finalizada e os pontos entram no ranking do mês', async () => {
+    expect(codeOf(await call('post', `/admin/tasks/${taskId}/rate`).send({ rating: 5 }).expect(403))).toBe('FA292');
+    expect(codeOf(await call('post', `/admin/tasks/${taskId}/rate`, OPERATOR).send({ rating: 5 }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/tasks/${taskId}/rate`, MANAGER).send({ rating: 'cinco' }).expect(422))).toBe('FA290');
+    expect(codeOf(await call('post', `/admin/tasks/${taskId}/rate`, MANAGER).send({ rating: 9 }).expect(422))).toBe('FA290');
+    const rated = (await call('post', `/admin/tasks/${taskId}/rate`, MANAGER).send({ rating: 4, comment: 'Faltou anotar o recado.' }).expect(200)).body as Json;
+    // 20 pontos, no prazo, nota 4 de 5.
+    expect(rated).toMatchObject({ rating: 4, rating_comment: 'Faltou anotar o recado.', score: 16 });
+    const own = await mine();
+    expect((own.done as Json[]).find((entry) => entry.id === taskId)).toMatchObject({ rating: 4, score: 16 });
+    expect(Number(own.month.points)).toBeGreaterThanOrEqual(16);
+
+    const ranking = (await call('get', `/admin/tasks/ranking?branch=${CENTRO}`, MANAGER).expect(200)).body as Json;
+    const row = (ranking.rows as Json[]).find((entry) => entry.name === 'Administrador') as Json;
+    expect(row.done).toBeGreaterThanOrEqual(1);
+    expect(Number(row.points)).toBeGreaterThanOrEqual(16);
+    expect(ranking.month).toMatch(/^\d{4}-\d{2}$/);
+    expect(codeOf(await call('get', '/admin/tasks/ranking?month=dezembro', MANAGER).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/tasks/ranking', OPERATOR).expect(403))).toBe('FA002');
+  });
+
   it('o gerente cancela com motivo a tarefa que ainda não foi finalizada', async () => {
     expect(codeOf(await call('post', `/admin/tasks/${taskId}/cancel`, MANAGER).send({ reason: 'Loja fechada para inventário.' }).expect(409))).toBe('FA278');
     // Depois de iniciada a anterior, a rotina gera a seguinte na próxima virada do minuto.

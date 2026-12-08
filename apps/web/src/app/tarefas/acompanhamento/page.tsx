@@ -4,9 +4,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
-import { TaskAnswers } from "../details";
+import Link from "next/link";
+import { TaskAnswers, TaskRating } from "../details";
 import { SITUATION_LABELS, type TaskBoard, whenText } from "../format";
-import { AutoRefresh, CancelTaskForm } from "../ui";
+import { AutoRefresh, CancelTaskForm, RateTaskForm } from "../ui";
 
 export const metadata: Metadata = { title: "Acompanhamento das tarefas · Suri" };
 
@@ -66,7 +67,9 @@ async function TaskBoardData({ searchParams, user }: { searchParams: SearchParam
     <>
       <AutoRefresh />
       <h1>Acompanhamento das tarefas</h1>
-      <p className={styles.hint}>Tarefas marcadas no período, nas filiais que você acompanha. A atrasada continua aqui até ser feita ou cancelada.</p>
+      <p className={styles.hint}>Tarefas marcadas no período, nas filiais que você acompanha. A atrasada continua aqui até ser feita ou cancelada. Avalie as finalizadas:
+        a nota ajusta os pontos do <Link href="/tarefas/ranking">ranking</Link>.
+      </p>
       <section className={styles.card}>
         <form method="get" className={styles.inline}>
           <label>
@@ -147,6 +150,8 @@ async function TaskBoardData({ searchParams, user }: { searchParams: SearchParam
                             <TaskAnswers task={task} />
                           </details>
                         )}
+                        <TaskRating task={task} />
+                        {task.status === "done" && task.can_review && !task.mine && <RateTaskForm key={`${task.rating}-${task.rating_comment}`} task={task} />}
                         {task.status === "cancelled" && (
                           <p className={styles.hint}>
                             Cancelada por {task.cancelled_by_name ?? "gerente"} em {whenText(task.cancelled_at)}: {task.cancel_reason}
