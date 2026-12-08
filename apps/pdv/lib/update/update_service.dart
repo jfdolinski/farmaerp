@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core/local_logger.dart';
 import 'update_api.dart';
@@ -13,6 +14,21 @@ typedef InstallerLauncher = Future<void> Function(String installer, List<String>
 
 /// Argumentos do Inno Setup: sem perguntas, sem reiniciar o Windows; o próprio instalador abre o PDV no fim.
 const silentInstallArguments = ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'];
+
+/// Resultado de "Atualizar o PDV" (busca na hora).
+enum UpdateCheck {
+  /// Há versão baixada e conferida, pronta para instalar.
+  ready,
+
+  /// A central não tem versão nova liberada para este terminal.
+  upToDate,
+
+  /// Sem internet, sem resposta ou o download não terminou.
+  failed,
+
+  /// Sistema sem instalador (só o Windows tem por enquanto).
+  unsupported,
+}
 
 /// Atualização automática do PDV.
 ///
@@ -58,6 +74,14 @@ class UpdateService {
   bool _running = false;
   DateTime? _lastCheckAt;
 
+  /// A última busca não terminou (erro de rede ou download pela metade).
+  bool _lastFailed = false;
+
+  /// Versão baixada esperando a instalação, para o aviso em todas as telas (null: nada esperando).
+  final ready = ValueNotifier<String?>(null);
+
+  void _publish() => ready.value = hasReady ? readyVersion : null;
+
   File get _stateFile => File(_join(directory.path, 'state.json'));
 
   /// Só o Windows tem instalador por enquanto (o pacote do Linux vem depois).
@@ -86,6 +110,7 @@ class UpdateService {
       _state.remove('applying');
       await _save();
     }
+    _publish();
   }
 
   Future<void> _save() async {
@@ -152,6 +177,7 @@ class UpdateService {
     if (!installer.existsSync()) {
       _state.remove('ready');
       await _save();
+      _publish();
       return;
     }
     final backup = Directory(_join(directory.path, 'backup', currentVersion));
@@ -178,6 +204,7 @@ class UpdateService {
     };
     _state.remove('ready');
     await _save();
+    _publish();
     logger?.info('Aplicando a atualização', fields: {'version': ready['version'], 'from': currentVersion});
     await launch(installer.path, silentInstallArguments);
   }
@@ -200,10 +227,24 @@ class UpdateService {
     await tick();
   }
 
+  /// Busca na hora (botão "Atualizar o PDV"): espera a busca em andamento, pergunta e baixa.
+  /// Não pula a liberação gradual: só vem a versão que a central liberou para este terminal.
+  Future<UpdateCheck> checkNow() async {
+    if (!supported) return UpdateCheck.unsupported;
+    while (_running) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (hasReady) return UpdateCheck.ready;
+    await tick();
+    if (hasReady) return UpdateCheck.ready;
+    return _lastFailed ? UpdateCheck.failed : UpdateCheck.upToDate;
+  }
+
   /// Envia o que ficou pendente, pergunta pela versão nova e baixa.
   Future<void> tick() async {
     if (!supported || _running) return;
     _running = true;
+    _lastFailed = false;
     try {
       final token = await accessToken();
       await _flushReports(token);
@@ -214,8 +255,11 @@ class UpdateService {
       final refused = ((_state['refused'] as List?) ?? const []).cast<String>();
       if (refused.contains(release.id)) return;
       await _download(token, release);
+      // A conexão caiu no meio: a parte fica guardada e a próxima busca continua dela.
+      if (!hasReady && !((_state['refused'] as List?) ?? const []).contains(release.id)) _lastFailed = true;
       await _flushReports(token);
     } catch (error) {
+      _lastFailed = true;
       // Sem internet ou sem terminal pareado: tenta de novo no próximo ciclo.
       logger?.warn('Verificação de atualização não concluída', fields: {'err': error.toString()});
     } finally {
@@ -264,6 +308,7 @@ class UpdateService {
     _state['ready'] = {...release.toJson(), 'path': installer.path};
     _queueReport(release.id, 'downloaded');
     await _save();
+    _publish();
     logger?.info('Atualização baixada', fields: {'version': release.version});
   }
 

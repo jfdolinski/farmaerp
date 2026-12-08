@@ -640,6 +640,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A fatura não foi gravada. Se continuar, avise o suporte com este código.',
     retryable: false,
   ),
+  'FA284': ErrorCatalogEntry(
+    code: 'FA284',
+    message: 'Há uma venda em andamento: o PDV não pode ser atualizado agora.',
+    action: 'Termine ou cancele a venda e toque em Atualizar o PDV de novo.',
+    retryable: false,
+  ),
+  'FA285': ErrorCatalogEntry(
+    code: 'FA285',
+    message: 'Esta janela do PDV não faz a atualização.',
+    action: 'Atualize pela primeira janela do PDV: o instalador fecha as duas.',
+    retryable: false,
+  ),
+  'FA286': ErrorCatalogEntry(
+    code: 'FA286',
+    message: 'Não foi possível buscar a atualização do PDV agora.',
+    action: 'Confira a internet e tente de novo em alguns minutos.',
+    retryable: true,
+  ),
+  'FA287': ErrorCatalogEntry(
+    code: 'FA287',
+    message: 'Você não tem permissão para atualizar o PDV.',
+    action: 'Peça a quem tem a permissão Atualizar o PDV.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
