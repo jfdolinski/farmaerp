@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'attendance.dart';
 import 'counting.dart';
+import 'tasks.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'receiving.dart';
@@ -463,6 +464,14 @@ class HomeScreen extends StatelessWidget {
               'Comparecimento',
               'Registre a sua presença quando estiver na filial.',
               AttendanceScreen(controller: controller),
+            ),
+            const SizedBox(height: 12),
+            shortcut(
+              'home-tasks',
+              Icons.checklist_outlined,
+              'Tarefas',
+              'As tarefas do seu perfil: inicie, preencha e finalize.',
+              TasksScreen(controller: controller),
             ),
             if (user.can('purchases.receive')) ...[
               const SizedBox(height: 12),

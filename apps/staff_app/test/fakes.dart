@@ -386,6 +386,65 @@ class FakeApi implements StaffApi {
     headers: {'Authorization': 'Bearer $token'},
     durationSeconds: durationSeconds,
   );
+
+  // Tarefas: as tarefas da pessoa, como a central as guarda.
+  Map<String, dynamic> tasksData = {'now': '2026-12-08T12:00:00Z', 'month': {'done': 0, 'points': 0}, 'open': [], 'done': []};
+  Object? tasksError;
+  Object? startTaskError;
+  Object? saveTaskError;
+  Object? taskFileError;
+  final taskSaves = <({String id, Map<String, Object?> answers, String? note, bool finish})>[];
+  final taskFiles = <({String taskId, MediaFile file})>[];
+  final taskFilesRemoved = <String>[];
+
+  Map<String, dynamic> _task(String id) => (tasksData['open'] as List).cast<Map<String, dynamic>>().firstWhere((task) => task['id'] == id);
+
+  @override
+  Future<Map<String, dynamic>> myTasks(String token) async => tasksError == null ? tasksData : _fail(tasksError!);
+
+  @override
+  Future<Map<String, dynamic>> startTask(String token, String id) async {
+    calls.add('startTask $id');
+    if (startTaskError != null) _fail(startTaskError!);
+    return _task(id)..addAll({'status': 'in_progress', 'situation': 'in_progress', 'mine': true, 'due_at': '2026-12-08T13:00:00Z'});
+  }
+
+  @override
+  Future<Map<String, dynamic>> saveTask(String token, String id, {required Map<String, Object?> answers, String? note, required bool finish}) async {
+    taskSaves.add((id: id, answers: answers, note: note, finish: finish));
+    if (saveTaskError != null) _fail(saveTaskError!);
+    final task = _task(id)..addAll({'answers': answers, 'note': note});
+    if (finish) {
+      (tasksData['open'] as List).remove(task);
+      task.addAll({'status': 'done', 'situation': 'done', 'percent': 100, 'finished_at': '2026-12-08T12:30:00Z', 'finished_late': false, 'score': task['points'], 'rating': null});
+      (tasksData['done'] as List).insert(0, task);
+    }
+    return task;
+  }
+
+  @override
+  Future<String> sendTaskFile(String token, String taskId, MediaFile file) async {
+    taskFiles.add((taskId: taskId, file: file));
+    if (taskFileError != null) _fail(taskFileError!);
+    final id = 'file-${taskFiles.length}';
+    (_task(taskId)['files'] as List).add({'id': id, 'kind': taskFileKind(file), 'content_type': file.mime, 'size': 1000, 'created_at': '2026-12-08T12:10:00Z'});
+    return id;
+  }
+
+  @override
+  Future<void> removeTaskFile(String token, String fileId) async {
+    taskFilesRemoved.add(fileId);
+    for (final task in (tasksData['open'] as List).cast<Map<String, dynamic>>()) {
+      (task['files'] as List).removeWhere((file) => (file as Map)['id'] == fileId);
+    }
+  }
+
+  @override
+  SupportAttachment taskAttachment(String token, {required String fileId, required String kind}) => SupportAttachment(
+    kind: kind == 'photo' ? 'image' : kind,
+    uri: Uri.parse('https://api.exemplo/tasks/files/$fileId'),
+    headers: {'Authorization': 'Bearer $token'},
+  );
 }
 
 class MemoryDeviceStore implements DeviceStore {

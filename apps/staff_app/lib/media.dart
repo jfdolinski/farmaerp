@@ -26,6 +26,25 @@ const supportAudioLimitSeconds = 300;
 /// Maior arquivo de cada tipo, em bytes (o mesmo que a central confere).
 int supportFileLimit(String kind) => (kind == 'video' ? 50 : 10) * 1024 * 1024;
 
+/// Maior áudio gravado numa tarefa, em segundos (10 minutos ficam em uns 5 MB).
+const taskAudioLimitSeconds = 600;
+
+/// Maior anexo de tarefa de cada tipo (photo, audio ou video), em bytes: o mesmo que a central confere.
+int taskFileLimit(String kind) => switch (kind) { 'video' => 100, 'audio' => 20, _ => 10 } * 1024 * 1024;
+
+/// Tipos de arquivo que a tarefa aceita.
+const _taskMimes = {
+  'photo': {'image/jpeg', 'image/png', 'image/webp'},
+  'video': {'video/mp4', 'video/webm', 'video/quicktime'},
+  'audio': {'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/webm', 'audio/wav', 'audio/x-m4a'},
+};
+
+/// O tipo do anexo na tarefa: a imagem do celular é a "foto" da tarefa.
+String taskFileKind(MediaFile file) => file.kind == 'image' ? 'photo' : file.kind;
+
+/// A tarefa aceita este arquivo?
+bool taskAccepts(MediaFile file) => _taskMimes[taskFileKind(file)]?.contains(file.mime) ?? false;
+
 const _mimes = {
   'image': {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'},
   'video': {'mp4': 'video/mp4', 'webm': 'video/webm', '3gp': 'video/3gpp', 'mov': 'video/quicktime'},

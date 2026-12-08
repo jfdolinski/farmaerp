@@ -137,6 +137,25 @@ abstract class StaffApi {
 
   /// Suporte: onde baixar o anexo de uma mensagem, com a sessão.
   SupportAttachment supportAttachment(String token, {required String messageId, required String kind, int? durationSeconds});
+
+  /// Tarefas da pessoa: as abertas dos perfis dela (open), as finalizadas nos últimos dias (done) e
+  /// os pontos do mês (month).
+  Future<Map<String, dynamic>> myTasks(String token);
+
+  /// Inicia a tarefa: a pessoa fica responsável e o prazo começa a contar. Devolve a tarefa.
+  Future<Map<String, dynamic>> startTask(String token, String id);
+
+  /// Guarda o preenchimento (respostas do checklist e observação) ou, com [finish], finaliza. Devolve a tarefa.
+  Future<Map<String, dynamic>> saveTask(String token, String id, {required Map<String, Object?> answers, String? note, required bool finish});
+
+  /// Anexa foto, vídeo ou áudio à tarefa em andamento. Devolve o identificador do anexo.
+  Future<String> sendTaskFile(String token, String taskId, MediaFile file);
+
+  /// Tira um anexo da tarefa em andamento.
+  Future<void> removeTaskFile(String token, String fileId);
+
+  /// Onde baixar o anexo de uma tarefa, com a sessão. [kind]: photo, video ou audio.
+  SupportAttachment taskAttachment(String token, {required String fileId, required String kind});
 }
 
 class HttpStaffApi implements StaffApi {
@@ -356,16 +375,24 @@ class HttpStaffApi implements StaffApi {
     // Conferido antes de gastar a internet da pessoa; a central confere de novo.
     if (size > supportFileLimit(file.kind) || (file.durationSeconds ?? 0) > supportAudioLimitSeconds) throw AppFailure.supportFileTooLarge;
     final duration = file.durationSeconds;
-    final request = http.StreamedRequest(
-      'PUT',
+    return _upload(
       Uri.parse('$baseUrl/staff-app/support/messages/${Uri.encodeComponent(id)}/file?kind=${file.kind}${duration == null ? '' : '&duration=$duration'}'),
-    )
+      token,
+      source,
+      file.mime,
+      size,
+    );
+  }
+
+  /// Envia o arquivo como corpo do pedido, aos poucos (sem carregar inteiro na memória).
+  Future<Map<String, dynamic>> _upload(Uri uri, String token, File source, String mime, int size) async {
+    final request = http.StreamedRequest('PUT', uri)
       ..headers['Authorization'] = 'Bearer $token'
-      ..headers['Content-Type'] = file.mime
+      ..headers['Content-Type'] = mime
       ..contentLength = size;
     final http.Response response;
     try {
-      // O arquivo vai aos poucos, sem carregar inteiro na memória; vídeo em rede lenta demora.
+      // Vídeo em rede lenta demora: o prazo é o do envio, não o das consultas.
       unawaited(source.openRead().pipe(request.sink).catchError((Object _) => request.sink.close()));
       response = await http.Response.fromStream(await _client.send(request)).timeout(uploadTimeout);
     } catch (_) {
@@ -375,6 +402,44 @@ class HttpStaffApi implements StaffApi {
     if (json is! Map<String, dynamic>) throw AppFailure.unexpected;
     return json;
   }
+
+  @override
+  Future<Map<String, dynamic>> myTasks(String token) => _map('/tasks/mine', token: token);
+
+  @override
+  Future<Map<String, dynamic>> startTask(String token, String id) => _map('/tasks/${Uri.encodeComponent(id)}/start', token: token, body: const {});
+
+  @override
+  Future<Map<String, dynamic>> saveTask(String token, String id, {required Map<String, Object?> answers, String? note, required bool finish}) =>
+      _map('/tasks/${Uri.encodeComponent(id)}/${finish ? 'finish' : 'save'}', token: token, body: {'answers': answers, 'note': note});
+
+  @override
+  Future<String> sendTaskFile(String token, String taskId, MediaFile file) async {
+    final kind = taskFileKind(file);
+    final source = File(file.path);
+    final int size;
+    try {
+      size = await source.length();
+    } catch (_) {
+      throw AppFailure.unexpected;
+    }
+    // Conferido antes de gastar a internet da pessoa; a central confere de novo.
+    if (!taskAccepts(file) || size < 1 || size > taskFileLimit(kind)) throw AppFailure.taskFileInvalid;
+    final json = await _upload(Uri.parse('$baseUrl/tasks/${Uri.encodeComponent(taskId)}/files?kind=$kind'), token, source, file.mime, size);
+    final id = json['id'];
+    if (id is! String) throw AppFailure.unexpected;
+    return id;
+  }
+
+  @override
+  Future<void> removeTaskFile(String token, String fileId) => _request('/tasks/files/${Uri.encodeComponent(fileId)}/remove', token: token, body: const {});
+
+  @override
+  SupportAttachment taskAttachment(String token, {required String fileId, required String kind}) => SupportAttachment(
+    kind: kind == 'photo' ? 'image' : kind,
+    uri: Uri.parse('$baseUrl/tasks/files/${Uri.encodeComponent(fileId)}'),
+    headers: {'Authorization': 'Bearer $token'},
+  );
 
   @override
   SupportAttachment supportAttachment(String token, {required String messageId, required String kind, int? durationSeconds}) => SupportAttachment(

@@ -291,3 +291,35 @@ describe('rotina dos avisos', () => {
     expect((await noticesOf(manager, 'release_request')).filter((n) => n.status === 'pending')).toEqual([]);
   });
 });
+
+describe('aviso de nova tarefa', () => {
+  it('avisa quem tem o perfil da tarefa na filial; iniciada por alguém, o aviso que sobrou é dispensado', async () => {
+    await clear();
+    const managerRole = (await ownerPool.query(`SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Gerente'`, [a.group.id])).rows[0].id;
+    const colleague = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Gerente colega ${tag()}`])).rows[0];
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [colleague.id, a.branch1.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [colleague.id, managerRole, a.branch1.id]);
+    for (const user of [manager, colleague, managerElsewhere, operator]) await register(user, await session(user), address());
+
+    const routineId = await as(a.admin, 'SELECT app.save_task_routine(NULL, $1::jsonb) AS r', [JSON.stringify({
+      title: 'Abrir a loja', roles: [managerRole], branches: [a.branch1.id], frequencyUnit: 'day', frequencyInterval: 1, startTime: '08:00',
+      weekdays: [], startsOn: '2026-01-05', startTolerance: 30, duration: 20, points: 10, items: [],
+    })]);
+    await ownerPool.query(`UPDATE task_routine SET next_run_at = now() - interval '1 minute' WHERE id = $1`, [routineId]);
+    expect(await worker('SELECT app.generate_tasks() AS r', [], 'tasks')).toBeGreaterThanOrEqual(1);
+    const task = (await ownerPool.query('SELECT id FROM task WHERE routine_id = $1', [routineId])).rows[0];
+
+    // Só quem tem o perfil naquela filial: o gerente de outra filial e o operador não recebem.
+    for (const user of [manager, colleague]) {
+      expect((await noticesOf(user, 'task')).filter((n) => n.status === 'pending')).toMatchObject([{ reference_id: task.id }]);
+    }
+    for (const user of [managerElsewhere, operator]) expect(await noticesOf(user, 'task')).toEqual([]);
+
+    // O gerente inicia: o aviso do colega não faz mais sentido e não é enviado.
+    await as(manager, 'SELECT app.start_task($1) AS r', [task.id]);
+    const claimed = await claim();
+    expect(JSON.stringify(claimed)).not.toContain(task.id);
+    expect((await noticesOf(colleague, 'task')).map((n) => n.status)).toEqual(['skipped']);
+    await ownerPool.query('UPDATE task_routine SET is_active = false WHERE id = $1', [routineId]);
+  });
+});
