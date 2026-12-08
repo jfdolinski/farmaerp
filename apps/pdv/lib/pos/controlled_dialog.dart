@@ -85,21 +85,82 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   final _code = TextEditingController();
   final _pin = TextEditingController();
   final _reason = TextEditingController();
-  String? _batchId;
   bool _tried = false;
+
+  /// Primeiro a receita (0), depois os lotes (1).
+  int _step = 0;
+
+  /// Quantidade de cada lote, em unidades, pelo id do lote.
+  final _batchQuantities = <String, TextEditingController>{};
+
+  /// Cadastro do cliente da venda (null sem cliente): preenche o comprador e, se pedir, o paciente.
+  late final Map<String, Object?>? _customer = widget.controller.saleCustomerData;
+  String? _customerMessage;
 
   @override
   void initState() {
     super.initState();
-    // Lido pelo código do lote: já vem com aquele lote (se ainda tem saldo); senão, o que vence antes.
-    final read = widget.pending.line.batchId;
-    _batchId = _batches.any((batch) => batch.id == read) ? read : _batches.firstOrNull?.id;
+    _suggest();
+    final customer = _customer;
+    if (customer != null) {
+      fillBuyerFromCustomer(_form, customer);
+      _field('buyerName').text = _form.buyerName;
+      _field('buyerDocument').text = _form.buyerDocument;
+      _field('buyerIssuer').text = _form.buyerIssuer;
+      _field('buyerState').text = _form.buyerState;
+      _customerMessage = 'Comprador preenchido com o cliente da venda. Confira com o documento.';
+    }
+    _focusProblem();
+  }
+
+  TextEditingController _batchField(String id) => _batchQuantities.putIfAbsent(id, TextEditingController.new);
+
+  /// Divisão sugerida: o lote lido no código de barras e depois o que vence antes.
+  void _suggest() {
+    final suggested = suggestBatches(_batches, _quantityMilli, preferredId: widget.pending.line.batchId);
+    for (final batch in _batches) {
+      final quantity = suggested.where((item) => item.batch.id == batch.id).firstOrNull?.quantityMilli ?? 0;
+      _batchField(batch.id).text = quantity == 0 ? '' : '${quantity ~/ 1000}';
+    }
+  }
+
+  /// Lotes com quantidade digitada, na ordem da tela.
+  List<BatchAllocation> get _allocations => [
+    for (final batch in _batches)
+      if ((int.tryParse(_batchField(batch.id).text) ?? 0) > 0)
+        (batch: batch, quantityMilli: int.parse(_batchField(batch.id).text) * 1000),
+  ];
+
+  int get _allocatedMilli => _allocations.fold(0, (sum, item) => sum + item.quantityMilli);
+
+  /// Paciente é o cliente da venda: nome e idade pela data de nascimento (o sexo não está no cadastro).
+  void _patientFromCustomer() {
+    final customer = _customer;
+    if (customer == null) return;
+    setState(() {
+      _field('patientName').text = (customer['name'] as String?) ?? '';
+      final age = ageOn(customer['birth_date'] as String?, DateTime.now());
+      if (age != null) _field('patientAge').text = '$age';
+      _collect();
+    });
+    _focusProblem();
+  }
+
+  /// Confere a receita e passa para os lotes.
+  void _toBatches() {
+    _collect();
+    setState(() => _tried = true);
+    if (prescriptionErrors(_form, DateTime.now()).isNotEmpty) {
+      _focusProblem();
+      return;
+    }
+    setState(() => _step = 1);
     _focusProblem();
   }
 
   @override
   void dispose() {
-    for (final field in [..._fields.values, _quantity, _code, _pin, _reason, _prescriberSearch]) {
+    for (final field in [..._fields.values, ..._batchQuantities.values, _quantity, _code, _pin, _reason, _prescriberSearch]) {
       field.dispose();
     }
     for (final node in [..._focuses.values, _reasonFocus, _codeFocus, _pinFocus]) {
@@ -191,7 +252,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
       values.forEach((name, value) => _field(name).text = value);
       _reuseMessage = _form.type.isNotification
           ? 'Dados trazidos de ${source.product.name}. A notificação vale para um só medicamento: informe o número e a data desta.'
-          : 'Receita trazida de ${source.product.name}. Confira e escolha o lote.';
+          : 'Receita trazida de ${source.product.name}. Confira e siga para os lotes.';
       _formVersion += 1;
     });
     _focusProblem();
@@ -199,8 +260,8 @@ class _ControlledDialogState extends State<_ControlledDialog> {
 
   int get _quantityMilli => (int.tryParse(_quantity.text) ?? 0) * 1000;
 
-  /// Sem lote com saldo para a quantidade: só a liberação pendente.
-  bool get _pendingOnly => !_batches.any((batch) => batch.availableMilli >= _quantityMilli);
+  /// Sem saldo para a quantidade, somando todos os lotes: só a liberação pendente.
+  bool get _pendingOnly => _batches.fold(0, (sum, batch) => sum + batch.availableMilli) < _quantityMilli;
 
   DateTime? _date(String text) {
     final match = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(text.trim());
@@ -231,8 +292,8 @@ class _ControlledDialogState extends State<_ControlledDialog> {
     final ok = _pendingOnly
         ? await widget.controller.releaseControlledPending(
             reason: _reason.text, quantityMilli: _quantityMilli, code: _code.text, pin: _pin.text)
-        : await widget.controller.releaseControlled(
-            form: _form, batchId: _batchId ?? '', quantityMilli: _quantityMilli, code: _code.text, pin: _pin.text);
+        : await widget.controller.releaseControlledBatches(
+            form: _form, allocations: _allocations, code: _code.text, pin: _pin.text);
     _pin.clear();
     if (ok && mounted) Navigator.of(context).pop();
     if (mounted) {
@@ -261,11 +322,11 @@ class _ControlledDialogState extends State<_ControlledDialog> {
       }
       final errors = prescriptionErrors(_form, DateTime.now());
       final first = _order.where(errors.containsKey).firstOrNull;
-      if (first != null) {
-        _node(first).requestFocus();
-      } else {
-        (_code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
+      if (_step == 0) {
+        if (first != null) _node(first).requestFocus();
+        return;
       }
+      (_code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
     });
   }
 
@@ -282,6 +343,63 @@ class _ControlledDialogState extends State<_ControlledDialog> {
         decoration: InputDecoration(labelText: label, hintText: hint, errorText: _tried ? errors[name] : null),
         onChanged: (_) => setState(_collect),
       ),
+    );
+  }
+
+  /// Segunda etapa: a receita em uma linha e a quantidade de cada lote, que precisa somar o total.
+  Widget _batchesStep(BuildContext context) {
+    final total = _quantityMilli;
+    final allocated = _allocatedMilli;
+    final number = _form.number.trim();
+    final difference = total - allocated;
+    final sum = 'Soma dos lotes: ${formatMilli(allocated)} de ${formatMilli(total)}.';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${_form.type.label}${number.isEmpty ? '' : ' nº $number'} · ${_form.prescriberName.trim()} · '
+          'comprador ${_form.buyerName.trim().isEmpty ? 'não informado' : _form.buyerName.trim()}',
+          key: const Key('rx-summary'),
+        ),
+        const SizedBox(height: 12),
+        Text('Lotes (o que vence primeiro vem antes)', style: Theme.of(context).textTheme.titleSmall),
+        for (final (index, batch) in _batches.indexed)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(children: [
+              SizedBox(
+                width: 110,
+                child: NumberField(
+                  key: Key('rx-batch-$index'),
+                  controller: _batchField(batch.id),
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                  decoration: InputDecoration(
+                    labelText: 'Quantidade',
+                    errorText: (int.tryParse(_batchField(batch.id).text) ?? 0) * 1000 > batch.availableMilli
+                        ? 'Saldo ${formatMilli(batch.availableMilli)}'
+                        : null,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('${batch.number} · vence ${batch.expiresOn.split('-').reversed.join('/')} · '
+                    'saldo ${formatMilli(batch.availableMilli)}'),
+              ),
+            ]),
+          ),
+        const SizedBox(height: 8),
+        Text(
+          difference == 0
+              ? sum
+              : difference > 0
+                  ? '$sum Faltam ${formatMilli(difference)}.'
+                  : '$sum Passou ${formatMilli(-difference)}.',
+          key: const Key('rx-batch-sum'),
+          style: TextStyle(fontWeight: FontWeight.bold, color: difference == 0 ? null : Theme.of(context).colorScheme.error),
+        ),
+      ],
     );
   }
 
@@ -318,7 +436,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                     color: Theme.of(context).colorScheme.errorContainer,
                     child: Text('${notice.message} ${notice.action}'),
                   ),
-                if (!pendingOnly && sources.isNotEmpty) ...[
+                if (!pendingOnly && _step == 0 && sources.isNotEmpty) ...[
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final (index, source) in sources.indexed)
                       OutlinedButton(
@@ -334,41 +452,15 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                     ),
                   const SizedBox(height: 8),
                 ],
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  children: [
-                    SizedBox(
-                      width: 120,
-                      child: NumberField(
-                        key: const Key('rx-quantity'),
-                        controller: _quantity,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                        decoration: const InputDecoration(labelText: 'Quantidade'),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    if (_batches.isNotEmpty && !pendingOnly)
-                      SizedBox(
-                        width: 420,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          key: const Key('rx-batch'),
-                          initialValue: _batchId,
-                          decoration: const InputDecoration(labelText: 'Lote (o que vence primeiro vem antes)'),
-                          items: [
-                            for (final batch in _batches)
-                              DropdownMenuItem(
-                                value: batch.id,
-                                child: Text('${batch.number} · vence ${batch.expiresOn.split('-').reversed.join('/')} · '
-                                    'saldo ${formatMilli(batch.availableMilli)}'),
-                              ),
-                          ],
-                          onChanged: (value) => setState(() => _batchId = value),
-                        ),
-                      ),
-                  ],
+                SizedBox(
+                  width: 160,
+                  child: NumberField(
+                    key: const Key('rx-quantity'),
+                    controller: _quantity,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                    decoration: const InputDecoration(labelText: 'Quantidade total'),
+                    onChanged: (_) => setState(_suggest),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 if (pendingOnly) ...[
@@ -392,6 +484,8 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                       errorText: _tried && _reason.text.trim().isEmpty ? 'Informe o motivo' : null,
                     ),
                   ),
+                ] else if (_step == 1) ...[
+                  _batchesStep(context),
                 ] else ...[
                   Text('Receita', style: Theme.of(context).textTheme.titleSmall),
                   Wrap(spacing: 12, runSpacing: 8, children: [
@@ -471,6 +565,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                   const SizedBox(height: 12),
                   Text(_form.type.requiresBuyer ? 'Comprador' : 'Comprador (opcional no antimicrobiano)',
                       style: Theme.of(context).textTheme.titleSmall),
+                  if (_customerMessage != null) Text(_customerMessage!, key: const Key('rx-customer-message')),
                   Wrap(spacing: 12, runSpacing: 8, children: [
                     _text('buyerName', 'Nome', errors: errors, width: 300),
                     SizedBox(
@@ -495,6 +590,15 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                     _form.type == PrescriptionType.antimicrobial ? 'Paciente (idade e sexo obrigatórios)' : 'Paciente (opcional)',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
+                  if (_customer != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const Key('rx-patient-customer'),
+                        onPressed: _patientFromCustomer,
+                        child: const Text('O paciente é o cliente'),
+                      ),
+                    ),
                   Wrap(spacing: 12, runSpacing: 8, children: [
                     _text('patientName', 'Nome', errors: errors, width: 300),
                     _text('patientAge', 'Idade', errors: errors, width: 90, keyboard: TextInputType.number,
@@ -516,6 +620,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                     ),
                   ]),
                 ],
+                if (pendingOnly || _step == 1) ...[
                 const SizedBox(height: 12),
                 Text('Liberação do farmacêutico', style: Theme.of(context).textTheme.titleSmall),
                 Wrap(spacing: 12, runSpacing: 8, children: [
@@ -552,17 +657,31 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                     _release();
                   },
                 ),
+                ],
               ],
             ),
           ),
           actions: [
             const KeysHint(),
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Voltar')),
-            FilledButton(
-              key: const Key('rx-release'),
-              onPressed: controller.busy ? null : _release,
-              child: Text(pendingOnly ? 'Liberar pendente' : 'Liberar a venda'),
-            ),
+            if (!pendingOnly && _step == 1)
+              TextButton(
+                key: const Key('rx-back-prescription'),
+                onPressed: () {
+                  setState(() => _step = 0);
+                  _focusProblem();
+                },
+                child: const Text('Voltar à receita'),
+              )
+            else
+              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Voltar')),
+            if (!pendingOnly && _step == 0)
+              FilledButton(key: const Key('rx-next'), onPressed: _toBatches, child: const Text('Continuar para os lotes'))
+            else
+              FilledButton(
+                key: const Key('rx-release'),
+                onPressed: controller.busy || (!pendingOnly && _allocatedMilli != _quantityMilli) ? null : _release,
+                child: Text(pendingOnly ? 'Liberar pendente' : 'Liberar a venda'),
+              ),
           ],
         );
       },

@@ -57,6 +57,50 @@ class ControlledBatch {
   final int availableMilli;
 }
 
+/// Quanto do item sai de cada lote.
+typedef BatchAllocation = ({ControlledBatch batch, int quantityMilli});
+
+/// Divisão sugerida da quantidade entre os lotes: primeiro o lote lido no código de barras
+/// ([preferredId]), depois na ordem recebida (FEFO). Sem saldo para tudo, a soma fica abaixo do total.
+List<BatchAllocation> suggestBatches(List<ControlledBatch> batches, int quantityMilli, {String? preferredId}) {
+  final ordered = [...batches.where((batch) => batch.id == preferredId), ...batches.where((batch) => batch.id != preferredId)];
+  final result = <BatchAllocation>[];
+  var left = quantityMilli;
+  for (final batch in ordered) {
+    if (left <= 0) break;
+    final take = batch.availableMilli < left ? batch.availableMilli : left;
+    if (take <= 0) continue;
+    result.add((batch: batch, quantityMilli: take));
+    left -= take;
+  }
+  return result;
+}
+
+/// Comprador a partir do cliente da venda: nome, CPF e UF do cadastro. O CPF é emitido pela Receita
+/// Federal (órgão RFB). Cliente sem CPF (empresa) não preenche o documento.
+void fillBuyerFromCustomer(PrescriptionForm form, Map<String, Object?> customer) {
+  final name = (customer['name'] as String?)?.trim() ?? '';
+  final document = ((customer['document'] as String?) ?? '').replaceAll(RegExp(r'\D'), '');
+  final state = (customer['state'] as String?)?.trim().toUpperCase() ?? '';
+  form.buyerName = name;
+  if (document.length == 11) {
+    form
+      ..buyerDocumentType = 'cpf'
+      ..buyerDocument = document
+      ..buyerIssuer = 'RFB';
+  }
+  if (brazilianStates.contains(state)) form.buyerState = state;
+}
+
+/// Idade em anos completos na data [today], pela data de nascimento (aaaa-mm-dd). Null se não der.
+int? ageOn(String? birthDate, DateTime today) {
+  final birth = DateTime.tryParse(birthDate ?? '');
+  if (birth == null || birth.isAfter(today)) return null;
+  var age = today.year - birth.year;
+  if (today.month < birth.month || (today.month == birth.month && today.day < birth.day)) age -= 1;
+  return age;
+}
+
 /// O que o balcão digita da receita, do prescritor, do comprador e do paciente.
 class PrescriptionForm {
   PrescriptionForm({
