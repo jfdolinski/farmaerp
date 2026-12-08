@@ -3,6 +3,9 @@ import 'credit_engine.dart';
 /// Dia em São Paulo (UTC-3, sem horário de verão desde 2019), como a central conta os vencimentos.
 String saoPauloDay(DateTime instant) => dayText(instant.toUtc().subtract(const Duration(hours: 3)));
 
+/// Uma forma de um recebimento do crediário (método da central: cash, credit_card, debit_card, pix).
+typedef CreditReceiptPayment = ({String method, int amountCents, String? cardBrand, String? authorizationCode});
+
 /// Dependente que pode comprar no crediário do titular.
 class CreditDependent {
   const CreditDependent({required this.id, required this.name, required this.relationship});
@@ -10,6 +13,86 @@ class CreditDependent {
   final String id;
   final String name;
   final String relationship;
+}
+
+/// Produto de uma venda no crediário (o total é o do item na venda inteira).
+class CreditSaleItem {
+  const CreditSaleItem({required this.name, required this.quantityMilli, required this.totalCents});
+
+  final String name;
+  final int quantityMilli;
+  final int totalCents;
+}
+
+/// Venda com parcela em aberto, como a central mandou: para mostrar cada parcela por produto.
+class CreditSale {
+  const CreditSale({
+    required this.id,
+    required this.code,
+    required this.soldAt,
+    required this.branchName,
+    required this.installmentCount,
+    required this.items,
+  });
+
+  static CreditSale fromJson(Map<String, dynamic> json) => CreditSale(
+    id: '${json['sale_id']}',
+    code: '${json['code'] ?? ''}',
+    soldAt: DateTime.tryParse('${json['sold_at']}'),
+    branchName: '${json['branch_name'] ?? ''}',
+    installmentCount: (json['installment_count'] as num?)?.toInt() ?? 0,
+    items: [
+      for (final item in (json['items'] as List? ?? const []).cast<Map<String, dynamic>>())
+        CreditSaleItem(
+          name: '${item['name']}',
+          quantityMilli: (((item['quantity'] as num?) ?? 0) * 1000).round(),
+          totalCents: (((item['total'] as num?) ?? 0) * 100).round(),
+        ),
+    ],
+  );
+
+  final String id;
+  final String code;
+  final DateTime? soldAt;
+  final String branchName;
+  final int installmentCount;
+  final List<CreditSaleItem> items;
+
+  /// Quanto de [installmentCents] cabe a cada produto, pelo peso do produto na venda. O que sobra
+  /// do arredondamento fica no último, e a soma dá sempre a parcela.
+  List<int> splitCents(int installmentCents) {
+    final total = items.fold(0, (sum, item) => sum + item.totalCents);
+    if (items.isEmpty) return const [];
+    if (total <= 0) return [for (var i = 0; i < items.length; i += 1) i == items.length - 1 ? installmentCents : 0];
+    final shares = [for (final item in items) item.totalCents * installmentCents ~/ total];
+    shares[shares.length - 1] += installmentCents - shares.fold(0, (sum, cents) => sum + cents);
+    return shares;
+  }
+}
+
+/// Números do cliente calculados na central (últimos 12 meses).
+class CreditStats {
+  const CreditStats({this.avgPaymentDays, this.paidInstallments = 0, this.avgTicketCents, this.salesCount = 0, this.groupName});
+
+  static CreditStats fromJson(Object? value) {
+    if (value is! Map) return const CreditStats();
+    final json = value.cast<String, dynamic>();
+    final ticket = json['avg_ticket'] as num?;
+    return CreditStats(
+      avgPaymentDays: (json['avg_payment_days'] as num?)?.toDouble(),
+      paidInstallments: (json['paid_installments'] as num?)?.toInt() ?? 0,
+      avgTicketCents: ticket == null ? null : (ticket * 100).round(),
+      salesCount: (json['sales_count'] as num?)?.toInt() ?? 0,
+      groupName: json['customer_group_name'] as String?,
+    );
+  }
+
+  /// Média de dias entre o vencimento e o pagamento (negativo: pagou antes). Nulo sem histórico.
+  final double? avgPaymentDays;
+  final int paidInstallments;
+  final int? avgTicketCents;
+  final int salesCount;
+  final String? groupName;
 }
 
 /// Situação do crediário numa data: o que está em aberto, os encargos, o disponível e o atraso.
@@ -45,6 +128,8 @@ class CreditAccount {
     required this.policy,
     required this.installments,
     required this.dependents,
+    this.sales = const {},
+    this.stats = const CreditStats(),
   });
 
   static CreditAccount? fromJson(Object? value) {
@@ -63,6 +148,11 @@ class CreditAccount {
         for (final item in (json['dependents'] as List? ?? const []).cast<Map<String, dynamic>>())
           CreditDependent(id: '${item['id']}', name: '${item['name']}', relationship: '${item['relationship']}'),
       ],
+      sales: {
+        for (final item in (json['sales'] as List? ?? const []).cast<Map<String, dynamic>>())
+          '${item['sale_id']}': CreditSale.fromJson(item),
+      },
+      stats: CreditStats.fromJson(json['stats']),
     );
   }
 
@@ -73,6 +163,10 @@ class CreditAccount {
   final CreditPolicy policy;
   final List<InstallmentState> installments;
   final List<CreditDependent> dependents;
+
+  /// Vendas com parcela em aberto, pelo id da venda.
+  final Map<String, CreditSale> sales;
+  final CreditStats stats;
 
   /// Acrescenta o que este terminal fez e a central ainda não devolveu, na ordem em que aconteceu:
   /// compras viram parcelas novas; recebimentos e devoluções abatem como a central abaterá.
@@ -88,6 +182,8 @@ class CreditAccount {
           states.add(InstallmentState(
             id: '${event['id']}-${item['number']}',
             number: (item['number'] as num).toInt(),
+            saleId: '${event['id']}',
+            pending: true,
             dueDate: due,
             amountCents: cents,
             principalOpenCents: cents,
@@ -98,7 +194,14 @@ class CreditAccount {
           ));
         }
       } else {
-        states = creditApplyPayment(states, ((event['amount'] as num) * 100).round(), day, policy);
+        final only = event['installment_ids'];
+        states = creditApplyPayment(
+          states,
+          ((event['amount'] as num) * 100).round(),
+          day,
+          policy,
+          only: only is List ? {for (final id in only) '$id'} : null,
+        );
       }
     }
     return CreditAccount(
@@ -109,6 +212,8 @@ class CreditAccount {
       policy: policy,
       installments: states,
       dependents: dependents,
+      sales: sales,
+      stats: stats,
     );
   }
 
