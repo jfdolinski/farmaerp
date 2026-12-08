@@ -8,10 +8,23 @@ export interface MailAttachment {
   kind: 'xml' | 'archive';
 }
 
+/** Anexo que as faturas de despesa guardam além do XML: PDF (boleto, conta) ou imagem. */
+export interface MailDocument {
+  part: string;
+  name: string;
+  size: number;
+  kind: 'pdf' | 'image';
+  /** Tipo do conteúdo, já conferido contra os aceitos. */
+  type: string;
+}
+
 export interface MailMessage {
   uid: number;
   receivedAt: Date | null;
   attachments: MailAttachment[];
+  /** Endereço de quem mandou (em minúsculas), para as faturas de despesa. Pode ser forjado. */
+  from?: string | null;
+  documents?: MailDocument[];
 }
 
 /**
@@ -58,6 +71,32 @@ export function attachmentsOf(structure: MessageStructureObject | undefined): Ma
   return found;
 }
 
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+
+/** Os anexos em PDF ou imagem da mensagem (pelo nome ou pelo tipo). */
+export function documentsOf(structure: MessageStructureObject | undefined): MailDocument[] {
+  const found: MailDocument[] = [];
+  const walk = (node: MessageStructureObject | undefined) => {
+    if (!node) return;
+    if (node.childNodes?.length) {
+      for (const childNode of node.childNodes) walk(childNode);
+      return;
+    }
+    const name = (node.dispositionParameters?.filename ?? node.parameters?.name ?? '').trim();
+    const type = (node.type ?? '').toLowerCase();
+    const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+    const part = node.part ?? '1';
+    if (extension === 'pdf' || type === 'application/pdf') {
+      found.push({ part, name: name || `anexo-${part}.pdf`, size: node.size ?? 0, kind: 'pdf', type: 'application/pdf' });
+    } else if (name !== '' && (IMAGE_TYPES[extension] || Object.values(IMAGE_TYPES).includes(type))) {
+      // Imagem sem nome é assinatura ou enfeite do corpo do e-mail: não é anexo.
+      found.push({ part, name, size: node.size ?? 0, kind: 'image', type: IMAGE_TYPES[extension] ?? type });
+    }
+  };
+  walk(structure);
+  return found;
+}
+
 async function readLimited(stream: NodeJS.ReadableStream, maxBytes: number): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -93,12 +132,14 @@ export async function openImapMailbox(options: ImapFlowOptions): Promise<Mailbox
     },
     async messages(uids) {
       if (uids.length === 0) return [];
-      const rows = await client.fetchAll(uids.join(','), { uid: true, internalDate: true, bodyStructure: true }, { uid: true });
+      const rows = await client.fetchAll(uids.join(','), { uid: true, internalDate: true, bodyStructure: true, envelope: true }, { uid: true });
       return rows
         .map((row) => ({
           uid: row.uid,
           receivedAt: row.internalDate ? new Date(row.internalDate) : null,
           attachments: attachmentsOf(row.bodyStructure),
+          from: row.envelope?.from?.[0]?.address?.trim().toLowerCase() || null,
+          documents: documentsOf(row.bodyStructure),
         }))
         .sort((x, y) => x.uid - y.uid);
     },

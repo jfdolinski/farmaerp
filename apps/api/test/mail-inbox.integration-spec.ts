@@ -7,6 +7,7 @@ import { gzipSync } from 'node:zlib';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { ExpenseScheduleService } from './../src/finance/expense-schedule.service.js';
 import { MailInboxService } from './../src/mail/mail-inbox.service.js';
 import type { Mailbox, MailMessage } from './../src/mail/mailbox.js';
 import { buildNfe, testCnpj } from './nfe-fixture.js';
@@ -22,7 +23,7 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 interface FakeAttachment {
   part: string;
   name: string;
-  kind: 'xml' | 'archive';
+  kind: 'xml' | 'archive' | 'pdf' | 'image';
   content: Buffer;
   size?: number;
 }
@@ -30,7 +31,7 @@ interface FakeAttachment {
 /** Caixa de entrada em memória, com o que a rotina pediu. */
 class FakeMailbox {
   uidValidity = '1001';
-  messages = new Map<number, { receivedAt: Date; attachments: FakeAttachment[] }>();
+  messages = new Map<number, { receivedAt: Date; attachments: FakeAttachment[]; from: string | null }>();
   seen = new Set<number>();
   downloads: string[] = [];
   failOpen: unknown = null;
@@ -38,10 +39,10 @@ class FakeMailbox {
   closed = 0;
   private nextUid = 1;
 
-  add(attachments: FakeAttachment[], receivedAt = new Date()): number {
+  add(attachments: FakeAttachment[], receivedAt = new Date(), from: string | null = null): number {
     const uid = this.nextUid;
     this.nextUid += 1;
-    this.messages.set(uid, { receivedAt, attachments });
+    this.messages.set(uid, { receivedAt, attachments, from });
     return uid;
   }
 
@@ -63,7 +64,13 @@ class FakeMailbox {
           return {
             uid,
             receivedAt: message.receivedAt,
-            attachments: message.attachments.map((a) => ({ part: a.part, name: a.name, kind: a.kind, size: a.size ?? a.content.length })),
+            attachments: message.attachments.flatMap((a) =>
+              a.kind === 'xml' || a.kind === 'archive' ? [{ part: a.part, name: a.name, kind: a.kind, size: a.size ?? a.content.length }] : []),
+            from: message.from,
+            documents: message.attachments.flatMap((a) =>
+              a.kind === 'pdf' || a.kind === 'image'
+                ? [{ part: a.part, name: a.name, kind: a.kind, size: a.size ?? a.content.length, type: a.kind === 'pdf' ? 'application/pdf' : 'image/png' }]
+                : []),
           };
         }),
       download: async (uid, part, maxBytes) => {
@@ -79,6 +86,41 @@ class FakeMailbox {
       },
     };
   }
+}
+
+/** Um PDF mínimo com uma linha de texto. */
+function pdfWith(line: string): Buffer {
+  const stream = `BT /F1 12 Tf 50 700 Td (${line}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf, 'latin1');
+}
+
+/** Linha digitável de boleto com os dígitos certos, o valor em centavos e o vencimento dado. */
+function boletoLine(cents: number, dueDate: string): string {
+  const digit = (digits: string) => {
+    let total = 0;
+    Array.from(digits).reverse().forEach((value, index) => {
+      const product = Number(value) * (index % 2 === 0 ? 2 : 1);
+      total += product > 9 ? product - 9 : product;
+    });
+    return String((10 - (total % 10)) % 10);
+  };
+  const fields = ['237933812', '6000782713', '9500006330'].map((field) => field + digit(field));
+  const factor = 1000 + Math.round((Date.parse(`${dueDate}T00:00:00Z`) - Date.UTC(2025, 1, 22)) / 86_400_000);
+  return `${fields[0].slice(0, 5)}.${fields[0].slice(5)} ${fields[1].slice(0, 5)}.${fields[1].slice(5)} ${fields[2].slice(0, 5)}.${fields[2].slice(5)} 9 ${factor}${String(cents).padStart(10, '0')}`;
 }
 
 /** Um .zip simples (sem compressão) com os arquivos dados. */
@@ -277,5 +319,94 @@ describe('leitura da caixa de e-mail da filial', () => {
     await app.get(MailInboxService).tick();
     expect(box.opened).toBe(opened + 1);
     expect((await branchMail()).account).toMatchObject({ inbox_last_code: null });
+  });
+
+  it('fatura de despesa: o remetente da programação atualiza a despesa sem baixa, guarda os anexos e avisa o resto', async () => {
+    const options = (await call('get', '/admin/expenses/options').expect(200)).body as Json;
+    const sender = `faturas-${randomInt(1e9)}@energia.test`;
+    const description = `Luz por e-mail ${randomInt(1e9)}`;
+    const scheduleBody = {
+      type: (options.types as Json[])[0].id, branch: CENTRO, supplier: (options.suppliers as Json[])[0].id, description, dueDay: 28, amount: 500,
+      amountKind: 'variable', allocations: [], startsOn: new Date().toISOString().slice(0, 7), endsOn: null, senderEmail: ` ${sender.toUpperCase()} `,
+    };
+    expect(((await call('post', '/admin/expense-schedules').send({ ...scheduleBody, senderEmail: 'sem-arroba' }).expect(422)).body as Json).code).toBe('FA272');
+    const scheduleId = ((await call('post', '/admin/expense-schedules').send(scheduleBody).expect(201)).body as Json).id as string;
+    expect(((await call('get', '/admin/expense-schedules').expect(200)).body as Json[]).find((s) => s.id === scheduleId)).toMatchObject({ sender_email: sender });
+    await app.get(ExpenseScheduleService).tick();
+    const expenseOf = async () => {
+      const now = new Date();
+      for (const delta of [0, 1]) {
+        const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + delta, 1)).toISOString().slice(0, 7);
+        const found = ((await call('get', `/admin/expenses?month=${month}&status=all`).expect(200)).body as Json).rows.find((row: Json) => row.description === description);
+        if (found) return found as Json;
+      }
+      throw new Error('despesa programada não gerada');
+    };
+    const expense = await expenseOf();
+    expect(expense).toMatchObject({ amount: 500, amount_pending: true, mails: [] });
+    const dueDate = expense.next_due as string;
+
+    const energy = `<nf3eProc><NF3e><infNF3e><ide><nNF>778</nNF></ide>
+      <total><ICMSTot><vBC>612.35</vBC><vICMS>110.22</vICMS></ICMSTot><vPIS>6.10</vPIS><vNF>612.35</vNF></total>
+      <gFat><dVencFat>${dueDate}</dVencFat></gFat></infNF3e></NF3e></nf3eProc>`;
+    const pdf = pdfWith(`Linha digitavel: ${boletoLine(61235, dueDate)}`);
+    const seenBefore = new Set(box.seen);
+    const invoiceUid = box.add([
+      { part: '2', name: 'fatura.pdf', kind: 'pdf', content: pdf }, { part: '3', name: 'nota.xml', kind: 'xml', content: Buffer.from(energy) },
+    ], new Date(), sender);
+    // De quem não está em nenhuma programação: o PDF não é fatura de despesa (e não há nota de compra).
+    const strangerUid = box.add([{ part: '2', name: 'boleto.pdf', kind: 'pdf', content: pdf }], new Date(), 'golpe@energia.test');
+    // Só uma foto: nada para ler, fica na despesa para alguém conferir.
+    const photoUid = box.add([{ part: '2', name: 'conta.png', kind: 'image', content: Buffer.from('\u0089PNG de teste') }], new Date(), sender);
+    // Boleto de vencimento longe de qualquer despesa: fica sem despesa.
+    const far = new Date(Date.parse(`${dueDate}T00:00:00Z`) + 200 * 86_400_000).toISOString().slice(0, 10);
+    const farUid = box.add([{ part: '2', name: 'outro.pdf', kind: 'pdf', content: pdfWith(boletoLine(70000, far)) }], new Date(), sender);
+    await due();
+    await app.get(MailInboxService).tick();
+
+    // A fatura acertou a despesa sozinha: valor do boleto, impostos e número da nota, anexos guardados.
+    let now = await expenseOf();
+    expect(now).toMatchObject({ amount: 612.35, amount_pending: false, next_due: dueDate });
+    expect(now.taxes).toMatchObject([{ kind: 'icms', amount: 110.22, base: 612.35, source: 'xml' }, { kind: 'pis', amount: 6.1, source: 'xml' }]);
+    const applied = (now.mails as Json[]).find((m) => m.outcome === 'updated')!;
+    expect(applied).toMatchObject({ read_source: 'boleto', amount: 612.35, due_date: dueDate, document_number: '778', previous_amount: 500, resolved: true });
+    expect(applied.files).toMatchObject([{ name: 'nota.xml', kind: 'xml', was_read: true }, { name: 'fatura.pdf', kind: 'pdf', was_read: true }]);
+    expect((now.mails as Json[]).find((m) => m.outcome === 'unread')).toMatchObject({ resolved: false, files: [{ name: 'conta.png', kind: 'image', was_read: false }] });
+    // Só a mensagem que acertou a despesa fica como lida.
+    expect([...box.seen].filter((uid) => !seenBefore.has(uid))).toEqual([invoiceUid]);
+    expect(box.downloads).not.toContain(`${strangerUid}/2`);
+    expect(box.downloads).toContain(`${photoUid}/2`);
+
+    // O anexo abre com a sessão de quem vê as despesas, sem poder rodar nada.
+    const fileId = (applied.files as Json[]).find((f) => f.kind === 'pdf')!.id as string;
+    const file = await call('get', `/admin/expenses/files/${fileId}`).buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(file.headers['content-type']).toBe('application/pdf');
+    expect(file.headers['content-disposition']).toBe("inline; filename*=UTF-8''fatura.pdf");
+    expect(file.headers['content-security-policy']).toContain('sandbox');
+    expect(Buffer.compare(file.body as Buffer, pdf)).toBe(0);
+    await request(app.getHttpServer()).get(`/admin/expenses/files/${fileId}`).set('X-Forwarded-For', newIp()).expect(401);
+
+    // Pendentes: a foto sem leitura e o boleto sem despesa.
+    let inbox = (await call('get', `/admin/expenses/mails?branch=${CENTRO}`).expect(200)).body as Json;
+    const mine = (rows: Json[]) => rows.filter((m) => m.sender_email === sender);
+    expect(mine(inbox.rows).map((m) => m.outcome as string).sort((x, y) => x.localeCompare(y))).toEqual(['unlinked', 'unread']);
+    const unread = mine(inbox.rows).find((m) => m.outcome === 'unread')!;
+    const unlinked = mine(inbox.rows).find((m) => m.outcome === 'unlinked')!;
+    expect(unlinked).toMatchObject({ amount: 700, due_date: far, read_source: 'boleto', expense: null, can_manage: true });
+    expect((inbox.expenses as Json[]).some((e) => e.id === now.id)).toBe(true);
+    await call('post', `/admin/expenses/mails/${unread.id as string}/resolve`).expect(200);
+    expect(((await call('post', `/admin/expenses/mails/${unread.id as string}/resolve`).expect(409)).body as Json).code).toBe('FA275');
+    expect((await call('post', `/admin/expenses/mails/${unlinked.id as string}/link`).send({ expense: now.id }).expect(200)).body).toEqual({ status: 'ok', outcome: 'updated' });
+    now = await expenseOf();
+    expect(now).toMatchObject({ amount: 700, next_due: far });
+    inbox = (await call('get', '/admin/expenses/mails?status=all').expect(200)).body as Json;
+    expect(mine(inbox.rows).every((m) => m.resolved === true)).toBe(true);
+    expect(mine(inbox.rows)).toHaveLength(3);
+    expect(farUid).toBeGreaterThan(photoUid);
+    await call('post', `/admin/expense-schedules/${scheduleId}`).send({ ...scheduleBody, isActive: false }).expect(200);
   });
 });

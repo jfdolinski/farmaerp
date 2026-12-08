@@ -111,6 +111,15 @@ export function ScheduleForm({ options, schedule, month }: { options: ExpenseOpt
           </label>
         )}
       </div>
+      <label>
+        E-mail de quem manda a fatura (opcional)
+        <input type="email" name="senderEmail" maxLength={254} size={36} placeholder="faturas@fornecedor.com.br" defaultValue={schedule?.sender_email ?? ""} />
+        <small className={styles.hint}>
+          {" "}
+          Quando a fatura chegar deste endereço na caixa de e-mail da filial que paga, os anexos ficam guardados na despesa e o valor e o
+          vencimento se atualizam sozinhos.
+        </small>
+      </label>
       <label className={styles.check}>
         <input type="checkbox" name="shared" checked={shared} onChange={(event) => setShared(event.target.checked)} />
         Ratear o custo entre filiais (sem rateio, o custo fica todo na filial que paga)

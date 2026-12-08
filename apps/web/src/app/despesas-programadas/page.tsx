@@ -86,6 +86,7 @@ async function ExpenseSchedulesData({ user }: { user: CurrentUser }) {
                       <td>
                         {schedule.type_name}
                         {schedule.description && <small className={styles.hint}> {schedule.description}</small>}
+                        {schedule.sender_email && <small className={styles.hint}> fatura por e-mail de {schedule.sender_email}</small>}
                       </td>
                       <td>
                         {schedule.supplier_name}

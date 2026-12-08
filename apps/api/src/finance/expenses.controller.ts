@@ -1,4 +1,5 @@
-import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireUuid, type Body } from '../common/parse.js';
@@ -87,6 +88,61 @@ export class ExpensesController {
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.expense_tax_credits($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
     );
+  }
+
+  /** Faturas recebidas por e-mail: status (pending ou all) e branch. Vem com as despesas que aceitam vínculo. */
+  @Get('mails')
+  mails(@Query('status') status?: string, @Query('branch') branch?: string) {
+    if (status !== undefined && status !== '' && status !== 'pending' && status !== 'all') throw new AppError('FA005');
+    const filters = { status: status || undefined, branch: branch ? requireUuid(branch) : undefined };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.expense_mails($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
+  /** Vincula a fatura sem despesa a uma despesa da mesma filial: expense. */
+  @Post('mails/:id/link')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async linkMail(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const mailId = requireUuid(id);
+    const expenseId = requireUuid(asBody(rawBody).expense);
+    const outcome = await this.database.withContext(async (client) =>
+      (await client.query<{ o: string }>('SELECT app.link_expense_mail($1, $2) AS o', [mailId, expenseId])).rows[0].o,
+    );
+    return { status: 'ok', outcome };
+  }
+
+  /** Marca o aviso da fatura como conferido. */
+  @Post('mails/:id/resolve')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async resolveMail(@Param('id') id: string) {
+    const mailId = requireUuid(id);
+    await this.database.withContext((client) => client.query('SELECT app.resolve_expense_mail($1)', [mailId]));
+    return { status: 'ok' };
+  }
+
+  /**
+   * Um anexo de fatura recebida. PDF e imagem abrem na tela; o resto baixa. O conteúdo veio de fora:
+   * sai sem poder rodar nada (sandbox) e sem o navegador adivinhar o tipo.
+   */
+  @Get('files/:id')
+  async file(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    const fileId = requireUuid(id);
+    const row = await this.database.withContext(async (client) =>
+      (await client.query<{ file_name: string; content_type: string; kind: string; content: Buffer }>(
+        'SELECT * FROM app.expense_mail_file($1)', [fileId])).rows[0],
+    );
+    const inline = row.kind === 'pdf' || row.kind === 'image';
+    const type = row.kind === 'pdf' ? 'application/pdf' : row.kind === 'image' && /^image\/(png|jpeg|webp)$/.test(row.content_type) ? row.content_type
+      : row.kind === 'xml' ? 'application/xml' : 'application/octet-stream';
+    res.setHeader('Content-Type', type);
+    res.setHeader('Content-Disposition', `${inline && type !== 'application/octet-stream' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.file_name)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    res.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(row.content);
   }
 
   /** Tipos, filiais, fornecedores e o que a pessoa pode fazer. */
@@ -212,6 +268,8 @@ export class ExpenseSchedulesController {
     } catch {
       throw new AppError('FA272');
     }
+    const senderEmail = body.senderEmail === undefined || body.senderEmail === null ? '' : body.senderEmail;
+    if (typeof senderEmail !== 'string' || senderEmail.length > 254) throw new AppError('FA272');
     const data = {
       type: requireUuid(body.type),
       branch: requireUuid(body.branch),
@@ -227,6 +285,7 @@ export class ExpenseSchedulesController {
       startsOn: month(body.startsOn, false),
       endsOn: month(body.endsOn, true),
       isActive: body.isActive ?? true,
+      senderEmail: senderEmail || null,
     };
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ id: string }>('SELECT app.save_expense_schedule($1, $2::jsonb) AS id', [id, JSON.stringify(data)]);
