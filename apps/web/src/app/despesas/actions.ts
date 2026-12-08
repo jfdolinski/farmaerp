@@ -41,6 +41,7 @@ export async function createExpense(_previous: ExpenseState, form: FormData): Pr
       installments: listOf(form.get("installments")),
       allocations: form.get("shared") === "on" ? listOf(form.get("allocations")) : [],
       paid: form.get("paid") === "on" ? { paidOn: text("paidOn"), method: text("method") } : null,
+      taxes: listOf(form.get("taxes")),
     },
   });
   if (!result.ok) return failure(result.error, "/despesas");
@@ -110,4 +111,13 @@ export async function saveExpenseSchedule(_previous: ExpenseState, form: FormDat
   if (!result.ok) return failure(result.error, "/despesas-programadas");
   refresh();
   return { done: id ? "Programação alterada." : "Programação criada." };
+}
+
+/** Informa ou corrige os impostos da despesa. */
+export async function saveExpenseTaxes(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
+  const id = String(form.get("id") ?? "");
+  const result = await apiFetch(`/admin/expenses/${encodeURIComponent(id)}/taxes`, { method: "POST", body: { taxes: listOf(form.get("taxes")) } });
+  if (!result.ok) return failure(result.error, "/despesas");
+  refresh();
+  return { done: "Impostos gravados." };
 }

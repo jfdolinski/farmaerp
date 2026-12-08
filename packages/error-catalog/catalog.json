@@ -501,7 +501,8 @@
       "expense_id_uuid_v7_check",
       "expense_allocation_id_uuid_v7_check",
       "expense_event_id_uuid_v7_check",
-      "expense_schedule_id_uuid_v7_check"
+      "expense_schedule_id_uuid_v7_check",
+      "expense_tax_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6837,5 +6838,21 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA274": {
+    "message": "Os impostos da despesa são inválidos.",
+    "action": "Confira a base, a alíquota (0 a 100) e o valor de cada imposto: o valor não passa do valor da despesa, e retenção não gera crédito.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_tax_kind_check",
+      "expense_tax_base_check",
+      "expense_tax_rate_check",
+      "expense_tax_amount_check",
+      "expense_tax_source_check",
+      "expense_tax_creditable_check",
+      "expense_tax_kind_key"
+    ]
   }
 }

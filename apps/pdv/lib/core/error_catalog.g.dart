@@ -622,6 +622,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O ajuste vale para despesa programada, ativa, de uma parcela e sem baixa. Se já houve baixa, estorne-a no contas a pagar antes.',
     retryable: false,
   ),
+  'FA274': ErrorCatalogEntry(
+    code: 'FA274',
+    message: 'Os impostos da despesa são inválidos.',
+    action: 'Confira a base, a alíquota (0 a 100) e o valor de cada imposto: o valor não passa do valor da despesa, e retenção não gera crédito.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
