@@ -119,6 +119,58 @@ void main() {
     expect(api.checks, checks);
   });
 
+  test('busca na hora (Atualizar o PDV): pronta, já atualizado, falha de rede e download pela metade; aviso nas telas', () async {
+    final content = List<int>.generate(4000, (i) => i % 13);
+    final updates = service();
+    await updates.load();
+    expect(updates.ready.value, isNull);
+    // Nada liberado para o terminal.
+    expect(await updates.checkNow(), UpdateCheck.upToDate);
+    // Download pela metade: falha, e a próxima busca continua de onde parou.
+    api.offered = await release(content);
+    api.content = content;
+    api.cutAt = 1000;
+    expect(await updates.checkNow(), UpdateCheck.failed);
+    expect(updates.ready.value, isNull);
+    expect(await updates.checkNow(), UpdateCheck.ready);
+    expect(updates.ready.value, '1.1.0');
+    // Já pronta: não pergunta de novo.
+    final checks = api.checks;
+    expect(await updates.checkNow(), UpdateCheck.ready);
+    expect(api.checks, checks);
+    // Instalando, o aviso some.
+    await updates.apply();
+    expect(updates.ready.value, isNull);
+    expect(launched, hasLength(1));
+  });
+
+  test('busca na hora sem internet falha; fora do Windows não há instalador', () async {
+    final offline = UpdateService(
+      api: api,
+      accessToken: () async => throw const SocketException('sem rede'),
+      directory: Directory('${root.path}/updates'),
+      databaseFile: File('${root.path}/data/farmaerp.db'),
+      currentVersion: '1.0.0',
+      platform: 'windows',
+      publicKeys: [publicKey],
+      installerCache: File('${root.path}/app/installer/Suri-PDV-Setup.exe'),
+      launch: (installer, arguments) async => launched.add([installer, arguments]),
+    );
+    await offline.load();
+    expect(await offline.checkNow(), UpdateCheck.failed);
+    expect(await service(platform: 'linux').checkNow(), UpdateCheck.unsupported);
+  });
+
+  test('versão já baixada aparece no aviso ao abrir o PDV', () async {
+    final content = List<int>.generate(2000, (i) => i % 5);
+    api.offered = await release(content);
+    api.content = content;
+    await service().tick();
+    final reopened = service();
+    await reopened.load();
+    expect(reopened.ready.value, '1.1.0');
+  });
+
   test('arquivo adulterado ou assinatura de outra chave: apaga, informa e não tenta de novo', () async {
     final content = List<int>.generate(3000, (i) => i % 7);
     api.offered = await release(content);

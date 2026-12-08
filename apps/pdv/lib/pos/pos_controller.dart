@@ -8,6 +8,8 @@ import 'package:uuid/uuid.dart';
 import '../core/document.dart';
 import '../core/error_display.dart';
 import '../core/local_logger.dart';
+import '../update/pdv_updater.dart';
+import '../update/update_service.dart' show UpdateCheck;
 import '../customers/customer_service.dart';
 import '../customers/postal_service.dart';
 import '../face/face_math.dart' show templateBytes;
@@ -119,6 +121,7 @@ class PosController extends ChangeNotifier {
     this.releaseCall,
     this.danfePrinter,
     this.syncNow,
+    this.updater,
     this.logger,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
@@ -285,6 +288,9 @@ class PosController extends ChangeNotifier {
   }
   /// Sincroniza agora (manda a fila para a central).
   final Future<void> Function()? syncNow;
+
+  /// Atualização do PDV (null onde não há: testes e sistemas sem instalador).
+  final PdvUpdater? updater;
 
   /// Controlados do orçamento esperando a receita, um por vez.
   /// Pagamento pedido com controlado sem receita: depois do último liberado, segue para o pagamento.
@@ -1419,6 +1425,61 @@ class PosController extends ChangeNotifier {
     } finally {
       _openingWeb = false;
     }
+  }
+
+  static const updatePermission = 'pdv.update';
+
+  /// Botão "Atualizar o PDV": só quem tem a permissão (configurada em Perfis), fora do autoatendimento.
+  bool get canUpdatePdv => updater != null && screen != 'self_service' && can(updatePermission);
+
+  /// Venda em andamento: a atualização fecha o PDV, então espera a venda acabar.
+  bool get saleInProgress => !cart.isEmpty || paying || pendingControlled != null;
+
+  bool _updatingPdv = false;
+  bool get updatingPdv => _updatingPdv;
+
+  /// Motivo para não atualizar agora (código do catálogo), ou null quando pode.
+  String? get updateBlockedCode {
+    if (!canUpdatePdv) return 'FA287';
+    if (saleInProgress) return 'FA284';
+    if (!updater!.canApplyHere) return 'FA285';
+    return null;
+  }
+
+  /// Busca na hora a versão liberada para o terminal e baixa. Devolve o resultado; nos bloqueios e
+  /// na falha, o aviso fica em [notice].
+  Future<UpdateCheck?> checkPdvUpdate() async {
+    final blocked = updateBlockedCode;
+    if (blocked != null) {
+      _fail(blocked);
+      return null;
+    }
+    if (_updatingPdv) return null;
+    _updatingPdv = true;
+    notice = null;
+    notifyListeners();
+    try {
+      final result = await updater!.checkNow();
+      if (result == UpdateCheck.failed) _fail('FA286');
+      return result;
+    } finally {
+      _updatingPdv = false;
+      notifyListeners();
+    }
+  }
+
+  /// Instala agora a versão baixada (o PDV fecha e abre de novo). Confere os bloqueios outra vez.
+  Future<void> applyPdvUpdate() async {
+    final blocked = updateBlockedCode;
+    if (blocked != null) {
+      _fail(blocked);
+      return;
+    }
+    logger?.info('Atualização do PDV pedida no caixa', fields: {
+      'user_code': actor?.code,
+      'version': updater!.readyVersion.value,
+    });
+    await updater!.applyNow();
   }
 
   static const purchaseRequestPermission = 'purchases.request';

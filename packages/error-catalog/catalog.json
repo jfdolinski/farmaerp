@@ -6854,5 +6854,37 @@
       "expense_tax_creditable_check",
       "expense_tax_kind_key"
     ]
+  },
+  "FA284": {
+    "message": "Há uma venda em andamento: o PDV não pode ser atualizado agora.",
+    "action": "Termine ou cancele a venda e toque em Atualizar o PDV de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA285": {
+    "message": "Esta janela do PDV não faz a atualização.",
+    "action": "Atualize pela primeira janela do PDV: o instalador fecha as duas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA286": {
+    "message": "Não foi possível buscar a atualização do PDV agora.",
+    "action": "Confira a internet e tente de novo em alguns minutos.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA287": {
+    "message": "Você não tem permissão para atualizar o PDV.",
+    "action": "Peça a quem tem a permissão Atualizar o PDV.",
+    "httpStatus": 403,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show ValueListenable, kReleaseMode;
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -26,6 +26,8 @@ import 'fiscal/sefaz.dart';
 import 'local/local_database.dart';
 import 'pos/table_layouts.dart';
 import 'pos/danfe_printer.dart';
+import 'pos/update_dialog.dart';
+import 'update/pdv_updater.dart';
 import 'customers/postal_service.dart';
 import 'pos/display_settings.dart';
 import 'pos/pdv_home.dart';
@@ -241,7 +243,10 @@ Future<void> main() async {
     '${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}comprovantes',
   );
   applyReceiptWidth(database);
+  // Botão "Atualizar o PDV": instala na hora a versão já baixada (só na primeira janela).
+  final updater = ServicePdvUpdater(service: updates, firstWindow: firstWindow, beforeApply: database.close, exit: () => exit(0));
   final pos = PosController(
+    updater: updater,
     nfce: nfceEmitter,
     database: database,
     auth: PosAuth(database: database, logger: logger),
@@ -353,6 +358,7 @@ Future<void> main() async {
     face: face,
     loginImage: loginImage,
     tableLayouts: PosTableLayouts(pos, database),
+    updateReady: updates.ready,
   ));
   // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
   // ir direto para o código da entrada (sem precisar clicar).
@@ -396,6 +402,7 @@ class FarmaErpPdvApp extends StatelessWidget {
     this.appVersion,
     this.face,
     this.tableLayouts,
+    this.updateReady,
     this.loginImage,
   });
 
@@ -421,6 +428,9 @@ class FarmaErpPdvApp extends StatelessWidget {
   /// Colunas que cada usuário escolheu nas tabelas de consulta (vale em todas as telas e janelas).
   final TableLayoutStore? tableLayouts;
 
+  /// Versão baixada esperando a instalação: faixa de aviso no topo de todas as telas.
+  final ValueListenable<String?>? updateReady;
+
   @override
   Widget build(BuildContext context) {
     final settings = display;
@@ -435,7 +445,9 @@ class FarmaErpPdvApp extends StatelessWidget {
       builder: (context, child) {
         final base = child ?? const SizedBox.shrink();
         final layouts = tableLayouts;
-        final content = layouts == null ? base : PdvTableLayouts(store: layouts, child: base);
+        final tables = layouts == null ? base : PdvTableLayouts(store: layouts, child: base);
+        final ready = updateReady;
+        final content = ready == null ? tables : UpdateBanner(readyVersion: ready, child: tables);
         return settings == null ? content : settings.apply(context, content);
       },
       home: pos == null || database == null
