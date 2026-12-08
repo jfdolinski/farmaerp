@@ -330,6 +330,46 @@ class ControlledRelease {
     );
   }
 
+  /// Receita lançada no orçamento (no formato de [toJson]), para o caixa reaproveitar. Devolve null
+  /// quando ela não vale mais: receita vencida ou incompleta, ou lote sem saldo ([batch] null).
+  /// Ganha um id novo: a do orçamento nunca virou dispensação.
+  static ControlledRelease? fromQuote(
+    Map<String, dynamic> json, {
+    required ControlledBatch? batch,
+    required LocalUserRef pharmacist,
+    required DateTime today,
+  }) {
+    String text(String key) => json[key]?.toString() ?? '';
+    try {
+      if (json['status'] == 'pending') {
+        return ControlledRelease.pending(reason: text('pending_reason'), pharmacist: pharmacist);
+      }
+      if (batch == null) return null;
+      final type = PrescriptionType.values.where((t) => t.code == json['prescription_type']).firstOrNull;
+      if (type == null) return null;
+      final form = PrescriptionForm(
+        type: type,
+        number: text('prescription_number'),
+        date: DateTime.tryParse(text('prescription_date')),
+        prescriberName: text('prescriber_name'),
+        prescriberCouncil: json['prescriber_council']?.toString() ?? 'CRM',
+        prescriberNumber: text('prescriber_number'),
+        prescriberState: text('prescriber_state'),
+        buyerName: text('buyer_name'),
+        buyerDocumentType: json['buyer_document_type']?.toString() ?? 'rg',
+        buyerDocument: text('buyer_document'),
+        buyerIssuer: text('buyer_issuer'),
+        buyerState: text('buyer_state'),
+        patientName: text('patient_name'),
+        patientAge: int.tryParse(text('patient_age')),
+        patientSex: json['patient_sex']?.toString(),
+      );
+      return ControlledRelease.complete(form: form, batch: batch, pharmacist: pharmacist, today: today);
+    } on PosException {
+      return null;
+    }
+  }
+
   /// Objeto que sobe com o item da venda. Tem dados pessoais: vai só pela outbox, nunca para o log.
   Map<String, Object?> toJson() {
     final data = form;

@@ -10,6 +10,7 @@ import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 import 'pos_dialogs.dart';
+import 'controlled_mark.dart';
 
 /// Situação da anotação ou da encomenda, como a loja lê.
 String purchaseRequestStatusText(Map<String, dynamic> request) => switch (request['status']) {
@@ -282,7 +283,13 @@ class _PurchaseRequestDialogState extends State<_PurchaseRequestDialog> {
             key: Key('request-result-${product.code}'),
             dense: true,
             selected: index == _highlight,
-            title: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Row(
+              spacing: 6,
+              children: [
+                if (product.controlledClass case final controlledClass?) ControlledMark(controlledClass: controlledClass, size: 18),
+                Flexible(child: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
             subtitle: Text('Código ${product.code} · Estoque ${formatMilli(product.stockMilli < 0 ? 0 : product.stockMilli)}'),
             onTap: () => _pick(product),
           ),

@@ -723,6 +723,8 @@ SaleDraft buildQuote({
   final seller = cart.seller;
   if (seller == null) throw const PosException('FA881');
   if (cardNumber != null && (cardNumber < 1 || cardNumber > 9999)) throw const PosException('FA882');
+  // Controlado só sai do orçamento com a receita lançada (o caixa reaproveita).
+  if (cart.lines.any((line) => line.product.controlledClass != null && line.controlled == null)) throw const PosException('FA986');
   const uuid = Uuid();
   double money(int cents) => cents / 100;
   final items = [
@@ -745,6 +747,10 @@ SaleDraft buildQuote({
                 'supervisor_id': cart.lines[index].zeroStockRelease!.supervisorId,
                 'stock': cart.lines[index].zeroStockRelease!.stockMilli == null ? null : cart.lines[index].zeroStockRelease!.stockMilli! / 1000,
               },
+        // Receita e lote do controlado: o caixa reaproveita enquanto valerem. Tem dados pessoais:
+        // vai só pela outbox, nunca para o log.
+        'batch_id': cart.lines[index].controlled?.batch?.id,
+        'controlled': cart.lines[index].controlled?.toJson(),
       },
   ];
   return SaleDraft(
