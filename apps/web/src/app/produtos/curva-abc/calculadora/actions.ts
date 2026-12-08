@@ -5,6 +5,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { parseDecimal } from "../format";
 import type { AverageDetail, AverageInput, AverageSimulation } from "./average-logic";
 import type { CalculatorInput, Simulation } from "./logic";
+import type { CoverageDays, CoverageList, MinMaxSimulation, MinMaxStatus } from "./minmax-logic";
 
 export type SimulationResult = { ok: true; data: Simulation } | { ok: false; error: ApiError };
 
@@ -60,4 +61,35 @@ export async function productAverageDetail(branchId: string, productId: string, 
   const path = `/admin/product-abc/average/${encodeURIComponent(branchId)}/${encodeURIComponent(productId)}`;
   const result = await apiFetch<AverageDetail>(path, { method: "POST", body: averageBody(input) });
   return result.ok ? { ok: true, data: result.data } : averageFailure(result.error);
+}
+
+export type MinMaxResult = { ok: true; data: MinMaxSimulation } | { ok: false; error: ApiError };
+export type CoverageResult = { ok: true; data: CoverageList; filled?: number } | { ok: false; error: ApiError };
+
+/** Simula o estoque mínimo e máximo da filial pela média limpa e pelos dias de cobertura. Nada é gravado. */
+export async function simulateStockMinMax(branchId: string, input: AverageInput, status: MinMaxStatus | ""): Promise<MinMaxResult> {
+  const body = { ...averageBody(input), search: input.search.trim().slice(0, 100), status };
+  const result = await apiFetch<MinMaxSimulation>(`/admin/product-abc/minmax/${encodeURIComponent(branchId)}`, { method: "POST", body });
+  return result.ok ? { ok: true, data: result.data } : averageFailure(result.error);
+}
+
+async function coverageList(branchId: string, filled?: number): Promise<CoverageResult> {
+  const list = await apiFetch<CoverageList>(`/admin/product-abc/coverage/${encodeURIComponent(branchId)}`);
+  return list.ok ? { ok: true, data: list.data, filled } : averageFailure(list.error);
+}
+
+/**
+ * Grava os dias de cobertura da subcategoria: da rede (scope "group") ou a exceção da filial. Sem dias,
+ * tira o cadastro. Devolve a lista atualizada.
+ */
+export async function saveStockCoverage(branchId: string, categoryId: string, scope: "group" | "branch", days: CoverageDays | null): Promise<CoverageResult> {
+  const body = { branchId: scope === "branch" ? branchId : null, days };
+  const result = await apiFetch(`/admin/product-abc/coverage/${encodeURIComponent(categoryId)}`, { method: "PUT", body });
+  return result.ok ? coverageList(branchId) : averageFailure(result.error);
+}
+
+/** Dá os dias informados a toda subcategoria da rede que ainda não tem dias. Devolve a lista atualizada. */
+export async function fillStockCoverage(branchId: string, days: CoverageDays): Promise<CoverageResult> {
+  const result = await apiFetch<{ filled: number }>("/admin/product-abc/coverage/fill", { method: "POST", body: { days } });
+  return result.ok ? coverageList(branchId, result.data.filled) : averageFailure(result.error);
 }
