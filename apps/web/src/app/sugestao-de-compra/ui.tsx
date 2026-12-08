@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { type Adjustments, groupBySupplier, money, packText, quantityOf, quantityProblem, type Suggestion, suggestionCsv, suggestionSteps, type SupplierGroup } from "./logic";
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import type { ApiError } from "@/lib/api";
+import { ErrorNotice } from "../error-notice";
+import { createPurchaseOrder } from "../pedidos-de-compra/actions";
+import { type Adjustments, groupBySupplier, money, orderItems, packText, quantityOf, quantityProblem, type Suggestion, suggestionCsv, suggestionSteps, type SupplierGroup } from "./logic";
 import base from "../terminais/page.module.css";
 import styles from "../produtos/curva-abc/calculadora/calculator.module.css";
 
@@ -17,9 +21,16 @@ function download(name: string, content: string) {
   URL.revokeObjectURL(url);
 }
 const fileName = (branch: string, supplier?: string) =>
-  `sugestao-de-compra-${[branch, supplier].filter(Boolean).join("-").normalize("NFD").replace(/[^\w-]+/g, "-").toLowerCase()}.csv`;
+  `sugestao-de-compra-${[branch, supplier].filter(Boolean).join("-").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").toLowerCase()}.csv`;
 
-export function SuggestionList({ suggestion, branchName }: { suggestion: Suggestion; branchName: string }) {
+interface ListProps {
+  suggestion: Suggestion;
+  branchId: string;
+  branchName: string;
+  canOrder: boolean;
+}
+
+export function SuggestionList({ suggestion, branchId, branchName, canOrder }: ListProps) {
   const [adjustments, setAdjustments] = useState<Adjustments>({ quantities: {}, removed: {} });
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -72,7 +83,7 @@ export function SuggestionList({ suggestion, branchName }: { suggestion: Suggest
         <p className={base.hint}>
           {suggestion.listed < suggestion.total && `Filtro ligado: ${suggestion.listed} de ${suggestion.total} produtos da sugestão. `}
           {suggestion.listed > suggestion.products.length && `Mostrando os primeiros ${suggestion.products.length}; filtre por fornecedor para ver os demais. `}
-          Os ajustes valem só nesta conferência e somem ao sair da página.
+          Os ajustes valem só nesta conferência e somem ao sair da página{canOrder ? ", a não ser que você grave o pedido do fornecedor" : ""}.
         </p>
         <div className={base.inline}>
           <button type="button" disabled={kept === 0} onClick={() => download(fileName(branchName), suggestionCsv(groups, adjustments))}>
@@ -91,6 +102,8 @@ export function SuggestionList({ suggestion, branchName }: { suggestion: Suggest
           key={group.key}
           group={group}
           adjustments={adjustments}
+          branchId={branchId}
+          canOrder={canOrder}
           selected={selected}
           onSelect={setSelected}
           onQuantity={setQuantity}
@@ -154,6 +167,8 @@ export function SuggestionList({ suggestion, branchName }: { suggestion: Suggest
 interface CardProps {
   group: SupplierGroup;
   adjustments: Adjustments;
+  branchId: string;
+  canOrder: boolean;
   selected: string | null;
   onSelect: (id: string) => void;
   onQuantity: (id: string, value: string) => void;
@@ -161,7 +176,18 @@ interface CardProps {
   onExport: () => void;
 }
 
-function SupplierCard({ group, adjustments, selected, onSelect, onQuantity, onRemove, onExport }: CardProps) {
+function SupplierCard({ group, adjustments, branchId, canOrder, selected, onSelect, onQuantity, onRemove, onExport }: CardProps) {
+  const [saved, setSaved] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError>();
+  const [pending, start] = useTransition();
+  const invalid = group.products.some((product) => quantityProblem(adjustments.quantities[product.id]) !== null);
+  const drafted = group.products.filter((product) => product.drafted > 0).length;
+  const saveOrder = () =>
+    start(async () => {
+      const result = await createPurchaseOrder(branchId, group.supplierId ?? "", orderItems(group, adjustments), "/sugestao-de-compra");
+      setError(result.ok ? undefined : result.error);
+      if (result.ok) setSaved(result.id);
+    });
   return (
     <section className={base.card}>
       <h2>{group.name}</h2>
@@ -210,7 +236,15 @@ function SupplierCard({ group, adjustments, selected, onSelect, onQuantity, onRe
                   </td>
                   <td>{product.curve ?? "—"}</td>
                   <td className={styles.number}>{number(product.stock)}</td>
-                  <td className={styles.number}>{product.incoming === 0 ? "—" : number(product.incoming)}</td>
+                  <td className={styles.number}>
+                    {product.incoming === 0 ? "—" : number(product.incoming)}
+                    {product.drafted > 0 && (
+                      <>
+                        <br />
+                        <small>{number(product.drafted)} em rascunho</small>
+                      </>
+                    )}
+                  </td>
                   <td className={styles.number}>
                     {number(product.minimum)}
                     {product.locked && " (travado)"}
@@ -245,7 +279,31 @@ function SupplierCard({ group, adjustments, selected, onSelect, onQuantity, onRe
         <button type="button" onClick={onExport}>
           Exportar planilha {group.supplierId ? "deste fornecedor" : "destes produtos"}
         </button>
+        {canOrder && group.supplierId && !saved && (
+          <button type="button" disabled={pending || invalid} onClick={saveOrder}>
+            Gravar pedido deste fornecedor
+          </button>
+        )}
       </div>
+      <ErrorNotice error={error} />
+      {saved && (
+        <p className={base.success} role="status">
+          Pedido gravado como rascunho com as quantidades acima. <Link href={`/pedidos-de-compra/${saved}`}>Abrir o pedido</Link> para
+          conferir e marcar como enviado.
+        </p>
+      )}
+      {canOrder && !saved && drafted > 0 && (
+        <p className={base.hint}>
+          {drafted === 1 ? "1 produto já está" : `${drafted} produtos já estão`} em rascunho de pedido. Rascunho não conta como mercadoria a
+          caminho: confira em <Link href={`/pedidos-de-compra?filial=${branchId}&situacao=draft`}>Pedidos de compra</Link> antes de gravar outro.
+        </p>
+      )}
+      {canOrder && !group.supplierId && (
+        <p className={base.hint}>
+          Produto sem fornecedor não entra em pedido por aqui: abra um pedido à mão em{" "}
+          <Link href={`/pedidos-de-compra?filial=${branchId}`}>Pedidos de compra</Link> e escolha o fornecedor.
+        </p>
+      )}
     </section>
   );
 }

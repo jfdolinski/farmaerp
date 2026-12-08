@@ -419,3 +419,13 @@
     top: 52px;
   }
 }
+
+/* Na impressão (pedido de compra, fatura) sai só o conteúdo da página. */
+@media print {
+  .sidebar,
+  .topbar,
+  .menuButton,
+  .scrim {
+    display: none !important;
+  }
+}

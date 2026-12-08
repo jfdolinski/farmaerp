@@ -514,6 +514,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe números inteiros de 0 a 9.999.999, com o mínimo até o máximo.',
     retryable: false,
   ),
+  'FA256': ErrorCatalogEntry(
+    code: 'FA256',
+    message: 'Os dados do pedido de compra são inválidos.',
+    action: 'Confira o fornecedor e os produtos: cada produto uma vez só, com quantidade maior que zero. Para enviar, o pedido precisa ter ao menos um produto.',
+    retryable: false,
+  ),
+  'FA257': ErrorCatalogEntry(
+    code: 'FA257',
+    message: 'A situação do pedido de compra não permite esta operação.',
+    action: 'Atualize a página para ver a situação atual do pedido.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
