@@ -53,6 +53,10 @@ export interface OrderItem {
   unitCost: number | null;
   total: number | null;
   stock: number;
+  /** Quantidade encomendada por clientes que este produto atende. */
+  customerOrder: number;
+  /** A loja anotou este produto para compra. */
+  noted: boolean;
 }
 
 export interface OrderEvent {
@@ -135,6 +139,8 @@ export interface DraftLine {
   quantity: string;
   pack: number | null;
   unitCost: number | null;
+  /** Encomenda de cliente ou anotação da loja que o produto atende. */
+  remark?: string | null;
 }
 
 /** Os itens para gravar, ou o aviso do que impede. */
@@ -168,14 +174,19 @@ const cell = (value: string | number | null) => {
   return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
+/** "Encomenda de cliente", "Anotado pela loja", os dois ou nada: para o comprador não cortar o item. */
+export function itemRemark(item: Pick<OrderItem, "customerOrder" | "noted">): string | null {
+  return [item.customerOrder > 0 ? "Encomenda de cliente" : null, item.noted ? "Anotado pela loja" : null].filter(Boolean).join(" e ") || null;
+}
+
 /** A planilha do pedido (CSV com ponto e vírgula, para o Excel em português), para mandar ao fornecedor. */
 export function orderCsv(order: Pick<Order, "number" | "supplierName" | "items">): string {
-  const lines = [["Pedido", "Fornecedor", "Código", "Código do fornecedor", "Código de barras", "Produto", "Caixas", "Unidades por caixa", "Quantidade (un)", "Último custo (un)", "Total"]];
+  const lines = [["Pedido", "Fornecedor", "Código", "Código do fornecedor", "Código de barras", "Produto", "Caixas", "Unidades por caixa", "Quantidade (un)", "Último custo (un)", "Total", "Observação"]];
   for (const item of order.items) {
     const packs = item.quantity / item.pack;
     lines.push([
       order.number, order.supplierName, item.code, item.supplierCode, item.barcode, item.name,
-      item.pack === 1 || !Number.isInteger(packs) ? null : packs, item.pack, item.quantity, item.unitCost, item.total,
+      item.pack === 1 || !Number.isInteger(packs) ? null : packs, item.pack, item.quantity, item.unitCost, item.total, itemRemark(item),
     ].map(cell));
   }
   return `﻿${lines.map((line) => line.join(";")).join("\r\n")}\r\n`;

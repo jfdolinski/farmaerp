@@ -493,7 +493,9 @@
       "purchase_order_id_uuid_v7_check",
       "purchase_order_item_id_uuid_v7_check",
       "purchase_order_receipt_id_uuid_v7_check",
-      "purchase_order_event_id_uuid_v7_check"
+      "purchase_order_event_id_uuid_v7_check",
+      "purchase_request_id_uuid_v7_check",
+      "purchase_request_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6656,6 +6658,32 @@
   "FA257": {
     "message": "A situação do pedido de compra não permite esta operação.",
     "action": "Atualize a página para ver a situação atual do pedido.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA258": {
+    "message": "Os dados da anotação ou da encomenda são inválidos.",
+    "action": "Escolha o produto. Na encomenda, informe também o cliente e a quantidade, maior que zero. O recado e o motivo têm até 300 caracteres.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_request_kind_check",
+      "purchase_request_quantity_check",
+      "purchase_request_note_check",
+      "purchase_request_status_check",
+      "purchase_request_dismiss_reason_check",
+      "purchase_request_kind_data_check",
+      "purchase_request_dismiss_check",
+      "purchase_request_delivered_check",
+      "purchase_request_event_kind_check"
+    ]
+  },
+  "FA259": {
+    "message": "A situação da anotação ou da encomenda não permite esta operação.",
+    "action": "Atualize a página para ver a situação atual.",
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,

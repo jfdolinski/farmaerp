@@ -22,9 +22,17 @@ export interface SuggestionProduct {
   ordered: number;
   /** Quanto do produto já está em rascunho de pedido (não conta como a caminho). */
   drafted: number;
-  minimum: number;
-  maximum: number;
+  /** Vazios: produto sem mínimo e máximo gravados, que entrou por encomenda ou anotação. */
+  minimum: number | null;
+  maximum: number | null;
   locked: boolean;
+  /** O que falta pelo mínimo e máximo, sem as encomendas. */
+  baseNeeded: number;
+  /** Quantidade encomendada por clientes, aguardando compra. */
+  requested: number;
+  customerOrders: number;
+  notes: number;
+  requests: SuggestionRequest[];
   needed: number;
   pack: number;
   packs: number;
@@ -35,7 +43,23 @@ export interface SuggestionProduct {
   surplus: { branchId: string; branchName: string; quantity: number }[];
 }
 
+/** Encomenda de cliente ou anotação de compra que aguarda compra. */
+export interface SuggestionRequest {
+  id: string;
+  kind: "note" | "customer_order";
+  quantity: number | null;
+  customerName: string | null;
+  note: string | null;
+  requestedBy: string | null;
+  createdAt: string;
+}
+
 export interface Suggestion {
+  /** Encomendas e anotações da filial que aguardam compra. */
+  customerOrders: number;
+  notes: number;
+  /** Produtos só anotados, sem o que comprar pela conta: a quantidade vem zerada. */
+  noted: SuggestionProduct[];
   total: number;
   withoutSupplier: number;
   estimatedTotal: number;
@@ -115,14 +139,46 @@ export function orderItems(group: SupplierGroup, adjustments: Adjustments): { pr
   return group.products.map((product) => ({ productId: product.id, quantity: quantityOf(product, adjustments) }));
 }
 
+/** "Encomenda" e "Anotado": os selos do produto para o comprador. */
+export function requestTags(product: Pick<SuggestionProduct, "customerOrders" | "notes">): string[] {
+  return [product.customerOrders > 0 ? "Encomenda" : null, product.notes > 0 ? "Anotado" : null].filter((tag): tag is string => tag !== null);
+}
+
+/** O lançamento por extenso, para o comprador: quem pediu, quanto e o recado. */
+export function requestText(request: SuggestionRequest): string {
+  const by = request.requestedBy ? `, lançada por ${request.requestedBy}` : "";
+  const note = request.note ? `: "${request.note}"` : "";
+  if (request.kind === "note") return `Anotação${by}${note}`;
+  const customer = request.customerName ?? "cliente";
+  return `Encomenda de ${decimal(request.quantity ?? 0)} un para ${customer}${by}${note}`;
+}
+
 /** A conta do produto, por extenso. */
 export function suggestionSteps(product: SuggestionProduct): { label: string; formula: string }[] {
   const available = product.stock + product.incoming;
   const steps = [
     { label: "Estoque disponível", formula: `${decimal(product.stock)} em estoque + ${decimal(product.incoming)} a caminho${incomingNote(product)} = ${decimal(available)}` },
-    { label: "Entra na sugestão", formula: `${decimal(available)} está no mínimo (${decimal(product.minimum)}) ou abaixo dele${product.locked ? "; mínimo e máximo travados à mão" : ""}` },
-    { label: "Falta para o máximo", formula: `${decimal(product.maximum)} − ${decimal(available)} = ${decimal(product.needed)}` },
   ];
+  if (product.minimum === null || product.maximum === null) {
+    steps.push({ label: "Mínimo e máximo", formula: "Sem mínimo e máximo gravados nesta filial: pela conta não compraria" });
+  } else if (product.baseNeeded > 0) {
+    steps.push(
+      { label: "Entra na sugestão", formula: `${decimal(available)} está no mínimo (${decimal(product.minimum)}) ou abaixo dele${product.locked ? "; mínimo e máximo travados à mão" : ""}` },
+      { label: "Falta para o máximo", formula: `${decimal(product.maximum)} − ${decimal(available)} = ${decimal(product.baseNeeded)}` },
+    );
+  } else {
+    steps.push({ label: "Mínimo e máximo", formula: `Pelo mínimo (${decimal(product.minimum)}) e máximo (${decimal(product.maximum)}) não compraria agora` });
+  }
+  if (product.requested > 0) {
+    steps.push({
+      label: product.customerOrders === 1 ? "Encomenda de cliente" : `${product.customerOrders} encomendas de clientes`,
+      formula: `${decimal(product.baseNeeded)} + ${decimal(product.requested)} encomendado = ${decimal(product.needed)}`,
+    });
+  }
+  if (product.needed === 0) {
+    steps.push({ label: "Anotado pela loja", formula: "Sem quantidade sugerida: o comprador decide se inclui na compra" });
+    return steps;
+  }
   steps.push(
     product.pack === 1
       ? { label: "Embalagem", formula: `Comprado por unidade: ${decimal(product.suggested)} un` }
@@ -138,7 +194,7 @@ const cell = (value: string | number | null) => {
 
 /** A planilha (CSV com ponto e vírgula, para o Excel em português) dos produtos que continuam na lista. */
 export function suggestionCsv(groups: SupplierGroup[], adjustments: Adjustments): string {
-  const lines = [["Fornecedor", "Código", "Código do fornecedor", "Código de barras", "Produto", "Caixas", "Unidades por caixa", "Quantidade (un)", "Último custo (un)", "Total"]];
+  const lines = [["Fornecedor", "Código", "Código do fornecedor", "Código de barras", "Produto", "Caixas", "Unidades por caixa", "Quantidade (un)", "Último custo (un)", "Total", "Observação"]];
   for (const group of groups) {
     for (const product of group.products) {
       const quantity = quantityOf(product, adjustments);
@@ -147,6 +203,7 @@ export function suggestionCsv(groups: SupplierGroup[], adjustments: Adjustments)
         group.name, product.code, product.supplierCode, product.barcode, product.name,
         product.pack === 1 || !Number.isInteger(packs) ? null : packs, product.pack, quantity, product.lastCost,
         product.lastCost === null ? null : Math.round(quantity * product.lastCost * 100) / 100,
+        [product.customerOrders > 0 ? "Encomenda de cliente" : null, product.notes > 0 ? "Anotado pela loja" : null].filter(Boolean).join(" e ") || null,
       ].map(cell));
     }
   }
