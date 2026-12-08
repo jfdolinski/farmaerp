@@ -13,6 +13,7 @@ import 'caps_finders.dart';
 import 'controlled_test.dart' show seeded, synced, user;
 import 'controlled_test.dart' as controlled;
 import 'pos_test.dart' show FakePrinter, hashFor;
+import 'menu_helper.dart';
 
 const updaterId = '019a0000-0000-7000-8000-0000000000e1';
 
@@ -133,6 +134,7 @@ void main() {
     updater
       ..next = UpdateCheck.ready
       ..downloads = '0.2.140';
+    await openMenuOf(tester, 'update-open');
     await tester.tap(find.byKey(const Key('update-open')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('update-dialog')), findsOneWidget);

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'cash_test.dart' show operatorId, seeded, synced;
 import 'cash_test.dart' as base;
 import 'pos_test.dart' show FakePrinter, hashFor;
+import 'menu_helper.dart';
 
 // Atalho do PDV para a retaguarda (Ctrl+W): o PDV pede à central o endereço de uso único de quem
 // está no caixa e o abre no navegador do computador, sem mexer na venda em andamento.
@@ -135,6 +136,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     await tester.pumpAndSettle();
 
+    await openMenuOf(tester, 'web-open');
     await tester.tap(find.byKey(const Key('web-open')));
     await tester.pumpAndSettle();
     expect(opened, hasLength(1));
@@ -148,7 +150,8 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, online: false)));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextButton>(find.descendant(of: find.byKey(const Key('web-open')), matching: find.byType(TextButton))).onPressed, isNull);
+    await openMenuOf(tester, 'web-open');
+    expect(menuItem(tester, 'web-open').onPressed, isNull);
   });
 
   testWidgets('PDV sem a ligação com a central não mostra o botão', (tester) async {
@@ -159,6 +162,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: bare)));
     await tester.pumpAndSettle();
+    await openMenuOf(tester, 'web-open');
     expect(find.byKey(const Key('web-open')), findsNothing);
   });
 }

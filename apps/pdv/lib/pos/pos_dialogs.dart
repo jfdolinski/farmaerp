@@ -374,6 +374,7 @@ class _MarginPanelState extends State<MarginPanel> {
   final _pin = TextEditingController();
   final _codeFocus = FocusNode();
   final _pinFocus = FocusNode();
+  final _approveFocus = FocusNode();
 
   @override
   void initState() {
@@ -389,6 +390,7 @@ class _MarginPanelState extends State<MarginPanel> {
     _pin.dispose();
     _codeFocus.dispose();
     _pinFocus.dispose();
+    _approveFocus.dispose();
     super.dispose();
   }
 
@@ -411,15 +413,7 @@ class _MarginPanelState extends State<MarginPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Esta venda está abaixo da margem mínima da loja.',
-              key: Key('margin-title'),
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const Text(
-              'Reveja os descontos, ou quem tem "Liberar venda abaixo da margem mínima" digita o código e o PIN. '
-              'Fica registrado para conferência.',
-            ),
+            // O aviso da margem fica só em cima, acima dos itens: aqui, só quem libera.
             Row(
               children: [
                 Expanded(
@@ -439,7 +433,8 @@ class _MarginPanelState extends State<MarginPanel> {
                     key: const Key('margin-pin'),
                     controller: _pin,
                     focusNode: _pinFocus,
-                    onSubmitted: (_) => _approve(),
+                    // Enter no PIN leva ao Liberar; outro Enter libera.
+                    onSubmitted: (_) => _approveFocus.requestFocus(),
                     obscureText: true,
                     decoration: const InputDecoration(labelText: 'PIN'),
                     keyboardType: TextInputType.number,
@@ -481,6 +476,7 @@ class _MarginPanelState extends State<MarginPanel> {
                 ),
                 FilledButton(
                   key: const Key('margin-approve'),
+                  focusNode: _approveFocus,
                   onPressed: widget.controller.busy ? null : _approve,
                   child: const Text('Liberar'),
                 ),

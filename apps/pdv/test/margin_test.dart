@@ -4,6 +4,7 @@ import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'caps_finders.dart';
@@ -180,14 +181,19 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     await tester.pump();
     expect(find.byKey(const Key('margin-panel')), findsOneWidget);
-    expect(findText('Esta venda está abaixo da margem mínima da loja.'), findsWidgets);
+    // O aviso aparece uma vez só (em cima, acima dos itens); o painel não repete o texto.
+    expect(findText('Esta venda está abaixo da margem mínima da loja.'), findsOneWidget);
     expect(find.textContaining('7,00'), findsNothing);
     expect(find.textContaining('30%'), findsNothing);
     await tester.enterText(find.byKey(const Key('margin-code')), '2');
     await tester.enterText(find.byKey(const Key('margin-pin')), '2468');
     await tester.ensureVisible(find.byKey(const Key('margin-approve')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('margin-approve')));
+    // Enter no PIN leva o foco ao Liberar; outro Enter libera.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('margin-approve'))).focusNode!.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('margin-panel')), findsNothing);

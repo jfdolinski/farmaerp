@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'auth_test.dart' as auth_fixture;
 import 'auth_test.dart' show seeded, faceId, anyId, managerId;
 import 'pos_test.dart' show FakePrinter, hashFor;
+import 'menu_helper.dart';
 
 /// Rosto falso em posição de frente (os pontos do modelo de referência, ampliados).
 FaceBox frontal({double yaw = 0, double size = 200}) {
@@ -521,6 +522,7 @@ void main() {
       // Operador já dentro: a câmera da entrada não abre.
       await tester.runAsync(() => controller.login('3', '2468'));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, face: face)));
+      await openMenuOf(tester, 'face-enroll-open');
       await tester.tap(find.byKey(const Key('face-enroll-open')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('enroll-enroller-code')), '3');
