@@ -27,6 +27,7 @@ import { SngpcService } from './sngpc/sngpc.service.js';
 import { AbcController } from './customers/abc.controller.js';
 import { AbcService } from './customers/abc.service.js';
 import { ProductAbcController } from './catalog/product-abc.controller.js';
+import { PurchaseSuggestionController } from './purchases/purchase-suggestion.controller.js';
 import { SuppliersController } from './purchases/suppliers.controller.js';
 import { AllExceptionsFilter } from './observability/all-exceptions.filter.js';
 import { AppLogger, createPinoLogger } from './observability/app-logger.js';
@@ -138,6 +139,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TechnicalResponsibleController,
     AgreementsController,
     AgreementInvoicesController,
+    PurchaseSuggestionController,
     SuppliersController,
     PurchaseInvoicesController,
     PayablesController,
