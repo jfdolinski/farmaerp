@@ -3265,7 +3265,12 @@ class LocalDatabase {
             }
           }
         case 'credit_payment' when payload['customer_id'] == customerId:
-          events.add({'kind': 'payment', 'at': payload['received_at'], 'amount': payload['amount']});
+          events.add({
+            'kind': 'payment',
+            'at': payload['received_at'],
+            'amount': payload['amount'],
+            'installment_ids': payload['installment_ids'],
+          });
         case 'sale_return' when payload['destination'] == 'store_credit':
           final sale = _db.select('SELECT customer_id FROM sale WHERE id = ?', [uuidBytes(payload['sale_id'] as String)]);
           final owner = sale.isEmpty || sale.first['customer_id'] == null ? null : uuidText(sale.first['customer_id'] as List<int>);

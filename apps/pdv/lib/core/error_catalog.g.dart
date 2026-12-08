@@ -754,6 +754,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o NCM com os 8 números (pode ter pontos).',
     retryable: false,
   ),
+  'FA296': ErrorCatalogEntry(
+    code: 'FA296',
+    message: 'Nenhuma parcela marcada para receber.',
+    action: 'Marque na tabela as parcelas que o cliente vai pagar e aperte F10.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

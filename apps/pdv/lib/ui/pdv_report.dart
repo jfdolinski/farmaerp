@@ -106,6 +106,14 @@ class PdvTable extends StatefulWidget {
     this.fill = false,
     this.layoutKey,
     this.cellLeading,
+    this.sortable = false,
+    this.sortKeys,
+    this.checked,
+    this.onCheck,
+    this.onCheckAll,
+    this.checkEnabled,
+    this.checkKeys,
+    this.mirrored = false,
   });
 
   final String title;
@@ -131,9 +139,34 @@ class PdvTable extends StatefulWidget {
   /// Ícone antes do texto de uma célula (linha, coluna), como a marca de controlado no produto.
   final Widget? Function(int row, int column)? cellLeading;
 
+  /// Clicar no cabeçalho ordena por aquela coluna (de novo: inverte). Sem clique, a ordem de [rows].
+  final bool sortable;
+
+  /// Valor de cada célula para ordenar (número, data AAAA-MM-DD), na mesma forma de [rows]. Sem
+  /// ele, ordena pelo texto (colunas de número pelo número do texto).
+  final List<List<Comparable<dynamic>?>>? sortKeys;
+
+  /// Linhas marcadas (pelo índice em [rows]). Com ele, a tabela ganha a coluna de marcar e o clique
+  /// na linha marca ou desmarca ([onCheck]).
+  final Set<int>? checked;
+  final ValueChanged<int>? onCheck;
+
+  /// Marcar ou desmarcar todas (a caixa do cabeçalho).
+  final ValueChanged<bool>? onCheckAll;
+
+  /// Linha que pode ser marcada. Sem ele, todas.
+  final bool Function(int row)? checkEnabled;
+  final List<Key>? checkKeys;
+
+  /// Colunas da direita para a esquerda: a primeira (e a de marcar) fica na ponta direita.
+  final bool mirrored;
+
   @override
   State<PdvTable> createState() => _PdvTableState();
 }
+
+/// Coluna da caixa de marcar (fora das colunas de dados e da escolha do usuário).
+const _checkColumn = -1;
 
 class _PdvTableState extends State<PdvTable> {
   final _horizontal = ScrollController();
@@ -173,31 +206,120 @@ class _PdvTableState extends State<PdvTable> {
     return text.length > 24 ? Tooltip(message: text, waitDuration: const Duration(milliseconds: 500), child: box) : box;
   }
 
-  Widget _table(List<int> visible) => DataTable(
-        showCheckboxColumn: false,
-        // Letra e espaços pequenos para caber todas as colunas em telas pequenas.
-        columnSpacing: 12,
-        horizontalMargin: 10,
-        headingRowHeight: 32,
-        dataRowMinHeight: 30,
-        dataRowMaxHeight: 40,
-        headingTextStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
-        dataTextStyle: const TextStyle(fontSize: 12, color: PdvColors.ink),
-        columns: [
-          for (final i in visible) DataColumn(label: Text(widget.columns[i]), numeric: widget.numeric.contains(i)),
-        ],
-        rows: [
-          for (var r = 0; r < widget.rows.length; r += 1)
-            DataRow(
-              selected: widget.selected == r,
-              onSelectChanged: widget.onSelect == null ? null : (_) => widget.onSelect!(r),
-              cells: [
-                for (final c in visible)
-                  DataCell(_cell(c < widget.rows[r].length ? widget.rows[r][c] : '', r, c, c == visible.first)),
-              ],
+  Widget _table(List<int> visible) {
+    final checking = widget.checked != null;
+    var order = <int>[if (checking) _checkColumn, ...visible];
+    if (widget.mirrored) order = order.reversed.toList();
+    final rows = _rowOrder();
+    final sortAt = _sortColumn == null ? -1 : order.indexOf(_sortColumn!);
+    return DataTable(
+      showCheckboxColumn: false,
+      // Letra e espaços pequenos para caber todas as colunas em telas pequenas.
+      columnSpacing: 12,
+      horizontalMargin: 10,
+      headingRowHeight: 32,
+      dataRowMinHeight: 30,
+      dataRowMaxHeight: 40,
+      headingTextStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
+      dataTextStyle: const TextStyle(fontSize: 12, color: PdvColors.ink),
+      sortColumnIndex: sortAt < 0 ? null : sortAt,
+      sortAscending: _ascending,
+      columns: [
+        for (final i in order)
+          if (i == _checkColumn)
+            DataColumn(label: _checkAll())
+          else
+            DataColumn(
+              label: Text(widget.columns[i]),
+              numeric: widget.numeric.contains(i),
+              onSort: widget.sortable ? (_, _) => _sortBy(i) : null,
             ),
-        ],
-      );
+      ],
+      rows: [
+        for (final r in rows)
+          DataRow(
+            selected: widget.selected == r || (widget.checked?.contains(r) ?? false),
+            onSelectChanged: checking
+                ? (_canCheck(r) && widget.onCheck != null ? (_) => widget.onCheck!(r) : null)
+                : (widget.onSelect == null ? null : (_) => widget.onSelect!(r)),
+            cells: [
+              for (final c in order)
+                if (c == _checkColumn)
+                  DataCell(
+                    Checkbox(
+                      key: widget.checkKeys?[r],
+                      value: widget.checked!.contains(r),
+                      onChanged: _canCheck(r) && widget.onCheck != null ? (_) => widget.onCheck!(r) : null,
+                    ),
+                  )
+                else
+                  DataCell(_cell(c < widget.rows[r].length ? widget.rows[r][c] : '', r, c, c == visible.first)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  bool _canCheck(int row) => widget.checkEnabled?.call(row) ?? true;
+
+  /// Caixa do cabeçalho: marcada quando todas as que podem estão marcadas.
+  Widget _checkAll() {
+    final enabled = [for (var r = 0; r < widget.rows.length; r += 1) if (_canCheck(r)) r];
+    final all = enabled.isNotEmpty && enabled.every(widget.checked!.contains);
+    return Checkbox(
+      key: const Key('pdv-table-check-all'),
+      value: all,
+      onChanged: widget.onCheckAll == null || enabled.isEmpty ? null : (_) => widget.onCheckAll!(!all),
+    );
+  }
+
+  /// Coluna e sentido da ordenação escolhidos no cabeçalho (nulo: a ordem de [PdvTable.rows]).
+  int? _sortColumn;
+  bool _ascending = true;
+
+  void _sortBy(int column) => setState(() {
+    if (_sortColumn == column) {
+      _ascending = !_ascending;
+    } else {
+      _sortColumn = column;
+      _ascending = true;
+    }
+  });
+
+  /// Valor da célula para ordenar: o informado, o número do texto (colunas de número) ou o texto.
+  Comparable<dynamic>? _sortValue(int row, int column) {
+    final given = widget.sortKeys;
+    if (given != null && row < given.length && column < given[row].length) return given[row][column];
+    final text = column < widget.rows[row].length ? widget.rows[row][column] : '';
+    if (widget.numeric.contains(column)) {
+      final digits = text.replaceAll(RegExp(r'[^\d,\-]'), '').replaceAll(',', '.');
+      return num.tryParse(digits);
+    }
+    return text.toLowerCase();
+  }
+
+  /// Ordem das linhas na tela (índices de [PdvTable.rows]). Vazio por último; empate, a ordem original.
+  List<int> _rowOrder() {
+    final all = [for (var r = 0; r < widget.rows.length; r += 1) r];
+    final column = _sortColumn;
+    if (column == null || column >= widget.columns.length) return all;
+    all.sort((a, b) {
+      final x = _sortValue(a, column);
+      final y = _sortValue(b, column);
+      int result;
+      if (x == null && y == null) {
+        result = 0;
+      } else if (x == null) {
+        return 1;
+      } else if (y == null) {
+        return -1;
+      } else {
+        result = _ascending ? x.compareTo(y) : y.compareTo(x);
+      }
+      return result != 0 ? result : a.compareTo(b);
+    });
+    return all;
+  }
 
   /// A tabela ocupa o quadro todo; se não couber, rola para o lado (e, com [PdvTable.fill], para baixo).
   Widget _scrolling(List<int> visible) => LayoutBuilder(
@@ -243,8 +365,18 @@ class _PdvTableState extends State<PdvTable> {
         },
       );
 
+  /// A tabela espelhada já abriu rolada para a direita (onde ficam a primeira coluna e a de marcar).
+  bool _atRightEnd = false;
+
   @override
   Widget build(BuildContext context) {
+    if (widget.mirrored && !_atRightEnd) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_horizontal.hasClients) return;
+        _atRightEnd = true;
+        _horizontal.jumpTo(_horizontal.position.maxScrollExtent);
+      });
+    }
     final store = widget.layoutKey == null ? null : PdvTableLayouts.of(context);
     final editable = store != null && store.available;
     final body = widget.rows.isEmpty

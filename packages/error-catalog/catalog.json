@@ -7125,5 +7125,13 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA296": {
+    "message": "Nenhuma parcela marcada para receber.",
+    "action": "Marque na tabela as parcelas que o cliente vai pagar e aperte F10.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

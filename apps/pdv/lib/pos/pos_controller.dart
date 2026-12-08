@@ -24,6 +24,7 @@ import 'cash.dart';
 import 'controlled.dart';
 import 'credit.dart';
 import 'credit_engine.dart';
+import 'credit_receipt.dart';
 import 'danfe_printer.dart';
 import 'pin.dart';
 import 'pix.dart';
@@ -2654,14 +2655,62 @@ class PosController extends ChangeNotifier {
     return (name: row['name']! as String, code: row['code']! as int, account: account);
   }
 
-  /// Recebe parcelas do crediário: grava na outbox e imprime o comprovante. O caixa precisa estar
-  /// sem venda em andamento.
+  /// Cliente do crediário para a tela de recebimento (cadastro, crediário com o que não subiu e números).
+  CreditCustomerInfo? creditCustomerInfo(String customerId) {
+    final row = database.customerById(customerId);
+    final account = row == null ? null : creditAccountOf(customerId, CreditAccount.fromJson(row['credit']));
+    return row == null || account == null ? null : CreditCustomerInfo.fromRow(row, account);
+  }
+
+  /// Clientes com crediário no terminal para a lista do recebimento, com os dados do cadastro.
+  List<CreditCustomerInfo> creditReceiptCustomers(String query) => [
+    for (final customer in creditCustomers(query))
+      ?creditCustomerInfo(customer.id),
+  ];
+
+  /// Cliente do atendimento, se tiver crediário: a tela de recebimento já abre nele.
+  String? get creditReceiptCustomerId {
+    final customer = cart.customer;
+    return customer == null || creditCustomerInfo(customer.id) == null ? null : customer.id;
+  }
+
+  /// Recebe parcelas do crediário numa forma só, abatendo da mais antiga (o recebimento de antes).
   Future<bool> receiveCredit({
     required String customerId,
     required int amountCents,
     required String method,
     String? cardBrand,
     String? authorizationCode,
+  }) => receiveCreditPayments(
+    customerId: customerId,
+    payments: [(method: method, amountCents: amountCents, cardBrand: cardBrand, authorizationCode: authorizationCode)],
+  );
+
+  /// Quanto as parcelas marcadas valem hoje (multa e juros incluídos). Sem marcação, tudo em aberto.
+  int creditSelectedCents(CreditAccount account, Set<String>? installmentIds) {
+    final today = creditToday;
+    return account.installments
+        .where((state) => installmentIds == null || installmentIds.contains(state.id))
+        .fold(0, (sum, state) => sum + creditPosition(state, today, account.policy).totalCents);
+  }
+
+  /// Troco de um recebimento: o que passa do valor das parcelas, só se houver dinheiro que cubra.
+  /// Nulo quando passa e o dinheiro não cobre (cartão ou PIX acima do devido).
+  int? creditChangeCents(int dueCents, List<CreditReceiptPayment> payments) {
+    final paid = payments.fold(0, (sum, payment) => sum + payment.amountCents);
+    if (paid <= dueCents) return 0;
+    final cash = payments.where((payment) => payment.method == 'cash').fold(0, (sum, payment) => sum + payment.amountCents);
+    return paid - dueCents <= cash ? paid - dueCents : null;
+  }
+
+  /// Recebe parcelas do crediário: uma ou mais formas, abatendo só nas parcelas marcadas
+  /// ([installmentIds]; nulo: em todas, da mais antiga). O que passa, no dinheiro, vira troco. Grava
+  /// na outbox (um recebimento por forma, todos com o mesmo receipt_id) e imprime o comprovante. O
+  /// caixa precisa estar sem venda em andamento.
+  Future<bool> receiveCreditPayments({
+    required String customerId,
+    required List<CreditReceiptPayment> payments,
+    Set<String>? installmentIds,
   }) async {
     final current = operator;
     final open = session;
@@ -2671,41 +2720,94 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       if (!cart.isEmpty || paying) throw const PosException('FA998');
-      if (!countedMethods.containsKey(method)) throw const PosException('FA972');
+      if (payments.isEmpty || payments.any((p) => !countedMethods.containsKey(p.method) || p.amountCents <= 0)) {
+        throw const PosException('FA972');
+      }
       final found = creditForReceipt(customerId);
       if (found == null) throw const PosException('FA834');
+      final account = found.account;
       final today = creditToday;
-      final summary = found.account.summary(today);
-      if (amountCents <= 0) throw const PosException('FA972');
-      if (amountCents > summary.totalOpenCents) throw const PosException('FA844');
-      final allocation = creditAllocate(found.account.installments, amountCents, today, found.account.policy);
+      final ids = installmentIds;
+      if (ids != null) {
+        final selectable = {for (final state in account.installments) if (!state.pending) state.id};
+        if (ids.isEmpty || !ids.every(selectable.contains)) throw const PosException('FA296');
+      }
+      final due = creditSelectedCents(account, ids);
+      final change = creditChangeCents(due, payments);
+      if (change == null) throw const PosException('FA844');
+      // O troco sai do dinheiro (do último lançado para o primeiro).
+      var changeLeft = change;
+      final net = [
+        for (final payment in payments.reversed)
+          () {
+            if (payment.method != 'cash' || changeLeft == 0) return payment;
+            final cut = payment.amountCents < changeLeft ? payment.amountCents : changeLeft;
+            changeLeft -= cut;
+            return (
+              method: payment.method,
+              amountCents: payment.amountCents - cut,
+              cardBrand: payment.cardBrand,
+              authorizationCode: payment.authorizationCode,
+            );
+          }(),
+      ].reversed.where((payment) => payment.amountCents > 0).toList();
+      final receivedCents = net.fold(0, (sum, payment) => sum + payment.amountCents);
+      if (receivedCents <= 0) throw const PosException('FA972');
       final now = _clock();
-      database.saveCreditPayment({
-        'id': const Uuid().v7(),
-        'cash_session_id': open.id,
-        'customer_id': customerId,
-        'received_by': current.id,
-        'received_at': now.toUtc().toIso8601String(),
-        'method': method,
-        'amount': amountCents / 100,
-        'card_brand': cardBrand?.trim().isEmpty ?? true ? null : cardBrand!.trim(),
-        'authorization_code': authorizationCode?.trim().isEmpty ?? true ? null : authorizationCode!.trim(),
-      }, now: now);
-      final after = creditApplyPayment(found.account.installments, amountCents, today, found.account.policy);
-      final remaining = after.fold(0, (sum, state) => sum + creditPosition(state, today, found.account.policy).totalCents);
-      logger?.info('Recebimento do crediário', fields: {'customer_code': found.code, 'method': method});
-      info = 'Recebimento de ${formatCents(amountCents)} do crediário de ${found.name} registrado.';
+      final receiptId = const Uuid().v7();
+      var states = account.installments;
+      var charges = 0;
+      var principal = 0;
+      String? clean(String? text) => text == null || text.trim().isEmpty ? null : text.trim();
+      database.transaction(() {
+        for (final payment in net) {
+          final card = payment.method == 'credit_card' || payment.method == 'debit_card';
+          final allocation = creditAllocate(
+            ids == null ? states : [for (final state in states) if (ids.contains(state.id)) state],
+            payment.amountCents,
+            today,
+            account.policy,
+          );
+          charges += allocation.allocations.fold(0, (sum, a) => sum + a.feeCents + a.interestCents);
+          principal += allocation.allocations.fold(0, (sum, a) => sum + a.principalCents);
+          states = creditApplyPayment(states, payment.amountCents, today, account.policy, only: ids);
+          database.saveCreditPayment({
+            'id': const Uuid().v7(),
+            'cash_session_id': open.id,
+            'customer_id': customerId,
+            'received_by': current.id,
+            'received_at': now.toUtc().toIso8601String(),
+            'method': payment.method,
+            'amount': payment.amountCents / 100,
+            'card_brand': card ? clean(payment.cardBrand) : null,
+            'authorization_code': card || payment.method == 'pix' ? clean(payment.authorizationCode) : null,
+            'receipt_id': receiptId,
+            if (ids != null) 'installment_ids': [...ids],
+          }, now: now);
+        }
+      });
+      final remaining = states.fold(0, (sum, state) => sum + creditPosition(state, today, account.policy).totalCents);
+      logger?.info('Recebimento do crediário', fields: {
+        'customer_code': found.code,
+        'methods': [for (final payment in net) payment.method].join(','),
+        'installments': ids?.length,
+      });
+      info = 'Recebimento de ${formatCents(receivedCents)} do crediário de ${found.name} registrado.'
+          '${change > 0 ? ' Troco: ${formatCents(change)}.' : ''}';
       onSaleSaved?.call();
       final lines = buildCreditPaymentReceipt(
         fiscal: database.fiscal,
         customerName: found.name,
         customerCode: found.code,
-        amountCents: amountCents,
-        methodLabel: countedMethods[method]!,
-        chargesCents: allocation.allocations.fold(0, (sum, a) => sum + a.feeCents + a.interestCents),
-        principalCents: allocation.allocations.fold(0, (sum, a) => sum + a.principalCents),
+        amountCents: receivedCents,
+        methodLabel: net.length == 1
+            ? countedMethods[net.single.method]!
+            : [for (final payment in net) '${countedMethods[payment.method]} ${formatCents(payment.amountCents)}'].join(' + '),
+        changeCents: change,
+        chargesCents: charges,
+        principalCents: principal,
         remainingCents: remaining,
-        nextDue: [for (final state in (after..sort((a, b) => a.dueDate.compareTo(b.dueDate))).take(3)) (dueDate: state.dueDate, openCents: state.principalOpenCents)],
+        nextDue: [for (final state in ([...states]..sort((a, b) => a.dueDate.compareTo(b.dueDate))).take(3)) (dueDate: state.dueDate, openCents: state.principalOpenCents)],
         operatorName: current.name,
         at: now,
         terminalNumber: terminalNumber() ?? 0,

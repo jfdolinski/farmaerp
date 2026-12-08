@@ -1,14 +1,23 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
+import '../core/error_display.dart';
 import '../face/face_widgets.dart';
+import '../local/local_database.dart' show LocalPaymentForm;
 import '../ui/caps.dart';
 import '../ui/pdv_window.dart';
 import '../ui/keys_hint.dart';
+import '../ui/pdv_motion.dart';
+import '../ui/pdv_report.dart';
+import '../ui/pdv_theme.dart';
+import '../ui/qr_code.dart';
 import 'cash.dart';
 import 'credit.dart';
+import 'credit_engine.dart';
+import 'credit_receipt.dart';
 import 'focus_kit.dart';
 import 'money.dart';
+import 'pix.dart';
 import 'pos_controller.dart';
 import 'remote_release.dart';
 
@@ -27,10 +36,10 @@ Widget _notice(BuildContext context, PosController controller) {
   );
 }
 
-String _brDay(String day) => day.split('-').reversed.join('/');
-
-/// Recebimento de parcelas do crediário, em qualquer loja: escolhe o cliente, vê o que está em aberto
-/// (com multa e juros de hoje), informa o valor e a forma. Sai o comprovante.
+/// Recebimento de parcelas do crediário, em qualquer loja. Abre no cliente do atendimento (se ele
+/// tiver crediário); senão, na lista dos clientes com crediário. No cliente: os números em cartões e
+/// as contas a receber por produto, em ordem de vencimento; o operador marca as parcelas e aperta F10
+/// para as formas de pagamento. Sai o comprovante.
 Future<void> showCreditReceiptDialog(BuildContext context, PosController controller) {
   controller.clearNotice();
   return showDialog<void>(context: context, builder: (_) => _CreditReceiptDialog(controller: controller));
@@ -47,153 +56,589 @@ class _CreditReceiptDialog extends StatefulWidget {
 
 class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   final _search = TextEditingController();
-  final _amount = TextEditingController();
-  final _brand = TextEditingController();
-  final _authorization = TextEditingController();
-  final _amountFocus = FocusNode();
-  ({String id, String name, int code})? _customer;
-  CreditSummary? _summary;
-  String _method = 'cash';
+  final _focus = FocusNode();
+  String? _customerId;
+
+  /// Parcelas marcadas (pelo id da parcela).
+  final _checked = <String>{};
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _customerId = widget.controller.creditReceiptCustomerId;
+  }
 
   @override
   void dispose() {
-    for (final field in [_search, _amount, _brand, _authorization]) {
-      field.dispose();
-    }
-    _amountFocus.dispose();
+    _search.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  void _choose(({String id, String name, int code}) customer) {
-    final found = widget.controller.creditForReceipt(customer.id);
+  void _choose(String customerId) {
     setState(() {
-      _customer = customer;
-      _summary = found?.account.summary(widget.controller.creditToday);
-      _amount.text = formatCents(_summary?.totalOpenCents ?? 0).replaceFirst('R\$ ', '');
+      _customerId = customerId;
+      _checked.clear();
+      _error = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _amountFocus.requestFocus();
-      selectAllText(_amount);
+      if (mounted) _focus.requestFocus();
     });
   }
 
-  Future<void> _confirm() async {
-    final customer = _customer;
-    final cents = parseCents(_amount.text);
-    if (customer == null || cents == null) return;
-    final card = _method == 'credit_card' || _method == 'debit_card';
-    final done = await widget.controller.receiveCredit(
-      customerId: customer.id,
-      amountCents: cents,
-      method: _method,
-      cardBrand: card ? _brand.text : null,
-      authorizationCode: card ? _authorization.text : null,
-    );
+  Future<void> _pay(CreditCustomerInfo info) async {
+    if (_checked.isEmpty) {
+      final display = ErrorDisplay.fromCode('FA296');
+      setState(() => _error = '${display.message} ${display.action}');
+      return;
+    }
+    setState(() => _error = null);
+    final done = await showCreditPaymentDialog(context, widget.controller, info, {..._checked});
     if (done && mounted) Navigator.of(context).pop();
+  }
+
+  Widget _customerList(PosController controller) {
+    final today = controller.creditToday;
+    final customers = controller.creditReceiptCustomers(_search.text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        TextField(
+          key: const Key('credit-search'),
+          controller: _search,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Cliente (nome ou código)'),
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) {
+            if (customers.length == 1) _choose(customers.single.id);
+          },
+        ),
+        Expanded(
+          child: PdvTable(
+            key: const Key('credit-customers'),
+            layoutKey: 'credit.customers',
+            title: 'Clientes com crediário',
+            empty: 'Nenhum cliente com crediário encontrado neste terminal.',
+            fill: true,
+            sortable: true,
+            columns: const ['Código', 'Nome', 'CPF/CNPJ', 'Idade', 'Telefone', 'Endereço', 'Curva ABC', 'Grupo', 'Em aberto', 'Situação'],
+            numeric: const {0, 3, 8},
+            rowKeys: [for (final info in customers) Key('credit-customer-${info.code}')],
+            onSelect: (row) => _choose(customers[row].id),
+            rows: [
+              for (final info in customers)
+                () {
+                  final summary = info.account.summary(today);
+                  final age = info.ageOn(today);
+                  return [
+                    '${info.code}',
+                    info.name,
+                    info.documentMasked ?? '',
+                    age == null ? '' : '$age',
+                    info.phone ?? '',
+                    info.address ?? '',
+                    info.abcCurve ?? '',
+                    info.groupName ?? '',
+                    formatCents(summary.totalOpenCents),
+                    info.situation(summary),
+                  ];
+                }(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _figures(PosController controller, CreditCustomerInfo info, CreditSummary summary) {
+    final today = controller.creditToday;
+    final stats = info.account.stats;
+    final overdue = [for (final item in summary.positions) if (item.state.dueDate.compareTo(today) < 0) item];
+    final upcoming = [for (final item in summary.positions) if (item.state.dueDate.compareTo(today) >= 0) item];
+    int total(List<({InstallmentState state, CreditPosition position})> items) =>
+        items.fold(0, (sum, item) => sum + item.position.totalCents);
+    String count(int n) => '$n ${n == 1 ? 'parcela' : 'parcelas'}';
+    final days = stats.avgPaymentDays;
+    final birthday = info.daysToBirthday(today);
+    final situation = info.situation(summary);
+    return [
+      PdvFigure(
+        key: const Key('credit-figure-payment-time'),
+        label: 'Tempo médio de pagamento',
+        value: days == null
+            ? 'Sem histórico'
+            : days.abs() < 0.05
+            ? 'No vencimento'
+            : '${formatDays(days.abs())} ${days > 0 ? 'depois' : 'antes'}',
+        detail: days == null ? 'Nenhuma parcela paga em 12 meses' : '${count(stats.paidInstallments)} pagas em 12 meses',
+        muted: days == null,
+        warning: days != null && days > 0,
+      ),
+      PdvFigure(
+        key: const Key('credit-figure-open'),
+        label: 'Total a pagar',
+        value: formatCents(summary.totalOpenCents),
+        detail: count(summary.positions.length),
+      ),
+      PdvFigure(
+        key: const Key('credit-figure-selected'),
+        label: 'Total selecionado',
+        value: formatCents(controller.creditSelectedCents(info.account, _checked)),
+        detail: count(_checked.length),
+        accent: _checked.isEmpty ? null : PdvColors.ok,
+      ),
+      PdvFigure(
+        key: const Key('credit-figure-overdue'),
+        label: 'Vencidas',
+        value: formatCents(total(overdue)),
+        detail: count(overdue.length),
+        warning: overdue.isNotEmpty,
+      ),
+      PdvFigure(key: const Key('credit-figure-upcoming'), label: 'A vencer', value: formatCents(total(upcoming)), detail: count(upcoming.length)),
+      PdvFigure(
+        key: const Key('credit-figure-curve'),
+        label: 'Curva ABC',
+        value: info.abcCurve ?? 'Sem curva',
+        muted: info.abcCurve == null,
+        detail: info.groupName == null ? null : 'Grupo ${info.groupName}',
+      ),
+      PdvFigure(
+        key: const Key('credit-figure-birthday'),
+        label: 'Aniversário',
+        value: birthday == null
+            ? 'Sem data'
+            : birthday == 0
+            ? 'Hoje'
+            : 'Em $birthday ${birthday == 1 ? 'dia' : 'dias'}',
+        muted: birthday == null,
+        detail: info.birthDate == null ? null : '${brDay(info.birthDate!).substring(0, 5)} · ${info.ageOn(today)} anos',
+      ),
+      // A regra do score ainda vai ser definida: o cartão fica reservado.
+      const PdvFigure(key: Key('credit-figure-score'), label: 'Score', value: '—', muted: true, detail: 'Regra a definir'),
+      PdvFigure(
+        key: const Key('credit-figure-situation'),
+        label: 'Situação',
+        value: situation,
+        warning: situation != 'Em dia',
+        detail: 'Limite ${formatCents(info.account.limitCents)}',
+      ),
+      PdvFigure(
+        key: const Key('credit-figure-ticket'),
+        label: 'Ticket médio',
+        value: stats.avgTicketCents == null ? 'Sem compras' : formatCents(stats.avgTicketCents!),
+        muted: stats.avgTicketCents == null,
+        detail: '${stats.salesCount} ${stats.salesCount == 1 ? 'compra' : 'compras'} em 12 meses',
+      ),
+    ];
+  }
+
+  Widget _customer(PosController controller, CreditCustomerInfo info) {
+    final today = controller.creditToday;
+    final summary = info.account.summary(today);
+    final lines = creditReceiptLines(info.account, today);
+    final figures = _figures(controller, info, summary);
+    void toggle(String id) => setState(() {
+      if (!_checked.remove(id)) _checked.add(id);
+      _error = null;
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _notice(context, controller),
+        PdvFigureGrid(
+          children: [
+            for (var i = 0; i < figures.length; i += 1) PdvAppear(delay: PdvMotion.stagger * i, child: figures[i]),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (_error != null)
+          Container(
+            key: const Key('credit-receipt-error'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            margin: const EdgeInsets.only(bottom: 8),
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Text(_error!),
+          ),
+        Expanded(
+          child: PdvTable(
+            key: const Key('credit-receivable'),
+            layoutKey: 'credit.receivable',
+            title: 'Contas a receber',
+            empty: 'Nada em aberto no crediário.',
+            fill: true,
+            sortable: true,
+            mirrored: true,
+            columns: creditReceiptColumns,
+            numeric: creditReceiptNumeric,
+            rows: [for (final line in lines) line.cells],
+            sortKeys: [for (final line in lines) line.sortKeys],
+            checked: {
+              for (var i = 0; i < lines.length; i += 1)
+                if (_checked.contains(lines[i].installmentId)) i,
+            },
+            checkEnabled: (row) => !lines[row].state.pending,
+            checkKeys: [for (var i = 0; i < lines.length; i += 1) Key('credit-check-$i')],
+            onCheck: (row) => toggle(lines[row].installmentId),
+            onCheckAll: (all) => setState(() {
+              _error = null;
+              if (all) {
+                _checked.addAll([for (final line in lines) if (!line.state.pending) line.installmentId]);
+              } else {
+                _checked.clear();
+              }
+            }),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final summary = _summary;
-    final customers = _customer == null ? controller.creditCustomers(_search.text) : const <({String id, String name, int code})>[];
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final id = _customerId;
+        final info = id == null ? null : controller.creditCustomerInfo(id);
+        if (info == null) {
+          return PdvWindow(
+            key: const Key('credit-receipt-dialog'),
+            title: 'Receber crediário',
+            subtitle: 'Escolha o cliente: aparecem os clientes com crediário neste terminal.',
+            scroll: false,
+            content: _customerList(controller),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+            ],
+          );
+        }
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.f10): () => _pay(info),
+          },
+          child: Focus(
+            focusNode: _focus,
+            autofocus: true,
+            child: PdvWindow(
+              key: const Key('credit-receipt-dialog'),
+              title: 'Receber crediário de ${info.name}',
+              subtitle: info.phone == null && info.address == null ? null : [?info.phone, ?info.address].join(' · '),
+              tags: [
+                'Código ${info.code}',
+                ?info.documentMasked,
+                if (info.ageOn(controller.creditToday) case final age?) '$age anos',
+              ],
+              scroll: false,
+              content: _customer(controller, info),
+              actions: [
+                TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+                TextButton(
+                  key: const Key('credit-other-customer'),
+                  onPressed: () => setState(() {
+                    _customerId = null;
+                    _checked.clear();
+                    _error = null;
+                  }),
+                  child: const Text('Outro cliente'),
+                ),
+                FilledButton(
+                  key: const Key('credit-pay'),
+                  onPressed: controller.busy ? null : () => _pay(info),
+                  child: const Text('Formas de pagamento (F10)'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Dias com uma casa quando quebrado: "3 dias", "2,5 dias", "1 dia".
+String formatDays(double days) {
+  final whole = days == days.roundToDouble();
+  final text = whole ? days.round().toString() : days.toStringAsFixed(1).replaceAll('.', ',');
+  return '$text ${whole && days.round() == 1 ? 'dia' : 'dias'}';
+}
+
+/// Formas de pagamento do recebimento, como na venda: lança uma ou mais formas (dinheiro com troco,
+/// cartão com bandeira e autorização, Pix com QR Code). Lançado o que cobre as parcelas marcadas,
+/// recebe na hora; com menos, o botão Receber abate o que foi pago. Devolve verdadeiro se recebeu.
+Future<bool> showCreditPaymentDialog(
+  BuildContext context,
+  PosController controller,
+  CreditCustomerInfo info,
+  Set<String> installmentIds,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => _CreditPaymentDialog(controller: controller, info: info, installmentIds: installmentIds),
+    ) ??
+    false;
+
+class _CreditPaymentDialog extends StatefulWidget {
+  const _CreditPaymentDialog({required this.controller, required this.info, required this.installmentIds});
+
+  final PosController controller;
+  final CreditCustomerInfo info;
+  final Set<String> installmentIds;
+
+  @override
+  State<_CreditPaymentDialog> createState() => _CreditPaymentDialogState();
+}
+
+class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
+  final _amount = TextEditingController();
+  final _brand = TextEditingController();
+  final _authorization = TextEditingController();
+  final _amountFocus = FocusNode();
+  final _payments = <CreditReceiptPayment>[];
+  String _method = 'cash';
+  LocalPaymentForm? _form;
+  String? _error;
+
+  /// Formas cadastradas que valem no recebimento (dinheiro, cartões e Pix).
+  List<LocalPaymentForm> get _forms => [
+    for (final form in widget.controller.paymentForms)
+      if (countedMethods.containsKey(form.kind)) form,
+  ];
+
+  int get _dueCents => widget.controller.creditSelectedCents(widget.info.account, widget.installmentIds);
+  int get _paidCents => _payments.fold(0, (sum, payment) => sum + payment.amountCents);
+  int get _remainingCents => _dueCents - _paidCents > 0 ? _dueCents - _paidCents : 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final forms = _forms;
+    if (forms.isNotEmpty) _pick(forms.firstWhere((form) => form.kind == 'cash', orElse: () => forms.first));
+    _fillRemaining();
+    _amount.addListener(() {
+      if (_form?.pixQrCode == true && mounted) {
+        setState(() {});
+        _syncPix();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _brand.dispose();
+    _authorization.dispose();
+    _amountFocus.dispose();
+    // Saiu do pagamento: o tablet deixa de mostrar o QR.
+    widget.controller.pixCharge = null;
+    super.dispose();
+  }
+
+  void _pick(LocalPaymentForm form) {
+    _form = form;
+    _method = form.kind;
+    _brand.text = form.cardBrand ?? '';
+    _error = null;
+    _syncPix();
+  }
+
+  void _fillRemaining() {
+    _amount.text = formatCents(_remainingCents).replaceFirst('R\$ ', '');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _amountFocus.requestFocus();
+      selectAllText(_amount);
+    });
+  }
+
+  PixCharge? _pixCharge() {
+    final form = _form;
+    if (form == null || !form.pixQrCode) return null;
+    final cents = parseCents(_amount.text);
+    if (cents == null || cents <= 0) return null;
+    return PixCharge(key: form.pixKey!, receiver: form.pixName!, city: form.pixCity!, cents: cents, txid: widget.controller.pixTxid);
+  }
+
+  void _syncPix() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.controller.showPix(_pixCharge());
+    });
+  }
+
+  bool get _card => _method == 'credit_card' || _method == 'debit_card';
+
+  Future<void> _add() async {
+    final cents = parseCents(_amount.text);
+    if (cents == null || cents <= 0) {
+      setState(() => _error = 'Digite o valor recebido, por exemplo 50,00.');
+      return;
+    }
+    if (_form?.asksAuthorization == true && _authorization.text.trim().isEmpty) {
+      setState(() => _error = 'Digite o código de autorização da maquininha.');
+      return;
+    }
+    final next = [
+      ..._payments,
+      (method: _method, amountCents: cents, cardBrand: _card ? _brand.text : null, authorizationCode: _authorization.text),
+    ];
+    // Só o dinheiro pode passar do devido (vira troco).
+    if (widget.controller.creditChangeCents(_dueCents, next) == null) {
+      final display = ErrorDisplay.fromCode('FA844');
+      setState(() => _error = '${display.message} ${display.action}');
+      return;
+    }
+    setState(() {
+      _payments
+        ..clear()
+        ..addAll(next);
+      _error = null;
+      _authorization.clear();
+      _brand.text = _form?.cardBrand ?? '';
+    });
+    if (_paidCents >= _dueCents) {
+      await _receive();
+    } else {
+      _fillRemaining();
+    }
+  }
+
+  Future<void> _receive() async {
+    if (_payments.isEmpty) {
+      await _add();
+      return;
+    }
+    final done = await widget.controller.receiveCreditPayments(
+      customerId: widget.info.id,
+      payments: [..._payments],
+      installmentIds: widget.installmentIds,
+    );
+    if (!mounted) return;
+    if (done) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() {});
+    }
+  }
+
+  String _label(CreditReceiptPayment payment) => countedMethods[payment.method] ?? payment.method;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final forms = _forms;
+    final change = controller.creditChangeCents(_dueCents, _payments) ?? 0;
+    final pix = _pixCharge();
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => PdvWindow(
-        key: const Key('credit-receipt-dialog'),
-        title: 'Receber crediário',
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            // Folga entre os campos: o rótulo de cima não encosta no texto.
-            spacing: 10,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _notice(context, controller),
-              if (_customer == null) ...[
-                const Text('Busque o cliente pelo nome ou pelo código. Aparecem os clientes com crediário neste terminal.'),
-                TextField(
-                  key: const Key('credit-search'),
-                  controller: _search,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: 'Cliente'),
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (customers.isEmpty) const Text('Nenhum cliente com crediário encontrado.'),
-                for (final customer in customers)
-                  ListTile(
-                    key: Key('credit-customer-${customer.code}'),
-                    dense: true,
-                    title: Text(customer.name),
-                    subtitle: Text('Código ${customer.code}'),
-                    onTap: () => _choose(customer),
+        key: const Key('credit-payment-dialog'),
+        size: PdvWindowSize.compact,
+        title: 'Formas de pagamento',
+        subtitle: '${widget.info.name} · ${widget.installmentIds.length} '
+            '${widget.installmentIds.length == 1 ? 'parcela marcada' : 'parcelas marcadas'}',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            _notice(context, controller),
+            Text('Selecionado: ${formatCents(_dueCents)}', key: const Key('credit-pay-due'), style: Theme.of(context).textTheme.titleMedium),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final form in forms)
+                  ChoiceChip(
+                    key: Key('credit-form-${form.id}'),
+                    label: Text(form.name),
+                    selected: _form?.id == form.id,
+                    onSelected: (_) => setState(() => _pick(form)),
                   ),
-              ] else ...[
-                Text('${_customer!.code} · ${_customer!.name}', style: Theme.of(context).textTheme.titleMedium),
-                if (summary == null || summary.positions.isEmpty)
-                  const Text('Nada em aberto no crediário.')
-                else ...[
-                  for (final item in summary.positions)
-                    Text(
-                      'Vence ${_brDay(item.state.dueDate)}: ${formatCents(item.position.principalCents)}'
-                      '${item.position.feeCents + item.position.interestCents > 0 ? ' + multa e juros ${formatCents(item.position.feeCents + item.position.interestCents)}' : ''}',
+                if (forms.isEmpty)
+                  for (final entry in countedMethods.entries)
+                    ChoiceChip(
+                      key: Key('credit-method-${entry.key}'),
+                      label: Text(entry.value),
+                      selected: _method == entry.key,
+                      onSelected: (_) => setState(() {
+                        _form = null;
+                        _method = entry.key;
+                        _error = null;
+                      }),
                     ),
-                  Text(
-                    'Total em aberto hoje: ${formatCents(summary.totalOpenCents)}',
-                    key: const Key('credit-total-open'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final entry in countedMethods.entries)
-                      ChoiceChip(
-                        key: Key('credit-method-${entry.key}'),
-                        label: Text(entry.value),
-                        selected: _method == entry.key,
-                        onSelected: (_) => setState(() => _method = entry.key),
-                      ),
-                  ],
-                ),
-                NumberField(
-                  key: const Key('credit-amount'),
-                  controller: _amount,
-                  focusNode: _amountFocus,
-                  decimal: true,
-                  inputFormatters: _moneyInput,
-                  decoration: const InputDecoration(
-                    labelText: 'Valor recebido (R\$)',
-                    helperText: 'Abate primeiro multa e juros, depois a parcela mais antiga.',
-                  ),
-                  onSubmitted: (_) => _confirm(),
-                ),
-                if (_method == 'credit_card' || _method == 'debit_card') ...[
-                  TextField(controller: _brand, decoration: const InputDecoration(labelText: 'Bandeira (opcional)')),
-                  TextField(controller: _authorization, decoration: const InputDecoration(labelText: 'Autorização da maquininha (opcional)')),
-                ],
               ],
-            ],
-          ),
+            ),
+            NumberField(
+              key: const Key('credit-amount'),
+              controller: _amount,
+              focusNode: _amountFocus,
+              decimal: true,
+              inputFormatters: _moneyInput,
+              decoration: const InputDecoration(
+                labelText: 'Valor recebido (R\$)',
+                helperText: 'Abate primeiro multa e juros, depois as parcelas marcadas, da mais antiga.',
+              ),
+              onSubmitted: (_) => _add(),
+            ),
+            if (_card) TextField(controller: _brand, decoration: const InputDecoration(labelText: 'Bandeira (opcional)')),
+            if (_card || _form?.asksAuthorization == true)
+              TextField(
+                key: const Key('credit-authorization'),
+                controller: _authorization,
+                decoration: InputDecoration(
+                  labelText: _form?.asksAuthorization == true ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
+                ),
+                onSubmitted: (_) => _add(),
+              ),
+            if (pix != null)
+              Column(
+                children: [
+                  QrCodeView(pix.code, key: const Key('credit-pix-qr'), size: 200),
+                  Text('Pix de ${formatCents(pix.cents)} para ${pix.receiver}. Confira o comprovante antes de lançar.',
+                      textAlign: TextAlign.center),
+                ],
+              ),
+            if (_error != null)
+              Text(_error!, key: const Key('credit-pay-error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            for (var i = 0; i < _payments.length; i += 1)
+              Row(
+                key: Key('credit-paid-$i'),
+                children: [
+                  Expanded(child: Text(_label(_payments[i]))),
+                  Text(formatCents(_payments[i].amountCents)),
+                  IconButton(
+                    tooltip: 'Tirar esta forma',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(() {
+                      _payments.removeAt(i);
+                      _fillRemaining();
+                    }),
+                  ),
+                ],
+              ),
+            Text(
+              change > 0
+                  ? 'Troco: ${formatCents(change)}'
+                  : _paidCents == 0
+                  ? 'Falta: ${formatCents(_dueCents)}'
+                  : 'Lançado: ${formatCents(_paidCents)} · falta ${formatCents(_remainingCents)}',
+              key: const Key('credit-pay-status'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
         ),
         actions: [
-          const KeysHint(),
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
-          if (_customer != null)
-            TextButton(
-              onPressed: () => setState(() {
-                _customer = null;
-                _summary = null;
-              }),
-              child: const Text('Outro cliente'),
-            ),
-          if (_customer != null && (summary?.totalOpenCents ?? 0) > 0)
-            FilledButton(
-              key: const Key('credit-confirm'),
-              onPressed: controller.busy ? null : _confirm,
-              child: const Text('Receber'),
-            ),
+          const KeysHint(enter: 'lança a forma'),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Voltar')),
+          OutlinedButton(key: const Key('credit-pay-add'), onPressed: controller.busy ? null : _add, child: const Text('Lançar')),
+          FilledButton(
+            key: const Key('credit-confirm'),
+            onPressed: controller.busy || _payments.isEmpty ? null : _receive,
+            child: Text(_paidCents < _dueCents ? 'Receber ${formatCents(_paidCents)}' : 'Receber'),
+          ),
         ],
       ),
     );

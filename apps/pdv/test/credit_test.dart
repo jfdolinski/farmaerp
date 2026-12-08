@@ -1,10 +1,12 @@
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/credit.dart';
+import 'package:farmaerp_pdv/pos/credit_receipt.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,6 +44,8 @@ Map<String, Object?> credit({String status = 'active', List<Map<String, Object?>
 
 PullItem customer(Map<String, Object?>? creditData) => PullItem(type: 'customer', id: customerId, data: {
   'code': 1, 'person_type': 'individual', 'name': 'Cliente Demonstração', 'document': '11144477735', 'agreements': const [],
+  'birth_date': '1980-11-30', 'phone': '41999998888', 'street': 'Rua das Flores', 'street_number': '100', 'district': 'Centro',
+  'city': 'Curitiba', 'state': 'PR', 'abc_curve': 'A',
   'credit': creditData,
 });
 
@@ -222,7 +226,8 @@ void main() {
     final found = controller.creditForReceipt(customerId)!;
     // 10 dias de atraso: multa de R$ 1,00 e juros de R$ 0,17.
     expect(found.account.summary(controller.creditToday).totalOpenCents, 5117);
-    expect(await controller.receiveCredit(customerId: customerId, amountCents: 5118, method: 'cash'), isFalse);
+    // No PIX, não há troco: acima do devido, recusa (no dinheiro, o que passa vira troco).
+    expect(await controller.receiveCredit(customerId: customerId, amountCents: 5118, method: 'pix'), isFalse);
     expect(noticeCode(), 'FA844');
     final drawer = database.cashInDrawerCents(controller.session!.id);
     expect(await controller.receiveCredit(customerId: customerId, amountCents: 2000, method: 'cash'), isTrue);
@@ -313,30 +318,188 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('tela: receber crediário pela busca do cliente', (tester) async {
-    start(credit(installments: [
-      {'id': '019a0000-0000-7000-8000-000000000041', 'number': 1, 'due_date': '2026-12-10', 'amount': 50, 'principal_open': 50,
-       'fee_base': 50, 'fee_paid': 0, 'interest_open': 0, 'accrued_until': '2026-12-10'},
-    ]));
+  // Duas vendas da central e os números do cliente: a primeira com dois produtos e duas parcelas (uma
+  // vencida há 10 dias), a segunda com uma parcela.
+  const i1 = '019a0000-0000-7000-8000-000000000041';
+  const i2 = '019a0000-0000-7000-8000-000000000042';
+  const i3 = '019a0000-0000-7000-8000-000000000043';
+  const s1 = '019a0000-0000-7000-8000-000000000051';
+  const s2 = '019a0000-0000-7000-8000-000000000052';
+  Map<String, Object?> state(String id, String saleId, int number, String due, num amount) => {
+    'id': id, 'sale_id': saleId, 'number': number, 'due_date': due, 'amount': amount, 'principal_open': amount,
+    'fee_base': amount, 'fee_paid': 0, 'interest_open': 0, 'accrued_until': due,
+  };
+  Map<String, Object?> receivable() => {
+    ...credit(installments: [
+      state(i1, s1, 1, '2026-11-14', 50),
+      state(i2, s1, 2, '2026-12-14', 50),
+      state(i3, s2, 1, '2026-12-10', 30),
+    ]),
+    'credit_limit': 500,
+    'sales': [
+      {'sale_id': s1, 'code': '1-000101', 'sold_at': '2026-10-14T13:00:00Z', 'branch_name': 'Loja Centro', 'installment_count': 2,
+       'items': [
+         {'line': 1, 'product_id': dipirona, 'name': 'Dipirona 500 mg', 'quantity': 2, 'total': 60},
+         {'line': 2, 'product_id': dipirona, 'name': 'Vitamina C', 'quantity': 1, 'total': 40},
+       ]},
+      {'sale_id': s2, 'code': '1-000102', 'sold_at': '2026-11-10T13:00:00Z', 'branch_name': 'Loja Norte', 'installment_count': 1,
+       'items': [
+         {'line': 1, 'product_id': dipirona, 'name': 'Dipirona 500 mg', 'quantity': 1, 'total': 30},
+       ]},
+    ],
+    'stats': {'avg_payment_days': 2.5, 'paid_installments': 4, 'avg_ticket': 87.5, 'sales_count': 6, 'customer_group_name': 'Aposentados'},
+  };
+
+  test('cliente do recebimento: cadastro, números, linhas por produto e o que ainda não subiu', () async {
+    start(receivable());
+    await controller.login('3', '2468');
+    controller.openShift(10000);
+    final info = controller.creditCustomerInfo(customerId)!;
+    expect(info.documentMasked, '111.***.***-35');
+    expect(info.phone, '(41) 99999-8888');
+    expect(info.address, 'Rua das Flores, 100 - Centro - Curitiba/PR');
+    expect([info.abcCurve, info.groupName], ['A', 'Aposentados']);
+    expect(info.ageOn(controller.creditToday), 45);
+    expect(info.daysToBirthday(controller.creditToday), 6);
+    expect(info.situation(info.account.summary(controller.creditToday)), 'Atrasado 10 dias');
+    expect(info.account.stats.avgTicketCents, 8750);
+    expect(controller.creditReceiptCustomers('demonstra').map((c) => c.code), [1]);
+    // Uma linha por produto, em ordem de vencimento; o produto leva a parte dele na parcela.
+    final lines = creditReceiptLines(info.account, controller.creditToday);
+    expect([for (final line in lines) [line.cells[0], line.cells[1], line.cells[2], line.cells[5], line.cells[7], line.cells[13], line.cells[14]]], [
+      ['14/11/2026', '1/2', '1-000101', 'Dipirona 500 mg', r'R$ 30,00', '10', 'Vencida'],
+      ['14/11/2026', '1/2', '1-000101', 'Vitamina C', r'R$ 20,00', '10', 'Vencida'],
+      ['10/12/2026', '1/1', '1-000102', 'Dipirona 500 mg', r'R$ 30,00', '', 'A vencer'],
+      ['14/12/2026', '2/2', '1-000101', 'Dipirona 500 mg', r'R$ 30,00', '', 'A vencer'],
+      ['14/12/2026', '2/2', '1-000101', 'Vitamina C', r'R$ 20,00', '', 'A vencer'],
+    ]);
+    expect(lines.first.cells[12], r'R$ 51,17');
+    // Venda no crediário feita aqui e ainda não devolvida pela central: aparece, mas não dá para marcar.
+    controller.scan('7890000000017');
+    identify();
+    controller.startPayment();
+    controller.skipInvoiceDocument();
+    controller.addPayment(Payment(method: PaymentMethod.storeCredit, amountCents: 1000, installments: controller.creditPlan(1000, 1)));
+    await controller.finish();
+    final pending = creditReceiptLines(controller.creditCustomerInfo(customerId)!.account, controller.creditToday)
+        .where((line) => line.state.pending)
+        .toList();
+    expect(pending.single.cells.sublist(5, 6), ['Venda ainda não enviada']);
+    expect(pending.single.cells[14], 'Aguardando envio');
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId,
+      payments: [(method: 'cash', amountCents: 1000, cardBrand: null, authorizationCode: null)],
+      installmentIds: {pending.single.installmentId},
+    ), isFalse);
+    expect(noticeCode(), 'FA296');
+  });
+
+  test('recebimento das parcelas marcadas em duas formas, com troco; as outras ficam como estavam', () async {
+    start(receivable());
+    await controller.login('3', '2468');
+    controller.openShift(10000);
+    final account = controller.creditForReceipt(customerId)!.account;
+    expect(controller.creditSelectedCents(account, {i2, i3}), 8000);
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId,
+      payments: const [],
+      installmentIds: {i2},
+    ), isFalse);
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId,
+      payments: [(method: 'cash', amountCents: 100, cardBrand: null, authorizationCode: null)],
+      installmentIds: {},
+    ), isFalse);
+    expect(noticeCode(), 'FA296');
+    // Cartão acima do marcado: não há troco no cartão.
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId,
+      payments: [(method: 'credit_card', amountCents: 9000, cardBrand: 'Visa', authorizationCode: '123')],
+      installmentIds: {i2, i3},
+    ), isFalse);
+    expect(noticeCode(), 'FA844');
+    final drawer = database.cashInDrawerCents(controller.session!.id);
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId,
+      payments: [
+        (method: 'pix', amountCents: 3000, cardBrand: null, authorizationCode: null),
+        (method: 'cash', amountCents: 6000, cardBrand: null, authorizationCode: null),
+      ],
+      installmentIds: {i2, i3},
+    ), isTrue);
+    final sent = outbox('credit_payment');
+    expect(sent.map((p) => [p['method'], p['amount']]), [['pix', 30.0], ['cash', 50.0]]);
+    expect(sent.map((p) => p['receipt_id']).toSet(), hasLength(1));
+    expect(sent.every((p) => (p['installment_ids']! as List).toSet().containsAll([i2, i3])), isTrue);
+    // Na gaveta entra o dinheiro menos o troco.
+    expect(database.cashInDrawerCents(controller.session!.id) - drawer, 5000);
+    final receipt = printer.printed['crediario']!.map((line) => line.text).join('\n');
+    expect(receipt, contains('Troco'));
+    expect(receipt, contains('PIX R\$ 30,00 + Dinheiro R\$ 50,00'));
+    // Só a parcela vencida (não marcada) continua em aberto, com os mesmos encargos.
+    final after = controller.creditForReceipt(customerId)!.account;
+    expect(after.installments.map((s) => s.id), [i1]);
+    expect(after.summary(controller.creditToday).totalOpenCents, 5117);
+  });
+
+  testWidgets('tela: abre no cliente do atendimento, marca as parcelas, F10 e recebe', (tester) async {
+    start(receivable());
     await tester.runAsync(() async {
       await controller.login('3', '2468');
       controller.openShift(10000);
     });
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    identify();
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     await tester.tap(find.byKey(const Key('credit-receipt-open')));
     await tester.pumpAndSettle();
+    expect(findText('Receber crediário de Cliente Demonstração'), findsOneWidget);
+    expect(find.byKey(const Key('credit-figure-score')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('credit-figure-situation')), matching: findText('Atrasado 10 dias')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('credit-figure-birthday')), matching: findText('Em 6 dias')), findsOneWidget);
+    // Sem nada marcado, o F10 avisa.
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('credit-receipt-error')), findsOneWidget);
+    // Marca a parcela da segunda venda (3ª linha: uma linha por produto).
+    await tester.tap(find.byKey(const Key('credit-check-2')));
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const Key('credit-figure-selected')), matching: findText(r'R$ 30,00')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('credit-payment-dialog')), findsOneWidget);
+    expect(findText(r'Selecionado: R$ 30,00'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('credit-amount')), '50,00');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('credit-pay-add')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('credit-payment-dialog')), findsNothing);
+    expect(find.byKey(const Key('credit-receipt-dialog')), findsNothing);
+    final sent = outbox('credit_payment').single;
+    expect([sent['method'], sent['amount'], sent['installment_ids']], ['cash', 30.0, [i3]]);
+    expect(controller.info, contains(r'Troco: R$ 20,00'));
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('tela: sem cliente no atendimento, escolhe na lista com os dados do cadastro', (tester) async {
+    start(receivable());
+    await tester.runAsync(() async {
+      await controller.login('3', '2468');
+      controller.openShift(10000);
+    });
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await tester.tap(find.byKey(const Key('credit-receipt-open')));
+    await tester.pumpAndSettle();
+    expect(findText('111.***.***-35'), findsOneWidget);
+    expect(findText('(41) 99999-8888'), findsOneWidget);
+    expect(findText('Aposentados'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('credit-search')), 'demonstra');
     await tester.pump();
     await tester.tap(find.byKey(const Key('credit-customer-1')));
-    await tester.pump();
-    expect(findText(r'Total em aberto hoje: R$ 50,00'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('credit-amount')), '30,00');
-    await tester.tap(find.byKey(const Key('credit-confirm')));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('credit-receipt-dialog')), findsNothing);
-    expect(outbox('credit_payment').single, containsPair('amount', 30.0));
+    expect(findText('Receber crediário de Cliente Demonstração'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
 }

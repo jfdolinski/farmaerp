@@ -108,11 +108,14 @@ class InstallmentState {
     required this.interestOpenCents,
     required this.accruedUntil,
     this.number,
+    this.saleId,
+    this.pending = false,
   });
 
   factory InstallmentState.fromJson(Map<String, dynamic> json) => InstallmentState(
     id: '${json['id']}',
     number: (json['number'] as num?)?.toInt(),
+    saleId: json['sale_id'] as String?,
     dueDate: json['due_date'] as String,
     amountCents: _cents(json['amount']),
     principalOpenCents: _cents(json['principal_open']),
@@ -132,10 +135,19 @@ class InstallmentState {
   final int interestOpenCents;
   final String accruedUntil;
 
+  /// Venda que gerou a parcela (a central manda; nas vendas daqui ainda não enviadas, o id da venda).
+  final String? saleId;
+
+  /// Parcela de uma venda deste terminal que a central ainda não devolveu: ainda não tem o id da
+  /// central, então não dá para marcar no recebimento.
+  final bool pending;
+
   InstallmentState copyWith({int? principalOpenCents, int? feeBaseCents, int? feePaidCents, int? interestOpenCents, String? accruedUntil}) =>
       InstallmentState(
         id: id,
         number: number,
+        saleId: saleId,
+        pending: pending,
         dueDate: dueDate,
         amountCents: amountCents,
         principalOpenCents: principalOpenCents ?? this.principalOpenCents,
@@ -230,9 +242,16 @@ int _byDue(InstallmentState a, InstallmentState b) {
   return (allocations: result, excessCents: remaining);
 }
 
-/// Aplica um recebimento às parcelas, como a central fará: o que sobra em aberto depois dele.
-List<InstallmentState> creditApplyPayment(List<InstallmentState> states, int amountCents, String at, CreditPolicy policy) {
-  final result = creditAllocate(states, amountCents, at, policy);
+/// Aplica um recebimento às parcelas, como a central fará: o que sobra em aberto depois dele. Com
+/// [only], abate só nessas parcelas (as marcadas no recebimento); o resto fica como estava.
+List<InstallmentState> creditApplyPayment(
+  List<InstallmentState> states,
+  int amountCents,
+  String at,
+  CreditPolicy policy, {
+  Set<String>? only,
+}) {
+  final result = creditAllocate(only == null ? states : [for (final state in states) if (only.contains(state.id)) state], amountCents, at, policy);
   final byId = {for (final allocation in result.allocations) allocation.id: allocation};
   return [
     for (final state in states)

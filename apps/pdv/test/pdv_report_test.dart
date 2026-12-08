@@ -72,4 +72,72 @@ void main() {
     expect(find.byTooltip(long), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('tabela espelhada: a caixa de marcar e a primeira coluna na direita; ordena e marca', (tester) async {
+    final checked = <int>{};
+    final all = <bool>[];
+    await show(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => SingleChildScrollView(
+          child: PdvTable(
+            title: 'Contas',
+            empty: 'Nada',
+            columns: const ['Vencimento', 'Produto', 'Total'],
+            numeric: const {2},
+            sortable: true,
+            mirrored: true,
+            rows: const [
+              ['10/12/2026', 'Dipirona', 'R\$ 1.250,00'],
+              ['05/12/2026', 'Amoxicilina', 'R\$ 9,90'],
+              ['20/12/2026', 'Cetirizina', 'R\$ 30,00'],
+            ],
+            sortKeys: const [
+              ['2026-12-10', 'dipirona', 125000],
+              ['2026-12-05', 'amoxicilina', 990],
+              ['2026-12-20', 'cetirizina', 3000],
+            ],
+            checked: checked,
+            checkEnabled: (row) => row != 2,
+            checkKeys: const [Key('c0'), Key('c1'), Key('c2')],
+            onCheck: (row) => setState(() => checked.contains(row) ? checked.remove(row) : checked.add(row)),
+            onCheckAll: all.add,
+          ),
+        ),
+      ),
+      surface: const Size(1000, 600),
+    );
+    double x(String text) => tester.getCenter(find.text(text.toUpperCase())).dx;
+    double y(String text) => tester.getCenter(find.text(text.toUpperCase())).dy;
+    // Da direita para a esquerda: marcar, Vencimento, Produto, Total.
+    expect(tester.getCenter(find.byKey(const Key('c0'))).dx, greaterThan(x('Vencimento')));
+    expect(x('Vencimento'), greaterThan(x('Produto')));
+    expect(x('Produto'), greaterThan(x('Total')));
+    // Sem clique, a ordem recebida.
+    expect(y('Dipirona'), lessThan(y('Amoxicilina')));
+    // Pelo vencimento: o mais antigo primeiro; de novo, o contrário.
+    await tester.tap(find.text('VENCIMENTO'));
+    await tester.pumpAndSettle();
+    expect(y('Amoxicilina'), lessThan(y('Dipirona')));
+    expect(y('Dipirona'), lessThan(y('Cetirizina')));
+    await tester.tap(find.text('VENCIMENTO'));
+    await tester.pumpAndSettle();
+    expect(y('Cetirizina'), lessThan(y('Amoxicilina')));
+    // Total pelo valor (R$ 1.250,00 depois de R$ 30,00), não pelo texto.
+    await tester.tap(find.text('TOTAL'));
+    await tester.pumpAndSettle();
+    expect(y('R\$ 9,90'), lessThan(y('R\$ 30,00')));
+    expect(y('R\$ 30,00'), lessThan(y('R\$ 1.250,00')));
+    // Marca pela caixa e pela linha; a linha bloqueada não marca.
+    await tester.tap(find.byKey(const Key('c0')));
+    await tester.pump();
+    await tester.tap(find.text('AMOXICILINA'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('c2')));
+    await tester.pump();
+    expect(checked, {0, 1});
+    await tester.tap(find.byKey(const Key('pdv-table-check-all')));
+    expect(all, [false]);
+    expect(tester.takeException(), isNull);
+  });
 }
