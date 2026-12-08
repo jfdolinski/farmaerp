@@ -504,7 +504,10 @@
       "expense_schedule_id_uuid_v7_check",
       "expense_tax_id_uuid_v7_check",
       "expense_mail_id_uuid_v7_check",
-      "expense_mail_file_id_uuid_v7_check"
+      "expense_mail_file_id_uuid_v7_check",
+      "task_routine_id_uuid_v7_check",
+      "task_id_uuid_v7_check",
+      "task_file_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6887,6 +6890,89 @@
       "expense_mail_file_size_check",
       "expense_mail_file_sha256_check"
     ]
+  },
+  "FA277": {
+    "message": "Os dados da rotina de tarefas são inválidos.",
+    "action": "Confira o título, os perfis, as filiais, a frequência, os horários, os prazos, os pontos e os itens do checklist.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "task_routine_title_check",
+      "task_routine_description_check",
+      "task_routine_role_ids_check",
+      "task_routine_branch_ids_check",
+      "task_routine_frequency_unit_check",
+      "task_routine_frequency_interval_check",
+      "task_routine_weekdays_check",
+      "task_routine_start_tolerance_minutes_check",
+      "task_routine_duration_minutes_check",
+      "task_routine_items_check",
+      "task_routine_points_check",
+      "task_routine_period_check",
+      "task_routine_window_check"
+    ]
+  },
+  "FA278": {
+    "message": "Esta tarefa não pode mais ser alterada.",
+    "action": "Atualize a tela: a tarefa já foi finalizada, cancelada ou está com outra pessoa.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "task_status_check",
+      "task_progress_check",
+      "task_occurrence_key"
+    ]
+  },
+  "FA279": {
+    "message": "Preencha os campos obrigatórios antes de finalizar a tarefa.",
+    "action": "Confira os itens marcados como obrigatórios, a observação e os anexos pedidos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA280": {
+    "message": "O anexo da tarefa é inválido.",
+    "action": "Envie foto (até 10 MB), áudio (até 20 MB) ou vídeo (até 100 MB), no máximo 10 anexos por tarefa.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "task_file_kind_check",
+      "task_file_content_type_check",
+      "task_file_size_check",
+      "task_file_sha256_check",
+      "task_file_limit_check"
+    ]
+  },
+  "FA281": {
+    "message": "Os dados da tarefa são inválidos.",
+    "action": "Confira as respostas do checklist e a observação (até 4.000 letras).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "task_answers_check",
+      "task_note_check"
+    ]
+  },
+  "FA282": {
+    "message": "Não foi possível guardar o anexo da tarefa agora.",
+    "action": "Tente de novo em alguns minutos. Se continuar, avise o suporte com este código.",
+    "httpStatus": 503,
+    "severity": "error",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA283": {
+    "message": "Esta tarefa já foi iniciada por outra pessoa.",
+    "action": "Atualize a tela e escolha outra tarefa.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   },
   "FA284": {
     "message": "Há uma venda em andamento: o PDV não pode ser atualizado agora.",

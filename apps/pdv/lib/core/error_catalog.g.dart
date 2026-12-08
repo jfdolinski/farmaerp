@@ -640,6 +640,48 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A fatura não foi gravada. Se continuar, avise o suporte com este código.',
     retryable: false,
   ),
+  'FA277': ErrorCatalogEntry(
+    code: 'FA277',
+    message: 'Os dados da rotina de tarefas são inválidos.',
+    action: 'Confira o título, os perfis, as filiais, a frequência, os horários, os prazos, os pontos e os itens do checklist.',
+    retryable: false,
+  ),
+  'FA278': ErrorCatalogEntry(
+    code: 'FA278',
+    message: 'Esta tarefa não pode mais ser alterada.',
+    action: 'Atualize a tela: a tarefa já foi finalizada, cancelada ou está com outra pessoa.',
+    retryable: false,
+  ),
+  'FA279': ErrorCatalogEntry(
+    code: 'FA279',
+    message: 'Preencha os campos obrigatórios antes de finalizar a tarefa.',
+    action: 'Confira os itens marcados como obrigatórios, a observação e os anexos pedidos.',
+    retryable: false,
+  ),
+  'FA280': ErrorCatalogEntry(
+    code: 'FA280',
+    message: 'O anexo da tarefa é inválido.',
+    action: 'Envie foto (até 10 MB), áudio (até 20 MB) ou vídeo (até 100 MB), no máximo 10 anexos por tarefa.',
+    retryable: false,
+  ),
+  'FA281': ErrorCatalogEntry(
+    code: 'FA281',
+    message: 'Os dados da tarefa são inválidos.',
+    action: 'Confira as respostas do checklist e a observação (até 4.000 letras).',
+    retryable: false,
+  ),
+  'FA282': ErrorCatalogEntry(
+    code: 'FA282',
+    message: 'Não foi possível guardar o anexo da tarefa agora.',
+    action: 'Tente de novo em alguns minutos. Se continuar, avise o suporte com este código.',
+    retryable: true,
+  ),
+  'FA283': ErrorCatalogEntry(
+    code: 'FA283',
+    message: 'Esta tarefa já foi iniciada por outra pessoa.',
+    action: 'Atualize a tela e escolha outra tarefa.',
+    retryable: false,
+  ),
   'FA284': ErrorCatalogEntry(
     code: 'FA284',
     message: 'Há uma venda em andamento: o PDV não pode ser atualizado agora.',
