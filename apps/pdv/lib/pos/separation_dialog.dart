@@ -12,6 +12,7 @@ import 'pos_controller.dart';
 import 'remote_release.dart';
 import 'pos_dialogs.dart' show ReleaseDialog;
 import 'separation_work.dart';
+import 'controlled_mark.dart';
 
 /// Separação dos pedidos de canais (Ctrl+S): a lista da loja com o andamento, pegar o pedido,
 /// conferir pela leitura (como no caixa), mudar quantidades, concluir, devolver ou cancelar. Só com
@@ -69,6 +70,12 @@ class _SeparationDialogState extends State<SeparationDialog> {
   final Map<String, SeparationWork> _works = {};
 
   PosController get _controller => widget.controller;
+
+  /// Ícone de controlado pelo código do produto (cadastro do terminal).
+  Widget? _mark(Object? code) {
+    final controlledClass = _controller.database.controlledClassByCode(code);
+    return controlledClass == null ? null : ControlledMark(controlledClass: controlledClass, size: 16);
+  }
 
   @override
   void initState() {
@@ -402,6 +409,8 @@ class _SeparationDialogState extends State<SeparationDialog> {
       empty: 'Sem itens.',
       columns: const ['Código', 'Produto', 'Qtd.', 'Total'],
       numeric: const {2, 3},
+      // Controlado: só o aviso (a receita é lançada no caixa).
+      cellLeading: (row, column) => column != 1 ? null : _mark(rows[row]['product_code']),
       rows: [
         for (final item in rows) ['${item['product_code'] ?? ''}', '${item['name'] ?? ''}', _quantity(item['quantity']), formatCents(((item['total'] as num? ?? 0) * 100).round())],
       ],
@@ -444,6 +453,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
           columns: const ['Código', 'Produto', 'Pedido', 'Separar', 'Conferido'],
           numeric: const {2, 3, 4},
           rowKeys: [for (final line in work.lines) Key('separation-line-${line.productId}')],
+          cellLeading: (row, column) => column != 1 ? null : _mark(work.lines[row].code),
           selected: _line,
           onSelect: (index) => setState(() => _line = index),
           rows: [

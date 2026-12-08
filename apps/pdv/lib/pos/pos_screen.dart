@@ -33,6 +33,7 @@ import 'pix.dart';
 import 'pos_controller.dart';
 import 'update_dialog.dart';
 import 'controlled_dialog.dart';
+import 'controlled_mark.dart';
 import 'display_settings.dart';
 import 'pos_dialogs.dart';
 import 'product_info.dart';
@@ -1210,9 +1211,17 @@ class _ItemsPanel extends StatelessWidget {
                         ],
                       ),
                       // Nome com o fabricante; o valor do item no mesmo tamanho e negrito do nome.
-                      title: Text(
-                        [line.product.name, ?line.product.manufacturer].join(' · '),
-                        style: lineTitleStyle(context),
+                      title: Row(
+                        spacing: 6,
+                        children: [
+                          ?ControlledMark.forLine(line, key: Key('controlled-mark-$index')),
+                          Flexible(
+                            child: Text(
+                              [line.product.name, ?line.product.manufacturer].join(' · '),
+                              style: lineTitleStyle(context),
+                            ),
+                          ),
+                        ],
                       ),
                       subtitle: Text(
                         [

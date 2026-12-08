@@ -5,6 +5,7 @@ import '../ui/pdv_motion.dart';
 import '../local/local_database.dart' show SaleProduct;
 import 'money.dart';
 import 'profit_dot.dart';
+import 'controlled_mark.dart';
 
 /// Lista de produtos achados pelo nome, embaixo do campo de busca. Mostra até [visibleRows] linhas
 /// (menos, se a tela for baixa) e rola sozinha para a linha escolhida com as setas não sumir.
@@ -100,13 +101,19 @@ class _ProductResultsState extends State<ProductResults> {
               selected: chosen,
               selectedTileColor: Colors.transparent,
               visualDensity: VisualDensity.compact,
-              title: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Row(
+                spacing: 6,
+                children: [
+                  if (product.controlledClass case final controlledClass?)
+                    ControlledMark(key: Key('result-controlled-${product.code}'), controlledClass: controlledClass),
+                  Flexible(child: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ],
+              ),
               subtitle: Text(
                 [
                   if (product.activeIngredient != null) product.activeIngredient!,
                   if (product.manufacturer != null) product.manufacturer!,
                   'Estoque ${formatMilli(product.stockMilli < 0 ? 0 : product.stockMilli)}',
-                  if (product.controlledClass != null) 'Controlado',
                   if (product.abcCurve != null) 'Curva ${product.abcCurve}',
                 ].join(' · '),
                 maxLines: 1,

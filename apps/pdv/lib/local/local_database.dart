@@ -2377,6 +2377,15 @@ class LocalDatabase {
     return byCode.isEmpty ? null : _saleProduct(byCode.first);
   }
 
+  /// Lista do controlado pelo código do produto (null: não é controlado ou não está no terminal).
+  /// Para marcar os itens que vêm da central (consulta de vendas, devolução).
+  String? controlledClassByCode(Object? code) {
+    final number = int.tryParse('${code ?? ''}');
+    if (number == null) return null;
+    final rows = _db.select('SELECT controlled_class FROM product WHERE code = ? LIMIT 1', [number]);
+    return rows.isEmpty ? null : rows.first['controlled_class'] as String?;
+  }
+
   /// Produto pelo identificador (para o orçamento e o recálculo do preço).
   SaleProduct? saleProductById(String id) {
     final rows = _db.select(

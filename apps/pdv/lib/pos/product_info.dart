@@ -11,6 +11,7 @@ import '../ui/pdv_window.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 import 'purchase_request_dialog.dart';
+import 'controlled_mark.dart';
 
 const _statusLabels = {
   'active': 'Ativo',
@@ -59,6 +60,9 @@ Future<void> showProductInfo(BuildContext context, PosController controller, Sal
             ),
         ],
         title: product.name,
+        titleLeading: product.controlledClass == null
+            ? null
+            : ControlledMark(key: const Key('product-info-controlled'), controlledClass: product.controlledClass!, size: 26),
         tags: ['Código ${product.code}'],
         closeKey: const Key('product-info-close'),
         // Os cartões e as tabelas rolam dentro do corpo.

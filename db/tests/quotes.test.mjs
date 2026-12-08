@@ -360,7 +360,7 @@ describe('orçamento no caixa', () => {
 
     const byCard = await lookup('300');
     expect(byCard).toMatchObject({ id: open.id, card_number: 300, seller_id: clerk.id, customer_id: null });
-    expect(byCard.items).toEqual([{ line: 1, product_id: product.id, quantity: 2, unit_price: 10, discount: 2, total: 18, release: { supervisor_id: operator.id, reason: 'Fiel' }, zero_stock_release: null }]);
+    expect(byCard.items).toEqual([{ line: 1, product_id: product.id, quantity: 2, unit_price: 10, discount: 2, total: 18, release: { supervisor_id: operator.id, reason: 'Fiel' }, zero_stock_release: null, batch_id: null, controlled: null }]);
     expect((await lookup(` ${(await codeOf(open.id)).toLowerCase()} `)).id).toBe(open.id);
     // A plaquinha 302 aponta para o orçamento novo; o código do antigo diz que foi substituído.
     expect((await lookup('302')).id).toBe(replacedSecond.id);
@@ -415,5 +415,72 @@ describe('orçamento no caixa', () => {
     await expect(ownerPool.query('UPDATE sale SET quote_id = NULL WHERE id = $1', [first.id])).rejects.toSatisfy(hasCode('FA104'));
     const detail = (await readAs(a.admin, 'SELECT app.sale_detail($1) AS d', [first.id]))[0].d;
     expect(detail).toMatchObject({ quote_id: q1.id, quote_code: (await row(q1.id)).code });
+  });
+});
+
+describe('controlado no orçamento', () => {
+  const lookup = async (key) => {
+    const client = await appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await setTerminal(client, a.terminal1.id);
+      return (await client.query('SELECT app.pdv_quote($1) AS q', [key])).rows[0].q;
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  };
+  // Receita de teste (sem dados reais): o mesmo formato que o PDV manda no item da venda.
+  const release = (over = {}) => ({
+    id: uuidV7(), status: 'complete', pharmacist_id: operator.id, prescription_type: 'special_control',
+    prescription_number: null, prescription_date: spDate(iso()), prescriber_name: 'Médica Teste', prescriber_council: 'CRM',
+    prescriber_number: '12345', prescriber_state: 'PR', buyer_name: 'Comprador Teste', buyer_document_type: 'cpf',
+    buyer_document: '11144477735', buyer_issuer: 'RFB', buyer_state: 'PR', patient_name: null, patient_age: null,
+    patient_sex: null, ...over,
+  });
+  let batchId;
+  const item = (over = {}) => [{ id: uuidV7(), line: 1, product_id: product.id, quantity: 1, unit_price: 10, discount: 0, total: 10, ...over }];
+
+  beforeAll(async () => {
+    batchId = (await ownerPool.query(
+      "INSERT INTO product_batch (economic_group_id, branch_id, product_id, batch_number, expires_on) VALUES ($1, $2, $3, $4, current_date + 90) RETURNING id",
+      [a.group.id, a.branch1.id, product.id, `L${tag()}`],
+    )).rows[0].id;
+  });
+
+  it('guarda a receita e o lote no item e devolve ao caixa', async () => {
+    const controlled = release();
+    const payload = quote({ card_number: 610 }, item({ batch_id: batchId, controlled }));
+    expect(codes(await push([['quote', payload]]))).toEqual([['applied', null]]);
+    const saved = (await ownerPool.query('SELECT batch_id, controlled FROM quote_item WHERE quote_id = $1', [payload.id])).rows[0];
+    expect(saved).toEqual({ batch_id: batchId, controlled });
+    const found = await lookup('610');
+    expect(found.items[0]).toMatchObject({ batch_id: batchId, controlled });
+    // Liberado sem saldo em lote: vai sem lote, com o motivo.
+    const pending = { id: uuidV7(), status: 'pending', pharmacist_id: operator.id, pending_reason: 'Sem lote no sistema' };
+    const loose = quote({ card_number: 611 }, item({ controlled: pending }));
+    expect(codes(await push([['quote', loose]]))).toEqual([['applied', null]]);
+    expect((await lookup('611')).items[0]).toMatchObject({ batch_id: null, controlled: pending });
+    // Sem receita, como antes.
+    const plain = quote({ card_number: 612 });
+    await push([['quote', plain]]);
+    expect((await lookup('612')).items[0]).toMatchObject({ batch_id: null, controlled: null });
+  });
+
+  it('receita fora do formato, lote de outro produto ou farmacêutico de fora: conflito', async () => {
+    const bad = [
+      quote({}, item({ batch_id: batchId, controlled: 'receita' })),
+      quote({}, item({ batch_id: batchId, controlled: release({ id: 'x' }) })),
+      quote({}, item({ batch_id: batchId, controlled: release({ status: 'done' }) })),
+      quote({}, item({ batch_id: batchId, controlled: release({ pharmacist_id: null }) })),
+      quote({}, item({ controlled: release() })),
+      quote({}, item({ batch_id: 'lote', controlled: release() })),
+    ];
+    expect(codes(await push(bad.map((q) => ['quote', q])))).toEqual(bad.map(() => ['conflict', 'FA883']));
+    const foreigner = (await ownerPool.query('SELECT id FROM user_account WHERE economic_group_id = $1 LIMIT 1', [b.group.id])).rows[0].id;
+    expect(codes(await push([
+      ['quote', quote({}, item({ batch_id: uuidV7(), controlled: release() }))],
+      ['quote', quote({}, item({ batch_id: batchId, controlled: release({ pharmacist_id: foreigner }) }))],
+    ]))).toEqual([['conflict', 'FA004'], ['conflict', 'FA004']]);
   });
 });

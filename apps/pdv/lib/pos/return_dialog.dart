@@ -11,6 +11,7 @@ import 'money.dart';
 import 'pos_controller.dart';
 import 'remote_release.dart';
 import 'receipt.dart';
+import 'controlled_mark.dart';
 
 /// Devolução (F9): a venda pelo código do comprovante, as quantidades que voltam, o motivo e o
 /// destino do valor. Em dinheiro, ao final abre a sangria com o documento da devolução.
@@ -213,7 +214,17 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                     ListTile(
                       key: Key('return-item-${item['line']}'),
                       contentPadding: EdgeInsets.zero,
-                      title: Text('${item['line']} · ${item['product_code']} ${item['product_name']}'),
+                      title: Row(
+                        spacing: 6,
+                        children: [
+                          if (item['controlled'] == true)
+                            ControlledMark(
+                              key: Key('return-controlled-${item['line']}'),
+                              controlledClass: widget.controller.database.controlledClassByCode(item['product_code']) ?? '',
+                            ),
+                          Flexible(child: Text('${item['line']} · ${item['product_code']} ${item['product_name']}')),
+                        ],
+                      ),
                       subtitle: Text(item['controlled'] == true
                           ? 'Controlado: a devolução é feita pelo farmacêutico, na manutenção do SNGPC.'
                           : 'Vendido ${formatMilli(_milli(item['quantity'] as num))} · já voltou '
