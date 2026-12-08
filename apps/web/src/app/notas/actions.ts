@@ -239,6 +239,17 @@ export async function discardInvoice(_previous: ItemFormState, form: FormData): 
   redirect("/notas");
 }
 
+/** Tira a nota da tela de entrada sem sair dela. O XML continua guardado e a chave fica livre. */
+export async function discardFromPanel(_previous: ItemFormState, form: FormData): Promise<ItemFormState> {
+  const result = await apiFetch(`/admin/purchase-invoices/${encodeURIComponent(text(form, "id"))}/discard`, {
+    method: "POST",
+    body: { reason: text(form, "reason") },
+  });
+  if (!result.ok) return failure(result.error, "/notas");
+  refresh();
+  return { done: true, notice: `${text(form, "title")} saiu da tela.` };
+}
+
 const NFE_RESULT: Record<string, string> = {
   authorized: "NF-e autorizada pela Sefaz.",
   pending: "A Sefaz não respondeu. A NF-e ficou pendente: tente transmitir de novo em alguns minutos.",

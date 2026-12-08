@@ -281,7 +281,7 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
         {tab === "notas" && panel && (
           <>
             {!panel.ok && <ErrorNotice error={panel.error} />}
-            {panel.ok && <EntryPanel panel={panel.data} userId={user.userId} />}
+            {panel.ok && <EntryPanel panel={panel.data} userId={user.userId} canManage={canManage} />}
             {canManage && branches?.ok && keyRequests?.ok && (
               <details className={styles.card} open={keyRequests.data.some((row) => row.status === "pending")}>
                 <summary>

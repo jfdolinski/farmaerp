@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { ErrorNotice } from "../error-notice";
+import { keepValues } from "../shell/keep-values";
+import { discardFromPanel, type ItemFormState } from "./actions";
+import { canDiscard, discardTitle } from "./entry-discard";
 import { cnpjText } from "../fornecedores/format";
 import { DataTable, type DataTableColumn, useStoredValue } from "../shell/data-table";
 import styles from "./entrada.module.css";
@@ -203,6 +207,57 @@ function Card({
   );
 }
 
+/** Confirma a saída da nota da tela, com o motivo. O XML continua guardado e a chave fica livre. */
+function DiscardDialog({ row, onClose, onDone }: { row: PanelRow; onClose: () => void; onDone: (notice: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [state, action, pending] = useActionState<ItemFormState, FormData>(discardFromPanel, {});
+  const title = discardTitle(row);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    if (state.done) onDone(state.notice ?? "");
+  }, [state, onDone]);
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.dialog}
+      aria-labelledby="tirar-nota-titulo"
+      onClose={onClose}
+      onClick={(event) => {
+        // Clique fora da caixa fecha.
+        if (event.target === dialog.current) dialog.current?.close();
+      }}
+    >
+      <form action={action} onSubmit={keepValues(action)} className={styles.dialogBody}>
+        <h2 id="tirar-nota-titulo">Tirar da tela</h2>
+        <p>
+          <strong>{title}</strong>, {moneyText(row.invoice_total)}.
+        </p>
+        <input type="hidden" name="id" value={row.id} />
+        <input type="hidden" name="title" value={title} />
+        <label>
+          Motivo
+          <input name="reason" required maxLength={500} autoFocus />
+        </label>
+        <p className={styles.dialogHint}>
+          A nota sai da entrada de mercadoria. O XML continua guardado e ela pode ser importada de novo depois, pelo XML
+          avulso.
+        </p>
+        <ErrorNotice error={state.error} />
+        <div className={styles.dialogActions}>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Voltar
+          </button>
+          <button type="submit" className={styles.discardConfirm} disabled={pending}>
+            {pending ? "Tirando…" : "Tirar da tela"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /** Card recolhido: uma etiqueta pequena, que continua filtrando. */
 function Chip({ label, value, pressed, tone, onClick }: { label: string; value: number; pressed: boolean; tone?: "warning"; onClick: () => void }) {
   return (
@@ -212,8 +267,11 @@ function Chip({ label, value, pressed, tone, onClick }: { label: string; value: 
   );
 }
 
-export function EntryPanel({ panel, userId }: { panel: Panel; userId: string }) {
+export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel; userId: string; canManage?: boolean }) {
   const router = useRouter();
+  // Nota que vai sair da tela (janela de confirmação aberta) e o aviso depois que saiu.
+  const [discarding, setDiscarding] = useState<PanelRow | null>(null);
+  const [discardNote, setDiscardNote] = useState("");
   const [card, setCard] = useState<CardId>("for_entry");
   const [problem, setProblem] = useState<string | null>(null);
   // Cards recolhidos: escolha da pessoa, guardada no navegador.
@@ -287,10 +345,35 @@ export function EntryPanel({ panel, userId }: { panel: Panel; userId: string }) 
             />
           ) : null,
       },
+      ...(canManage
+        ? [
+            {
+              id: "discard",
+              label: "Tirar da tela",
+              sort: (row: PanelRow) => (canDiscard(row) ? 0 : 1),
+              text: () => "",
+              render: (row: PanelRow) =>
+                canDiscard(row) ? (
+                  <button
+                    type="button"
+                    className={styles.discardButton}
+                    aria-label={`Tirar da tela a ${discardTitle(row).toLowerCase()}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDiscardNote("");
+                      setDiscarding(row);
+                    }}
+                  >
+                    Tirar da tela
+                  </button>
+                ) : null,
+            },
+          ]
+        : []),
       ...COLUMNS,
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as funções mudam junto com o grupo
-    [groupIds, panel.rows],
+    [groupIds, panel.rows, canManage],
   );
   const authorizationFoot =
     panel.cards.awaiting_summaries > 0
@@ -423,6 +506,23 @@ export function EntryPanel({ panel, userId }: { panel: Panel; userId: string }) 
           </div>
         )}
       </div>
+
+      {discardNote && (
+        <p className={styles.groupNote} role="status" aria-live="polite">
+          {discardNote}
+        </p>
+      )}
+      {discarding && (
+        <DiscardDialog
+          key={discarding.id}
+          row={discarding}
+          onClose={() => setDiscarding(null)}
+          onDone={(notice) => {
+            setDiscarding(null);
+            setDiscardNote(notice);
+          }}
+        />
+      )}
 
       <DataTable
         rows={rows}
