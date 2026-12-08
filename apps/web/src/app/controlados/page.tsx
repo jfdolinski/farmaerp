@@ -134,7 +134,7 @@ async function ControlledData({ searchParams, user }: { searchParams: SearchPara
                   <th>Produto e lote</th>
                   <th>Receita</th>
                   <th>Comprador</th>
-                  <th>Farmacêutico</th>
+                  <th>Responsável</th>
                   <th>Situação</th>
                 </tr>
               </thead>

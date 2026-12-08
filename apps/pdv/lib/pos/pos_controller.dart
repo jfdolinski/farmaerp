@@ -1744,8 +1744,13 @@ class PosController extends ChangeNotifier {
     final pharmacistId = json['pharmacist_id'];
     if (pharmacistId is! String) return null;
     final batches = controlledBatches(product);
-    if (json['status'] == 'pending' && batches.any((batch) => batch.availableMilli >= quantityMilli)) return null;
     final batch = batches.where((batch) => batch.id == batchId && batch.availableMilli >= quantityMilli).firstOrNull;
+    if (json['status'] == 'pending') {
+      // Receita incompleta liberada pelo farmacêutico: o lote precisa continuar com saldo.
+      if (batchId != null && batch == null) return null;
+      // Sem lote (estoque negativo): só vale se continua sem lote com saldo.
+      if (batchId == null && batches.any((batch) => batch.availableMilli >= quantityMilli)) return null;
+    }
     return ControlledRelease.fromQuote(
       json,
       batch: batch,
@@ -1822,6 +1827,21 @@ class PosController extends ChangeNotifier {
     return user;
   }
 
+  /// Nome de quem fica com a receita completa lançada sem PIN (para a tela avisar).
+  String controlledResponsibleName(CartLine line) => _controlledResponsible(line).name;
+
+  /// UF da filial do terminal (padrão das UFs da receita).
+  String? get branchState {
+    final state = ((database.fiscal?['branch'] as Map?)?['state'] as String?)?.trim().toUpperCase();
+    return state == null || state.length != 2 ? null : state;
+  }
+
+  /// Quem responde pela receita completa lançada sem PIN: o vendedor do item (no orçamento, o da tela).
+  LocalUserRef _controlledResponsible(CartLine line) {
+    final id = line.sellerId ?? cart.seller?.id ?? actor!.id;
+    return (id: id, name: database.userById(id)?.name ?? cart.seller?.name ?? actor?.name ?? 'vendedor');
+  }
+
   /// Nova linha do mesmo item, para outro lote: mesmo preço, desconto, vendedor e orçamento.
   CartLine _splitLine(CartLine line) => CartLine(product: line.product, quantityMilli: 0, unitPriceCents: line.unitPriceCents)
     ..manualDiscountCents = line.manualDiscountCents
@@ -1843,8 +1863,8 @@ class PosController extends ChangeNotifier {
     required PrescriptionForm form,
     required String batchId,
     required int quantityMilli,
-    required String code,
-    required String pin,
+    String? code,
+    String? pin,
   }) async {
     final batch = pendingControlled == null
         ? null
@@ -1864,11 +1884,13 @@ class PosController extends ChangeNotifier {
 
   /// Libera o controlado com a receita e um ou mais lotes. Com mais de um lote, o item vira uma linha
   /// por lote (a central guarda um lote por item), cada uma com a mesma receita.
+  /// Receita completa: sai sem PIN, no nome do vendedor do item. Faltando campo obrigatório: só com o
+  /// código e o PIN do farmacêutico (FA288), e a venda fica com os dados do SNGPC pendentes.
   Future<bool> releaseControlledBatches({
     required PrescriptionForm form,
     required List<BatchAllocation> allocations,
-    required String code,
-    required String pin,
+    String? code,
+    String? pin,
   }) async {
     final pending = pendingControlled;
     if (pending == null || actor == null || busy) return false;
@@ -1882,8 +1904,10 @@ class PosController extends ChangeNotifier {
       final today = _clock();
       // Confere a receita antes de pedir o PIN, para o farmacêutico não digitar à toa.
       final errors = prescriptionErrors(form, today);
+      // Receita vencida ou com data no futuro não sai, nem com o farmacêutico.
       if (errors.containsKey('date') && form.date != null) throw const PosException('FA987');
-      if (errors.isNotEmpty) throw const PosException('FA986');
+      final incomplete = errors.isNotEmpty;
+      if (incomplete && (code ?? '').trim().isEmpty) throw const PosException('FA288');
       // Saldo conferido de novo na cópia local; o mesmo lote não entra duas vezes.
       final available = {for (final batch in controlledBatches(pending.product)) batch.id: batch};
       final chosen = <ControlledBatch>[];
@@ -1892,9 +1916,10 @@ class PosController extends ChangeNotifier {
         if (batch == null || batch.availableMilli < allocation.quantityMilli) throw const PosException('FA988');
         chosen.add(batch);
       }
-      final pharmacist = await _pharmacist(code, pin);
-      final who = (id: pharmacist.id, name: pharmacist.name);
       final line = pending.line;
+      final pharmacist = incomplete ? await _pharmacist(code!, pin ?? '') : null;
+      final who = pharmacist == null ? _controlledResponsible(line) : (id: pharmacist.id, name: pharmacist.name);
+      final reason = 'Receita incompleta: falta ${missingPrescriptionText(errors)}.';
       final index = cart.lines.indexOf(line);
       var pbmLeft = line.pbm?.quantityMilli ?? 0;
       var checkedLeft = line.checkedMilli;
@@ -1903,7 +1928,9 @@ class PosController extends ChangeNotifier {
         final target = position == 0 ? line : _splitLine(line);
         target
           ..quantityMilli = quantity
-          ..controlled = ControlledRelease.complete(form: form.copy(), batch: batch, pharmacist: who, today: today);
+          ..controlled = incomplete
+              ? ControlledRelease.pending(reason: reason, pharmacist: who, batch: batch)
+              : ControlledRelease.complete(form: form.copy(), batch: batch, pharmacist: who, today: today);
         // PBM e conferência do orçamento se dividem na ordem dos lotes.
         if (line.pbm case final pbm?) {
           final take = pbmLeft < quantity ? pbmLeft : quantity;
@@ -1923,10 +1950,10 @@ class PosController extends ChangeNotifier {
       reprice();
       _nextControlled();
       // Sem dados pessoais no log: só o produto, os lotes e quem liberou.
-      logger?.info('Controlado liberado', fields: {
+      logger?.info(incomplete ? 'Controlado liberado com a receita incompleta' : 'Receita do controlado lançada', fields: {
         'product_code': pending.product.code,
         'batch_number': chosen.map((batch) => batch.number).join(','),
-        'pharmacist_code': pharmacist.code,
+        if (pharmacist != null) 'pharmacist_code': pharmacist.code,
       });
       return true;
     } on PosException catch (error) {

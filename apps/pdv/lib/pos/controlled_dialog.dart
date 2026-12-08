@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
+import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import '../ui/keys_hint.dart';
 import '../ui/date_field.dart';
 import 'controlled.dart';
+import 'controlled_mark.dart';
 import 'focus_kit.dart';
 import '../local/local_database.dart' show LocalProfessional;
 import 'cart.dart';
@@ -110,6 +112,12 @@ class _ControlledDialogState extends State<_ControlledDialog> {
       _field('buyerState').text = _form.buyerState;
       _customerMessage = 'Comprador preenchido com o cliente da venda. Confira com o documento.';
     }
+    // UF já vem com a da filial (dá para trocar).
+    final branchState = widget.controller.branchState;
+    if (branchState != null) {
+      if (_form.prescriberState.isEmpty) _field('prescriberState').text = _form.prescriberState = branchState;
+      if (_form.buyerState.isEmpty) _field('buyerState').text = _form.buyerState = branchState;
+    }
     _focusProblem();
   }
 
@@ -163,7 +171,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
     for (final field in [..._fields.values, ..._batchQuantities.values, _quantity, _code, _pin, _reason, _prescriberSearch]) {
       field.dispose();
     }
-    for (final node in [..._focuses.values, _reasonFocus, _codeFocus, _pinFocus]) {
+    for (final node in [..._focuses.values, _reasonFocus, _codeFocus, _pinFocus, _releaseFocus]) {
       node.dispose();
     }
     super.dispose();
@@ -286,14 +294,23 @@ class _ControlledDialogState extends State<_ControlledDialog> {
       ..patientAge = int.tryParse(_field('patientAge').text);
   }
 
+  /// Faltando campo obrigatório (sem contar receita vencida, que não sai nem com o farmacêutico).
+  Map<String, String> get _errors => prescriptionErrors(_form, DateTime.now());
+  bool get _incomplete => _errors.isNotEmpty;
+
   Future<void> _release() async {
     _collect();
     setState(() => _tried = true);
+    final incomplete = !_pendingOnly && _incomplete;
     final ok = _pendingOnly
         ? await widget.controller.releaseControlledPending(
             reason: _reason.text, quantityMilli: _quantityMilli, code: _code.text, pin: _pin.text)
         : await widget.controller.releaseControlledBatches(
-            form: _form, allocations: _allocations, code: _code.text, pin: _pin.text);
+            form: _form,
+            allocations: _allocations,
+            code: incomplete ? _code.text : null,
+            pin: incomplete ? _pin.text : null,
+          );
     _pin.clear();
     if (ok && mounted) Navigator.of(context).pop();
     if (mounted) {
@@ -310,9 +327,11 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   final _reasonFocus = FocusNode();
   final _codeFocus = FocusNode();
   final _pinFocus = FocusNode();
+  final _releaseFocus = FocusNode();
   FocusNode _node(String name) => _focuses.putIfAbsent(name, FocusNode.new);
 
-  /// Primeiro campo que falta (ou com problema); sem nada faltando, o código e o PIN.
+  /// Primeiro campo que falta (ou com problema); nos lotes, o código e o PIN quando o farmacêutico
+  /// precisa liberar, ou o botão de lançar.
   void _focusProblem() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -320,17 +339,20 @@ class _ControlledDialogState extends State<_ControlledDialog> {
         (_reason.text.trim().isEmpty ? _reasonFocus : _code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
         return;
       }
-      final errors = prescriptionErrors(_form, DateTime.now());
-      final first = _order.where(errors.containsKey).firstOrNull;
       if (_step == 0) {
+        final first = _order.where(_errors.containsKey).firstOrNull;
         if (first != null) _node(first).requestFocus();
         return;
       }
-      (_code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
+      if (_incomplete) {
+        (_code.text.trim().isEmpty ? _codeFocus : _pinFocus).requestFocus();
+      } else {
+        _releaseFocus.requestFocus();
+      }
     });
   }
 
-  Widget _text(String name, String label, {Map<String, String> errors = const {}, double width = 220, TextInputType? keyboard,
+  Widget _text(String name, String label, {Map<String, String> errors = const {}, double width = 240, TextInputType? keyboard,
       List<TextInputFormatter>? formatters, String? hint}) {
     return SizedBox(
       width: width,
@@ -346,67 +368,313 @@ class _ControlledDialogState extends State<_ControlledDialog> {
     );
   }
 
-  /// Segunda etapa: a receita em uma linha e a quantidade de cada lote, que precisa somar o total.
-  Widget _batchesStep(BuildContext context) {
+  /// Linha "rótulo: valor" do resumo da receita.
+  Widget _fact(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 130, child: Text(label, style: const TextStyle(color: PdvColors.inkSoft, fontSize: 13))),
+        Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600))),
+      ],
+    ),
+  );
+
+  /// Segunda etapa: o resumo da receita, a quantidade de cada lote (que precisa somar o total) e, só
+  /// com a receita incompleta, a liberação do farmacêutico.
+  List<Widget> _batchesStep(BuildContext context) {
     final total = _quantityMilli;
     final allocated = _allocatedMilli;
     final number = _form.number.trim();
     final difference = total - allocated;
     final sum = 'Soma dos lotes: ${formatMilli(allocated)} de ${formatMilli(total)}.';
-    return Column(
+    final errors = _errors;
+    String or(String value, String empty) => value.trim().isEmpty ? empty : value.trim();
+    return [
+      _RxSection(
+        title: 'Receita',
+        child: Column(
+          key: const Key('rx-summary'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _fact('Tipo', '${_form.type.label}${number.isEmpty ? '' : ' nº $number'}'),
+            _fact('Prescritor', or(_form.prescriberName, 'não informado')),
+            _fact('Comprador', or(_form.buyerName, 'não informado')),
+            if (errors.isEmpty)
+              Text(
+                'Receita completa: fica registrada no nome de ${widget.controller.controlledResponsibleName(widget.pending.line)}.',
+                key: const Key('rx-complete'),
+                style: const TextStyle(color: PdvColors.ok, fontWeight: FontWeight.w600),
+              ),
+          ],
+        ),
+      ),
+      _RxSection(
+        title: 'Lotes (o que vence primeiro vem antes)',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, batch) in _batches.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(children: [
+                  SizedBox(
+                    width: 170,
+                    child: NumberField(
+                      key: Key('rx-batch-$index'),
+                      controller: _batchField(batch.id),
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                      decoration: InputDecoration(
+                        labelText: 'Quantidade',
+                        errorText: (int.tryParse(_batchField(batch.id).text) ?? 0) * 1000 > batch.availableMilli
+                            ? 'Saldo ${formatMilli(batch.availableMilli)}'
+                            : null,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text('Lote ${batch.number} · vence ${batch.expiresOn.split('-').reversed.join('/')} · '
+                        'saldo ${formatMilli(batch.availableMilli)}'),
+                  ),
+                ]),
+              ),
+            Text(
+              difference == 0
+                  ? sum
+                  : difference > 0
+                      ? '$sum Faltam ${formatMilli(difference)}.'
+                      : '$sum Passou ${formatMilli(-difference)}.',
+              key: const Key('rx-batch-sum'),
+              style: TextStyle(fontWeight: FontWeight.bold, color: difference == 0 ? null : Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ),
+      ),
+      if (errors.isNotEmpty) _pharmacistSection(context, 'Receita incompleta: falta ${missingPrescriptionText(errors)}.'),
+    ];
+  }
+
+  /// Código e PIN do farmacêutico (receita incompleta ou venda sem saldo em lote).
+  Widget _pharmacistSection(BuildContext context, String why) => _RxSection(
+    title: 'Liberação do farmacêutico',
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '${_form.type.label}${number.isEmpty ? '' : ' nº $number'} · ${_form.prescriberName.trim()} · '
-          'comprador ${_form.buyerName.trim().isEmpty ? 'não informado' : _form.buyerName.trim()}',
-          key: const Key('rx-summary'),
-        ),
+        Text(why, key: const Key('rx-missing'), style: const TextStyle(fontWeight: FontWeight.w600, color: ControlledMark.orange)),
+        const Text('A venda sai com os dados do SNGPC pendentes, para completar na retaguarda. Guarde a receita.'),
         const SizedBox(height: 12),
-        Text('Lotes (o que vence primeiro vem antes)', style: Theme.of(context).textTheme.titleSmall),
-        for (final (index, batch) in _batches.indexed)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(children: [
-              SizedBox(
-                width: 110,
-                child: NumberField(
-                  key: Key('rx-batch-$index'),
-                  controller: _batchField(batch.id),
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                  decoration: InputDecoration(
-                    labelText: 'Quantidade',
-                    errorText: (int.tryParse(_batchField(batch.id).text) ?? 0) * 1000 > batch.availableMilli
-                        ? 'Saldo ${formatMilli(batch.availableMilli)}'
-                        : null,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text('${batch.number} · vence ${batch.expiresOn.split('-').reversed.join('/')} · '
-                    'saldo ${formatMilli(batch.availableMilli)}'),
-              ),
-            ]),
+        Wrap(spacing: 16, runSpacing: 12, children: [
+          SizedBox(
+            width: 220,
+            child: TextField(
+              key: const Key('rx-code'),
+              controller: _code,
+              focusNode: _codeFocus,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Código do farmacêutico'),
+              onSubmitted: (_) => _pinFocus.requestFocus(),
+            ),
           ),
-        const SizedBox(height: 8),
-        Text(
-          difference == 0
-              ? sum
-              : difference > 0
-                  ? '$sum Faltam ${formatMilli(difference)}.'
-                  : '$sum Passou ${formatMilli(-difference)}.',
-          key: const Key('rx-batch-sum'),
-          style: TextStyle(fontWeight: FontWeight.bold, color: difference == 0 ? null : Theme.of(context).colorScheme.error),
+          SizedBox(
+            width: 160,
+            child: TextField(
+              key: const Key('rx-pin'),
+              controller: _pin,
+              focusNode: _pinFocus,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              decoration: const InputDecoration(labelText: 'PIN'),
+              onSubmitted: (_) => _release(),
+            ),
+          ),
+        ]),
+        FaceApproveButton(
+          controller: widget.controller,
+          onApproved: (code) {
+            _code.text = code;
+            _pin.clear();
+            _release();
+          },
         ),
       ],
-    );
-  }
+    ),
+  );
 
   static final _state = [
     FilteringTextInputFormatter.allow(RegExp('[A-Za-z]')),
     LengthLimitingTextInputFormatter(2),
   ];
+
+  List<Widget> _prescriptionStep(BuildContext context, Map<String, String> errors) {
+    final controller = widget.controller;
+    final pending = widget.pending;
+    return [
+      _RxSection(
+        title: 'Receita',
+        child: Wrap(spacing: 16, runSpacing: 12, children: [
+          SizedBox(
+            width: 320,
+            child: DropdownButtonFormField<PrescriptionType>(
+              isExpanded: true,
+              key: const Key('rx-type'),
+              initialValue: _form.type,
+              decoration: InputDecoration(
+                labelText: 'Tipo de receita',
+                helperText: _form.type == pending.suggestedType ? null : 'A lista pede ${pending.suggestedType.label}',
+              ),
+              items: [for (final type in PrescriptionType.values) DropdownMenuItem(value: type, child: Text(type.label))],
+              onChanged: (value) => setState(() => _form.type = value ?? _form.type),
+            ),
+          ),
+          _text('number', _form.type.isNotification ? 'Número da notificação' : 'Número da receita', errors: errors, width: 260),
+          SizedBox(
+            width: 220,
+            child: DateField(
+              key: const Key('rx-date'),
+              controller: _field('date'),
+              focusNode: _node('date'),
+              label: 'Data da receita',
+              errorText: _tried ? errors['date'] : null,
+              lastDate: DateTime.now(),
+              onChanged: (_) => setState(_collect),
+            ),
+          ),
+        ]),
+      ),
+      _RxSection(
+        title: 'Prescritor',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 520,
+              child: TextField(
+                key: const Key('rx-prescriber-search'),
+                controller: _prescriberSearch,
+                decoration: const InputDecoration(labelText: 'Buscar no cadastro (nome ou número no conselho)'),
+                onChanged: (value) => setState(() => _prescribers = controller.searchPrescribers(value)),
+              ),
+            ),
+            if (_prescribers.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(spacing: 8, runSpacing: 6, children: [
+                  for (final (index, professional) in _prescribers.indexed)
+                    ActionChip(
+                      key: Key('rx-prescriber-$index'),
+                      label: Text(professional.label),
+                      onPressed: () => _choosePrescriber(professional),
+                    ),
+                ]),
+              )
+            else if (_prescriberSearch.text.trim().length >= 2)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text('Nenhum prescritor encontrado. Preencha abaixo e cadastre.'),
+              ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 16, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              _text('prescriberName', 'Nome do prescritor', errors: errors, width: 360),
+              SizedBox(
+                width: 150,
+                child: DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  key: Key('rx-council-$_formVersion'),
+                  initialValue: _form.prescriberCouncil,
+                  decoration: const InputDecoration(labelText: 'Conselho'),
+                  items: [for (final council in prescriberCouncils) DropdownMenuItem(value: council, child: Text(council))],
+                  onChanged: (value) => setState(() => _form.prescriberCouncil = value ?? 'CRM'),
+                ),
+              ),
+              _text('prescriberNumber', 'Número no conselho', errors: errors, width: 220),
+              _text('prescriberState', 'UF', errors: errors, width: 100, formatters: _state),
+              if (!controller.prescriberRegistered(_form))
+                OutlinedButton(
+                  key: const Key('rx-prescriber-save'),
+                  onPressed: _registerPrescriber,
+                  child: const Text('Cadastrar prescritor'),
+                ),
+            ]),
+            if (_prescriberMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(_prescriberMessage!, key: const Key('rx-prescriber-message')),
+              ),
+          ],
+        ),
+      ),
+      _RxSection(
+        title: _form.type.requiresBuyer ? 'Comprador' : 'Comprador (opcional no antimicrobiano)',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_customerMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_customerMessage!, key: const Key('rx-customer-message')),
+              ),
+            Wrap(spacing: 16, runSpacing: 12, children: [
+              _text('buyerName', 'Nome do comprador', errors: errors, width: 360),
+              SizedBox(
+                width: 180,
+                child: DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  key: Key('rx-document-type-$_formVersion'),
+                  initialValue: _form.buyerDocumentType,
+                  decoration: const InputDecoration(labelText: 'Documento'),
+                  items: [
+                    for (final entry in buyerDocumentTypes.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (value) => setState(() => _form.buyerDocumentType = value ?? 'rg'),
+                ),
+              ),
+              _text('buyerDocument', 'Número do documento', errors: errors, width: 240),
+              _text('buyerIssuer', 'Órgão emissor', errors: errors, width: 180),
+              _text('buyerState', 'UF', errors: errors, width: 100, formatters: _state),
+            ]),
+          ],
+        ),
+      ),
+      _RxSection(
+        title: _form.type == PrescriptionType.antimicrobial ? 'Paciente (idade e sexo obrigatórios)' : 'Paciente (opcional)',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_customer != null)
+              TextButton(
+                key: const Key('rx-patient-customer'),
+                onPressed: _patientFromCustomer,
+                child: const Text('O paciente é o cliente'),
+              ),
+            Wrap(spacing: 16, runSpacing: 12, children: [
+              _text('patientName', 'Nome do paciente', errors: errors, width: 360),
+              _text('patientAge', 'Idade', errors: errors, width: 120, keyboard: TextInputType.number,
+                  formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)]),
+              SizedBox(
+                width: 180,
+                child: DropdownButtonFormField<String?>(
+                  isExpanded: true,
+                  key: Key('rx-patient-sex-$_formVersion'),
+                  initialValue: _form.patientSex,
+                  decoration: InputDecoration(labelText: 'Sexo', errorText: _tried ? errors['patientSex'] : null),
+                  items: const [
+                    DropdownMenuItem(value: null, child: Text('—')),
+                    DropdownMenuItem(value: 'F', child: Text('Feminino')),
+                    DropdownMenuItem(value: 'M', child: Text('Masculino')),
+                  ],
+                  onChanged: (value) => setState(() => _form.patientSex = value),
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -416,44 +684,32 @@ class _ControlledDialogState extends State<_ControlledDialog> {
       listenable: controller,
       builder: (context, _) {
         final pendingOnly = _pendingOnly;
-        final errors = pendingOnly ? const <String, String>{} : prescriptionErrors(_form, DateTime.now());
+        final errors = pendingOnly ? const <String, String>{} : _errors;
+        // Receita vencida ou com data no futuro: não segue nem com o farmacêutico.
+        final dateBlocked = errors.containsKey('date') && _form.date != null;
         final notice = controller.notice;
         final sources = controller.prescriptionSources(pending);
         return PdvWindow(
           key: const Key('controlled-dialog'),
           title: 'Receita do controlado',
           subtitle: pending.product.name,
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (notice != null)
-                  Container(
-                    key: const Key('controlled-notice'),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    margin: const EdgeInsets.only(bottom: 8),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              if (notice != null)
+                Container(
+                  key: const Key('controlled-notice'),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.errorContainer,
-                    child: Text('${notice.message} ${notice.action}'),
+                    borderRadius: BorderRadius.circular(PdvShape.field),
                   ),
-                if (!pendingOnly && _step == 0 && sources.isNotEmpty) ...[
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final (index, source) in sources.indexed)
-                      OutlinedButton(
-                        key: Key('rx-reuse-$index'),
-                        onPressed: () => _reuse(source),
-                        child: Text('Usar a receita de ${source.product.name}'),
-                      ),
-                  ]),
-                  if (_reuseMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(_reuseMessage!, key: const Key('rx-reuse-message')),
-                    ),
-                  const SizedBox(height: 8),
-                ],
+                  child: Text('${notice.message} ${notice.action}'),
+                ),
+              Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 SizedBox(
-                  width: 160,
+                  width: 200,
                   child: NumberField(
                     key: const Key('rx-quantity'),
                     controller: _quantity,
@@ -462,204 +718,51 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                     onChanged: (_) => setState(_suggest),
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (pendingOnly) ...[
-                  Text(
-                    _batches.isEmpty
-                        ? 'Não há saldo em lote deste controlado na cópia do terminal.'
-                        : 'Nenhum lote tem saldo para essa quantidade.',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const Text(
-                    'O farmacêutico pode liberar a venda com o estoque negativo. Ela fica pendente e os dados da receita '
-                    'e do comprador são completados depois, na retaguarda, para o SNGPC. Guarde a receita.',
-                  ),
-                  TextField(
-                    key: const Key('rx-pending-reason'),
-                    controller: _reason,
-                    focusNode: _reasonFocus,
-                    maxLength: 500,
-                    decoration: InputDecoration(
-                      labelText: 'Motivo (por exemplo, nota de entrada ainda não lançada)',
-                      errorText: _tried && _reason.text.trim().isEmpty ? 'Informe o motivo' : null,
+                if (!pendingOnly && _step == 0)
+                  for (final (index, source) in sources.indexed)
+                    OutlinedButton(
+                      key: Key('rx-reuse-$index'),
+                      onPressed: () => _reuse(source),
+                      child: Text('Usar a receita de ${source.product.name}'),
                     ),
-                  ),
-                ] else if (_step == 1) ...[
-                  _batchesStep(context),
-                ] else ...[
-                  Text('Receita', style: Theme.of(context).textTheme.titleSmall),
-                  Wrap(spacing: 12, runSpacing: 8, children: [
-                    SizedBox(
-                      width: 280,
-                      child: DropdownButtonFormField<PrescriptionType>(
-                        isExpanded: true,
-                        key: const Key('rx-type'),
-                        initialValue: _form.type,
+              ]),
+              if (_reuseMessage != null && _step == 0) Text(_reuseMessage!, key: const Key('rx-reuse-message')),
+              if (pendingOnly) ...[
+                _RxSection(
+                  title: 'Sem saldo em lote',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _batches.isEmpty
+                            ? 'Não há saldo em lote deste controlado na cópia do terminal.'
+                            : 'Nenhum lote tem saldo para essa quantidade.',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const Text(
+                        'O farmacêutico pode liberar a venda com o estoque negativo. Ela fica pendente e os dados da receita '
+                        'e do comprador são completados depois, na retaguarda, para o SNGPC. Guarde a receita.',
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const Key('rx-pending-reason'),
+                        controller: _reason,
+                        focusNode: _reasonFocus,
+                        maxLength: 500,
                         decoration: InputDecoration(
-                          labelText: 'Tipo de receita',
-                          helperText: _form.type == pending.suggestedType ? null : 'A lista pede ${pending.suggestedType.label}',
+                          labelText: 'Motivo (por exemplo, nota de entrada ainda não lançada)',
+                          errorText: _tried && _reason.text.trim().isEmpty ? 'Informe o motivo' : null,
                         ),
-                        items: [for (final type in PrescriptionType.values) DropdownMenuItem(value: type, child: Text(type.label))],
-                        onChanged: (value) => setState(() => _form.type = value ?? _form.type),
                       ),
-                    ),
-                    _text('number', _form.type.isNotification ? 'Número da notificação' : 'Número da receita', errors: errors),
-                    SizedBox(
-                      width: 200,
-                      child: DateField(
-                        key: const Key('rx-date'),
-                        controller: _field('date'),
-                        focusNode: _node('date'),
-                        label: 'Data da receita',
-                        errorText: _tried ? errors['date'] : null,
-                        lastDate: DateTime.now(),
-                        onChanged: (_) => setState(_collect),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 12),
-                  Text('Prescritor', style: Theme.of(context).textTheme.titleSmall),
-                  SizedBox(
-                    width: 420,
-                    child: TextField(
-                      key: const Key('rx-prescriber-search'),
-                      controller: _prescriberSearch,
-                      decoration: const InputDecoration(labelText: 'Buscar no cadastro (nome ou número no conselho)'),
-                      onChanged: (value) => setState(() => _prescribers = controller.searchPrescribers(value)),
-                    ),
+                    ],
                   ),
-                  if (_prescribers.isNotEmpty)
-                    Wrap(spacing: 8, runSpacing: 4, children: [
-                      for (final (index, professional) in _prescribers.indexed)
-                        ActionChip(
-                          key: Key('rx-prescriber-$index'),
-                          label: Text(professional.label),
-                          onPressed: () => _choosePrescriber(professional),
-                        ),
-                    ])
-                  else if (_prescriberSearch.text.trim().length >= 2)
-                    const Text('Nenhum prescritor encontrado. Preencha abaixo e cadastre.'),
-                  Wrap(spacing: 12, runSpacing: 8, children: [
-                    _text('prescriberName', 'Nome', errors: errors, width: 300),
-                    SizedBox(
-                      width: 110,
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        key: Key('rx-council-$_formVersion'),
-                        initialValue: _form.prescriberCouncil,
-                        decoration: const InputDecoration(labelText: 'Conselho'),
-                        items: [for (final council in prescriberCouncils) DropdownMenuItem(value: council, child: Text(council))],
-                        onChanged: (value) => setState(() => _form.prescriberCouncil = value ?? 'CRM'),
-                      ),
-                    ),
-                    _text('prescriberNumber', 'Número', errors: errors, width: 140),
-                    _text('prescriberState', 'UF', errors: errors, width: 70, formatters: _state),
-                    if (!controller.prescriberRegistered(_form))
-                      OutlinedButton(
-                        key: const Key('rx-prescriber-save'),
-                        onPressed: _registerPrescriber,
-                        child: const Text('Cadastrar prescritor'),
-                      ),
-                  ]),
-                  if (_prescriberMessage != null) Text(_prescriberMessage!, key: const Key('rx-prescriber-message')),
-                  const SizedBox(height: 12),
-                  Text(_form.type.requiresBuyer ? 'Comprador' : 'Comprador (opcional no antimicrobiano)',
-                      style: Theme.of(context).textTheme.titleSmall),
-                  if (_customerMessage != null) Text(_customerMessage!, key: const Key('rx-customer-message')),
-                  Wrap(spacing: 12, runSpacing: 8, children: [
-                    _text('buyerName', 'Nome', errors: errors, width: 300),
-                    SizedBox(
-                      width: 140,
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        key: Key('rx-document-type-$_formVersion'),
-                        initialValue: _form.buyerDocumentType,
-                        decoration: const InputDecoration(labelText: 'Documento'),
-                        items: [
-                          for (final entry in buyerDocumentTypes.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-                        ],
-                        onChanged: (value) => setState(() => _form.buyerDocumentType = value ?? 'rg'),
-                      ),
-                    ),
-                    _text('buyerDocument', 'Número do documento', errors: errors, width: 180),
-                    _text('buyerIssuer', 'Órgão emissor', errors: errors, width: 120),
-                    _text('buyerState', 'UF', errors: errors, width: 70, formatters: _state),
-                  ]),
-                  const SizedBox(height: 12),
-                  Text(
-                    _form.type == PrescriptionType.antimicrobial ? 'Paciente (idade e sexo obrigatórios)' : 'Paciente (opcional)',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  if (_customer != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        key: const Key('rx-patient-customer'),
-                        onPressed: _patientFromCustomer,
-                        child: const Text('O paciente é o cliente'),
-                      ),
-                    ),
-                  Wrap(spacing: 12, runSpacing: 8, children: [
-                    _text('patientName', 'Nome', errors: errors, width: 300),
-                    _text('patientAge', 'Idade', errors: errors, width: 90, keyboard: TextInputType.number,
-                        formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)]),
-                    SizedBox(
-                      width: 140,
-                      child: DropdownButtonFormField<String?>(
-                        isExpanded: true,
-                        key: Key('rx-patient-sex-$_formVersion'),
-                        initialValue: _form.patientSex,
-                        decoration: InputDecoration(labelText: 'Sexo', errorText: _tried ? errors['patientSex'] : null),
-                        items: const [
-                          DropdownMenuItem(value: null, child: Text('—')),
-                          DropdownMenuItem(value: 'F', child: Text('Feminino')),
-                          DropdownMenuItem(value: 'M', child: Text('Masculino')),
-                        ],
-                        onChanged: (value) => setState(() => _form.patientSex = value),
-                      ),
-                    ),
-                  ]),
-                ],
-                if (pendingOnly || _step == 1) ...[
-                const SizedBox(height: 12),
-                Text('Liberação do farmacêutico', style: Theme.of(context).textTheme.titleSmall),
-                Wrap(spacing: 12, runSpacing: 8, children: [
-                  SizedBox(
-                    width: 160,
-                    child: TextField(
-                      key: const Key('rx-code'),
-                      controller: _code,
-                      focusNode: _codeFocus,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(labelText: 'Código'),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 120,
-                    child: TextField(
-                      key: const Key('rx-pin'),
-                      controller: _pin,
-                      focusNode: _pinFocus,
-                      obscureText: true,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                      decoration: const InputDecoration(labelText: 'PIN'),
-                      onSubmitted: (_) => _release(),
-                    ),
-                  ),
-                ]),
-                FaceApproveButton(
-                  controller: widget.controller,
-                  onApproved: (code) {
-                    _code.text = code;
-                    _pin.clear();
-                    _release();
-                  },
                 ),
-                ],
-              ],
-            ),
+                _pharmacistSection(context, 'Venda sem saldo em lote.'),
+              ] else if (_step == 1)
+                ..._batchesStep(context)
+              else
+                ..._prescriptionStep(context, errors),
+            ],
           ),
           actions: [
             const KeysHint(),
@@ -674,17 +777,59 @@ class _ControlledDialogState extends State<_ControlledDialog> {
               )
             else
               TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Voltar')),
+            // Faltando campo: dá para seguir assim, e o farmacêutico libera nos lotes.
+            if (!pendingOnly && _step == 0 && _tried && errors.isNotEmpty && !dateBlocked)
+              OutlinedButton(
+                key: const Key('rx-next-incomplete'),
+                onPressed: () {
+                  setState(() => _step = 1);
+                  _focusProblem();
+                },
+                child: const Text('Seguir sem completar'),
+              ),
             if (!pendingOnly && _step == 0)
               FilledButton(key: const Key('rx-next'), onPressed: _toBatches, child: const Text('Continuar para os lotes'))
             else
               FilledButton(
                 key: const Key('rx-release'),
+                focusNode: _releaseFocus,
                 onPressed: controller.busy || (!pendingOnly && _allocatedMilli != _quantityMilli) ? null : _release,
-                child: Text(pendingOnly ? 'Liberar pendente' : 'Liberar a venda'),
+                child: Text(pendingOnly
+                    ? 'Liberar pendente'
+                    : errors.isEmpty
+                        ? 'Lançar receita'
+                        : 'Liberar com o farmacêutico'),
               ),
           ],
         );
       },
     );
   }
+}
+
+/// Bloco da janela da receita: título e os campos dele, num quadro branco.
+class _RxSection extends StatelessWidget {
+  const _RxSection({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    decoration: BoxDecoration(
+      color: PdvColors.surface,
+      borderRadius: BorderRadius.circular(PdvShape.field),
+      border: Border.all(color: PdvColors.line),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: PdvColors.ink)),
+        const SizedBox(height: 10),
+        child,
+      ],
+    ),
+  );
 }

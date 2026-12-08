@@ -119,8 +119,6 @@ void main() {
     return controller.releaseControlledBatches(
       form: filled(),
       allocations: [(batch: batch, quantityMilli: 1000)],
-      code: '7',
-      pin: '2468',
     );
   }
 
@@ -158,7 +156,7 @@ void main() {
       final quote = database.nextOutboxBatch().singleWhere((item) => item.kind == 'quote');
       final items = (quote.payload['items'] as List).cast<Map<String, Object?>>();
       expect(items.first, containsPair('batch_id', batchClz));
-      expect(items.first['controlled'], allOf(containsPair('status', 'complete'), containsPair('pharmacist_id', pharmacistId)));
+      expect(items.first['controlled'], allOf(containsPair('status', 'complete'), containsPair('pharmacist_id', clerkId)));
       expect(items.last, allOf(containsPair('batch_id', null), containsPair('controlled', null)));
     });
   });
@@ -196,7 +194,7 @@ void main() {
       expect(await controller.loadQuote('20'), isTrue);
       final line = controller.cart.lines.single;
       expect(line.controlled?.batch?.id, batchClz);
-      expect(line.controlled?.pharmacistName, 'Farmacêutica Ana');
+      expect(line.controlled?.pharmacistName, 'Balconista Ana');
       expect(line.controlled?.id, isNot(quotedRelease['id']));
       expect(controller.info, isNot(contains('lance de novo')));
       controller.scan('7890000000055'); // conferência do orçamento

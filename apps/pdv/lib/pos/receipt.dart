@@ -226,7 +226,8 @@ List<ReceiptLine> buildReceipt({
             ? '  Controlado: dados da receita pendentes'
             : '  Lote ${controlled.batch!.number} · ${controlled.form!.type.label}'
               '${controlled.form!.number.trim().isEmpty ? '' : ' nº ${controlled.form!.number.trim()}'}'),
-        ReceiptLine('  Farmacêutico: ${controlled.pharmacistName}'),
+        // Completa: quem lançou (o vendedor); pendente: o farmacêutico que liberou.
+        ReceiptLine('  ${controlled.isPending ? 'Farmacêutico' : 'Responsável'}: ${controlled.pharmacistName}'),
       ],
     ],
     ReceiptLine('-' * receiptWidth),
