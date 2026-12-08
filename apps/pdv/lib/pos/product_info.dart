@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
+import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
 import '../local/local_database.dart';
@@ -9,6 +10,7 @@ import '../ui/pdv_report.dart';
 import '../ui/pdv_window.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'purchase_request_dialog.dart';
 
 const _statusLabels = {
   'active': 'Ativo',
@@ -36,22 +38,41 @@ Future<void> showProductInfo(BuildContext context, PosController controller, Sal
   competitor?.ignore();
   return showDialog<void>(
     context: context,
-    builder: (context) => PdvWindow(
-      key: const Key('product-info'),
-      title: product.name,
-      tags: ['Código ${product.code}'],
-      closeKey: const Key('product-info-close'),
-      // Os cartões e as tabelas rolam dentro do corpo.
-      scroll: false,
-      content: data == null
-          ? const Center(child: Text('Este produto não está mais na cópia do terminal.', style: TextStyle(fontSize: 18)))
-          : _Body(
-              data: data,
-              offer: controller.offerFor(product),
-              // No autoatendimento quem está na tela é o cliente: custo nunca.
-              showCost: controller.screen != 'self_service' && controller.can(costPermission),
-              competitor: competitor,
+    builder: (context) => CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
+          if (controller.canRequestPurchase) {
+            showPurchaseRequestDialog(context, controller, product: product);
+          }
+        },
+      },
+      child: PdvWindow(
+        key: const Key('product-info'),
+        // Anotar a falta ou encomendar para o cliente, já com este produto.
+        actions: [
+          if (controller.canRequestPurchase)
+            OutlinedButton.icon(
+              key: const Key('product-info-request'),
+              onPressed: () => showPurchaseRequestDialog(context, controller, product: product),
+              icon: const Icon(Icons.sticky_note_2_outlined),
+              label: const Text('Anotar ou encomendar (Ctrl+N)'),
             ),
+        ],
+        title: product.name,
+        tags: ['Código ${product.code}'],
+        closeKey: const Key('product-info-close'),
+        // Os cartões e as tabelas rolam dentro do corpo.
+        scroll: false,
+        content: data == null
+            ? const Center(child: Text('Este produto não está mais na cópia do terminal.', style: TextStyle(fontSize: 18)))
+            : _Body(
+                data: data,
+                offer: controller.offerFor(product),
+                // No autoatendimento quem está na tela é o cliente: custo nunca.
+                showCost: controller.screen != 'self_service' && controller.can(costPermission),
+                competitor: competitor,
+              ),
+      ),
     ),
   );
 }

@@ -36,6 +36,7 @@ import 'display_settings.dart';
 import 'pos_dialogs.dart';
 import 'product_info.dart';
 import 'product_results.dart';
+import 'purchase_request_dialog.dart';
 import 'profit_dot.dart';
 import 'quote_panels.dart';
 import 'receipt.dart';
@@ -200,6 +201,15 @@ class PosScreen extends StatelessWidget {
                   count: controller.separationPending,
                   shortcut: 'Ctrl+S',
                   onPressed: online ? () => showSeparationDialog(context, controller) : null,
+                ),
+              // Anotação de compra e encomenda de cliente: só com a permissão; funciona sem internet.
+              if (controller.canRequestPurchase)
+                _BarButton(
+                  key: const Key('purchase-request-open'),
+                  icon: Icons.sticky_note_2_outlined,
+                  label: 'Anotar',
+                  shortcut: 'Ctrl+N',
+                  onPressed: () => showPurchaseRequestDialog(context, controller),
                 ),
               // Retaguarda no navegador, na conta de quem está no caixa; sem internet o botão fica apagado.
               if (controller.canOpenWeb)
@@ -968,6 +978,13 @@ class _SaleViewState extends State<_SaleView> {
         },
         const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
           if (controller.canSearchSales) _dialog(() => showSaleSearchDialog(context, controller));
+        },
+        // Anotação e encomenda: com um produto destacado na busca, a janela já abre com ele.
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
+          if (!controller.canRequestPurchase) return;
+          final results = controller.results;
+          final chosen = _highlight >= 0 && _highlight < results.length ? results[_highlight] : null;
+          _dialog(() => showPurchaseRequestDialog(context, controller, product: chosen));
         },
         // Funciona também com venda em andamento: abre o navegador e a venda continua na tela.
         const SingleActivator(LogicalKeyboardKey.keyW, control: true): () {

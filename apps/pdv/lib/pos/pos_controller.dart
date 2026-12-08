@@ -91,6 +91,8 @@ class PosController extends ChangeNotifier {
     this.deliveryFeeQuote,
     this.fetchDeliveries,
     this.webAccess,
+    this.fetchPurchaseRequests,
+    this.deliverPurchaseRequest,
     this.openBrowser,
     this.claimDelivery,
     this.correctDeliveryAddress,
@@ -189,6 +191,10 @@ class PosController extends ChangeNotifier {
   /// retaguarda na conta da pessoa, e [openBrowser] o abre no navegador do computador.
   final Future<String> Function(String userId)? webAccess;
   final Future<bool> Function(Uri url)? openBrowser;
+
+  /// Anotações e encomendas (com internet): as pendentes da loja e a entrega da encomenda ao cliente.
+  final Future<Map<String, dynamic>> Function(String userId)? fetchPurchaseRequests;
+  final Future<Map<String, dynamic>> Function(String requestId, String userId)? deliverPurchaseRequest;
 
   /// Corrigir endereço da entrega parada no Flow (com internet).
   final Future<Map<String, dynamic>> Function(String deliveryId, String userId, String address, String? reference)? correctDeliveryAddress;
@@ -1412,6 +1418,79 @@ class PosController extends ChangeNotifier {
       _fail(const {'FA001', 'FA008'}.contains(error.code) ? 'FA263' : error.code);
     } finally {
       _openingWeb = false;
+    }
+  }
+
+  static const purchaseRequestPermission = 'purchases.request';
+
+  /// Quem está no terminal lança anotações de compra e encomendas (a central confere de novo).
+  bool get canRequestPurchase => screen != 'self_service' && (actor?.can(purchaseRequestPermission) ?? false);
+
+  /// Lança uma anotação de compra ou, com [customerOrder], uma encomenda do cliente da venda, com a
+  /// quantidade na unidade do estoque. Vai para a fila de envio: funciona sem internet e sobe sozinha.
+  /// Não mexe na venda em andamento. Devolve o código do erro, ou null quando lançou.
+  String? launchPurchaseRequest({required SaleProduct product, required bool customerOrder, int? quantityMilli, String? note}) {
+    final user = actor;
+    if (user == null || !user.can(purchaseRequestPermission)) return 'FA002';
+    final customer = cart.customer;
+    final text = note?.trim() ?? '';
+    if (customerOrder && customer == null) return 'FA264';
+    if (!const {'resale', 'fixed_asset'}.contains(product.kind)) return 'FA970';
+    if (text.length > 300 || (customerOrder && (quantityMilli == null || quantityMilli <= 0 || quantityMilli > 9999999000))) return 'FA258';
+    database.enqueue('purchase_request', {
+      'id': const Uuid().v7(),
+      'kind': customerOrder ? 'customer_order' : 'note',
+      'product_id': product.id,
+      'quantity': customerOrder ? quantityMilli! / 1000 : null,
+      'customer_id': customerOrder ? customer!.id : null,
+      'note': text.isEmpty ? null : text,
+      'user_id': user.id,
+    }, now: _clock());
+    logger?.info(customerOrder ? 'Encomenda lançada no PDV' : 'Anotação de compra lançada no PDV', fields: {'user_code': user.code, 'product_code': product.code});
+    onSaleSaved?.call();
+    return null;
+  }
+
+  /// Lançadas neste terminal que ainda não subiram, com o nome do produto e do cliente que o terminal tem.
+  List<({String id, bool customerOrder, String product, String? customer, int? quantityMilli, String? note})> get unsentPurchaseRequests => [
+    for (final item in database.unsentPurchaseRequests())
+      (
+        id: item['id'] as String,
+        customerOrder: item['kind'] == 'customer_order',
+        product: '${database.productDetails(item['product_id'] as String)?['name'] ?? 'Produto'}',
+        customer: item['customer_id'] == null ? null : '${database.customerById(item['customer_id'] as String)?['name'] ?? 'Cliente'}',
+        quantityMilli: item['quantity'] == null ? null : ((item['quantity'] as num) * 1000).round(),
+        note: item['note'] as String?,
+      ),
+  ];
+
+  /// Pendentes da loja (com internet). Devolve os dados ou o código do erro (sem internet, FA984).
+  Future<({Map<String, dynamic>? data, String? code})> loadPurchaseRequests() async {
+    final fetch = fetchPurchaseRequests;
+    final user = actor;
+    if (fetch == null || user == null) return (data: null, code: 'FA984');
+    try {
+      return (data: await fetch(user.id), code: null);
+    } on TimeoutException {
+      return (data: null, code: 'FA984');
+    } on ApiException catch (error) {
+      return (data: null, code: const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code);
+    }
+  }
+
+  /// Marca a encomenda como entregue ao cliente (com internet). Devolve o código do erro, ou null.
+  Future<String?> deliverRequest(String requestId) async {
+    final send = deliverPurchaseRequest;
+    final user = actor;
+    if (send == null || user == null) return 'FA984';
+    try {
+      await send(requestId, user.id);
+      logger?.info('Encomenda entregue ao cliente no PDV', fields: {'user_code': user.code});
+      return null;
+    } on TimeoutException {
+      return 'FA984';
+    } on ApiException catch (error) {
+      return const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
     }
   }
 

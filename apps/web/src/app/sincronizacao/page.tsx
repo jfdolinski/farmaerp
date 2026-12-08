@@ -41,6 +41,7 @@ const KINDS: Record<string, string> = {
   auth_event: "Entrada no PDV",
   face_enrollment: "Cadastro do rosto",
   table_layout: "Colunas das consultas",
+  purchase_request: "Anotação de compra ou encomenda",
 };
 const STATUS = { abertos: "open", resolvidos: "resolved", todos: "all" } as const;
 type StatusKey = keyof typeof STATUS;

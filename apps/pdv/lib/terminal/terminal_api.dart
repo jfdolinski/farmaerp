@@ -134,6 +134,12 @@ abstract class TerminalApi {
   /// FA260 quando a pessoa não tem acesso à retaguarda por este terminal.
   Future<String> webAccess({required String accessToken, required String userId});
 
+  /// Anotações de compra e encomendas pendentes da loja (com internet), para quem lança no caixa.
+  Future<Map<String, dynamic>> purchaseRequests({required String accessToken, required String userId});
+
+  /// Encomenda entregue ao cliente (FA259 quando a situação já não permite).
+  Future<Map<String, dynamic>> deliverPurchaseRequest({required String accessToken, required String requestId, required String userId});
+
   /// Inicia a baixa: prende a entrega ao turno deste terminal (FA685 quando está com outro caixa).
   Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId});
 
@@ -767,6 +773,17 @@ class HttpTerminalApi implements TerminalApi {
     if (url is! String || url.isEmpty) throw const ApiException('FA000');
     return url;
   }
+
+  @override
+  Future<Map<String, dynamic>> purchaseRequests({required String accessToken, required String userId}) async {
+    final json = await _request('/terminals/purchase-requests?userId=${Uri.encodeQueryComponent(userId)}', accessToken: accessToken);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> deliverPurchaseRequest({required String accessToken, required String requestId, required String userId}) =>
+      _post('/terminals/purchase-requests/${Uri.encodeComponent(requestId)}/deliver', {'userId': userId}, accessToken: accessToken);
 
   @override
   Future<Map<String, dynamic>> claimDelivery({required String accessToken, required String deliveryId, required String cashSessionId}) =>
