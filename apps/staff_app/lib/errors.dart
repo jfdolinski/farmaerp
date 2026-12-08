@@ -98,6 +98,13 @@ class AppFailure implements Exception {
     'Imagem e áudio até 10 MB (áudio de até 5 minutos) e vídeo até 50 MB.',
   );
 
+  /// Anexo que a tarefa não aceita (tipo ou tamanho).
+  static const taskFileInvalid = AppFailure(
+    'FA280',
+    'O anexo da tarefa é inválido.',
+    'Envie foto (até 10 MB), áudio (até 20 MB) ou vídeo (até 100 MB), no máximo 10 anexos por tarefa.',
+  );
+
   /// As que o app monta sozinho; um teste confere que são iguais às do catálogo.
   static const local = [
     unavailable,
@@ -117,6 +124,7 @@ class AppFailure implements Exception {
     callFailed,
     supportFileType,
     supportFileTooLarge,
+    taskFileInvalid,
   ];
 
   final String code;

@@ -52,6 +52,12 @@ describe('aviso enviado', () => {
   });
 
   it('a chamada avisa com prazo: depois de 45 segundos não é mais entregue', () => {
+    expect(fcmMessage('endereco', 'task')).toEqual({
+      message: {
+        token: 'endereco', notification: { title: 'Tarefas', body: 'Nova tarefa para você.' },
+        data: { kind: 'task' }, android: { priority: 'HIGH', notification: { tag: 'task' } },
+      },
+    });
     expect(fcmMessage('endereco', 'support_call')).toEqual({
       message: {
         token: 'endereco', notification: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },

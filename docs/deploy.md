@@ -401,7 +401,7 @@ Espaço: foto até 10 MB, áudio até 20 MB e vídeo até 100 MB, até 10 anexos
 
 ## Atualizar para os avisos com o app fechado
 
-O Suri Equipe avisa na barra do celular, mesmo fechado, quando chega mensagem do suporte ou pedido de liberação do PDV. O aviso leva só "Nova mensagem do suporte." ou "Novo pedido de liberação aguardando a sua resposta.": nunca o conteúdo. Quem entrega o aviso ao celular é o Firebase Cloud Messaging, do Google (gratuito). Sem a configuração abaixo, tudo o mais funciona igual, só sem os avisos.
+O Suri Equipe avisa na barra do celular, mesmo fechado, quando chega mensagem do suporte, pedido de liberação do PDV ou tarefa nova do perfil da pessoa. O aviso leva só "Nova mensagem do suporte.", "Novo pedido de liberação aguardando a sua resposta." ou "Nova tarefa para você.": nunca o conteúdo. Quem entrega o aviso ao celular é o Firebase Cloud Messaging, do Google (gratuito). Sem a configuração abaixo, tudo o mais funciona igual, só sem os avisos.
 
 São dois arquivos do Firebase, e **nenhum deles vai para o repositório**: um entra no GitHub (para gerar o app) e o outro no EasyPanel (para a API enviar).
 
