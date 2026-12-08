@@ -31,6 +31,7 @@ import 'money.dart';
 import 'pbm_dialog.dart';
 import 'pix.dart';
 import 'pos_controller.dart';
+import 'update_dialog.dart';
 import 'controlled_dialog.dart';
 import 'display_settings.dart';
 import 'pos_dialogs.dart';
@@ -219,6 +220,14 @@ class PosScreen extends StatelessWidget {
                   label: 'Retaguarda',
                   shortcut: 'Ctrl+W',
                   onPressed: online ? controller.openWeb : null,
+                ),
+              // Atualizar o PDV na hora: só com a permissão; com venda em andamento a janela explica.
+              if (controller.canUpdatePdv)
+                _BarButton(
+                  key: const Key('update-open'),
+                  icon: Icons.system_update_alt,
+                  label: 'Atualizar',
+                  onPressed: () => showUpdateDialog(context, controller),
                 ),
               if (operator != null)
                 _BarButton(
