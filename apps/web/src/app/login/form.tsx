@@ -9,9 +9,12 @@ import styles from "../terminais/page.module.css";
 export function LoginForm({
   next,
   expired,
+  pdvExpired = false,
 }: {
   next?: string;
   expired: boolean;
+  /** Chegou pelo atalho do PDV com um código que não vale mais. */
+  pdvExpired?: boolean;
 }) {
   const [state, action, pending] = useActionState<AuthFormState, FormData>(
     login,
@@ -22,6 +25,11 @@ export function LoginForm({
       {expired && !state.error && (
         <p className={styles.warning} role="status">
           Sua sessão expirou. Entre novamente para continuar.
+        </p>
+      )}
+      {pdvExpired && !state.error && (
+        <p className={styles.warning} role="status">
+          Este acesso pelo PDV não vale mais. Abra a retaguarda de novo pelo PDV, ou entre com e-mail e senha.
         </p>
       )}
       <input type="hidden" name="next" value={next ?? ""} />

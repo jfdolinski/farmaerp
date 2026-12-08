@@ -7,7 +7,7 @@ import login from "./login.module.css";
 
 export const metadata: Metadata = { title: "Entrar · Suri" };
 
-type SearchParams = Promise<{ next?: string; expired?: string }>;
+type SearchParams = Promise<{ next?: string; expired?: string; pdv?: string }>;
 
 export default function LoginPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -19,7 +19,7 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
 
 /** Tela de entrada: a imagem da plataforma (se houver) ao fundo e o cartão de entrada à direita. */
 async function LoginScreen({ searchParams }: { searchParams: SearchParams }) {
-  const [{ next, expired }, image] = await Promise.all([
+  const [{ next, expired, pdv }, image] = await Promise.all([
     searchParams,
     apiFetch<{ sha256: string | null }>("/public/login-image/info"),
   ]);
@@ -37,7 +37,7 @@ async function LoginScreen({ searchParams }: { searchParams: SearchParams }) {
       <section className={login.card} aria-labelledby="entrar-titulo">
         <h1 id="entrar-titulo">Entrar</h1>
         <p className={login.lead}>Use seu e-mail e sua senha da retaguarda.</p>
-        <LoginForm next={next} expired={expired === "1"} />
+        <LoginForm next={next} expired={expired === "1"} pdvExpired={pdv === "1"} />
       </section>
     </main>
   );

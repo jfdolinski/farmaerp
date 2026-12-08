@@ -201,6 +201,15 @@ class PosScreen extends StatelessWidget {
                   shortcut: 'Ctrl+S',
                   onPressed: online ? () => showSeparationDialog(context, controller) : null,
                 ),
+              // Retaguarda no navegador, na conta de quem está no caixa; sem internet o botão fica apagado.
+              if (controller.canOpenWeb)
+                _BarButton(
+                  key: const Key('web-open'),
+                  icon: Icons.open_in_browser,
+                  label: 'Retaguarda',
+                  shortcut: 'Ctrl+W',
+                  onPressed: online ? controller.openWeb : null,
+                ),
               if (operator != null)
                 _BarButton(
                   key: const Key('logout'),
@@ -959,6 +968,10 @@ class _SaleViewState extends State<_SaleView> {
         },
         const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
           if (controller.canSearchSales) _dialog(() => showSaleSearchDialog(context, controller));
+        },
+        // Funciona também com venda em andamento: abre o navegador e a venda continua na tela.
+        const SingleActivator(LogicalKeyboardKey.keyW, control: true): () {
+          if (controller.canOpenWeb) controller.openWeb();
         },
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
           if (controller.canSeparate) _dialog(() => showSeparationDialog(context, controller));

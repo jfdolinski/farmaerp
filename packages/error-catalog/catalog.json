@@ -495,7 +495,8 @@
       "purchase_order_receipt_id_uuid_v7_check",
       "purchase_order_event_id_uuid_v7_check",
       "purchase_request_id_uuid_v7_check",
-      "purchase_request_event_id_uuid_v7_check"
+      "purchase_request_event_id_uuid_v7_check",
+      "web_access_link_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6687,6 +6688,40 @@
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,
+    "dbConstraints": []
+  },
+  "FA260": {
+    "message": "Esta pessoa não tem acesso à retaguarda por este terminal.",
+    "action": "Entre na retaguarda com e-mail e senha, ou peça ao gerente para conferir o seu cadastro.",
+    "httpStatus": 403,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA261": {
+    "message": "Este acesso pelo PDV não vale mais.",
+    "action": "Abra a retaguarda de novo pelo PDV, ou entre com e-mail e senha.",
+    "httpStatus": 401,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "web_access_link_code_hash_check"
+    ]
+  },
+  "FA262": {
+    "message": "A retaguarda não pode ser aberta pelo PDV agora.",
+    "action": "Entre na retaguarda pelo navegador, com e-mail e senha, e avise o suporte.",
+    "httpStatus": 503,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA263": {
+    "message": "A retaguarda precisa de internet.",
+    "action": "Tente de novo quando a conexão voltar.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
     "dbConstraints": []
   }
 }

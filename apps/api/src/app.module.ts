@@ -50,6 +50,7 @@ import { SngpcController } from './sales/sngpc.controller.js';
 import { CustomerDisplayDownloadController, PdvInstallerController, PlatformReleasesController, ReleasesController, StaffAppDownloadController, TerminalUpdatesController } from './releases/releases.controller.js';
 import { CashSessionsController } from './sales/cash-sessions.controller.js';
 import { QuotesController } from './sales/quotes.controller.js';
+import { TerminalWebAccessController, WebAccessController } from './auth/web-access.controller.js';
 import { TerminalQuotesController } from './terminals/terminal-quotes.controller.js';
 import { TerminalReturnsController } from './terminals/terminal-returns.controller.js';
 import { TerminalProductSalesController } from './terminals/terminal-product-sales.controller.js';
@@ -210,6 +211,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CashSessionsController,
     QuotesController,
     TerminalQuotesController,
+    TerminalWebAccessController,
+    WebAccessController,
     TerminalReturnsController,
     TerminalSaleSearchController,
     TerminalProductSalesController,

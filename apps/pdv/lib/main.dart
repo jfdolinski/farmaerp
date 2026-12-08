@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'core/app_environment.dart';
 import 'core/error_display.dart';
@@ -263,6 +264,9 @@ Future<void> main() async {
     postal: postal,
     deliveryFeeQuote: (data) async => api.deliveryFee(accessToken: await controller.accessToken(), data: data),
     fetchDeliveries: () async => api.deliveries(accessToken: await controller.accessToken()),
+    webAccess: (userId) async => api.webAccess(accessToken: await controller.accessToken(), userId: userId),
+    // Sempre no navegador do computador, fora do PDV: a venda em andamento continua na tela.
+    openBrowser: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
     correctDeliveryAddress: (deliveryId, userId, address, reference) async => api.correctDeliveryAddress(
       accessToken: await controller.accessToken(), deliveryId: deliveryId, userId: userId, address: address, reference: reference,
     ),
