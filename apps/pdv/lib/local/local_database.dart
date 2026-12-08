@@ -813,6 +813,12 @@ const _migrations = <String>[
   '''
   CREATE INDEX sale_item_product_idx ON sale_item (product_id);
   ''',
+  // Médicos do cliente: prescritores das receitas, o mais recente primeiro (a central liga). A cópia é
+  // refeita na próxima descida para trazer os dos clientes que já estavam aqui.
+  '''
+  ALTER TABLE customer ADD COLUMN prescribers TEXT NOT NULL DEFAULT '[]';
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1858,6 +1864,12 @@ class LocalDatabase {
     return [for (final row in rows) _professional(row)];
   }
 
+  /// Profissionais pelos ids, na ordem pedida (os que não estão na cópia local ficam de fora).
+  List<LocalProfessional> professionalsByIds(List<String> ids) => [
+    for (final id in ids)
+      ..._db.select('SELECT * FROM health_professional WHERE id = ?', [uuidBytes(id)]).map(_professional),
+  ];
+
   /// O profissional com este conselho, número e UF, se já estiver na cópia local.
   LocalProfessional? professionalByRegistration(String council, String registration, String state) {
     for (final row in _db.select(
@@ -2068,7 +2080,7 @@ class LocalDatabase {
       'code', 'person_type', 'name', 'trade_name', 'document', 'birth_date', 'phone', 'email', 'postal_code',
       'street', 'street_number', 'complement', 'district', 'city', 'city_code', 'state', 'agreements',
       'customer_group_id', 'credit', 'abc_curve', 'state_registration', 'ie_indicator', 'purchase_email_to',
-      'addresses', 'phones',
+      'addresses', 'phones', 'prescribers',
     ];
     final search = normalizeSearch('${data['name'] ?? ''} ${data['trade_name'] ?? ''}');
     _db.execute(
@@ -2078,7 +2090,7 @@ class LocalDatabase {
       [
         id,
         for (final c in columns)
-          c == 'agreements' || c == 'addresses' || c == 'phones'
+          c == 'agreements' || c == 'addresses' || c == 'phones' || c == 'prescribers'
               ? jsonEncode(data[c] ?? const [])
               : c == 'credit'
               ? (data[c] == null ? null : jsonEncode(data[c]))
@@ -2102,6 +2114,7 @@ class LocalDatabase {
     row['credit'] = row['credit'] == null ? null : jsonDecode(row['credit']! as String);
     row['addresses'] = jsonDecode(row['addresses'] as String? ?? '[]');
     row['phones'] = jsonDecode(row['phones'] as String? ?? '[]');
+    row['prescribers'] = jsonDecode(row['prescribers'] as String? ?? '[]');
     return row;
   }
 
