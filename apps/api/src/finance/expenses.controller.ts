@@ -30,6 +30,27 @@ function list(value: unknown, max: number): Body[] {
   });
 }
 
+const TAX_KINDS = new Set(['pis', 'cofins', 'icms', 'ibs', 'cbs', 'iss', 'irrf', 'inss', 'csrf']);
+/** Número com até [places] casas (número ou texto "12.34"); ausente vale null. */
+function taxNumber(value: unknown, places: number): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const number = typeof value === 'number' ? value : typeof value === 'string' && new RegExp(`^\\d{1,13}(\\.\\d{1,${places}})?$`).test(value) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(number)) throw new AppError('FA274');
+  return number;
+}
+/** Impostos informados: [{kind, base, rate, amount, creditable}]. */
+function taxesOf(value: unknown): Body[] {
+  if (!Array.isArray(value) || value.length > 9) throw new AppError('FA274');
+  return value.map((raw) => {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new AppError('FA274');
+    const item = raw as Body;
+    const amount = taxNumber(item.amount, 2);
+    if (typeof item.kind !== 'string' || !TAX_KINDS.has(item.kind) || amount === null) throw new AppError('FA274');
+    if (item.creditable !== undefined && item.creditable !== null && typeof item.creditable !== 'boolean') throw new AppError('FA274');
+    return { kind: item.kind, base: taxNumber(item.base, 2), rate: taxNumber(item.rate, 4), amount, creditable: item.creditable === true };
+  });
+}
+
 /** Despesas: lista do mês com os resumos, lançamento e cancelamento. Regras e permissões no banco. */
 @Controller('admin/expenses')
 @UseGuards(SessionGuard)
@@ -58,6 +79,16 @@ export class ExpensesController {
     );
   }
 
+  /** Créditos tributários das despesas: from e to (aaaa-mm) e branch. */
+  @Get('tax-credits')
+  taxCredits(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string) {
+    for (const value of [from, to]) if (value !== undefined && value !== '' && !MONTH.test(value)) throw new AppError('FA005');
+    const filters = { from: from || undefined, to: to || undefined, branch: branch ? requireUuid(branch) : undefined };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.expense_tax_credits($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
   /** Tipos, filiais, fornecedores e o que a pessoa pode fazer. */
   @Get('options')
   options() {
@@ -68,7 +99,8 @@ export class ExpensesController {
 
   /**
    * Lança a despesa: branch, type, supplier, description, document, competence (aaaa-mm), amount,
-   * installments [{dueDate, amount, number}], allocations [{branch, percent}] e paid {paidOn, method}.
+   * installments [{dueDate, amount, number}], allocations [{branch, percent}], paid {paidOn, method} e
+   * taxes [{kind, base, rate, amount, creditable}].
    */
   @Post()
   @HttpCode(201)
@@ -102,8 +134,11 @@ export class ExpensesController {
       allocations,
       paid,
     };
+    const taxes = body.taxes === undefined || body.taxes === null ? [] : taxesOf(body.taxes);
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ id: string }>('SELECT app.create_expense($1::jsonb) AS id', [JSON.stringify(data)]);
+      // Na mesma transação: imposto inválido desfaz o lançamento.
+      if (taxes.length > 0) await client.query('SELECT app.set_expense_taxes($1, $2::jsonb)', [rows[0].id, JSON.stringify(taxes)]);
       return { id: rows[0].id };
     });
   }
@@ -119,6 +154,17 @@ export class ExpensesController {
     if (dueDate !== null && (typeof dueDate !== 'string' || !DAY.test(dueDate))) throw new AppError('FA265');
     const data = { amount: decimal(body.amount, 'FA265'), dueDate };
     await this.database.withContext((client) => client.query('SELECT app.confirm_expense_amount($1, $2::jsonb)', [expenseId, JSON.stringify(data)]));
+    return { status: 'ok' };
+  }
+
+  /** Informa ou corrige os impostos da despesa: taxes [{kind, base, rate, amount, creditable}]. */
+  @Post(':id/taxes')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async taxes(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const expenseId = requireUuid(id);
+    const taxes = taxesOf(asBody(rawBody).taxes);
+    await this.database.withContext((client) => client.query('SELECT app.set_expense_taxes($1, $2::jsonb)', [expenseId, JSON.stringify(taxes)]));
     return { status: 'ok' };
   }
 

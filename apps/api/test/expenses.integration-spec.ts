@@ -188,6 +188,37 @@ describe('despesas contra o banco real', () => {
     await request(app.getHttpServer()).get('/admin/expense-schedules').set('X-Forwarded-For', newIp()).expect(401);
   });
 
+  it('impostos: no lançamento, na correção e nos créditos tributários', async () => {
+    const taxes = [{ kind: 'pis', base: '450.00', rate: '1.65', amount: '7.43', creditable: true }, { kind: 'icms', base: 450, rate: 18, amount: 81 }];
+    const id = ((await call('post', '/admin/expenses', MANAGER).send(expense({ taxes })).expect(201)).body as Json).id as string;
+    const row = async () => ((await list()).rows as Json[]).find((r) => r.id === id)!;
+    expect((await row()).taxes).toEqual([
+      { kind: 'icms', base: 450, rate: 18, amount: 81, creditable: false, source: 'manual' },
+      { kind: 'pis', base: 450, rate: 1.65, amount: 7.43, creditable: true, source: 'manual' },
+    ]);
+    await call('post', `/admin/expenses/${id}/taxes`, MANAGER).send({ taxes: [{ kind: 'cbs', amount: 4.05, creditable: true }, { kind: 'irrf', amount: '6.75' }] }).expect(200);
+    expect(((await row()).taxes as Json[]).map((x) => [x.kind, x.amount, x.creditable])).toEqual([['cbs', 4.05, true], ['irrf', 6.75, false]]);
+
+    const credits = (await call('get', `/admin/expenses/tax-credits?from=${month}&to=${month}&branch=${CENTRO}`).expect(200)).body as Json;
+    expect(credits).toMatchObject({ from: month, to: month });
+    expect((credits.rows as Json[]).find((r) => r.expense_id === id && r.kind === 'cbs')).toMatchObject({ amount: 4.05, creditable: true, type_name: 'Energia', month });
+    expect((credits.totals as Json[]).find((x) => x.kind === 'cbs')!.credit).toBeGreaterThanOrEqual(4.05);
+    expect((credits.totals as Json[]).find((x) => x.kind === 'irrf')).toMatchObject({ credit: 0 });
+
+    // Imposto inválido desfaz o lançamento inteiro.
+    const before = ((await list()).rows as Json[]).length;
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ taxes: [{ kind: 'pis', amount: 9999 }] })).expect(422))).toBe('FA274');
+    expect(((await list()).rows as Json[]).length).toBe(before);
+    for (const bad of [[{ kind: 'iptu', amount: 1 }], [{ kind: 'pis' }], [{ kind: 'pis', amount: '1,00' }], [{ kind: 'iss', amount: 1, creditable: 'sim' }], 'pis'] as unknown[]) {
+      expect(codeOf(await call('post', `/admin/expenses/${id}/taxes`).send({ taxes: bad }).expect(422))).toBe('FA274');
+    }
+    expect(codeOf(await call('post', `/admin/expenses/${id}/taxes`).send({ taxes: [{ kind: 'iss', amount: 1, creditable: true }] }).expect(422))).toBe('FA274');
+    expect(codeOf(await call('post', `/admin/expenses/${id}/taxes`, OPERATOR).send({ taxes: [] }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/expenses/tax-credits', OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/expenses/tax-credits?from=2026').expect(422))).toBe('FA005');
+    await request(app.getHttpServer()).get('/admin/expenses/tax-credits').set('X-Forwarded-For', newIp()).expect(401);
+  });
+
   it('recusa dados inválidos e quem não pode', async () => {
     for (const changes of [
       { amount: 'abc' }, { amount: '10,00' }, { competence: '2026-1' }, { competence: 202601 }, { installments: 'uma' }, { installments: [] },

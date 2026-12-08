@@ -19,6 +19,26 @@ export interface ExpenseAllocation {
   amount: number;
 }
 
+export type TaxKind = "pis" | "cofins" | "icms" | "ibs" | "cbs" | "iss" | "irrf" | "inss" | "csrf";
+
+export interface ExpenseTax {
+  kind: TaxKind;
+  base: number | null;
+  rate: number | null;
+  amount: number;
+  creditable: boolean;
+  /** Digitado (manual) ou lido do XML da nota (xml). */
+  source: "manual" | "xml";
+}
+
+/** Na ordem da tela: primeiro os que podem gerar crédito, depois as retenções. */
+export const TAX_KINDS: TaxKind[] = ["pis", "cofins", "icms", "ibs", "cbs", "iss", "irrf", "inss", "csrf"];
+export const TAX_LABELS: Record<TaxKind, string> = {
+  pis: "PIS", cofins: "COFINS", icms: "ICMS", ibs: "IBS", cbs: "CBS", iss: "ISS retido", irrf: "IRRF retido", inss: "INSS retido", csrf: "CSRF retida",
+};
+/** Retenção não gera crédito. */
+export const canCredit = (kind: TaxKind) => kind === "pis" || kind === "cofins" || kind === "icms" || kind === "ibs" || kind === "cbs";
+
 export type ExpenseStatus = "open" | "partial" | "paid" | "cancelled";
 
 export interface ExpenseRow {
@@ -49,6 +69,7 @@ export interface ExpenseRow {
   /** Valor estimado, esperando a fatura. */
   amount_pending: boolean;
   can_adjust: boolean;
+  taxes: ExpenseTax[];
   titles: ExpenseTitle[];
   allocations: ExpenseAllocation[];
 }
@@ -143,4 +164,20 @@ export interface ExpenseSchedule {
   is_active: boolean;
   /** Último mês com despesa gerada. */
   last_competence: string | null;
+}
+
+/** Alíquota digitada ("1,65") em décimos de milésimo de ponto (16500); inválida vale null. */
+export function toRate(raw: string): number | null {
+  const normal = raw.trim().replace(",", ".");
+  if (!/^\d{1,3}(\.\d{1,4})?$/.test(normal)) return null;
+  const value = Math.round(Number(normal) * 10000);
+  return value <= 1000000 ? value : null;
+}
+
+/** Valor do imposto: a base em centavos vezes a alíquota, arredondado para o centavo. */
+export const taxCents = (baseCents: number, rate: number) => Math.round((baseCents * rate) / 1000000);
+
+/** Valor que pode ser zero ("0", "0,00"), em centavos; inválido vale null. */
+export function toCentsOrZero(raw: string): number | null {
+  return /^0([.,]0{1,2})?$/.test(raw.trim()) ? 0 : toCents(raw);
 }
