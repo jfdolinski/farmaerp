@@ -173,3 +173,7 @@ export async function clearCatalogKey(_previous: FiscalFormState, form: FormData
   const id = encodeURIComponent(text(form, "branchId"));
   return finish(await apiFetch(`/admin/catalog-keys/${id}`, { method: "DELETE" }));
 }
+
+export async function refreshFiscalTables(): Promise<FiscalFormState> {
+  return finish(await apiFetch("/admin/fiscal/tables/refresh", { method: "POST" }));
+}

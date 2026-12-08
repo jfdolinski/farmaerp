@@ -327,3 +327,16 @@ export async function refreshLinked(): Promise<RefreshLinkedState> {
   if (!result.ok) return handleFailure(result.error, "/produtos");
   return { done: true, products: result.data.products };
 }
+
+/** Origem, NCM e NBS do cadastro (aba Tributação). Campo que não está na tela não vai e não muda. */
+export async function updateTaxInfo(_previous: ProductFormState, form: FormData): Promise<ProductFormState> {
+  const id = encodeURIComponent(text(form, "id"));
+  const body: Record<string, string> = {};
+  for (const field of ["taxOrigin", "ownNcm", "ownNbs"]) {
+    if (form.has(field)) body[field] = text(form, field);
+  }
+  const result = await apiFetch(`/admin/products/${id}/tax-info`, { method: "PATCH", body });
+  if (!result.ok) return handleFailure(result.error, `/produtos/${id}?aba=tributacao`);
+  refresh();
+  return { done: true };
+}

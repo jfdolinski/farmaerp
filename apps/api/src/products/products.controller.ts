@@ -206,6 +206,7 @@ export class ProductsController {
                 cp.name AS catalog_name, cp.active_ingredient, m.name AS catalog_manufacturer,
                 cp.brand AS catalog_brand, cp.department AS catalog_department,
                 cp.ms_registration, cp.controlled_class, cp.ncm, cp.cest,
+                p.tax_origin, p.own_ncm, p.own_cest, p.own_nbs, cp.tax_origin AS catalog_tax_origin,
                 app.product_catalog_state(p.id) AS catalog_state,
                 cp.external_details AS catalog_details, cp.tax_type AS catalog_tax_type
            FROM v_product p
@@ -452,6 +453,18 @@ export class ProductsController {
     ]);
     if (data.catalogProductId) this.catalogSync.taxesSoon();
     return result;
+  }
+
+  /** Origem, NCM e NBS do cadastro: só muda o que vier no pedido, e vazio limpa. */
+  @Patch('products/:id/tax-info')
+  updateTaxInfo(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const productId = requireUuid(id);
+    const body = asBody(rawBody);
+    const data: Record<string, string> = {};
+    for (const key of ['taxOrigin', 'ownNcm', 'ownNbs']) {
+      if (key in body) data[key] = optionalText(body, key, 20) ?? '';
+    }
+    return this.call('SELECT app.set_product_tax_info($1, $2::jsonb)', [productId, JSON.stringify(data)]);
   }
 
   @Post('products/:id/barcodes')

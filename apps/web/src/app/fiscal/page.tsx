@@ -9,6 +9,7 @@ import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { CatalogKeyForm, type CatalogKeyRow } from "./catalog-keys";
 import { ReturnTaxForm, type ReturnTaxRow } from "./return-tax";
+import { FiscalTables, type TablesQuery } from "./tables";
 import {
   CertificateForm,
   CopyCertificateForm,
@@ -26,7 +27,10 @@ import {
 
 export const metadata: Metadata = { title: "Fiscal · Suri" };
 
-type SearchParams = Promise<{ aba?: string | string[] }>;
+type Param = string | string[] | undefined;
+type SearchParams = Promise<{ aba?: Param; tipo?: Param; q?: Param; usados?: Param; codigo?: Param }>;
+
+const single = (value: Param) => (typeof value === "string" ? value : "");
 
 const TABS: TabItem[] = [
   { id: "empresa", label: "Regime e inscrição" },
@@ -34,6 +38,7 @@ const TABS: TabItem[] = [
   { id: "download", label: "Download de notas" },
   { id: "nfce", label: "NFC-e" },
   { id: "tributacao", label: "Tributação" },
+  { id: "ncm", label: "NCM e NBS" },
   { id: "series", label: "Séries" },
   { id: "devolucao", label: "NF-e de devolução e transferência" },
   { id: "catalogo", label: "Catálogo" },
@@ -72,7 +77,14 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
     );
   }
 
-  const tab = activeTab(TABS, (await searchParams).aba);
+  const params = await searchParams;
+  const tab = activeTab(TABS, params.aba);
+  const tables: TablesQuery = {
+    kind: single(params.tipo) === "nbs" ? "nbs" : "ncm",
+    query: single(params.q).slice(0, 100),
+    used: single(params.usados) === "1",
+    code: single(params.codigo).replace(/\D/g, ""),
+  };
   // A base da tela e os dados da aba aberta saem juntos, e não um depois do outro.
   const [result, series, coverage, dfe, nfce, returnTax, catalogKeys] = await Promise.all([
     apiFetch<FiscalRow[]>("/admin/fiscal"),
@@ -126,6 +138,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
               ))}
           </>
         )}
+        {tab === "ncm" && <FiscalTables params={tables} canManage={can(user, "fiscal.manage")} />}
         {catalogKeys && (
           <>
             <p className={styles.hint}>
@@ -151,7 +164,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
               ))}
           </>
         )}
-        {tab !== "devolucao" && tab !== "catalogo" &&
+        {tab !== "devolucao" && tab !== "catalogo" && tab !== "ncm" &&
           companies.map((companyId) => {
             const branches = rows.filter((row) => row.company_id === companyId);
             return (
@@ -226,7 +239,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
               </div>
             );
           })}
-        {tab !== "devolucao" && tab !== "catalogo" && (
+        {tab !== "devolucao" && tab !== "catalogo" && tab !== "ncm" && (
           <p className={styles.hint}>
             O arquivo, a senha e o código CSC ficam criptografados no servidor e não voltam para a tela.
           </p>
@@ -403,15 +416,22 @@ interface CatalogTaxProblem {
   product_name: string;
   status: "no_rule" | "incomplete" | "no_reform" | "not_found" | "failed";
   message: string | null;
-  fetched_at: string;
+  fetched_at: string | null;
+  reason: string | null;
+  ncm: string | null;
 }
 
 const PROBLEM_LABELS: Record<CatalogTaxProblem["status"], string> = {
-  no_rule: "Sem regra no Catálogo",
+  no_rule: "Sem regra do NCM no estado",
   incomplete: "Regra incompleta",
-  no_reform: "Sem IBS/CBS no Catálogo",
-  not_found: "Fora do Catálogo",
+  no_reform: "Sem IBS/CBS na regra",
+  not_found: "NCM fora da tabela",
   failed: "Catálogo sem resposta",
+};
+
+const REASON_LABELS: Record<string, string> = {
+  no_ncm: "Sem NCM no cadastro",
+  no_origin: "Sem origem",
 };
 
 function TaxCoverage({
@@ -448,19 +468,21 @@ function TaxCoverage({
       {missing > 0 && (
         <p className={styles.warning}>
           Produtos ativos sem tributação: {missing.toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}. Eles
-          dependem do vínculo com o Catálogo e de uma regra para o regime e o estado desta filial.
+          precisam de NCM e origem no cadastro e de uma regra do NCM no estado desta filial (ou da tributação das notas de
+          compra).
         </p>
       )}
-      {coverage && !coverage.has_catalog_key && (
+      {waiting > 0 && (
         <p className={styles.warning}>
-          Esta filial não tem chave do Catálogo: a tributação do Catálogo não é buscada para ela. Cadastre na aba{" "}
-          <Link href="/fiscal?aba=catalogo">Catálogo</Link>.
-        </p>
-      )}
-      {coverage?.has_catalog_key && waiting > 0 && (
-        <p className={styles.hint}>
-          Aguardando a primeira busca no Catálogo: {waiting.toLocaleString("pt-BR")} produto(s). A tributação é buscada
-          aos poucos, e renovada todo dia.
+          A tabela de NCM ainda não foi baixada do Catálogo: {waiting.toLocaleString("pt-BR")} produto(s) esperando. Veja a
+          situação em <Link href="/fiscal?aba=ncm">NCM e NBS</Link>
+          {coverage && !coverage.has_catalog_key && (
+            <>
+              {" "}
+              e cadastre a chave da filial na aba <Link href="/fiscal?aba=catalogo">Catálogo</Link>
+            </>
+          )}
+          .
         </p>
       )}
       {problems && problems.length > 0 && (
@@ -470,14 +492,15 @@ function TaxCoverage({
             produto(s)
           </summary>
           <p className={styles.hint}>
-            O ajuste é feito no Catálogo (regra do NCM, classificação ou origem do produto). O código de ICMS do regime
-            que o Catálogo não informa é convertido por uma tabela fixa, a conferir com o contador.
+            A regra do NCM é ajustada no Catálogo; o NCM e a origem, no cadastro do produto (aba Tributação). Enquanto
+            isso, vale a tributação que veio das notas de compra, quando houver.
           </p>
           <div className={styles.tableWrap}>
             <table>
               <thead>
                 <tr>
                   <th>Produto</th>
+                  <th>NCM</th>
                   <th>Situação</th>
                   <th>Motivo</th>
                 </tr>
@@ -486,11 +509,18 @@ function TaxCoverage({
                 {problems.map((problem) => (
                   <tr key={problem.product_id}>
                     <td>
-                      <Link href={`/produtos/${problem.product_id}`}>
+                      <Link href={`/produtos/${problem.product_id}?aba=tributacao`}>
                         {problem.product_code} · {problem.product_name}
                       </Link>
                     </td>
-                    <td>{PROBLEM_LABELS[problem.status]}</td>
+                    <td>
+                      {problem.ncm ? (
+                        <Link href={`/fiscal?aba=ncm&tipo=ncm&codigo=${problem.ncm}`}>{problem.ncm}</Link>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>{(problem.reason && REASON_LABELS[problem.reason]) ?? PROBLEM_LABELS[problem.status]}</td>
                     <td>{problem.message}</td>
                   </tr>
                 ))}

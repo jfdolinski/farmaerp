@@ -748,6 +748,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha a origem de 0 a 8 e informe a NBS com 9 dígitos.',
     retryable: false,
   ),
+  'FA295': ErrorCatalogEntry(
+    code: 'FA295',
+    message: 'O NCM do produto é inválido.',
+    action: 'Informe o NCM com os 8 números (pode ter pontos).',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

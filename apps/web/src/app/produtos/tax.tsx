@@ -6,7 +6,7 @@ import styles from "../terminais/page.module.css";
 export interface TaxRow {
   branch_id: string;
   branch_name: string;
-  status: "ok" | "no_catalog" | "no_regime" | "no_state" | "no_rule";
+  status: "ok" | "no_regime" | "no_state" | "no_rule";
   tax_regime: number | null;
   state: string | null;
   tax_id: string | null;
@@ -37,7 +37,27 @@ export interface TaxRow {
   ibs_state_reduction: string | null;
   ibs_city_reduction: string | null;
   cbs_reduction: string | null;
+  source: "ncm" | "copy" | "own" | null;
+  reason: string | null;
+  message: string | null;
+  ncm: string | null;
+  cest: string | null;
 }
+
+export const ncmText = (code: string) => code.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3");
+
+/** Origem da mercadoria (tabela A do ICMS), como vai na nota. */
+export const ORIGINS = [
+  "Nacional",
+  "Estrangeira, importação direta",
+  "Estrangeira, adquirida no mercado interno",
+  "Nacional, com mais de 40% de conteúdo importado",
+  "Nacional, produzida conforme processos produtivos básicos",
+  "Nacional, com até 40% de conteúdo importado",
+  "Estrangeira, importação direta, sem similar nacional (lista da Camex)",
+  "Estrangeira, mercado interno, sem similar nacional (lista da Camex)",
+  "Nacional, com mais de 70% de conteúdo importado",
+];
 
 const ST_BASE_MODES = [
   "Preço tabelado",
@@ -58,15 +78,21 @@ const join = (parts: (string | null | false)[]) => parts.filter(Boolean).join(" 
 
 function missingText(row: TaxRow) {
   switch (row.status) {
-    case "no_catalog":
-      return "O produto não está vinculado ao Catálogo.";
     case "no_regime":
       return "A empresa ainda não tem regime informado.";
     case "no_state":
       return "A filial ainda não tem estado informado.";
     default:
-      return `O Catálogo não tem regra para ${regimeLabel(row.tax_regime)} em ${row.state}.`;
+      return row.message ?? `Sem regra do NCM em ${row.state}.`;
   }
+}
+
+/** De onde veio a tributação que vale na filial. */
+function sourceText(row: TaxRow) {
+  const where = `${regimeLabel(row.tax_regime)} em ${row.state}`;
+  if (row.source === "ncm") return `Regra do NCM ${row.ncm ? ncmText(row.ncm) : ""} no Catálogo · ${where}.`;
+  if (row.source === "copy") return `Tributação guardada da cópia do Catálogo · ${where}.`;
+  return `Tributação das notas de compra · ${where}. Vigente desde ${dayText(row.valid_from)}.`;
 }
 
 function missingLink(status: TaxRow["status"]) {
@@ -111,7 +137,12 @@ function TaxDetails({ row }: { row: TaxRow }) {
   const lines: [string, string][] = [
     [
       "Operação",
-      join([`CFOP ${row.cfop}`, `Origem ${row.origin}`, row.benefit_code && `cBenef ${row.benefit_code}`]),
+      join([
+        `CFOP ${row.cfop}`,
+        `Origem ${row.origin}`,
+        row.cest && `CEST ${row.cest}`,
+        row.benefit_code && `cBenef ${row.benefit_code}`,
+      ]),
     ],
     [
       "ICMS",
@@ -160,7 +191,7 @@ function TaxDetails({ row }: { row: TaxRow }) {
 export function ProductTax({ rows }: { rows: TaxRow[] }) {
   const groups = new Map<string, TaxRow[]>();
   for (const row of rows) {
-    const key = [row.status, row.tax_regime, row.state, row.tax_id].join("|");
+    const key = [row.status, row.tax_regime, row.state, row.tax_id, row.source, row.message].join("|");
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return (
@@ -172,9 +203,12 @@ export function ProductTax({ rows }: { rows: TaxRow[] }) {
             <h3>{branches.map((branch) => branch.branch_name).join(", ")}</h3>
             {row.status === "ok" ? (
               <>
-                <p className={styles.hint}>
-                  {regimeLabel(row.tax_regime)} em {row.state}. Vigente desde {dayText(row.valid_from)}.
-                </p>
+                <p className={styles.hint}>{sourceText(row)}</p>
+                {row.message && (
+                  <p className={styles.warning} role="status">
+                    {row.message}
+                  </p>
+                )}
                 <TaxDetails row={row} />
               </>
             ) : (
@@ -213,7 +247,7 @@ export interface ServiceTaxRow {
   cbs_reduction: string | null;
 }
 
-const nbsText = (code: string) => code.replace(/^(\d)(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3.$4");
+export const nbsText = (code: string) => code.replace(/^(\d)(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3.$4");
 
 function serviceMissing(row: ServiceTaxRow) {
   if (!row.city_code) return "A filial ainda não tem o município (código IBGE) informado.";

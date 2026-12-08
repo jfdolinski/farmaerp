@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard.js';
@@ -23,6 +24,9 @@ const MAX_PFX_BASE64 = 64_000;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const CSC_TOKEN = /^[0-9A-Za-z-]{1,36}$/;
 const MAX_COPY_TARGETS = 500;
+
+/** Texto da busca nas tabelas fiscais: até 100 caracteres. */
+const tableQuery = (value?: string) => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
 
 const isWholeNumber = (value: unknown, limit: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= limit;
@@ -69,6 +73,50 @@ export class FiscalController {
     if (!this.catalog.configured) throw new AppError('FA228');
     this.catalog.refreshTables();
     return { started: true };
+  }
+
+  /** Busca na tabela de NCM (código ou descrição); "usados" fica só com os NCMs dos produtos do grupo. */
+  @Get('ncm')
+  ncmSearch(@Query('q') query?: string, @Query('usados') used?: string) {
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.fiscal_ncm_search($1, $2)', [
+        tableQuery(query),
+        used === '1',
+      ]);
+      return rows;
+    });
+  }
+
+  /** Um NCM: a regra de cada estado e os produtos do grupo que usam o código. */
+  @Get('ncm/:code')
+  ncmDetail(@Param('code') code: string) {
+    return this.tableDetail('SELECT app.fiscal_ncm_detail($1) AS detail', code, /^\d{8}$/);
+  }
+
+  /** Busca na tabela de NBS, como a do NCM. */
+  @Get('nbs')
+  nbsSearch(@Query('q') query?: string, @Query('usados') used?: string) {
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.fiscal_nbs_search($1, $2)', [
+        tableQuery(query),
+        used === '1',
+      ]);
+      return rows;
+    });
+  }
+
+  /** Uma NBS: os valores, as alíquotas por município e os produtos do grupo. */
+  @Get('nbs/:code')
+  nbsDetail(@Param('code') code: string) {
+    return this.tableDetail('SELECT app.fiscal_nbs_detail($1) AS detail', code, /^\d{9}$/);
+  }
+
+  private tableDetail(sql: string, code: string, format: RegExp) {
+    if (!format.test(code)) throw new AppError('FA006');
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ detail: unknown }>(sql, [code]);
+      return rows[0].detail;
+    });
   }
 
   /** Produtos da filial cuja tributação pelo NCM não vale, com o motivo (até 200). */

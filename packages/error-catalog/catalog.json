@@ -7116,5 +7116,13 @@
       "product_tax_origin_check",
       "product_own_nbs_check"
     ]
+  },
+  "FA295": {
+    "message": "O NCM do produto é inválido.",
+    "action": "Informe o NCM com os 8 números (pode ter pontos).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

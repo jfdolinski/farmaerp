@@ -21,6 +21,7 @@ import { StockLevel, type StockLevelRow } from "../curva-abc/calculadora/stock-l
 import { type Pricing, PricingHistory } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
+import { ProductTaxInfo } from "../tax-info";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
 import { cnpjText } from "../../fornecedores/format";
 import { costText, dateTimeText } from "../../notas/format";
@@ -59,6 +60,11 @@ interface ProductDetail extends ProductValues {
   controlled_class: string | null;
   ncm: string | null;
   cest: string | null;
+  tax_origin: number | null;
+  own_ncm: string | null;
+  own_cest: string | null;
+  own_nbs: string | null;
+  catalog_tax_origin: number | null;
   catalog_state: CatalogState | null;
   catalog_details: CatalogDetails | null;
   catalog_tax_type: "product" | "service" | null;
@@ -344,6 +350,20 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
         {tab === "tributacao" && taxResult && (
           <section className={styles.card}>
             <h2>Tributação</h2>
+            <ProductTaxInfo
+              canManage={canManage}
+              info={{
+                productId: product.id,
+                service: product.catalog_tax_type === "service" || product.kind === "service",
+                catalogNcm: product.ncm,
+                ownNcm: product.own_ncm,
+                cest: product.cest ?? product.own_cest,
+                catalogNbs: typeof product.catalog_details?.nbs === "string" ? product.catalog_details.nbs : null,
+                ownNbs: product.own_nbs,
+                taxOrigin: product.tax_origin,
+                catalogTaxOrigin: product.catalog_tax_origin,
+              }}
+            />
             {product.catalog_tax_type === "service" || product.kind === "service" ? (
               <>
                 <p className={styles.hint}>
@@ -361,7 +381,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
             ) : (
               <ErrorNotice error={taxResult.error} />
             )}
-            <p className={styles.hint}>A tributação vem do Catálogo e não é editada pela loja.</p>
+            <p className={styles.hint}>
+              As regras de cada NCM e NBS vêm do Catálogo e não são editadas pela loja; veja em{" "}
+              <Link href="/fiscal?aba=ncm">Fiscal, NCM e NBS</Link>.
+            </p>
           </section>
         )}
 
