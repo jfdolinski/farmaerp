@@ -20,7 +20,6 @@ import 'caps_finders.dart';
 
 import 'app_test.dart' show FakeApi;
 import 'pos_test.dart' show FakePrinter, hashFor;
-import 'menu_helper.dart';
 
 const branchId = '019a0000-0000-7000-8000-000000000005';
 const operatorId = '019a0000-0000-7000-8000-000000000009';
