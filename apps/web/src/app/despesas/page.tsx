@@ -7,7 +7,7 @@ import { brl, dateText } from "../contas-a-pagar/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { type ExpenseList, type ExpenseOptions, monthText, shiftMonth, STATUS_LABELS } from "./format";
-import { CancelExpenseForm, ExpenseForm } from "./ui";
+import { CancelExpenseForm, ConfirmAmountForm, ExpenseForm } from "./ui";
 
 export const metadata: Metadata = { title: "Despesas · Suri" };
 
@@ -80,6 +80,12 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
       <p className={styles.hint}>
         Despesas por mês de competência. Cada parcela vira um título no <Link href="/contas-a-pagar">contas a pagar</Link>, onde é dada a
         baixa. Com rateio, o custo é dividido entre as filiais; o título fica na filial que paga.
+        {options.ok && options.data.can_configure && (
+          <>
+            {" "}
+            As contas que se repetem todo mês são geradas pelas <Link href="/despesas-programadas">despesas programadas</Link>.
+          </>
+        )}
       </p>
       {month && (
         <nav className={styles.inline} aria-label="Mês de competência">
@@ -253,6 +259,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                           >
                             {STATUS_LABELS[row.status]}
                           </span>
+                          {row.amount_pending && <small className={styles.warning}> valor a confirmar</small>}
                           <details>
                             <summary>Detalhes</summary>
                             <ul className={styles.bullets}>
@@ -279,8 +286,9 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                               </p>
                             )}
                             <p className={styles.hint}>
-                              Lançada em {dateText(row.created_at.slice(0, 10))}
+                              {row.scheduled ? "Gerada pela programação em" : "Lançada em"} {dateText(row.created_at.slice(0, 10))}
                               {row.created_by_name && ` por ${row.created_by_name}`}.
+                              {row.amount_pending && " O valor é uma estimativa: confirme quando a fatura chegar."}
                             </p>
                             {row.status === "cancelled" && (
                               <p className={styles.warning}>
@@ -292,6 +300,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                                 <Link href={`/contas-a-pagar?fornecedor=${row.supplier_id}&situacao=all`}>Dar baixa no contas a pagar</Link>
                               </p>
                             )}
+                            {row.can_manage && row.can_adjust && <ConfirmAmountForm row={row} />}
                             {row.can_manage && row.status === "open" && <CancelExpenseForm row={row} />}
                             {row.can_manage && (row.status === "partial" || row.status === "paid") && (
                               <p className={styles.hint}>Para cancelar, estorne antes as baixas no contas a pagar.</p>

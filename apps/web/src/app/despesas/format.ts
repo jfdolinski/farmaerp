@@ -44,6 +44,11 @@ export interface ExpenseRow {
   created_at: string;
   created_by_name: string | null;
   can_manage: boolean;
+  /** Gerada por uma programação. */
+  scheduled: boolean;
+  /** Valor estimado, esperando a fatura. */
+  amount_pending: boolean;
+  can_adjust: boolean;
   titles: ExpenseTitle[];
   allocations: ExpenseAllocation[];
 }
@@ -61,7 +66,7 @@ export interface ExpenseOptions {
   today: string;
   can_configure: boolean;
   types: { id: string; name: string; is_active: boolean; expenses: number }[];
-  branches: { id: string; name: string; can_view: boolean; can_manage: boolean; can_pay: boolean }[];
+  branches: { id: string; name: string; can_view: boolean; can_manage: boolean; can_configure: boolean; can_pay: boolean }[];
   suppliers: { id: string; name: string }[];
 }
 
@@ -117,4 +122,25 @@ export function toHundredths(raw: string): number | null {
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(normal)) return null;
   const value = Math.round(Number(normal) * 100);
   return value > 0 && value <= 10000 ? value : null;
+}
+
+export interface ExpenseSchedule {
+  id: string;
+  type_id: string;
+  type_name: string;
+  branch_id: string;
+  branch_name: string;
+  supplier_id: string;
+  supplier_name: string;
+  description: string | null;
+  due_day: number;
+  amount: number;
+  amount_kind: "fixed" | "variable";
+  allocations: { branch_id: string; branch_name: string; percent: number }[];
+  /** Vigência em meses (aaaa-mm); sem fim, ends_on vem nulo. */
+  starts_on: string;
+  ends_on: string | null;
+  is_active: boolean;
+  /** Último mês com despesa gerada. */
+  last_competence: string | null;
 }
