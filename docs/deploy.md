@@ -77,6 +77,7 @@ Variáveis:
 | `RELEASES_DIR` | `/data/releases` (volume das versões do PDV; veja "Atualizar para as versões do PDV") |
 | `STAFF_APP_MIN_VERSION` | Opcional. Versão mínima do app Suri Equipe (ex.: `0.2.0`); abaixo dela o app pede para atualizar |
 | `SUPPORT_FILES_DIR` | Opcional. Sem ela, a API usa `/data/support` quando o volume está montado (veja "Atualizar para o chat de suporte") |
+| `TASK_FILES_DIR` | Opcional. Sem ela, os anexos das tarefas ficam na subpasta `tasks` do volume do suporte (veja "Atualizar para o controle de tarefas") |
 | `FCM_SERVICE_ACCOUNT` | Opcional. Chave do Firebase que envia os avisos ao Suri Equipe com o app fechado (veja "Atualizar para os avisos com o app fechado"). Sem ela, os avisos ficam desligados |
 | `TURN_URLS`, `TURN_SECRET` | Opcionais. Servidor de apoio das chamadas de áudio e vídeo do suporte (veja "Atualizar para as chamadas do suporte"). Sem elas, a chamada só fecha quando as duas redes permitem a ligação direta |
 | `STUN_URLS` | Opcional. Sem ela, usa o endereço público do Google para cada aparelho descobrir o próprio endereço; `off` desliga |
@@ -384,6 +385,19 @@ O chat de suporte (Suri Equipe ↔ Plataforma) guarda as imagens, os áudios e o
 Não precisa de variável: a API encontra o volume em `/data/support` (`SUPPORT_FILES_DIR` só para outro caminho). Sem o volume, os arquivos ficam dentro do contêiner e somem a cada deploy. Se o envio de anexo responder FA599, a API não conseguiu gravar na pasta: confira o caminho de montagem do volume. `SUPPORT_WORKER=off` desliga a rotina que apaga os anexos vencidos (só para testes).
 
 Espaço: imagem e áudio têm até 10 MB e vídeo até 50 MB, guardados por 10 dias. Acompanhe o uso do disco da VPS nas primeiras semanas.
+
+## Atualizar para o controle de tarefas
+
+As tarefas (Tarefas › Minhas tarefas, Acompanhamento e Rotinas) guardam as fotos, os vídeos e os áudios numa pasta da API, fora do banco: a subpasta `tasks` do mesmo volume do chat de suporte (`/data/support`). Diferente dos anexos do suporte, os das tarefas não são apagados sozinhos: são o comprovante do que foi feito.
+
+1. Confira que o serviço `api` tem o volume `support` montado em `/data/support` (passo 1 de "Atualizar para o chat de suporte"). Se já tem, não há o que criar.
+2. Confira que o volume está no backup da VPS (os arquivos não estão no backup do banco).
+3. Implante a API, confira e implante a retaguarda.
+4. Em **Perfis**, o Gerente já recebe "Cadastrar as rotinas de tarefas" e "Acompanhar, avaliar e cancelar tarefas"; ligue para os outros perfis que devem ter. Executar a tarefa não pede permissão: basta ter um dos perfis da rotina na filial.
+
+Não precisa de variável (`TASK_FILES_DIR` só para outro caminho). Sem o volume, os arquivos ficam dentro do contêiner e somem a cada deploy. Se o envio de anexo responder FA282, a API não conseguiu gravar na pasta: confira o caminho de montagem do volume. A rotina que gera as tarefas roda a cada 20 segundos, sem variável; `TASK_WORKER=off` desliga (só para testes).
+
+Espaço: foto até 10 MB, áudio até 20 MB e vídeo até 100 MB, até 10 anexos por tarefa, sem prazo para apagar. Marque vídeo como obrigatório só onde faz falta e acompanhe o uso do disco da VPS.
 
 ## Atualizar para os avisos com o app fechado
 

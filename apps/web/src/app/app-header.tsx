@@ -102,6 +102,15 @@ function menu(user: CurrentUser): NavGroup[] {
       ],
     },
     {
+      label: "Tarefas",
+      links: [
+        // Toda pessoa pode receber tarefa pelo perfil que tem.
+        { href: "/tarefas", label: "Minhas tarefas" },
+        can(user, "tasks.review") && { href: "/tarefas/acompanhamento", label: "Acompanhamento" },
+        can(user, "tasks.configure") && { href: "/tarefas/rotinas", label: "Rotinas" },
+      ],
+    },
+    {
       label: "Fiscal",
       links: [
         any("fiscal.view", "fiscal.manage", "fiscal.certificate") && { href: "/fiscal", label: "Fiscal" },
