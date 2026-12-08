@@ -6936,7 +6936,8 @@
     "retryable": false,
     "dbConstraints": [
       "customer_professional_prescriptions_check",
-      "customer_professional_dates_check"
+      "customer_professional_dates_check",
+      "customer_professional_id_uuid_v7_check"
     ]
   }
 }
