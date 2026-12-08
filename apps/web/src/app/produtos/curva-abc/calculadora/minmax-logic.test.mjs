@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daysText, DEFAULT_COVERAGE, draftOf, minMaxSteps, parseCoverage, stockText } from "./minmax-logic.ts";
+import { changeSummary, daysText, DEFAULT_COVERAGE, draftOf, minMaxSteps, parseCoverage, parseLock, savedText, stockText } from "./minmax-logic.ts";
 
 const product = (extra) => ({
   id: "p", code: 1, name: "Produto", path: "Dep › Cat › Sub", curve: "A", average: 90, daysSource: "group", minDays: 5, maxDays: 10,
@@ -43,4 +43,24 @@ test("stockText: o estoque comparado com o mínimo e o máximo", () => {
   assert.match(stockText(product({ stock: 40, status: "above" })), /Sobram 10 acima/);
   assert.match(stockText(product({ stock: 20, status: "within" })), /entre o mínimo e o máximo/);
   assert.equal(stockText(product({ minimum: null, maximum: null, status: "no_days" })), "Estoque de agora: 12 un.");
+});
+
+test("changeSummary: a prévia e o resultado da gravação em palavras", () => {
+  const change = (extra) => ({ total: 10, changed: 0, new: 0, removed: 0, up: 0, down: 0, locked: 0, ...extra });
+  assert.match(changeSummary(change({}), false), /^Nada muda: .*10 produtos com mínimo e máximo/);
+  assert.match(changeSummary(change({}), true), /^Nada mudou/);
+  assert.equal(changeSummary(change({ changed: 4, new: 1, up: 2, down: 1 }), false), "4 produtos mudam: 1 ganha mínimo e máximo, 2 sobem, 1 desce.");
+  assert.equal(changeSummary(change({ changed: 1, removed: 1, locked: 2 }), true), "1 produto mudou: 1 fica sem mínimo e máximo. 2 produtos travados ficam como estão.");
+  assert.match(changeSummary(change({ locked: 1 }), false), /1 produto travado fica como está\.$/);
+});
+
+test("savedText e parseLock", () => {
+  assert.equal(savedText(15, 30, false), "15 a 30");
+  assert.equal(savedText(1500, 3000, true), "1.500 a 3.000 (travado)");
+  assert.equal(savedText(null, null, false), "—");
+  assert.deepEqual(parseLock(" 5 ", "10"), { minimum: 5, maximum: 10 });
+  assert.deepEqual(parseLock("0", "0"), { minimum: 0, maximum: 0 });
+  assert.match(parseLock("", "10").problem, /inteiros/);
+  assert.match(parseLock("1,5", "10").problem, /inteiros/);
+  assert.match(parseLock("11", "10").problem, /não pode passar/);
 });

@@ -1,11 +1,12 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
 import { parseDecimal } from "../format";
 import type { AverageDetail, AverageInput, AverageSimulation } from "./average-logic";
 import type { CalculatorInput, Simulation } from "./logic";
-import type { CoverageDays, CoverageList, MinMaxSimulation, MinMaxStatus } from "./minmax-logic";
+import type { CoverageDays, CoverageList, MinMaxChange, MinMaxSettings, MinMaxSimulation, MinMaxStatus } from "./minmax-logic";
 
 export type SimulationResult = { ok: true; data: Simulation } | { ok: false; error: ApiError };
 
@@ -92,4 +93,55 @@ export async function saveStockCoverage(branchId: string, categoryId: string, sc
 export async function fillStockCoverage(branchId: string, days: CoverageDays): Promise<CoverageResult> {
   const result = await apiFetch<{ filled: number }>("/admin/product-abc/coverage/fill", { method: "POST", body: { days } });
   return result.ok ? coverageList(branchId, result.data.filled) : averageFailure(result.error);
+}
+
+export type MinMaxChangeResult = { ok: true; data: MinMaxChange; settings?: MinMaxSettings } | { ok: false; error: ApiError };
+export type MinMaxSettingsResult = { ok: true; data: MinMaxSettings } | { ok: false; error: ApiError };
+export type LockResult = { ok: true } | { ok: false; error: ApiError };
+
+async function minMaxSettings(branchId: string): Promise<MinMaxSettingsResult> {
+  const result = await apiFetch<MinMaxSettings>(`/admin/product-abc/minmax-settings/${encodeURIComponent(branchId)}`);
+  return result.ok ? { ok: true, data: result.data } : averageFailure(result.error);
+}
+
+/** O que a gravação do mínimo e máximo mudaria agora na filial. Nada é gravado. */
+export async function previewStockMinMax(branchId: string): Promise<MinMaxChangeResult> {
+  const result = await apiFetch<MinMaxChange>(`/admin/product-abc/minmax-preview/${encodeURIComponent(branchId)}`, { method: "POST", body: {} });
+  return result.ok ? { ok: true, data: result.data } : averageFailure(result.error);
+}
+
+/** Grava o mínimo e o máximo de agora nos produtos da filial. Devolve o que mudou e a situação nova. */
+export async function saveStockMinMax(branchId: string): Promise<MinMaxChangeResult> {
+  const result = await apiFetch<MinMaxChange>(`/admin/product-abc/minmax-save/${encodeURIComponent(branchId)}`, { method: "POST", body: {} });
+  if (!result.ok) return averageFailure(result.error);
+  const settings = await minMaxSettings(branchId);
+  return { ok: true, data: result.data, settings: settings.ok ? settings.data : undefined };
+}
+
+/** Troca o corte das vendas atípicas usado na gravação e liga ou desliga a rotina. */
+export async function saveMinMaxSettings(
+  branchId: string,
+  input: { sensitivity: string; floor: string; minSales: string; autoEnabled: boolean },
+): Promise<MinMaxSettingsResult> {
+  const body = {
+    sensitivity: Number(input.sensitivity.trim().replace(",", ".")),
+    floor: Number(input.floor),
+    minSales: Number(input.minSales),
+    autoEnabled: input.autoEnabled,
+  };
+  const result = await apiFetch(`/admin/product-abc/minmax-settings/${encodeURIComponent(branchId)}`, { method: "PUT", body });
+  return result.ok ? minMaxSettings(branchId) : averageFailure(result.error);
+}
+
+/** Trava o mínimo e o máximo do produto na filial ou, sem valores, destrava. */
+export async function lockProductStockLevel(
+  branchId: string,
+  productId: string,
+  lock: { minimum: number; maximum: number } | null,
+): Promise<LockResult> {
+  const path = `/admin/product-abc/stock-levels/${encodeURIComponent(branchId)}/${encodeURIComponent(productId)}`;
+  const result = await apiFetch(path, { method: "PUT", body: { lock } });
+  if (!result.ok) return averageFailure(result.error);
+  revalidatePath(`/produtos/${productId}`);
+  return { ok: true };
 }

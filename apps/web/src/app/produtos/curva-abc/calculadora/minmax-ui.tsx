@@ -5,7 +5,7 @@ import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../../../error-notice";
 import { DAY_MODES, dayText, decimal, WEEK_FIELDS } from "../format";
 import type { ProductAbcSettingRow } from "../ui";
-import { fillStockCoverage, saveStockCoverage, simulateStockMinMax } from "./actions";
+import { fillStockCoverage, previewStockMinMax, saveMinMaxSettings, saveStockCoverage, saveStockMinMax, simulateStockMinMax } from "./actions";
 import { type AverageInput, averageInputProblem } from "./average-logic";
 import {
   COVERAGE_FIELDS,
@@ -13,11 +13,15 @@ import {
   type CoverageList,
   daysText,
   DEFAULT_COVERAGE,
+  changeSummary,
   draftOf,
+  type MinMaxChange,
+  type MinMaxSettings,
   type MinMaxSimulation,
   type MinMaxStatus,
   minMaxSteps,
   parseCoverage,
+  savedText,
   STATUS_LABELS,
   stockText,
 } from "./minmax-logic";
@@ -51,9 +55,13 @@ interface Props {
   setting: ProductAbcSettingRow;
   yesterday: string;
   coverage: CoverageList;
+  saved: MinMaxSettings;
 }
 
-export function MinMaxCalculator({ setting, yesterday, coverage }: Props) {
+const moment = (value: string) =>
+  new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
+
+export function MinMaxCalculator({ setting, yesterday, coverage, saved }: Props) {
   const [input, setInput] = useState<AverageInput>(() => startingInput(setting, yesterday));
   const [status, setStatus] = useState<MinMaxStatus | "">("");
   const [result, setResult] = useState<MinMaxSimulation | null>(null);
@@ -88,8 +96,8 @@ export function MinMaxCalculator({ setting, yesterday, coverage }: Props) {
         <p className={base.hint}>
           Mínimo = média limpa por dia × dias de mínimo da curva; máximo = média limpa por dia × dias de máximo. A média
           limpa é a da fase 2 (sem as vendas atípicas e sem os dias sem estoque) dividida por 30; a curva é a gravada em{" "}
-          {setting.branch_name}; os dias vêm da subcategoria do produto, na tabela do fim desta página. O mínimo e o máximo
-          dos produtos não são gravados.
+          {setting.branch_name}; os dias vêm da subcategoria do produto, na tabela do fim desta página. A simulação não
+          grava nada; para gravar nos produtos, use “Gravar mínimo e máximo”, mais abaixo.
         </p>
         <form
           className={base.stack}
@@ -227,6 +235,7 @@ export function MinMaxCalculator({ setting, yesterday, coverage }: Props) {
                       <th>Dias</th>
                       <th>Mínimo</th>
                       <th>Máximo</th>
+                      <th>Gravado</th>
                       <th>Estoque</th>
                       <th>Situação</th>
                     </tr>
@@ -250,6 +259,7 @@ export function MinMaxCalculator({ setting, yesterday, coverage }: Props) {
                         </td>
                         <td className={styles.number}>{row.minimum === null ? "—" : <strong>{decimal(row.minimum, 0)}</strong>}</td>
                         <td className={styles.number}>{row.maximum === null ? "—" : <strong>{decimal(row.maximum, 0)}</strong>}</td>
+                        <td className={styles.number}>{savedText(row.savedMinimum, row.savedMaximum, row.locked)}</td>
                         <td className={styles.number}>{decimal(row.stock, 3)}</td>
                         <td>
                           <span className={STATUS_CLASS[row.status]}>{STATUS_LABELS[row.status]}</span>
@@ -279,10 +289,16 @@ export function MinMaxCalculator({ setting, yesterday, coverage }: Props) {
                 </div>
               ))}
               <p>{stockText(chosen)}</p>
+              <p className={base.hint}>
+                Gravado no produto: {savedText(chosen.savedMinimum, chosen.savedMaximum, chosen.locked)}.{" "}
+                <a href={`/produtos/${chosen.id}?aba=estoque`}>Abrir o cadastro para travar ou ver o histórico</a>
+              </p>
             </section>
           )}
         </>
       )}
+
+      <SaveSection setting={setting} saved={saved} onSaved={() => result && simulate(input, status)} />
 
       <CoverageEditor branchId={setting.branch_id} branchName={setting.branch_name} list={list} onChange={setList} />
     </>
@@ -517,6 +533,166 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
           {rows.length === 0 && <p>Nenhuma subcategoria com esse filtro.</p>}
         </>
       )}
+    </section>
+  );
+}
+
+interface SaveProps {
+  setting: ProductAbcSettingRow;
+  saved: MinMaxSettings;
+  onSaved: () => void;
+}
+
+/** Grava o mínimo e o máximo nos produtos da filial, com os parâmetros oficiais dela. */
+function SaveSection({ setting, saved, onSaved }: SaveProps) {
+  const [current, setCurrent] = useState(saved);
+  const [cut, setCut] = useState({
+    sensitivity: String(saved.sensitivity).replace(".", ","),
+    floor: String(saved.floor),
+    minSales: String(saved.minSales),
+    autoEnabled: saved.autoEnabled,
+  });
+  const [preview, setPreview] = useState<MinMaxChange | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | undefined>();
+  const [pending, startTransition] = useTransition();
+
+  const changeCut = (patch: Partial<typeof cut>) => {
+    setCut((previous) => ({ ...previous, ...patch }));
+    setPreview(null);
+  };
+  const cutProblem = () =>
+    averageInputProblem(
+      { periodDays: "30", endOn: "2000-01-01", calendar: {}, search: "", onlyAffected: false, sensitivity: cut.sensitivity, floor: cut.floor, minSales: cut.minSales },
+      "2000-01-01",
+    );
+  const dirty =
+    Number(cut.sensitivity.trim().replace(",", ".")) !== current.sensitivity ||
+    Number(cut.floor) !== current.floor ||
+    Number(cut.minSales) !== current.minSales ||
+    cut.autoEnabled !== current.autoEnabled;
+  const begin = () => {
+    setProblem(null);
+    setMessage(null);
+    setError(undefined);
+  };
+  const saveCut = () => {
+    begin();
+    const found = cutProblem();
+    if (found) {
+      setProblem(found);
+      return;
+    }
+    startTransition(async () => {
+      const response = await saveMinMaxSettings(setting.branch_id, cut);
+      if (response.ok) {
+        setCurrent(response.data);
+        setMessage("Parâmetros da gravação salvos.");
+      } else setError(response.error);
+    });
+  };
+  const check = () => {
+    begin();
+    startTransition(async () => {
+      const response = await previewStockMinMax(setting.branch_id);
+      if (response.ok) setPreview(response.data);
+      else setError(response.error);
+    });
+  };
+  const save = () => {
+    begin();
+    startTransition(async () => {
+      const response = await saveStockMinMax(setting.branch_id);
+      if (response.ok) {
+        setPreview(null);
+        setMessage(`Gravado. ${changeSummary(response.data, true)}`);
+        if (response.settings) {
+          setCurrent(response.settings);
+          setCut((previous) => ({ ...previous, autoEnabled: response.settings?.autoEnabled ?? previous.autoEnabled }));
+        }
+        onSaved();
+      } else setError(response.error);
+    });
+  };
+
+  return (
+    <section className={base.card}>
+      <h2>Gravar mínimo e máximo</h2>
+      <p className={base.hint}>
+        Grava o mínimo e o máximo em cada produto de {setting.branch_name}. A gravação não usa os parâmetros de teste acima:
+        usa os oficiais da filial, que são o período de {setting.period_days} dias e o expediente da curva ABC, os dias de
+        cobertura e o corte das vendas atípicas abaixo. Produto travado à mão fica como está.
+      </p>
+      <p>
+        {current.lastRunAt
+          ? `Última gravação em ${moment(current.lastRunAt)}: ${current.saved} ${current.saved === 1 ? "produto" : "produtos"} com mínimo e máximo, ${current.locked} ${current.locked === 1 ? "travado" : "travados"}.`
+          : "Ainda não houve gravação nesta filial."}{" "}
+        {current.autoEnabled
+          ? "Rotina ligada: o Suri refaz o mínimo e o máximo a cada recálculo da curva ABC."
+          : current.lastRunAt
+            ? "Rotina desligada: só muda quando você gravar aqui."
+            : "A primeira gravação liga a rotina, que refaz a conta a cada recálculo da curva ABC."}
+      </p>
+      {!current.canManage ? (
+        <p className={base.hint}>Você não tem permissão para gravar nesta filial.</p>
+      ) : (
+        <>
+          <div className={styles.fields}>
+            <label>
+              Sensibilidade (vezes o padrão)
+              <input id="save-sensitivity" inputMode="decimal" value={cut.sensitivity} onChange={(event) => changeCut({ sensitivity: event.target.value })} />
+            </label>
+            <label>
+              Piso do limite (unidades)
+              <input id="save-floor" inputMode="numeric" value={cut.floor} onChange={(event) => changeCut({ floor: event.target.value })} />
+            </label>
+            <label>
+              Vendas mínimas no período
+              <input id="save-min-sales" inputMode="numeric" value={cut.minSales} onChange={(event) => changeCut({ minSales: event.target.value })} />
+            </label>
+            <label className={base.check}>
+              <input id="save-auto" type="checkbox" checked={cut.autoEnabled} onChange={(event) => changeCut({ autoEnabled: event.target.checked })} />
+              Refazer a cada recálculo da curva
+            </label>
+          </div>
+          <div className={base.inline}>
+            <button type="button" disabled={pending || !dirty} onClick={saveCut}>
+              Salvar parâmetros
+            </button>
+            <button type="button" disabled={pending || dirty} onClick={check}>
+              {pending ? "Aguarde..." : "Conferir o que muda"}
+            </button>
+          </div>
+          {dirty && <p className={base.hint}>Salve os parâmetros antes de conferir o que muda.</p>}
+        </>
+      )}
+      {preview && (
+        <div className={base.stack}>
+          <p className={styles.formula}>
+            Vendas de {dayText((preview.periodFrom ?? "").slice(0, 10))} a {dayText((preview.periodTo ?? "").slice(0, 10))}. {changeSummary(preview, false)}
+          </p>
+          <div className={base.inline}>
+            <button type="button" disabled={pending || preview.changed === 0} onClick={save}>
+              {pending ? "Gravando..." : "Gravar mínimo e máximo"}
+            </button>
+            <button type="button" disabled={pending} onClick={() => setPreview(null)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+      {problem && (
+        <p className={base.error} role="alert">
+          {problem}
+        </p>
+      )}
+      {message && (
+        <p className={base.success} role="status">
+          {message}
+        </p>
+      )}
+      <ErrorNotice error={error} />
     </section>
   );
 }

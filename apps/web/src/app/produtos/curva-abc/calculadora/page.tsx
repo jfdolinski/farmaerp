@@ -6,7 +6,7 @@ import { Shell } from "../../../app-header";
 import { ErrorNotice } from "../../../error-notice";
 import type { ProductAbcSettingRow } from "../ui";
 import { AverageCalculator } from "./average-ui";
-import type { CoverageList } from "./minmax-logic";
+import type { CoverageList, MinMaxSettings } from "./minmax-logic";
 import { MinMaxCalculator } from "./minmax-ui";
 import { AbcCalculator } from "./ui";
 import styles from "../../../terminais/page.module.css";
@@ -60,13 +60,15 @@ async function AbcCalculatorData({ searchParams, user }: { searchParams: Search;
   const selected = branches.find((row) => row.branch_id === filial) ?? branches[0];
   const coverage = selected && tab === "minmax" ? await apiFetch<CoverageList>(`/admin/product-abc/coverage/${selected.branch_id}`) : null;
   if (coverage && !coverage.ok) redirectIfNeeded(coverage.error, PATH);
+  const saved = selected && tab === "minmax" ? await apiFetch<MinMaxSettings>(`/admin/product-abc/minmax-settings/${selected.branch_id}`) : null;
+  if (saved && !saved.ok) redirectIfNeeded(saved.error, PATH);
 
   return (
     <>
       {header}
       <p className={styles.hint}>
         Refaz as contas do estoque com as vendas reais da filial e parâmetros de teste, para ver o efeito antes de mudar a
-        configuração. As simulações não gravam nada; só os dias de cobertura da fase 3 ficam guardados.
+        configuração. As simulações não gravam nada; na fase 3 ficam guardados os dias de cobertura e, quando você mandar gravar, o mínimo e o máximo dos produtos.
       </p>
       {!settings.ok && <ErrorNotice error={settings.error} />}
       {settings.ok && !selected && (
@@ -112,8 +114,15 @@ async function AbcCalculatorData({ searchParams, user }: { searchParams: Search;
       {/* O período da filial termina ontem (horário de Brasília): é o último dia que a conta aceita. */}
       {selected && tab === "curva" && <AbcCalculator key={selected.branch_id} setting={selected} yesterday={selected.period_to.slice(0, 10)} />}
       {coverage && !coverage.ok && <ErrorNotice error={coverage.error} />}
-      {selected && tab === "minmax" && coverage?.ok && (
-        <MinMaxCalculator key={selected.branch_id} setting={selected} yesterday={selected.period_to.slice(0, 10)} coverage={coverage.data} />
+      {saved && !saved.ok && <ErrorNotice error={saved.error} />}
+      {selected && tab === "minmax" && coverage?.ok && saved?.ok && (
+        <MinMaxCalculator
+          key={selected.branch_id}
+          setting={selected}
+          yesterday={selected.period_to.slice(0, 10)}
+          coverage={coverage.data}
+          saved={saved.data}
+        />
       )}
       {selected && tab === "media" && <AverageCalculator key={selected.branch_id} setting={selected} yesterday={selected.period_to.slice(0, 10)} />}
     </>
