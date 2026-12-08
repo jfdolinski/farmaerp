@@ -562,6 +562,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo quando a conexão voltar.',
     retryable: true,
   ),
+  'FA264': ErrorCatalogEntry(
+    code: 'FA264',
+    message: 'A encomenda precisa de um cliente.',
+    action: 'Identifique o cliente e lance a encomenda de novo.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

@@ -2002,6 +2002,13 @@ class LocalDatabase {
           ).first['n'] as int) >
       0;
 
+  /// Anotações de compra e encomendas lançadas neste terminal que ainda não subiram para a central,
+  /// das mais novas para as mais antigas.
+  List<Map<String, dynamic>> unsentPurchaseRequests() => [
+    for (final row in _db.select("SELECT payload FROM outbox WHERE sent_at IS NULL AND kind = 'purchase_request' ORDER BY sequence DESC"))
+      jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+  ];
+
   int get outboxPending =>
       _db.select('SELECT count(*) AS n FROM outbox WHERE sent_at IS NULL').first['n'] as int;
 

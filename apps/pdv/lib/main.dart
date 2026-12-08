@@ -265,6 +265,9 @@ Future<void> main() async {
     deliveryFeeQuote: (data) async => api.deliveryFee(accessToken: await controller.accessToken(), data: data),
     fetchDeliveries: () async => api.deliveries(accessToken: await controller.accessToken()),
     webAccess: (userId) async => api.webAccess(accessToken: await controller.accessToken(), userId: userId),
+    fetchPurchaseRequests: (userId) async => api.purchaseRequests(accessToken: await controller.accessToken(), userId: userId),
+    deliverPurchaseRequest: (requestId, userId) async =>
+        api.deliverPurchaseRequest(accessToken: await controller.accessToken(), requestId: requestId, userId: userId),
     // Sempre no navegador do computador, fora do PDV: a venda em andamento continua na tela.
     openBrowser: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
     correctDeliveryAddress: (deliveryId, userId, address, reference) async => api.correctDeliveryAddress(

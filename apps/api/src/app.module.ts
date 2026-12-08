@@ -54,6 +54,7 @@ import { TerminalWebAccessController, WebAccessController } from './auth/web-acc
 import { TerminalQuotesController } from './terminals/terminal-quotes.controller.js';
 import { TerminalReturnsController } from './terminals/terminal-returns.controller.js';
 import { TerminalProductSalesController } from './terminals/terminal-product-sales.controller.js';
+import { TerminalPurchaseRequestsController } from './terminals/terminal-purchase-requests.controller.js';
 import { TerminalSaleSearchController } from './terminals/terminal-sale-search.controller.js';
 import { TerminalSeparationController } from './terminals/terminal-separation.controller.js';
 import { ReturnsController } from './sales/returns.controller.js';
@@ -214,6 +215,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TerminalWebAccessController,
     WebAccessController,
     TerminalReturnsController,
+    TerminalPurchaseRequestsController,
     TerminalSaleSearchController,
     TerminalProductSalesController,
     TerminalSeparationController,

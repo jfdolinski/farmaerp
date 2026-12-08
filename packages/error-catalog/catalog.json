@@ -6723,5 +6723,13 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA264": {
+    "message": "A encomenda precisa de um cliente.",
+    "action": "Identifique o cliente e lance a encomenda de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }
