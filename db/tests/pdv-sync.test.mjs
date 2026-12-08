@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { applyNcmTable, appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 let a;
 let b;
@@ -283,29 +283,26 @@ describe('descida incremental', () => {
     expect((await pullAll(a.terminal1, step.until)).get('stock', product.id)).toEqual({ quantity: 0, batches: [] });
   });
 
-  it('Catálogo: tributação em vigor e futura, da filial; fabricante renomeado', async () => {
+  it('Catálogo: tributação pelo NCM no estado da filial; fabricante renomeado', async () => {
     await ownerPool.query('UPDATE company SET tax_regime = 1 WHERE id = $1', [a.company.id]);
     await ownerPool.query(`UPDATE branch SET state = 'SP' WHERE id = $1`, [a.branch1.id]);
     const sourceKey = `sync-${tag()}`;
     const manufacturer = `Fabricante sync ${tag()}`;
-    const rule = (validFrom, overrides = {}) => ({
-      regimes: [1], states: ['SP'], validFrom, cfop: '5405', origin: 0, icmsCsosn: '500', pisCst: '49', cofinsCst: '49', ...overrides,
-    });
-    const upsert = (taxes, extra = {}) => ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb) AS id', [
-      JSON.stringify({ sourceKey, name: `Item ${sourceKey}`, manufacturer, taxes, ...extra }),
-    ]).then((r) => r.rows[0].id);
-    const catalogId = await upsert([rule('2020-01-01', { cfop: '5102' }), rule('2024-01-01')]);
+    const ncm = `7${String(randomInt(1e7)).padStart(7, '0')}`;
+    const catalogId = (await ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb) AS id', [
+      JSON.stringify({ sourceKey, name: `Item ${sourceKey}`, manufacturer, ncm }),
+    ])).rows[0].id;
+    await ownerPool.query('UPDATE catalog_product SET tax_origin = 0 WHERE id = $1', [catalogId]);
     const product = await newProduct(a, { catalogProductId: catalogId });
     let cursor = (await pullAll(a.terminal1)).until;
 
-    const future = await isoDate(30);
-    await upsert([
-      rule('2020-01-01', { cfop: '5102' }), rule('2024-01-01'), rule(future, { cfop: '5102' }),
-      rule('2024-01-01', { states: ['RJ'] }), rule('2024-01-01', { regimes: [3], icmsCsosn: undefined, icmsCst: '00', icmsRate: 18 }),
-    ]);
+    // A tabela de NCM chega: o produto desce de novo com a regra do estado da filial.
+    const rule = { cfop: '5405', cst_icms: '60', cst_pis: '49', cst_cofins: '49', cest: '1300100' };
+    await applyNcmTable([{ code: ncm, description: 'X', states: { SP: rule, RJ: { ...rule, cfop: '5102' } } }]);
     let step = await pullAll(a.terminal1, cursor);
     const data = step.get('product', product.id);
-    expect(data.taxes.map((t) => [t.valid_from, t.cfop])).toEqual([['2024-01-01', '5405'], [future, '5102']]);
+    expect(data).toMatchObject({ ncm, cest: '1300100' });
+    expect(data.taxes.map((t) => [t.valid_from, t.cfop])).toEqual([['2000-01-01', '5405']]);
     expect(data.taxes[0]).not.toHaveProperty('state');
     expect(data.taxes[0]).toHaveProperty('icms_csosn', '500');
     // A filial 2 não tem estado: sem regra.
@@ -321,7 +318,7 @@ describe('descida incremental', () => {
     await ownerPool.query('UPDATE company SET tax_regime = 3 WHERE id = $1', [a.company.id]);
     step = await pullAll(a.terminal1, cursor);
     expect(step.get('fiscal', a.branch1.id).company.tax_regime).toBe(3);
-    expect(step.get('product', product.id).taxes.map((t) => t.icms_cst)).toEqual(['00']);
+    expect(step.get('product', product.id).taxes.map((t) => t.icms_cst)).toEqual(['60']);
     const load = await pullAll(a.terminal1);
     expect(step.items.filter((item) => item.type === 'product').length)
       .toBe(load.items.filter((item) => item.type === 'product').length);

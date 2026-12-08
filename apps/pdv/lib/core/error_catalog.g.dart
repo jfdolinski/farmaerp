@@ -736,6 +736,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça a outro gerente para avaliar esta tarefa.',
     retryable: false,
   ),
+  'FA293': ErrorCatalogEntry(
+    code: 'FA293',
+    message: 'A tabela de NCM ou NBS do Catálogo veio com dados inválidos.',
+    action: 'Baixe a tabela de novo em Fiscal. Se continuar, avise o suporte.',
+    retryable: true,
+  ),
+  'FA294': ErrorCatalogEntry(
+    code: 'FA294',
+    message: 'A origem ou a NBS do produto é inválida.',
+    action: 'Escolha a origem de 0 a 8 e informe a NBS com 9 dígitos.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

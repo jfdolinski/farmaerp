@@ -83,6 +83,23 @@ export function asOwner(fn) {
   return inRolledBackTransaction(ownerPool, fn);
 }
 
+/** Grava a tabela de NCM como a rotina do Catálogo (itens no formato de /api/v1/ncm). */
+export async function applyNcmTable(items) {
+  const client = await appPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'catalog', true)");
+    const { rows } = await client.query('SELECT app.fiscal_ncm_apply($1::jsonb) AS n', [JSON.stringify(items)]);
+    await client.query('COMMIT');
+    return rows[0].n;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** UUID válido que não é da versão 7. */
 export const uuidV4 = () => randomUUID();
 

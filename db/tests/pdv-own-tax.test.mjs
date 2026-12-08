@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, branchCnpj, closePools, createFixtures, ownerPool, randomRoot, setUser } from './helpers.mjs';
+import { applyNcmTable, appPool, branchCnpj, closePools, createFixtures, ownerPool, randomRoot, setUser } from './helpers.mjs';
 
 // Tributação própria (vinda da importação das notas) descendo para o caixa quando o produto não
 // tem os dados no Catálogo.
@@ -127,17 +127,23 @@ describe('produto importado no caixa', () => {
     expect((await productData(productA)).taxes[0].cfop).toBe('5102');
   });
 
-  it('com o Catálogo, vale a tributação dele; o NCM próprio só cobre o que falta', async () => {
+  it('com o Catálogo, vale a regra do NCM dele; sem a regra, a própria cobre o que falta', async () => {
     const sourceKey = `own-${randomBytes(6).toString('hex')}`;
+    const ncm = `6${String(randomInt(1e7)).padStart(7, '0')}`;
     const catalogId = (await ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb) AS id', [JSON.stringify({
-      sourceKey, name: `Item ${sourceKey}`, ncm: '30042099',
-      taxes: [{ regimes: [1], states: ['SP'], validFrom: '2026-01-01', cfop: '5405', origin: 0, icmsCsosn: '500', pisCst: '49', cofinsCst: '49' }],
+      sourceKey, name: `Item ${sourceKey}`, ncm,
     })])).rows[0].id;
     await ownerPool.query('UPDATE product SET catalog_product_id = $1 WHERE id = $2', [catalogId, productA]);
-    const data = await productData(productA);
-    expect(data).toMatchObject({ ncm: '30042099', cest: '1300100' });
+    // O NCM do Catálogo ainda não está na tabela: vale a regra própria (das notas).
+    let data = await productData(productA);
+    expect(data).toMatchObject({ ncm, cest: '1300100' });
+    expect(data.taxes).toEqual([expect.objectContaining({ own: true, cfop: '5102' })]);
+    // Com a regra do NCM no estado, vale ela (com a origem da nota, já que o Catálogo não tem), e o CEST dela.
+    await applyNcmTable([{ code: ncm, description: 'X', states: { SP: { cfop: '5405', cst_icms: '500', cst_pis: '49', cst_cofins: '49', cest: '1300200' } } }]);
+    data = await productData(productA);
+    expect(data).toMatchObject({ ncm, cest: '1300200' });
     expect(data.taxes).toHaveLength(1);
-    expect(data.taxes[0]).toMatchObject({ pis_cst: '49', valid_from: '2026-01-01' });
+    expect(data.taxes[0]).toMatchObject({ pis_cst: '49', valid_from: '2000-01-01', origin: 0, icms_csosn: '500' });
     expect(data.taxes[0]).not.toHaveProperty('own');
   });
 });

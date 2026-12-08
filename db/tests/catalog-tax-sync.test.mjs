@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setUser } from './helpers.mjs';
+import { applyNcmTable, appPool, closePools, createFixtures, hasCode, ownerPool, setUser } from './helpers.mjs';
 
 // Tributação vinda do Catálogo externo (C2): o que buscar (item vinculado x estado com filial de
 // chave), a regra dos dois regimes (com o código de ICMS convertido) e os motivos quando não fecha.
@@ -38,11 +38,11 @@ const hash = () => Array.from({ length: 64 }, () => '0123456789abcdef'[randomInt
 const externalId = () => String(randomInt(1, 999_999_999));
 
 /** Item do Catálogo (pela rotina) e, se pedido, um produto do grupo vinculado a ele. */
-async function item({ origin = '0', pending = false, link = true, group = a } = {}) {
+async function item({ origin = '0', pending = false, link = true, group = a, ncm = null } = {}) {
   const id = externalId();
   const itemHash = hash();
   await asWorker('SELECT app.catalog_sync_apply($1::jsonb)', [JSON.stringify([{
-    sourceKey: `catalogo:${id}`, name: `Item tributado ${id}`, barcodes: [gtin()], pending, hash: itemHash, origin,
+    sourceKey: `catalogo:${id}`, name: `Item tributado ${id}`, barcodes: [gtin()], pending, hash: itemHash, origin, ncm,
   }])]);
   const catalogId = (await ownerPool.query('SELECT id FROM catalog_product WHERE source_key = $1 AND deleted_at IS NULL', [`catalogo:${id}`])).rows[0].id;
   let productId = null;
@@ -265,40 +265,45 @@ describe('a regra gravada', () => {
   });
 });
 
-describe('na aba Tributação', () => {
-  it('a cobertura mostra os que esperam a primeira busca, os com problema e se a filial tem chave; a lista traz o motivo', async () => {
-    const waiting = await item();
-    const broken = await item();
-    const fine = await item();
-    await applyTax(broken, { status: 'ok', values: { ...VALUES, cfop: '6102' } });
-    await applyTax(fine, { status: 'ok', values: VALUES });
-    for (const it of [waiting, broken]) {
-      await ownerPool.query(
-        "INSERT INTO product_branch_status (economic_group_id, product_id, branch_id, status) VALUES ($1, $2, $3, 'active') ON CONFLICT DO NOTHING",
-        [a.group.id, it.productId, a.branch1.id],
-      ).catch(() => undefined);
-    }
+describe('na aba Tributação (regra pelo NCM)', () => {
+  const ncmCode = () => `5${String(randomInt(1e7)).padStart(7, '0')}`;
+  const active = (it) => ownerPool.query(
+    "INSERT INTO product_branch_status (economic_group_id, product_id, branch_id, status) VALUES ($1, $2, $3, 'active') ON CONFLICT DO NOTHING",
+    [a.group.id, it.productId, a.branch1.id],
+  ).catch(() => undefined);
+
+  it('a cobertura diz se a filial tem chave; a lista traz o motivo de quem não tem a regra do NCM', async () => {
+    await ownerPool.query('UPDATE company SET tax_regime = 1 WHERE id = $1', [a.company.id]);
+    const brokenNcm = ncmCode();
+    const fineNcm = ncmCode();
+    await applyNcmTable([
+      { code: brokenNcm, description: 'X', states: { [stateA]: { ...VALUES, cfop: '6102' } } },
+      { code: fineNcm, description: 'Y', states: { [stateA]: VALUES } },
+    ]);
+    const noNcm = await item();
+    const broken = await item({ ncm: brokenNcm });
+    const fine = await item({ ncm: fineNcm });
+    for (const it of [noNcm, broken, fine]) await active(it);
     const coverage = await asUser(a.admin, 'SELECT * FROM app.tax_coverage()');
     const one = coverage.find((r) => r.branch_id === a.branch1.id);
     expect(one.has_catalog_key).toBe(true);
     expect(coverage.find((r) => r.branch_id === a.branchFree.id).has_catalog_key).toBe(false);
     const problems = await asUser(a.admin, 'SELECT * FROM app.catalog_tax_problems($1)', [a.branch1.id]);
-    expect(problems.find((p) => p.product_id === broken.productId)).toMatchObject({ status: 'incomplete', message: expect.stringContaining('CFOP') });
-    expect(problems.some((p) => p.product_id === waiting.productId)).toBe(false);
+    expect(problems.find((p) => p.product_id === broken.productId)).toMatchObject({ status: 'incomplete', reason: 'incomplete', message: expect.stringContaining('CFOP') });
+    expect(problems.find((p) => p.product_id === noNcm.productId)).toMatchObject({ status: 'no_rule', reason: 'no_ncm' });
     expect(problems.some((p) => p.product_id === fine.productId)).toBe(false);
     expect(await asUser(b.admin, 'SELECT * FROM app.catalog_tax_problems($1)', [a.branch1.id])).toEqual([]);
   });
 
-  it('sem IBS/CBS no Catálogo só é problema para a empresa que informa a reforma na nota', async () => {
-    const noReform = await item();
-    await applyTax(noReform, { status: 'ok', values: NO_REFORM });
-    await ownerPool.query(
-      "INSERT INTO product_branch_status (economic_group_id, product_id, branch_id, status) VALUES ($1, $2, $3, 'active') ON CONFLICT DO NOTHING",
-      [a.group.id, noReform.productId, a.branch1.id],
-    ).catch(() => undefined);
-    const company = (await ownerPool.query('SELECT company_id FROM branch WHERE id = $1', [a.branch1.id])).rows[0].company_id;
+  it('sem IBS/CBS na regra do NCM só é problema para a empresa que informa a reforma na nota', async () => {
+    await ownerPool.query('UPDATE company SET tax_regime = 1 WHERE id = $1', [a.company.id]);
+    const ncm = ncmCode();
+    await applyNcmTable([{ code: ncm, description: 'X', states: { [stateA]: NO_REFORM } }]);
+    const noReform = await item({ ncm });
+    await active(noReform);
+    const company = a.company.id;
     const listed = async () => (await asUser(a.admin, 'SELECT * FROM app.catalog_tax_problems($1)', [a.branch1.id]))
-      .some((p) => p.product_id === noReform.productId);
+      .some((p) => p.product_id === noReform.productId && p.status === 'no_reform');
     const counted = async () => Number((await asUser(a.admin, 'SELECT * FROM app.tax_coverage()')).find((r) => r.branch_id === a.branch1.id).catalog_problems);
     const original = (await ownerPool.query('SELECT ibs_cbs_enabled FROM company WHERE id = $1', [company])).rows[0].ibs_cbs_enabled;
     try {

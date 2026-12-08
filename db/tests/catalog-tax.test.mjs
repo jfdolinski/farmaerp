@@ -40,10 +40,34 @@ const shifted = async (days) => (await ownerPool.query(
   `SELECT to_char(app.local_today() + $1::int, 'YYYY-MM-DD') AS d`, [days],
 )).rows[0].d;
 
-// Produto do grupo A ligado a um item do Catálogo, com a filial no estado e a empresa no regime pedidos.
-async function scenario(fixture, { regime = 1, state = 'SP', taxes, linked = true } = {}) {
+// Tabela de NCM (como a rotina do Catálogo grava): regra por estado, nos valores do Catálogo.
+async function applyNcm(code, states) {
+  const client = await appPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'catalog', true)");
+    await client.query('SELECT app.fiscal_ncm_apply($1::jsonb)', [JSON.stringify([{ code, description: `NCM ${code}`, states }])]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+const ncmCode = () => `8${String(randomInt(1e7)).padStart(7, '0')}`;
+const rule = (overrides = {}) => ({
+  cfop: '5102', cst_icms: '00', icms_rate: '18', cst_pis: '01', pis_rate: '1,65', cst_cofins: '01', cofins_rate: '7,6', ...overrides,
+});
+
+// Produto do grupo A ligado a um item do Catálogo com NCM (e as regras dele por estado), com a filial
+// no estado e a empresa no regime pedidos.
+async function scenario(fixture, { regime = 1, state = 'SP', rules, linked = true } = {}) {
   const sourceKey = key();
-  const catalogId = await upsert(sourceKey, taxes);
+  const ncm = ncmCode();
+  const catalogId = await upsert(sourceKey);
+  await ownerPool.query('UPDATE catalog_product SET ncm = $1, tax_origin = 0 WHERE id = $2', [ncm, catalogId]);
+  if (rules) await applyNcm(ncm, rules);
   await committed(async (client) => {
     await client.query('UPDATE company SET tax_regime = $1 WHERE id = $2', [regime, fixture.company.id]);
     await client.query('UPDATE branch SET state = $1 WHERE id = $2', [state, fixture.branch1.id]);
@@ -58,7 +82,7 @@ async function scenario(fixture, { regime = 1, state = 'SP', taxes, linked = tru
       ...(linked ? { catalogProductId: catalogId } : {}),
     })]);
     await client.query('COMMIT');
-    return { catalogId, sourceKey, product: { id: rows[0].id } };
+    return { catalogId, sourceKey, ncm, product: { id: rows[0].id } };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -260,107 +284,66 @@ describe('histórico', () => {
   });
 });
 
-describe('resolução', () => {
-  it('usa o regime da empresa e a UF da filial', async () => {
-    const { product } = await scenario(a, {
-      regime: 3, state: 'PR',
-      taxes: [
-        simples({ states: ['PR'] }),
-        normal({ states: ['SP'], icmsRate: 18 }),
-        normal({ states: ['PR'], icmsRate: 19 }),
-      ],
+describe('resolução pelo NCM', () => {
+  it('usa o regime da empresa e a regra do NCM no estado da filial', async () => {
+    const { product, ncm } = await scenario(a, {
+      regime: 3, state: 'PR', rules: { SP: rule({ icms_rate: '18' }), PR: rule({ icms_rate: '19' }) },
     });
     await asUser(a.admin.id, async (client) => {
       const [row] = await resolve(client, product.id, a.branch1.id);
-      expect(row).toMatchObject({ status: 'ok', tax_regime: 3, state: 'PR', icms_cst: '00', cfop: '5102' });
+      expect(row).toMatchObject({ status: 'ok', source: 'ncm', ncm, tax_regime: 3, state: 'PR', icms_cst: '00', icms_csosn: null, cfop: '5102', origin: 0 });
       expect(Number(row.icms_rate)).toBe(19);
+      expect(Number(row.pis_rate)).toBe(1.65);
     });
   });
 
   it('a mesma regra muda com a UF da filial, nas duas direções', async () => {
-    const taxes = [normal({ states: ['SP'], icmsRate: 18 }), normal({ states: ['PR'], icmsRate: 19 }), normal({ states: ['RJ'], icmsRate: 20 })];
-    const rateIn = async (state, product) => {
-      if (!product) return scenario(a, { regime: 3, state, taxes });
+    const rules = { SP: rule({ icms_rate: '18' }), PR: rule({ icms_rate: '19' }), RJ: rule({ icms_rate: '20' }) };
+    const { product } = await scenario(a, { regime: 3, state: 'SP', rules });
+    const rateIn = async (state) => {
       await ownerPool.query('UPDATE branch SET state = $1 WHERE id = $2', [state, a.branch1.id]);
-      return asUser(a.admin.id, async (client) => Number((await resolve(client, product.id, a.branch1.id))[0].icms_rate));
+      return asUser(a.admin.id, async (client) => (await resolve(client, product.id, a.branch1.id))[0]);
     };
-    const { product } = await rateIn('SP');
-    expect(await rateIn('SP', product)).toBe(18);
-    expect(await rateIn('PR', product)).toBe(19);
-    expect(await rateIn('RJ', product)).toBe(20);
-    await ownerPool.query('UPDATE branch SET state = $1 WHERE id = $2', ['MG', a.branch1.id]);
-    await asUser(a.admin.id, async (client) => {
-      expect((await resolve(client, product.id, a.branch1.id))[0].status).toBe('no_rule');
-    });
+    expect(Number((await rateIn('SP')).icms_rate)).toBe(18);
+    expect(Number((await rateIn('PR')).icms_rate)).toBe(19);
+    expect(Number((await rateIn('RJ')).icms_rate)).toBe(20);
+    expect(await rateIn('MG')).toMatchObject({ status: 'no_rule', reason: 'no_rule' });
     await ownerPool.query('UPDATE branch SET state = $1 WHERE id = $2', ['SP', a.branch1.id]);
   });
 
-  it('escolhe a vigência certa na data, inclusive no próprio dia', async () => {
-    const { product } = await scenario(a, {
-      regime: 3,
-      taxes: [
-        normal({ validFrom: '2026-01-01', icmsRate: 17 }),
-        normal({ validFrom: '2026-06-01', icmsRate: 18 }),
-        normal({ validFrom: '2026-09-01', icmsRate: 19 }),
-      ],
-    });
+  it('a regra nova do NCM vale na hora, para todos os produtos dele', async () => {
+    const first = await scenario(a, { regime: 3, rules: { SP: rule() } });
+    const second = await scenario(a, { regime: 3 });
+    await ownerPool.query('UPDATE catalog_product SET ncm = $1 WHERE id = $2', [first.ncm, second.catalogId]);
+    await applyNcm(first.ncm, { SP: rule({ icms_rate: '12' }) });
     await asUser(a.admin.id, async (client) => {
-      const rate = async (on) => Number((await resolve(client, product.id, a.branch1.id, on))[0].icms_rate);
-      expect(await rate('2026-01-01')).toBe(17);
-      expect(await rate('2026-05-31')).toBe(17);
-      expect(await rate('2026-06-01')).toBe(18);
-      expect(await rate('2026-08-31')).toBe(18);
-      expect(await rate('2026-09-01')).toBe(19);
-      const [before] = await resolve(client, product.id, a.branch1.id, '2025-12-31');
-      expect(before.status).toBe('no_rule');
-    });
-  });
-
-  it('sem data, vale hoje: regra futura ainda não vale', async () => {
-    const { product } = await scenario(a, {
-      regime: 3,
-      taxes: [
-        normal({ validFrom: await today(), icmsRate: 17 }),
-        normal({ validFrom: await shifted(1), icmsRate: 18 }),
-      ],
-    });
-    await asUser(a.admin.id, async (client) => {
-      const [row] = await resolve(client, product.id, a.branch1.id);
-      expect(Number(row.icms_rate)).toBe(17);
-    });
-  });
-
-  it('a regra substituída não vale mais', async () => {
-    const { product, sourceKey } = await scenario(a, { regime: 3, taxes: [normal()] });
-    await upsert(sourceKey, [normal({ icmsRate: 12 })]);
-    await asUser(a.admin.id, async (client) => {
-      const [row] = await resolve(client, product.id, a.branch1.id);
-      expect(Number(row.icms_rate)).toBe(12);
+      expect(Number((await resolve(client, first.product.id, a.branch1.id))[0].icms_rate)).toBe(12);
+      expect(Number((await resolve(client, second.product.id, a.branch1.id))[0].icms_rate)).toBe(12);
     });
   });
 
   it('explica cada falta', async () => {
-    const withRule = await scenario(a, { regime: 3, taxes: [simples()] });
+    const withRule = await scenario(a, { regime: 3, rules: { RJ: rule() } });
     await asUser(a.admin.id, async (client) => {
-      expect((await resolve(client, withRule.product.id, a.branch1.id))[0]).toMatchObject({ status: 'no_rule', tax_id: null, tax_regime: 3, state: 'SP' });
+      expect((await resolve(client, withRule.product.id, a.branch1.id))[0]).toMatchObject({ status: 'no_rule', reason: 'no_rule', tax_id: null, tax_regime: 3, state: 'SP' });
     });
-    const unlinked = await scenario(a, { regime: 3, linked: false, taxes: [normal()] });
+    const unlinked = await scenario(a, { regime: 3, linked: false, rules: { SP: rule() } });
     await asUser(a.admin.id, async (client) => {
-      expect((await resolve(client, unlinked.product.id, a.branch1.id))[0].status).toBe('no_catalog');
+      expect((await resolve(client, unlinked.product.id, a.branch1.id))[0]).toMatchObject({ status: 'no_rule', reason: 'no_ncm' });
     });
-    const noRegime = await scenario(a, { regime: null, taxes: [normal()] });
+    const noRegime = await scenario(a, { regime: null, rules: { SP: rule() } });
     await asUser(a.admin.id, async (client) => {
       expect((await resolve(client, noRegime.product.id, a.branch1.id))[0].status).toBe('no_regime');
     });
-    const noState = await scenario(a, { regime: 3, state: null, taxes: [normal()] });
+    const noState = await scenario(a, { regime: 3, state: null, rules: { SP: rule() } });
     await asUser(a.admin.id, async (client) => {
       expect((await resolve(client, noState.product.id, a.branch1.id))[0].status).toBe('no_state');
     });
-    await scenario(a, { regime: 3, state: 'SP', taxes: [normal()] });
+    await scenario(a, { regime: 3, state: 'SP' });
   });
 
   it('outro grupo econômico não enxerga o produto nem a filial', async () => {
-    const { product } = await scenario(a, { regime: 3, taxes: [normal()] });
+    const { product } = await scenario(a, { regime: 3, rules: { SP: rule() } });
     await asUser(b.admin.id, async (client) => {
       expect(await resolve(client, product.id, a.branch1.id)).toEqual([]);
       expect(await resolve(client, product.id, b.branch1.id)).toEqual([]);
@@ -389,14 +372,14 @@ describe('cobertura por filial', () => {
     });
     const before = await asUser(a.admin.id, (client) => coverage(client, a.branch1.id));
 
-    await scenario(a, { regime: 3, taxes: [normal()] });
+    await scenario(a, { regime: 3, rules: { SP: rule() } });
     let after = await asUser(a.admin.id, (client) => coverage(client, a.branch1.id));
     expect(Number(after.products_total)).toBe(Number(before.products_total) + 1);
     expect(Number(after.products_missing)).toBe(Number(before.products_missing));
 
-    const noRule = await scenario(a, { regime: 3, taxes: [simples()] });
+    const noRule = await scenario(a, { regime: 3, rules: { RJ: rule() } });
     await scenario(a, { regime: 3, linked: false });
-    const future = await scenario(a, { regime: 3, taxes: [normal({ validFrom: await shifted(30) })] });
+    const future = await scenario(a, { regime: 3, rules: { SP: rule({ cfop: '' }) } });
     after = await asUser(a.admin.id, (client) => coverage(client, a.branch1.id));
     expect(Number(after.products_total)).toBe(Number(before.products_total) + 4);
     expect(Number(after.products_missing)).toBe(Number(before.products_missing) + 3);
@@ -411,7 +394,7 @@ describe('cobertura por filial', () => {
   });
 
   it('sem regime na empresa, todos faltam', async () => {
-    const { product } = await scenario(a, { regime: null, taxes: [normal()] });
+    const { product } = await scenario(a, { regime: null, rules: { SP: rule() } });
     const row = await asUser(a.admin.id, (client) => coverage(client, a.branch1.id));
     expect(row.products_total).toBe(row.products_missing);
     expect(product.id).toBeTruthy();
