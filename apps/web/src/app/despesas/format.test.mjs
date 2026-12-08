@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMonths, centsInput, centsText, monthText, shiftMonth, splitInstallments, toCents, toHundredths } from "./format.ts";
+import { canCredit, taxCents, toCentsOrZero, toRate, addMonths, centsInput, centsText, monthText, shiftMonth, splitInstallments, toCents, toHundredths } from "./format.ts";
 
 test("valor digitado vira centavos", () => {
   assert.equal(toCents("1.234,56"), 123456);
@@ -37,4 +37,19 @@ test("meses e percentuais", () => {
   assert.equal(toHundredths("0"), null);
   assert.equal(toHundredths("100,01"), null);
   assert.equal(toHundredths("1,234"), null);
+});
+
+test("impostos: alíquota, valor calculado e o que gera crédito", () => {
+  assert.equal(toRate("1,65"), 16500);
+  assert.equal(toRate("7.6"), 76000);
+  assert.equal(toRate("100"), 1000000);
+  assert.equal(toRate("100,5"), null);
+  assert.equal(toRate("1,23456"), null);
+  assert.equal(taxCents(100000, 16500), 1650);
+  assert.equal(taxCents(45000, 16500), 743);
+  assert.equal(toCentsOrZero("0,00"), 0);
+  assert.equal(toCentsOrZero("7,43"), 743);
+  assert.equal(toCentsOrZero("x"), null);
+  assert.equal(canCredit("cbs"), true);
+  assert.equal(canCredit("irrf"), false);
 });

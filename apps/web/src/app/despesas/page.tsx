@@ -6,8 +6,8 @@ import { Shell } from "../app-header";
 import { brl, dateText } from "../contas-a-pagar/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { type ExpenseList, type ExpenseOptions, monthText, shiftMonth, STATUS_LABELS } from "./format";
-import { CancelExpenseForm, ConfirmAmountForm, ExpenseForm } from "./ui";
+import { type ExpenseList, type ExpenseOptions, monthText, shiftMonth, STATUS_LABELS, TAX_LABELS } from "./format";
+import { CancelExpenseForm, ConfirmAmountForm, ExpenseForm, TaxesForm } from "./ui";
 
 export const metadata: Metadata = { title: "Despesas · Suri" };
 
@@ -285,6 +285,12 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                                   .join(", ")}
                               </p>
                             )}
+                            {row.taxes.length > 0 && (
+                              <p className={styles.hint}>
+                                Impostos:{" "}
+                                {row.taxes.map((tax) => `${TAX_LABELS[tax.kind]} ${brl(tax.amount)}${tax.creditable ? " (crédito)" : ""}`).join(", ")}
+                              </p>
+                            )}
                             <p className={styles.hint}>
                               {row.scheduled ? "Gerada pela programação em" : "Lançada em"} {dateText(row.created_at.slice(0, 10))}
                               {row.created_by_name && ` por ${row.created_by_name}`}.
@@ -299,6 +305,12 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                               <p>
                                 <Link href={`/contas-a-pagar?fornecedor=${row.supplier_id}&situacao=all`}>Dar baixa no contas a pagar</Link>
                               </p>
+                            )}
+                            {row.can_manage && row.status !== "cancelled" && (
+                              <details>
+                                <summary>{row.taxes.length > 0 ? "Corrigir impostos" : "Informar impostos"}</summary>
+                                <TaxesForm row={row} />
+                              </details>
                             )}
                             {row.can_manage && row.can_adjust && <ConfirmAmountForm row={row} />}
                             {row.can_manage && row.status === "open" && <CancelExpenseForm row={row} />}
