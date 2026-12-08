@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actionsFor, actionWarning, draftItems, draftTotal, eventText, orderCsv, orderFileName, packText, parseQuantity } from "./logic.ts";
+import { actionsFor, actionWarning, draftItems, draftTotal, eventText, itemRemark, orderCsv, orderFileName, packText, parseQuantity } from "./logic.ts";
 
 const item = (over = {}) => ({
   productId: "p1", code: 10, name: "Dipirona 500mg", barcode: "7891", supplierCode: "F-1", quantity: 20, received: 0, pending: 20,
-  pack: 10, unitCost: 10.5, total: 210, stock: 3, ...over,
+  pack: 10, unitCost: 10.5, total: 210, stock: 3, customerOrder: 0, noted: false, ...over,
 });
 
 test("cada situação oferece só as ações que o banco aceita", () => {
@@ -48,12 +48,18 @@ test("o histórico fala a língua da loja", () => {
 });
 
 test("a planilha do pedido sai em caixas fechadas quando dá", () => {
-  const csv = orderCsv({ number: 7, supplierName: "Distribuidora; Sul", items: [item(), item({ code: 11, name: "Solto", pack: 1, quantity: 3, unitCost: null, total: null, supplierCode: null })] });
+  const csv = orderCsv({ number: 7, supplierName: "Distribuidora; Sul", items: [item({ customerOrder: 3 }), item({ code: 11, name: "Solto", pack: 1, quantity: 3, unitCost: null, total: null, supplierCode: null })] });
   const lines = csv.replace("﻿", "").trim().split("\r\n");
   assert.equal(lines.length, 3);
-  assert.equal(lines[1], '7;"Distribuidora; Sul";10;F-1;7891;Dipirona 500mg;2;10;20;10,5;210');
-  assert.equal(lines[2], '7;"Distribuidora; Sul";11;;7891;Solto;;1;3;;');
+  assert.equal(lines[1], '7;"Distribuidora; Sul";10;F-1;7891;Dipirona 500mg;2;10;20;10,5;210;Encomenda de cliente');
+  assert.equal(lines[2], '7;"Distribuidora; Sul";11;;7891;Solto;;1;3;;;');
   assert.equal(orderFileName({ number: 7, supplierName: "Distribuidora São João" }), "pedido-de-compra-7-distribuidora-sao-joao.csv");
   assert.equal(packText(20, 10), "2 cx de 10 (20 un)");
   assert.equal(packText(15, 10), "15 un (fora da caixa de 10)");
+});
+
+test("a observação do item avisa o comprador da encomenda e da anotação", () => {
+  assert.equal(itemRemark({ customerOrder: 0, noted: false }), null);
+  assert.equal(itemRemark({ customerOrder: 2, noted: false }), "Encomenda de cliente");
+  assert.equal(itemRemark({ customerOrder: 2, noted: true }), "Encomenda de cliente e Anotado pela loja");
 });

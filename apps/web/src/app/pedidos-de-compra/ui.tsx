@@ -9,7 +9,7 @@ import {
   type SupplierOption,
 } from "./actions";
 import {
-  ACTION_LABEL, actionsFor, actionWarning, type DraftLine, draftItems, draftTotal, money, type Order, type OrderAction, orderCsv,
+  ACTION_LABEL, actionsFor, actionWarning, type DraftLine, draftItems, draftTotal, itemRemark, money, type Order, type OrderAction, orderCsv,
   orderFileName, packText, parseQuantity,
 } from "./logic";
 import base from "../terminais/page.module.css";
@@ -89,7 +89,7 @@ export function NewOrder({ branchId, branchName }: { branchId: string; branchNam
 const toLines = (order: Order): DraftLine[] =>
   order.items.map((item) => ({
     productId: item.productId, code: item.code, name: item.name, quantity: String(item.quantity).replace(".", ","), pack: item.pack,
-    unitCost: item.unitCost,
+    unitCost: item.unitCost, remark: itemRemark(item),
   }));
 
 /** O pedido: rascunho editável, ou os produtos com o que chegou e o que falta; e as ações da situação. */
@@ -163,7 +163,15 @@ export function OrderView({ order }: { order: Order }) {
                       return (
                         <tr key={line.productId}>
                           <td>{line.code}</td>
-                          <td>{line.name}</td>
+                          <td>
+                            {line.name}
+                            {line.remark && (
+                              <>
+                                {" "}
+                                <span className={`${base.badge} ${base.pending}`}>{line.remark}</span>
+                              </>
+                            )}
+                          </td>
                           <td className={styles.quantity}>
                             <input
                               aria-label={`Quantidade a comprar de ${line.name}`}
@@ -242,7 +250,15 @@ export function OrderView({ order }: { order: Order }) {
                     <td>{item.code}</td>
                     <td>{item.supplierCode ?? "—"}</td>
                     <td>{item.barcode ?? "—"}</td>
-                    <td>{item.name}</td>
+                    <td>
+                      {item.name}
+                      {itemRemark(item) && (
+                        <>
+                          {" "}
+                          <span className={`${base.badge} ${base.pending} ${print.noPrint}`}>{itemRemark(item)}</span>
+                        </>
+                      )}
+                    </td>
                     <td>{packText(item.quantity, item.pack)}</td>
                     <td className={`${styles.number} ${print.noPrint}`}>{item.received === 0 ? "—" : number(item.received)}</td>
                     <td className={`${styles.number} ${print.noPrint}`}>{item.pending === 0 ? "—" : number(item.pending)}</td>

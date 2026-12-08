@@ -28,6 +28,7 @@ import { AbcController } from './customers/abc.controller.js';
 import { AbcService } from './customers/abc.service.js';
 import { ProductAbcController } from './catalog/product-abc.controller.js';
 import { PurchaseOrdersController } from './purchases/purchase-orders.controller.js';
+import { PurchaseRequestsController } from './purchases/purchase-requests.controller.js';
 import { PurchaseSuggestionController } from './purchases/purchase-suggestion.controller.js';
 import { SuppliersController } from './purchases/suppliers.controller.js';
 import { AllExceptionsFilter } from './observability/all-exceptions.filter.js';
@@ -141,6 +142,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     AgreementsController,
     AgreementInvoicesController,
     PurchaseOrdersController,
+    PurchaseRequestsController,
     PurchaseSuggestionController,
     SuppliersController,
     PurchaseInvoicesController,

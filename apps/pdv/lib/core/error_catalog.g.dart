@@ -526,6 +526,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a página para ver a situação atual do pedido.',
     retryable: false,
   ),
+  'FA258': ErrorCatalogEntry(
+    code: 'FA258',
+    message: 'Os dados da anotação ou da encomenda são inválidos.',
+    action: 'Escolha o produto. Na encomenda, informe também o cliente e a quantidade, maior que zero. O recado e o motivo têm até 300 caracteres.',
+    retryable: false,
+  ),
+  'FA259': ErrorCatalogEntry(
+    code: 'FA259',
+    message: 'A situação da anotação ou da encomenda não permite esta operação.',
+    action: 'Atualize a página para ver a situação atual.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

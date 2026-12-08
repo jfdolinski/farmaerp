@@ -94,8 +94,10 @@ describe('fornecedores contra o banco real', () => {
     expect(result).toMatchObject({ total: expect.any(Number), withoutSupplier: expect.any(Number), estimatedTotal: expect.any(Number), listed: expect.any(Number) });
     expect(Array.isArray(result.products)).toBe(true);
     expect(Array.isArray(result.suppliers)).toBe(true);
+    expect(Array.isArray(result.noted)).toBe(true);
     for (const row of result.products as Json[]) {
-      expect((row.stock as number) + (row.incoming as number)).toBeLessThanOrEqual(row.minimum as number);
+      // Produto com encomenda de cliente entra mesmo acima do mínimo.
+      if ((row.requested as number) === 0) expect((row.stock as number) + (row.incoming as number)).toBeLessThanOrEqual(row.minimum as number);
       expect(row.suggested as number).toBeGreaterThanOrEqual(row.needed as number);
     }
     const none = (await call('get', `${path}&supplier=none&q=`).expect(200)).body as Json;
@@ -140,6 +142,36 @@ describe('fornecedores contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/purchase-orders', OPERATOR).send({ branchId: BRANCH, supplierId }).expect(403))).toBe('FA002');
     expect(codeOf(await call('get', `/admin/purchase-orders?branch=${BRANCH}`, OPERATOR).expect(403))).toBe('FA002');
     await call('post', '/admin/purchase-orders', MANAGER).send({ branchId: BRANCH, supplierId }).expect(201);
+  });
+
+  it('anotação de compra e encomenda: lança, lista, entra na sugestão, entrega e dispensa', async () => {
+    const BRANCH = '019a0000-0000-7000-8000-000000000005';
+    const customers = (await call('get', '/admin/customers?q=').expect(200)).body as Json[];
+    const note = ((await call('post', '/admin/purchase-requests').send({ branchId: BRANCH, kind: 'note', productId: DIPIRONA, note: 'Acabou no balcão' }).expect(201)).body as Json).id as string;
+    let list = (await call('get', `/admin/purchase-requests?branch=${BRANCH}&kind=note&status=open`).expect(200)).body as Json;
+    expect(list).toMatchObject({ canRequest: true, canManage: true });
+    expect((list.requests as Json[]).find((row) => row.id === note)).toMatchObject({ kind: 'note', status: 'open', productId: DIPIRONA, note: 'Acabou no balcão' });
+    const suggestion = (await call('get', `/admin/purchase-suggestion?branch=${BRANCH}`).expect(200)).body as Json;
+    const flagged = [...(suggestion.products as Json[]), ...(suggestion.noted as Json[])].find((row) => row.id === DIPIRONA) as Json;
+    expect(flagged.notes).toBeGreaterThanOrEqual(1);
+    expect(codeOf(await call('post', `/admin/purchase-requests/${note}/deliver`).expect(409))).toBe('FA259');
+    expect(codeOf(await call('post', `/admin/purchase-requests/${note}/dismiss`).send({}).expect(422))).toBe('FA302');
+    await call('post', `/admin/purchase-requests/${note}/dismiss`).send({ reason: 'Teste' }).expect(201);
+
+    if (customers.length > 0) {
+      const order = ((await call('post', '/admin/purchase-requests').send({ branchId: BRANCH, kind: 'customer_order', productId: DIPIRONA, customerId: customers[0].id, quantity: 2 }).expect(201)).body as Json).id as string;
+      list = (await call('get', `/admin/purchase-requests?branch=${BRANCH}&status=pending`).expect(200)).body as Json;
+      expect((list.requests as Json[]).find((row) => row.id === order)).toMatchObject({ kind: 'customer_order', quantity: 2, canDeliver: true });
+      await call('post', `/admin/purchase-requests/${order}/deliver`).expect(201);
+    }
+    expect(codeOf(await call('post', '/admin/purchase-requests').send({ branchId: BRANCH, kind: 'customer_order', productId: DIPIRONA }).expect(422))).toBe('FA258');
+    expect(codeOf(await call('post', '/admin/purchase-requests').send({ branchId: BRANCH, kind: 'outro', productId: DIPIRONA }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/purchase-requests').send({ branchId: BRANCH, kind: 'note', productId: DIPIRONA, note: 'x'.repeat(301) }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', `/admin/purchase-requests?branch=${BRANCH}&status=nada`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/purchase-requests').expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `/admin/purchase-requests/${randomUUID()}/deliver`).expect(404))).toBe('FA006');
+    // O operador de caixa também anota.
+    await call('post', '/admin/purchase-requests', OPERATOR).send({ branchId: BRANCH, kind: 'note', productId: DIPIRONA }).expect(201);
   });
 
   it('liga o código ao produto, mostra nos dois lados e recusa código repetido', async () => {

@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { createPurchaseOrder } from "../pedidos-de-compra/actions";
-import { type Adjustments, groupBySupplier, money, orderItems, packText, quantityOf, quantityProblem, type Suggestion, suggestionCsv, suggestionSteps, type SupplierGroup } from "./logic";
+import { type Adjustments, groupBySupplier, money, orderItems, packText, quantityOf, quantityProblem, requestTags, requestText, type Suggestion, type SuggestionProduct, suggestionCsv, suggestionSteps, type SupplierGroup } from "./logic";
 import base from "../terminais/page.module.css";
 import styles from "../produtos/curva-abc/calculadora/calculator.module.css";
 
@@ -34,12 +34,18 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
   const [adjustments, setAdjustments] = useState<Adjustments>({ quantities: {}, removed: {} });
   const [selected, setSelected] = useState<string | null>(null);
 
-  const groups = groupBySupplier(suggestion.products, adjustments);
+  const [onlyAsked, setOnlyAsked] = useState(false);
+  const asked = (product: SuggestionProduct) => product.customerOrders > 0 || product.notes > 0;
+  // Os só anotados entram na compra quando o comprador põe quantidade neles.
+  const all = [...suggestion.products, ...suggestion.noted];
+  const groups = groupBySupplier(onlyAsked ? all.filter(asked) : all, adjustments);
+  const waiting = suggestion.noted.filter((product) => adjustments.removed[product.id] || quantityOf(product, adjustments) <= 0);
+  const flagged = suggestion.products.filter(asked).length + suggestion.noted.length;
   const kept = groups.reduce((sum, group) => sum + group.products.length, 0);
   const total = groups.reduce((sum, group) => sum + group.total, 0);
   const withoutCost = groups.reduce((sum, group) => sum + group.withoutCost, 0);
   const removed = suggestion.products.filter((product) => adjustments.removed[product.id] || quantityOf(product, adjustments) <= 0);
-  const chosen = suggestion.products.find((product) => product.id === selected) ?? null;
+  const chosen = all.find((product) => product.id === selected) ?? null;
   const changed = Object.keys(adjustments.quantities).length > 0 || Object.keys(adjustments.removed).length > 0;
 
   const setQuantity = (id: string, value: string) =>
@@ -47,7 +53,7 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
   const setRemoved = (id: string, value: boolean) =>
     setAdjustments((previous) => ({ ...previous, removed: { ...previous.removed, [id]: value } }));
 
-  if (suggestion.total === 0) {
+  if (suggestion.total === 0 && suggestion.noted.length === 0) {
     return (
       <section className={base.card}>
         <p>
@@ -79,7 +85,24 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
             <strong>{withoutCost}</strong>
             <span>sem custo conhecido</span>
           </div>
+          <div className={styles.fact}>
+            <strong className={suggestion.customerOrders > 0 ? base.warning : undefined}>{suggestion.customerOrders}</strong>
+            <span>{suggestion.customerOrders === 1 ? "encomenda de cliente aguardando compra" : "encomendas de clientes aguardando compra"}</span>
+          </div>
+          <div className={styles.fact}>
+            <strong>{suggestion.notes}</strong>
+            <span>{suggestion.notes === 1 ? "anotação da loja aguardando compra" : "anotações da loja aguardando compra"}</span>
+          </div>
         </div>
+        {flagged > 0 && (
+          <p>
+            <strong>
+              {flagged === 1 ? "1 produto tem" : `${flagged} produtos têm`} encomenda de cliente ou anotação da loja.
+            </strong>{" "}
+            A encomenda já está somada na quantidade a comprar; a anotação só destaca o produto.{" "}
+            <Link href={`/anotacoes-e-encomendas?filial=${branchId}`}>Ver os lançamentos</Link>
+          </p>
+        )}
         <p className={base.hint}>
           {suggestion.listed < suggestion.total && `Filtro ligado: ${suggestion.listed} de ${suggestion.total} produtos da sugestão. `}
           {suggestion.listed > suggestion.products.length && `Mostrando os primeiros ${suggestion.products.length}; filtre por fornecedor para ver os demais. `}
@@ -87,8 +110,13 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
         </p>
         <div className={base.inline}>
           <button type="button" disabled={kept === 0} onClick={() => download(fileName(branchName), suggestionCsv(groups, adjustments))}>
-            Exportar planilha de tudo
+            {onlyAsked ? "Exportar planilha do que está na tela" : "Exportar planilha de tudo"}
           </button>
+          {flagged > 0 && (
+            <button type="button" aria-pressed={onlyAsked} onClick={() => setOnlyAsked((value) => !value)}>
+              {onlyAsked ? "Ver todos os produtos" : "Ver só encomendas e anotações"}
+            </button>
+          )}
           {changed && (
             <button type="button" onClick={() => setAdjustments({ quantities: {}, removed: {} })}>
               Desfazer os ajustes
@@ -111,6 +139,63 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
           onExport={() => download(fileName(branchName, group.name), suggestionCsv([group], adjustments))}
         />
       ))}
+
+      {waiting.length > 0 && (
+        <section className={base.card}>
+          <h2>Anotados pela loja</h2>
+          <p className={base.hint}>
+            A loja pediu estes produtos, mas pela conta do mínimo e máximo não há o que comprar. Inclua na compra os que fizerem
+            sentido; a quantidade você ajusta na lista do fornecedor.
+          </p>
+          <div className={base.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Produto</th>
+                  <th>Recado da loja</th>
+                  <th>Estoque</th>
+                  <th>A caminho</th>
+                  <th>Mínimo</th>
+                  <th>Máximo</th>
+                  <th>Fornecedor</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {waiting.map((product) => (
+                  <tr key={product.id} className={product.id === selected ? styles.selected : undefined}>
+                    <td>{product.code}</td>
+                    <td>
+                      <button type="button" className={styles.pick} onClick={() => setSelected(product.id)} aria-pressed={product.id === selected}>
+                        {product.name}
+                      </button>{" "}
+                      <span className={styles.status}>Anotado</span>
+                    </td>
+                    <td>{product.requests.map((request) => requestText(request)).join("; ")}</td>
+                    <td className={styles.number}>{number(product.stock)}</td>
+                    <td className={styles.number}>{product.incoming === 0 ? "—" : number(product.incoming)}</td>
+                    <td className={styles.number}>{product.minimum === null ? "—" : number(product.minimum)}</td>
+                    <td className={styles.number}>{product.maximum === null ? "—" : number(product.maximum)}</td>
+                    <td>{product.supplierName ?? "Sem fornecedor"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRemoved(product.id, false);
+                          setQuantity(product.id, String(product.pack).replace(".", ","));
+                        }}
+                      >
+                        Incluir na compra
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {removed.length > 0 && (
         <section className={base.card}>
@@ -149,6 +234,18 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
               ? `Última compra: ${chosen.supplierName}, em ${chosen.lastPurchaseAt ? day(chosen.lastPurchaseAt) : "—"}, a ${money(chosen.lastCost ?? 0)} a unidade${chosen.supplierCode ? ` (código do fornecedor ${chosen.supplierCode})` : ""}.`
               : "Este produto ainda não teve compra lançada nesta filial: sem fornecedor e sem custo."}
           </p>
+          {chosen.requests.length > 0 && (
+            <div className={base.stack}>
+              <strong>O que a loja pediu</strong>
+              <ul>
+                {chosen.requests.map((request) => (
+                  <li key={request.id}>
+                    {requestText(request)} ({day(request.createdAt)})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {chosen.surplus.length > 0 && (
             <p>
               Sobra em outra filial: {chosen.surplus.map((row) => `${row.branchName} tem ${number(row.quantity)} acima do máximo`).join("; ")}.
@@ -225,6 +322,11 @@ function SupplierCard({ group, adjustments, branchId, canOrder, selected, onSele
                     <button type="button" className={styles.pick} onClick={() => onSelect(product.id)} aria-pressed={product.id === selected}>
                       {product.name}
                     </button>
+                    {requestTags(product).map((tag) => (
+                      <span key={tag} style={{ marginLeft: 6 }} className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : styles.status} title={product.requests.map((request) => requestText(request)).join("; ")}>
+                        {tag === "Encomenda" ? `Encomenda: ${number(product.requested)} un` : tag}
+                      </span>
+                    ))}
                     {problem && (
                       <>
                         <br />
@@ -246,10 +348,10 @@ function SupplierCard({ group, adjustments, branchId, canOrder, selected, onSele
                     )}
                   </td>
                   <td className={styles.number}>
-                    {number(product.minimum)}
+                    {product.minimum === null ? "—" : number(product.minimum)}
                     {product.locked && " (travado)"}
                   </td>
-                  <td className={styles.number}>{number(product.maximum)}</td>
+                  <td className={styles.number}>{product.maximum === null ? "—" : number(product.maximum)}</td>
                   <td>{packText(product.suggested, product.pack)}</td>
                   <td className={styles.quantity}>
                     <input
