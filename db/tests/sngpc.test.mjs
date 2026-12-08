@@ -287,3 +287,52 @@ describe('SNGPC', () => {
     await expect(call(pharmacist, 'SELECT app.sngpc_confirm($1, $2::uuid[], $3::date)', [a.branch1.id, [], today()])).rejects.toSatisfy(hasCode('FA865'));
   });
 });
+
+describe('médicos do cliente pela manutenção do SNGPC', () => {
+  const cpf = () => {
+    const base = Array.from({ length: 9 }, () => randomInt(10));
+    if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+    const digit = (digits) => {
+      const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+      return rest === 10 ? 0 : rest;
+    };
+    const first = digit(base);
+    return [...base, first, digit([...base, first])].join('');
+  };
+  const links = async (customerId) => (await ownerPool.query(
+    'SELECT health_professional_id, prescriptions FROM customer_professional WHERE customer_id = $1 AND deleted_at IS NULL ORDER BY health_professional_id', [customerId],
+  )).rows;
+
+  it('receita completada liga cliente e prescritor; a correção troca o prescritor da ligação', async () => {
+    const patient = (await ownerPool.query(
+      "INSERT INTO customer (economic_group_id, person_type, document, name) VALUES ($1, 'individual', $2, $3) RETURNING id", [a.group.id, cpf(), `Paciente ${tag()}`],
+    )).rows[0];
+    const doctor = async (registration) => (await ownerPool.query(
+      "INSERT INTO health_professional (economic_group_id, name, council, registration, state) VALUES ($1, $2, 'CRM', $3, 'SP') RETURNING id", [a.group.id, `Dr. Teste ${tag()}`, registration],
+    )).rows[0];
+    const first = await doctor(String(randomInt(100000, 999999)));
+    const second = await doctor(String(randomInt(100000, 999999)));
+    const firstNumber = (await ownerPool.query('SELECT registration FROM health_professional WHERE id = $1', [first.id])).rows[0].registration;
+    const secondNumber = (await ownerPool.query('SELECT registration FROM health_professional WHERE id = $1', [second.id])).rows[0].registration;
+
+    const empty = await product('B2');
+    const pending = { ...sale(empty, 1, null, { id: uuidV7(), status: 'pending', pharmacist_id: pharmacist.id, pending_reason: 'Sem lote' }), customer_id: patient.id };
+    await push([['sale', pending]]);
+    await stockIn(empty, 'P1', 2);
+    const batch = await batchOf(empty, 'P1');
+    const row = (await movements()).find((r) => r.product_id === empty.id && r.dispensing_status === 'pending');
+    const data = {
+      batchId: batch, prescriptionType: 'notification_b', prescriptionNumber: 'SP-7', prescriptionDate: day(-1),
+      prescriberName: 'Dr. Teste', prescriberCouncil: 'CRM', prescriberNumber: firstNumber, prescriberState: 'SP',
+      buyerName: 'Maria Compradora', buyerDocumentType: 'rg', buyerDocument: '99.888.777-6', buyerIssuer: 'SSP', buyerState: 'SP',
+    };
+    await call(pharmacist, 'SELECT app.sngpc_complete_sale($1, $2::jsonb)', [row.id, JSON.stringify(data)]);
+    expect(await links(patient.id)).toEqual([{ health_professional_id: first.id, prescriptions: 1 }]);
+    // Correção com outro prescritor: a receita sai do primeiro e vai para o segundo.
+    await call(pharmacist, 'SELECT app.sngpc_complete_sale($1, $2::jsonb)', [row.id, JSON.stringify({ ...data, prescriberNumber: secondNumber })]);
+    expect(await links(patient.id)).toEqual([{ health_professional_id: second.id, prescriptions: 1 }]);
+    // Correção com o mesmo prescritor não soma de novo.
+    await call(pharmacist, 'SELECT app.sngpc_complete_sale($1, $2::jsonb)', [row.id, JSON.stringify({ ...data, prescriberNumber: secondNumber, buyerName: 'Maria Correta' })]);
+    expect(await links(patient.id)).toEqual([{ health_professional_id: second.id, prescriptions: 1 }]);
+  });
+});
