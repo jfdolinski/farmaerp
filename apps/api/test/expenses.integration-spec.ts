@@ -5,6 +5,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { ExpenseScheduleService } from './../src/finance/expense-schedule.service.js';
 import { testCnpj } from './nfe-fixture.js';
 
 const PASSWORD = 'farmaerp-dev-123';
@@ -144,6 +145,47 @@ describe('despesas contra o banco real', () => {
     expect(((await list('?status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 450, balance: 0 });
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: dayOffset(2), method: 'cash' } })).expect(422))).toBe('FA659');
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: 'ontem', method: 'cash' } })).expect(422))).toBe('FA659');
+  });
+
+  it('programação: cria, a rotina gera a despesa do mês uma vez e o valor é confirmado', async () => {
+    const description = `Link da loja ${randomBytes(3).toString('hex')}`;
+    const schedule = (changes: Json = {}) => ({
+      type: typeId('Internet e telefone'), branch: CENTRO, supplier, description, dueDay: 28, amount: '199.90', amountKind: 'variable',
+      allocations: [], startsOn: month, endsOn: null, ...changes,
+    });
+    const id = ((await call('post', '/admin/expense-schedules', MANAGER).send(schedule()).expect(201)).body as Json).id as string;
+    const listed = ((await call('get', '/admin/expense-schedules').expect(200)).body as Json[]).find((s) => s.id === id)!;
+    expect(listed).toMatchObject({ type_name: 'Internet e telefone', branch_id: CENTRO, due_day: 28, amount: 199.9, amount_kind: 'variable', starts_on: month, ends_on: null, is_active: true });
+
+    expect(await app.get(ExpenseScheduleService).tick()).toBeGreaterThanOrEqual(1);
+    await app.get(ExpenseScheduleService).tick();
+    const mine = async () => ((await list(`?type=${typeId('Internet e telefone')}`)).rows as Json[]).filter((r) => r.description === description && r.scheduled && r.competence === `${month}-01`);
+    // A despesa do mês é gerada uma vez só, mesmo com a rotina rodando de novo.
+    const rows = await mine();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ amount: 199.9, amount_pending: true, can_adjust: true, status: 'open', created_by_name: null });
+    const expenseId = rows[0].id as string;
+
+    expect(codeOf(await call('post', `/admin/expenses/${expenseId}/amount`).send({ amount: 'x' }).expect(422))).toBe('FA265');
+    expect(codeOf(await call('post', `/admin/expenses/${expenseId}/amount`).send({ amount: 210, dueDate: '28/12' }).expect(422))).toBe('FA265');
+    expect(codeOf(await call('post', `/admin/expenses/${expenseId}/amount`, OPERATOR).send({ amount: 210 }).expect(403))).toBe('FA002');
+    await call('post', `/admin/expenses/${expenseId}/amount`, MANAGER).send({ amount: '213.47' }).expect(200);
+    expect((await mine())[0]).toMatchObject({ amount: 213.47, balance: 213.47, amount_pending: false });
+    const titles = ((await call('get', `/admin/payables?supplier=${supplier}`).expect(200)).body as Json).rows as Json[];
+    expect(titles.find((p) => p.expense_id === expenseId)).toMatchObject({ amount: 213.47, expense_amount_pending: false });
+
+    // Desativada, não gera mais; a alteração e as recusas.
+    await call('post', `/admin/expense-schedules/${id}`).send(schedule({ isActive: false, amountKind: 'fixed' })).expect(200);
+    await call('post', `/admin/expenses/${expenseId}/cancel`).send({ reason: 'Contrato encerrado' }).expect(200);
+    expect(codeOf(await call('post', `/admin/expenses/${expenseId}/amount`).send({ amount: 10 }).expect(409))).toBe('FA273');
+    for (const changes of [{ dueDay: 0 }, { dueDay: '10' }, { amount: 'x' }, { amountKind: 'talvez' }, { startsOn: '2026' }, { endsOn: '2000-01' }, { isActive: 'sim' }] as Json[]) {
+      expect(codeOf(await call('post', '/admin/expense-schedules').send(schedule(changes)).expect(422))).toBe('FA272');
+    }
+    expect(codeOf(await call('post', '/admin/expense-schedules').send(schedule({ allocations: [{ branch: CENTRO, percent: 10 }] })).expect(422))).toBe('FA266');
+    expect(codeOf(await call('post', '/admin/expense-schedules', MANAGER).send(schedule({ branch: SUL })).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/expense-schedules', OPERATOR).send(schedule()).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/expense-schedules', OPERATOR).expect(403))).toBe('FA002');
+    await request(app.getHttpServer()).get('/admin/expense-schedules').set('X-Forwarded-For', newIp()).expect(401);
   });
 
   it('recusa dados inválidos e quem não pode', async () => {

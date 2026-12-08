@@ -157,6 +157,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
                           </Link>
                         )}
                         <small className={styles.hint}> título {row.number ?? row.line}</small>
+                        {row.expense_amount_pending && <small className={styles.warning}> valor a confirmar</small>}
                       </td>
                       <td>{brl(row.amount)}</td>
                       <td>{brl(row.balance)}</td>

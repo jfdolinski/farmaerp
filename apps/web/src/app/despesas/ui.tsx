@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { METHOD_LABELS } from "../contas-a-pagar/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { cancelExpense, createExpense, type ExpenseState } from "./actions";
+import { cancelExpense, confirmExpenseAmount, createExpense, type ExpenseState } from "./actions";
 import { centsInput, centsText, type ExpenseOptions, type ExpenseRow, splitInstallments, toCents, toHundredths } from "./format";
 
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -297,6 +297,29 @@ export function CancelExpenseForm({ row }: { row: ExpenseRow }) {
         Voltar
       </button>
       {state.error && <ErrorNotice error={state.error} />}
+    </form>
+  );
+}
+
+/** Confirma ou ajusta o valor (e o vencimento) da despesa programada, enquanto não há baixa. */
+export function ConfirmAmountForm({ row }: { row: ExpenseRow }) {
+  const [state, action, pending] = useActionState<ExpenseState, FormData>(confirmExpenseAmount, {});
+  return (
+    <form action={action} className={styles.inline}>
+      <input type="hidden" name="id" value={row.id} />
+      <label>
+        Valor da fatura
+        <input name="amount" inputMode="decimal" required size={10} defaultValue={row.amount.toFixed(2).replace(".", ",")} />
+      </label>
+      <label>
+        Vencimento
+        <input type="date" name="dueDate" defaultValue={row.titles[0]?.due_date ?? ""} />
+      </label>
+      <button type="submit" disabled={pending}>
+        {pending ? "Gravando..." : row.amount_pending ? "Confirmar valor" : "Ajustar valor"}
+      </button>
+      {state.error && <ErrorNotice error={state.error} />}
+      {state.done && !pending && <p className={styles.success}>{state.done}</p>}
     </form>
   );
 }

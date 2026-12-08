@@ -19,7 +19,8 @@ import { FiscalController } from './fiscal/fiscal.controller.js';
 import { HealthController } from './health.controller.js';
 import { PurchaseContentService } from './purchases/purchase-content.service.js';
 import { PurchaseInvoicesController } from './purchases/purchase-invoices.controller.js';
-import { ExpensesController, ExpenseTypesController } from './finance/expenses.controller.js';
+import { ExpenseScheduleService } from './finance/expense-schedule.service.js';
+import { ExpenseSchedulesController, ExpensesController, ExpenseTypesController } from './finance/expenses.controller.js';
 import { PayablesController } from './purchases/payables.controller.js';
 import { ServiceInvoicesController } from './purchases/service-invoices.controller.js';
 import { DfeController } from './sefaz/dfe.controller.js';
@@ -152,6 +153,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PayablesController,
     ExpensesController,
     ExpenseTypesController,
+    ExpenseSchedulesController,
     ServiceInvoicesController,
     DfeController,
     FiscalController,
@@ -240,6 +242,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     DfeService,
     SngpcService,
     AbcService,
+    ExpenseScheduleService,
     PurchaseContentService,
     ImportsService,
     NfceActionsService,

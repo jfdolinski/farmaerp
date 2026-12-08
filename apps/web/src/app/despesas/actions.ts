@@ -72,3 +72,42 @@ export async function saveExpenseType(_previous: ExpenseState, form: FormData): 
   refresh();
   return { done: id ? "Tipo alterado." : "Tipo criado." };
 }
+
+/** Confirma ou ajusta o valor e o vencimento da despesa programada. */
+export async function confirmExpenseAmount(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
+  const id = String(form.get("id") ?? "");
+  const raw = String(form.get("amount") ?? "").trim();
+  const result = await apiFetch(`/admin/expenses/${encodeURIComponent(id)}/amount`, {
+    method: "POST",
+    body: { amount: raw.includes(",") ? raw.replace(/\./g, "").replace(",", ".") : raw, dueDate: String(form.get("dueDate") ?? "") || null },
+  });
+  if (!result.ok) return failure(result.error, "/despesas");
+  refresh();
+  return { done: "Valor confirmado." };
+}
+
+/** Cria (sem id) ou altera uma programação de despesa. */
+export async function saveExpenseSchedule(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
+  const text = (name: string) => String(form.get(name) ?? "").trim();
+  const id = text("id");
+  const amount = text("amount");
+  const result = await apiFetch<{ id: string }>(id ? `/admin/expense-schedules/${encodeURIComponent(id)}` : "/admin/expense-schedules", {
+    method: "POST",
+    body: {
+      type: text("type"),
+      branch: text("branch"),
+      supplier: text("supplier"),
+      description: text("description") || null,
+      dueDay: Number.parseInt(text("dueDay"), 10),
+      amount: amount.includes(",") ? amount.replace(/\./g, "").replace(",", ".") : amount,
+      amountKind: text("amountKind"),
+      allocations: form.get("shared") === "on" ? listOf(form.get("allocations")) : [],
+      startsOn: text("startsOn"),
+      endsOn: text("endsOn") || null,
+      isActive: form.get("isActive") !== "false",
+    },
+  });
+  if (!result.ok) return failure(result.error, "/despesas-programadas");
+  refresh();
+  return { done: id ? "Programação alterada." : "Programação criada." };
+}

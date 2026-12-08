@@ -27,6 +27,8 @@ export interface PayableRow {
   expense_type: string | null;
   expense_description: string | null;
   expense_competence: string | null;
+  /** Despesa programada com valor ainda estimado. */
+  expense_amount_pending: boolean;
   supplier_id: string | null;
   supplier_name: string;
   line: number;

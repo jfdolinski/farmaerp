@@ -500,7 +500,8 @@
       "expense_type_id_uuid_v7_check",
       "expense_id_uuid_v7_check",
       "expense_allocation_id_uuid_v7_check",
-      "expense_event_id_uuid_v7_check"
+      "expense_event_id_uuid_v7_check",
+      "expense_schedule_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6754,7 +6755,8 @@
       "expense_allocation_amount_check",
       "expense_event_kind_check",
       "purchase_payable_origin_check",
-      "purchase_payable_expense_line_key"
+      "purchase_payable_expense_line_key",
+      "expense_schedule_competence_key"
     ]
   },
   "FA266": {
@@ -6810,5 +6812,30 @@
     "dbConstraints": [
       "expense_type_name_check"
     ]
+  },
+  "FA272": {
+    "message": "Os dados da programação são inválidos.",
+    "action": "Confira o tipo, o fornecedor, o dia do vencimento (1 a 31), o valor e a vigência (o mês final não pode ser antes do inicial).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_schedule_description_check",
+      "expense_schedule_due_day_check",
+      "expense_schedule_amount_check",
+      "expense_schedule_amount_kind_check",
+      "expense_schedule_allocations_check",
+      "expense_schedule_starts_on_check",
+      "expense_schedule_ends_on_check",
+      "expense_schedule_period_check"
+    ]
+  },
+  "FA273": {
+    "message": "Esta despesa não pode ter o valor ajustado.",
+    "action": "O ajuste vale para despesa programada, ativa, de uma parcela e sem baixa. Se já houve baixa, estorne-a no contas a pagar antes.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }
