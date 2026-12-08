@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { appPool, closePools, createFixtures, hasCode, openTransactionsDone, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 let a;
 let b;
@@ -286,6 +286,8 @@ describe('descida para o PDV', () => {
     expect(data.find((r) => r.id === there).data).toBeNull();
     const mark = (await ownerPool.query('SELECT pg_current_xact_id()::text AS x')).rows[0].x;
     await committed(a.admin, (client) => client.query('SELECT app.end_discount_rule($1)', [network]));
+    // A janela vai até a transação aberta mais antiga: espera as que já estavam abertas.
+    await openTransactionsDone();
     const changed = await ownerPool.query('SELECT id FROM app.pdv_targets($1, $2, $3, $4::xid8, pg_snapshot_xmin(pg_current_snapshot())) WHERE rank = 6', [
       a.branch1.id, a.group.id, a.terminal1.id, mark,
     ]);

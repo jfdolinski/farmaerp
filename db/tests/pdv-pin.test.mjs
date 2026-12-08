@@ -1,6 +1,6 @@
 import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { appPool, closePools, createFixtures, hasCode, openTransactionsDone, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 let a;
 let b;
@@ -34,6 +34,8 @@ async function committed(user, fn) {
 }
 const setPin = (actor, target, hash) => committed(actor, (client) => client.query('SELECT app.set_user_pin($1, $2, $3)', [target.id, hash, '10.0.0.1']));
 async function pull(terminal, cursor = null) {
+  // Descida incremental: espera as transações abertas, que seguram o cursor.
+  if (cursor !== null) await openTransactionsDone();
   const client = await appPool.connect();
   try {
     await client.query('BEGIN');

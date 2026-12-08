@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applyNcmTable, appPool, closePools, createFixtures, hasCode, ownerPool, setTerminal, setUser } from './helpers.mjs';
+import { applyNcmTable, appPool, closePools, createFixtures, hasCode, openTransactionsDone, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
 let a;
 let b;
@@ -47,8 +47,12 @@ async function pullPage(terminal, { cursor = null, until = null, after = null, l
   }
 }
 
-/** Busca a janela inteira, pacote por pacote, como o PDV. */
-async function pullAll(terminal, cursor = null, limit = 1000) {
+/**
+ * Busca a janela inteira, pacote por pacote, como o PDV. Na descida incremental, espera antes as
+ * transações abertas, que seguram o cursor (wait = false: desce já, com o que a janela alcançar).
+ */
+async function pullAll(terminal, cursor = null, limit = 1000, wait = true) {
+  if (cursor !== null && wait) await openTransactionsDone();
   const items = [];
   let page = await pullPage(terminal, { cursor, limit });
   items.push(...page.items);
@@ -392,7 +396,7 @@ describe('descida incremental', () => {
       await setPrice(a, fast, null, 22);
 
       // Com a transação aberta, a janela para antes dela.
-      const during = await pullAll(a.terminal1, cursor);
+      const during = await pullAll(a.terminal1, cursor, 1000, false);
       expect(during.has('product', slow.id)).toBe(false);
       await open.query('COMMIT');
 

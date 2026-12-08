@@ -45,6 +45,28 @@ async function inRolledBackTransaction(pool, fn) {
   }
 }
 
+/**
+ * Espera terminar toda transação que já estava aberta no servidor. O cursor da descida do PDV
+ * (app.pdv_pull) para na transação aberta mais antiga: enquanto houver uma anterior à mudança
+ * (até de outro banco do mesmo servidor, como um autoanalyze), a mudança fica para a descida
+ * seguinte. O PDV repete a descida; o teste que confere logo depois de gravar espera aqui.
+ */
+export async function openTransactionsDone(timeoutMs = 15_000) {
+  // Número acima de todos os já dados: quando o xmin passar dele, as anteriores terminaram.
+  const mark = (await ownerPool.query('SELECT pg_current_xact_id()::text AS mark')).rows[0].mark;
+  const limit = Date.now() + timeoutMs;
+  for (;;) {
+    const { rows } = await ownerPool.query(
+      'SELECT pg_snapshot_xmin(pg_current_snapshot()) > $1::xid8 AS done', [mark],
+    );
+    if (rows[0].done) return;
+    if (Date.now() > limit) {
+      throw new Error(`Há transação aberta há mais de ${timeoutMs} ms segurando o cursor da descida.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 /** Define o usuário da transação, como a API fará. */
 export function setUser(client, userId) {
   return client.query(`SELECT set_config('app.user_id', $1, true)`, [userId ?? '']);
