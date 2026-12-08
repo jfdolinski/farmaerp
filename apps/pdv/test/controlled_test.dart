@@ -34,6 +34,7 @@ const batchExpired = '019a0000-0000-7000-8000-000000000039';
 const dipirona = '019a0000-0000-7000-8000-000000000073';
 const batchDipA = '019a0000-0000-7000-8000-000000000076';
 const batchDipB = '019a0000-0000-7000-8000-000000000077';
+const customerId = '019a0000-0000-7000-8000-0000000000c1';
 
 // Códigos de barras dos lotes (EAN-13 do sistema, com 29).
 const codeClz02 = '2900000000018';
@@ -171,6 +172,32 @@ void main() {
   String? noticeCode() => controller.notice?.reference.replaceFirst('Código ', '');
 
   group('regras da receita', () {
+    test('divisão sugerida: o lote lido primeiro, depois FEFO; sem saldo, fica abaixo do total', () {
+      const a = ControlledBatch(id: 'a', number: 'A', expiresOn: '2030-01-31', availableMilli: 2000);
+      const b = ControlledBatch(id: 'b', number: 'B', expiresOn: '2031-01-31', availableMilli: 3000);
+      List<(String, int)> plan(List<BatchAllocation> items) => [for (final item in items) (item.batch.id, item.quantityMilli)];
+      expect(plan(suggestBatches([a, b], 1000)), [('a', 1000)]);
+      expect(plan(suggestBatches([a, b], 4000)), [('a', 2000), ('b', 2000)]);
+      expect(plan(suggestBatches([a, b], 4000, preferredId: 'b')), [('b', 3000), ('a', 1000)]);
+      expect(plan(suggestBatches([a, b], 9000)), [('a', 2000), ('b', 3000)]);
+      expect(suggestBatches(const [], 1000), isEmpty);
+    });
+
+    test('comprador do cliente: CPF com órgão RFB; empresa só o nome; idade pela data de nascimento', () {
+      final form = PrescriptionForm(type: PrescriptionType.notificationB);
+      fillBuyerFromCustomer(form, {'name': ' Cliente Fictícia ', 'document': '111.444.777-35', 'state': 'pr'});
+      expect([form.buyerName, form.buyerDocumentType, form.buyerDocument, form.buyerIssuer, form.buyerState],
+          ['Cliente Fictícia', 'cpf', '11144477735', 'RFB', 'PR']);
+      final company = PrescriptionForm(type: PrescriptionType.notificationB);
+      fillBuyerFromCustomer(company, {'name': 'Empresa Fictícia', 'document': '11222333000181', 'state': null});
+      expect([company.buyerName, company.buyerDocumentType, company.buyerDocument, company.buyerIssuer, company.buyerState],
+          ['Empresa Fictícia', 'rg', '', '', '']);
+      expect(ageOn('1980-01-15', DateTime(2026, 1, 14)), 45);
+      expect(ageOn('1980-01-15', DateTime(2026, 1, 15)), 46);
+      expect(ageOn(null, DateTime(2026, 1, 15)), isNull);
+      expect(ageOn('2030-01-01', DateTime(2026, 1, 15)), isNull);
+    });
+
     test('tipo de receita e validade iguais aos da central', () {
       expect(
         ['A1', 'A3', 'B1', 'B2', 'C1', 'C2', 'C3', 'C5', 'antimicrobial'].map((c) => PrescriptionType.forClass(c).code),
@@ -318,6 +345,49 @@ void main() {
       ]);
       // A cópia é independente: mudar a do segundo não mexe no primeiro.
       expect(identical(forms[0], forms[1]), isFalse);
+    });
+
+    test('vários lotes: uma linha por lote com a mesma receita; saldo conferido; sobe um lote por item', () async {
+      await ready();
+      controller.scan('7890000000055');
+      final line = controller.cart.lines.single;
+      controller.setQuantity(line, 4000);
+      line.setDiscount(980, mode: 'amount');
+      controller.startPayment();
+      final batches = controller.controlledBatches(controller.pendingControlled!.product);
+      final old = batches.firstWhere((b) => b.id == batchOld), fresh = batches.firstWhere((b) => b.id == batchNew);
+      // Lote repetido, ou acima do saldo de um deles: recusa.
+      expect(await controller.releaseControlledBatches(form: filled(), allocations: [
+        (batch: old, quantityMilli: 2000), (batch: old, quantityMilli: 2000),
+      ], code: '7', pin: '2468'), isFalse);
+      expect(noticeCode(), 'FA988');
+      expect(await controller.releaseControlledBatches(form: filled(), allocations: [
+        (batch: old, quantityMilli: 3000), (batch: fresh, quantityMilli: 1000),
+      ], code: '7', pin: '2468'), isFalse);
+      expect(noticeCode(), 'FA988');
+      expect(await controller.releaseControlledBatches(form: filled(), allocations: [
+        (batch: old, quantityMilli: 2000), (batch: fresh, quantityMilli: 2000),
+      ], code: '7', pin: '2468'), isTrue);
+      expect(controller.paying, isTrue);
+      final lines = controller.cart.lines;
+      expect(lines.map((l) => (l.quantityMilli, l.controlled!.batch!.number, l.controlled!.form!.number)), [
+        (2000, 'CLZ01', 'SP-123456'),
+        (2000, 'CLZ02', 'SP-123456'),
+      ]);
+      // Cada linha tem a sua liberação (a central guarda uma por item) e o desconto vai junto.
+      expect(lines[0].controlled!.id, isNot(lines[1].controlled!.id));
+      expect(identical(lines[0].controlled!.form, lines[1].controlled!.form), isFalse);
+      expect(lines.map((l) => l.discountCents), [490, 490]);
+      // A venda guardada volta com os dois lotes.
+      final copy = Cart();
+      restoreCartSnapshot(jsonDecode(jsonEncode(cartSnapshot(controller.cart, paying: false))) as Map<String, dynamic>, copy, database);
+      expect(copy.lines.map((l) => l.controlled!.batch!.id), [batchOld, batchNew]);
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents));
+      await controller.finish();
+      expect(controller.notice, isNull);
+      final items = (database.nextOutboxBatch().last.payload['items'] as List).cast<Map<String, dynamic>>();
+      expect(items.map((item) => (item['batch_id'], item['quantity'])), [(batchOld, 2.0), (batchNew, 2.0)]);
+      expect(items.map((item) => (item['controlled'] as Map)['prescription_number']), ['SP-123456', 'SP-123456']);
     });
 
     test('não vender tira o controlado e segue; sem itens, não vai ao pagamento', () async {
@@ -604,6 +674,18 @@ void main() {
   });
 
   group('tela', () {
+    Future<void> fillPrescription(WidgetTester tester) async {
+      final fields = {
+        'number': 'SP-123456', 'date': '20/11/2026', 'prescriberName': 'Dra. Fictícia', 'prescriberNumber': '123456',
+        'prescriberState': 'SP', 'buyerName': 'Comprador Fictício', 'buyerDocument': '123456789', 'buyerIssuer': 'SSP',
+        'buyerState': 'SP',
+      };
+      for (final entry in fields.entries) {
+        await tester.enterText(find.byKey(Key('rx-${entry.key}')), entry.value);
+      }
+      await tester.pump();
+    }
+
     Future<void> pump(WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1400, 1000));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
@@ -622,14 +704,15 @@ void main() {
       await tester.tap(find.byKey(const Key('controlled-open')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('controlled-dialog')), findsOneWidget);
-      expect(findTextContaining('CLZ01 · vence 31/03/2030 · saldo 2'), findsOneWidget);
+      // Primeiro a receita: os lotes e o farmacêutico só aparecem depois.
+      expect(find.byKey(const Key('rx-batch-0')), findsNothing);
+      expect(find.byKey(const Key('rx-code')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('rx-release')));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.tap(find.byKey(const Key('rx-next')));
       await tester.pumpAndSettle();
       expect(findText('Informe o número da notificação'), findsOneWidget);
       expect(findText('Informe o nome do comprador'), findsOneWidget);
-      expect(find.byKey(const Key('controlled-notice')), findsOneWidget);
+      expect(find.byKey(const Key('rx-batch-0')), findsNothing);
 
       final fields = {
         'number': 'SP-123456', 'date': '20/11/2026', 'prescriberName': 'Dra. Fictícia', 'prescriberNumber': '123456',
@@ -639,10 +722,15 @@ void main() {
       for (final entry in fields.entries) {
         await tester.enterText(find.byKey(Key('rx-${entry.key}')), entry.value);
       }
+      await tester.pump();
+      expect(findText('Informe o número da notificação'), findsNothing);
+      await tester.tap(find.byKey(const Key('rx-next')));
+      await tester.pumpAndSettle();
+      expect(findTextContaining('CLZ01 · vence 31/03/2030 · saldo 2'), findsOneWidget);
+      expect(findTextContaining('Soma dos lotes: 1 de 1.'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('rx-code')), '7');
       await tester.enterText(find.byKey(const Key('rx-pin')), '2468');
       await tester.pump();
-      expect(findText('Informe o número da notificação'), findsNothing);
       await tester.tap(find.byKey(const Key('rx-release')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
       await tester.pumpAndSettle();
@@ -661,8 +749,70 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('controlled-open')));
       await tester.pumpAndSettle();
+      await fillPrescription(tester);
+      await tester.tap(find.byKey(const Key('rx-next')));
+      await tester.pumpAndSettle();
+      // Os dois lotes aparecem (FEFO); a quantidade vai para o lido.
+      expect(findTextContaining('CLZ01 · vence 31/03/2030 · saldo 2'), findsOneWidget);
       expect(findTextContaining('CLZ02 · vence 31/01/2031 · saldo 3'), findsOneWidget);
-      expect(findTextContaining('CLZ01 · vence'), findsNothing);
+      String quantity(int index) => tester
+          .widget<EditableText>(find.descendant(of: find.byKey(Key('rx-batch-$index')), matching: find.byType(EditableText)))
+          .controller
+          .text;
+      expect([quantity(0), quantity(1)], ['', '1']);
+    });
+
+    testWidgets('mais de um lote: soma precisa bater, e o item vira uma linha por lote', (tester) async {
+      await tester.runAsync(ready);
+      controller.scan('7890000000055');
+      controller.setQuantity(controller.cart.lines.single, 4000);
+      await pump(tester);
+      controller.startPayment();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('controlled-open')));
+      await tester.pumpAndSettle();
+      await fillPrescription(tester);
+      await tester.tap(find.byKey(const Key('rx-next')));
+      await tester.pumpAndSettle();
+      // Sugestão: 2 do que vence antes e 2 do outro.
+      expect(findTextContaining('Soma dos lotes: 4 de 4.'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('rx-batch-1')), '1');
+      await tester.pump();
+      expect(findTextContaining('Faltam 1.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('rx-release'))).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('rx-batch-1')), '2');
+      await tester.enterText(find.byKey(const Key('rx-code')), '7');
+      await tester.enterText(find.byKey(const Key('rx-pin')), '2468');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('rx-release')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('controlled-dialog')), findsNothing);
+      expect(controller.cart.lines.map((line) => (line.quantityMilli, line.controlled!.batch!.number)), [(2000, 'CLZ01'), (2000, 'CLZ02')]);
+    });
+
+    testWidgets('cliente da venda preenche o comprador (CPF, órgão RFB) e, se pedir, o paciente', (tester) async {
+      await tester.runAsync(ready);
+      database.saveCustomer(const PullItem(type: 'customer', id: customerId, data: {
+        'code': 12, 'person_type': 'individual', 'name': 'Cliente Fictícia', 'document': '11144477735', 'state': 'PR',
+        'birth_date': '1980-01-15',
+      }));
+      controller.cart.customer = SaleCustomer.fromData(customerId, database.customerById(customerId)!);
+      controller.scan('7890000000055');
+      await pump(tester);
+      controller.startPayment();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('controlled-open')));
+      await tester.pumpAndSettle();
+      String text(String key) =>
+          tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).controller.text;
+      expect([text('rx-buyerName'), text('rx-buyerDocument'), text('rx-buyerIssuer'), text('rx-buyerState')],
+          ['Cliente Fictícia', '11144477735', 'RFB', 'PR']);
+      expect(find.byKey(const Key('rx-customer-message')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('rx-patient-customer')));
+      await tester.pump();
+      expect(text('rx-patientName'), 'Cliente Fictícia');
+      expect(int.parse(text('rx-patientAge')), greaterThanOrEqualTo(46));
     });
 
     testWidgets('janela da receita: Enter passa de campo em campo, na ordem da tela', (tester) async {

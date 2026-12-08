@@ -1722,11 +1722,51 @@ class PosController extends ChangeNotifier {
     return user;
   }
 
+  /// Nova linha do mesmo item, para outro lote: mesmo preço, desconto, vendedor e orçamento.
+  CartLine _splitLine(CartLine line) => CartLine(product: line.product, quantityMilli: 0, unitPriceCents: line.unitPriceCents)
+    ..manualDiscountCents = line.manualDiscountCents
+    ..discountRate = line.discountRate
+    ..discountMode = line.discountMode
+    ..release = line.release
+    ..sellerId = line.sellerId
+    ..sellerName = line.sellerName
+    ..quoteId = line.quoteId;
+
+  /// Cadastro do cliente da venda (para preencher o comprador do controlado). Null sem cliente.
+  Map<String, Object?>? get saleCustomerData {
+    final customer = cart.customer;
+    return customer == null ? null : database.customerById(customer.id);
+  }
+
   /// Venda do controlado com receita, comprador e lote. Devolve true quando o item entrou na venda.
   Future<bool> releaseControlled({
     required PrescriptionForm form,
     required String batchId,
     required int quantityMilli,
+    required String code,
+    required String pin,
+  }) async {
+    final batch = pendingControlled == null
+        ? null
+        : controlledBatches(pendingControlled!.product).where((batch) => batch.id == batchId).firstOrNull;
+    return releaseControlledBatches(
+      form: form,
+      allocations: [
+        (
+          batch: batch ?? ControlledBatch(id: batchId, number: '', expiresOn: '', availableMilli: 0),
+          quantityMilli: quantityMilli,
+        ),
+      ],
+      code: code,
+      pin: pin,
+    );
+  }
+
+  /// Libera o controlado com a receita e um ou mais lotes. Com mais de um lote, o item vira uma linha
+  /// por lote (a central guarda um lote por item), cada uma com a mesma receita.
+  Future<bool> releaseControlledBatches({
+    required PrescriptionForm form,
+    required List<BatchAllocation> allocations,
     required String code,
     required String pin,
   }) async {
@@ -1736,31 +1776,56 @@ class PosController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      if (quantityMilli <= 0) throw const PosException('FA975');
+      if (allocations.isEmpty || allocations.any((allocation) => allocation.quantityMilli <= 0)) {
+        throw const PosException('FA975');
+      }
       final today = _clock();
       // Confere a receita antes de pedir o PIN, para o farmacêutico não digitar à toa.
       final errors = prescriptionErrors(form, today);
       if (errors.containsKey('date') && form.date != null) throw const PosException('FA987');
       if (errors.isNotEmpty) throw const PosException('FA986');
-      final batch = controlledBatches(pending.product).where((batch) => batch.id == batchId).firstOrNull;
-      if (batch == null || batch.availableMilli < quantityMilli) throw const PosException('FA988');
+      // Saldo conferido de novo na cópia local; o mesmo lote não entra duas vezes.
+      final available = {for (final batch in controlledBatches(pending.product)) batch.id: batch};
+      final chosen = <ControlledBatch>[];
+      for (final allocation in allocations) {
+        final batch = available.remove(allocation.batch.id);
+        if (batch == null || batch.availableMilli < allocation.quantityMilli) throw const PosException('FA988');
+        chosen.add(batch);
+      }
       final pharmacist = await _pharmacist(code, pin);
-      final release = ControlledRelease.complete(
-        form: form,
-        batch: batch,
-        pharmacist: (id: pharmacist.id, name: pharmacist.name),
-        today: today,
-      );
-      pending.line
-        ..quantityMilli = quantityMilli
-        ..controlled = release;
+      final who = (id: pharmacist.id, name: pharmacist.name);
+      final line = pending.line;
+      final index = cart.lines.indexOf(line);
+      var pbmLeft = line.pbm?.quantityMilli ?? 0;
+      var checkedLeft = line.checkedMilli;
+      for (final (position, batch) in chosen.indexed) {
+        final quantity = allocations[position].quantityMilli;
+        final target = position == 0 ? line : _splitLine(line);
+        target
+          ..quantityMilli = quantity
+          ..controlled = ControlledRelease.complete(form: form.copy(), batch: batch, pharmacist: who, today: today);
+        // PBM e conferência do orçamento se dividem na ordem dos lotes.
+        if (line.pbm case final pbm?) {
+          final take = pbmLeft < quantity ? pbmLeft : quantity;
+          pbmLeft -= take;
+          target.pbm = take <= 0
+              ? null
+              : PbmLine(quantityMilli: take, listPriceCents: pbm.listPriceCents, pbmPriceCents: pbm.pbmPriceCents);
+        }
+        if (checkedLeft != null) {
+          final take = checkedLeft < quantity ? checkedLeft : quantity;
+          checkedLeft -= take;
+          target.checkedMilli = take;
+        }
+        if (position > 0) cart.lines.insert(index + position, target);
+      }
       _clearPayments();
       reprice();
       _nextControlled();
-      // Sem dados pessoais no log: só o produto, o lote e quem liberou.
+      // Sem dados pessoais no log: só o produto, os lotes e quem liberou.
       logger?.info('Controlado liberado', fields: {
         'product_code': pending.product.code,
-        'batch_number': batch.number,
+        'batch_number': chosen.map((batch) => batch.number).join(','),
         'pharmacist_code': pharmacist.code,
       });
       return true;
