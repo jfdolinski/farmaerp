@@ -73,13 +73,18 @@ describe('cópia do Catálogo externo contra o banco real', () => {
       const found = items.find((item) => String(item.id) === productOf);
       return found ? { status: 200, body: found } : { status: 404, body: { error: 'Produto não encontrado' } };
     }
-    const taxOf = /^\/api\/v1\/products\/(\d+)\/tax$/.exec(url.pathname)?.[1];
-    if (taxOf) {
-      if (!items.some((item) => String(item.id) === taxOf)) return { status: 404, body: { error: 'Produto não encontrado' } };
-      if (url.searchParams.has('municipio')) {
-        return { status: 200, body: { product_id: Number(taxOf), type: 'service', ibge: url.searchParams.get('municipio'), values: { nbs: '123011100', item_lc116: '04.03', iss_rate: '2', cst_pis: '01', pis_rate: '0.65', cst_cofins: '01', cofins_rate: '3' } } };
-      }
-      return { status: 200, body: { product_id: Number(taxOf), uf: url.searchParams.get('uf'), values: { cfop: '5405', cst_icms: '60', cst_pis: '04', pis_rate: '0', cst_cofins: '04', cofins_rate: '0' } } };
+    // Tabelas fiscais: NCM com a regra de cada estado e NBS com as alíquotas por município.
+    if (url.pathname === '/api/v1/ncm') {
+      return { status: 200, body: { generated_at: new Date().toISOString(), total: 1, items: [{
+        code: '30049099', description: 'Outros medicamentos', active: true,
+        states: { SP: { cest: '1300100', cfop: '5405', cst_icms: '60', cst_pis: '04', pis_rate: '0', cst_cofins: '04', cofins_rate: '0', updated_at: '2026-12-08T10:00:00Z' } },
+      }] } };
+    }
+    if (url.pathname === '/api/v1/nbs') {
+      return { status: 200, body: { generated_at: new Date().toISOString(), total: 1, items: [{
+        code: '123011100', description: 'Aplicação de injetáveis', item_lc116: '04.03', iss_rate: '5', cst_pis: '01', pis_rate: '0.65',
+        cst_cofins: '01', cofins_rate: '3', municipalities: [{ ibge: '', iss_rate: '2' }],
+      }] } };
     }
     if (url.pathname === '/api/v1/products') {
       const words = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -299,24 +304,37 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(status.imagesDue).toBe(0);
   });
 
-  it('tributação: o item vinculado recebe a do estado das filiais com chave, com o CST convertido para o Simples', async () => {
+  it('tributação: as tabelas de NCM e NBS vêm numa chamada cada; o produto recebe a regra do NCM no estado, com o CST convertido para o Simples', async () => {
     const regime = await admin('patch', `/admin/fiscal/companies/${COMPANY}/regime`).send({ regime: 1 });
     expect(regime.status, JSON.stringify(regime.body)).toBe(200);
     const before = requests.length;
-    expect(await service.syncTaxes()).toBeGreaterThanOrEqual(1);
-    const taxCalls = requests.slice(before).filter((r) => r.path === `/api/v1/products/${run + 1}/tax?uf=SP`);
-    expect(taxCalls).toHaveLength(1);
-    expect([KEY_CENTRO, KEY_SUL]).toContain(taxCalls[0].key);
+    expect(await service.syncFiscalTables('manual')).toEqual({ ncm: 'updated', nbs: 'updated' });
+    const paths = requests.slice(before).map((r) => r.path);
+    expect(paths.filter((p) => p === '/api/v1/ncm')).toHaveLength(1);
+    expect(paths.filter((p) => p === '/api/v1/nbs')).toHaveLength(1);
+    expect(paths.some((p) => p.includes('/tax'))).toBe(false);
+    expect([KEY_CENTRO, KEY_SUL]).toContain(requests[before].key);
     const rules = (await admin('get', `/admin/products/${linkedProduct}/tax`).expect(200)).body as Json[];
-    expect(rules.find((r) => r.branch_id === CENTRO)).toMatchObject({ status: 'ok', cfop: '5405', icms_csosn: '500', icms_cst: null, origin: 0, pis_cst: '04' });
-    // Já buscada hoje: não busca de novo.
-    expect(requests.slice(before).length).toBeGreaterThan(0);
+    expect(rules.find((r) => r.branch_id === CENTRO)).toMatchObject({
+      status: 'ok', source: 'ncm', ncm: '30049099', cest: '1300100', cfop: '5405', icms_csosn: '500', icms_cst: null, origin: 0, pis_cst: '04',
+    });
+    // A rotina do dia não baixa de novo no mesmo dia.
     const again = requests.length;
-    await service.syncTaxes();
-    expect(requests.slice(again).some((r) => r.path.startsWith(`/api/v1/products/${run + 1}/tax`))).toBe(false);
+    expect(await service.syncFiscalTables('schedule')).toEqual({ ncm: 'busy', nbs: 'busy' });
+    expect(requests.length).toBe(again);
+    const tables = (await admin('get', '/admin/fiscal/tables').expect(200)).body as Json;
+    expect(tables.configured).toBe(true);
+    expect((tables.tables as Json[]).find((t) => t.kind === 'ncm')).toMatchObject({ status: 'ok', total: 1 });
     const coverage = (await admin('get', '/admin/fiscal/tax-coverage').expect(200)).body as Json[];
-    expect(coverage.find((r) => r.branch_id === CENTRO)).toMatchObject({ has_catalog_key: true });
-    expect((await admin('get', `/admin/fiscal/branches/${CENTRO}/catalog-tax-problems`).expect(200)).body).toEqual([]);
+    expect(coverage.find((r) => r.branch_id === CENTRO)).toMatchObject({ has_catalog_key: true, catalog_waiting: '0' });
+    const problems = (await admin('get', `/admin/fiscal/branches/${CENTRO}/catalog-tax-problems`).expect(200)).body as Json[];
+    expect(problems.some((p) => p.product_id === linkedProduct)).toBe(false);
+    // "Atualizar agora" das tabelas: quem configura o fiscal; o operador não.
+    const now = requests.length;
+    expect((await admin('post', '/admin/fiscal/tables/refresh').expect(202)).body).toEqual({ started: true });
+    await service.lastTables;
+    expect(requests.slice(now).filter((r) => r.path === '/api/v1/ncm')).toHaveLength(1);
+    expect(codeOf(await admin('post', '/admin/fiscal/tables/refresh', OPERATOR).expect(403))).toBe('FA002');
   });
 
   it('controle por produto: atualizar, bloquear (a cópia só muda a pedido), voltar a seguir, desvincular e a auditoria', async () => {
@@ -328,10 +346,11 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     const detail = async () => (await admin('get', `/admin/products/${productId}`).expect(200)).body as Json;
     expect((await detail()).catalog_state).toMatchObject({ mode: 'linked', external_id: String(run + 7) });
 
-    // Atualizar o vinculado: busca o item lá e a tributação de novo.
+    // Atualizar o vinculado: busca o item lá (a tributação vem da tabela de NCM, não por produto).
     let before = requests.length;
     expect((await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(200)).body).toEqual({ status: 'ok', mode: 'linked' });
-    expect(requests.slice(before).map((r) => r.path)).toEqual(expect.arrayContaining([`/api/v1/products/${run + 7}`, `/api/v1/products/${run + 7}/tax?uf=SP`]));
+    expect(requests.slice(before).map((r) => r.path)).toContain(`/api/v1/products/${run + 7}`);
+    expect(requests.slice(before).some((r) => r.path.includes('/tax'))).toBe(false);
 
     // Bloquear: o Catálogo muda o nome, a rotina do dia atualiza o item, mas o produto fica como estava.
     await admin('post', `/admin/products/${productId}/catalog/block`).expect(200);
@@ -341,11 +360,11 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     items = items.map((item) => (item.id === run + 7 ? { ...item, name: `Controle Novo Nome ${run}` } : item));
     expect(await service.sync('manual')).toBe('updated');
     expect((await detail()).catalog_name).toBe(kept);
-    // Atualizar a pedido: a cópia recebe o nome novo e a tributação dela vem por estado.
+    // Atualizar a pedido: a cópia recebe o nome novo; a tributação continua pelo NCM.
     before = requests.length;
     expect((await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(200)).body).toEqual({ status: 'ok', mode: 'blocked' });
     expect((await detail()).catalog_name).toBe(`Controle Novo Nome ${run}`);
-    expect(requests.slice(before).some((r) => r.path === `/api/v1/products/${run + 7}/tax?uf=SP`)).toBe(true);
+    expect(requests.slice(before).some((r) => r.path.includes('/tax'))).toBe(false);
     expect(((await admin('get', `/admin/products/${productId}/tax`).expect(200)).body as Json[]).find((r) => r.branch_id === CENTRO)).toMatchObject({ status: 'ok', cfop: '5405' });
 
     // Catálogo fora do ar: FA235; item que não está mais lá: FA234. O produto continua como estava.
@@ -385,7 +404,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(codeOf(await admin('post', '/admin/catalog/refresh-linked', OPERATOR).expect(403))).toBe('FA002');
   });
 
-  it('todos os campos do Catálogo e o serviço: tipo e unidade na busca, detalhes no produto, tributação pelo município', async () => {
+  it('todos os campos do Catálogo e o serviço: tipo e unidade na busca, detalhes no produto, tributação pela NBS', async () => {
     // A filial Centro precisa do município (código IBGE).
     const overview = (await admin('get', '/admin/structure').expect(200)).body as Json;
     const branch = (overview.branches as Json[]).find((row) => row.id === CENTRO)!;
@@ -410,11 +429,8 @@ describe('cópia do Catálogo externo contra o banco real', () => {
       catalog_tax_type: 'service',
       catalog_details: { unit: 'UN', description: 'Aplicação feita na farmácia', nbs: '123011100', tax_class: { code: '200028', name: 'Saúde' } },
     });
-    const before = requests.length;
-    expect(await service.syncServiceTaxes()).toBeGreaterThanOrEqual(1);
-    expect(requests.slice(before).some((r) => r.path === `/api/v1/products/${run + 9}/tax?municipio=${city}`)).toBe(true);
-    // Serviço não vai à busca por estado.
-    expect(requests.slice(before).some((r) => r.path.startsWith(`/api/v1/products/${run + 9}/tax?uf=`))).toBe(false);
+    // A tributação do serviço vem da tabela de NBS (a regra de todos os municípios vale para a filial).
+    expect((await service.syncFiscalTables('manual')).nbs).toBe('updated');
     const rows = (await admin('get', `/admin/products/${productId}/service-tax`).expect(200)).body as Json[];
     expect(rows.find((r) => r.branch_id === CENTRO)).toMatchObject({ city_code: city, status: 'ok', lc116_item: '04.03', iss_rate: '2.0000', nbs: '123011100' });
     expect(codeOf(await admin('get', '/admin/products/019a0000-0000-7000-8000-00000000ffff/service-tax').expect(404))).toBe('FA006');

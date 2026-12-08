@@ -146,14 +146,19 @@ describe('tributação do serviço por município', () => {
       .rejects.toSatisfy(hasCode('FA002'));
   });
 
-  it('a aba Tributação mostra o serviço em cada filial do grupo, pelo município; outro grupo não vê', async () => {
-    const svc = await item();
-    await applyService(svc, { status: 'ok', values: SERVICE });
+  it('a aba Tributação mostra o serviço em cada filial do grupo pela tabela de NBS, com a regra do município; outro grupo não vê', async () => {
+    const nbs = `1${String(randomInt(1e8)).padStart(8, '0')}`;
+    await asWorker('SELECT app.fiscal_nbs_apply($1::jsonb)', [JSON.stringify([{
+      code: nbs, description: 'Aplicação de injetáveis', item_lc116: '04.03', iss_rate: '5', cst_pis: '01', pis_rate: '0.65', cst_cofins: '01', cofins_rate: '3',
+      municipalities: [{ ibge: CITY_A, iss_rate: '2,5' }],
+    }])]);
+    const svc = await item({ details: { ...DETAILS, nbs } });
     const rows = await asUser(a.admin, 'SELECT * FROM app.product_service_tax($1)', [svc.productId]);
     const byBranch = Object.fromEntries(rows.map((r) => [r.branch_id, r]));
-    expect(byBranch[a.branch1.id]).toMatchObject({ city_code: CITY_A, status: 'ok', lc116_item: '04.03' });
+    expect(byBranch[a.branch1.id]).toMatchObject({ city_code: CITY_A, status: 'ok', nbs, lc116_item: '04.03', iss_rate: '2.5000' });
     expect(byBranch[a.branch2.id]).toMatchObject({ city_code: CITY_A, status: 'ok' });
-    expect(byBranch[a.branchFree.id]).toMatchObject({ city_code: CITY_B, status: null, iss_rate: null });
+    // Município sem regra: vale a alíquota da NBS.
+    expect(byBranch[a.branchFree.id]).toMatchObject({ city_code: CITY_B, status: 'ok', iss_rate: '5.0000' });
     expect(rows.some((r) => r.branch_id === b.branch1.id)).toBe(false);
     expect(await asUser(b.admin, 'SELECT * FROM app.product_service_tax($1)', [svc.productId])).toEqual([]);
     expect(await asUser(a.noBranchUser, 'SELECT * FROM app.product_service_tax($1)', [svc.productId]).catch(() => [])).toEqual([]);
@@ -214,6 +219,8 @@ describe('controle por produto e cobertura', () => {
     ).catch(() => undefined);
     const withGoods = await coverage();
     expect(Number(withGoods.products_missing)).toBe(Number(after.products_missing) + 1);
-    expect(Number(withGoods.catalog_waiting)).toBe(Number(after.catalog_waiting) + 1);
+    // Esperando: as mercadorias, só enquanto a tabela de NCM nunca foi baixada.
+    const downloaded = (await ownerPool.query("SELECT 1 FROM fiscal_table_download WHERE kind = 'ncm' AND last_ok_at IS NOT NULL AND deleted_at IS NULL")).rowCount > 0;
+    expect(Number(withGoods.catalog_waiting)).toBe(downloaded ? 0 : Number(after.catalog_waiting) + 1);
   });
 });

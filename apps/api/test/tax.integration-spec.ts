@@ -60,17 +60,17 @@ describe('tributação do produto contra o banco real', () => {
     await request(server).get('/admin/fiscal/tax-coverage').set('X-Forwarded-For', newIp()).expect(401);
   });
 
-  it('o regime da empresa escolhe a regra, e a data sai como texto', async () => {
+  it('a regra do NCM no estado, com o código de ICMS do regime da empresa; a data sai como texto', async () => {
     await setRegime(1);
     const simples = (await taxOf()).find((row) => row.branch_id === CENTRO) as Json;
     expect(simples).toMatchObject({
-      status: 'ok', tax_regime: 1, state: 'SP', cfop: '5405', icms_csosn: '500', icms_cst: null, valid_from: '2026-01-01',
+      status: 'ok', source: 'ncm', ncm: '30049099', tax_regime: 1, state: 'SP', cfop: '5405', origin: 0,
+      icms_csosn: '500', icms_cst: null, valid_from: '2000-01-01',
     });
 
     await setRegime(3);
     const normal = (await taxOf()).find((row) => row.branch_id === CENTRO) as Json;
-    expect(normal).toMatchObject({ status: 'ok', tax_regime: 3, cfop: '5102', icms_cst: '00', icms_csosn: null, class_trib: '000001' });
-    expect(Number(normal.icms_rate)).toBe(18);
+    expect(normal).toMatchObject({ status: 'ok', tax_regime: 3, cfop: '5405', icms_cst: '60', icms_csosn: null, class_trib: '000001' });
   });
 
   it('cada filial que o administrador enxerga tem a sua linha', async () => {

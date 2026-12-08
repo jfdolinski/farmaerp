@@ -224,17 +224,24 @@ export class CatalogClient {
   }
 
   /**
-   * Tributação do item num estado (rota que não cadastra código desconhecido). Item que não está
-   * mais lá: null. Os valores vêm como o Catálogo guarda (cfop, cst_icms, icms_rate...).
+   * Tabela de NCM: cada NCM ativo com a regra de cada estado em "states" (os valores como o Catálogo
+   * guarda: cest, cfop, cst_icms, icms_rate...). Conta uma consulta.
    */
-  async tax(externalId: string, uf: string): Promise<Record<string, unknown> | null> {
-    const path = `/api/v1/products/${encodeURIComponent(externalId)}/tax?uf=${encodeURIComponent(uf)}`;
-    const response = await this.call(path, { headers: this.headers() }, 15_000);
-    if (response.status === 404) return null;
+  async ncmTable(): Promise<Record<string, unknown>[]> {
+    return this.table('/api/v1/ncm');
+  }
+
+  /** Tabela de NBS: cada NBS ativa com os valores dela e as alíquotas por município. Conta uma consulta. */
+  async nbsTable(): Promise<Record<string, unknown>[]> {
+    return this.table('/api/v1/nbs');
+  }
+
+  private async table(path: string): Promise<Record<string, unknown>[]> {
+    const response = await this.call(path, { headers: this.headers() }, 180_000);
     if (!response.ok) throw refused(response.status);
     const body = record(await response.json().catch(() => null));
-    const values = record(body.values);
-    return values;
+    if (!Array.isArray(body.items)) throw offFormat();
+    return body.items.filter((item): item is Record<string, unknown> => item !== null && typeof item === 'object' && !Array.isArray(item));
   }
 
   /** Um item pelo número dele no Catálogo (sem cadastrar nada lá). Item que não está mais lá: null. */
@@ -254,19 +261,6 @@ export class CatalogClient {
     const body = record(await response.json().catch(() => null));
     if (!Array.isArray(body.items)) throw offFormat();
     return body.items as ExternalItem[];
-  }
-
-  /**
-   * Tributação do serviço num município (código IBGE). Item que não está mais lá: null. Os valores vêm
-   * como o Catálogo guarda (nbs, item_lc116, iss_rate, cst_pis...).
-   */
-  async serviceTax(externalId: string, cityCode: string): Promise<Record<string, unknown> | null> {
-    const path = `/api/v1/products/${encodeURIComponent(externalId)}/tax?municipio=${encodeURIComponent(cityCode)}`;
-    const response = await this.call(path, { headers: this.headers() }, 15_000);
-    if (response.status === 404) return null;
-    if (!response.ok) throw refused(response.status);
-    const body = record(await response.json().catch(() => null));
-    return record(body.values);
   }
 
   /** Um código de barras. Desconhecido lá vira cadastro pendente; código inválido ou inativo: null. */

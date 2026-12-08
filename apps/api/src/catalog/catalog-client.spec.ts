@@ -130,13 +130,14 @@ describe('cliente HTTP do Catálogo', () => {
     await expect(client(() => new Response('x', { status: 500 })).verify()).rejects.toBeInstanceOf(CatalogUnavailable);
   });
 
-  it('tributação do item no estado: os valores como vêm; 404 é null', async () => {
-    const values = await client(() => Response.json({ product_id: 7, uf: 'SP', values: { cfop: '5405', cst_icms: '60' } })).tax('7', 'SP');
-    expect(values).toEqual({ cfop: '5405', cst_icms: '60' });
-    expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/products/7/tax?uf=SP`, headers: { 'X-Api-Key': 'cat_segredo' } });
-    expect(await client(() => new Response('{}', { status: 404 })).tax('7', 'SP')).toBeNull();
-    expect(await client(() => Response.json({ uf: 'SP' })).tax('7', 'SP')).toEqual({});
-    await expect(client(() => new Response('x', { status: 401 })).tax('7', 'SP')).rejects.toBeInstanceOf(CatalogUnavailable);
+  it('tabelas de NCM e NBS: os itens como vêm; resposta sem lista ou com erro lança', async () => {
+    const ncm = await client(() => Response.json({ total: 1, items: [{ code: '30049099', states: { PR: { cfop: '5405' } } }, null, 'x'] })).ncmTable();
+    expect(ncm).toEqual([{ code: '30049099', states: { PR: { cfop: '5405' } } }]);
+    expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/ncm`, headers: { 'X-Api-Key': 'cat_segredo' } });
+    expect(await client(() => Response.json({ items: [{ code: '101011100', municipalities: [] }] })).nbsTable()).toEqual([{ code: '101011100', municipalities: [] }]);
+    expect(calls[1].url).toBe(`${BASE}/api/v1/nbs`);
+    await expect(client(() => Response.json({ total: 0 })).ncmTable()).rejects.toBeInstanceOf(CatalogUnavailable);
+    await expect(client(() => new Response('x', { status: 401 })).nbsTable()).rejects.toBeInstanceOf(CatalogUnavailable);
   });
 
   it('código de barras: 404 é null; o código vai codificado', async () => {
@@ -152,14 +153,6 @@ describe('cliente HTTP do Catálogo', () => {
     expect(await client(() => new Response('{}', { status: 404 })).product('9')).toBeNull();
     await expect(client(() => new Response('null')).product('9')).rejects.toBeInstanceOf(CatalogUnavailable);
     await expect(client(() => new Response('x', { status: 500 })).product('9')).rejects.toBeInstanceOf(CatalogUnavailable);
-  });
-
-  it('tributação do serviço no município: os valores como vêm; 404 é null', async () => {
-    const values = await client(() => Response.json({ type: 'service', values: { iss_rate: '2', item_lc116: '04.03' } })).serviceTax('7', '4106902');
-    expect(values).toEqual({ iss_rate: '2', item_lc116: '04.03' });
-    expect(calls[0]).toMatchObject({ url: `${BASE}/api/v1/products/7/tax?municipio=4106902`, headers: { 'X-Api-Key': 'cat_segredo' } });
-    expect(await client(() => new Response('{}', { status: 404 })).serviceTax('7', '4106902')).toBeNull();
-    await expect(client(() => new Response('x', { status: 500 })).serviceTax('7', '4106902')).rejects.toBeInstanceOf(CatalogUnavailable);
   });
 
   it('busca por texto: vai codificada, até 20, com a chave no cabeçalho; resposta sem lista ou com erro lança', async () => {

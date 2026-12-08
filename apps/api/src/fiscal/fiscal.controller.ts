@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard.js';
+import { CatalogSyncService } from '../catalog/catalog-sync.service.js';
 import { asBody, optionalText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -32,6 +33,7 @@ const isWholeNumber = (value: unknown, limit: number): value is number =>
 export class FiscalController {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CatalogSyncService) private readonly catalog: CatalogSyncService,
   ) {}
 
   @Get()
@@ -50,7 +52,26 @@ export class FiscalController {
     });
   }
 
-  /** Produtos da filial cuja tributação do Catálogo não fechou, com o motivo (até 200). */
+  /** Situação das tabelas de NCM e NBS baixadas do Catálogo. */
+  @Get('tables')
+  tables() {
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.fiscal_tables_status()');
+      return { configured: this.catalog.configured, tables: rows };
+    });
+  }
+
+  /** Baixa as tabelas de NCM e NBS do Catálogo na hora (em segundo plano); a tela acompanha pela situação. */
+  @Post('tables/refresh')
+  @HttpCode(202)
+  async refreshTables() {
+    await this.database.withContext((client) => client.query('SELECT app.require_fiscal_tables_refresh()'));
+    if (!this.catalog.configured) throw new AppError('FA228');
+    this.catalog.refreshTables();
+    return { started: true };
+  }
+
+  /** Produtos da filial cuja tributação pelo NCM não vale, com o motivo (até 200). */
   @Get('branches/:id/catalog-tax-problems')
   catalogTaxProblems(@Param('id') id: string) {
     const branchId = requireUuid(id);
