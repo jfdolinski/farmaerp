@@ -538,6 +538,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a página para ver a situação atual.',
     retryable: false,
   ),
+  'FA260': ErrorCatalogEntry(
+    code: 'FA260',
+    message: 'Esta pessoa não tem acesso à retaguarda por este terminal.',
+    action: 'Entre na retaguarda com e-mail e senha, ou peça ao gerente para conferir o seu cadastro.',
+    retryable: false,
+  ),
+  'FA261': ErrorCatalogEntry(
+    code: 'FA261',
+    message: 'Este acesso pelo PDV não vale mais.',
+    action: 'Abra a retaguarda de novo pelo PDV, ou entre com e-mail e senha.',
+    retryable: false,
+  ),
+  'FA262': ErrorCatalogEntry(
+    code: 'FA262',
+    message: 'A retaguarda não pode ser aberta pelo PDV agora.',
+    action: 'Entre na retaguarda pelo navegador, com e-mail e senha, e avise o suporte.',
+    retryable: false,
+  ),
+  'FA263': ErrorCatalogEntry(
+    code: 'FA263',
+    message: 'A retaguarda precisa de internet.',
+    action: 'Tente de novo quando a conexão voltar.',
+    retryable: true,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

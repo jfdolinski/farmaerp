@@ -90,6 +90,8 @@ class PosController extends ChangeNotifier {
     this.postal,
     this.deliveryFeeQuote,
     this.fetchDeliveries,
+    this.webAccess,
+    this.openBrowser,
     this.claimDelivery,
     this.correctDeliveryAddress,
     this.networkStock,
@@ -182,6 +184,11 @@ class PosController extends ChangeNotifier {
   /// Entregas da loja (com internet) e o início da baixa (prende a entrega ao turno deste caixa).
   final Future<Map<String, dynamic>> Function()? fetchDeliveries;
   final Future<Map<String, dynamic>> Function(String deliveryId, String cashSessionId)? claimDelivery;
+
+  /// Atalho para a retaguarda (com internet): a central devolve o endereço de uso único que abre a
+  /// retaguarda na conta da pessoa, e [openBrowser] o abre no navegador do computador.
+  final Future<String> Function(String userId)? webAccess;
+  final Future<bool> Function(Uri url)? openBrowser;
 
   /// Corrigir endereço da entrega parada no Flow (com internet).
   final Future<Map<String, dynamic>> Function(String deliveryId, String userId, String address, String? reference)? correctDeliveryAddress;
@@ -1371,6 +1378,40 @@ class PosController extends ChangeNotifier {
       return (cents: null, code: 'FA684');
     } on ApiException catch (error) {
       return (cents: null, code: error.code == 'FA670' ? 'FA670' : 'FA684');
+    }
+  }
+
+  /// O atalho da retaguarda aparece quando há alguém identificado: o operador no caixa, o vendedor
+  /// no orçamento.
+  bool get canOpenWeb => webAccess != null && openBrowser != null && actor != null;
+  bool _openingWeb = false;
+
+  /// Abre a retaguarda no navegador, já na conta de quem está no caixa (Ctrl+W). Não mexe na venda
+  /// em andamento. Sem internet, FA263; pessoa sem acesso à retaguarda, FA260. O endereço tem um
+  /// código de uso único: não vai para o log nem fica guardado.
+  Future<void> openWeb() async {
+    final user = actor;
+    final fetch = webAccess;
+    final open = openBrowser;
+    if (user == null || fetch == null || open == null || _openingWeb) return;
+    _openingWeb = true;
+    try {
+      final url = Uri.tryParse(await fetch(user.id));
+      if (url == null || !const {'https', 'http'}.contains(url.scheme) || url.host.isEmpty || !await open(url)) {
+        logger?.warn('Navegador não abriu a retaguarda', fields: {'user_code': user.code});
+        _fail('FA262');
+        return;
+      }
+      logger?.info('Retaguarda aberta pelo PDV', fields: {'user_code': user.code});
+      notice = null;
+      info = 'Retaguarda aberta no navegador.';
+      notifyListeners();
+    } on TimeoutException {
+      _fail('FA263');
+    } on ApiException catch (error) {
+      _fail(const {'FA001', 'FA008'}.contains(error.code) ? 'FA263' : error.code);
+    } finally {
+      _openingWeb = false;
     }
   }
 

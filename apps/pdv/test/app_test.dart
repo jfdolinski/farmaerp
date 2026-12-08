@@ -505,6 +505,17 @@ class FakeApi implements TerminalApi {
   ApiException? deliveryFailure;
   final claims = <Map<String, String>>[];
 
+  ApiException? webFailure;
+  String webUrl = 'https://retaguarda.teste/entrar-pelo-pdv#codigo-de-uso-unico';
+  final webAsked = <String>[];
+
+  @override
+  Future<String> webAccess({required String accessToken, required String userId}) async {
+    webAsked.add(userId);
+    if (webFailure != null) throw webFailure!;
+    return webUrl;
+  }
+
   @override
   Future<Map<String, dynamic>> deliveries({required String accessToken}) async {
     if (deliveryFailure != null) throw deliveryFailure!;

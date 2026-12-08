@@ -3,13 +3,11 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
-import { safeNextPath, SESSION_COOKIE } from "@/lib/session-cookie";
+import { pdvAccessCode, safeNextPath, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
 
 export interface AuthFormState {
   error?: ApiError;
 }
-
-const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
 
 export async function login(
   _previous: AuthFormState,
@@ -29,19 +27,32 @@ export async function login(
     return { error: result.error };
   }
 
-  (await cookies()).set(SESSION_COOKIE, result.data.token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production" && process.env.APP_ENV !== "development",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  (await cookies()).set(SESSION_COOKIE, result.data.token, sessionCookieOptions());
 
   redirect(
     result.data.mustChangePassword
       ? "/trocar-senha"
       : safeNextPath(form.get("next")),
   );
+}
+
+/**
+ * Entrada pelo atalho do PDV: troca o código de uso único pela sessão de quem está no caixa. Se o
+ * navegador já tinha a sessão de outra pessoa, ela é encerrada. Código que não vale mais leva à
+ * tela de entrada, com o aviso.
+ */
+export async function enterFromPdv(fragment: string): Promise<void> {
+  const code = pdvAccessCode(fragment);
+  const store = await cookies();
+  if (!code) redirect(store.has(SESSION_COOKIE) ? "/" : "/login?pdv=1");
+  const result = await apiFetch<{ token: string; mustChangePassword: boolean }>("/auth/web-access", {
+    method: "POST",
+    body: { code },
+  });
+  if (!result.ok) redirect("/login?pdv=1");
+  if (store.has(SESSION_COOKIE)) await apiFetch("/auth/logout", { method: "POST" });
+  store.set(SESSION_COOKIE, result.data.token, sessionCookieOptions());
+  redirect(result.data.mustChangePassword ? "/trocar-senha" : "/");
 }
 
 export async function logout(): Promise<void> {

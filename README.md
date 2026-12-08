@@ -230,7 +230,7 @@ O UUID é a identidade do registro. O código humano serve para tela, cupom e at
 - **Retenção (90 dias):** 90 dias depois do cadastro, o nome, o e-mail, o WhatsApp e o resumo do link são apagados (`app.signup_purge`, de hora em hora na rotina de e-mail). A linha continua, com o CNPJ, as datas e a situação; a lista mostra "Dados removidos". Os dados não voltam, e não dá para apagar só um deles.
 - **Aviso na retaguarda:** cada administrador da plataforma tem a marca de até quando já viu a lista (`platform_admin.signups_seen_at`). O item Plataforma do menu e a aba Cadastros mostram quantos cadastros chegaram depois; abrir a aba marca como vistos, e os que eram novos aparecem com "Novo".
 - **Aviso por e-mail:** quando o cadastro entra na fila de envio, os administradores da plataforma com e-mail recebem um aviso pela conta de e-mail da filial do CNPJ, um por filial a cada rodada, com a quantidade. O aviso não leva os dados de quem se cadastrou (a cópia fica na caixa de saída da loja). Cadastro de CNPJ que não é cliente, ou de filial sem e-mail, só avisa na retaguarda.
-- **`WEB_URL`:** endereço público da retaguarda, na API. É dele que sai o link (nunca do que vem na requisição). Sem ele, os cadastros esperam na fila. Fora do desenvolvimento, só `https`.
+- **`WEB_URL`:** endereço público da retaguarda, na API. É dele que sai o link (nunca do que vem na requisição). Sem ele, os cadastros esperam na fila. Fora do desenvolvimento, só `https`. O atalho do PDV para a retaguarda (Ctrl+W) também abre este endereço; sem ele, o atalho avisa que a retaguarda não pode ser aberta pelo PDV.
 - **Erros:** FA240 (e-mail), FA241 (nome), FA242 (WhatsApp), FA243 (link que não vale mais), FA244 (dados do cadastro) e FA211 (CNPJ).
 
 ## Perfis e permissões
