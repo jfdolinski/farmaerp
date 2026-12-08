@@ -15,6 +15,7 @@ import 'scanner.dart';
 import 'screens.dart';
 import 'session.dart';
 import 'support.dart';
+import 'tasks.dart';
 import 'updater.dart';
 
 /// Em que ponto o app está.
@@ -561,6 +562,12 @@ class AppController extends ChangeNotifier {
     return token == null ? null : api.supportAttachment(token, messageId: messageId, kind: kind, durationSeconds: durationSeconds);
   }
 
+  /// Onde baixar o anexo de uma tarefa (nulo: sem sessão).
+  SupportAttachment? taskAttachment({required String fileId, required String kind}) {
+    final token = _token;
+    return token == null ? null : api.taskAttachment(token, fileId: fileId, kind: kind);
+  }
+
   /// Chamada de uma tela à central com a sessão atual. Sessão vencida ou senha a trocar levam para
   /// a tela certa; o erro segue para a tela mostrar.
   Future<T> call<T>(Future<T> Function(String token) request) async {
@@ -639,6 +646,7 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
     final Widget? screen = switch (kind) {
       pushSupport when controller.user?.can('support.chat') ?? false => SupportScreen(controller: controller),
       pushRelease => ReleasesScreen(controller: controller),
+      pushTask => TasksScreen(controller: controller),
       _ => null,
     };
     if (screen != null && controller.activeCall == null) {
