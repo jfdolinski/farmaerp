@@ -1,0 +1,142 @@
+// Contas da aba "Mínimo e máximo" da calculadora que a tela mostra, separadas para poderem ser testadas.
+// O mínimo e o máximo vêm do banco; aqui fica só o que explica o resultado e confere o que foi digitado.
+
+/** Número com vírgula e até `digits` casas, sem zeros sobrando (igual ao da tela da curva). */
+function decimal(value: number, digits = 2): string {
+  return value.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+}
+
+export const COVERAGE_FIELDS = ["aMin", "aMax", "bMin", "bMax", "cMin", "cMax", "dMin", "dMax"] as const;
+export type CoverageField = (typeof COVERAGE_FIELDS)[number];
+export type CoverageDays = Record<CoverageField, number>;
+export type CoverageDraft = Record<CoverageField, string>;
+
+/** O padrão sugerido: o máximo pedido para cada curva e a metade dele como mínimo. */
+export const DEFAULT_COVERAGE: CoverageDays = { aMin: 5, aMax: 10, bMin: 8, bMax: 15, cMin: 10, cMax: 20, dMin: 18, dMax: 35 };
+
+export interface CoverageRule {
+  categoryId: string;
+  path: string;
+  group: CoverageDays | null;
+  branch: CoverageDays | null;
+}
+
+export interface CoverageList {
+  canManageGroup: boolean;
+  canManageBranch: boolean;
+  rules: CoverageRule[];
+}
+
+export type MinMaxStatus = "no_curve" | "no_days" | "below" | "within" | "above";
+
+export interface MinMaxProduct {
+  id: string;
+  code: number;
+  name: string;
+  path: string | null;
+  curve: "A" | "B" | "C" | "D" | null;
+  average: number;
+  daysSource: "group" | "branch" | null;
+  minDays: number | null;
+  maxDays: number | null;
+  minimum: number | null;
+  maximum: number | null;
+  stock: number;
+  status: MinMaxStatus;
+}
+
+export interface MinMaxSimulation {
+  periodDays: number;
+  periodFrom: string;
+  periodTo: string;
+  workingDays: number;
+  total: number;
+  below: number;
+  within: number;
+  above: number;
+  noCurve: number;
+  noDays: number;
+  listed: number;
+  products: MinMaxProduct[];
+}
+
+export const STATUS_LABELS: Record<MinMaxStatus, string> = {
+  below: "Abaixo do mínimo",
+  within: "Dentro",
+  above: "Acima do máximo",
+  no_curve: "Sem curva",
+  no_days: "Sem dias cadastrados",
+};
+
+/** Os dias em texto, para os campos da tela. Sem dias, campos vazios. */
+export function draftOf(days: CoverageDays | null): CoverageDraft {
+  const draft = {} as CoverageDraft;
+  for (const field of COVERAGE_FIELDS) draft[field] = days ? String(days[field]) : "";
+  return draft;
+}
+
+/** Confere os oito dias digitados; devolve os números ou o que falta arrumar, em palavras. */
+export function parseCoverage(draft: CoverageDraft): { days: CoverageDays } | { problem: string } {
+  const days = {} as CoverageDays;
+  for (const field of COVERAGE_FIELDS) {
+    const text = draft[field].trim();
+    if (!/^\d{1,3}$/.test(text) || Number(text) < 1 || Number(text) > 365) {
+      return { problem: `Preencha os dias de mínimo e de máximo das quatro curvas, de 1 a 365 (curva ${field[0].toUpperCase()}).` };
+    }
+    days[field] = Number(text);
+  }
+  for (const curve of ["a", "b", "c", "d"] as const) {
+    if (days[`${curve}Min`] > days[`${curve}Max`]) {
+      return { problem: `Na curva ${curve.toUpperCase()}, os dias de mínimo não podem passar dos dias de máximo.` };
+    }
+  }
+  return { days };
+}
+
+/** "5 a 10 dias", ou "—" quando não há. */
+export function daysText(min: number | null, max: number | null): string {
+  return min === null || max === null ? "—" : `${min} a ${max} dias`;
+}
+
+/** A conta do produto, por extenso. */
+export function minMaxSteps(product: MinMaxProduct): { label: string; formula: string }[] {
+  if (product.status === "no_curve") {
+    return [{ label: "Sem conta", formula: "O produto não tem curva gravada nesta filial: recalcule a curva ABC para ele ter mínimo e máximo." }];
+  }
+  if (product.status === "no_days" || product.minDays === null || product.maxDays === null) {
+    return [
+      {
+        label: "Sem conta",
+        formula: product.path
+          ? `A subcategoria ${product.path} não tem dias de cobertura cadastrados.`
+          : "O produto não está em uma subcategoria: sem ela não há dias de cobertura.",
+      },
+    ];
+  }
+  const daily = product.average / 30;
+  const steps = [{ label: "Média limpa por dia", formula: `${decimal(product.average, 4)} ÷ 30 = ${decimal(daily, 4)}` }];
+  if (product.average <= 0) {
+    steps.push({ label: "Mínimo e máximo", formula: "Sem venda na média limpa: mínimo 0 e máximo 0." });
+    return steps;
+  }
+  const rawMin = daily * product.minDays;
+  const rawMax = daily * product.maxDays;
+  steps.push({
+    label: `Mínimo (${product.minDays} dias da curva ${product.curve})`,
+    formula: `${decimal(daily, 4)} × ${product.minDays} = ${decimal(rawMin, 2)} → ${decimal(product.minimum ?? 0, 0)} (arredonda para cima; pelo menos 1)`,
+  });
+  steps.push({
+    label: `Máximo (${product.maxDays} dias da curva ${product.curve})`,
+    formula: `${decimal(daily, 4)} × ${product.maxDays} = ${decimal(rawMax, 2)} → ${decimal(product.maximum ?? 0, 0)} (arredonda para cima; nunca abaixo do mínimo)`,
+  });
+  return steps;
+}
+
+/** O estoque de agora comparado com o mínimo e o máximo, em palavras. */
+export function stockText(product: MinMaxProduct): string {
+  const stock = `Estoque de agora: ${decimal(product.stock, 3)} un.`;
+  if (product.minimum === null || product.maximum === null) return stock;
+  if (product.status === "below") return `${stock} Faltam ${decimal(product.minimum - product.stock, 3)} para o mínimo e ${decimal(product.maximum - product.stock, 3)} para o máximo.`;
+  if (product.status === "above") return `${stock} Sobram ${decimal(product.stock - product.maximum, 3)} acima do máximo.`;
+  return `${stock} Está entre o mínimo e o máximo.`;
+}

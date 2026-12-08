@@ -55,6 +55,20 @@ function cutData(body: Record<string, unknown>): Record<string, number> {
   return data;
 }
 
+/** Dias de cobertura das quatro curvas (mínimo e máximo). O banco confere os intervalos e a ordem. */
+const COVERAGE = ['aMin', 'aMax', 'bMin', 'bMax', 'cMin', 'cMax', 'dMin', 'dMax'] as const;
+function coverageDays(raw: unknown): Record<string, number> {
+  const body = asBody(raw);
+  const data: Record<string, number> = {};
+  for (const field of COVERAGE) {
+    const value = body[field];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 999) throw new AppError('FA254');
+    data[field] = value;
+  }
+  return data;
+}
+const STATUSES = ['no_curve', 'no_days', 'below', 'within', 'above'];
+
 /**
  * Curva ABC de produtos por filial, com o expediente e os feriados que entram na conta dos dias úteis.
  * O banco confere quem vê e quem configura.
@@ -178,6 +192,62 @@ export class ProductAbcController {
       async (client) =>
         (await client.query<{ r: unknown }>('SELECT app.product_average_detail($1, $2, $3::jsonb) AS r', [branch, product, JSON.stringify(data)])).rows[0].r,
     );
+  }
+
+  /**
+   * Calculadora de estoque, fase 3: mínimo e máximo de cada produto pela média limpa e pelos dias de
+   * cobertura da subcategoria na curva dele. Nada é gravado.
+   */
+  @Post('minmax/:branchId')
+  @HttpCode(200)
+  async minmax(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const body = asBody(rawBody);
+    const data = { ...windowData(body), ...cutData(body) };
+    const { search, status } = body;
+    if (search !== undefined && search !== null && (typeof search !== 'string' || search.length > 100)) throw new AppError('FA005');
+    if (status !== undefined && status !== null && status !== '' && (typeof status !== 'string' || !STATUSES.includes(status))) throw new AppError('FA005');
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ r: unknown }>('SELECT app.stock_minmax_simulate($1, $2::jsonb, $3, $4) AS r', [
+          branch, JSON.stringify(data), typeof search === 'string' ? search.trim() || null : null, typeof status === 'string' && status !== '' ? status : null,
+        ])).rows[0].r,
+    );
+  }
+
+  /** Subcategorias com os dias de cobertura da rede e os da filial. */
+  @Get('coverage/:branchId')
+  coverage(@Param('branchId') branchId: string) {
+    const branch = requireUuid(branchId);
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.stock_coverage_rules($1) AS r', [branch])).rows[0].r,
+    );
+  }
+
+  /** Preenche com o padrão (ou com os dias informados) as subcategorias da rede que ainda não têm dias. */
+  @Post('coverage/fill')
+  @HttpCode(200)
+  async fillCoverage(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const days = body.days === undefined || body.days === null ? null : coverageDays(body.days);
+    return this.database.withContext(
+      async (client) => ({
+        filled: (await client.query<{ n: number }>('SELECT app.fill_stock_coverage_rules($1::jsonb) AS n', [days === null ? null : JSON.stringify(days)])).rows[0].n,
+      }),
+    );
+  }
+
+  /** Dias de cobertura da subcategoria: da rede (sem filial) ou a exceção da filial. Sem dias, tira o cadastro. */
+  @Put('coverage/:categoryId')
+  @HttpCode(200)
+  async saveCoverage(@Param('categoryId') categoryId: string, @RequestBody() rawBody: unknown) {
+    const category = requireUuid(categoryId);
+    const body = asBody(rawBody);
+    const branch = body.branchId === null || body.branchId === undefined || body.branchId === '' ? null : requireUuid(body.branchId as string);
+    const days = body.days === undefined || body.days === null ? null : coverageDays(body.days);
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_stock_coverage_rule($1, $2, $3::jsonb)', [branch, category, days === null ? null : JSON.stringify(days)]));
+    return { ok: true };
   }
 
   /** Produtos da curva (A, B, C ou D; sem curva, todas) na filial, com busca por nome, código ou código de barras. */

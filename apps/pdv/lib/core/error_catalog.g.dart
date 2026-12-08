@@ -502,6 +502,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use sensibilidade de 2 a 50, piso a partir de 1 unidade e de 3 a 100 vendas no período para haver corte.',
     retryable: false,
   ),
+  'FA254': ErrorCatalogEntry(
+    code: 'FA254',
+    message: 'Os dias de cobertura do estoque são inválidos.',
+    action: 'Use de 1 a 365 dias em cada curva, com o mínimo até o máximo, e escolha uma subcategoria.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

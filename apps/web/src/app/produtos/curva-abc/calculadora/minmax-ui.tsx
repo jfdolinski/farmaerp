@@ -1,0 +1,522 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import type { ApiError } from "@/lib/api";
+import { ErrorNotice } from "../../../error-notice";
+import { DAY_MODES, dayText, decimal, WEEK_FIELDS } from "../format";
+import type { ProductAbcSettingRow } from "../ui";
+import { fillStockCoverage, saveStockCoverage, simulateStockMinMax } from "./actions";
+import { type AverageInput, averageInputProblem } from "./average-logic";
+import {
+  COVERAGE_FIELDS,
+  type CoverageDraft,
+  type CoverageList,
+  daysText,
+  DEFAULT_COVERAGE,
+  draftOf,
+  type MinMaxSimulation,
+  type MinMaxStatus,
+  minMaxSteps,
+  parseCoverage,
+  STATUS_LABELS,
+  stockText,
+} from "./minmax-logic";
+import base from "../../../terminais/page.module.css";
+import styles from "./calculator.module.css";
+
+function startingInput(setting: ProductAbcSettingRow, yesterday: string): AverageInput {
+  return {
+    periodDays: String(setting.period_days),
+    endOn: yesterday,
+    calendar: { ...setting.calendar },
+    sensitivity: "3",
+    floor: "10",
+    minSales: "5",
+    search: "",
+    onlyAffected: false,
+  };
+}
+
+const STATUS_CLASS: Record<MinMaxStatus, string> = {
+  below: `${styles.status} ${styles.down}`,
+  within: `${styles.status} ${styles.up}`,
+  above: styles.status,
+  no_curve: `${styles.status} ${styles.none}`,
+  no_days: `${styles.status} ${styles.none}`,
+};
+const FILTERS: MinMaxStatus[] = ["below", "within", "above", "no_curve", "no_days"];
+const DAY_HEADS = ["A mín", "A máx", "B mín", "B máx", "C mín", "C máx", "D mín", "D máx"];
+
+interface Props {
+  setting: ProductAbcSettingRow;
+  yesterday: string;
+  coverage: CoverageList;
+}
+
+export function MinMaxCalculator({ setting, yesterday, coverage }: Props) {
+  const [input, setInput] = useState<AverageInput>(() => startingInput(setting, yesterday));
+  const [status, setStatus] = useState<MinMaxStatus | "">("");
+  const [result, setResult] = useState<MinMaxSimulation | null>(null);
+  const [error, setError] = useState<ApiError | undefined>();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [list, setList] = useState(coverage);
+
+  const change = (patch: Partial<AverageInput>) => setInput((previous) => ({ ...previous, ...patch }));
+  const simulate = (next: AverageInput, filter: MinMaxStatus | "") => {
+    const found = averageInputProblem(next, yesterday);
+    setProblem(found);
+    if (found) return;
+    startTransition(async () => {
+      const response = await simulateStockMinMax(setting.branch_id, next, filter);
+      if (response.ok) {
+        setResult(response.data);
+        setError(undefined);
+        setSelected((current) => (response.data.products.some((row) => row.id === current) ? current : (response.data.products[0]?.id ?? null)));
+      } else {
+        setError(response.error);
+      }
+    });
+  };
+  const chosen = result?.products.find((row) => row.id === selected) ?? null;
+
+  return (
+    <>
+      <section className={base.card}>
+        <h2>Parâmetros da simulação</h2>
+        <p className={base.hint}>
+          Mínimo = média limpa por dia × dias de mínimo da curva; máximo = média limpa por dia × dias de máximo. A média
+          limpa é a da fase 2 (sem as vendas atípicas e sem os dias sem estoque) dividida por 30; a curva é a gravada em{" "}
+          {setting.branch_name}; os dias vêm da subcategoria do produto, na tabela do fim desta página. O mínimo e o máximo
+          dos produtos não são gravados.
+        </p>
+        <form
+          className={base.stack}
+          onSubmit={(event) => {
+            event.preventDefault();
+            simulate(input, status);
+          }}
+        >
+          <div className={styles.fields}>
+            <label>
+              Dias do período
+              <input id="mm-period" inputMode="numeric" value={input.periodDays} onChange={(event) => change({ periodDays: event.target.value })} />
+            </label>
+            <label>
+              Termina em
+              <input id="mm-end" type="date" max={yesterday} value={input.endOn} onChange={(event) => change({ endOn: event.target.value })} />
+            </label>
+            <label>
+              Sensibilidade (vezes o padrão)
+              <input id="mm-sensitivity" inputMode="decimal" value={input.sensitivity} onChange={(event) => change({ sensitivity: event.target.value })} />
+            </label>
+            <label>
+              Piso do limite (unidades)
+              <input id="mm-floor" inputMode="numeric" value={input.floor} onChange={(event) => change({ floor: event.target.value })} />
+            </label>
+            <label>
+              Vendas mínimas no período
+              <input id="mm-min-sales" inputMode="numeric" value={input.minSales} onChange={(event) => change({ minSales: event.target.value })} />
+            </label>
+          </div>
+          <div className={styles.fields}>
+            {WEEK_FIELDS.map(({ field, label }) => (
+              <label key={field}>
+                {label}
+                <select
+                  id={`mm-${field}`}
+                  value={input.calendar[field] ?? "full"}
+                  onChange={(event) => change({ calendar: { ...input.calendar, [field]: event.target.value } })}
+                >
+                  {DAY_MODES.map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          <div className={base.inline}>
+            <label>
+              Buscar produto
+              <input id="mm-search" maxLength={100} placeholder="Nome, código ou código de barras" value={input.search} onChange={(event) => change({ search: event.target.value })} />
+            </label>
+            <label>
+              Situação
+              <select id="mm-status" value={status} onChange={(event) => setStatus(event.target.value as MinMaxStatus | "")}>
+                <option value="">Todas</option>
+                {FILTERS.map((value) => (
+                  <option key={value} value={value}>
+                    {STATUS_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" disabled={pending}>
+              {pending ? "Simulando..." : "Simular"}
+            </button>
+          </div>
+          {problem && (
+            <p className={base.error} role="alert">
+              {problem}
+            </p>
+          )}
+          <ErrorNotice error={error} />
+        </form>
+      </section>
+
+      {!result && !pending && (
+        <section className={base.card}>
+          <p>Clique em Simular para ver o mínimo e o máximo de cada produto vendido no período.</p>
+        </section>
+      )}
+
+      {result && (
+        <>
+          <section className={base.card}>
+            <h2>Resumo</h2>
+            <p className={base.hint}>
+              De {dayText(result.periodFrom)} a {dayText(result.periodTo)}, com {decimal(result.workingDays, 1)} dias úteis.{" "}
+              {result.total} {result.total === 1 ? "produto vendido" : "produtos vendidos"} no período.
+            </p>
+            <div className={styles.facts}>
+              <div className={styles.fact}>
+                <strong>{result.below}</strong>
+                <span>abaixo do mínimo</span>
+              </div>
+              <div className={styles.fact}>
+                <strong>{result.within}</strong>
+                <span>dentro</span>
+              </div>
+              <div className={styles.fact}>
+                <strong>{result.above}</strong>
+                <span>acima do máximo</span>
+              </div>
+              <div className={styles.fact}>
+                <strong>{result.noCurve}</strong>
+                <span>sem curva</span>
+              </div>
+              <div className={styles.fact}>
+                <strong>{result.noDays}</strong>
+                <span>sem dias cadastrados</span>
+              </div>
+            </div>
+          </section>
+
+          <section className={base.card}>
+            <h2>Produtos</h2>
+            <p className={base.hint}>
+              {result.listed > result.products.length
+                ? `Mostrando os ${result.products.length} de maior média entre ${result.listed}. Use a busca para achar os demais.`
+                : `${result.listed} ${result.listed === 1 ? "produto" : "produtos"} na lista.`}{" "}
+              Clique no nome para ver a conta.
+            </p>
+            {result.products.length === 0 ? (
+              <p>Nenhum produto com esses filtros.</p>
+            ) : (
+              <div className={base.tableWrap}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Produto</th>
+                      <th>Curva</th>
+                      <th>Média limpa</th>
+                      <th>Dias</th>
+                      <th>Mínimo</th>
+                      <th>Máximo</th>
+                      <th>Estoque</th>
+                      <th>Situação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.products.map((row) => (
+                      <tr key={row.id} className={row.id === selected ? styles.selected : undefined}>
+                        <td>{row.code}</td>
+                        <td>
+                          <button type="button" className={styles.pick} onClick={() => setSelected(row.id)} aria-pressed={row.id === selected}>
+                            {row.name}
+                          </button>
+                        </td>
+                        <td>
+                          <span className={row.curve ? styles.curve : `${styles.curve} ${styles.none}`}>{row.curve ?? "—"}</span>
+                        </td>
+                        <td className={styles.number}>{decimal(row.average, 4)}</td>
+                        <td>
+                          {daysText(row.minDays, row.maxDays)}
+                          {row.daysSource === "branch" && " (filial)"}
+                        </td>
+                        <td className={styles.number}>{row.minimum === null ? "—" : <strong>{decimal(row.minimum, 0)}</strong>}</td>
+                        <td className={styles.number}>{row.maximum === null ? "—" : <strong>{decimal(row.maximum, 0)}</strong>}</td>
+                        <td className={styles.number}>{decimal(row.stock, 3)}</td>
+                        <td>
+                          <span className={STATUS_CLASS[row.status]}>{STATUS_LABELS[row.status]}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {chosen && (
+            <section className={base.card} aria-live="polite">
+              <h2>A conta de {chosen.name}</h2>
+              {chosen.path && <p className={base.hint}>{chosen.path}</p>}
+              {chosen.daysSource && (
+                <p>
+                  Curva {chosen.curve}, com {daysText(chosen.minDays, chosen.maxDays)}{" "}
+                  {chosen.daysSource === "branch" ? `(exceção de ${setting.branch_name})` : "(dias da rede)"}.
+                </p>
+              )}
+              {minMaxSteps(chosen).map((step) => (
+                <div key={step.label} className={base.stack}>
+                  <span className={base.hint}>{step.label}</span>
+                  <p className={styles.formula}>{step.formula}</p>
+                </div>
+              ))}
+              <p>{stockText(chosen)}</p>
+            </section>
+          )}
+        </>
+      )}
+
+      <CoverageEditor branchId={setting.branch_id} branchName={setting.branch_name} list={list} onChange={setList} />
+    </>
+  );
+}
+
+interface EditorProps {
+  branchId: string;
+  branchName: string;
+  list: CoverageList;
+  onChange: (list: CoverageList) => void;
+}
+
+/** Dias de cobertura por subcategoria: os da rede e a exceção da filial. */
+function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
+  const [scope, setScope] = useState<"group" | "branch">(list.canManageGroup ? "group" : "branch");
+  // Só os campos que a pessoa alterou em cada linha; o resto vem do que está gravado.
+  const [drafts, setDrafts] = useState<Record<string, Partial<CoverageDraft>>>({});
+  const [standard, setStandard] = useState<CoverageDraft>(() => draftOf(DEFAULT_COVERAGE));
+  const [filter, setFilter] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | undefined>();
+  const [pending, startTransition] = useTransition();
+
+  const canEdit = scope === "group" ? list.canManageGroup : list.canManageBranch;
+  const wanted = filter.trim().toLocaleLowerCase("pt-BR");
+  const rows = list.rules.filter((rule) => wanted === "" || rule.path.toLocaleLowerCase("pt-BR").includes(wanted));
+  const shown = rows.slice(0, 200);
+  const missing = list.rules.filter((rule) => rule.group === null).length;
+  const key = (categoryId: string) => `${scope}:${categoryId}`;
+
+  const run = (work: () => ReturnType<typeof saveStockCoverage>, done: (filled?: number) => string, clear?: string) => {
+    setProblem(null);
+    setMessage(null);
+    startTransition(async () => {
+      const response = await work();
+      if (response.ok) {
+        onChange(response.data);
+        setError(undefined);
+        setMessage(done(response.filled));
+        if (clear) setDrafts((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== clear)));
+      } else {
+        setError(response.error);
+      }
+    });
+  };
+  const save = (categoryId: string, draft: CoverageDraft, path: string) => {
+    const parsed = parseCoverage(draft);
+    if ("problem" in parsed) {
+      setMessage(null);
+      setProblem(`${path}: ${parsed.problem}`);
+      return;
+    }
+    run(() => saveStockCoverage(branchId, categoryId, scope, parsed.days), () => `Dias de ${path} gravados.`, key(categoryId));
+  };
+  const remove = (categoryId: string, path: string) =>
+    run(
+      () => saveStockCoverage(branchId, categoryId, scope, null),
+      () => (scope === "branch" ? `${path} voltou a usar os dias da rede em ${branchName}.` : `${path} ficou sem dias na rede.`),
+      key(categoryId),
+    );
+  const fill = () => {
+    const parsed = parseCoverage(standard);
+    if ("problem" in parsed) {
+      setMessage(null);
+      setProblem(`Padrão: ${parsed.problem}`);
+      return;
+    }
+    run(
+      () => fillStockCoverage(branchId, parsed.days),
+      (filled) => (filled === 1 ? "1 subcategoria preenchida com o padrão." : `${filled ?? 0} subcategorias preenchidas com o padrão.`),
+    );
+  };
+
+  return (
+    <section className={base.card}>
+      <h2>Dias de cobertura por subcategoria</h2>
+      <p className={base.hint}>
+        Para cada curva, quantos dias de venda o estoque mínimo e o máximo devem cobrir. Os dias da rede valem para todas as
+        filiais; a exceção vale só para {branchName} e vence os da rede. Subcategoria sem dias não tem mínimo e máximo. Estes
+        dias ficam gravados.
+      </p>
+      <div className={base.inline}>
+        <label>
+          Editar
+          <select id="cov-scope" value={scope} onChange={(event) => setScope(event.target.value as "group" | "branch")}>
+            <option value="group">Dias da rede</option>
+            <option value="branch">Exceção de {branchName}</option>
+          </select>
+        </label>
+        <label>
+          Filtrar subcategoria
+          <input id="cov-filter" maxLength={80} placeholder="Departamento, categoria ou subcategoria" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        </label>
+      </div>
+      {!canEdit && (
+        <p className={base.hint}>
+          {scope === "group"
+            ? "Os dias da rede são alterados por quem configura a curva ABC em todas as filiais."
+            : "Você não tem permissão para alterar os dias desta filial."}
+        </p>
+      )}
+      {scope === "group" && list.canManageGroup && (
+        <div className={base.stack}>
+          <p className={base.hint}>
+            {missing === 0
+              ? "Todas as subcategorias já têm dias na rede."
+              : `${missing} ${missing === 1 ? "subcategoria ainda não tem" : "subcategorias ainda não têm"} dias na rede. Preencha todas de uma vez com o padrão abaixo.`}
+          </p>
+          <div className={base.tableWrap}>
+            <table className={styles.days}>
+              <thead>
+                <tr>
+                  <th>Padrão</th>
+                  {DAY_HEADS.map((head) => (
+                    <th key={head}>{head}</th>
+                  ))}
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Dias para as subcategorias vazias</td>
+                  {COVERAGE_FIELDS.map((field, index) => (
+                    <td key={field}>
+                      <input
+                        id={`cov-std-${field}`}
+                        aria-label={`Padrão: ${DAY_HEADS[index]}`}
+                        inputMode="numeric"
+                        maxLength={3}
+                        value={standard[field]}
+                        onChange={(event) => setStandard((previous) => ({ ...previous, [field]: event.target.value }))}
+                      />
+                    </td>
+                  ))}
+                  <td>
+                    <button type="button" disabled={pending || missing === 0} onClick={fill}>
+                      Preencher as vazias com o padrão
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {problem && (
+        <p className={base.error} role="alert">
+          {problem}
+        </p>
+      )}
+      {message && (
+        <p className={base.success} role="status">
+          {message}
+        </p>
+      )}
+      <ErrorNotice error={error} />
+      {list.rules.length === 0 ? (
+        <p>Não há subcategorias cadastradas. Cadastre departamentos, categorias e subcategorias em Produtos.</p>
+      ) : (
+        <>
+          <div className={base.tableWrap}>
+            <table className={styles.days}>
+              <thead>
+                <tr>
+                  <th>Subcategoria</th>
+                  {DAY_HEADS.map((head) => (
+                    <th key={head}>{head}</th>
+                  ))}
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((rule) => {
+                  const saved = scope === "group" ? rule.group : rule.branch;
+                  const edited = drafts[key(rule.categoryId)];
+                  const draft = { ...draftOf(saved), ...edited };
+                  const dirty = edited !== undefined;
+                  return (
+                    <tr key={rule.categoryId}>
+                      <td>
+                        {rule.path}
+                        {scope === "branch" && (
+                          <>
+                            <br />
+                            <small className={base.hint}>
+                              {rule.group
+                                ? `Rede: ${COVERAGE_FIELDS.map((field) => rule.group?.[field]).join(" · ")}`
+                                : "Sem dias na rede"}
+                            </small>
+                          </>
+                        )}
+                      </td>
+                      {COVERAGE_FIELDS.map((field, index) => (
+                        <td key={field}>
+                          <input
+                            aria-label={`${rule.path}: ${DAY_HEADS[index]}`}
+                            inputMode="numeric"
+                            maxLength={3}
+                            disabled={!canEdit}
+                            value={draft[field]}
+                            onChange={(event) =>
+                              setDrafts((previous) => ({ ...previous, [key(rule.categoryId)]: { ...edited, [field]: event.target.value } }))
+                            }
+                          />
+                        </td>
+                      ))}
+                      <td>
+                        <div className={base.inline}>
+                          <button type="button" disabled={!canEdit || pending || !dirty} onClick={() => save(rule.categoryId, draft, rule.path)}>
+                            Salvar
+                          </button>
+                          {saved && (
+                            <button type="button" disabled={!canEdit || pending} onClick={() => remove(rule.categoryId, rule.path)}>
+                              {scope === "branch" ? "Usar os da rede" : "Tirar os dias"}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > shown.length && (
+            <p className={base.hint}>
+              Mostrando {shown.length} de {rows.length} subcategorias. Use o filtro para achar as demais.
+            </p>
+          )}
+          {rows.length === 0 && <p>Nenhuma subcategoria com esse filtro.</p>}
+        </>
+      )}
+    </section>
+  );
+}

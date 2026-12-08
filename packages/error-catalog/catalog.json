@@ -485,7 +485,8 @@
       "push_device_id_uuid_v7_check",
       "push_notification_id_uuid_v7_check",
       "support_call_id_uuid_v7_check",
-      "support_call_signal_id_uuid_v7_check"
+      "support_call_signal_id_uuid_v7_check",
+      "stock_coverage_rule_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6596,5 +6597,15 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA254": {
+    "message": "Os dias de cobertura do estoque são inválidos.",
+    "action": "Use de 1 a 365 dias em cada curva, com o mínimo até o máximo, e escolha uma subcategoria.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "stock_coverage_rule_days_check"
+    ]
   }
 }

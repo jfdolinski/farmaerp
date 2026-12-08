@@ -155,6 +155,40 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect(codeOf(await call('post', `${path}/${BRANCH_CENTRO}`, OPERATOR).send(TRY).expect(403))).toBe('FA002');
   });
 
+  it('calculadora, mínimo e máximo: dias por subcategoria (rede e filial), simulação e recusas', async () => {
+    const DAYS = { aMin: 5, aMax: 10, bMin: 8, bMax: 15, cMin: 10, cMax: 20, dMin: 18, dMax: 35 };
+    const coverage = `/admin/product-abc/coverage/${SUBCATEGORY}`;
+    await call('put', coverage).send({ days: DAYS }).expect(200);
+    await call('put', coverage).send({ branchId: BRANCH_CENTRO, days: { ...DAYS, aMax: 12 } }).expect(200);
+    let list = (await call('get', `/admin/product-abc/coverage/${BRANCH_CENTRO}`).expect(200)).body as Json;
+    expect(list).toMatchObject({ canManageGroup: true, canManageBranch: true });
+    expect((list.rules as Json[]).find((row) => row.categoryId === SUBCATEGORY)).toMatchObject({ group: DAYS, branch: { ...DAYS, aMax: 12 } });
+    await call('put', coverage).send({ branchId: BRANCH_CENTRO, days: null }).expect(200);
+    expect((await call('post', '/admin/product-abc/coverage/fill').send({}).expect(200)).body).toMatchObject({ filled: expect.any(Number) });
+    list = (await call('get', `/admin/product-abc/coverage/${BRANCH_CENTRO}`).expect(200)).body as Json;
+    expect((list.rules as Json[]).every((row) => row.group !== null)).toBe(true);
+    expect((list.rules as Json[]).find((row) => row.categoryId === SUBCATEGORY)).toMatchObject({ group: DAYS, branch: null });
+
+    const path = `/admin/product-abc/minmax/${BRANCH_CENTRO}`;
+    const TRY = { periodDays: 60, calendar: OPEN };
+    const result = (await call('post', path).send({ ...TRY, search: '', status: '' }).expect(200)).body as Json;
+    expect(result).toMatchObject({ periodDays: 60, workingDays: 60, total: expect.any(Number), below: expect.any(Number), noDays: expect.any(Number) });
+    expect(result.total).toBe(result.below + result.within + result.above + result.noCurve + result.noDays);
+    const below = (await call('post', path).send({ ...TRY, status: 'below' }).expect(200)).body as Json;
+    expect((below.products as Json[]).every((row) => row.status === 'below' && (row.stock as number) < (row.minimum as number))).toBe(true);
+
+    expect(codeOf(await call('put', coverage).send({ days: { ...DAYS, aMin: 11 } }).expect(422))).toBe('FA254');
+    expect(codeOf(await call('put', coverage).send({ days: { ...DAYS, dMax: 2.5 } }).expect(422))).toBe('FA254');
+    expect(codeOf(await call('put', `/admin/product-abc/coverage/${CATEGORY}`).send({ days: DAYS }).expect(422))).toBe('FA254');
+    expect(codeOf(await call('post', '/admin/product-abc/coverage/fill').send({ days: { aMin: 1 } }).expect(422))).toBe('FA254');
+    expect(codeOf(await call('post', path).send({ ...TRY, status: 'outro' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', path).send({ ...TRY, sensitivity: 1 }).expect(422))).toBe('FA253');
+    expect(codeOf(await call('post', path, OPERATOR).send(TRY).expect(403))).toBe('FA002');
+    expect(codeOf(await call('put', coverage, OPERATOR).send({ days: DAYS }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('put', coverage, OPERATOR).send({ branchId: BRANCH_CENTRO, days: DAYS }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/product-abc/coverage/fill', OPERATOR).send({}).expect(403))).toBe('FA002');
+  });
+
   it('recalcular agora, a lista por curva, a curva do produto e a rotina', async () => {
     expect(codeOf(await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');
     expect((await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`).expect(200)).body).toMatchObject({ changed: expect.any(Number) });
