@@ -17,6 +17,7 @@ import 'app_test.dart' show FakeApi;
 import 'caps_finders.dart';
 import 'checkout_test.dart' as base;
 import 'pos_test.dart' show FakePrinter, hashFor;
+import 'menu_helper.dart';
 
 // Separação dos pedidos de canais no PDV: a conferência local (como no caixa), a chamada à central
 // com quem está no terminal e a tela (pegar, conferir, concluir, liberação sem conferir).
@@ -215,7 +216,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
       expect(controller.separationPending, 3);
-      expect(find.descendant(of: find.byKey(const Key('separation-open')), matching: find.byKey(const Key('bar-count'))), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('menu-sales')), matching: find.byKey(const Key('bar-count'))), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('bar-count')), matching: findText('3')), findsOneWidget);
       api.separationReply = (path, body) => <Map<String, Object?>>[];
       await tester.runAsync(controller.refreshSeparationPending);
@@ -251,7 +252,10 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
       await tester.pumpAndSettle();
+      await openMenuOf(tester, 'separation-open');
       expect(find.byKey(const Key('separation-open')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.byKey(const Key('scan-field')));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyS);

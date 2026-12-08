@@ -13,6 +13,7 @@ import 'caps_finders.dart';
 import 'cash_test.dart' show dipirona, operatorId, seeded, supervisorId, synced;
 import 'cash_test.dart' as base;
 import 'pos_test.dart' show FakePrinter, hashFor;
+import 'menu_helper.dart';
 
 // Anotação de compra e encomenda de cliente pelo PDV (Ctrl+N): o lançamento vai para a fila de
 // envio (funciona sem internet); as pendentes da loja e a entrega precisam de internet.
@@ -199,7 +200,10 @@ void main() {
 
     testWidgets('Ctrl+N abre; anotação só com o teclado: nome, Enter, recado, Enter', (tester) async {
       await open(tester);
+      await openMenuOf(tester, 'purchase-request-open');
       expect(find.byKey(const Key('purchase-request-open')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 300));
       await ctrlN(tester);
       expect(find.byKey(const Key('purchase-request-dialog')), findsOneWidget);
       expect(findText('1 pendente'), findsOneWidget);

@@ -85,8 +85,11 @@ class _PosStatusBarState extends State<PosStatusBar> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Wrap(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+          // Letra pela metade da padrão: a barra só informa, não pode tomar espaço da venda.
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: statusFontSize(context)),
+            child: Wrap(
             spacing: 24,
             runSpacing: 4,
             children: [
@@ -104,8 +107,12 @@ class _PosStatusBarState extends State<PosStatusBar> {
                 ),
             ],
           ),
+          ),
         ),
       ),
     );
   }
 }
+
+/// Tamanho da letra da barra de status: metade do texto padrão da tela.
+double statusFontSize(BuildContext context) => (DefaultTextStyle.of(context).style.fontSize ?? 14) * 0.5;

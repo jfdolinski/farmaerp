@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'caps_finders.dart';
 
 import 'pos_test.dart' show FakePrinter, hashFor;
+import 'menu_helper.dart';
 
 const branchId = '019a0000-0000-7000-8000-000000000005';
 const operatorId = '019a0000-0000-7000-8000-000000000009';
@@ -270,6 +271,7 @@ void main() {
     testWidgets('sangria acima do limite pede quem libere na mesma janela', (tester) async {
       await tester.runAsync(ready);
       await pump(tester);
+      await openMenuOf(tester, 'cash-withdrawal');
       await tester.tap(find.byKey(const Key('cash-withdrawal')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('cash-amount')), '300,00');
@@ -290,6 +292,7 @@ void main() {
     testWidgets('fechamento só pelo teclado: Enter passa de forma em forma e, no fim, fecha', (tester) async {
       await tester.runAsync(ready);
       await pump(tester);
+      await openMenuOf(tester, 'close-shift');
       await tester.tap(find.byKey(const Key('close-shift')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('count-cash')));
@@ -322,6 +325,7 @@ void main() {
     testWidgets('fechamento pede confirmação e não mostra o esperado', (tester) async {
       await tester.runAsync(ready);
       await pump(tester);
+      await openMenuOf(tester, 'close-shift');
       await tester.tap(find.byKey(const Key('close-shift')));
       await tester.pumpAndSettle();
       final submit = find.byKey(const Key('close-shift-submit'));

@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'pos_test.dart' show FakePrinter, hashFor;
 import 'sefaz_test.dart' show FakeTransport, response;
+import 'menu_helper.dart';
 
 // Emissão da NFC-e na venda do caixa, com a Sefaz falsa: autorizada, recusada, sem resposta,
 // sem certificado e produto sem tributação. Certificado, chave e CSC só de teste.
@@ -701,16 +702,18 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1600, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await openMenuOf(tester, 'sales-open');
       expect(find.byKey(const Key('sales-open')), findsNothing);
       await tester.runAsync(() => setUpPos(
         operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
         searchSales: (userId, filter) async => const {},
       ));
       await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller, online: false)));
-      final button = find.descendant(of: find.byKey(const Key('sales-open')), matching: find.byType(TextButton));
-      expect(tester.widget<TextButton>(button).onPressed, isNull);
+      await openMenuOf(tester, 'sales-open');
+      expect(menuItem(tester, 'sales-open').onPressed, isNull);
       await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller)));
-      expect(tester.widget<TextButton>(button).onPressed, isNotNull);
+      await openMenuOf(tester, 'sales-open');
+      expect(menuItem(tester, 'sales-open').onPressed, isNotNull);
     });
   });
 
