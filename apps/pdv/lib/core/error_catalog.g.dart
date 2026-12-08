@@ -610,6 +610,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe um nome de até 60 caracteres.',
     retryable: false,
   ),
+  'FA272': ErrorCatalogEntry(
+    code: 'FA272',
+    message: 'Os dados da programação são inválidos.',
+    action: 'Confira o tipo, o fornecedor, o dia do vencimento (1 a 31), o valor e a vigência (o mês final não pode ser antes do inicial).',
+    retryable: false,
+  ),
+  'FA273': ErrorCatalogEntry(
+    code: 'FA273',
+    message: 'Esta despesa não pode ter o valor ajustado.',
+    action: 'O ajuste vale para despesa programada, ativa, de uma parcela e sem baixa. Se já houve baixa, estorne-a no contas a pagar antes.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

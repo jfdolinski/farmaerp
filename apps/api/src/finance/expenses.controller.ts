@@ -108,6 +108,20 @@ export class ExpensesController {
     });
   }
 
+  /** Confirma ou ajusta o valor (e o vencimento) da despesa programada: amount e dueDate. */
+  @Post(':id/amount')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async amount(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const expenseId = requireUuid(id);
+    const body = asBody(rawBody);
+    const dueDate = body.dueDate === undefined || body.dueDate === null || body.dueDate === '' ? null : body.dueDate;
+    if (dueDate !== null && (typeof dueDate !== 'string' || !DAY.test(dueDate))) throw new AppError('FA265');
+    const data = { amount: decimal(body.amount, 'FA265'), dueDate };
+    await this.database.withContext((client) => client.query('SELECT app.confirm_expense_amount($1, $2::jsonb)', [expenseId, JSON.stringify(data)]));
+    return { status: 'ok' };
+  }
+
   @Post(':id/cancel')
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -117,6 +131,75 @@ export class ExpensesController {
     if (typeof reason !== 'string' || reason.length > 300) throw new AppError('FA302');
     await this.database.withContext((client) => client.query('SELECT app.cancel_expense($1, $2)', [expenseId, reason]));
     return { status: 'ok' };
+  }
+}
+
+/** Programações das despesas: lista, cria e altera. A geração mensal é da rotina. */
+@Controller('admin/expense-schedules')
+@UseGuards(SessionGuard)
+export class ExpenseSchedulesController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  list() {
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.expense_schedules() AS x')).rows[0].x,
+    );
+  }
+
+  private async save(id: string | null, rawBody: unknown) {
+    const body = asBody(rawBody);
+    const month = (value: unknown, optional: boolean) => {
+      if (optional && (value === undefined || value === null || value === '')) return null;
+      if (typeof value !== 'string' || !MONTH.test(value)) throw new AppError('FA272');
+      return value;
+    };
+    if (typeof body.dueDay !== 'number' || !Number.isInteger(body.dueDay)) throw new AppError('FA272');
+    if (typeof body.amountKind !== 'string' || body.amountKind.length > 20) throw new AppError('FA272');
+    if (body.isActive !== undefined && typeof body.isActive !== 'boolean') throw new AppError('FA272');
+    if (body.description !== undefined && body.description !== null && (typeof body.description !== 'string' || body.description.length > 200)) {
+      throw new AppError('FA272');
+    }
+    let amount: number;
+    try {
+      amount = decimal(body.amount, 'FA265');
+    } catch {
+      throw new AppError('FA272');
+    }
+    const data = {
+      type: requireUuid(body.type),
+      branch: requireUuid(body.branch),
+      supplier: requireUuid(body.supplier),
+      description: typeof body.description === 'string' ? body.description.trim() || null : null,
+      dueDay: body.dueDay,
+      amount,
+      amountKind: body.amountKind,
+      allocations: body.allocations === undefined || body.allocations === null ? [] : list(body.allocations, 200).map((item) => {
+        if (typeof item.branch !== 'string') throw new AppError('FA265');
+        return { branch: requireUuid(item.branch), percent: decimal(item.percent, 'FA266') };
+      }),
+      startsOn: month(body.startsOn, false),
+      endsOn: month(body.endsOn, true),
+      isActive: body.isActive ?? true,
+    };
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.save_expense_schedule($1, $2::jsonb) AS id', [id, JSON.stringify(data)]);
+      return { id: rows[0].id };
+    });
+  }
+
+  @Post()
+  @HttpCode(201)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  create(@RequestBody() rawBody: unknown) {
+    return this.save(null, rawBody);
+  }
+
+  @Post(':id')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  update(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    return this.save(requireUuid(id), rawBody);
   }
 }
 

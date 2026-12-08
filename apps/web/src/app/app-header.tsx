@@ -83,6 +83,7 @@ function menu(user: CurrentUser): NavGroup[] {
       links: [
         any("expenses.view", "expenses.manage") && { href: "/despesas", label: "Despesas" },
         any("purchases.view", "payables.pay", "expenses.view", "expenses.manage") && { href: "/contas-a-pagar", label: "Contas a pagar" },
+        can(user, "expenses.configure") && { href: "/despesas-programadas", label: "Despesas programadas" },
         can(user, "expenses.configure") && { href: "/tipos-de-despesa", label: "Tipos de despesa" },
       ],
     },
