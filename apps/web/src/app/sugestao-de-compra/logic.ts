@@ -18,6 +18,10 @@ export interface SuggestionProduct {
   supplierCode: string | null;
   stock: number;
   incoming: number;
+  /** Parte do a caminho que é saldo de pedido de compra enviado. */
+  ordered: number;
+  /** Quanto do produto já está em rascunho de pedido (não conta como a caminho). */
+  drafted: number;
   minimum: number;
   maximum: number;
   locked: boolean;
@@ -98,11 +102,24 @@ export function packText(quantity: number, pack: number): string {
   return Number.isInteger(packs) ? `${decimal(packs)} cx de ${decimal(pack)} (${decimal(quantity)} un)` : `${decimal(quantity)} un (fora da caixa de ${decimal(pack)})`;
 }
 
+/** De onde vem o a caminho: pedidos enviados, notas em conferência ou os dois. */
+function incomingNote(product: SuggestionProduct): string {
+  if (product.incoming === 0) return "";
+  if (product.ordered === 0) return " (nota em conferência)";
+  if (product.ordered >= product.incoming) return " (pedido enviado)";
+  return ` (${decimal(product.ordered)} de pedido enviado, o resto de nota em conferência)`;
+}
+
+/** Os itens do pedido de um fornecedor, com as quantidades já ajustadas. */
+export function orderItems(group: SupplierGroup, adjustments: Adjustments): { productId: string; quantity: number }[] {
+  return group.products.map((product) => ({ productId: product.id, quantity: quantityOf(product, adjustments) }));
+}
+
 /** A conta do produto, por extenso. */
 export function suggestionSteps(product: SuggestionProduct): { label: string; formula: string }[] {
   const available = product.stock + product.incoming;
   const steps = [
-    { label: "Estoque disponível", formula: `${decimal(product.stock)} em estoque + ${decimal(product.incoming)} a caminho = ${decimal(available)}` },
+    { label: "Estoque disponível", formula: `${decimal(product.stock)} em estoque + ${decimal(product.incoming)} a caminho${incomingNote(product)} = ${decimal(available)}` },
     { label: "Entra na sugestão", formula: `${decimal(available)} está no mínimo (${decimal(product.minimum)}) ou abaixo dele${product.locked ? "; mínimo e máximo travados à mão" : ""}` },
     { label: "Falta para o máximo", formula: `${decimal(product.maximum)} − ${decimal(available)} = ${decimal(product.needed)}` },
   ];

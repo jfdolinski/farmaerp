@@ -67,8 +67,9 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
       {header}
       <p className={styles.hint}>
         Produtos com estoque no mínimo ou abaixo dele, com a quantidade para chegar ao máximo. Usa o mínimo e o máximo gravados
-        em <Link href="/produtos/curva-abc/calculadora?aba=minmax">Calculadora de estoque</Link>. Nada é gravado aqui: confira,
-        ajuste e exporte a planilha.
+        em <Link href="/produtos/curva-abc/calculadora?aba=minmax">Calculadora de estoque</Link>. Confira, ajuste e exporte a
+        planilha ou grave o <Link href={selected ? `/pedidos-de-compra?filial=${selected.id}` : "/pedidos-de-compra"}>pedido de compra</Link> de
+        cada fornecedor. Pedido enviado e nota em conferência contam como mercadoria a caminho.
       </p>
       {!branches.ok && <ErrorNotice error={branches.error} />}
       {selected && (
@@ -107,7 +108,13 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
       )}
       {suggestion && !suggestion.ok && <ErrorNotice error={suggestion.error} />}
       {selected && suggestion?.ok && (
-        <SuggestionList key={`${selected.id}:${supplier}:${search}`} suggestion={suggestion.data} branchName={selected.name} />
+        <SuggestionList
+          key={`${selected.id}:${supplier}:${search}`}
+          suggestion={suggestion.data}
+          branchId={selected.id}
+          branchName={selected.name}
+          canOrder={can(user, "purchases.order")}
+        />
       )}
     </>
   );

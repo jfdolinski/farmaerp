@@ -223,3 +223,14 @@ button:disabled {
     padding-top: 28px;
   }
 }
+
+/* Impressão: sem a moldura da retaguarda, o conteúdo ocupa a folha toda. */
+@media print {
+  :root {
+    --sidebar-width: 0px;
+  }
+
+  body {
+    background: #fff;
+  }
+}

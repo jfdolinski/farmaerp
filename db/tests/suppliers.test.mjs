@@ -374,7 +374,7 @@ describe('perfil padrão', () => {
         WHERE rp.role_id = $1 AND rp.deleted_at IS NULL AND p.code LIKE 'purchases.%' ORDER BY p.code`,
       [a.managerRole.id],
     );
-    expect(rows.map((r) => r.code)).toEqual(['purchases.checkin_by_invoice', 'purchases.manage', 'purchases.post', 'purchases.receive', 'purchases.suggest', 'purchases.view']);
+    expect(rows.map((r) => r.code)).toEqual(['purchases.checkin_by_invoice', 'purchases.manage', 'purchases.order', 'purchases.post', 'purchases.receive', 'purchases.suggest', 'purchases.view']);
   });
 
   it('sem usuário, a API não lê fornecedor nenhum', async () => {

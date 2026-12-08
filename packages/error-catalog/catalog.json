@@ -489,7 +489,11 @@
       "stock_coverage_rule_id_uuid_v7_check",
       "stock_minmax_setting_id_uuid_v7_check",
       "product_stock_level_id_uuid_v7_check",
-      "product_stock_level_event_id_uuid_v7_check"
+      "product_stock_level_event_id_uuid_v7_check",
+      "purchase_order_id_uuid_v7_check",
+      "purchase_order_item_id_uuid_v7_check",
+      "purchase_order_receipt_id_uuid_v7_check",
+      "purchase_order_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6628,5 +6632,33 @@
       "product_stock_level_locked_check",
       "product_stock_level_event_reason_check"
     ]
+  },
+  "FA256": {
+    "message": "Os dados do pedido de compra são inválidos.",
+    "action": "Confira o fornecedor e os produtos: cada produto uma vez só, com quantidade maior que zero. Para enviar, o pedido precisa ter ao menos um produto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_order_number_check",
+      "purchase_order_status_check",
+      "purchase_order_sent_check",
+      "purchase_order_item_quantity_check",
+      "purchase_order_item_received_check",
+      "purchase_order_item_pack_check",
+      "purchase_order_item_supplier_code_check",
+      "purchase_order_item_unit_cost_check",
+      "purchase_order_receipt_quantity_check",
+      "purchase_order_event_kind_check",
+      "purchase_order_event_invoice_check"
+    ]
+  },
+  "FA257": {
+    "message": "A situação do pedido de compra não permite esta operação.",
+    "action": "Atualize a página para ver a situação atual do pedido.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }
