@@ -679,3 +679,128 @@ describe('painel: crediário e cashback', () => {
     await expect(finance(operator)).rejects.toSatisfy(hasCode('FA002'));
   });
 });
+
+describe('recebimento pelas parcelas marcadas no PDV', () => {
+  const idsOf = async (saleId) => (await ownerPool.query(
+    'SELECT id, number, amount::float AS amount, due_date::text FROM credit_installment WHERE sale_id = $1 ORDER BY number', [saleId],
+  )).rows;
+  const allocationsOf = async (paymentId) => (await ownerPool.query(
+    `SELECT i.sale_id, i.number, al.principal::float AS principal
+       FROM credit_allocation al JOIN credit_installment i ON i.id = al.installment_id WHERE al.payment_id = $1 ORDER BY i.due_date, i.number`,
+    [paymentId],
+  )).rows;
+
+  it('abate só nas parcelas marcadas; várias formas no mesmo recebimento', async () => {
+    const customerId = await newCustomer();
+    currentCustomer = customerId;
+    await openAccount(customerId, 500);
+    const first = await creditSale(customerId, 90, await schedule(90, 3));
+    const second = await creditSale(customerId, 40, await schedule(40, 1));
+    const [a1, a2, a3] = await idsOf(first.payload.id);
+    const [b1] = await idsOf(second.payload.id);
+    const receipt = uuidV7();
+    // Marcou a segunda parcela da primeira venda e a da segunda venda; paga em duas formas.
+    const cash = receive(customerId, 30, { receipt_id: receipt, installment_ids: [a2.id, b1.id] });
+    const pix = receive(customerId, a2.amount + b1.amount - 30, { method: 'pix', receipt_id: receipt, installment_ids: [a2.id, b1.id, b1.id] });
+    expect(codes(await push([['credit_payment', cash], ['credit_payment', pix]]))).toEqual([['applied', null], ['applied', null]]);
+    const forCash = await allocationsOf(cash.id);
+    const forPix = await allocationsOf(pix.id);
+    const paid = [...forCash, ...forPix].reduce((sum, r) => sum + r.principal, 0);
+    expect(Math.round(paid * 100) / 100).toBe(Math.round((a2.amount + b1.amount) * 100) / 100);
+    const allowed = [[first.payload.id, a2.number], [second.payload.id, b1.number]].map(String);
+    expect([...forCash, ...forPix].every((r) => allowed.includes(String([r.sale_id, r.number])))).toBe(true);
+    const stored = (await ownerPool.query(
+      'SELECT receipt_id, installment_ids, excess::float AS excess FROM credit_payment WHERE id = ANY($1) ORDER BY method', [[cash.id, pix.id]],
+    )).rows;
+    expect(stored).toEqual([
+      { receipt_id: receipt, installment_ids: expect.arrayContaining([a2.id, b1.id]), excess: 0 },
+      { receipt_id: receipt, installment_ids: expect.arrayContaining([a2.id, b1.id]), excess: 0 },
+    ]);
+    expect(stored[1].installment_ids).toHaveLength(2);
+    // A primeira e a terceira parcelas da primeira venda continuam em aberto, sem nada abatido.
+    const accountId = (await ownerPool.query('SELECT id FROM credit_account WHERE customer_id = $1', [customerId])).rows[0].id;
+    const open = (await ownerPool.query('SELECT app.credit_states($1) AS s', [accountId])).rows[0].s;
+    expect(open.map((s) => [s.id, s.principal_open])).toEqual([[a1.id, a1.amount], [a3.id, a3.amount]]);
+    // Sem a lista (PDV antigo), abate na ordem de sempre: a mais antiga primeiro.
+    const old = receive(customerId, 1);
+    await push([['credit_payment', old]]);
+    expect((await allocationsOf(old.id)).map((r) => r.number)).toEqual([a1.number]);
+  });
+
+  it('parcela marcada já quitada ou de outra conta: o valor fica como excesso, com o alerta do caixa', async () => {
+    const customerId = await newCustomer();
+    await openAccount(customerId, 500);
+    const other = await newCustomer();
+    await openAccount(other, 500);
+    const mine = await creditSale(customerId, 20, await schedule(20, 1));
+    const theirs = await creditSale(other, 20, await schedule(20, 1));
+    const [own] = await idsOf(mine.payload.id);
+    const [foreign] = await idsOf(theirs.payload.id);
+    await push([['credit_payment', receive(customerId, 20, { installment_ids: [own.id] })]]);
+    const again = receive(customerId, 5, { installment_ids: [own.id, foreign.id] });
+    expect(codes(await push([['credit_payment', again]]))).toEqual([['applied', null]]);
+    expect(await allocationsOf(again.id)).toEqual([]);
+    expect(Number((await ownerPool.query('SELECT excess FROM credit_payment WHERE id = $1', [again.id])).rows[0].excess)).toBe(5);
+    expect((await ownerPool.query("SELECT detail FROM cash_alert WHERE kind = 'credit_overpayment' AND detail ->> 'credit_payment_id' = $1", [again.id])).rows[0].detail)
+      .toEqual({ credit_payment_id: again.id, amount: 5, excess: 5 });
+    // A parcela do outro cliente não foi tocada.
+    expect(await allocationsOf(again.id)).toEqual([]);
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM credit_allocation WHERE installment_id = $1', [foreign.id])).rows[0].n).toBe(0);
+  });
+
+  it('lista de parcelas ou recebimento fora do formato: conflito', async () => {
+    const customerId = await newCustomer();
+    await openAccount(customerId, 100);
+    expect(codes(await push([
+      ['credit_payment', receive(customerId, 1, { installment_ids: [] })],
+      ['credit_payment', receive(customerId, 1, { installment_ids: 'todas' })],
+      ['credit_payment', receive(customerId, 1, { installment_ids: ['nada'] })],
+      ['credit_payment', receive(customerId, 1, { installment_ids: [1] })],
+      ['credit_payment', receive(customerId, 1, { installment_ids: Array.from({ length: 501 }, () => uuidV7()) })],
+      ['credit_payment', receive(customerId, 1, { receipt_id: 'outro' })],
+      ['credit_payment', receive(customerId, 1, { installment_ids: null, receipt_id: null })],
+    ]))).toEqual([
+      ['conflict', 'FA962'], ['conflict', 'FA962'], ['conflict', 'FA962'], ['conflict', 'FA962'], ['conflict', 'FA962'],
+      ['conflict', 'FA962'], ['applied', null],
+    ]);
+  });
+
+  it('desce para o PDV as vendas das parcelas, com os produtos, e os números do cliente', async () => {
+    const customerId = await newCustomer();
+    currentCustomer = customerId;
+    await openAccount(customerId, 500);
+    const groupId = (await ownerPool.query(
+      'INSERT INTO customer_group (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Aposentados ${tag()}`],
+    )).rows[0].id;
+    await ownerPool.query('UPDATE customer SET customer_group_id = $2 WHERE id = $1', [customerId, groupId]);
+    const groupName = (await ownerPool.query('SELECT name FROM customer_group WHERE id = $1', [groupId])).rows[0].name;
+    const first = await creditSale(customerId, 60, await schedule(60, 2));
+    const second = await creditSale(customerId, 30, await schedule(30, 1), { cash: 10 });
+    const data = async () => (await ownerPool.query('SELECT data FROM app.pdv_customer_data($1, ARRAY[$2]::uuid[])', [a.terminal2.id, customerId])).rows[0].data;
+    const credit = (await data()).credit;
+    const productName = (await ownerPool.query('SELECT display_name FROM product WHERE id = $1', [productId])).rows[0].display_name;
+    const codeOf = async (saleId) => (await ownerPool.query('SELECT code FROM sale WHERE id = $1', [saleId])).rows[0].code;
+    expect(credit.sales).toEqual([
+      {
+        sale_id: first.payload.id, code: await codeOf(first.payload.id), sold_at: expect.any(String), branch_name: a.branch1.name,
+        installment_count: 2, items: [{ line: 1, product_id: productId, name: productName, quantity: 1, total: 60 }],
+      },
+      {
+        sale_id: second.payload.id, code: await codeOf(second.payload.id), sold_at: expect.any(String), branch_name: a.branch1.name,
+        installment_count: 1, items: [{ line: 1, product_id: productId, name: productName, quantity: 1, total: 40 }],
+      },
+    ]);
+    expect(credit.stats).toEqual({
+      avg_payment_days: null, paid_installments: 0, avg_ticket: 50, sales_count: 2, customer_group_name: groupName,
+    });
+    // Quitou a venda de uma parcela no caixa: ela sai das vendas em aberto e entra no tempo médio.
+    const [paid] = await idsOf(second.payload.id);
+    await push([['credit_payment', receive(customerId, 30, { installment_ids: [paid.id] })]]);
+    const after = (await data()).credit;
+    expect(after.sales.map((s) => s.sale_id)).toEqual([first.payload.id]);
+    const today = (await ownerPool.query('SELECT app.credit_today()::text AS d')).rows[0].d;
+    const early = (Date.parse(today) - Date.parse(paid.due_date)) / 86400000;
+    expect(after.stats).toMatchObject({ avg_payment_days: early, paid_installments: 1 });
+    expect(early).toBeLessThan(0);
+  });
+});

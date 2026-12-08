@@ -2750,6 +2750,7 @@
       "credit_payment_excess_check",
       "credit_payment_card_brand_check",
       "credit_payment_authorization_check",
+      "credit_payment_installment_ids_check",
       "credit_allocation_fee_check",
       "credit_allocation_interest_check",
       "credit_allocation_principal_check",
