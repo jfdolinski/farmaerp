@@ -180,3 +180,87 @@
 .groupNote[data-tone="warning"] {
   color: var(--danger);
 }
+
+/* Tirar a nota da tela: botão discreto na linha e janela de confirmação. */
+.discardButton {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.discardButton:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.dialog[open] {
+  animation: dialog-in var(--normal) var(--ease);
+}
+
+.dialog::backdrop {
+  background: rgb(15 21 19 / 40%);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+}
+
+.dialogBody h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dialogBody p {
+  margin: 0;
+}
+
+.dialogBody label {
+  display: grid;
+  gap: 4px;
+}
+
+.dialogHint {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+button.discardConfirm,
+button.discardConfirm[type="submit"] {
+  border-color: var(--danger);
+  color: #ffffff;
+  background: var(--danger);
+}
+
+button.discardConfirm:hover:not(:disabled),
+button.discardConfirm[type="submit"]:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: #ffffff;
+  background: color-mix(in srgb, var(--danger) 85%, #000000);
+}
