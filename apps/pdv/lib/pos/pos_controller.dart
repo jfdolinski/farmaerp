@@ -296,6 +296,9 @@ class PosController extends ChangeNotifier {
   /// Pagamento pedido com controlado sem receita: depois do último liberado, segue para o pagamento.
   bool _payAfterControlled = false;
 
+  /// Orçamento esperando a receita dos controlados: termina sozinho depois dela.
+  ({int? cardNumber, bool printCoupon})? _quoteAfterControlled;
+
   /// Controlado esperando a receita e o farmacêutico.
   PendingControlled? pendingControlled;
 
@@ -603,6 +606,7 @@ class PosController extends ChangeNotifier {
     sellerLock = false;
     pendingControlled = null;
     _payAfterControlled = false;
+    _quoteAfterControlled = null;
     marginPending = false;
     pendingZeroStock = null;
     results = const [];
@@ -1076,6 +1080,8 @@ class PosController extends ChangeNotifier {
         return false;
       }
       final skipped = <String>[];
+      // Controlados cuja receita do orçamento não vale mais (o caixa pede de novo).
+      final redo = <String>[];
       final quoteDiscounts = <CartLine, double>{};
       final first = quotes.first;
       final firstSeller = first['seller_id'] as String?;
@@ -1114,6 +1120,16 @@ class PosController extends ChangeNotifier {
         line.quoteId = data['id'] as String;
         line.sellerId = seller?.id ?? data['seller_id'] as String?;
         if (merged) line.sellerName = seller?.name;
+        // Receita lançada no orçamento: vale enquanto estiver no prazo e o lote tiver saldo.
+        final quotedControlled = item['controlled'];
+        if (product.controlledClass != null && quotedControlled is Map) {
+          final restored = _quotedRelease(product, quotedControlled.cast<String, dynamic>(), item['batch_id'] as String?, quantity, now);
+          if (restored == null) {
+            redo.add(product.name);
+          } else {
+            line.controlled = restored;
+          }
+        }
         if (short && quoted != null) {
           final supervisorId = quoted['supervisor_id'] as String;
           line.zeroStockRelease = (
@@ -1229,6 +1245,7 @@ class PosController extends ChangeNotifier {
           '${cart.checkout ? ' Confira os itens pela leitura do código de barras.' : ''}'
           '${separated ? ' Pedido separado: ${cart.delivery != null ? 'finalize pela entrega (F5).' : 'itens travados.'}' : ''}'
           '${skipped.isEmpty ? '' : ' Ficou de fora: ${skipped.join('; ')}.'}'
+          '${redo.isEmpty ? '' : ' Receita do orçamento vencida ou lote sem saldo, lance de novo: ${redo.join('; ')}.'}'
           '${waiting == 0 ? '' : ' $waiting ${waiting == 1 ? 'item sem estoque precisa' : 'itens sem estoque precisam'} de liberação.'}';
       logger?.info('Orçamento puxado no caixa', fields: {'quotes': quotes.length, 'skipped': skipped.length, 'waiting_release': waiting});
       return true;
@@ -1713,6 +1730,28 @@ class PosController extends ChangeNotifier {
       _payAfterControlled = false;
       if (!cart.isEmpty) paying = true;
     }
+    final quote = _quoteAfterControlled;
+    if (next == null && quote != null) {
+      _quoteAfterControlled = null;
+      // Depois de quem chamou terminar (e liberar o busy).
+      if (!cart.isEmpty) scheduleMicrotask(() => finishQuote(cardNumber: quote.cardNumber, printCoupon: quote.printCoupon));
+    }
+  }
+
+  /// Receita do controlado vinda do orçamento, conferida de novo aqui: no prazo, com o lote ainda com
+  /// saldo para a quantidade (liberação sem lote só vale se continua sem lote com saldo). Null: pedir de novo.
+  ControlledRelease? _quotedRelease(SaleProduct product, Map<String, dynamic> json, String? batchId, int quantityMilli, DateTime now) {
+    final pharmacistId = json['pharmacist_id'];
+    if (pharmacistId is! String) return null;
+    final batches = controlledBatches(product);
+    if (json['status'] == 'pending' && batches.any((batch) => batch.availableMilli >= quantityMilli)) return null;
+    final batch = batches.where((batch) => batch.id == batchId && batch.availableMilli >= quantityMilli).firstOrNull;
+    return ControlledRelease.fromQuote(
+      json,
+      batch: batch,
+      pharmacist: (id: pharmacistId, name: database.userById(pharmacistId)?.name ?? 'farmacêutico'),
+      today: now,
+    );
   }
 
   /// Prescritores do cadastro (nome ou número no conselho), para preencher a receita.
@@ -1832,7 +1871,7 @@ class PosController extends ChangeNotifier {
     required String pin,
   }) async {
     final pending = pendingControlled;
-    if (pending == null || operator == null || busy) return false;
+    if (pending == null || actor == null || busy) return false;
     busy = true;
     notice = null;
     notifyListeners();
@@ -1907,7 +1946,7 @@ class PosController extends ChangeNotifier {
     required String pin,
   }) async {
     final pending = pendingControlled;
-    if (pending == null || operator == null || busy) return false;
+    if (pending == null || actor == null || busy) return false;
     busy = true;
     notice = null;
     notifyListeners();
@@ -1943,6 +1982,7 @@ class PosController extends ChangeNotifier {
   void cancelControlled() {
     pendingControlled = null;
     _payAfterControlled = false;
+    _quoteAfterControlled = null;
     notice = null;
     notifyListeners();
   }
@@ -3104,6 +3144,7 @@ class PosController extends ChangeNotifier {
     if (pendingControlled?.line == line) {
       pendingControlled = null;
       _payAfterControlled = false;
+      _quoteAfterControlled = null;
     }
     cart.lines.remove(line);
     _clearPayments();
@@ -3462,6 +3503,14 @@ class PosController extends ChangeNotifier {
       return false;
     }
     if (!quoteMode || busy) return false;
+    // Controlado sem receita: pede agora (como no caixa) e termina o orçamento depois.
+    if (controlledWithoutRelease.isNotEmpty) {
+      _quoteAfterControlled = (cardNumber: cardNumber, printCoupon: printCoupon);
+      notice = null;
+      _nextControlled();
+      notifyListeners();
+      return false;
+    }
     busy = true;
     notice = null;
     notifyListeners();
@@ -3613,6 +3662,7 @@ class PosController extends ChangeNotifier {
     }, now: _clock());
     pendingControlled = null;
     _payAfterControlled = false;
+    _quoteAfterControlled = null;
     marginPending = false;
     pendingZeroStock = null;
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
@@ -3645,6 +3695,7 @@ class PosController extends ChangeNotifier {
     final code = cart.quoteCode;
     pendingControlled = null;
     _payAfterControlled = false;
+    _quoteAfterControlled = null;
     marginPending = false;
     pendingZeroStock = null;
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));

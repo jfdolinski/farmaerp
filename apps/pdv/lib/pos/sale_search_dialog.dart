@@ -12,6 +12,7 @@ import 'cart.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 import 'pos_dialogs.dart';
+import 'controlled_mark.dart';
 
 /// Consulta de vendas (Ctrl+H): as vendas e os orçamentos da loja num período, com filtro de tipo e
 /// de situação. Clicar na venda mostra o detalhe embaixo; clicar no item mostra o lote dele à
@@ -370,6 +371,15 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
               columns: ['Item', 'Código', 'Produto', 'Qtd.', 'Preço', 'Desconto', 'Total', if (!quote) 'Devolvido'],
               numeric: const {3, 4, 5, 6, 7},
               rowKeys: [for (final i in items) Key('sales-item-${i['line']}')],
+              // Controlado: o ícone antes do nome do produto.
+              cellLeading: (row, column) => column != 2
+                  ? null
+                  : ControlledMark.forSoldItem(
+                      _controller.database.controlledClassByCode(items[row]['product_code']),
+                      sale: !quote,
+                      hasBatch: (items[row]['batches'] as List? ?? const []).isNotEmpty,
+                      key: Key('sales-item-controlled-${items[row]['line']}'),
+                    ),
               selected: _item,
               onSelect: (index) => setState(() => _item = index),
               rows: [

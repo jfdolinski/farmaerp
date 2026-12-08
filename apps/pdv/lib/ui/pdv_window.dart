@@ -30,6 +30,7 @@ class PdvWindow extends StatelessWidget {
     this.closeKey,
     this.onClose,
     this.status,
+    this.titleLeading,
   });
 
   /// Parte da tela que a janela grande ocupa, na largura e na altura.
@@ -58,6 +59,9 @@ class PdvWindow extends StatelessWidget {
 
   /// Aviso no rodapé, à esquerda dos botões (o que falta para salvar): fica à vista sem ocupar o corpo.
   final Widget? status;
+
+  /// Ícone antes do título (ex.: marca de controlado).
+  final Widget? titleLeading;
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +103,7 @@ class PdvWindow extends StatelessWidget {
                       title: title,
                       subtitle: subtitle,
                       tags: tags,
+                      leading: titleLeading,
                       closeKey: closeKey,
                       onClose: onClose,
                     ),
@@ -125,6 +130,7 @@ class _Header extends StatelessWidget {
     required this.tags,
     required this.closeKey,
     required this.onClose,
+    this.leading,
   });
 
   final String title;
@@ -132,6 +138,7 @@ class _Header extends StatelessWidget {
   final List<String> tags;
   final Key? closeKey;
   final VoidCallback? onClose;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -150,14 +157,22 @@ class _Header extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    key: const Key('pdv-window-title'),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: PdvColors.ink,
-                    ),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      ?leading,
+                      Flexible(
+                        child: Text(
+                          title,
+                          key: const Key('pdv-window-title'),
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: PdvColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   if (subtitle != null)
                     Padding(

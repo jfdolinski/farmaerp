@@ -255,9 +255,27 @@ class QuotePanel extends StatefulWidget {
 class _QuotePanelState extends State<QuotePanel> {
   final _card = TextEditingController();
   bool _print = true;
+  CompletedSale? _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = widget.controller.lastQuote;
+    widget.controller.addListener(_onChange);
+  }
+
+  // Com controlado, o orçamento termina depois da receita: a plaquinha limpa quando ele sai.
+  void _onChange() {
+    final last = widget.controller.lastQuote;
+    if (identical(last, _seen)) return;
+    _seen = last;
+    _card.clear();
+    if (mounted) setState(() => _print = true);
+  }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onChange);
     _card.dispose();
     super.dispose();
   }

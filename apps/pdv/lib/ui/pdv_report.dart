@@ -105,6 +105,7 @@ class PdvTable extends StatefulWidget {
     this.onSelect,
     this.fill = false,
     this.layoutKey,
+    this.cellLeading,
   });
 
   final String title;
@@ -126,6 +127,9 @@ class PdvTable extends StatefulWidget {
   /// Nome da tabela para a escolha de colunas de cada usuário ("sales.list"). Com ele, o título
   /// ganha o botão "Colunas" e a tabela mostra só as colunas escolhidas, na ordem escolhida.
   final String? layoutKey;
+
+  /// Ícone antes do texto de uma célula (linha, coluna), como a marca de controlado no produto.
+  final Widget? Function(int row, int column)? cellLeading;
 
   @override
   State<PdvTable> createState() => _PdvTableState();
@@ -161,7 +165,11 @@ class _PdvTableState extends State<PdvTable> {
     final key = first && widget.rowKeys != null ? widget.rowKeys![row] : null;
     final label = Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (widget.numeric.contains(column)) return label;
-    final box = ConstrainedBox(constraints: const BoxConstraints(maxWidth: pdvCellMaxWidth), child: label);
+    final leading = widget.cellLeading?.call(row, column);
+    final box = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: pdvCellMaxWidth),
+      child: leading == null ? label : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [leading, Flexible(child: label)]),
+    );
     return text.length > 24 ? Tooltip(message: text, waitDuration: const Duration(milliseconds: 500), child: box) : box;
   }
 
