@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
@@ -8,7 +9,20 @@ import { ProfessionalForm, type ProfessionalRow } from "./ui";
 
 export const metadata: Metadata = { title: "Profissionais da saúde · Suri" };
 
-type SearchParams = Promise<{ busca?: string; inativos?: string }>;
+type SearchParams = Promise<{ busca?: string; inativos?: string; pacientes?: string }>;
+
+/** Cliente das receitas do profissional (Pacientes). */
+interface PatientRow {
+  id: string;
+  code: number;
+  name: string;
+  first_prescribed_at: string;
+  last_prescribed_at: string;
+  prescriptions: number;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 export default function ProfessionalsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -35,6 +49,9 @@ async function ProfessionalsData({ searchParams, user }: { searchParams: SearchP
   const search = (params.busca ?? "").trim().slice(0, 150);
   const inactive = params.inativos === "1";
   const canManage = can(user, "health_professionals.manage");
+  // Pacientes são clientes: só para quem vê clientes.
+  const canSeePatients = can(user, "customers.view") || can(user, "customers.manage");
+  const patientsOf = canSeePatients && params.pacientes && UUID.test(params.pacientes) ? params.pacientes : null;
 
   if (!canManage && !can(user, "controlled.view")) {
     return (
@@ -50,9 +67,14 @@ async function ProfessionalsData({ searchParams, user }: { searchParams: SearchP
   const query = new URLSearchParams();
   if (search) query.set("busca", search);
   if (inactive) query.set("inativos", "1");
-  const result = await apiFetch<ProfessionalRow[]>(`/admin/health-professionals?${query.toString()}`);
+  const [result, patients] = await Promise.all([
+    apiFetch<ProfessionalRow[]>(`/admin/health-professionals?${query.toString()}`),
+    patientsOf ? apiFetch<PatientRow[]>(`/admin/health-professionals/${patientsOf}/patients`) : null,
+  ]);
   if (!result.ok) redirectIfNeeded(result.error, "/profissionais");
   const rows = result.ok ? result.data : [];
+  const chosen = rows.find((row) => row.id === patientsOf);
+  const backQuery = query.toString();
 
   return (
     <>
@@ -65,6 +87,45 @@ async function ProfessionalsData({ searchParams, user }: { searchParams: SearchP
         <section className={styles.card}>
           <h2>Novo profissional</h2>
           <ProfessionalForm />
+        </section>
+      )}
+      {patients && (
+        <section className={styles.card}>
+          <h2>Pacientes{chosen ? ` de ${chosen.name}` : ""}</h2>
+          <p className={styles.hint}>
+            Clientes das receitas de controlado deste profissional, ligados sozinhos na venda.{" "}
+            <Link href={`/profissionais${backQuery ? `?${backQuery}` : ""}`}>Fechar</Link>
+          </p>
+          {!patients.ok && <ErrorNotice error={patients.error} />}
+          {patients.ok && patients.data.length === 0 && <p className={styles.hint}>Nenhum paciente ainda.</p>}
+          {patients.ok && patients.data.length > 0 && (
+            <div className={styles.tableWrap}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Receitas</th>
+                    <th>Primeira</th>
+                    <th>Última</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patients.data.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <Link href={`/clientes/${row.id}?aba=medicos`}>
+                          {row.code} · {row.name}
+                        </Link>
+                      </td>
+                      <td>{row.prescriptions}</td>
+                      <td>{day(row.first_prescribed_at)}</td>
+                      <td>{day(row.last_prescribed_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
       <section className={styles.card}>
@@ -92,6 +153,7 @@ async function ProfessionalsData({ searchParams, user }: { searchParams: SearchP
                   <th>Registro</th>
                   <th>Especialidade</th>
                   <th>Situação</th>
+                  {canSeePatients && <th />}
                   {canManage && <th />}
                 </tr>
               </thead>
@@ -104,6 +166,13 @@ async function ProfessionalsData({ searchParams, user }: { searchParams: SearchP
                     </td>
                     <td>{row.specialty ?? "—"}</td>
                     <td>{row.active ? "Ativo" : "Inativo"}</td>
+                    {canSeePatients && (
+                      <td>
+                        <Link href={`/profissionais?${new URLSearchParams([...query, ["pacientes", row.id]]).toString()}`}>
+                          Pacientes
+                        </Link>
+                      </td>
+                    )}
                     {canManage && (
                       <td>
                         <details>

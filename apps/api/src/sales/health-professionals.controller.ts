@@ -50,6 +50,16 @@ export class HealthProfessionalsController {
     });
   }
 
+  /** Pacientes do profissional (clientes das receitas). Só para quem vê clientes; os outros recebem a lista vazia. */
+  @Get(':id/patients')
+  patients(@Param('id') id: string) {
+    const professionalId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.professional_patients($1)', [professionalId]);
+      return rows;
+    });
+  }
+
   @Post()
   create(@RequestBody() rawBody: unknown) {
     const data = professionalData(rawBody);

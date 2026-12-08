@@ -871,6 +871,31 @@ void main() {
       expect(int.parse(text('rx-patientAge')), greaterThanOrEqualTo(46));
     });
 
+    testWidgets('médicos do cliente aparecem primeiro e preenchem o prescritor', (tester) async {
+      await tester.runAsync(ready);
+      database.saveCustomer(const PullItem(type: 'customer', id: customerId, data: {
+        'code': 12, 'person_type': 'individual', 'name': 'Cliente Fictícia', 'document': '11144477735', 'state': 'PR',
+        'prescribers': [drBruno, '019a0000-0000-7000-8000-0000000000ff'],
+      }));
+      controller.cart.customer = SaleCustomer.fromData(customerId, database.customerById(customerId)!);
+      // Na busca, o médico do cliente vem antes dos outros.
+      expect(controller.customerPrescribers().map((p) => p.id), [drBruno]);
+      expect(controller.searchPrescribers('Dr').first.id, drBruno);
+      controller.scan('7890000000055');
+      await pump(tester);
+      controller.startPayment();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('controlled-open')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rx-customer-prescriber-1')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('rx-customer-prescriber-0')));
+      await tester.tap(find.byKey(const Key('rx-customer-prescriber-0')));
+      await tester.pump();
+      String text(String key) =>
+          tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).controller.text;
+      expect([text('rx-prescriberName'), text('rx-prescriberNumber'), text('rx-prescriberState')], ['Dr. Bruno Fictício', '777', 'PR']);
+    });
+
     testWidgets('janela da receita: Enter passa de campo em campo, na ordem da tela', (tester) async {
       await tester.runAsync(ready);
       controller.scan('7890000000055');

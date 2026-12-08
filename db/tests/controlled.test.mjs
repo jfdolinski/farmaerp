@@ -137,6 +137,17 @@ beforeAll(async () => {
 });
 afterAll(closePools);
 
+function cpf() {
+  const base = Array.from({ length: 9 }, () => randomInt(10));
+  if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+  const digit = (digits) => {
+    const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  const first = digit(base);
+  return [...base, first, digit([...base, first])].join('');
+}
+
 describe('venda de controlado', () => {
   it('completa: receita, comprador, lote e farmacêutico ficam registrados, sem alerta', async () => {
     const payload = sale({ product: b1, batch: batchL1, controlled: complete() });
@@ -274,5 +285,51 @@ describe('retaguarda e travas', () => {
       D1: 'special_control', antimicrobial: 'antimicrobial',
     });
     expect((await ownerPool.query(`SELECT app.prescription_valid_days('antimicrobial') a, app.prescription_valid_days('notification_b') b`)).rows[0]).toEqual({ a: 10, b: 30 });
+  });
+});
+
+describe('médicos do cliente e pacientes do profissional', () => {
+  const newCustomer = async () => (await ownerPool.query(
+    "INSERT INTO customer (economic_group_id, person_type, document, name) VALUES ($1, 'individual', $2, $3) RETURNING id, name",
+    [a.group.id, cpf(), `Paciente ${tag()}`],
+  )).rows[0];
+  const professional = async (registration, state = 'PR') => (await ownerPool.query(
+    "INSERT INTO health_professional (economic_group_id, name, council, registration, state) VALUES ($1, $2, 'CRM', $3, $4) RETURNING id, name",
+    [a.group.id, `Dr. Teste ${tag()}`, registration, state],
+  )).rows[0];
+  const rx = (customer, number, state = 'PR') => ({
+    ...sale({ product: b1, batch: batchL1, controlled: complete({ prescriber_number: number, prescriber_state: state, buyer_name: 'Comprador Paciente' }) }),
+    customer_id: customer.id,
+  });
+  const links = async (customerId) => (await ownerPool.query(
+    'SELECT health_professional_id, prescriptions FROM customer_professional WHERE customer_id = $1 AND deleted_at IS NULL ORDER BY prescriptions DESC', [customerId],
+  )).rows;
+
+  it('receita com cliente e prescritor cadastrado liga os dois; outra receita soma', async () => {
+    const number = String(randomInt(100000, 999999));
+    const doctor = await professional(number);
+    const patient = await newCustomer();
+    const results = await push([['sale', rx(patient, `0${number}`)], ['sale', rx(patient, number)], ['sale', { ...rx(patient, number), customer_id: null }]]);
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied', 'applied']);
+    expect(await links(patient.id)).toEqual([{ health_professional_id: doctor.id, prescriptions: 2 }]);
+    // O caixa recebe o prescritor junto com o cliente.
+    const changed = (await ownerPool.query("SELECT 1 FROM sync_change WHERE entity = 'customer' AND entity_id = $1", [patient.id])).rows;
+    expect(changed.length).toBeGreaterThan(0);
+    // Retaguarda: médicos no cliente e pacientes no profissional, para quem vê clientes.
+    expect(await readAs(a.admin, 'SELECT id, prescriptions FROM app.customer_professionals($1)', [patient.id]))
+      .toEqual([{ id: doctor.id, prescriptions: 2 }]);
+    expect(await readAs(a.admin, 'SELECT id, name FROM app.professional_patients($1)', [doctor.id]))
+      .toEqual([{ id: patient.id, name: patient.name }]);
+    expect(await readAs(operator, 'SELECT id FROM app.professional_patients($1)', [doctor.id])).toEqual([]);
+    expect(await readAs(b.admin, 'SELECT id FROM app.customer_professionals($1)', [patient.id])).toEqual([]);
+  });
+
+  it('prescritor cadastrado depois liga as receitas antigas; outra UF não liga', async () => {
+    const number = String(randomInt(100000, 999999));
+    const patient = await newCustomer();
+    expect((await push([['sale', rx(patient, number)], ['sale', rx(patient, number, 'SC')]])).map((r) => r.status)).toEqual(['applied', 'applied']);
+    expect(await links(patient.id)).toEqual([]);
+    const doctor = await professional(number);
+    expect(await links(patient.id)).toEqual([{ health_professional_id: doctor.id, prescriptions: 1 }]);
   });
 });

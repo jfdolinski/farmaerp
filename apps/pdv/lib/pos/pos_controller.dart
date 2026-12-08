@@ -1760,7 +1760,20 @@ class PosController extends ChangeNotifier {
   }
 
   /// Prescritores do cadastro (nome ou número no conselho), para preencher a receita.
-  List<LocalProfessional> searchPrescribers(String term) => database.searchProfessionals(term);
+  List<LocalProfessional> searchPrescribers(String term) {
+    final found = database.searchProfessionals(term);
+    // Os médicos do cliente da venda vêm primeiro.
+    final own = {for (final professional in customerPrescribers()) professional.id};
+    return [...found.where((p) => own.contains(p.id)), ...found.where((p) => !own.contains(p.id))];
+  }
+
+  /// Médicos do cliente da venda (prescritores das receitas dele, o mais recente primeiro).
+  List<LocalProfessional> customerPrescribers() {
+    final id = cart.customer?.id;
+    if (id == null) return const [];
+    final ids = database.customerById(id)?['prescribers'];
+    return ids is List ? database.professionalsByIds(ids.whereType<String>().toList()) : const [];
+  }
 
   /// Prescritor da receita já está no cadastro (mesmo conselho, número e UF)?
   bool prescriberRegistered(PrescriptionForm form) =>

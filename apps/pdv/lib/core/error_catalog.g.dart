@@ -670,6 +670,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Complete os campos marcados ou chame o farmacêutico para digitar o código e o PIN. A venda fica com os dados do SNGPC pendentes.',
     retryable: false,
   ),
+  'FA289': ErrorCatalogEntry(
+    code: 'FA289',
+    message: 'A ligação entre o cliente e o profissional da saúde está inválida.',
+    action: 'Tente de novo. Se continuar, avise o suporte.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
