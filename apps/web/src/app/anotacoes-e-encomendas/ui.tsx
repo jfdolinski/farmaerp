@@ -11,7 +11,9 @@ import { type PurchaseRequest, requestBody, type RequestKind } from "./logic";
 import base from "../terminais/page.module.css";
 
 /** Busca e escolha de um produto ou de um cliente. */
-function Picker({ label, placeholder, chosen, onChoose, search }: {
+function Picker({ label, placeholder, chosen, onChoose, search, minLength = 1 }: {
+  /** Quantos caracteres a busca exige. */
+  minLength?: number;
   label: string;
   placeholder: string;
   chosen: Option | null;
@@ -51,12 +53,12 @@ function Picker({ label, placeholder, chosen, onChoose, search }: {
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
-                if (query.trim() !== "") run();
+                if (query.trim().length >= minLength) run();
               }
             }}
           />
         </label>
-        <button type="button" disabled={pending || query.trim() === ""} onClick={run}>
+        <button type="button" disabled={pending || query.trim().length < minLength} onClick={run}>
           Buscar
         </button>
       </div>
@@ -86,7 +88,7 @@ function Picker({ label, placeholder, chosen, onChoose, search }: {
 }
 
 /** Os dois lançamentos: anotar um produto que precisa ter, ou encomendar para um cliente. */
-export function NewRequest({ branchId, branchName, canOrderForCustomer }: { branchId: string; branchName: string; canOrderForCustomer: boolean }) {
+export function NewRequest({ branchId, branchName }: { branchId: string; branchName: string }) {
   const router = useRouter();
   const [kind, setKind] = useState<RequestKind | null>(null);
   const [product, setProduct] = useState<Option | null>(null);
@@ -134,13 +136,12 @@ export function NewRequest({ branchId, branchName, canOrderForCustomer }: { bran
         <button type="button" aria-pressed={kind === "note"} onClick={() => open("note")}>
           Anotar produto
         </button>
-        <button type="button" aria-pressed={kind === "customer_order"} disabled={!canOrderForCustomer} onClick={() => open("customer_order")}>
+        <button type="button" aria-pressed={kind === "customer_order"} onClick={() => open("customer_order")}>
           Nova encomenda
         </button>
       </div>
       <p className={base.hint}>
         Anotação: você percebeu que o produto precisa estar no estoque. Encomenda: um cliente quer o produto e a venda já é dele.
-        {!canOrderForCustomer && " Para lançar encomenda é preciso ter permissão de ver clientes."}
       </p>
       {notice && (
         <p className={base.success} role="status">
@@ -153,7 +154,14 @@ export function NewRequest({ branchId, branchName, canOrderForCustomer }: { bran
           <Picker label="Produto" placeholder="Nome, código ou código de barras" chosen={product} onChoose={setProduct} search={searchRequestProducts} />
           {kind === "customer_order" && (
             <>
-              <Picker label="Cliente" placeholder="Nome ou CPF/CNPJ" chosen={customer} onChoose={setCustomer} search={searchRequestCustomers} />
+              <Picker
+                label="Cliente"
+                placeholder="Nome ou CPF/CNPJ (ao menos 3 letras)"
+                minLength={3}
+                chosen={customer}
+                onChoose={setCustomer}
+                search={(query) => searchRequestCustomers(branchId, query)}
+              />
               <div className={base.inline}>
                 <label>
                   Quantidade (un)

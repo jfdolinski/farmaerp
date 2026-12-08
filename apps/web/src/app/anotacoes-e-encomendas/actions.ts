@@ -54,9 +54,10 @@ export async function searchRequestProducts(query: string): Promise<Done<{ rows:
   return { ok: true, rows: result.data.slice(0, 20).map((row) => ({ id: row.id, label: `${row.code} · ${row.display_name}` })) };
 }
 
-/** Clientes pelo nome ou documento, para a encomenda. */
-export async function searchRequestCustomers(query: string): Promise<Done<{ rows: Option[] }>> {
-  const result = await apiFetch<{ id: string; name: string; document_masked: string | null }[]>(`/admin/customers?q=${encodeURIComponent(query.trim().slice(0, 100))}`);
+/** Clientes pelo nome, código ou documento, para a encomenda: quem lança encomenda busca mesmo sem ver o cadastro de clientes. */
+export async function searchRequestCustomers(branchId: string, query: string): Promise<Done<{ rows: Option[] }>> {
+  const result = await apiFetch<{ id: string; name: string; document_masked: string | null }[]>(
+    `/admin/purchase-requests/customers?branch=${encodeURIComponent(branchId)}&q=${encodeURIComponent(query.trim().slice(0, 100))}`);
   if (!result.ok) return failure(result.error);
-  return { ok: true, rows: result.data.slice(0, 20).map((row) => ({ id: row.id, label: row.document_masked ? `${row.name} · ${row.document_masked}` : row.name })) };
+  return { ok: true, rows: result.data.map((row) => ({ id: row.id, label: row.document_masked ? `${row.name} · ${row.document_masked}` : row.name })) };
 }

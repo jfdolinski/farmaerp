@@ -304,6 +304,25 @@ describe('anotação de compra e encomenda', () => {
     expect((await suggestion()).noted.find((entry) => entry.id === prod.id)).toBeUndefined();
   });
 
+  it('quem lança encomenda busca o cliente e vê o nome, mesmo sem ver o cadastro de clientes', async () => {
+    const find = (user, query, branch = a.branch1.id) => run(user, async (client) =>
+      (await client.query('SELECT * FROM app.search_request_customers($1, $2)', [branch, query])).rows);
+    const found = await find(clerk, 'maria enc');
+    expect(found).toEqual([{ id: customer, name: 'Maria Encomenda', document_masked: expect.stringMatching(/\*/) }]);
+    expect(await find(clerk, 'ninguém com este nome')).toEqual([]);
+    // Não lista o cadastro inteiro, nem para quem não lança, nem em outra filial ou grupo.
+    await expect(find(clerk, 'ma')).rejects.toSatisfy(hasCode('FA258'));
+    await expect(find(clerk, '   ')).rejects.toSatisfy(hasCode('FA258'));
+    await expect(find(viewer, 'maria')).rejects.toSatisfy(hasCode('FA002'));
+    await expect(find(clerk, 'maria', a.branch2.id)).rejects.toSatisfy(hasCode('FA002'));
+    expect((await find(b.admin, 'maria enc', b.branch1.id)).map((row) => row.id)).not.toContain(customer);
+    // O balconista vê o cliente das encomendas da filial.
+    const prod = await product('Do balconista');
+    const id = await ask(clerk, 'customer_order', prod, { quantity: 1, customer });
+    expect(await requests(clerk)).toMatchObject({ seesCustomers: true });
+    expect(await one(id, clerk)).toMatchObject({ customerId: customer, customerName: 'Maria Encomenda' });
+  });
+
   it('filtra a lista e respeita as permissões', async () => {
     const notes = await requests(a.admin, { kind: 'note' });
     expect(notes.requests.length).toBeGreaterThan(0);

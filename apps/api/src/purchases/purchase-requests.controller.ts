@@ -29,6 +29,16 @@ export class PurchaseRequestsController {
     );
   }
 
+  /** Clientes para a encomenda, pelo nome, código ou documento (ao menos 3 caracteres). Só nome e documento mascarado. */
+  @Get('customers')
+  customers(@Query('branch') branch: string | undefined, @Query('q') query: string | undefined) {
+    const branchId = requireUuid(branch);
+    if (typeof query !== 'string' || query.length > 100) throw new AppError('FA005');
+    return this.database.withContext(
+      async (client) => (await client.query('SELECT * FROM app.search_request_customers($1, $2)', [branchId, query])).rows,
+    );
+  }
+
   /** Lança uma anotação (`kind` "note") ou uma encomenda ("customer_order", com cliente e quantidade). */
   @Post()
   create(@Body() raw: unknown) {

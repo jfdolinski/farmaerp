@@ -169,6 +169,47 @@ AS $$
       OR app.has_permission('purchases.suggest', p_branch_id)
 $$;
 
+-- Quem vê o cliente da encomenda na filial: quem vê clientes ou quem lança encomendas (precisa
+-- escolher o cliente e avisá-lo quando a mercadoria chega).
+CREATE FUNCTION app.sees_request_customers(p_branch_id uuid) RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = ''
+AS $$
+  SELECT app.has_permission('customers.view', p_branch_id) OR app.has_permission('purchases.request', p_branch_id)
+$$;
+
+-- Busca de cliente para a encomenda, para quem lança encomendas mesmo sem ver o cadastro de
+-- clientes. Exige ao menos 3 caracteres e devolve só o nome e o documento mascarado, até 20.
+CREATE FUNCTION app.search_request_customers(p_branch_id uuid, p_query text)
+RETURNS TABLE (id uuid, name text, document_masked text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  group_id uuid := app.current_user_group();
+  raw text := pg_catalog.btrim(COALESCE(p_query, ''));
+BEGIN
+  IF p_branch_id IS NULL OR group_id IS NULL OR app.branch_group(p_branch_id) IS DISTINCT FROM group_id
+     OR NOT app.has_permission('purchases.request', p_branch_id) THEN
+    RAISE EXCEPTION 'Você não tem permissão para esta operação.'
+      USING ERRCODE = 'FA002', DETAIL = 'Busca de cliente para encomenda sem purchases.request.';
+  END IF;
+  IF pg_catalog.length(raw) < 3 THEN
+    RAISE EXCEPTION 'Os dados da anotação ou da encomenda são inválidos.'
+      USING ERRCODE = 'FA258', DETAIL = 'Busca de cliente com menos de 3 caracteres.';
+  END IF;
+  RETURN QUERY
+    SELECT c.id, c.name, app.mask_document(c.document)
+      FROM public.customer c
+     WHERE c.deleted_at IS NULL AND c.economic_group_id = group_id
+       AND (c.search_text LIKE ALL (app.search_patterns(raw))
+            OR c.code::text = raw
+            OR c.document = app.clean_document(raw))
+     ORDER BY c.name, c.id
+     LIMIT 20;
+END;
+$$;
+
 -- Muda a situação de um conjunto de anotações e encomendas e grava o histórico. Uso interno.
 CREATE FUNCTION app.purchase_request_move(p_ids uuid[], p_status text, p_kind text, p_order_id uuid, p_invoice_id uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
@@ -386,7 +427,7 @@ BEGIN
     RAISE EXCEPTION 'Os dados da anotação ou da encomenda são inválidos.'
       USING ERRCODE = 'FA258', DETAIL = 'Filtro desconhecido.';
   END IF;
-  sees_customers := app.has_permission('customers.view', p_branch_id);
+  sees_customers := app.sees_request_customers(p_branch_id);
   can_request := app.has_permission('purchases.request', p_branch_id);
   can_manage := app.has_permission('purchases.order', p_branch_id);
   WITH base AS (
@@ -451,7 +492,7 @@ BEGIN
     RAISE EXCEPTION 'Você não tem permissão para esta operação.'
       USING ERRCODE = 'FA002', DETAIL = 'Sugestão de compra sem purchases.suggest.';
   END IF;
-  sees_customers := app.has_permission('customers.view', p_branch_id);
+  sees_customers := app.sees_request_customers(p_branch_id);
 
   WITH asked AS (
     SELECT r.product_id,
@@ -669,4 +710,5 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.create_purchase_request(uuid, text, uuid, numeric, uuid, text) TO farmaerp_app;
 GRANT EXECUTE ON FUNCTION app.purchase_request_action(uuid, text, text) TO farmaerp_app;
 GRANT EXECUTE ON FUNCTION app.purchase_requests(uuid, text, text) TO farmaerp_app;
+GRANT EXECUTE ON FUNCTION app.search_request_customers(uuid, text) TO farmaerp_app;
 GRANT EXECUTE ON FUNCTION app.purchase_suggestion(uuid, uuid, boolean, text) TO farmaerp_app;

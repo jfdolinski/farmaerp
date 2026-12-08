@@ -105,7 +105,7 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
             </div>
           </section>
           {list.data.canRequest && (
-            <NewRequest branchId={selected.id} branchName={selected.name} canOrderForCustomer={list.data.seesCustomers} />
+            <NewRequest branchId={selected.id} branchName={selected.name} />
           )}
         </>
       )}

@@ -170,6 +170,15 @@ describe('fornecedores contra o banco real', () => {
     expect(codeOf(await call('get', `/admin/purchase-requests?branch=${BRANCH}&status=nada`).expect(422))).toBe('FA005');
     expect(codeOf(await call('get', '/admin/purchase-requests').expect(422))).toBe('FA005');
     expect(codeOf(await call('post', `/admin/purchase-requests/${randomUUID()}/deliver`).expect(404))).toBe('FA006');
+    // Quem lança encomenda busca o cliente sem ver o cadastro de clientes.
+    if (customers.length > 0) {
+      const name = String(customers[0].name).slice(0, 5);
+      const found = (await call('get', `/admin/purchase-requests/customers?branch=${BRANCH}&q=${encodeURIComponent(name)}`, OPERATOR).expect(200)).body as Json[];
+      expect(found.map((row) => row.id)).toContain(customers[0].id);
+      expect(Object.keys(found[0]).sort()).toEqual(['document_masked', 'id', 'name']);
+    }
+    expect(codeOf(await call('get', `/admin/purchase-requests/customers?branch=${BRANCH}&q=ab`, OPERATOR).expect(422))).toBe('FA258');
+    expect(codeOf(await call('get', `/admin/purchase-requests/customers?branch=${BRANCH}`, OPERATOR).expect(422))).toBe('FA005');
     // O operador de caixa também anota.
     await call('post', '/admin/purchase-requests', OPERATOR).send({ branchId: BRANCH, kind: 'note', productId: DIPIRONA }).expect(201);
   });
