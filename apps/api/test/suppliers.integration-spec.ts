@@ -87,6 +87,28 @@ describe('fornecedores contra o banco real', () => {
     expect(codeOf(await call('get', '/admin/suppliers?limit=abc').expect(422))).toBe('FA005');
   });
 
+  it('sugestão de compra: lista da filial, filtros e recusas', async () => {
+    const BRANCH = '019a0000-0000-7000-8000-000000000005';
+    const path = `/admin/purchase-suggestion?branch=${BRANCH}`;
+    const result = (await call('get', path).expect(200)).body as Json;
+    expect(result).toMatchObject({ total: expect.any(Number), withoutSupplier: expect.any(Number), estimatedTotal: expect.any(Number), listed: expect.any(Number) });
+    expect(Array.isArray(result.products)).toBe(true);
+    expect(Array.isArray(result.suppliers)).toBe(true);
+    for (const row of result.products as Json[]) {
+      expect((row.stock as number) + (row.incoming as number)).toBeLessThanOrEqual(row.minimum as number);
+      expect(row.suggested as number).toBeGreaterThanOrEqual(row.needed as number);
+    }
+    const none = (await call('get', `${path}&supplier=none&q=`).expect(200)).body as Json;
+    expect((none.products as Json[]).every((row) => row.supplierId === null)).toBe(true);
+    const other = (await call('get', `${path}&supplier=${randomUUID()}`).expect(200)).body as Json;
+    expect(other.products).toEqual([]);
+    expect(codeOf(await call('get', '/admin/purchase-suggestion').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', `${path}&supplier=nada`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', `${path}&q=${'x'.repeat(101)}`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', path, OPERATOR).expect(403))).toBe('FA002');
+    await call('get', path, MANAGER).expect(200);
+  });
+
   it('liga o código ao produto, mostra nos dois lados e recusa código repetido', async () => {
     const id = await create();
     const code = `INT-${randomInt(1e9)}`;

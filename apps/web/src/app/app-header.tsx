@@ -72,6 +72,7 @@ function menu(user: CurrentUser): NavGroup[] {
         any("stock.view", "purchases.view") && { href: "/notas-importadas", label: "Notas importadas" },
         purchases && { href: "/notas-servico", label: "Notas de serviço" },
         purchases && { href: "/fornecedores", label: "Fornecedores" },
+        can(user, "purchases.suggest") && { href: "/sugestao-de-compra", label: "Sugestão de compra" },
         any("purchases.view", "payables.pay") && { href: "/contas-a-pagar", label: "Contas a pagar" },
         can(user, "imports.manage") && { href: "/importacoes", label: "Importação de notas" },
       ],
