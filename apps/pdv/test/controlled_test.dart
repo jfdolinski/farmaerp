@@ -409,9 +409,11 @@ void main() {
         ..buyerState = ''
         ..patientAge = 52
         ..patientSex = 'F';
-      expect(await controller.releaseControlled(form: form..number = '', batchId: batchAzitro, quantityMilli: 1000, code: '7', pin: '2468'), isFalse);
-      expect(noticeCode(), 'FA986');
-      expect(await controller.releaseControlled(form: form..number = 'RX-9', batchId: batchAzitro, quantityMilli: 1000, code: '7', pin: '2468'), isTrue);
+      // Receita incompleta sem o farmacêutico: não passa.
+      expect(await controller.releaseControlled(form: form..number = '', batchId: batchAzitro, quantityMilli: 1000), isFalse);
+      expect(noticeCode(), 'FA288');
+      // Completa: sem PIN, no nome do vendedor.
+      expect(await controller.releaseControlled(form: form..number = 'RX-9', batchId: batchAzitro, quantityMilli: 1000), isTrue);
       controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 2450));
       await controller.finish();
       expect(controller.notice, isNull);
@@ -427,36 +429,35 @@ void main() {
       controller.scan('7890000000055');
       controller.startPayment();
       final form = filled();
-      // Quem não tem a permissão não libera; PIN errado também não.
-      expect(await controller.releaseControlled(form: form, batchId: batchOld, quantityMilli: 1000, code: '5', pin: '2468'), isFalse);
+      // Receita incompleta: só o farmacêutico libera; quem não tem a permissão não libera; PIN errado também não.
+      final incomplete = filled()..buyerDocument = '';
+      expect(await controller.releaseControlled(form: incomplete, batchId: batchOld, quantityMilli: 1000), isFalse);
+      expect(noticeCode(), 'FA288');
+      expect(await controller.releaseControlled(form: incomplete, batchId: batchOld, quantityMilli: 1000, code: '5', pin: '2468'), isFalse);
       expect(noticeCode(), 'FA985');
-      expect(await controller.releaseControlled(form: form, batchId: batchOld, quantityMilli: 1000, code: '7', pin: '1111'), isFalse);
+      expect(await controller.releaseControlled(form: incomplete, batchId: batchOld, quantityMilli: 1000, code: '7', pin: '1111'), isFalse);
       expect(noticeCode(), 'FA966');
       // Lote sem saldo para a quantidade, ou lote vencido.
-      expect(await controller.releaseControlled(form: form, batchId: batchOld, quantityMilli: 3000, code: '7', pin: '2468'), isFalse);
+      expect(await controller.releaseControlled(form: form, batchId: batchOld, quantityMilli: 3000), isFalse);
       expect(noticeCode(), 'FA988');
-      expect(await controller.releaseControlled(form: form, batchId: batchExpired, quantityMilli: 1000, code: '7', pin: '2468'), isFalse);
+      expect(await controller.releaseControlled(form: form, batchId: batchExpired, quantityMilli: 1000), isFalse);
       expect(noticeCode(), 'FA988');
-      // Receita vencida e dados faltando.
+      // Receita vencida não passa nem com o farmacêutico.
       expect(
         await controller.releaseControlled(form: filled(date: DateTime(2026, 9, 1)), batchId: batchOld, quantityMilli: 1000, code: '7', pin: '2468'),
         isFalse,
       );
       expect(noticeCode(), 'FA987');
-      expect(
-        await controller.releaseControlled(form: filled()..buyerDocument = '', batchId: batchOld, quantityMilli: 1000, code: '7', pin: '2468'),
-        isFalse,
-      );
-      expect(noticeCode(), 'FA986');
       // Com tudo certo, há lote com saldo: a liberação pendente é recusada.
       expect(await controller.releaseControlledPending(reason: 'Sem nota', quantityMilli: 1000, code: '7', pin: '2468'), isFalse);
       expect(noticeCode(), 'FA989');
 
-      expect(await controller.releaseControlled(form: form, batchId: batchOld, quantityMilli: 2000, code: '7', pin: '2468'), isTrue);
+      // Receita completa: sem PIN, fica no nome do vendedor da venda.
+      expect(await controller.releaseControlled(form: form, batchId: batchOld, quantityMilli: 2000), isTrue);
       expect([controller.pendingControlled, controller.paying], [null, true]);
       controller.backToItems();
       final line = controller.cart.lines.single;
-      expect([line.quantityMilli, line.controlled!.batch!.number, line.controlled!.pharmacistName], [2000, 'CLZ01', 'Farmacêutica Ana']);
+      expect([line.quantityMilli, line.controlled!.batch!.number, line.controlled!.pharmacistName], [2000, 'CLZ01', 'Operador Centro']);
       expect(line.warnings.last, contains('lote CLZ01'));
       // A quantidade não passa do saldo do lote.
       controller.setQuantity(line, 3000);
@@ -472,7 +473,7 @@ void main() {
         ('CLZ01', 1000),
         ('CLZ02', 3000),
       ]);
-      expect(await controller.releaseControlled(form: filled(), batchId: batchNew, quantityMilli: 1000, code: '7', pin: '2468'), isTrue);
+      expect(await controller.releaseControlled(form: filled(), batchId: batchNew, quantityMilli: 1000), isTrue);
       expect(controller.cart.lines, hasLength(2));
       expect(controller.paying, isTrue);
       controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 4900));
@@ -483,7 +484,7 @@ void main() {
       expect(items.map((item) => item['batch_id']), [batchOld, batchNew]);
       final data = items.first['controlled'] as Map<String, dynamic>;
       expect(data, containsPair('status', 'complete'));
-      expect(data, containsPair('pharmacist_id', pharmacistId));
+      expect(data, containsPair('pharmacist_id', operatorId));
       expect(data, containsPair('prescription_type', 'notification_b'));
       expect(data, containsPair('prescription_date', '2026-11-20'));
       expect(data, containsPair('buyer_document', '123456789'));
@@ -491,7 +492,7 @@ void main() {
       expect(data['id'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-7')));
       // Comprovante: lote e receita, nunca o documento do comprador.
       final receipt = controller.lastSale!.lines.map((line) => line.text).join('\n');
-      expect(receipt, contains('  Lote CLZ01 · Notificação B (azul) nº SP-123456\n  Farmacêutico: Farmacêutica Ana'));
+      expect(receipt, contains('  Lote CLZ01 · Notificação B (azul) nº SP-123456\n  Responsável: Operador Centro'));
       expect(receipt, isNot(contains('123456789')));
     });
 
@@ -553,7 +554,7 @@ void main() {
       logging.openShift(0);
       logging.scan('7890000000055');
       logging.startPayment();
-      expect(await logging.releaseControlled(form: filled(), batchId: batchOld, quantityMilli: 1000, code: '7', pin: '2468'), isTrue);
+      expect(await logging.releaseControlled(form: filled(), batchId: batchOld, quantityMilli: 1000), isTrue);
       logging.addPayment(Payment(method: PaymentMethod.cash, amountCents: 2450));
       await logging.finish();
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -561,7 +562,7 @@ void main() {
         jsonEncode(entries),
         for (final file in directory.listSync(recursive: true).whereType<File>()) file.readAsStringSync(),
       ].join();
-      expect(logged, contains('Controlado liberado'));
+      expect(logged, contains('Receita do controlado lançada'));
       for (final personal in ['Comprador Fictício', '123456789', 'Dra. Fictícia', 'SP-123456']) {
         expect(logged, isNot(contains(personal)));
       }
@@ -691,7 +692,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     }
 
-    testWidgets('janela da receita marca os campos e libera com o farmacêutico', (tester) async {
+    testWidgets('janela da receita marca os campos; completa, lança sem PIN no nome do vendedor', (tester) async {
       await tester.runAsync(ready);
       controller.scan('7890000000055');
       await pump(tester);
@@ -728,16 +729,72 @@ void main() {
       await tester.pumpAndSettle();
       expect(findTextContaining('CLZ01 · vence 31/03/2030 · saldo 2'), findsOneWidget);
       expect(findTextContaining('Soma dos lotes: 1 de 1.'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('rx-code')), '7');
-      await tester.enterText(find.byKey(const Key('rx-pin')), '2468');
-      await tester.pump();
+      // Receita completa: sem farmacêutico, avisa em nome de quem fica.
+      expect(find.byKey(const Key('rx-code')), findsNothing);
+      expect(findTextContaining('Operador Centro'), findsWidgets);
       await tester.tap(find.byKey(const Key('rx-release')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('controlled-dialog')), findsNothing);
       expect(find.byKey(const Key('controlled-panel')), findsNothing);
-      expect(controller.cart.lines.single.controlled!.form!.prescriberState, 'SP');
+      final release = controller.cart.lines.single.controlled!;
+      expect([release.form!.prescriberState, release.isPending, release.pharmacistName], ['SP', false, 'Operador Centro']);
       expect(controller.paying, isTrue);
+    });
+
+    testWidgets('UF da receita já vem com a da filial', (tester) async {
+      await tester.runAsync(ready);
+      database.applyPage(PullPage(format: 3, until: '11', items: [
+        PullItem(type: 'fiscal', id: branchId, data: {
+          'branch': {'id': branchId, 'name': 'Loja Centro', 'cnpj': '11222333000181', 'state': 'PR'},
+          'company': {'trade_name': 'Farmácia Demonstração'},
+          'series': const [],
+          'last_sale_number': null,
+          'fixed_seller_id': operatorId,
+        }),
+      ]), now: synced);
+      controller.scan('7890000000055');
+      await pump(tester);
+      controller.startPayment();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('controlled-open')));
+      await tester.pumpAndSettle();
+      String text(String key) =>
+          tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).controller.text;
+      expect([text('rx-prescriberState'), text('rx-buyerState')], ['PR', 'PR']);
+    });
+
+    testWidgets('receita incompleta: segue sem completar e o farmacêutico libera; a venda fica pendente com o lote', (tester) async {
+      await tester.runAsync(ready);
+      controller.scan('7890000000055');
+      await pump(tester);
+      controller.startPayment();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('controlled-open')));
+      await tester.pumpAndSettle();
+      await fillPrescription(tester);
+      await tester.enterText(find.byKey(const Key('rx-buyerDocument')), '');
+      await tester.pump();
+      // Antes de tentar, não há atalho; depois de tentar, aparece "Seguir sem completar".
+      expect(find.byKey(const Key('rx-next-incomplete')), findsNothing);
+      await tester.tap(find.byKey(const Key('rx-next')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rx-batch-0')), findsNothing);
+      await tester.tap(find.byKey(const Key('rx-next-incomplete')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rx-missing')), findsOneWidget);
+      expect(findTextContaining('documento do comprador'), findsWidgets);
+      await tester.enterText(find.byKey(const Key('rx-code')), '7');
+      await tester.enterText(find.byKey(const Key('rx-pin')), '2468');
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('rx-release')));
+      await tester.tap(find.byKey(const Key('rx-release')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('controlled-dialog')), findsNothing);
+      final release = controller.cart.lines.single.controlled!;
+      expect([release.isPending, release.batch?.number, release.pharmacistName], [true, 'CLZ01', 'Farmacêutica Ana']);
+      expect(release.pendingReason, contains('documento do comprador'));
     });
 
     testWidgets('janela da receita já marca o lote lido pelo código do lote', (tester) async {
@@ -781,8 +838,6 @@ void main() {
       expect(findTextContaining('Faltam 1.'), findsOneWidget);
       expect(tester.widget<FilledButton>(find.byKey(const Key('rx-release'))).onPressed, isNull);
       await tester.enterText(find.byKey(const Key('rx-batch-1')), '2');
-      await tester.enterText(find.byKey(const Key('rx-code')), '7');
-      await tester.enterText(find.byKey(const Key('rx-pin')), '2468');
       await tester.pump();
       await tester.tap(find.byKey(const Key('rx-release')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
@@ -809,6 +864,7 @@ void main() {
       expect([text('rx-buyerName'), text('rx-buyerDocument'), text('rx-buyerIssuer'), text('rx-buyerState')],
           ['Cliente Fictícia', '11144477735', 'RFB', 'PR']);
       expect(find.byKey(const Key('rx-customer-message')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('rx-patient-customer')));
       await tester.tap(find.byKey(const Key('rx-patient-customer')));
       await tester.pump();
       expect(text('rx-patientName'), 'Cliente Fictícia');

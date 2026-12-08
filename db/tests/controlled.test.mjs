@@ -213,9 +213,10 @@ describe('venda de controlado', () => {
   });
 
   it('alertas: sem dados, farmacêutico sem permissão, receita vencida ou futura, tipo errado', async () => {
+    const nobody = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Sem perfil ${tag()}`])).rows[0];
     const cases = [
       [sale({ product: b1, batch: batchL1 }), ['controlled_missing']],
-      [sale({ product: b1, batch: batchL1, controlled: complete({ pharmacist_id: operator.id }) }), ['controlled_release']],
+      [sale({ product: b1, batch: batchL1, controlled: complete({ pharmacist_id: nobody.id }) }), ['controlled_release']],
       [sale({ product: b1, batch: batchL1, controlled: complete({ prescription_date: day(-31) }) }), ['prescription_expired']],
       [sale({ product: b1, batch: batchL1, controlled: complete({ prescription_date: day(2) }) }), ['prescription_expired']],
       [sale({ product: b1, batch: batchL1, controlled: complete({ prescription_type: 'special_control', prescription_number: null }) }), ['prescription_type']],
@@ -224,6 +225,19 @@ describe('venda de controlado', () => {
     const results = await push(cases.map(([payload]) => ['sale', payload]));
     expect(results.every((r) => r.status === 'applied')).toBe(true);
     for (const [payload, expected] of cases) expect(await alertsOf(payload)).toEqual(expected);
+  });
+
+  it('receita completa no nome do vendedor: sem alerta; pendente só o farmacêutico, e pode levar o lote', async () => {
+    const bySeller = sale({ product: b1, batch: batchL1, controlled: complete({ pharmacist_id: operator.id, buyer_name: 'Comprador do Vendedor' }) });
+    const pendingSeller = sale({ product: b1, batch: batchL1, controlled: { id: uuidV7(), status: 'pending', pharmacist_id: operator.id, pending_reason: 'Receita incompleta: falta o documento do comprador.' } });
+    const pendingPharmacist = sale({ product: b1, batch: batchL1, controlled: { id: uuidV7(), status: 'pending', pharmacist_id: pharmacist.id, pending_reason: 'Receita incompleta: falta o documento do comprador.' } });
+    const results = await push([['sale', bySeller], ['sale', pendingSeller], ['sale', pendingPharmacist]]);
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied', 'applied']);
+    expect(await alertsOf(bySeller)).toEqual([]);
+    expect((await alertsOf(pendingSeller)).sort()).toEqual(['controlled_pending', 'controlled_release']);
+    expect(await alertsOf(pendingPharmacist)).toEqual(['controlled_pending']);
+    const row = (await ownerPool.query('SELECT status, batch_id FROM controlled_dispensing WHERE sale_id = $1', [pendingPharmacist.id])).rows[0];
+    expect(row).toEqual({ status: 'pending', batch_id: batchL1 });
   });
 
   it('farmacêutico de outro grupo não vale', async () => {

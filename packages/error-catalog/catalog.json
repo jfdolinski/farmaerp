@@ -6919,5 +6919,13 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA288": {
+    "message": "A receita está incompleta: só o farmacêutico pode liberar a venda assim.",
+    "action": "Complete os campos marcados ou chame o farmacêutico para digitar o código e o PIN. A venda fica com os dados do SNGPC pendentes.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

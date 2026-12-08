@@ -664,6 +664,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça a quem tem a permissão Atualizar o PDV.',
     retryable: false,
   ),
+  'FA288': ErrorCatalogEntry(
+    code: 'FA288',
+    message: 'A receita está incompleta: só o farmacêutico pode liberar a venda assim.',
+    action: 'Complete os campos marcados ou chame o farmacêutico para digitar o código e o PIN. A venda fica com os dados do SNGPC pendentes.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

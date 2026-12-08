@@ -251,8 +251,9 @@ class ControlledRelease {
     );
   }
 
-  /// Venda liberada sem saldo em lote: os dados do SNGPC são completados depois, na retaguarda.
-  factory ControlledRelease.pending({required String reason, required LocalUserRef pharmacist}) {
+  /// Venda liberada pelo farmacêutico sem saldo em lote ou com a receita incompleta: os dados do
+  /// SNGPC são completados depois, na retaguarda. Com a receita incompleta, o lote já vai escolhido.
+  factory ControlledRelease.pending({required String reason, required LocalUserRef pharmacist, ControlledBatch? batch}) {
     final text = reason.trim();
     if (text.isEmpty || text.length > 500) throw const PosException('FA986');
     return ControlledRelease._(
@@ -260,6 +261,7 @@ class ControlledRelease {
       pharmacistId: pharmacist.id,
       pharmacistName: pharmacist.name,
       pendingReason: text,
+      batch: batch,
     );
   }
 
@@ -342,7 +344,7 @@ class ControlledRelease {
     String text(String key) => json[key]?.toString() ?? '';
     try {
       if (json['status'] == 'pending') {
-        return ControlledRelease.pending(reason: text('pending_reason'), pharmacist: pharmacist);
+        return ControlledRelease.pending(reason: text('pending_reason'), pharmacist: pharmacist, batch: batch);
       }
       if (batch == null) return null;
       final type = PrescriptionType.values.where((t) => t.code == json['prescription_type']).firstOrNull;
@@ -402,6 +404,28 @@ class ControlledRelease {
     };
   }
 }
+
+/// Nome de cada campo da receita, para dizer o que falta ("Receita incompleta: falta ...").
+const prescriptionFieldLabels = {
+  'number': 'número da receita',
+  'date': 'data da receita',
+  'prescriberName': 'nome do prescritor',
+  'prescriberCouncil': 'conselho do prescritor',
+  'prescriberNumber': 'número do prescritor no conselho',
+  'prescriberState': 'UF do prescritor',
+  'buyerName': 'nome do comprador',
+  'buyerDocumentType': 'tipo de documento do comprador',
+  'buyerDocument': 'documento do comprador',
+  'buyerIssuer': 'órgão emissor',
+  'buyerState': 'UF do comprador',
+  'patientName': 'nome do paciente',
+  'patientAge': 'idade do paciente',
+  'patientSex': 'sexo do paciente',
+};
+
+/// O que falta na receita, em palavras (para o motivo da pendência e para a tela).
+String missingPrescriptionText(Map<String, String> errors) =>
+    [for (final key in errors.keys) prescriptionFieldLabels[key] ?? key].join(', ');
 
 /// Quem liberou (só o que o item precisa guardar).
 typedef LocalUserRef = ({String id, String name});
