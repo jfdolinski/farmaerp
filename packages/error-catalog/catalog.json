@@ -496,7 +496,11 @@
       "purchase_order_event_id_uuid_v7_check",
       "purchase_request_id_uuid_v7_check",
       "purchase_request_event_id_uuid_v7_check",
-      "web_access_link_id_uuid_v7_check"
+      "web_access_link_id_uuid_v7_check",
+      "expense_type_id_uuid_v7_check",
+      "expense_id_uuid_v7_check",
+      "expense_allocation_id_uuid_v7_check",
+      "expense_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6731,5 +6735,80 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA265": {
+    "message": "Os dados da despesa são inválidos.",
+    "action": "Confira o tipo, o fornecedor, o mês de competência, o valor e as parcelas (vencimento e valor de cada uma).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_description_check",
+      "expense_document_number_check",
+      "expense_competence_check",
+      "expense_amount_check",
+      "expense_status_check",
+      "expense_cancel_reason_check",
+      "expense_cancel_check",
+      "expense_allocation_percent_check",
+      "expense_allocation_amount_check",
+      "expense_event_kind_check",
+      "purchase_payable_origin_check",
+      "purchase_payable_expense_line_key"
+    ]
+  },
+  "FA266": {
+    "message": "O rateio entre as filiais precisa fechar o total da despesa.",
+    "action": "Ajuste os percentuais das filiais para somar 100 e não repita a mesma filial.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_allocation_branch_key"
+    ]
+  },
+  "FA267": {
+    "message": "As parcelas precisam somar o valor da despesa.",
+    "action": "Confira o valor de cada parcela: a soma tem de ser igual ao valor total da despesa.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA268": {
+    "message": "Esta despesa tem parcela paga e não pode ser cancelada.",
+    "action": "Estorne a baixa no contas a pagar e cancele a despesa de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA269": {
+    "message": "Esta despesa já foi cancelada.",
+    "action": "Atualize a tela para ver a situação atual.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA270": {
+    "message": "Já existe um tipo de despesa com este nome.",
+    "action": "Use outro nome ou reative o tipo que já existe.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_type_name_key"
+    ]
+  },
+  "FA271": {
+    "message": "Os dados do tipo de despesa são inválidos.",
+    "action": "Informe um nome de até 60 caracteres.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_type_name_check"
+    ]
   }
 }

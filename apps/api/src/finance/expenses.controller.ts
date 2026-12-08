@@ -1,0 +1,153 @@
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { SessionGuard } from '../auth/session.guard.js';
+import { asBody, requireUuid, type Body } from '../common/parse.js';
+import { DatabaseService } from '../database.service.js';
+import { AppError } from '../observability/app-error.js';
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const STATUSES = new Set(['active', 'open', 'paid', 'cancelled', 'all']);
+
+/** Valor com até 2 casas (número ou texto "12.34"). */
+function decimal(value: unknown, code: 'FA265' | 'FA266'): number {
+  const number = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,13}(\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(number)) throw new AppError(code);
+  return number;
+}
+/** Texto opcional de até [max] caracteres; vazio vale ausente. */
+function text(body: Body, field: string, max: number): string | null {
+  const value = body[field];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.length > max) throw new AppError('FA265');
+  return value.trim() || null;
+}
+function list(value: unknown, max: number): Body[] {
+  if (!Array.isArray(value) || value.length > max) throw new AppError('FA265');
+  return value.map((item) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new AppError('FA265');
+    return item as Body;
+  });
+}
+
+/** Despesas: lista do mês com os resumos, lançamento e cancelamento. Regras e permissões no banco. */
+@Controller('admin/expenses')
+@UseGuards(SessionGuard)
+export class ExpensesController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  list(
+    @Query('month') month?: string,
+    @Query('branch') branch?: string,
+    @Query('type') type?: string,
+    @Query('supplier') supplier?: string,
+    @Query('status') status?: string,
+  ) {
+    if (month !== undefined && month !== '' && !MONTH.test(month)) throw new AppError('FA005');
+    if (status !== undefined && status !== '' && !STATUSES.has(status)) throw new AppError('FA005');
+    const filters = {
+      month: month || undefined,
+      branch: branch ? requireUuid(branch) : undefined,
+      type: type ? requireUuid(type) : undefined,
+      supplier: supplier ? requireUuid(supplier) : undefined,
+      status: status || undefined,
+    };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
+  /** Tipos, filiais, fornecedores e o que a pessoa pode fazer. */
+  @Get('options')
+  options() {
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.expense_options() AS x')).rows[0].x,
+    );
+  }
+
+  /**
+   * Lança a despesa: branch, type, supplier, description, document, competence (aaaa-mm), amount,
+   * installments [{dueDate, amount, number}], allocations [{branch, percent}] e paid {paidOn, method}.
+   */
+  @Post()
+  @HttpCode(201)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async create(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    if (typeof body.competence !== 'string' || !MONTH.test(body.competence)) throw new AppError('FA265');
+    const installments = list(body.installments, 120).map((item) => {
+      if (typeof item.dueDate !== 'string' || !DAY.test(item.dueDate)) throw new AppError('FA265');
+      return { dueDate: item.dueDate, amount: decimal(item.amount, 'FA265'), number: text(item, 'number', 60) };
+    });
+    const allocations = body.allocations === undefined || body.allocations === null ? [] : list(body.allocations, 200).map((item) => {
+      if (typeof item.branch !== 'string') throw new AppError('FA265');
+      return { branch: requireUuid(item.branch), percent: decimal(item.percent, 'FA266') };
+    });
+    let paid: { paidOn: string; method: string } | null = null;
+    if (body.paid !== undefined && body.paid !== null) {
+      const raw = asBody(body.paid);
+      if (typeof raw.paidOn !== 'string' || !DAY.test(raw.paidOn) || typeof raw.method !== 'string' || raw.method.length > 20) throw new AppError('FA659');
+      paid = { paidOn: raw.paidOn, method: raw.method };
+    }
+    const data = {
+      branch: requireUuid(body.branch),
+      type: requireUuid(body.type),
+      supplier: requireUuid(body.supplier),
+      description: text(body, 'description', 200),
+      document: text(body, 'document', 60),
+      competence: body.competence,
+      amount: decimal(body.amount, 'FA265'),
+      installments,
+      allocations,
+      paid,
+    };
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.create_expense($1::jsonb) AS id', [JSON.stringify(data)]);
+      return { id: rows[0].id };
+    });
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async cancel(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const expenseId = requireUuid(id);
+    const { reason } = asBody(rawBody);
+    if (typeof reason !== 'string' || reason.length > 300) throw new AppError('FA302');
+    await this.database.withContext((client) => client.query('SELECT app.cancel_expense($1, $2)', [expenseId, reason]));
+    return { status: 'ok' };
+  }
+}
+
+/** Tipos de despesa do grupo: cria e altera (nome e ativo). A lista vem em admin/expenses/options. */
+@Controller('admin/expense-types')
+@UseGuards(SessionGuard)
+export class ExpenseTypesController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  private async save(id: string | null, rawBody: unknown) {
+    const body = asBody(rawBody);
+    if (typeof body.name !== 'string' || body.name.length > 200) throw new AppError('FA271');
+    if (body.isActive !== undefined && typeof body.isActive !== 'boolean') throw new AppError('FA271');
+    const data = { name: body.name, ...(body.isActive === undefined ? {} : { isActive: body.isActive }) };
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.save_expense_type($1, $2::jsonb) AS id', [id, JSON.stringify(data)]);
+      return { id: rows[0].id };
+    });
+  }
+
+  @Post()
+  @HttpCode(201)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  create(@RequestBody() rawBody: unknown) {
+    return this.save(null, rawBody);
+  }
+
+  @Post(':id')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  update(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    return this.save(requireUuid(id), rawBody);
+  }
+}

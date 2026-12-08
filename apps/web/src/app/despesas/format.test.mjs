@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addMonths, centsInput, centsText, monthText, shiftMonth, splitInstallments, toCents, toHundredths } from "./format.ts";
+
+test("valor digitado vira centavos", () => {
+  assert.equal(toCents("1.234,56"), 123456);
+  assert.equal(toCents("1234.5"), 123450);
+  assert.equal(toCents(" 10 "), 1000);
+  assert.equal(toCents("0,29"), 29);
+  assert.equal(toCents("0"), null);
+  assert.equal(toCents("-5"), null);
+  assert.equal(toCents("10,123"), null);
+  assert.equal(toCents("abc"), null);
+  assert.equal(centsText(123405), "1234.05");
+  assert.equal(centsInput(900), "9,00");
+});
+
+test("parcelas mensais: a última fica com a sobra e o mês curto vai para o último dia", () => {
+  assert.deepEqual(splitInstallments(10000, 3, "2026-01-31"), [
+    { dueDate: "2026-01-31", cents: 3333 },
+    { dueDate: "2026-02-28", cents: 3333 },
+    { dueDate: "2026-03-31", cents: 3334 },
+  ]);
+  assert.deepEqual(splitInstallments(5000, 1, "2026-12-10"), [{ dueDate: "2026-12-10", cents: 5000 }]);
+  assert.equal(splitInstallments(100, 0, "2026-01-01").length, 1);
+  assert.equal(splitInstallments(100, 500, "2026-01-01").length, 120);
+  assert.equal(addMonths("2026-11-15", 2), "2027-01-15");
+  assert.equal(addMonths("2028-01-30", 1), "2028-02-29");
+});
+
+test("meses e percentuais", () => {
+  assert.equal(monthText("2026-03"), "março de 2026");
+  assert.equal(shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(shiftMonth("2026-01", -1), "2025-12");
+  assert.equal(toHundredths("33,33"), 3333);
+  assert.equal(toHundredths("100"), 10000);
+  assert.equal(toHundredths("0"), null);
+  assert.equal(toHundredths("100,01"), null);
+  assert.equal(toHundredths("1,234"), null);
+});

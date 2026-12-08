@@ -19,9 +19,14 @@ export interface PayableRow {
   id: string;
   branch_id: string;
   branch_name: string;
-  invoice_id: string;
-  invoice_number: number;
-  invoice_series: number;
+  /** Origem do título: a nota de compra ou a despesa (um dos dois vem preenchido). */
+  invoice_id: string | null;
+  invoice_number: number | null;
+  invoice_series: number | null;
+  expense_id: string | null;
+  expense_type: string | null;
+  expense_description: string | null;
+  expense_competence: string | null;
   supplier_id: string | null;
   supplier_name: string;
   line: number;
