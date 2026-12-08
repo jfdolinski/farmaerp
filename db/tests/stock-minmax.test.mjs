@@ -260,3 +260,193 @@ describe('mínimo e máximo', () => {
     await expect(asUser(a.admin, 'SELECT app.fill_stock_coverage_rules($1::jsonb)', [JSON.stringify({ ...custom, aMin: 9 })])).rejects.toSatisfy(hasCode('FA254'));
   });
 });
+
+describe('gravar o mínimo e o máximo (fase 4)', () => {
+  const level = async (product, branch = a.branch1.id) =>
+    (await ownerPool.query('SELECT minimum, maximum, locked, calculated_minimum, calculated_maximum, curve, min_days, max_days, average::float8 AS average FROM product_stock_level WHERE branch_id = $1 AND product_id = $2 AND deleted_at IS NULL', [branch, product])).rows[0] ?? null;
+  const events = async (product) =>
+    (await ownerPool.query('SELECT from_minimum, from_maximum, to_minimum, to_maximum, reason FROM product_stock_level_event WHERE product_id = $1 ORDER BY occurred_at, created_at, id', [product])).rows;
+  const settings = async (user = a.admin, branch = a.branch1.id) => (await asUser(user, 'SELECT app.stock_minmax_settings($1) AS r', [branch]))[0].r;
+  const preview = async (user = a.admin) => (await asUser(user, 'SELECT app.stock_minmax_preview($1) AS r', [a.branch1.id]))[0].r;
+  const save = async (user = a.admin) => (await asUser(user, 'SELECT app.stock_minmax_save($1) AS r', [a.branch1.id]))[0].r;
+  const lock = (product, data, user = a.admin, branch = a.branch1.id) =>
+    asUser(user, 'SELECT app.set_product_stock_lock($1, $2, $3::jsonb)', [branch, product, data === null ? null : JSON.stringify(data)]);
+  const worker = async (at) => {
+    const client = await appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.worker', 'abc', true)");
+      const { rows } = await client.query('SELECT app.product_abc_run_due($1) AS r', [at]);
+      await client.query('COMMIT');
+      return rows[0].r;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
+  beforeAll(async () => {
+    // Parâmetros oficiais iguais aos da simulação: 30 dias, aberto todos os dias; a curva não muda sozinha.
+    await asUser(a.admin, 'SELECT app.set_product_abc_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify(
+      { periodDays: 30, aMin: 10, bMin: 5, cMin: 2, dMin: 0.01, aIntervalDays: 365, bIntervalDays: 365, cIntervalDays: 365, dIntervalDays: 365 })]);
+    await asUser(a.admin, 'SELECT app.set_branch_calendar($1, $2::jsonb)', [a.branch1.id, JSON.stringify(OPEN)]);
+    await setRule(null, subMain, DAYS);
+  });
+
+  it('antes de gravar: padrões, rotina desligada e a prévia do que muda', async () => {
+    expect(await settings()).toMatchObject({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false, lastRunAt: null, canManage: true, saved: 0, locked: 0 });
+    const before = await preview();
+    expect(before).toMatchObject({ periodTo: dayOf(1), periodFrom: dayOf(30), changed: before.new, removed: 0, up: 0, down: 0, locked: 0 });
+    expect(before.new).toBe(before.total);
+    expect(before.total).toBeGreaterThanOrEqual(4);
+    expect(await level(pA)).toBeNull();
+  });
+
+  it('grava a mesma conta da simulação, com histórico, e liga a rotina', async () => {
+    const simulated = await simulate();
+    const result = await save();
+    expect(result).toMatchObject({ changed: result.new, removed: 0, up: 0, down: 0 });
+    expect(await level(pA)).toMatchObject({ minimum: 15, maximum: 30, locked: false, calculated_minimum: 15, calculated_maximum: 30, curve: 'A', min_days: 5, max_days: 10, average: 90 });
+    expect(await level(pD)).toMatchObject({ minimum: 5, maximum: 9 });
+    expect(await level(pBig)).toMatchObject({ minimum: 6, maximum: 12 });
+    for (const item of simulated.products.filter((product) => product.minimum !== null)) {
+      expect(await level(item.id)).toMatchObject({ minimum: item.minimum, maximum: item.maximum });
+    }
+    // Sem curva: não ganha registro.
+    expect(await level(pNoCurve)).toBeNull();
+    expect(await events(pA)).toEqual([{ from_minimum: null, from_maximum: null, to_minimum: 15, to_maximum: 30, reason: 'save' }]);
+    const after = await settings();
+    expect(after).toMatchObject({ autoEnabled: true, saved: result.total, locked: 0 });
+    expect(after.lastRunAt).not.toBeNull();
+    // A simulação mostra o gravado ao lado; gravar de novo não muda nada nem repete o histórico.
+    expect(row(await simulate(), pA)).toMatchObject({ minimum: 15, savedMinimum: 15, savedMaximum: 30, locked: false });
+    expect(await preview()).toMatchObject({ changed: 0, new: 0 });
+    expect(await save()).toMatchObject({ changed: 0 });
+    expect(await events(pA)).toHaveLength(1);
+  });
+
+  it('mudou a conta: a prévia conta quem sobe e quem desce e a gravação registra', async () => {
+    await setRule(null, subMain, { ...DAYS, aMin: 10, aMax: 20, dMin: 3, dMax: 6 });
+    expect(await preview()).toMatchObject({ up: 2, down: 1, new: 0, removed: 0, changed: 3 });
+    expect(await save()).toMatchObject({ up: 2, down: 1, changed: 3 });
+    expect(await level(pA)).toMatchObject({ minimum: 30, maximum: 60 });
+    expect(await level(pD)).toMatchObject({ minimum: 1, maximum: 2 });
+    expect((await events(pD)).at(-1)).toEqual({ from_minimum: 5, from_maximum: 9, to_minimum: 1, to_maximum: 2, reason: 'save' });
+    // Subcategoria fica sem dias: o produto fica sem mínimo e máximo, mas o registro continua.
+    await place(pD, await category(middle, 3, 'Vazia'));
+    expect(await preview()).toMatchObject({ removed: 1, changed: 1 });
+    await save();
+    expect(await level(pD)).toMatchObject({ minimum: null, maximum: null, calculated_minimum: null });
+    expect((await events(pD)).at(-1)).toMatchObject({ to_minimum: null, to_maximum: null });
+    await place(pD, subMain);
+    await setRule(null, subMain, DAYS);
+    await save();
+    expect(await level(pA)).toMatchObject({ minimum: 15, maximum: 30 });
+  });
+
+  it('trava manual: a conta não mexe no travado; destravar volta ao calculado', async () => {
+    await lock(pA, { minimum: 40, maximum: 80 });
+    expect(await level(pA)).toMatchObject({ minimum: 40, maximum: 80, locked: true, calculated_minimum: 15, calculated_maximum: 30 });
+    expect((await events(pA)).at(-1)).toEqual({ from_minimum: 15, from_maximum: 30, to_minimum: 40, to_maximum: 80, reason: 'lock' });
+    await setRule(null, subMain, { ...DAYS, aMin: 6, aMax: 12 });
+    expect(await preview()).toMatchObject({ locked: 1 });
+    const count = (await events(pA)).length;
+    await save();
+    expect(await level(pA)).toMatchObject({ minimum: 40, maximum: 80, locked: true, calculated_minimum: 18, calculated_maximum: 36 });
+    expect(await events(pA)).toHaveLength(count);
+    expect(row(await simulate(), pA)).toMatchObject({ minimum: 18, savedMinimum: 40, savedMaximum: 80, locked: true });
+    expect(await settings()).toMatchObject({ locked: 1 });
+    await lock(pA, null);
+    expect(await level(pA)).toMatchObject({ minimum: 18, maximum: 36, locked: false });
+    expect((await events(pA)).at(-1)).toEqual({ from_minimum: 40, from_maximum: 80, to_minimum: 18, to_maximum: 36, reason: 'unlock' });
+    await lock(pA, null);
+    expect(await events(pA)).toHaveLength(count + 1);
+    // Produto que nunca teve conta também pode ser travado; destravado, fica sem mínimo e máximo.
+    await lock(pNoCurve, { minimum: 0, maximum: 3 });
+    expect(await level(pNoCurve)).toMatchObject({ minimum: 0, maximum: 3, locked: true, calculated_minimum: null });
+    await save();
+    expect(await level(pNoCurve)).toMatchObject({ minimum: 0, maximum: 3, locked: true });
+    await lock(pNoCurve, null);
+    expect(await level(pNoCurve)).toMatchObject({ minimum: null, maximum: null, locked: false });
+    await setRule(null, subMain, DAYS);
+    await save();
+  });
+
+  it('recusa valores inválidos (FA255, FA253) e quem não pode (FA002)', async () => {
+    for (const data of [{ minimum: 5 }, { minimum: 9, maximum: 5 }, { minimum: -1, maximum: 5 }, { minimum: 1.5, maximum: 5 }, { minimum: '1', maximum: 5 }, { minimum: 1, maximum: 10000000 }, []]) {
+      await expect(lock(pA, data)).rejects.toSatisfy(hasCode('FA255'));
+    }
+    const foreign = (await asUser(b.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Outro ${tag()}`, barcode: gtin() })]))[0].id;
+    await expect(lock(foreign, { minimum: 1, maximum: 2 })).rejects.toSatisfy(hasCode('FA255'));
+    const set = (data, user = a.admin) => asUser(user, 'SELECT app.set_stock_minmax_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify(data)]);
+    const GOOD = { sensitivity: 3, floor: 10, minSales: 5, autoEnabled: true };
+    for (const data of [{ ...GOOD, sensitivity: 1 }, { ...GOOD, floor: 0 }, { ...GOOD, minSales: 2 }, { ...GOOD, autoEnabled: 'sim' }, { sensitivity: 3, floor: 10, minSales: 5 }]) {
+      await expect(set(data)).rejects.toSatisfy(hasCode('FA253'));
+    }
+    for (const user of [a.oneBranchUser, b.admin]) {
+      await expect(save(user)).rejects.toSatisfy(hasCode('FA002'));
+      await expect(preview(user)).rejects.toSatisfy(hasCode('FA002'));
+      await expect(lock(pA, { minimum: 1, maximum: 2 }, user)).rejects.toSatisfy(hasCode('FA002'));
+      await expect(set(GOOD, user)).rejects.toSatisfy(hasCode('FA002'));
+    }
+    await expect(settings(b.admin)).rejects.toSatisfy(hasCode('FA002'));
+    // O gerente da filial grava e trava nela.
+    await lock(pSlow, { minimum: 2, maximum: 4 }, manager);
+    await lock(pSlow, null, manager);
+    expect(await save(manager)).toMatchObject({ changed: 0 });
+    const seen = await asUser(b.admin, 'SELECT count(*)::int AS n FROM v_product_stock_level WHERE product_id = $1', [pA]);
+    expect(seen[0].n).toBe(0);
+  });
+
+  it('o corte gravado entra na conta: com piso menor, mais vendas saem da média', async () => {
+    // pA vende de 9 em 9: com piso 5 e sensibilidade 2 nada muda (limite 18). pBig continua sem a venda de 10.000.
+    await asUser(a.admin, 'SELECT app.set_stock_minmax_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ sensitivity: 50, floor: 999999, minSales: 5, autoEnabled: true })]);
+    expect(await settings()).toMatchObject({ sensitivity: 50, floor: 999999, minSales: 5, autoEnabled: true });
+    // Com o piso lá em cima, a venda de 10.000 volta a contar: média 10.035 → 10035 ÷ 30 × 5 = 1672,5 → 1673.
+    expect(await preview()).toMatchObject({ up: 1, changed: 1 });
+    await save();
+    expect(await level(pBig)).toMatchObject({ minimum: 1673, maximum: 3345, average: 10035 });
+    await asUser(a.admin, 'SELECT app.set_stock_minmax_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: true })]);
+    await save();
+    expect(await level(pBig)).toMatchObject({ minimum: 6, maximum: 12 });
+  });
+
+  it('rotina: refaz o mínimo e o máximo quando a curva é recalculada, só com a rotina ligada', async () => {
+    await setRule(null, subMain, { ...DAYS, aMin: 7, aMax: 14 });
+    // "Recalcular agora" com a rotina ligada: a curva de pA continua A (média 90) e o mínimo acompanha os dias novos.
+    await asUser(a.admin, 'SELECT app.product_abc_recalculate_now($1)', [a.branch1.id]);
+    expect(await level(pA)).toMatchObject({ minimum: 21, maximum: 42, curve: 'A' });
+    expect((await events(pA)).at(-1)).toMatchObject({ to_minimum: 21, to_maximum: 42, reason: 'routine' });
+    // Rotina desligada: o recálculo não mexe no gravado.
+    await asUser(a.admin, 'SELECT app.set_stock_minmax_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false })]);
+    await setRule(null, subMain, DAYS);
+    await asUser(a.admin, 'SELECT app.product_abc_recalculate_now($1)', [a.branch1.id]);
+    expect(await level(pA)).toMatchObject({ minimum: 21, maximum: 42 });
+    // Rotina de hora em hora: religada, roda quando alguma curva da filial vence.
+    await asUser(a.admin, 'SELECT app.set_stock_minmax_settings($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: true })]);
+    await ownerPool.query('UPDATE product_abc_setting SET a_ran_at = now() - interval \'400 days\' WHERE branch_id = $1', [a.branch1.id]);
+    const ran = await worker(new Date());
+    expect(ran.runs).toBeGreaterThanOrEqual(1);
+    expect(await level(pA)).toMatchObject({ minimum: 15, maximum: 30 });
+    expect((await events(pA)).at(-1)).toMatchObject({ reason: 'routine' });
+    // Filial que nunca gravou continua sem nada.
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM product_stock_level WHERE branch_id = $1', [a.branch2.id])).rows[0].n).toBe(0);
+  });
+
+  it('cadastro do produto e lista por curva mostram o gravado', async () => {
+    const levels = await asUser(a.admin, 'SELECT * FROM app.product_stock_levels($1)', [pA]);
+    const here = levels.find((item) => item.branch_id === a.branch1.id);
+    expect(here).toMatchObject({ minimum: 15, maximum: 30, locked: false, curve: 'A', min_days: 5, max_days: 10, can_manage: true });
+    expect(Number(here.stock)).toBe(12);
+    expect(here.history[0]).toMatchObject({ reason: 'routine', toMinimum: 15, toMaximum: 30 });
+    expect(here.history.length).toBeLessThanOrEqual(10);
+    expect(levels.find((item) => item.branch_id === a.branch2.id)).toMatchObject({ minimum: null, locked: false, history: [] });
+    expect(await asUser(b.admin, 'SELECT * FROM app.product_stock_levels($1)', [pA])).toEqual([]);
+    const listed = await asUser(a.admin, 'SELECT * FROM app.product_abc_products($1, $2, NULL)', [a.branch1.id, 'A']);
+    const found = listed.find((item) => item.product_id === pA);
+    expect(found).toMatchObject({ minimum: 15, maximum: 30, locked: false });
+    expect(Number(found.stock)).toBe(12);
+  });
+});

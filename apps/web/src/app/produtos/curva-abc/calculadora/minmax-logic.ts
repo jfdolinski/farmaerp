@@ -43,6 +43,9 @@ export interface MinMaxProduct {
   maximum: number | null;
   stock: number;
   status: MinMaxStatus;
+  savedMinimum: number | null;
+  savedMaximum: number | null;
+  locked: boolean;
 }
 
 export interface MinMaxSimulation {
@@ -140,3 +143,63 @@ export function stockText(product: MinMaxProduct): string {
   if (product.status === "above") return `${stock} Sobram ${decimal(product.stock - product.maximum, 3)} acima do máximo.`;
   return `${stock} Está entre o mínimo e o máximo.`;
 }
+
+/** Corte das vendas atípicas e rotina do mínimo e máximo gravados na filial. */
+export interface MinMaxSettings {
+  sensitivity: number;
+  floor: number;
+  minSales: number;
+  autoEnabled: boolean;
+  lastRunAt: string | null;
+  canManage: boolean;
+  saved: number;
+  locked: number;
+}
+
+/** O que a gravação mudaria (ou mudou). */
+export interface MinMaxChange {
+  periodFrom?: string;
+  periodTo?: string;
+  total: number;
+  changed: number;
+  new: number;
+  removed: number;
+  up: number;
+  down: number;
+  locked: number;
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** A prévia (ou o resultado) da gravação, em palavras. `done` troca o tempo do verbo. */
+export function changeSummary(change: MinMaxChange, done: boolean): string {
+  const locked = change.locked > 0 ? ` ${plural(change.locked, "produto travado fica", "produtos travados ficam")} como ${change.locked === 1 ? "está" : "estão"}.` : "";
+  if (change.changed === 0) {
+    return `${done ? "Nada mudou" : "Nada muda"}: o gravado já é igual à conta de agora (${plural(change.total, "produto", "produtos")} com mínimo e máximo).${locked}`;
+  }
+  const parts = [
+    change.new > 0 ? plural(change.new, "ganha mínimo e máximo", "ganham mínimo e máximo") : "",
+    change.up > 0 ? plural(change.up, "sobe", "sobem") : "",
+    change.down > 0 ? plural(change.down, "desce", "descem") : "",
+    change.removed > 0 ? plural(change.removed, "fica sem mínimo e máximo", "ficam sem mínimo e máximo") : "",
+  ].filter(Boolean);
+  const head = done ? plural(change.changed, "produto mudou", "produtos mudaram") : plural(change.changed, "produto muda", "produtos mudam");
+  return `${head}: ${parts.join(", ")}.${locked}`;
+}
+
+/** O gravado do produto: "15 a 30", "40 a 80 (travado)" ou "—". */
+export function savedText(minimum: number | null, maximum: number | null, locked: boolean): string {
+  if (minimum === null || maximum === null) return "—";
+  return `${decimal(minimum, 0)} a ${decimal(maximum, 0)}${locked ? " (travado)" : ""}`;
+}
+
+/** Confere o mínimo e o máximo digitados para travar; devolve os números ou o que falta arrumar. */
+export function parseLock(minimum: string, maximum: string): { minimum: number; maximum: number } | { problem: string } {
+  if (!/^\d{1,7}$/.test(minimum.trim()) || !/^\d{1,7}$/.test(maximum.trim())) {
+    return { problem: "Informe o mínimo e o máximo em números inteiros, de 0 a 9.999.999." };
+  }
+  if (Number(minimum) > Number(maximum)) return { problem: "O mínimo não pode passar do máximo." };
+  return { minimum: Number(minimum), maximum: Number(maximum) };
+}
+
+export const REASON_LABELS: Record<string, string> = { save: "gravado", routine: "rotina", lock: "travado", unlock: "destravado" };

@@ -508,6 +508,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use de 1 a 365 dias em cada curva, com o mínimo até o máximo, e escolha uma subcategoria.',
     retryable: false,
   ),
+  'FA255': ErrorCatalogEntry(
+    code: 'FA255',
+    message: 'O estoque mínimo e máximo informado é inválido.',
+    action: 'Informe números inteiros de 0 a 9.999.999, com o mínimo até o máximo.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

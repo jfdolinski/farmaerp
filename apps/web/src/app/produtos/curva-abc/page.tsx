@@ -30,6 +30,10 @@ interface AbcProduct {
   working_days: string;
   monthly_average: string;
   calculated_at: string;
+  minimum: number | null;
+  maximum: number | null;
+  locked: boolean;
+  stock: string;
 }
 
 interface HolidayRow {
@@ -328,6 +332,9 @@ async function ProductAbcData({ searchParams, user }: { searchParams: Search; us
                       <th>Vendido no período</th>
                       <th>Dias úteis</th>
                       <th>Média mensal</th>
+                      <th>Mínimo</th>
+                      <th>Máximo</th>
+                      <th>Estoque</th>
                       <th>Calculado em</th>
                     </tr>
                   </thead>
@@ -342,6 +349,9 @@ async function ProductAbcData({ searchParams, user }: { searchParams: Search; us
                         <td>{decimal(row.quantity, 3)}</td>
                         <td>{decimal(row.working_days, 1)}</td>
                         <td>{decimal(row.monthly_average)}</td>
+                        <td>{row.minimum === null ? "—" : `${row.minimum}${row.locked ? " (travado)" : ""}`}</td>
+                        <td>{row.maximum ?? "—"}</td>
+                        <td>{decimal(row.stock, 3)}</td>
                         <td>{when(row.calculated_at)}</td>
                       </tr>
                     ))}

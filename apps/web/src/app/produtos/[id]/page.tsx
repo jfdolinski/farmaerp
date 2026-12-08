@@ -17,6 +17,7 @@ import {
 import { PriceSheet } from "../price-sheet";
 import { BarcodeRow, BarcodeTable, EditProductForm, ProductStructure, ProductValues } from "../ui";
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
+import { StockLevel, type StockLevelRow } from "../curva-abc/calculadora/stock-level";
 import { type Pricing, PricingHistory } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
@@ -181,7 +182,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   // O histórico vem do mais novo para o mais antigo: o primeiro sem filial é o preço da rede.
   const networkPrice = product.prices.find((event) => event.branch_id === null)?.price ?? null;
 
-  const [productSuppliers, supplierOptions, averageCosts, stock, pricing, abcCurves] = await Promise.all([
+  const [productSuppliers, supplierOptions, averageCosts, stock, pricing, abcCurves, stockLevels] = await Promise.all([
     tab === "fornecedores" && canSeeSuppliers
       ? apiFetch<ProductSupplierRow[]>(`/admin/products/${productPath}/suppliers`)
       : null,
@@ -194,6 +195,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
       : null,
     tab === "precos" ? apiFetch<Pricing>(`/admin/products/${productPath}/pricing`) : null,
     tab === "estoque" ? apiFetch<AbcCurveRow[]>(`/admin/product-abc/products/${productPath}`) : null,
+    tab === "estoque" ? apiFetch<StockLevelRow[]>(`/admin/product-abc/stock-levels/${productPath}`) : null,
   ]);
 
   const query = typeof catalogo === "string" ? catalogo.trim() : "";
@@ -566,6 +568,28 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 )}
                 <p className={styles.hint}>
                   <Link href="/produtos/curva-abc">Ver a curva ABC da filial</Link>
+                </p>
+              </section>
+            )}
+
+            {stockLevels && (
+              <section className={styles.card}>
+                <h2>Estoque mínimo e máximo</h2>
+                {!stockLevels.ok && <ErrorNotice error={stockLevels.error} />}
+                {stockLevels.ok && (
+                  <ul className={styles.bullets}>
+                    {stockLevels.data.map((row) => (
+                      <StockLevel
+                        key={`${row.branch_id}:${row.minimum}:${row.maximum}:${row.locked}:${row.history.length}`}
+                        productId={product.id}
+                        row={row}
+                      />
+                    ))}
+                  </ul>
+                )}
+                <p className={styles.hint}>
+                  O mínimo e o máximo vêm da conta da filial (média limpa × dias de cobertura da curva). Travado à mão, o produto
+                  não é alterado pela conta. <Link href="/produtos/curva-abc/calculadora?aba=minmax">Ver a conta na calculadora</Link>
                 </p>
               </section>
             )}
