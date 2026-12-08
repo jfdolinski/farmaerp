@@ -568,6 +568,48 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Identifique o cliente e lance a encomenda de novo.',
     retryable: false,
   ),
+  'FA265': ErrorCatalogEntry(
+    code: 'FA265',
+    message: 'Os dados da despesa são inválidos.',
+    action: 'Confira o tipo, o fornecedor, o mês de competência, o valor e as parcelas (vencimento e valor de cada uma).',
+    retryable: false,
+  ),
+  'FA266': ErrorCatalogEntry(
+    code: 'FA266',
+    message: 'O rateio entre as filiais precisa fechar o total da despesa.',
+    action: 'Ajuste os percentuais das filiais para somar 100 e não repita a mesma filial.',
+    retryable: false,
+  ),
+  'FA267': ErrorCatalogEntry(
+    code: 'FA267',
+    message: 'As parcelas precisam somar o valor da despesa.',
+    action: 'Confira o valor de cada parcela: a soma tem de ser igual ao valor total da despesa.',
+    retryable: false,
+  ),
+  'FA268': ErrorCatalogEntry(
+    code: 'FA268',
+    message: 'Esta despesa tem parcela paga e não pode ser cancelada.',
+    action: 'Estorne a baixa no contas a pagar e cancele a despesa de novo.',
+    retryable: false,
+  ),
+  'FA269': ErrorCatalogEntry(
+    code: 'FA269',
+    message: 'Esta despesa já foi cancelada.',
+    action: 'Atualize a tela para ver a situação atual.',
+    retryable: false,
+  ),
+  'FA270': ErrorCatalogEntry(
+    code: 'FA270',
+    message: 'Já existe um tipo de despesa com este nome.',
+    action: 'Use outro nome ou reative o tipo que já existe.',
+    retryable: false,
+  ),
+  'FA271': ErrorCatalogEntry(
+    code: 'FA271',
+    message: 'Os dados do tipo de despesa são inválidos.',
+    action: 'Informe um nome de até 60 caracteres.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

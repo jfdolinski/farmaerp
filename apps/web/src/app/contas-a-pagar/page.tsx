@@ -40,7 +40,7 @@ async function PayablesContent({ searchParams }: { searchParams: SearchParams })
 }
 
 async function PayablesData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
-  if (!can(user, "purchases.view") && !can(user, "payables.pay")) {
+  if (!can(user, "purchases.view") && !can(user, "payables.pay") && !can(user, "expenses.view") && !can(user, "expenses.manage")) {
     return (
       <>
         <h1>Contas a pagar</h1>
@@ -57,6 +57,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
   if (param("filial")) query.set("branch", param("filial"));
   if (param("de")) query.set("from", param("de"));
   if (param("ate")) query.set("to", param("ate"));
+  if (param("fornecedor")) query.set("supplier", param("fornecedor"));
   const [result, branches] = await Promise.all([
     apiFetch<{ today: string; rows: PayableRow[] }>(`/admin/payables?${query.toString()}`),
     apiFetch<{ id: string; name: string }[]>("/admin/branches"),
@@ -67,7 +68,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
   const total = rows.reduce((sum, row) => sum + row.balance, 0);
   const overdue = rows.filter((row) => row.overdue).reduce((sum, row) => sum + row.balance, 0);
   const link = (changes: Record<string, string>) => {
-    const next = new URLSearchParams({ situacao: status, filial: param("filial"), de: param("de"), ate: param("ate"), ...changes });
+    const next = new URLSearchParams({ situacao: status, filial: param("filial"), de: param("de"), ate: param("ate"), fornecedor: param("fornecedor"), ...changes });
     for (const [key, value] of [...next.entries()]) if (!value) next.delete(key);
     return `/contas-a-pagar?${next.toString()}`;
   };
@@ -76,7 +77,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
     <>
       <h1>Contas a pagar</h1>
       <p className={styles.hint}>
-        Títulos das notas de entrada lançadas. A baixa registra o pagamento (parcial ou total); o estorno devolve o saldo e
+        Títulos das notas de entrada lançadas e das despesas. A baixa registra o pagamento (parcial ou total); o estorno devolve o saldo e
         fica registrado com o motivo.
       </p>
       <nav className={styles.inline} aria-label="Situação">
@@ -88,6 +89,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
       </nav>
       <form className={styles.inline} action="/contas-a-pagar">
         <input type="hidden" name="situacao" value={status} />
+        {param("fornecedor") && <input type="hidden" name="fornecedor" value={param("fornecedor")} />}
         <label>
           Filial
           <select name="filial" defaultValue={param("filial")}>
@@ -126,7 +128,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
                   <tr>
                     <th>Vencimento</th>
                     <th>Fornecedor</th>
-                    <th>Nota</th>
+                    <th>Origem</th>
                     <th>Valor</th>
                     <th>Saldo</th>
                     <th>Situação</th>
@@ -144,9 +146,16 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
                         <small className={styles.hint}> {row.branch_name}</small>
                       </td>
                       <td>
-                        <Link href={`/notas/${row.invoice_id}?aba=pagar`}>
-                          {row.invoice_number}/{row.invoice_series}
-                        </Link>
+                        {row.expense_id ? (
+                          <Link href={`/despesas?mes=${(row.expense_competence ?? "").slice(0, 7)}`}>
+                            Despesa: {row.expense_type}
+                            {row.expense_description && ` (${row.expense_description})`}
+                          </Link>
+                        ) : (
+                          <Link href={`/notas/${row.invoice_id}?aba=pagar`}>
+                            {row.invoice_number}/{row.invoice_series}
+                          </Link>
+                        )}
                         <small className={styles.hint}> título {row.number ?? row.line}</small>
                       </td>
                       <td>{brl(row.amount)}</td>

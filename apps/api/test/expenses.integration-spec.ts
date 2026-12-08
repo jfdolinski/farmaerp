@@ -1,0 +1,169 @@
+// Despesas contra o banco real, com o seed de desenvolvimento.
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { randomBytes, randomInt } from 'node:crypto';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from './../src/app.module.js';
+import { testCnpj } from './nfe-fixture.js';
+
+const PASSWORD = 'farmaerp-dev-123';
+const ADMIN = 'admin@farmaerp.test';
+const MANAGER = 'gerente@farmaerp.test';
+const OPERATOR = 'operador@farmaerp.test';
+const CENTRO = '019a0000-0000-7000-8000-000000000005';
+const SUL = '019a0000-0000-7000-8000-000000000006';
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+describe('despesas contra o banco real', () => {
+  let app: INestApplication<App>;
+  const sessions = new Map<string, string>();
+  let options: Json;
+  let supplier: string;
+  let today: string;
+  let month: string;
+
+  const newIp = () => `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
+  const call = (method: 'get' | 'post', path: string, email = ADMIN) =>
+    request(app.getHttpServer())
+      [method](path)
+      .set('X-Forwarded-For', newIp())
+      .set('Authorization', `Bearer ${sessions.get(email)}`);
+  const codeOf = (response: request.Response) => (response.body as Json).code as string;
+  const typeId = (name: string) => (options.types as Json[]).find((t) => t.name === name)!.id as string;
+  const dayOffset = (n: number) => {
+    const date = new Date(`${today}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + n);
+    return date.toISOString().slice(0, 10);
+  };
+  const expense = (changes: Json = {}) => ({
+    branch: CENTRO, type: typeId('Energia'), supplier, description: 'Conta de luz', document: 'FAT-1', competence: month, amount: '450.00',
+    installments: [{ dueDate: dayOffset(7), amount: '450.00' }], ...changes,
+  });
+  const list = async (query = '', email = ADMIN) => (await call('get', `/admin/expenses${query}`, email).expect(200)).body as Json;
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    moduleFixture.useLogger(false);
+    app = moduleFixture.createNestApplication();
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+    await app.init();
+    for (const email of [ADMIN, MANAGER, OPERATOR]) {
+      const response = await request(app.getHttpServer())
+        .post('/auth/login')
+        .set('X-Forwarded-For', newIp())
+        .send({ email, password: PASSWORD })
+        .expect(200);
+      sessions.set(email, (response.body as Json).token as string);
+    }
+    supplier = ((await call('post', '/admin/suppliers').send({ cnpj: testCnpj(), legalName: 'Companhia de Energia Integração S.A.' }).expect(201)).body as Json).id as string;
+    options = (await call('get', '/admin/expenses/options').expect(200)).body as Json;
+    today = options.today as string;
+    month = today.slice(0, 7);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('sem sessão, responde 401', async () => {
+    const server = app.getHttpServer();
+    await request(server).get('/admin/expenses').set('X-Forwarded-For', newIp()).expect(401);
+    await request(server).get('/admin/expenses/options').set('X-Forwarded-For', newIp()).expect(401);
+    await request(server).post('/admin/expenses').set('X-Forwarded-For', newIp()).send({}).expect(401);
+    await request(server).post('/admin/expense-types').set('X-Forwarded-For', newIp()).send({ name: 'X' }).expect(401);
+  });
+
+  it('opções: tipos iniciais, filiais, fornecedores e o que cada um pode', async () => {
+    expect((options.types as Json[]).map((t) => t.name)).toEqual(expect.arrayContaining(['Aluguel', 'Energia', 'Outras']));
+    expect((options.suppliers as Json[]).map((s) => s.id)).toContain(supplier);
+    expect(options.can_configure).toBe(true);
+    expect((options.branches as Json[]).find((b) => b.id === CENTRO)).toMatchObject({ can_manage: true, can_pay: true, can_view: true });
+    // O Gerente da Loja Centro lança e configura, mas não dá baixa.
+    const manager = (await call('get', '/admin/expenses/options', MANAGER).expect(200)).body as Json;
+    expect(manager.can_configure).toBe(true);
+    expect((manager.branches as Json[]).find((b) => b.id === CENTRO)).toMatchObject({ can_manage: true, can_pay: false });
+    expect(codeOf(await call('get', '/admin/expenses/options', OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/expenses', OPERATOR).expect(403))).toBe('FA002');
+  });
+
+  it('tipos de despesa: cria, altera, recusa nome repetido e quem não configura', async () => {
+    const name = `Seguro ${randomBytes(3).toString('hex')}`;
+    const id = ((await call('post', '/admin/expense-types').send({ name }).expect(201)).body as Json).id as string;
+    expect(codeOf(await call('post', '/admin/expense-types').send({ name: name.toUpperCase() }).expect(409))).toBe('FA270');
+    expect(codeOf(await call('post', '/admin/expense-types').send({ name: '' }).expect(422))).toBe('FA271');
+    expect(codeOf(await call('post', '/admin/expense-types').send({ name: 1 }).expect(422))).toBe('FA271');
+    expect(codeOf(await call('post', `/admin/expense-types/${id}`).send({ name, isActive: 'x' }).expect(422))).toBe('FA271');
+    await call('post', `/admin/expense-types/${id}`).send({ name: `${name} da loja`, isActive: false }).expect(200);
+    const types = ((await call('get', '/admin/expenses/options').expect(200)).body as Json).types as Json[];
+    expect(types.find((t) => t.id === id)).toMatchObject({ name: `${name} da loja`, is_active: false });
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ type: id })).expect(422))).toBe('FA265');
+    expect(codeOf(await call('post', '/admin/expense-types', OPERATOR).send({ name: 'Novo' }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/expense-types/abc').send({ name: 'Novo' }).expect(422))).toBe('FA005');
+  });
+
+  it('lança com parcelas e rateio, aparece no contas a pagar, recebe baixa e não cancela paga', async () => {
+    const id = ((await call('post', '/admin/expenses', MANAGER).send(expense({
+      amount: 900, installments: [{ dueDate: dayOffset(-2), amount: 300, number: 'P1' }, { dueDate: dayOffset(28), amount: 600 }],
+      allocations: [{ branch: CENTRO, percent: '60' }, { branch: SUL, percent: 40 }],
+    })).expect(201)).body as Json).id as string;
+    const result = await list(`?month=${month}&type=${typeId('Energia')}`);
+    const row = (result.rows as Json[]).find((r) => r.id === id)!;
+    expect(row).toMatchObject({ branch_id: CENTRO, type_name: 'Energia', amount: 900, paid: 0, balance: 900, status: 'open', overdue: true, document_number: 'FAT-1' });
+    expect((row.titles as Json[]).map((t) => [t.line, t.number, t.amount])).toEqual([[1, 'P1', 300], [2, 'FAT-1', 600]]);
+    expect(Object.fromEntries((row.allocations as Json[]).map((x) => [x.branch_id, x.amount]))).toEqual({ [CENTRO]: 540, [SUL]: 360 });
+    expect((result.by_type as Json[]).find((t) => t.name === 'Energia')!.amount).toBeGreaterThanOrEqual(900);
+    expect((result.by_branch as Json[]).find((b) => b.branch_id === SUL)!.amount).toBeGreaterThanOrEqual(360);
+    // Filtro pela filial do rateio.
+    expect(((await list(`?branch=${SUL}`)).rows as Json[]).map((r) => r.id)).toContain(id);
+
+    // No contas a pagar, com a origem; a baixa é a de sempre.
+    const first = (row.titles as Json[])[0].id as string;
+    const payables = ((await call('get', `/admin/payables?supplier=${supplier}`).expect(200)).body as Json).rows as Json[];
+    expect(payables.find((p) => p.id === first)).toMatchObject({ expense_id: id, expense_type: 'Energia', invoice_id: null, amount: 300 });
+    expect(codeOf(await call('post', `/admin/payables/${first}/payments`, MANAGER).send({ paidOn: today, principal: 300, method: 'pix' }).expect(403))).toBe('FA002');
+    const payment = ((await call('post', `/admin/payables/${first}/payments`).send({ paidOn: today, principal: 300, method: 'pix' }).expect(201)).body as Json).id as string;
+    expect(((await list()).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'partial', paid: 300, balance: 600 });
+
+    expect(codeOf(await call('post', `/admin/expenses/${id}/cancel`).send({ reason: 'Lançada em duplicidade' }).expect(409))).toBe('FA268');
+    await call('post', `/admin/payables/payments/${payment}/reverse`).send({ reason: 'Baixa por engano' }).expect(200);
+    expect(codeOf(await call('post', `/admin/expenses/${id}/cancel`).send({ reason: '' }).expect(422))).toBe('FA302');
+    await call('post', `/admin/expenses/${id}/cancel`, MANAGER).send({ reason: 'Lançada em duplicidade' }).expect(200);
+    expect(codeOf(await call('post', `/admin/expenses/${id}/cancel`).send({ reason: 'Outra vez, sem querer' }).expect(409))).toBe('FA269');
+    expect(((await list()).rows as Json[]).map((r) => r.id)).not.toContain(id);
+    expect(((await list('?status=cancelled')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'cancelled', cancel_reason: 'Lançada em duplicidade' });
+    const after = ((await call('get', `/admin/payables?supplier=${supplier}&status=all`).expect(200)).body as Json).rows as Json[];
+    expect(after.map((p) => p.id)).not.toContain(first);
+  });
+
+  it('nasce paga para quem dá baixa; o Gerente não lança paga', async () => {
+    const paid = { paidOn: today, method: 'cash' };
+    expect(codeOf(await call('post', '/admin/expenses', MANAGER).send(expense({ paid })).expect(403))).toBe('FA002');
+    const id = ((await call('post', '/admin/expenses').send(expense({ paid })).expect(201)).body as Json).id as string;
+    expect(((await list('?status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 450, balance: 0 });
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: dayOffset(2), method: 'cash' } })).expect(422))).toBe('FA659');
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: 'ontem', method: 'cash' } })).expect(422))).toBe('FA659');
+  });
+
+  it('recusa dados inválidos e quem não pode', async () => {
+    for (const changes of [
+      { amount: 'abc' }, { amount: '10,00' }, { competence: '2026-1' }, { competence: 202601 }, { installments: 'uma' }, { installments: [] },
+      { installments: [{ dueDate: '10/01/2026', amount: 450 }] }, { installments: [{ dueDate: dayOffset(1), amount: 'x' }] },
+      { description: 'x'.repeat(201) }, { allocations: 'tudo' }, { allocations: [{ branch: 1, percent: 100 }] },
+    ] as Json[]) {
+      expect(codeOf(await call('post', '/admin/expenses').send(expense(changes)).expect(422))).toBe('FA265');
+    }
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ branch: 'abc' })).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ installments: [{ dueDate: dayOffset(1), amount: 400 }] })).expect(422))).toBe('FA267');
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ allocations: [{ branch: CENTRO, percent: 50 }] })).expect(422))).toBe('FA266');
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ allocations: [{ branch: CENTRO, percent: 'x' }] })).expect(422))).toBe('FA266');
+    expect(codeOf(await call('post', '/admin/expenses', OPERATOR).send(expense()).expect(403))).toBe('FA002');
+    // O Gerente só tem o perfil na Loja Centro.
+    expect(codeOf(await call('post', '/admin/expenses', MANAGER).send(expense({ branch: SUL })).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/expenses?month=2026-13').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/expenses?status=x').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/expenses?branch=abc').expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/expenses/abc/cancel').send({ reason: 'Sem identificador' }).expect(422))).toBe('FA005');
+  });
+});

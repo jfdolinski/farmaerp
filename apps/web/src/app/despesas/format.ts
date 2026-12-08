@@ -1,0 +1,120 @@
+// Textos e contas das despesas (usados na página, nos formulários e nos testes).
+
+export interface ExpenseTitle {
+  id: string;
+  line: number;
+  number: string | null;
+  due_date: string;
+  amount: number;
+  paid: number;
+  status: "open" | "partial" | "paid";
+  paid_at: string | null;
+  overdue: boolean;
+}
+
+export interface ExpenseAllocation {
+  branch_id: string;
+  branch_name: string;
+  percent: number;
+  amount: number;
+}
+
+export type ExpenseStatus = "open" | "partial" | "paid" | "cancelled";
+
+export interface ExpenseRow {
+  id: string;
+  branch_id: string;
+  branch_name: string;
+  type_id: string;
+  type_name: string;
+  supplier_id: string;
+  supplier_name: string;
+  description: string | null;
+  document_number: string | null;
+  competence: string;
+  amount: number;
+  paid: number;
+  balance: number;
+  status: ExpenseStatus;
+  next_due: string | null;
+  overdue: boolean;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+  cancelled_by_name: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  can_manage: boolean;
+  titles: ExpenseTitle[];
+  allocations: ExpenseAllocation[];
+}
+
+export interface ExpenseList {
+  today: string;
+  month: string;
+  rows: ExpenseRow[];
+  by_type: { type_id: string; name: string; amount: number }[];
+  by_branch: { branch_id: string; name: string; amount: number }[];
+  total: number;
+}
+
+export interface ExpenseOptions {
+  today: string;
+  can_configure: boolean;
+  types: { id: string; name: string; is_active: boolean; expenses: number }[];
+  branches: { id: string; name: string; can_view: boolean; can_manage: boolean; can_pay: boolean }[];
+  suppliers: { id: string; name: string }[];
+}
+
+export const STATUS_LABELS: Record<ExpenseStatus, string> = { open: "Em aberto", partial: "Parcial", paid: "Paga", cancelled: "Cancelada" };
+
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/** "2026-03" vira "março de 2026". */
+export const monthText = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
+
+/** Mês vizinho de "aaaa-mm" (delta em meses). */
+export function shiftMonth(month: string, delta: number): string {
+  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + delta;
+  return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Valor digitado (1.234,56 ou 1234.56) em centavos; inválido ou não positivo vale null. */
+export function toCents(raw: string): number | null {
+  const text = raw.trim();
+  const normal = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
+  if (!/^\d{1,11}(\.\d{1,2})?$/.test(normal)) return null;
+  const cents = Math.round(Number(normal) * 100);
+  return cents > 0 ? cents : null;
+}
+
+/** Centavos como texto para a API ("1234.56"). */
+export const centsText = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+/** Centavos como o operador digita ("1234,56"). */
+export const centsInput = (cents: number) => centsText(cents).replace(".", ",");
+
+/** Mesmo dia nos meses seguintes; mês mais curto fica no último dia. */
+export function addMonths(day: string, months: number): string {
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const index = year * 12 + (month - 1) + months;
+  const targetYear = Math.floor(index / 12);
+  const targetMonth = index % 12;
+  const last = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  return `${String(targetYear).padStart(4, "0")}-${String(targetMonth + 1).padStart(2, "0")}-${String(Math.min(dayOfMonth, last)).padStart(2, "0")}`;
+}
+
+/** Divide o total em parcelas mensais iguais; a última fica com a sobra dos centavos. */
+export function splitInstallments(totalCents: number, count: number, firstDue: string): { dueDate: string; cents: number }[] {
+  const size = Math.max(1, Math.min(120, Math.floor(count) || 1));
+  const each = Math.floor(totalCents / size);
+  return Array.from({ length: size }, (_, i) => ({
+    dueDate: addMonths(firstDue, i),
+    cents: i === size - 1 ? totalCents - each * (size - 1) : each,
+  }));
+}
+
+/** Percentual digitado ("33,33") em centésimos de ponto; inválido vale null. */
+export function toHundredths(raw: string): number | null {
+  const normal = raw.trim().replace(",", ".");
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(normal)) return null;
+  const value = Math.round(Number(normal) * 100);
+  return value > 0 && value <= 10000 ? value : null;
+}

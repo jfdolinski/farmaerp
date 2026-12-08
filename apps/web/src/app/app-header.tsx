@@ -75,8 +75,15 @@ function menu(user: CurrentUser): NavGroup[] {
         can(user, "purchases.suggest") && { href: "/sugestao-de-compra", label: "Sugestão de compra" },
         any("purchases.request", "purchases.order", "purchases.suggest") && { href: "/anotacoes-e-encomendas", label: "Anotações e encomendas" },
         any("purchases.order", "purchases.suggest") && { href: "/pedidos-de-compra", label: "Pedidos de compra" },
-        any("purchases.view", "payables.pay") && { href: "/contas-a-pagar", label: "Contas a pagar" },
         can(user, "imports.manage") && { href: "/importacoes", label: "Importação de notas" },
+      ],
+    },
+    {
+      label: "Financeiro",
+      links: [
+        any("expenses.view", "expenses.manage") && { href: "/despesas", label: "Despesas" },
+        any("purchases.view", "payables.pay", "expenses.view", "expenses.manage") && { href: "/contas-a-pagar", label: "Contas a pagar" },
+        can(user, "expenses.configure") && { href: "/tipos-de-despesa", label: "Tipos de despesa" },
       ],
     },
     {
