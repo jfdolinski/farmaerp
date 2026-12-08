@@ -215,6 +215,77 @@ export class ProductAbcController {
     );
   }
 
+  /** Corte das vendas atípicas, rotina e contagem do mínimo e máximo gravados na filial. */
+  @Get('minmax-settings/:branchId')
+  minmaxSettings(@Param('branchId') branchId: string) {
+    const branch = requireUuid(branchId);
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.stock_minmax_settings($1) AS r', [branch])).rows[0].r,
+    );
+  }
+
+  /** Troca o corte das vendas atípicas da gravação e liga ou desliga a rotina do mínimo e máximo. */
+  @Put('minmax-settings/:branchId')
+  @HttpCode(200)
+  async saveMinmaxSettings(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const body = asBody(rawBody);
+    const cut = cutData(body);
+    if (cut.sensitivity === undefined || cut.floor === undefined || cut.minSales === undefined || typeof body.autoEnabled !== 'boolean') throw new AppError('FA253');
+    const data = { ...cut, autoEnabled: body.autoEnabled };
+    await this.database.withContext((client) => client.query('SELECT app.set_stock_minmax_settings($1, $2::jsonb)', [branch, JSON.stringify(data)]));
+    return { ok: true };
+  }
+
+  /** O que a gravação do mínimo e máximo mudaria agora na filial. Nada é gravado. */
+  @Post('minmax-preview/:branchId')
+  @HttpCode(200)
+  minmaxPreview(@Param('branchId') branchId: string) {
+    const branch = requireUuid(branchId);
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.stock_minmax_preview($1) AS r', [branch])).rows[0].r,
+    );
+  }
+
+  /** Grava o mínimo e o máximo de agora nos produtos da filial (os travados ficam como estão). */
+  @Post('minmax-save/:branchId')
+  @HttpCode(200)
+  minmaxSave(@Param('branchId') branchId: string) {
+    const branch = requireUuid(branchId);
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.stock_minmax_save($1) AS r', [branch])).rows[0].r,
+    );
+  }
+
+  /** Mínimo e máximo do produto em cada filial, com o estoque e as últimas mudanças. */
+  @Get('stock-levels/:productId')
+  stockLevels(@Param('productId') productId: string) {
+    const product = requireUuid(productId);
+    return this.database.withContext(
+      async (client) => (await client.query('SELECT * FROM app.product_stock_levels($1)', [product])).rows,
+    );
+  }
+
+  /** Trava o mínimo e o máximo do produto na filial ({minimum, maximum}) ou, com lock nulo, destrava. */
+  @Put('stock-levels/:branchId/:productId')
+  @HttpCode(200)
+  async lockStockLevel(@Param('branchId') branchId: string, @Param('productId') productId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const product = requireUuid(productId);
+    const body = asBody(rawBody);
+    let data: Record<string, number> | null = null;
+    if (body.lock !== undefined && body.lock !== null) {
+      const lock = asBody(body.lock);
+      const { minimum, maximum } = lock;
+      if (typeof minimum !== 'number' || typeof maximum !== 'number' || !Number.isInteger(minimum) || !Number.isInteger(maximum)
+          || minimum < 0 || maximum > 9999999) throw new AppError('FA255');
+      data = { minimum, maximum };
+    }
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_product_stock_lock($1, $2, $3::jsonb)', [branch, product, data === null ? null : JSON.stringify(data)]));
+    return { ok: true };
+  }
+
   /** Subcategorias com os dias de cobertura da rede e os da filial. */
   @Get('coverage/:branchId')
   coverage(@Param('branchId') branchId: string) {

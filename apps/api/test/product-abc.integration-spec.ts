@@ -189,6 +189,41 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/product-abc/coverage/fill', OPERATOR).send({}).expect(403))).toBe('FA002');
   });
 
+  it('mínimo e máximo gravados: parâmetros, prévia, gravação, trava e o que o cadastro mostra', async () => {
+    const settings = `/admin/product-abc/minmax-settings/${BRANCH_CENTRO}`;
+    const GOOD = { sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false };
+    await call('put', settings).send(GOOD).expect(200);
+    expect((await call('get', settings).expect(200)).body).toMatchObject({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false, canManage: true, saved: expect.any(Number) });
+    const preview = (await call('post', `/admin/product-abc/minmax-preview/${BRANCH_CENTRO}`).expect(200)).body as Json;
+    expect(preview).toMatchObject({ total: expect.any(Number), changed: expect.any(Number), up: expect.any(Number), down: expect.any(Number), locked: expect.any(Number) });
+    const saved = (await call('post', `/admin/product-abc/minmax-save/${BRANCH_CENTRO}`).expect(200)).body as Json;
+    expect(saved).toMatchObject({ changed: preview.changed, up: preview.up, down: preview.down });
+    expect(((await call('post', `/admin/product-abc/minmax-preview/${BRANCH_CENTRO}`).expect(200)).body as Json).changed).toBe(0);
+    expect(((await call('get', settings).expect(200)).body as Json).lastRunAt).not.toBeNull();
+
+    const product = ((await call('get', '/admin/products?q=').expect(200)).body as Json[])[0].id as string;
+    const lock = `/admin/product-abc/stock-levels/${BRANCH_CENTRO}/${product}`;
+    await call('put', lock).send({ lock: { minimum: 3, maximum: 9 } }).expect(200);
+    let levels = (await call('get', `/admin/product-abc/stock-levels/${product}`).expect(200)).body as Json[];
+    expect(levels.find((row) => row.branch_id === BRANCH_CENTRO)).toMatchObject({ minimum: 3, maximum: 9, locked: true, can_manage: true });
+    await call('put', lock).send({ lock: null }).expect(200);
+    levels = (await call('get', `/admin/product-abc/stock-levels/${product}`).expect(200)).body as Json[];
+    const here = levels.find((row) => row.branch_id === BRANCH_CENTRO) as Json;
+    expect(here.locked).toBe(false);
+    expect((here.history as Json[])[0]).toMatchObject({ reason: 'unlock', fromMinimum: 3, fromMaximum: 9 });
+
+    expect(codeOf(await call('put', lock).send({ lock: { minimum: 9, maximum: 3 } }).expect(422))).toBe('FA255');
+    expect(codeOf(await call('put', lock).send({ lock: { minimum: 1.5, maximum: 3 } }).expect(422))).toBe('FA255');
+    expect(codeOf(await call('put', lock).send({ lock: { minimum: 1 } }).expect(422))).toBe('FA255');
+    expect(codeOf(await call('put', settings).send({ ...GOOD, sensitivity: 1 }).expect(422))).toBe('FA253');
+    expect(codeOf(await call('put', settings).send({ sensitivity: 3, floor: 10, minSales: 5 }).expect(422))).toBe('FA253');
+    expect(codeOf(await call('get', '/admin/product-abc/stock-levels/nada').expect(422))).toBe('FA005');
+    expect(codeOf(await call('put', settings, OPERATOR).send(GOOD).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/product-abc/minmax-preview/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/product-abc/minmax-save/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('put', lock, OPERATOR).send({ lock: { minimum: 1, maximum: 2 } }).expect(403))).toBe('FA002');
+  });
+
   it('recalcular agora, a lista por curva, a curva do produto e a rotina', async () => {
     expect(codeOf(await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');
     expect((await call('post', `/admin/product-abc/recalculate/${BRANCH_CENTRO}`).expect(200)).body).toMatchObject({ changed: expect.any(Number) });

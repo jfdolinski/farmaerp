@@ -486,7 +486,10 @@
       "push_notification_id_uuid_v7_check",
       "support_call_id_uuid_v7_check",
       "support_call_signal_id_uuid_v7_check",
-      "stock_coverage_rule_id_uuid_v7_check"
+      "stock_coverage_rule_id_uuid_v7_check",
+      "stock_minmax_setting_id_uuid_v7_check",
+      "product_stock_level_id_uuid_v7_check",
+      "product_stock_level_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6596,7 +6599,11 @@
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
-    "dbConstraints": []
+    "dbConstraints": [
+      "stock_minmax_setting_sensitivity_check",
+      "stock_minmax_setting_floor_check",
+      "stock_minmax_setting_min_sales_check"
+    ]
   },
   "FA254": {
     "message": "Os dias de cobertura do estoque são inválidos.",
@@ -6606,6 +6613,20 @@
     "retryable": false,
     "dbConstraints": [
       "stock_coverage_rule_days_check"
+    ]
+  },
+  "FA255": {
+    "message": "O estoque mínimo e máximo informado é inválido.",
+    "action": "Informe números inteiros de 0 a 9.999.999, com o mínimo até o máximo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_stock_level_curve_check",
+      "product_stock_level_range_check",
+      "product_stock_level_calculated_check",
+      "product_stock_level_locked_check",
+      "product_stock_level_event_reason_check"
     ]
   }
 }
