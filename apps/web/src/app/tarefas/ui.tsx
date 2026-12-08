@@ -5,9 +5,9 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { cancelTask, removeTaskFile, saveTaskProgress, saveTaskRoutine, startTask, type TaskState } from "./actions";
+import { cancelTask, rateTask, removeTaskFile, saveTaskProgress, saveTaskRoutine, startTask, type TaskState } from "./actions";
 import {
-  FILE_LABELS, FILE_RULES, MAX_FILES, missingRequired, sizeText, UNIT_OPTIONS, WEEKDAYS,
+  FILE_LABELS, FILE_RULES, MAX_FILES, missingRequired, sizeText, starsText, UNIT_OPTIONS, WEEKDAYS,
   type FileKind, type FrequencyUnit, type ItemKind, type Routine, type RoutineList, type Task,
 } from "./format";
 
@@ -234,6 +234,41 @@ export function CancelTaskForm({ task }: { task: Task }) {
           {pending ? "Cancelando..." : "Confirmar cancelamento"}
         </button>
         {state.error && <ErrorNotice error={state.error} />}
+      </form>
+    </details>
+  );
+}
+
+/** O gerente dá de 1 a 5 estrelas à tarefa finalizada; pode corrigir a nota depois. */
+export function RateTaskForm({ task }: { task: Task }) {
+  const [state, action, pending] = useActionState<TaskState, FormData>(rateTask, {});
+  return (
+    <details className={styles.reason}>
+      <summary>{task.rating ? "Corrigir avaliação" : "Avaliar"}</summary>
+      <form action={action} className={styles.rowForm}>
+        <input type="hidden" name="id" value={task.id} />
+        <label>
+          Nota
+          <select name="rating" required defaultValue={task.rating ? String(task.rating) : ""}>
+            <option value="" disabled>
+              Escolha
+            </option>
+            {[5, 4, 3, 2, 1].map((rating) => (
+              <option key={rating} value={rating}>
+                {starsText(rating)} ({rating})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Comentário (opcional; quem fez a tarefa vê)
+          <input name="comment" maxLength={1000} defaultValue={task.rating_comment ?? ""} />
+        </label>
+        <button type="submit" disabled={pending}>
+          {pending ? "Gravando..." : "Gravar avaliação"}
+        </button>
+        {state.error && <ErrorNotice error={state.error} />}
+        {state.done && !pending && <p className={styles.success}>{state.done}</p>}
       </form>
     </details>
   );

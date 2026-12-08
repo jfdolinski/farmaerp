@@ -718,6 +718,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo. Se continuar, avise o suporte.',
     retryable: false,
   ),
+  'FA290': ErrorCatalogEntry(
+    code: 'FA290',
+    message: 'A avaliação da tarefa é inválida.',
+    action: 'Escolha de 1 a 5 estrelas; o comentário tem até 1000 letras.',
+    retryable: false,
+  ),
+  'FA291': ErrorCatalogEntry(
+    code: 'FA291',
+    message: 'Só a tarefa finalizada pode ser avaliada.',
+    action: 'Atualize a tela e avalie depois que a tarefa for finalizada.',
+    retryable: false,
+  ),
+  'FA292': ErrorCatalogEntry(
+    code: 'FA292',
+    message: 'Você não pode avaliar a tarefa que você mesmo fez.',
+    action: 'Peça a outro gerente para avaliar esta tarefa.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',

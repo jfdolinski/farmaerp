@@ -239,6 +239,24 @@ export class TaskBoardController {
     await this.tasks.run('SELECT app.cancel_task($1, $2) AS x', [requireUuid(id), reason]);
     return { status: 'ok' };
   }
+  /** Avalia a tarefa finalizada: de 1 a 5 estrelas, com comentário opcional. Pode corrigir depois. */
+  @Post(':id/rate')
+  @HttpCode(200)
+  @Throttle(WRITE)
+  rate(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const comment = body.comment ?? null;
+    if (!Number.isInteger(body.rating) || (comment !== null && (typeof comment !== 'string' || comment.length > 2000))) throw new AppError('FA290');
+    return this.tasks.run('SELECT app.rate_task($1, $2, $3) AS x', [requireUuid(id), body.rating, comment]);
+  }
+
+  /** Ranking do mês: month (aaaa-mm, padrão o atual) e branch. */
+  @Get('ranking')
+  ranking(@Query('month') month?: string, @Query('branch') branch?: string) {
+    if (month !== undefined && month !== '' && !/^\d{4}-\d{2}$/.test(month)) throw new AppError('FA005');
+    const filters = { month: month || undefined, branch: branch ? requireUuid(branch) : undefined };
+    return this.tasks.run('SELECT app.task_ranking($1::jsonb) AS x', [JSON.stringify(filters)]);
+  }
 }
 
 /** Rotinas de tarefas: lista (com os perfis e as filiais do formulário), cria e altera. Regras no banco. */

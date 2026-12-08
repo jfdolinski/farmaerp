@@ -45,6 +45,12 @@ export interface Task {
   finished_late: boolean | null;
   answers: Record<string, boolean | string | number | null>;
   note: string | null;
+  rating: number | null;
+  rating_comment: string | null;
+  rated_at: string | null;
+  rated_by_name: string | null;
+  /** Pontos que a tarefa vale para quem fez (a sem avaliação conta com nota cheia). */
+  score: number;
   cancel_reason: string | null;
   cancelled_at: string | null;
   cancelled_by_name: string | null;
@@ -56,6 +62,7 @@ export interface Task {
 
 export interface MyTasks {
   now: string;
+  month: { done: number; points: number };
   open: Task[];
   done: Task[];
 }
@@ -66,6 +73,13 @@ export interface TaskBoard {
   branches: { id: string; name: string }[];
   summary: { total: number; pending: number; in_progress: number; late: number; done: number; done_late: number; cancelled: number };
   rows: Task[];
+}
+
+export interface TaskRanking {
+  month: string;
+  branches: { id: string; name: string }[];
+  unrated: number;
+  rows: { user_id: string; name: string; done: number; on_time: number; late: number; rated: number; average_rating: number | null; points: number }[];
 }
 
 export interface Routine {
@@ -153,6 +167,12 @@ export function frequencyText(routine: Routine): string {
   const days = routine.weekdays.length > 0 && routine.weekdays.length < 7 ? ` (${routine.weekdays.map((day) => WEEKDAYS[day]).join(", ")})` : "";
   return `${every}${time}${days}`;
 }
+
+/** Pontos do jeito que se lê aqui: 12,5. */
+export const pointsText = (points: number) => String(Number(points)).replace(".", ",");
+
+/** Nota em estrelas: ★★★★☆. */
+export const starsText = (rating: number) => "★".repeat(rating) + "☆".repeat(5 - rating);
 
 export function sizeText(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;

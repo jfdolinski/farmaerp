@@ -1,5 +1,5 @@
 import styles from "../terminais/page.module.css";
-import { FILE_LABELS, sizeText, type Task } from "./format";
+import { FILE_LABELS, pointsText, sizeText, starsText, type Task } from "./format";
 
 /** Anexos da tarefa: cada um abre em outra aba, com a sessão de quem está vendo. */
 export function TaskFiles({ task }: { task: Task }) {
@@ -15,6 +15,26 @@ export function TaskFiles({ task }: { task: Task }) {
           </a>
         );
       })}
+    </p>
+  );
+}
+
+/** Nota do gerente e pontos da tarefa finalizada. */
+export function TaskRating({ task }: { task: Task }) {
+  if (task.status !== "done") return null;
+  return (
+    <p>
+      {task.rating ? (
+        <>
+          <span aria-label={`Nota ${task.rating} de 5`}>{starsText(task.rating)}</span>
+          {task.rated_by_name ? <span className={styles.hint}> por {task.rated_by_name}</span> : null}
+          {task.rating_comment ? <>: {task.rating_comment}</> : null}
+        </>
+      ) : (
+        <span className={styles.hint}>Sem avaliação ainda</span>
+      )}{" "}
+      · {pointsText(task.score)} de {task.points} {task.points === 1 ? "ponto" : "pontos"}
+      {task.finished_late ? <span className={styles.hint}> (com atraso vale a metade)</span> : null}
     </p>
   );
 }

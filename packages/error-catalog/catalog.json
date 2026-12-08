@@ -7025,5 +7025,33 @@
       "customer_professional_dates_check",
       "customer_professional_id_uuid_v7_check"
     ]
+  },
+  "FA290": {
+    "message": "A avaliação da tarefa é inválida.",
+    "action": "Escolha de 1 a 5 estrelas; o comentário tem até 1000 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "task_rating_check",
+      "task_rating_comment_check",
+      "task_rated_check"
+    ]
+  },
+  "FA291": {
+    "message": "Só a tarefa finalizada pode ser avaliada.",
+    "action": "Atualize a tela e avalie depois que a tarefa for finalizada.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA292": {
+    "message": "Você não pode avaliar a tarefa que você mesmo fez.",
+    "action": "Peça a outro gerente para avaliar esta tarefa.",
+    "httpStatus": 403,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

@@ -5,8 +5,8 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { TaskAnswers } from "./details";
-import { minutesText, type MyTasks, SITUATION_LABELS, type Task, whenText } from "./format";
+import { TaskAnswers, TaskRating } from "./details";
+import { minutesText, type MyTasks, pointsText, SITUATION_LABELS, type Task, whenText } from "./format";
 import { AutoRefresh, StartTaskForm, TaskForm } from "./ui";
 
 export const metadata: Metadata = { title: "Minhas tarefas · Suri" };
@@ -69,6 +69,12 @@ async function MyTasksData({ user }: { user: CurrentUser }) {
           </>
         )}
       </p>
+      {data && (
+        <p>
+          <strong>Neste mês: {pointsText(data.month.points)} pontos</strong> em {data.month.done} {data.month.done === 1 ? "tarefa finalizada" : "tarefas finalizadas"}.
+          <small className={styles.hint}> No prazo vale tudo, com atraso a metade; a nota do gerente ajusta os pontos.</small>
+        </p>
+      )}
       {!result.ok && <ErrorNotice error={result.error} />}
       {data && running.length === 0 && waiting.length === 0 && (
         <section className={styles.card}>
@@ -120,6 +126,7 @@ async function MyTasksData({ user }: { user: CurrentUser }) {
                     <td>
                       {task.title}
                       <small className={styles.hint}> {task.branch_name}</small>
+                      <TaskRating task={task} />
                       <details className={styles.reason}>
                         <summary>Ver o que foi preenchido</summary>
                         <TaskAnswers task={task} />
