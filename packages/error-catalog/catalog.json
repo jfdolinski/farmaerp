@@ -485,7 +485,8 @@
       "push_device_id_uuid_v7_check",
       "push_notification_id_uuid_v7_check",
       "support_call_id_uuid_v7_check",
-      "support_call_signal_id_uuid_v7_check"
+      "support_call_signal_id_uuid_v7_check",
+      "stock_coverage_rule_id_uuid_v7_check"
     ]
   },
   "FA107": {
