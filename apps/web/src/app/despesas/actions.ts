@@ -106,6 +106,7 @@ export async function saveExpenseSchedule(_previous: ExpenseState, form: FormDat
       startsOn: text("startsOn"),
       endsOn: text("endsOn") || null,
       isActive: form.get("isActive") !== "false",
+      senderEmail: text("senderEmail") || null,
     },
   });
   if (!result.ok) return failure(result.error, "/despesas-programadas");
@@ -120,4 +121,29 @@ export async function saveExpenseTaxes(_previous: ExpenseState, form: FormData):
   if (!result.ok) return failure(result.error, "/despesas");
   refresh();
   return { done: "Impostos gravados." };
+}
+
+/** Vincula a fatura que chegou por e-mail a uma despesa. */
+export async function linkExpenseMail(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
+  const id = String(form.get("id") ?? "");
+  const result = await apiFetch<{ outcome: string }>(`/admin/expenses/mails/${encodeURIComponent(id)}/link`, {
+    method: "POST",
+    body: { expense: String(form.get("expense") ?? "") },
+  });
+  if (!result.ok) return failure(result.error, "/faturas-por-email");
+  refresh();
+  return {
+    done: result.data.outcome === "updated" ? "Fatura vinculada: a despesa foi atualizada."
+      : result.data.outcome === "unchanged" ? "Fatura vinculada: confere com a despesa."
+        : "Fatura vinculada. A despesa não foi alterada: confira o aviso.",
+  };
+}
+
+/** Marca o aviso da fatura como conferido. */
+export async function resolveExpenseMail(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
+  const id = String(form.get("id") ?? "");
+  const result = await apiFetch(`/admin/expenses/mails/${encodeURIComponent(id)}/resolve`, { method: "POST" });
+  if (!result.ok) return failure(result.error, "/faturas-por-email");
+  refresh();
+  return { done: "Fatura conferida." };
 }

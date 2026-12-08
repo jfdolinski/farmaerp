@@ -39,6 +39,79 @@ export const TAX_LABELS: Record<TaxKind, string> = {
 /** Retenção não gera crédito. */
 export const canCredit = (kind: TaxKind) => kind === "pis" || kind === "cofins" || kind === "icms" || kind === "ibs" || kind === "cbs";
 
+export interface ExpenseMailFile {
+  id: string;
+  name: string;
+  kind: "xml" | "pdf" | "image" | "archive";
+  size: number;
+  /** O valor da fatura saiu deste anexo. */
+  was_read: boolean;
+}
+
+/** Fatura que chegou por e-mail, do remetente cadastrado na programação. */
+export interface ExpenseMail {
+  id: string;
+  received_at: string;
+  /** De onde saiu o valor: XML da nota, boleto, conta de consumo ou nada lido. */
+  read_source: "xml" | "boleto" | "utility" | "none";
+  amount: number | null;
+  due_date: string | null;
+  document_number: string | null;
+  /** updated: mudou a despesa; unchanged: conferiu; diverged: despesa que não muda, com outro valor; unread: nada lido; unlinked: sem despesa. */
+  outcome: "updated" | "unchanged" | "diverged" | "unread" | "unlinked";
+  previous_amount: number | null;
+  previous_due_date: string | null;
+  resolved: boolean;
+  files: ExpenseMailFile[];
+}
+
+/** A fatura na tela das faturas por e-mail, com a filial, o remetente e a despesa. */
+export interface ExpenseMailRow extends ExpenseMail {
+  branch_id: string;
+  branch_name: string;
+  sender_email: string;
+  resolved_at: string | null;
+  resolved_by_name: string | null;
+  can_manage: boolean;
+  expense: { id: string; month: string; amount: number; type_name: string; supplier_name: string } | null;
+}
+
+export interface ExpenseMailList {
+  pending: number;
+  rows: ExpenseMailRow[];
+  /** Despesas que podem receber uma fatura sem despesa. */
+  expenses: { id: string; branch_id: string; month: string; amount: number; type_name: string; supplier_name: string; description: string | null }[];
+}
+
+export const MAIL_SOURCE_LABELS: Record<ExpenseMail["read_source"], string> = {
+  xml: "XML da nota", boleto: "boleto", utility: "conta de consumo", none: "nada lido",
+};
+
+const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const dayText = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** O que aconteceu com a fatura que chegou, em uma frase para o operador. */
+export function mailNote(mail: ExpenseMail): string {
+  const read = mail.amount === null ? "" : `${money(mail.amount)}${mail.due_date ? `, vencimento ${dayText(mail.due_date)}` : ""} (${MAIL_SOURCE_LABELS[mail.read_source]})`;
+  switch (mail.outcome) {
+    case "updated": {
+      const before = [
+        mail.previous_amount !== null && mail.previous_amount !== mail.amount ? `valor era ${money(mail.previous_amount)}` : "",
+        mail.previous_due_date && mail.due_date && mail.previous_due_date !== mail.due_date ? `vencimento era ${dayText(mail.previous_due_date)}` : "",
+      ].filter(Boolean).join(" e ");
+      return `Despesa atualizada para ${read}${before ? `: ${before}` : ""}.`;
+    }
+    case "unchanged":
+      return `Fatura confere com a despesa: ${read}.`;
+    case "diverged":
+      return `Chegou fatura com valor diferente (${read}). A despesa não foi alterada porque já tem baixa, é parcelada ou está cancelada.`;
+    case "unread":
+      return "Não foi possível ler o valor nos anexos: abra o anexo e confira a despesa.";
+    default:
+      return read ? `Fatura sem despesa: ${read}.` : "Fatura sem despesa e sem valor lido: abra o anexo.";
+  }
+}
+
 export type ExpenseStatus = "open" | "partial" | "paid" | "cancelled";
 
 export interface ExpenseRow {
@@ -70,6 +143,8 @@ export interface ExpenseRow {
   amount_pending: boolean;
   can_adjust: boolean;
   taxes: ExpenseTax[];
+  /** Faturas desta despesa que chegaram por e-mail, da mais nova para a mais antiga. */
+  mails: ExpenseMail[];
   titles: ExpenseTitle[];
   allocations: ExpenseAllocation[];
 }
@@ -162,6 +237,8 @@ export interface ExpenseSchedule {
   starts_on: string;
   ends_on: string | null;
   is_active: boolean;
+  /** E-mail de quem manda a fatura desta conta. */
+  sender_email: string | null;
   /** Último mês com despesa gerada. */
   last_competence: string | null;
 }

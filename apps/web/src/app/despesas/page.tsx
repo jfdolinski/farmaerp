@@ -6,7 +6,8 @@ import { Shell } from "../app-header";
 import { brl, dateText } from "../contas-a-pagar/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { type ExpenseList, type ExpenseOptions, monthText, shiftMonth, STATUS_LABELS, TAX_LABELS } from "./format";
+import { type ExpenseList, type ExpenseMailList, type ExpenseOptions, mailNote, monthText, shiftMonth, STATUS_LABELS, TAX_LABELS } from "./format";
+import { MailFiles } from "./mail-files";
 import { CancelExpenseForm, ConfirmAmountForm, ExpenseForm, TaxesForm } from "./ui";
 
 export const metadata: Metadata = { title: "Despesas · Suri" };
@@ -58,10 +59,12 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
   if (param("filial")) query.set("branch", param("filial"));
   if (param("tipo")) query.set("type", param("tipo"));
   if (param("fornecedor")) query.set("supplier", param("fornecedor"));
-  const [result, options] = await Promise.all([
+  const [result, options, mails] = await Promise.all([
     apiFetch<ExpenseList>(`/admin/expenses?${query.toString()}`),
     apiFetch<ExpenseOptions>("/admin/expenses/options"),
+    apiFetch<ExpenseMailList>("/admin/expenses/mails"),
   ]);
+  const pendingMails = mails.ok ? mails.data.pending : 0;
   if (!result.ok) redirectIfNeeded(result.error, "/despesas");
   const data = result.ok ? result.data : null;
   const month = data?.month ?? (query.get("month") || "");
@@ -87,6 +90,12 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
           </>
         )}
       </p>
+      {pendingMails > 0 && (
+        <p className={styles.warning}>
+          {pendingMails === 1 ? "1 fatura chegou" : `${pendingMails} faturas chegaram`} por e-mail e {pendingMails === 1 ? "precisa" : "precisam"} de
+          conferência: <Link href="/faturas-por-email">ver as faturas por e-mail</Link>.
+        </p>
+      )}
       {month && (
         <nav className={styles.inline} aria-label="Mês de competência">
           <Link href={link({ mes: shiftMonth(month, -1) })}>← {monthText(shiftMonth(month, -1))}</Link>
@@ -260,6 +269,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                             {STATUS_LABELS[row.status]}
                           </span>
                           {row.amount_pending && <small className={styles.warning}> valor a confirmar</small>}
+                          {row.mails.some((mail) => !mail.resolved) && <small className={styles.warning}> fatura por e-mail a conferir</small>}
                           <details>
                             <summary>Detalhes</summary>
                             <ul className={styles.bullets}>
@@ -291,6 +301,11 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                                 {row.taxes.map((tax) => `${TAX_LABELS[tax.kind]} ${brl(tax.amount)}${tax.creditable ? " (crédito)" : ""}`).join(", ")}
                               </p>
                             )}
+                            {row.mails.map((mail) => (
+                              <p key={mail.id} className={mail.resolved ? styles.hint : styles.warning}>
+                                Fatura por e-mail em {dateText(mail.received_at.slice(0, 10))}: {mailNote(mail)} <MailFiles files={mail.files} />
+                              </p>
+                            ))}
                             <p className={styles.hint}>
                               {row.scheduled ? "Gerada pela programação em" : "Lançada em"} {dateText(row.created_at.slice(0, 10))}
                               {row.created_by_name && ` por ${row.created_by_name}`}.

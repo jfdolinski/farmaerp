@@ -613,7 +613,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA272': ErrorCatalogEntry(
     code: 'FA272',
     message: 'Os dados da programação são inválidos.',
-    action: 'Confira o tipo, o fornecedor, o dia do vencimento (1 a 31), o valor e a vigência (o mês final não pode ser antes do inicial).',
+    action: 'Confira o tipo, o fornecedor, o dia do vencimento (1 a 31), o valor, a vigência (o mês final não pode ser antes do inicial) e o e-mail de quem manda a fatura.',
     retryable: false,
   ),
   'FA273': ErrorCatalogEntry(
@@ -626,6 +626,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     code: 'FA274',
     message: 'Os impostos da despesa são inválidos.',
     action: 'Confira a base, a alíquota (0 a 100) e o valor de cada imposto: o valor não passa do valor da despesa, e retenção não gera crédito.',
+    retryable: false,
+  ),
+  'FA275': ErrorCatalogEntry(
+    code: 'FA275',
+    message: 'Esta fatura recebida por e-mail já foi conferida.',
+    action: 'Atualize a tela: outra pessoa já vinculou ou conferiu esta fatura.',
+    retryable: false,
+  ),
+  'FA276': ErrorCatalogEntry(
+    code: 'FA276',
+    message: 'Os dados da fatura recebida por e-mail são inválidos.',
+    action: 'A fatura não foi gravada. Se continuar, avise o suporte com este código.',
     retryable: false,
   ),
   'FA301': ErrorCatalogEntry(

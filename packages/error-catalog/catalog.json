@@ -502,7 +502,9 @@
       "expense_allocation_id_uuid_v7_check",
       "expense_event_id_uuid_v7_check",
       "expense_schedule_id_uuid_v7_check",
-      "expense_tax_id_uuid_v7_check"
+      "expense_tax_id_uuid_v7_check",
+      "expense_mail_id_uuid_v7_check",
+      "expense_mail_file_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -6816,7 +6818,7 @@
   },
   "FA272": {
     "message": "Os dados da programação são inválidos.",
-    "action": "Confira o tipo, o fornecedor, o dia do vencimento (1 a 31), o valor e a vigência (o mês final não pode ser antes do inicial).",
+    "action": "Confira o tipo, o fornecedor, o dia do vencimento (1 a 31), o valor, a vigência (o mês final não pode ser antes do inicial) e o e-mail de quem manda a fatura.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
@@ -6828,7 +6830,8 @@
       "expense_schedule_allocations_check",
       "expense_schedule_starts_on_check",
       "expense_schedule_ends_on_check",
-      "expense_schedule_period_check"
+      "expense_schedule_period_check",
+      "expense_schedule_sender_email_check"
     ]
   },
   "FA273": {
@@ -6853,6 +6856,35 @@
       "expense_tax_source_check",
       "expense_tax_creditable_check",
       "expense_tax_kind_key"
+    ]
+  },
+  "FA275": {
+    "message": "Esta fatura recebida por e-mail já foi conferida.",
+    "action": "Atualize a tela: outra pessoa já vinculou ou conferiu esta fatura.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA276": {
+    "message": "Os dados da fatura recebida por e-mail são inválidos.",
+    "action": "A fatura não foi gravada. Se continuar, avise o suporte com este código.",
+    "httpStatus": 422,
+    "severity": "error",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_mail_read_source_check",
+      "expense_mail_amount_check",
+      "expense_mail_document_number_check",
+      "expense_mail_taxes_check",
+      "expense_mail_outcome_check",
+      "expense_mail_link_check",
+      "expense_mail_message_key",
+      "expense_mail_file_file_name_check",
+      "expense_mail_file_kind_check",
+      "expense_mail_file_content_type_check",
+      "expense_mail_file_size_check",
+      "expense_mail_file_sha256_check"
     ]
   }
 }
