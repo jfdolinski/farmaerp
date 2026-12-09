@@ -9,7 +9,7 @@ CREATE TABLE user_favorite_screen (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   economic_group_id uuid NOT NULL REFERENCES economic_group (id),
   user_id uuid NOT NULL REFERENCES user_account (id),
-  href text NOT NULL CONSTRAINT user_favorite_screen_href_check CHECK (href ~ '^/[a-z0-9-]+(/[a-z0-9-]+){0,3}$' AND pg_catalog.char_length(href) <= 80),
+  href text NOT NULL CONSTRAINT user_favorite_screen_href_check CHECK (href ~ '^/([a-z0-9-]+(/[a-z0-9-]+){0,3})?$' AND pg_catalog.char_length(href) <= 80),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
@@ -51,7 +51,7 @@ BEGIN
   IF me IS NULL OR group_id IS NULL THEN
     RAISE EXCEPTION 'Você não tem permissão para esta operação.' USING ERRCODE = 'FA002';
   END IF;
-  IF p_href IS NULL OR p_href !~ '^/[a-z0-9-]+(/[a-z0-9-]+){0,3}$' OR pg_catalog.char_length(p_href) > 80 THEN
+  IF p_href IS NULL OR p_href !~ '^/([a-z0-9-]+(/[a-z0-9-]+){0,3})?$' OR pg_catalog.char_length(p_href) > 80 THEN
     RAISE EXCEPTION 'Esta tela não pode ir para os favoritos.' USING ERRCODE = 'FA299', DETAIL = 'Caminho inválido.';
   END IF;
   IF p_favorite THEN

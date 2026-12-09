@@ -46,7 +46,9 @@ describe('telas favoritas', () => {
   });
 
   it('recusa caminho inválido e mais de 30', async () => {
-    for (const bad of ['produtos', '/Produtos', '/a/b/c/d/e', 'https://x.test', '/a?b=1', null]) {
+    // O Painel (/) também pode.
+    expect(await mark(b.admin, '/')).toEqual(['/']);
+    for (const bad of ['produtos', '/Produtos', '/a/b/c/d/e', 'https://x.test', '/a?b=1', '//', '/a/', null]) {
       await expect(mark(a.oneBranchUser, bad)).rejects.toSatisfy(hasCode('FA299'));
     }
     for (let i = 0; i < 30; i += 1) await mark(a.oneBranchUser, `/tela-${i}`);
