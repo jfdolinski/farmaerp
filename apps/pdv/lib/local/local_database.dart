@@ -2881,6 +2881,17 @@ class LocalDatabase {
   /// A filial pede o PIN do vendedor junto com o código?
   bool get sellerPinRequired => fiscal?['seller_pin_required'] == true;
 
+  /// Plaquinhas ligadas da filial (número e nome), em ordem. Nulo: a filial não cadastrou nenhuma,
+  /// e o orçamento aceita qualquer número de 1 a 9999.
+  List<({int number, String? label})>? get quoteCards {
+    final data = fiscal?['quote_cards'];
+    if (data is! Map || data['registered'] != true) return null;
+    return [
+      for (final card in (data['active'] as List? ?? const []).whereType<Map>())
+        if (card['number'] is num) (number: (card['number'] as num).toInt(), label: card['label'] as String?),
+    ];
+  }
+
   /// Dias de validade do orçamento (0: até o fim do dia).
   int get quoteValidityDays => (fiscal?['quote_validity_days'] as num?)?.toInt() ?? 0;
 

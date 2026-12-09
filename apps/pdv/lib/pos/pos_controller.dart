@@ -3645,6 +3645,12 @@ class PosController extends ChangeNotifier {
       return false;
     }
     if (!quoteMode || busy) return false;
+    // Filial com plaquinhas cadastradas: só as ligadas valem.
+    final cards = database.quoteCards;
+    if (cardNumber != null && cards != null && !cards.any((card) => card.number == cardNumber)) {
+      _fail('FA297');
+      return false;
+    }
     // Controlado sem receita: pede agora (como no caixa) e termina o orçamento depois.
     if (controlledWithoutRelease.isNotEmpty) {
       _quoteAfterControlled = (cardNumber: cardNumber, printCoupon: printCoupon);

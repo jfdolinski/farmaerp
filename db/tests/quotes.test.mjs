@@ -484,3 +484,65 @@ describe('controlado no orçamento', () => {
     ]))).toEqual([['conflict', 'FA004'], ['conflict', 'FA004']]);
   });
 });
+
+describe('cadastro das plaquinhas', () => {
+  const cards = (user, branch = a.branch1) => readAs(user, 'SELECT app.quote_cards($1) AS r', [branch.id]).then((r) => r[0].r);
+  const create = (user, from, to, label = null, branch = a.branch1) =>
+    committed(user, async (c) => (await c.query('SELECT app.create_quote_cards($1, $2, $3, $4) AS n', [branch.id, from, to, label])).rows[0].n);
+  const update = (user, id, label, active, del = false) =>
+    committed(user, (c) => c.query('SELECT app.update_quote_card($1, $2, $3, $4)', [id, label, active, del]));
+  async function fiscalCards(terminal = a.terminal1) {
+    const client = await appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await setTerminal(client, terminal.id);
+      const { rows } = await client.query('SELECT app.pdv_pull(NULL, NULL, NULL, 5000) AS r');
+      return rows[0].r.items.find((i) => i.type === 'fiscal').data.quote_cards;
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  }
+
+  it('cadastra por faixa, sem repetir; recusa faixa inválida e quem não tem a permissão', async () => {
+    await expect(create(a.oneBranchUser, 9001, 9003)).rejects.toSatisfy(hasCode('FA002'));
+    for (const [from, to] of [[0, 3], [9001, 10000], [9005, 9001], [1, 501], [null, 3]]) {
+      await expect(create(a.admin, from, to)).rejects.toSatisfy(hasCode('FA298'));
+    }
+    expect(await create(a.admin, 9001, 9003, '  Azul ')).toBe(3);
+    expect(await create(a.admin, 9002, 9004)).toBe(1);
+    const mine = (await cards(a.admin)).filter((c) => c.number >= 9001 && c.number <= 9004);
+    expect(mine.map((c) => [c.number, c.label, c.active])).toEqual([[9001, 'Azul', true], [9002, 'Azul', true], [9003, 'Azul', true], [9004, null, true]]);
+    // Outro grupo não enxerga nem mexe.
+    await expect(cards(b.admin)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(update(b.admin, mine[0].id, 'X', true)).rejects.toSatisfy(hasCode('FA006'));
+  });
+
+  it('desliga, renomeia e exclui (lógico); a lista mostra o orçamento aberto na plaquinha', async () => {
+    await create(a.admin, 9010, 9012);
+    const [first, second, third] = (await cards(a.admin)).filter((c) => c.number >= 9010 && c.number <= 9012);
+    await update(a.admin, first.id, 'Verde', false);
+    await update(a.admin, third.id, null, null, true);
+    const open = quote({ card_number: second.number });
+    expect(codes(await push([['quote', open]]))).toEqual([['applied', null]]);
+    const after = (await cards(a.admin)).filter((c) => c.number >= 9010 && c.number <= 9012);
+    expect(after.map((c) => [c.number, c.label, c.active])).toEqual([[9010, 'Verde', false], [9011, null, true]]);
+    expect(after[1].open_quote).toMatchObject({ code: expect.stringMatching(/^O\d+-\d{6,}$/), seller_name: clerk.name });
+    expect(after[0].open_quote).toBeNull();
+    expect((await ownerPool.query('SELECT deleted_at FROM quote_card WHERE id = $1', [third.id])).rows[0].deleted_at).not.toBeNull();
+    // Excluída pode ser cadastrada de novo; o número não muda depois de criado.
+    expect(await create(a.admin, 9012, 9012)).toBe(1);
+    await expect(ownerPool.query('UPDATE quote_card SET number = 9013 WHERE id = $1', [first.id])).rejects.toThrow();
+  });
+
+  it('descem para o PDV da filial só as ativas, e se a filial tem plaquinhas cadastradas', async () => {
+    const down = await fiscalCards();
+    expect(down.registered).toBe(true);
+    const numbers = down.active.map((c) => c.number);
+    expect(numbers).toEqual(expect.arrayContaining([9001, 9011, 9012]));
+    expect(numbers).not.toContain(9010);
+    expect(down.active.find((c) => c.number === 9001).label).toBe('Azul');
+    // Filial sem nenhuma: o PDV segue com o número livre.
+    expect(await fiscalCards(b.terminal1)).toEqual({ registered: false, active: [] });
+  });
+});
