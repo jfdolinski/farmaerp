@@ -760,6 +760,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Marque na tabela as parcelas que o cliente vai pagar e aperte F10.',
     retryable: false,
   ),
+  'FA300': ErrorCatalogEntry(
+    code: 'FA300',
+    message: 'Escolha o que fica e ao menos um cadastro do mesmo tipo para juntar a ele.',
+    action: 'Marque um cadastro em "Fica" e os repetidos em "Juntar", todos do mesmo tipo, e confira a prévia.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
