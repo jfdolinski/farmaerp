@@ -1725,6 +1725,52 @@ describe('conferência pela quantidade da nota e em grupo', () => {
     });
   });
 
+  it('sugere as quantidades da nota sem gravar; Finalizar grava o revisado, como conferência pela nota', async () => {
+    const suggest = (client, ids) => client.query('SELECT app.purchase_checkin_suggestion($1) AS r', [ids]).then((r) => r.rows[0].r);
+    const finish = (client, ids, counts) =>
+      client.query('SELECT app.submit_purchase_checkin_suggested($1, $2::jsonb) AS r', [ids, JSON.stringify(counts)]).then((r) => r.rows[0].r);
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      const id = await invoiceFor(client, prod, { quantity: '2.0000' });
+      const [it] = await itemsOf(client, id);
+      // Só quem confere pela nota recebe a sugestão.
+      await setUser(client, buyer.id);
+      await expectCode(client, () => suggest(client, [id]), 'FA002');
+      await expectCode(client, () => finish(client, [id], []), 'FA002');
+      await setUser(client, b.admin.id);
+      await expectCode(client, () => suggest(client, [id]), 'FA006');
+      await setUser(client, manager.id);
+      await client.query('SELECT app.set_purchase_item_fraction($1, 12)', [it.id]);
+      expect(await suggest(client, [id])).toEqual({ lines: [{ id: it.id, stock_quantity: 24 }] });
+      // A sugestão não grava nada.
+      expect(await checkin(client, id)).toMatchObject({ status: null, attempts: null });
+      await expectCode(client, () => finish(client, [id], [{ item_id: it.id, stock_quantity: 'x' }]), 'FA629');
+      // Revisado com 1 a menos: não bate e segue para a recontagem ou o aceite.
+      expect(await finish(client, [id], [{ item_id: it.id, stock_quantity: 23 }])).toMatchObject({ status: 'divergent', attempt: 1 });
+      expect(await checkin(client, id)).toMatchObject({ status: 'divergent', by_invoice: true });
+      expect(await finish(client, [id], [{ item_id: it.id, stock_quantity: 24 }])).toMatchObject({ status: 'done', attempt: 2 });
+      expect(await lastCounts(client, id)).toEqual([{ item_number: 1, counted: 24, expected: 24 }]);
+      expect(await checkin(client, id)).toMatchObject({ status: 'done', by_invoice: true, counted_by: 'Gerente lançamento' });
+      // Terminada: nem sugere nem finaliza de novo.
+      await expectCode(client, () => suggest(client, [id]), 'FA630');
+      await expectCode(client, () => finish(client, [id], [{ item_id: it.id, stock_quantity: 24 }]), 'FA630');
+      await setUser(client, a.admin.id);
+      const loose = await importInvoice(client, invoice());
+      await expectCode(client, () => suggest(client, [loose]), 'FA628');
+      await expectCode(client, () => suggest(client, []), 'FA589');
+
+      // Grupo: a sugestão vem somada por produto; Finalizar reparte como a contagem do grupo.
+      const { prodA, prodB, first, second, third, ids } = await threeInvoices(client);
+      await setUser(client, manager.id);
+      const lines = (await suggest(client, ids)).lines;
+      expect(lines).toHaveLength(2);
+      expect(lines).toEqual(expect.arrayContaining([{ id: prodA.id, stock_quantity: 6 }, { id: prodB.id, stock_quantity: 4 }]));
+      const result = await finish(client, ids, [{ product_id: prodA.id, stock_quantity: 5 }, { product_id: prodB.id, stock_quantity: 4 }]);
+      expect(result.invoices.map((row) => [row.id, row.status])).toEqual([[first, 'done'], [second, 'done'], [third, 'divergent']]);
+      expect(await checkin(client, third)).toMatchObject({ status: 'divergent', by_invoice: true, grouped: true });
+    });
+  });
+
   it('o grupo só aceita notas do mesmo fornecedor e da mesma filial, com os produtos ligados e sem conferência terminada', async () => {
     await asUser(a.admin.id, async (client) => {
       const { prodA, first, second, third, ids } = await threeInvoices(client);

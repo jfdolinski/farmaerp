@@ -4,9 +4,18 @@ import { Fragment, useActionState, useCallback, useEffect, useId, useRef, useSta
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { acceptCheckin, CheckinComparison, CheckinState, compareCheckin, fillCheckin, setCheckinFraction, submitCheckin } from "./checkin-actions";
+import {
+  acceptCheckin,
+  CheckinComparison,
+  CheckinState,
+  compareCheckin,
+  finishSuggestedCheckin,
+  setCheckinFraction,
+  submitCheckin,
+  suggestCheckin,
+} from "./checkin-actions";
 import local from "./checkin.module.css";
-import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne } from "./checkin-scan";
+import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne, refreshSuggested, statusAgainst } from "./checkin-scan";
 import { BatchForm } from "./ui";
 import { dateTimeText, moneyText, quantityText } from "./format";
 
@@ -105,11 +114,24 @@ function FractionCell({ invoiceId, item, editable }: { invoiceId: string; item: 
 /**
  * A contagem cega, com leitor: o campo do topo filtra a lista por qualquer coluna e, quando recebe um
  * código de barras, soma 1 (unidade de estoque) no item. O item bipado fica em destaque até outro.
- * A quantidade da nota não aparece.
+ * A quantidade da nota não aparece, a não ser que quem tem a permissão peça a sugestão: aí os campos
+ * vêm com as quantidades da nota e o usuário revisa e clica em Finalizar.
  */
 function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin }) {
-  const [state, action, pending] = useActionState<CheckinState, FormData>(submitCheckin, {});
+  const [suggested, setSuggested] = useState<Record<string, number> | null>(null);
+  const suggestedRef = useRef<Record<string, number> | null>(null);
+  const [state, action, pending] = useActionState<CheckinState, FormData>(async (previous, form) => {
+    if (!suggestedRef.current) return submitCheckin(previous, form);
+    // Os campos da contagem (q-<id do item>) apontam para o formulário.
+    const counts = [...form.entries()]
+      .filter(([key]) => key.startsWith("q-"))
+      .map(([key, value]) => ({ id: key.slice(2), value: String(value) }));
+    const answer = await finishSuggestedCheckin([invoiceId], counts);
+    return { error: answer.error, result: answer.result };
+  }, {});
   const recount = checkin.status === "divergent";
+  // Sem a permissão da contagem, os campos só aparecem depois da sugestão.
+  const editable = checkin.can_count || suggested !== null;
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [hit, setHit] = useState<string | null>(null);
@@ -128,6 +150,12 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
     (itemId: string, value: string, delay: number) => {
       clearTimeout(timers.current[itemId]);
       if (Number.isNaN(parseQuantity(value))) return;
+      // Sem a permissão da contagem, compara com a sugestão na tela (sem os lotes, como antes).
+      if (!checkin.can_count) {
+        const status = statusAgainst(value, suggestedRef.current?.[itemId]);
+        setComparisons((previous) => ({ ...previous, [itemId]: { status, value } }));
+        return;
+      }
       timers.current[itemId] = setTimeout(async () => {
         const result = await compareCheckin(invoiceId, itemId, value);
         // Resposta de uma contagem que já mudou: vale a próxima.
@@ -135,7 +163,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
         setComparisons((previous) => ({ ...previous, [itemId]: { ...result, value } }));
       }, delay);
     },
-    [invoiceId],
+    [invoiceId, checkin.can_count],
   );
 
   const setCount = (itemId: string, value: string, delay: number) => {
@@ -144,10 +172,25 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
     compare(itemId, value, delay);
   };
 
-  // Fracionamento ou lotes salvos (a tela recarrega): compara de novo o que já foi contado.
-  useEffect(() => {
+  const applySuggestion = (lines: Record<string, number>) => {
+    countsRef.current = refreshSuggested(countsRef.current, suggestedRef.current ?? {}, lines);
+    suggestedRef.current = lines;
+    setSuggested(lines);
+    setCounts(countsRef.current);
     for (const [itemId, value] of Object.entries(countsRef.current)) compare(itemId, value, 0);
-  }, [checkin, compare]);
+  };
+
+  // Fracionamento ou lotes salvos (a tela recarrega): refaz a sugestão (o fracionamento muda a
+  // quantidade em unidades) e compara de novo o que já foi contado.
+  useEffect(() => {
+    if (suggestedRef.current) {
+      void suggestCheckin([invoiceId]).then((answer) => answer.lines && applySuggestion(answer.lines));
+      return;
+    }
+    for (const [itemId, value] of Object.entries(countsRef.current)) compare(itemId, value, 0);
+    // applySuggestion só usa refs e setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkin, compare, invoiceId]);
 
   const comparisonOf = (item: CheckinItem) => {
     const comparison = comparisons[item.item_id];
@@ -178,6 +221,18 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
 
   return (
     <div className={styles.stack}>
+      {checkin.can_fill && (
+        <SuggestButton
+          label="Sugerir quantidades da nota"
+          suggested={suggested !== null}
+          run={async () => {
+            const answer = await suggestCheckin([invoiceId]);
+            if (answer.lines) applySuggestion(answer.lines);
+            return { error: answer.error };
+          }}
+        />
+      )}
+      {editable && (
       <div className={local.scanBar}>
         <label>
           Buscar ou passar o código de barras
@@ -199,12 +254,21 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
           {feedback?.text ?? "Cada leitura soma 1 unidade de estoque no item. Também dá para digitar a quantidade na linha."}
         </p>
       </div>
-      <p className={styles.hint}>
-        Conte o que vai entrar no estoque (unidades), não as caixas da nota. O fracionamento diz quantas unidades vêm em 1 unidade
-        da nota; se estiver errado, corrija na linha (vale também para as próximas notas desse fornecedor). A quantidade da nota não
-        aparece de propósito: a conferência é cega. A linha fica verde quando o contado confere com a nota e vermelha quando passa.
-        Itens com controle de lote estão em tom claro: os lotes abrem, com as quantidades, quando a linha fica verde.
-      </p>
+      )}
+      {suggested ? (
+        <p className={styles.hint}>
+          As quantidades vieram da nota, em unidades de estoque. Confira, corrija o que for preciso e clique em Finalizar. Se o
+          fracionamento de algum item estiver errado, corrija na linha: a sugestão é refeita. A linha fica verde quando confere com a
+          nota e vermelha quando passa.
+        </p>
+      ) : (
+        <p className={styles.hint}>
+          Conte o que vai entrar no estoque (unidades), não as caixas da nota. O fracionamento diz quantas unidades vêm em 1 unidade
+          da nota; se estiver errado, corrija na linha (vale também para as próximas notas desse fornecedor). A quantidade da nota não
+          aparece de propósito: a conferência é cega. A linha fica verde quando o contado confere com a nota e vermelha quando passa.
+          Itens com controle de lote estão em tom claro: os lotes abrem, com as quantidades, quando a linha fica verde.
+        </p>
+      )}
       {recount && (
         <p className={styles.warning}>
           A {checkin.attempts}ª contagem não bateu nos itens marcados. Conte de novo; se continuar diferente, quem tem a permissão aceita
@@ -221,7 +285,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
               <th>Código de barras</th>
               <th>Unidade da nota</th>
               <th>Fracionamento</th>
-              <th>Contado (unidades)</th>
+              {editable && <th>{suggested ? "Quantidade (unidades)" : "Contado (unidades)"}</th>}
             </tr>
           </thead>
           <tbody>
@@ -269,6 +333,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                     <td>
                       <FractionCell invoiceId={invoiceId} item={item} editable={checkin.can_edit_fraction === true && item.fraction_editable === true} />
                     </td>
+                    {editable && (
                     <td>
                       <input
                         className={local.countInput}
@@ -288,10 +353,11 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                       {over && <small className={local.overText}>Passou da nota</small>}
                       {comparison?.error && <small className={styles.warning}>{comparison.error.message}</small>}
                     </td>
+                    )}
                   </tr>
                   {lotsOpen && shown && (
                     <tr className={local.lotPanel}>
-                      <td colSpan={7}>
+                      <td colSpan={editable ? 7 : 6}>
                         <BatchForm
                           itemId={item.item_id}
                           invoiceId={invoiceId}
@@ -315,6 +381,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
       </div>
       {visible.length === 0 && <p className={styles.hint}>Nenhum item combina com &quot;{search}&quot;.</p>}
       {/* Os campos da contagem apontam para este formulário: os lotes têm o formulário deles na tabela. */}
+      {editable && (
       <form
         id={formId}
         action={action}
@@ -332,9 +399,10 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
           </p>
         )}
         <button type="submit" disabled={pending}>
-          {pending ? "Conferindo..." : recount ? "Enviar a recontagem" : "Fazer check-in"}
+          {pending ? "Conferindo..." : suggested ? "Finalizar" : recount ? "Enviar a recontagem" : "Fazer check-in"}
         </button>
       </form>
+      )}
       {state.result?.status === "done" && <p className={styles.success}>Check-in feito: a contagem bateu com a nota.</p>}
       {state.result?.status === "divergent" && (
         <p className={styles.warning}>
@@ -347,61 +415,22 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
 }
 
 /**
- * Conferência pela quantidade da nota: grava o check-in com as quantidades da nota, sem contagem.
- * Para quem não conta a mercadoria; o fracionamento ainda pode ser corrigido antes, nas linhas.
+ * Sugestão pela quantidade da nota (permissão própria): só preenche os campos com as quantidades da
+ * nota. Não termina nada: o usuário revisa e clica em Finalizar.
  */
-export function FillButton({ label, confirmText, run }: { label: string; confirmText: string; run: () => Promise<{ error?: ApiError }> }) {
+export function SuggestButton({ label, suggested, run }: { label: string; suggested: boolean; run: () => Promise<{ error?: ApiError }> }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<ApiError | undefined>();
   return (
     <div className={local.fillBox}>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
-          if (!window.confirm(confirmText)) return;
-          start(async () => setError((await run()).error));
-        }}
-      >
-        {pending ? "Conferindo..." : label}
+      <button type="button" disabled={pending} onClick={() => start(async () => setError((await run()).error))}>
+        {pending ? "Buscando..." : suggested ? "Sugerir de novo" : label}
       </button>
       <small>
-        Sem contagem: o sistema considera que chegou exatamente o que está na nota. Se o fracionamento de algum item estiver errado,
-        corrija antes.
+        Preenche a quantidade de cada linha com a da nota (em unidades de estoque). Nada é gravado: confira, corrija o que for preciso
+        e clique em Finalizar.
       </small>
       <ErrorNotice error={error} />
-    </div>
-  );
-}
-
-/** Só o fracionamento, para quem confere pela quantidade da nota e não conta. */
-function FractionList({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin }) {
-  return (
-    <div className={styles.tableWrap}>
-      <table>
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Produto</th>
-            <th>Código do fornecedor</th>
-            <th>Unidade da nota</th>
-            <th>Fracionamento</th>
-          </tr>
-        </thead>
-        <tbody>
-          {checkin.items.map((item) => (
-            <tr key={item.item_id}>
-              <td>{item.item_number}</td>
-              <td>{item.product_name ?? item.description}</td>
-              <td>{item.supplier_code}</td>
-              <td>{item.unit}</td>
-              <td>
-                <FractionCell invoiceId={invoiceId} item={item} editable={checkin.can_edit_fraction === true && item.fraction_editable === true} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
@@ -439,7 +468,7 @@ export function CheckinSection({ invoiceId, checkin }: { invoiceId: string; chec
         <p className={styles.success}>
           Check-in feito por {checkin.counted_by} em {checkin.counted_at ? dateTimeText(checkin.counted_at) : ""}
           {checkin.grouped ? ", em grupo com outras notas" : ""}:{" "}
-          {checkin.by_invoice ? "conferida pela quantidade da nota, sem contagem." : "a contagem bateu com a nota."}
+          {checkin.by_invoice ? "pela quantidade da nota, sem contagem cega." : "a contagem bateu com a nota."}
         </p>
       )}
       {checkin.status === "accepted" && (
@@ -452,15 +481,7 @@ export function CheckinSection({ invoiceId, checkin }: { invoiceId: string; chec
       {checkin.status === "divergent" && checkin.grouped && (
         <p className={styles.hint}>A última contagem foi em grupo: a diferença do produto ficou nesta nota, a última dele no grupo.</p>
       )}
-      {!finished && !checkin.blocker && checkin.can_fill && (
-        <FillButton
-          label="Conferir pela quantidade da nota"
-          confirmText="Fazer o check-in com as quantidades da nota, sem contagem? Depois disso a conferência não pode ser refeita."
-          run={() => fillCheckin(invoiceId)}
-        />
-      )}
-      {!finished && !checkin.blocker && checkin.can_count && <CountForm invoiceId={invoiceId} checkin={checkin} />}
-      {!finished && !checkin.blocker && !checkin.can_count && checkin.can_fill && <FractionList invoiceId={invoiceId} checkin={checkin} />}
+      {!finished && !checkin.blocker && (checkin.can_count || checkin.can_fill) && <CountForm invoiceId={invoiceId} checkin={checkin} />}
       {!finished && !checkin.blocker && !checkin.can_count && !checkin.can_fill && (
         <p className={styles.hint}>Você não tem permissão para fazer a conferência desta nota.</p>
       )}
