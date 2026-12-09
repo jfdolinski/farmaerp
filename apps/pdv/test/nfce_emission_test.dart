@@ -11,6 +11,7 @@ import 'package:farmaerp_pdv/fiscal/sefaz.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
@@ -714,6 +715,28 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller)));
       await openMenuOf(tester, 'sales-open');
       expect(menuItem(tester, 'sales-open').onPressed, isNotNull);
+    });
+
+    testWidgets('menu Atendimento: as telas que abrem por tecla, com a tecla ao lado; a versão no Sistema', (tester) async {
+      await tester.runAsync(() => setUpPos(searchSales: (userId, filter) async => const {}));
+      await tester.binding.setSurfaceSize(const Size(1600, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, appVersion: '0.2.170')));
+      await openMenuOf(tester, 'menu-customer');
+      for (final (key, shortcut) in [('menu-credit-receipt', 'F11'), ('menu-invoice-document', 'F1')]) {
+        expect(find.descendant(of: find.byKey(Key(key)), matching: find.textContaining(shortcut)), findsOneWidget, reason: key);
+      }
+      // Sem a busca de clientes no terminal, a opção do cliente não aparece; nota da venda só com itens.
+      expect(find.byKey(const Key('menu-customer')), findsNothing);
+      expect(menuItem(tester, 'menu-invoice-document').onPressed, isNull);
+      // Receber crediário abre a mesma tela do F11.
+      await tester.tap(find.byKey(const Key('menu-credit-receipt')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('credit-receipt-dialog')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await openMenuOf(tester, 'version-info');
+      expect(find.descendant(of: find.byKey(const Key('version-info')), matching: find.textContaining('0.2.170')), findsOneWidget);
     });
   });
 
