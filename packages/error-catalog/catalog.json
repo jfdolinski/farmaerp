@@ -7164,5 +7164,18 @@
       "user_favorite_screen_href_check",
       "user_favorite_screen_id_uuid_v7_check"
     ]
+  },
+  "FA300": {
+    "message": "Escolha o que fica e ao menos um cadastro do mesmo tipo para juntar a ele.",
+    "action": "Marque um cadastro em \"Fica\" e os repetidos em \"Juntar\", todos do mesmo tipo, e confira a prévia.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "registry_merge_kind_check",
+      "registry_merge_merged_check",
+      "registry_merge_counts_check",
+      "registry_merge_id_uuid_v7_check"
+    ]
   }
 }
