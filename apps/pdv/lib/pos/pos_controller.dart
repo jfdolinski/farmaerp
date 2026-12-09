@@ -3897,6 +3897,25 @@ class PosController extends ChangeNotifier {
     return _clock().difference(authorizedAt) < window ? document : null;
   }
 
+  /// Por que a venda (da consulta de vendas) não pode ser cancelada aqui, para o botão apagado
+  /// dizer ao operador. Null quando pode: venda deste caixa, nota autorizada e no prazo (30 minutos
+  /// a NFC-e, 24 horas a NF-e) e alguém no caixa.
+  String? cancelBlockReason(String saleId, {required bool mine}) {
+    if (!mine) return 'Venda de outro caixa: cancele no caixa que fez a venda.';
+    if (quoteMode || cancelNfce == null) return 'O cancelamento é feito no caixa.';
+    final document = database.nfceOfSale(saleId);
+    if (document == null) return 'A nota desta venda não está neste caixa.';
+    if (document.status == 'canceled') return 'Esta venda já foi cancelada.';
+    final authorizedAt = document.authorizedAt;
+    if (document.status != 'authorized' || authorizedAt == null) return 'Só venda com a nota autorizada pode ser cancelada.';
+    final window = document.isNfe ? nfeCancelWindow : cancelWindow;
+    if (_clock().difference(authorizedAt) >= window) {
+      return 'Passou o prazo de ${document.isNfe ? '24 horas' : '30 minutos'} para cancelar. Use a devolução.';
+    }
+    if (operator == null) return 'Entre no caixa para cancelar.';
+    return null;
+  }
+
   /// Cancela a última venda: o supervisor (outra pessoa, com "Cancelar NFC-e") libera no caixa e a
   /// central cancela a NFC-e na Sefaz e desfaz a venda. Antes, a fila sobe: a central precisa ter a
   /// venda e a nota. Devolve true quando a central confirmou.
