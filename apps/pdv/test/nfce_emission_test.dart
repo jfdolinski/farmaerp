@@ -555,7 +555,7 @@ void main() {
     });
 
     testWidgets('tela: filtros, lista, detalhe com o lote do item e as ações da venda deste caixa', (tester) async {
-      final now = DateTime.parse('2026-11-26T15:10:00-03:00');
+      var now = DateTime.parse('2026-11-26T15:10:00-03:00');
       final searched = <Map<String, String>>[];
       late String saleId;
       late String code;
@@ -634,28 +634,39 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
 
-      // Clicar na venda: detalhe embaixo, com o lote do primeiro item à direita dos itens.
+      // Clicar na venda: detalhe embaixo, com a tabela dos lotes de todos os itens à direita dos itens.
       await tester.tap(find.byKey(Key('sales-row-$saleId')));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sales-detail')), findsOneWidget);
       expect(find.byKey(const Key('sales-batch-LT77')), findsOneWidget);
-      expect(find.text('LOTES DO ITEM 1'), findsOneWidget);
+      expect(find.text('LOTES (1)'), findsOneWidget);
+      // O produto aparece nos itens e na linha do lote.
+      expect(find.textContaining('DIPIRONA SÓDICA'), findsNWidgets(2));
       expect(tester.getTopLeft(find.byKey(const Key('sales-batches'))).dx,
           greaterThan(tester.getTopRight(find.byKey(const Key('sales-items'))).dx));
-      // Clicar no item sem lote.
+      // Os dados da venda ficam no rodapé, embaixo das tabelas.
+      expect(find.descendant(of: find.byKey(const Key('sales-facts')), matching: find.textContaining('PAGAMENTO: DINHEIRO')), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('sales-facts'))).dy,
+          greaterThan(tester.getBottomLeft(find.byKey(const Key('sales-items'))).dy));
+      // Clicar no item sem lote: o lote continua na tabela.
       await tester.ensureVisible(find.byKey(const Key('sales-item-2')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sales-item-2')));
       await tester.pump();
-      expect(find.text('LOTES DO ITEM 2'), findsOneWidget);
-      expect(find.text('SEM LOTE NESTE ITEM.'), findsOneWidget);
-      // Venda deste caixa, no prazo: cancelar e reimprimir.
-      expect(find.byKey(const Key('sales-cancel')), findsOneWidget);
+      expect(find.byKey(const Key('sales-batch-LT77')), findsOneWidget);
+      // Venda deste caixa, no prazo: cancelar (ligado) e reimprimir.
+      expect(tester.widget<FilledButton>(find.byKey(const Key('sales-cancel'))).onPressed, isNotNull);
+      expect(find.byKey(const Key('sales-cancel-reason')), findsNothing);
       expect(find.byKey(const Key('sales-reprint')), findsOneWidget);
+      // Passados os 30 minutos da NFC-e, o motivo manda usar a devolução; outro caixa diz onde cancelar.
+      expect(controller.cancelBlockReason(saleId, mine: true), isNull);
+      now = now.add(const Duration(minutes: 31));
+      expect(controller.cancelBlockReason(saleId, mine: true), contains('30 minutos'));
+      expect(controller.cancelBlockReason(saleId, mine: false), contains('outro caixa'));
     });
 
-    testWidgets('tela: venda de outro caixa não tem cancelar nem reimprimir; sem internet mostra o aviso', (tester) async {
+    testWidgets('tela: venda de outro caixa tem cancelar apagado com o porquê e não reimprime; sem internet mostra o aviso', (tester) async {
       await tester.runAsync(() async {
         await setUpPos(
           operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
@@ -682,7 +693,9 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sales-detail')), findsOneWidget);
-      expect(find.byKey(const Key('sales-cancel')), findsNothing);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('sales-cancel'))).onPressed, isNull);
+      expect(find.byKey(const Key('sales-cancel-reason')), findsOneWidget);
+      expect(find.textContaining('VENDA DE OUTRO CAIXA'), findsOneWidget);
       expect(find.byKey(const Key('sales-reprint')), findsNothing);
 
       await tester.runAsync(() async {
