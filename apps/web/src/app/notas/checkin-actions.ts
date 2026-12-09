@@ -89,15 +89,38 @@ export interface GroupResult {
   invoices: { id: string; number: number; series: number; status: "done" | "divergent" | "accepted"; divergent: number }[];
 }
 
-/** Conferência pela quantidade da nota, sem contagem (uma nota). */
-export async function fillCheckin(invoiceId: string): Promise<{ error?: ApiError }> {
-  const result = await apiFetch(`/admin/purchase-invoices/${encodeURIComponent(invoiceId)}/checkin/by-invoice`, { method: "POST" });
-  if (!result.ok) return failure(result.error, `/notas/${invoiceId}?aba=conferencia`);
-  refresh();
-  return {};
+const groupPath = (invoiceIds: string[]) => `/notas/conferencia?notas=${invoiceIds.join(",")}`;
+const checkinPath = (invoiceIds: string[]) => (invoiceIds.length === 1 ? `/notas/${invoiceIds[0]}?aba=conferencia` : groupPath(invoiceIds));
+
+/**
+ * Sugestão da conferência (permissão de conferir pela nota): as quantidades da nota em unidades de
+ * estoque, por item (uma nota) ou somadas por produto (grupo). Só preenche a tela, não grava.
+ */
+export async function suggestCheckin(invoiceIds: string[]): Promise<{ error?: ApiError; lines?: Record<string, number> }> {
+  const result = await apiFetch<{ lines: { id: string; stock_quantity: number }[] }>("/admin/purchase-checkin-suggestion", {
+    method: "POST",
+    body: { invoiceIds },
+  });
+  if (!result.ok) return failure(result.error, checkinPath(invoiceIds));
+  return { lines: Object.fromEntries(result.data.lines.map((line) => [line.id, Number(line.stock_quantity)])) };
 }
 
-const groupPath = (invoiceIds: string[]) => `/notas/conferencia?notas=${invoiceIds.join(",")}`;
+/** Finalizar depois da sugestão: grava o que o usuário revisou (item numa nota, produto no grupo). */
+export async function finishSuggestedCheckin(
+  invoiceIds: string[],
+  counts: { id: string; value: string }[],
+): Promise<{ error?: ApiError; result?: CheckinState["result"]; group?: GroupResult }> {
+  const result = await apiFetch<NonNullable<CheckinState["result"]> | GroupResult>("/admin/purchase-checkin-suggested", {
+    method: "POST",
+    body: { invoiceIds, counts: counts.map((count) => ({ id: count.id, stockQuantity: quantityOf(count.value) })) },
+  });
+  if (!result.ok) return failure(result.error, checkinPath(invoiceIds));
+  if (invoiceIds.length === 1) {
+    refresh();
+    return { result: result.data as NonNullable<CheckinState["result"]> };
+  }
+  return { group: result.data as GroupResult };
+}
 
 /** Fracionamento de um produto do grupo: grava no vínculo do fornecedor, pelo item que tem o vínculo. */
 export async function setGroupFraction(invoiceIds: string[], itemId: string, raw: string): Promise<{ error?: ApiError }> {
@@ -129,13 +152,6 @@ export async function submitGroup(
     method: "POST",
     body: { invoiceIds, counts: counts.map((count) => ({ productId: count.productId, stockQuantity: quantityOf(count.value) })) },
   });
-  if (!result.ok) return failure(result.error, groupPath(invoiceIds));
-  return { result: result.data };
-}
-
-/** O grupo conferido pela quantidade das notas, sem contagem. */
-export async function fillGroup(invoiceIds: string[]): Promise<{ error?: ApiError; result?: GroupResult }> {
-  const result = await apiFetch<GroupResult>("/admin/purchase-checkin-groups/by-invoice", { method: "POST", body: { invoiceIds } });
   if (!result.ok) return failure(result.error, groupPath(invoiceIds));
   return { result: result.data };
 }

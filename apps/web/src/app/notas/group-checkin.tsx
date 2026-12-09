@@ -5,10 +5,27 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { FillButton } from "./checkin";
-import { type CheckinComparison, compareGroup, fillGroup, type GroupResult, setGroupFraction, submitGroup } from "./checkin-actions";
+import { SuggestButton } from "./checkin";
+import {
+  type CheckinComparison,
+  compareGroup,
+  finishSuggestedCheckin,
+  type GroupResult,
+  setGroupFraction,
+  submitGroup,
+  suggestCheckin,
+} from "./checkin-actions";
 import local from "./checkin.module.css";
-import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne, type ScanItem } from "./checkin-scan";
+import {
+  filterItems,
+  itemForBarcode,
+  looksLikeBarcode,
+  parseQuantity,
+  plusOne,
+  refreshSuggested,
+  type ScanItem,
+  statusAgainst,
+} from "./checkin-scan";
 import { dateText, moneyText, quantityText } from "./format";
 
 export interface GroupItem {
@@ -166,18 +183,28 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
   const rows = useRef<Record<string, HTMLTableRowElement | null>>({});
   const visible = filterItems(lines, search);
   const idsKey = invoiceIds.join(",");
+  // Sugestão pela quantidade das notas (permissão própria): preenche os campos; o usuário revisa e finaliza.
+  const [suggested, setSuggested] = useState<Record<string, number> | null>(null);
+  const suggestedRef = useRef<Record<string, number> | null>(null);
+  const editable = group.can_count || suggested !== null;
 
   const compare = useCallback(
     (productId: string, value: string, delay: number) => {
       clearTimeout(timers.current[productId]);
       if (Number.isNaN(parseQuantity(value))) return;
+      // Sem a permissão da contagem, compara com a sugestão na tela.
+      if (!group.can_count) {
+        const status = statusAgainst(value, suggestedRef.current?.[productId]);
+        setComparisons((previous) => ({ ...previous, [productId]: { status, value } }));
+        return;
+      }
       timers.current[productId] = setTimeout(async () => {
         const answer = await compareGroup(idsKey.split(","), productId, value);
         if (countsRef.current[productId] !== value) return;
         setComparisons((previous) => ({ ...previous, [productId]: { ...answer, value } }));
       }, delay);
     },
-    [idsKey],
+    [idsKey, group.can_count],
   );
 
   const setCount = (productId: string, value: string, delay: number) => {
@@ -186,10 +213,24 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
     compare(productId, value, delay);
   };
 
-  // Fracionamento salvo (a tela recarrega): compara de novo o que já foi contado.
-  useEffect(() => {
+  const applySuggestion = (next: Record<string, number>) => {
+    countsRef.current = refreshSuggested(countsRef.current, suggestedRef.current ?? {}, next);
+    suggestedRef.current = next;
+    setSuggested(next);
+    setCounts(countsRef.current);
     for (const [productId, value] of Object.entries(countsRef.current)) compare(productId, value, 0);
-  }, [group, compare]);
+  };
+
+  // Fracionamento salvo (a tela recarrega): refaz a sugestão e compara de novo o que já foi contado.
+  useEffect(() => {
+    if (suggestedRef.current) {
+      void suggestCheckin(idsKey.split(",")).then((answer) => answer.lines && applySuggestion(answer.lines));
+      return;
+    }
+    for (const [productId, value] of Object.entries(countsRef.current)) compare(productId, value, 0);
+    // applySuggestion só usa refs e setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group, compare, idsKey]);
 
   if (result) return <Result result={result} />;
 
@@ -218,6 +259,12 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
     setMissing(left);
     if (left > 0) return;
     start(async () => {
+      if (suggestedRef.current) {
+        const answer = await finishSuggestedCheckin(invoiceIds, lines.map((line) => ({ id: line.product_id, value: counts[line.product_id] ?? "" })));
+        setError(answer.error);
+        if (answer.group) setResult(answer.group);
+        return;
+      }
       const answer = await submitGroup(invoiceIds, lines.map((line) => ({ productId: line.product_id, value: counts[line.product_id] ?? "" })));
       setError(answer.error);
       if (answer.result) setResult(answer.result);
@@ -243,17 +290,17 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
         ))}
       </ul>
       {group.can_fill && (
-        <FillButton
-          label="Conferir pela quantidade das notas"
-          confirmText={`Fazer o check-in das ${group.invoices.length} notas com as quantidades delas, sem contagem? Depois disso a conferência não pode ser refeita.`}
+        <SuggestButton
+          label="Sugerir quantidades das notas"
+          suggested={suggested !== null}
           run={async () => {
-            const answer = await fillGroup(invoiceIds);
-            if (answer.result) setResult(answer.result);
+            const answer = await suggestCheckin(invoiceIds);
+            if (answer.lines) applySuggestion(answer.lines);
             return { error: answer.error };
           }}
         />
       )}
-      {group.can_count && (
+      {editable && (
         <div className={local.scanBar}>
           <label>
             Buscar ou passar o código de barras
@@ -276,8 +323,9 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
         </div>
       )}
       <p className={styles.hint}>
-        O mesmo produto de várias notas aparece numa linha só: conte tudo o que chegou dele (em unidades de estoque). A quantidade
-        das notas não aparece de propósito. Se faltar ou sobrar, a diferença fica na última nota do produto, que segue para a
+        {suggested
+          ? "As quantidades vieram das notas, somadas por produto em unidades de estoque. Confira, corrija o que for preciso e clique em Finalizar."
+          : "O mesmo produto de várias notas aparece numa linha só: conte tudo o que chegou dele (em unidades de estoque). A quantidade das notas não aparece de propósito."} Se faltar ou sobrar, a diferença fica na última nota do produto, que segue para a
         recontagem ou o aceite. Os lotes são informados em cada nota.
       </p>
       {recount && <p className={styles.warning}>Há nota do grupo com contagem que não bateu: os produtos marcados precisam ser contados de novo.</p>}
@@ -290,7 +338,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
               <th>Código do fornecedor</th>
               <th>Unidade da nota</th>
               <th>Fracionamento</th>
-              {group.can_count && <th>Contado (unidades)</th>}
+              {editable && <th>{suggested ? "Quantidade (unidades)" : "Contado (unidades)"}</th>}
             </tr>
           </thead>
           <tbody>
@@ -325,7 +373,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
                   <td>
                     <GroupFraction invoiceIds={invoiceIds} item={line} editable={group.can_edit_fraction} />
                   </td>
-                  {group.can_count && (
+                  {editable && (
                     <td>
                       <input
                         className={local.countInput}
@@ -349,7 +397,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
         </table>
       </div>
       {visible.length === 0 && <p className={styles.hint}>Nenhum produto combina com &quot;{search}&quot;.</p>}
-      {group.can_count && (
+      {editable && (
         <div className={styles.stack}>
           {missing > 0 && (
             <p className={styles.warning}>
@@ -358,7 +406,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
           )}
           <div>
             <button type="button" disabled={pending} onClick={send}>
-              {pending ? "Conferindo..." : recount ? "Enviar a recontagem do grupo" : "Fazer check-in do grupo"}
+              {pending ? "Conferindo..." : suggested ? "Finalizar" : recount ? "Enviar a recontagem do grupo" : "Fazer check-in do grupo"}
             </button>
           </div>
         </div>
