@@ -7153,5 +7153,16 @@
       "quote_card_label_check",
       "quote_card_id_uuid_v7_check"
     ]
+  },
+  "FA299": {
+    "message": "Esta tela não pode ir para os favoritos.",
+    "action": "Tire alguma tela dos favoritos (até 30) e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "user_favorite_screen_href_check",
+      "user_favorite_screen_id_uuid_v7_check"
+    ]
   }
 }

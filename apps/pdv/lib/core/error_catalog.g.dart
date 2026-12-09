@@ -772,6 +772,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use números de 1 a 9999, até 500 por vez, e um nome com até 40 letras.',
     retryable: false,
   ),
+  'FA299': ErrorCatalogEntry(
+    code: 'FA299',
+    message: 'Esta tela não pode ir para os favoritos.',
+    action: 'Tire alguma tela dos favoritos (até 30) e tente de novo.',
+    retryable: false,
+  ),
   'FA301': ErrorCatalogEntry(
     code: 'FA301',
     message: 'Código não encontrado ou expirado.',
