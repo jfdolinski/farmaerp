@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../core/error_display.dart';
 import '../customers/address_editor.dart';
 import '../ui/caps.dart';
+import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import 'cart.dart';
 import 'flow_address.dart';
@@ -117,7 +118,11 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
     return Container(
       key: Key('deliveries-problem-${item['id']}'),
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: Theme.of(context).colorScheme.errorContainer, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: PdvShape.shadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 4,

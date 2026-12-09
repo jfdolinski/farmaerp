@@ -836,6 +836,7 @@ class _RxSection extends StatelessWidget {
       color: PdvColors.surface,
       borderRadius: BorderRadius.circular(PdvShape.field),
       border: Border.all(color: PdvColors.line),
+      boxShadow: PdvShape.shadow,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
