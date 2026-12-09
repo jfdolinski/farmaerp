@@ -15,9 +15,10 @@ import 'pos_dialogs.dart';
 import 'controlled_mark.dart';
 
 /// Consulta de vendas (Ctrl+H): as vendas e os orçamentos da loja num período, com filtro de tipo e
-/// de situação. Clicar na venda mostra o detalhe embaixo; clicar no item mostra o lote dele à
-/// direita. Venda deste caixa pode ser cancelada (no prazo, com supervisor) e reimpressa. Só com
-/// internet: tudo vem da central.
+/// de situação. Clicar na venda mostra o detalhe embaixo: os itens e, ao lado, a tabela com os lotes
+/// de todos os itens (clicar no item marca o lote dele). Os dados da venda ficam no rodapé. Venda
+/// deste caixa pode ser cancelada (até 30 minutos a NFC-e, com supervisor) e reimpressa; fora disso
+/// o botão fica apagado e o rodapé diz o porquê. Só com internet: tudo vem da central.
 Future<void> showSaleSearchDialog(BuildContext context, PosController controller) => showDialog<void>(
   context: context,
   builder: (_) => SaleSearchDialog(controller: controller),
@@ -324,24 +325,13 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
     );
   }
 
-  Widget _detailPanel() {
-    if (_selected == null) {
-      return const Center(
-        child: Text('Clique numa venda para ver o detalhe.', style: TextStyle(color: PdvColors.inkSoft)),
-      );
-    }
-    if (_detailLoading) return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator());
-    if (_detailError != null) return Text(_detailError!, key: const Key('sales-detail-error'));
-    final detail = _detail;
-    if (detail == null) return const SizedBox.shrink();
-    final items = (detail['items'] as List? ?? const []).cast<Map<String, dynamic>>();
+  /// Os dados da venda, em linhas curtas, para o rodapé da tela.
+  List<String> _facts(Map<String, dynamic> detail) {
     final payments = (detail['payments'] as List? ?? const []).cast<Map<String, dynamic>>();
     final returns = (detail['returns'] as List? ?? const []).cast<Map<String, dynamic>>();
     final document = detail['document'] as Map<String, dynamic>?;
-    final item = _item == null || _item! >= items.length ? null : items[_item!];
-    final batches = (item?['batches'] as List? ?? const []).cast<Map<String, dynamic>>();
     final quote = detail['kind'] == 'quote';
-    final facts = <String>[
+    return [
       '${quote ? 'Orçamento' : 'Venda'} ${detail['code']} · ${_dateTime(detail['at'])} · ${saleStatusLabel(detail['kind'] as String, detail['status'] as String?)}',
       'Subtotal ${_money(detail['subtotal'])} · desconto ${_money(detail['discount_total'])} · total ${_money(detail['total'])}',
       if (payments.isNotEmpty)
@@ -355,13 +345,35 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
       if (quote && detail['expires_at'] != null) 'Vale até ${_dateTime(detail['expires_at'])}',
       if (quote && detail['converted_sale_code'] != null) 'Virou a venda ${detail['converted_sale_code']}',
     ];
-    // Itens à esquerda, os dados da venda no meio e o lote do item à direita: a altura fica para as tabelas.
+  }
+
+  Widget _detailPanel() {
+    if (_selected == null) {
+      return const Center(
+        child: Text('Clique numa venda para ver o detalhe.', style: TextStyle(color: PdvColors.inkSoft)),
+      );
+    }
+    if (_detailLoading) return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator());
+    if (_detailError != null) return Text(_detailError!, key: const Key('sales-detail-error'));
+    final detail = _detail;
+    if (detail == null) return const SizedBox.shrink();
+    final items = (detail['items'] as List? ?? const []).cast<Map<String, dynamic>>();
+    final item = _item == null || _item! >= items.length ? null : items[_item!];
+    final quote = detail['kind'] == 'quote';
+    // Os lotes de todos os itens numa tabela, na ordem dos itens; o do item clicado fica marcado.
+    final lots = [
+      for (final i in items)
+        for (final b in (i['batches'] as List? ?? const []).cast<Map<String, dynamic>>()) (item: i, batch: b),
+    ];
+    final marked = item == null ? -1 : lots.indexWhere((lot) => identical(lot.item, item));
+    // Itens à esquerda e os lotes à direita, em tabela: a altura fica para as tabelas.
     return Row(
       key: const Key('sales-detail'),
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
         Expanded(
+          flex: 3,
           child: PdvTable(
             fill: true,
               key: const Key('sales-items'),
@@ -397,30 +409,30 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
               ],
           ),
         ),
-        SizedBox(
-          width: 300,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
-              children: [for (final fact in facts) Text(fact, style: const TextStyle(fontSize: 12))],
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 260,
+        Expanded(
+          flex: 2,
           child: PdvTable(
             fill: true,
-              key: const Key('sales-batches'),
-              layoutKey: 'sales.batches',
-              title: item == null ? 'Lotes' : 'Lotes do item ${item['line']}',
-              empty: item == null ? 'Clique num item para ver o lote.' : 'Sem lote neste item.',
-              columns: const ['Lote', 'Validade', 'Qtd.'],
-              numeric: const {2},
-              rowKeys: [for (final b in batches) Key('sales-batch-${b['batch_number']}')],
-              rows: [
-                for (final b in batches) ['${b['batch_number']}', _day(b['expires_on']), _quantity(b['quantity'])],
-              ],
+            key: const Key('sales-batches'),
+            layoutKey: 'sales.lots',
+            title: lots.isEmpty ? 'Lotes' : 'Lotes (${lots.length})',
+            empty: 'Nenhum item desta venda tem lote.',
+            columns: const ['Item', 'Produto', 'Lote', 'Validade', 'Registro MS', 'Qtd.'],
+            numeric: const {0, 5},
+            rowKeys: [for (final lot in lots) Key('sales-batch-${lot.batch['batch_number']}')],
+            selected: marked < 0 ? null : marked,
+            onSelect: (index) => setState(() => _item = items.indexOf(lots[index].item)),
+            rows: [
+              for (final lot in lots)
+                [
+                  '${lot.item['line']}',
+                  '${lot.item['product_name'] ?? ''}',
+                  '${lot.batch['batch_number'] ?? ''}',
+                  _day(lot.batch['expires_on']),
+                  '${lot.batch['ms_registration'] ?? ''}',
+                  _quantity(lot.batch['quantity']),
+                ],
+            ],
           ),
         ),
       ],
@@ -431,8 +443,13 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   Widget build(BuildContext context) {
     final detail = _detail;
     final saleId = detail?['kind'] == 'sale' && detail?['mine'] == true ? detail!['id'] as String : null;
-    final cancelable = saleId != null && _controller.operator != null && _controller.cancelableDocument(saleId) != null;
+    // Venda (não orçamento): o botão de cancelar aparece sempre; sem poder, apagado e com o porquê.
+    final sale = detail != null && !_detailLoading && detail['kind'] == 'sale' && detail['status'] != 'canceled';
+    final blocked = sale ? _controller.cancelBlockReason(detail['id'] as String, mine: detail['mine'] == true) : null;
+    final cancelable = sale && blocked == null;
     final printable = saleId != null && !_controller.quoteMode && _controller.database.nfceOfSale(saleId) != null;
+    final facts = detail == null || _detailLoading ? const <String>[] : _facts(detail);
+    final footer = [...facts, if (blocked != null) 'Cancelar: $blocked'];
     return PdvWindow(
       key: const Key('sales-dialog'),
       title: 'Consulta de vendas',
@@ -450,7 +467,26 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
           Expanded(child: _detailPanel()),
         ],
       ),
-      status: _done == null ? null : Text(_done!, key: const Key('sales-done')),
+      // Os dados da venda e o aviso da ação ficam no rodapé.
+      status: _done == null && footer.isEmpty
+          ? null
+          : Column(
+              key: const Key('sales-facts'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                if (_done != null) Text(_done!, key: const Key('sales-done'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                for (final line in footer)
+                  Text(
+                    line,
+                    key: line.startsWith('Cancelar: ') ? const Key('sales-cancel-reason') : null,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: PdvColors.inkSoft),
+                  ),
+              ],
+            ),
       actions: [
         const KeysHint(enter: 'busca'),
         if (printable)
@@ -460,12 +496,15 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
             icon: const Icon(Icons.print_outlined),
             label: const Text('Reimprimir'),
           ),
-        if (cancelable)
-          FilledButton.icon(
-            key: const Key('sales-cancel'),
-            onPressed: _controller.busy ? null : () => _cancel(detail!),
-            icon: const Icon(Icons.undo),
-            label: const Text('Cancelar venda'),
+        if (sale)
+          Tooltip(
+            message: blocked ?? 'Cancelar a venda e a nota (com supervisor e motivo).',
+            child: FilledButton.icon(
+              key: const Key('sales-cancel'),
+              onPressed: !cancelable || _controller.busy ? null : () => _cancel(detail),
+              icon: const Icon(Icons.undo),
+              label: const Text('Cancelar venda'),
+            ),
           ),
       ],
     );
