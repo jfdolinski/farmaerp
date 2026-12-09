@@ -21,6 +21,7 @@ import { userCode } from "./format";
 import { AUTH_MODE_LABELS } from "../entradas-pdv/labels";
 import { dateTimeText } from "../vendas/labels";
 import styles from "../terminais/page.module.css";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Usuários · Suri" };
 
@@ -84,7 +85,7 @@ async function UsersData({ user }: { user: CurrentUser }) {
   return (
     <>
       <h1>Usuários</h1>
-      {canManage && <CreateUserForm />}
+      {canManage && <NewEntry label="Novo usuário"><CreateUserForm /></NewEntry>}
       <section className={styles.card}>
         <h2>Usuários</h2>
         {!users.ok && <ErrorNotice error={users.error} />}
