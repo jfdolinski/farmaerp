@@ -6,6 +6,7 @@ import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
 import 'package:farmaerp_pdv/ui/caps.dart' show caps;
+import 'package:farmaerp_pdv/ui/caps.dart' as caps_ui show Text;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1185,8 +1186,21 @@ void main() {
     expect(controller.cart.customer?.abcCurve, 'A');
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    api.customerData[customerId] = {
+      'code': 7, 'person_type': 'individual', 'name': 'Cliente Demonstração Com Um Nome Muito Comprido Para Caber Numa Linha', 'document': '11144477735',
+      'abc_curve': 'A', 'agreements': [{'id': 'c1', 'name': 'Convênio dos Funcionários da Prefeitura Municipal'}],
+    };
+    await tester.runAsync(() => controller.selectCustomer(customerId));
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     expect(findTextContaining('Curva A'), findsOneWidget);
+    // Bloco do cliente: código, curva e documento juntos numa linha; convênio abreviado; tudo numa linha só.
+    final facts = tester.widget<caps_ui.Text>(find.byKey(const Key('customer-facts')));
+    expect(facts.maxLines, 1);
+    expect(findTextContaining('CÓD. 7 · CURVA A · '), findsOneWidget);
+    final agreements = tester.widget<caps_ui.Text>(find.byKey(const Key('customer-agreements')));
+    expect([agreements.maxLines, agreements.overflow], [1, TextOverflow.ellipsis]);
+    expect(findTextContaining('CONV.: CONVÊNIO DOS FUNCIONÁRIOS'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const Key('customer-name'))).height, lessThan(160));
 
     database.close();
     database = seeded(profile: 'quote');

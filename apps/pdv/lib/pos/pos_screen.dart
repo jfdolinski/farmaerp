@@ -1493,66 +1493,7 @@ class _TotalsPanel extends StatelessWidget {
                 label: const Text('Identificar cliente (F4)'),
               )
             else
-              ListTile(
-                key: const Key('customer-name'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person),
-                title: Text(cart.customer!.name),
-                subtitle: Text(
-                  [
-                    'Código ${cart.customer!.code}',
-                    if (cart.customer!.abcCurve != null) 'Curva ${cart.customer!.abcCurve}',
-                    ?cart.customer!.documentMasked,
-                    if (cart.customer!.agreements.isNotEmpty)
-                      'Convênio: ${cart.customer!.agreements.map((a) => a['name']).join(', ')}',
-                  ].join(' · '),
-                ),
-                trailing: IconButtonTheme(
-                  // Quatro atalhos no espaço de três: o nome do cliente não perde largura.
-                  data: IconButtonThemeData(
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-                  child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      key: const Key('customer-history-open'),
-                      tooltip: 'HISTÓRICO DE COMPRAS',
-                      icon: const Icon(Icons.receipt_long),
-                      onPressed: controller.customers == null
-                          ? null
-                          : () => dialog(() => showCustomerHistoryDialog(context, controller)),
-                    ),
-                    IconButton(
-                      key: const Key('customer-edit-open'),
-                      tooltip: 'EDITAR CADASTRO',
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: controller.customers == null
-                          ? null
-                          : () => dialog(() => showCustomerEditDialog(context, controller, customerId: cart.customer!.id)),
-                    ),
-                    IconButton(
-                      key: const Key('customer-contacts-open'),
-                      tooltip: 'ENDEREÇOS E TELEFONES',
-                      icon: const Icon(Icons.home_work_outlined),
-                      onPressed: controller.customers == null
-                          ? null
-                          : () => dialog(() => showCustomerContactsDialog(context, controller,
-                              customerId: cart.customer!.id, name: cart.customer!.name)),
-                    ),
-                    IconButton(
-                      tooltip: 'TIRAR O CLIENTE',
-                      icon: const Icon(Icons.close),
-                      onPressed: controller.clearCustomer,
-                    ),
-                  ],
-                ),
-                ),
-              ),
+              _CustomerBlock(controller: controller, customer: cart.customer!, dialog: dialog),
             const SizedBox(height: 8),
             Text(
               '${cart.lines.length} ${cart.lines.length == 1 ? 'item' : 'itens'}',
@@ -2405,4 +2346,119 @@ Future<({String printer, int columns})?> choosePrinter(
       ),
     ),
   );
+}
+
+/// Cliente da venda no fechamento, em bloco: o nome numa linha; embaixo os dados curtos (código,
+/// curva e documento), o crediário e o convênio, cada um numa linha só, abreviados quando não
+/// cabem (o texto inteiro aparece ao parar o mouse); os atalhos ficam na última linha.
+class _CustomerBlock extends StatelessWidget {
+  const _CustomerBlock({required this.controller, required this.customer, required this.dialog});
+
+  final PosController controller;
+  final SaleCustomer customer;
+  final void Function(Future<void> Function() open) dialog;
+
+  /// Uma linha que termina em "…" quando não cabe, com o texto inteiro no tooltip.
+  static Widget _line(String text, {Key? key, TextStyle? style}) => Tooltip(
+    message: text,
+    waitDuration: const Duration(milliseconds: 500),
+    child: Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    const soft = TextStyle(fontSize: 12, color: PdvColors.inkSoft);
+    final credit = customer.credit;
+    final summary = credit == null ? null : controller.saleCredit;
+    final creditText = credit == null
+        ? null
+        : credit.blocked
+            ? 'Crediário bloqueado'
+            : [
+                'Créd.: disp. ${formatCents(summary?.availableCents ?? credit.limitCents)}',
+                if ((summary?.totalOpenCents ?? 0) > 0) 'aberto ${formatCents(summary!.totalOpenCents)}',
+                if ((summary?.overdueDays ?? 0) > 0) 'atraso ${summary!.overdueDays} d',
+              ].join(' · ');
+    final agreements = customer.agreements.map((a) => '${a['name']}').join(', ');
+    final busy = controller.customers == null;
+    return Container(
+      key: const Key('customer-name'),
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
+      decoration: BoxDecoration(
+        color: PdvColors.surface,
+        borderRadius: BorderRadius.circular(PdvShape.field),
+        border: Border.all(color: PdvColors.line),
+        boxShadow: PdvShape.shadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              const Icon(Icons.person, size: 20, color: PdvColors.inkSoft),
+              Expanded(child: _line(customer.name, style: const TextStyle(fontWeight: FontWeight.w700))),
+            ],
+          ),
+          _line(
+            [
+              'Cód. ${customer.code}',
+              if (customer.abcCurve != null) 'Curva ${customer.abcCurve}',
+              ?customer.documentMasked,
+            ].join(' · '),
+            key: const Key('customer-facts'),
+            style: soft,
+          ),
+          if (creditText != null)
+            _line(
+              creditText,
+              key: const Key('customer-credit'),
+              style: soft.copyWith(color: credit!.blocked || (summary?.overdueDays ?? 0) > 0 ? PdvColors.attention : null),
+            ),
+          if (agreements.isNotEmpty) _line('Conv.: $agreements', key: const Key('customer-agreements'), style: soft),
+          IconButtonTheme(
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                minimumSize: const Size(34, 34),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  key: const Key('customer-history-open'),
+                  tooltip: 'HISTÓRICO DE COMPRAS',
+                  icon: const Icon(Icons.receipt_long, size: 20),
+                  onPressed: busy ? null : () => dialog(() => showCustomerHistoryDialog(context, controller)),
+                ),
+                IconButton(
+                  key: const Key('customer-edit-open'),
+                  tooltip: 'EDITAR CADASTRO',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: busy ? null : () => dialog(() => showCustomerEditDialog(context, controller, customerId: customer.id)),
+                ),
+                IconButton(
+                  key: const Key('customer-contacts-open'),
+                  tooltip: 'ENDEREÇOS E TELEFONES',
+                  icon: const Icon(Icons.home_work_outlined, size: 20),
+                  onPressed: busy
+                      ? null
+                      : () => dialog(() => showCustomerContactsDialog(context, controller, customerId: customer.id, name: customer.name)),
+                ),
+                IconButton(
+                  tooltip: 'TIRAR O CLIENTE',
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: controller.clearCustomer,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

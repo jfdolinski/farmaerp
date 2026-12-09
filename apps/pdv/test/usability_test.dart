@@ -796,7 +796,11 @@ void main() {
       api.customerHistories[id] = {
         'sales_12m': 2, 'total_12m': '90.00', 'average_ticket': '45.00', 'last_purchase_at': '2026-11-20T15:00:00Z',
         'last_30_days': [
-          {'sale_id': 's1', 'code': '1-000010', 'sold_at': '2026-11-20T15:00:00Z', 'branch_name': 'Loja Centro', 'total': '70.00', 'items': 2},
+          {'sale_id': 's1', 'code': '1-000010', 'sold_at': '2026-11-20T15:00:00Z', 'branch_name': 'Loja Centro', 'total': '70.00', 'items': 2,
+           'products': [
+             {'product_id': 'p1', 'name': 'Losartana 50 mg', 'quantity': '2', 'unit_price': '30.00', 'discount': '5.00', 'total': '55.00'},
+             {'product_id': 'p2', 'name': 'Dipirona 500 mg', 'quantity': '1', 'unit_price': '15.00', 'discount': '0.00', 'total': '15.00'},
+           ]},
         ],
         'recurring': [
           {'product_id': 'p1', 'name': 'Losartana 50 mg', 'purchases': 2, 'quantity': '3', 'last_at': '2026-11-20T15:00:00Z'},
@@ -822,6 +826,15 @@ void main() {
       for (final cell in ['1-000010', 'Loja Centro', '2', 'R\$ 70,00']) {
         expect(find.descendant(of: recent, matching: findText(cell)), findsOneWidget, reason: cell);
       }
+      // Os produtos da compra mais recente já aparecem; clicar na compra mantém a escolha.
+      final products = find.byKey(const Key('customer-history-products'));
+      expect(find.descendant(of: products, matching: findTextContaining('Produtos da compra 1-000010')), findsOneWidget);
+      for (final cell in ['Dipirona 500 mg', 'R\$ 55,00', 'R\$ 5,00', 'R\$ 15,00']) {
+        expect(find.descendant(of: products, matching: findText(cell)), findsWidgets, reason: cell);
+      }
+      await tester.tap(find.byKey(const Key('customer-history-sale-1-000010')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: products, matching: findText('Dipirona 500 mg')), findsOneWidget);
       final recurring = find.byKey(const Key('customer-history-recurring'));
       expect(find.descendant(of: recurring, matching: find.byKey(const Key('customer-history-p1'))), findsOneWidget);
       expect(find.descendant(of: recurring, matching: findText('Losartana 50 mg')), findsOneWidget);
