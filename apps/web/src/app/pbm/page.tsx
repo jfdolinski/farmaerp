@@ -7,6 +7,7 @@ import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { BranchActiveButton, CreateProgramForm, CredentialsForm, ProgramActiveButton, RemoveRuleButton, RuleForm } from "./ui";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "PBM · Suri" };
 
@@ -122,15 +123,17 @@ async function PbmData({ searchParams, user }: { searchParams: SearchParams; use
         {tab === "programas" && programs && (
           <>
             {!programs.ok && <ErrorNotice error={programs.error} />}
-            <section className={styles.card}>
-              <h2>Novo programa</h2>
-              <p className={styles.hint}>
-                Por enquanto só há o programa de teste, para treino e homologação. Os programas reais entram quando houver
-                contrato com cada um. No de teste, o CPF ou cartão terminado em 0 não tem direito e o que começa com FORA
-                simula o programa fora do ar.
-              </p>
-              <CreateProgramForm />
-            </section>
+            <NewEntry label="Novo programa">
+              <section className={styles.card}>
+                <h2>Novo programa</h2>
+                <p className={styles.hint}>
+                  Por enquanto só há o programa de teste, para treino e homologação. Os programas reais entram quando houver
+                  contrato com cada um. No de teste, o CPF ou cartão terminado em 0 não tem direito e o que começa com FORA
+                  simula o programa fora do ar.
+                </p>
+                <CreateProgramForm />
+              </section>
+            </NewEntry>
             {programs.ok && programs.data.length === 0 && (
               <section className={styles.card}>
                 <p className={styles.hint}>Nenhum programa cadastrado.</p>

@@ -5,6 +5,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { CreateRoleForm, LimitRow, PermissionRow, RoleCard, RoleRow } from "./ui";
 import styles from "../terminais/page.module.css";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Perfis · Suri" };
 
@@ -53,7 +54,7 @@ async function RolesData({ user }: { user: CurrentUser }) {
   return (
     <>
       <h1>Perfis</h1>
-      {canManage && <CreateRoleForm permissions={catalog} own={user.permissions} />}
+      {canManage && <NewEntry label="Novo perfil"><CreateRoleForm permissions={catalog} own={user.permissions} /></NewEntry>}
       {!roles.ok && <ErrorNotice error={roles.error} />}
       {roles.ok &&
         roles.data.map((role) => (

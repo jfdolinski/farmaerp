@@ -6,6 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { ProfessionalForm, type ProfessionalRow } from "./ui";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Profissionais da saúde · Suri" };
 
@@ -84,10 +85,12 @@ async function ProfessionalsData({ searchParams, user }: { searchParams: SearchP
         cadastrar na hora quem ainda não está aqui. O mesmo conselho, número e UF não se repete.
       </p>
       {canManage && (
-        <section className={styles.card}>
-          <h2>Novo profissional</h2>
-          <ProfessionalForm />
-        </section>
+        <NewEntry label="Novo profissional">
+          <section className={styles.card}>
+            <h2>Novo profissional</h2>
+            <ProfessionalForm />
+          </section>
+        </NewEntry>
       )}
       {patients && (
         <section className={styles.card}>

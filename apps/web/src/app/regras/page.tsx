@@ -8,6 +8,7 @@ import { dayText, levelLabel, STATE_LABELS, valueText } from "./format";
 import { CategoryOption, CreateRuleForm, EditRuleForm, GroupOption, NamedOption, RuleRow, RuleTypeOption } from "./ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Regras · Suri" };
 
@@ -188,20 +189,22 @@ async function RulesData({ searchParams, user }: { searchParams: SearchParams; u
         {tab === "regras" && rules && (
           <>
             {canManage && options?.ok && (
-              <section className={styles.card}>
-                <h2>Nova regra</h2>
-                <p className={styles.hint}>
-                  Vale a regra mais específica, do produto ao padrão da loja. No mesmo nível, a da filial vence a da
-                  rede, depois a de maior prioridade, depois a mais recente.
-                </p>
-                <CreateRuleForm
-                  types={options.data.types}
-                  manufacturers={options.data.manufacturers}
-                  categories={structure?.ok ? structure.data.categories : []}
-                  groups={structure?.ok ? structure.data.groups : []}
-                  branches={branchList}
-                />
-              </section>
+              <NewEntry label="Nova regra">
+                <section className={styles.card}>
+                  <h2>Nova regra</h2>
+                  <p className={styles.hint}>
+                    Vale a regra mais específica, do produto ao padrão da loja. No mesmo nível, a da filial vence a da
+                    rede, depois a de maior prioridade, depois a mais recente.
+                  </p>
+                  <CreateRuleForm
+                    types={options.data.types}
+                    manufacturers={options.data.manufacturers}
+                    categories={structure?.ok ? structure.data.categories : []}
+                    groups={structure?.ok ? structure.data.groups : []}
+                    branches={branchList}
+                  />
+                </section>
+              </NewEntry>
             )}
 
             <section className={styles.card}>
