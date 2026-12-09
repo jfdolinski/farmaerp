@@ -178,7 +178,7 @@ class SaleHeader extends StatelessWidget {
       key: const Key('sale-header'),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(PdvShape.button)),
+      decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(PdvShape.button), boxShadow: PdvShape.shadow),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
