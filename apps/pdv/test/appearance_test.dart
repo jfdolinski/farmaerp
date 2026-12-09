@@ -4,6 +4,8 @@ import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/ui/caps.dart' as caps_ui;
+import 'package:farmaerp_pdv/ui/pdv_report.dart';
+import 'package:farmaerp_pdv/ui/pdv_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,6 +62,66 @@ void main() {
       again.update(bold: false);
       expect(DisplaySettings(database).bold, isFalse);
       database.close();
+    });
+
+    test('cor livre em hexadecimal: guardada em maiúsculas com #, vale como tom; inválida é ignorada', () {
+      expect(DisplaySettings.normalizeColor('1e88e5'), '#1E88E5');
+      expect(DisplaySettings.normalizeColor(' #a1b2c3 '), '#A1B2C3');
+      expect(DisplaySettings.normalizeColor('green'), 'green');
+      for (final bad in ['#12345', '#GGGGGG', 'rosa', '', null]) {
+        expect(DisplaySettings.normalizeColor(bad), isNull, reason: '$bad');
+      }
+      expect(DisplaySettings.toneOf('#1E88E5', TerminalKind.quote), const Color(0xFF1E88E5));
+      expect(DisplaySettings.hexOf(const Color(0xFF00897B)), '#00897B');
+      final database = withProfile('cashier');
+      final settings = DisplaySettings(database);
+      settings.update(color: 'a1b2c3');
+      settings.update(color: '#XYZ');
+      expect(DisplaySettings(database).color, '#A1B2C3');
+      expect(DisplaySettings(database).theme().appBarTheme.backgroundColor, const Color(0xFFA1B2C3));
+      database.setSetting(DisplaySettings.colorKey, 'lixo');
+      expect(DisplaySettings.colorOf(database), 'blue');
+      database.close();
+    });
+
+    testWidgets('seletor: atalho das cores prontas, hexadecimal digitado e matiz', (tester) async {
+      final database = withProfile('cashier');
+      final settings = DisplaySettings(database);
+      await tester.binding.setSurfaceSize(const Size(900, 900));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) => BaseColorPicker(settings: settings),
+        ))),
+      ));
+      await tester.tap(find.byKey(const Key('base-color-green')));
+      await tester.pump();
+      expect(settings.color, 'green');
+      expect(tester.widget<caps_ui.TextField>(find.byKey(const Key('base-color-hex'))).controller!.text, DisplaySettings.hexOf(Colors.green[600]!));
+      // Código incompleto não muda nada; completo aplica na hora.
+      await tester.enterText(find.byKey(const Key('base-color-hex')), '#12');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(settings.color, 'green');
+      expect(findTextContaining('6 dígitos'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('base-color-hex')), '#7b1fa2');
+      await tester.pump();
+      expect(settings.color, '#7B1FA2');
+      // O matiz leva para qualquer cor, guardada em hexadecimal.
+      await tester.drag(find.byKey(const Key('base-color-hue')), const Offset(-200, 0));
+      await tester.pump();
+      expect(settings.color, isNot('#7B1FA2'));
+      expect(settings.color, startsWith('#'));
+      await tester.binding.setSurfaceSize(null);
+      database.close();
+    });
+
+    testWidgets('cartão de resumo: nome e valor centralizados, com sombra', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Center(child: PdvFigure(label: 'Total', value: '10,00')))));
+      final column = tester.widget<Column>(find.descendant(of: find.byType(PdvFigure), matching: find.byType(Column)));
+      expect(column.crossAxisAlignment, CrossAxisAlignment.center);
+      final box = tester.widget<Container>(find.descendant(of: find.byType(PdvFigure), matching: find.byType(Container)).first);
+      expect((box.decoration! as BoxDecoration).boxShadow, PdvShape.shadow);
     });
 
     for (final (profile, title) in [('quote', 'Orçamento 4'), ('cashier', 'Caixa 4'), ('self_service', 'Autoatendimento 4')]) {

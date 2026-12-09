@@ -55,7 +55,7 @@ class DisplaySettings extends ChangeNotifier {
     'Consolas': 'Consolas (largura fixa)',
   };
 
-  /// Cores base. O tom de cada tipo de terminal sai da mesma cor.
+  /// Cores prontas (atalhos). Além delas vale qualquer cor em hexadecimal (#RRGGBB).
   static const colors = <String, (String, MaterialColor)>{
     'blue': ('Azul', Colors.blue),
     'green': ('Verde', Colors.green),
@@ -66,14 +66,29 @@ class DisplaySettings extends ChangeNotifier {
     'grey': ('Cinza', Colors.blueGrey),
   };
 
-  /// Cor base guardada no terminal (azul se nada foi escolhido).
-  static String colorOf(LocalDatabase database) {
-    final value = database.setting(colorKey);
-    return colors.containsKey(value) ? value! : 'blue';
+  /// Cor base guardada no terminal (azul se nada foi escolhido ou se o valor não vale).
+  static String colorOf(LocalDatabase database) => normalizeColor(database.setting(colorKey)) ?? 'blue';
+
+  /// Valor que se guarda: o nome de uma cor pronta ou o hexadecimal em maiúsculas com # (aceita
+  /// sem o # e em minúsculas). Null quando não é cor.
+  static String? normalizeColor(String? value) {
+    if (value == null) return null;
+    if (colors.containsKey(value)) return value;
+    final hex = value.trim().toUpperCase().replaceFirst('#', '');
+    return RegExp(r'^[0-9A-F]{6}$').hasMatch(hex) ? '#$hex' : null;
   }
 
-  /// Tom do tipo de terminal dentro da cor base.
-  static Color toneOf(String color, TerminalKind kind) => (colors[color] ?? colors['blue']!).$2[kind.shade]!;
+  /// Hexadecimal (#RRGGBB) de uma cor.
+  static String hexOf(Color color) => '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  /// Tom do tipo de terminal: o da cor pronta ou a própria cor escolhida em hexadecimal.
+  static Color toneOf(String color, TerminalKind kind) {
+    final preset = colors[color];
+    if (preset != null) return preset.$2[kind.shade]!;
+    final hex = normalizeColor(color);
+    if (hex != null) return Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+    return colors['blue']!.$2[kind.shade]!;
+  }
 
   /// Texto legível sobre o tom (preto no claro, branco no forte).
   static Color onTone(Color tone) =>
@@ -103,9 +118,10 @@ class DisplaySettings extends ChangeNotifier {
       _bold = bold;
       database.setSetting(boldKey, bold ? 'true' : null);
     }
-    if (color != null && colors.containsKey(color)) {
-      _color = color;
-      database.setSetting(colorKey, color);
+    final normalized = normalizeColor(color);
+    if (normalized != null) {
+      _color = normalized;
+      database.setSetting(colorKey, normalized);
     }
     notifyListeners();
   }
@@ -229,26 +245,8 @@ Future<void> showDisplaySettings(BuildContext context, DisplaySettings settings)
                 value: settings.bold,
                 onChanged: (value) => settings.update(bold: value),
               ),
-              DropdownButtonFormField<String>(
-                key: const Key('base-color'),
-                initialValue: settings.color,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Cor base'),
-                items: [
-                  for (final entry in DisplaySettings.colors.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Row(
-                        children: [
-                          Icon(Icons.circle, color: entry.value.$2[600]),
-                          const SizedBox(width: 8),
-                          Text(entry.value.$1),
-                        ],
-                      ),
-                    ),
-                ],
-                onChanged: (value) => settings.update(color: value),
-              ),
+              const SizedBox(height: 8),
+              BaseColorPicker(settings: settings),
               const SizedBox(height: 12),
               // Uma cor só para todos os terminais (orçamento, caixa e autoatendimento).
               for (final kind in [TerminalKind.cashier])
@@ -279,4 +277,125 @@ Future<void> showDisplaySettings(BuildContext context, DisplaySettings settings)
       ),
     ),
   );
+}
+
+/// Cor base: as cores prontas como atalho e qualquer outra pelos controles de matiz, saturação e
+/// brilho ou digitando o hexadecimal (#RRGGBB). Muda na hora em todas as telas.
+class BaseColorPicker extends StatefulWidget {
+  const BaseColorPicker({super.key, required this.settings});
+
+  final DisplaySettings settings;
+
+  @override
+  State<BaseColorPicker> createState() => _BaseColorPickerState();
+}
+
+class _BaseColorPickerState extends State<BaseColorPicker> {
+  late final TextEditingController _hex;
+  String? _error;
+
+  Color get _current => DisplaySettings.toneOf(widget.settings.color, TerminalKind.cashier);
+
+  @override
+  void initState() {
+    super.initState();
+    _hex = TextEditingController(text: DisplaySettings.hexOf(_current));
+  }
+
+  @override
+  void dispose() {
+    _hex.dispose();
+    super.dispose();
+  }
+
+  void _choose(String color) {
+    widget.settings.update(color: color);
+    setState(() {
+      _error = null;
+      _hex.text = DisplaySettings.hexOf(_current);
+    });
+  }
+
+  void _typed(String text) {
+    // Só hexadecimal aqui: o nome de uma cor pronta não vale no campo.
+    final hex = DisplaySettings.normalizeColor(text);
+    if (hex == null || !hex.startsWith('#')) {
+      setState(() => _error = 'Use 6 dígitos de 0 a 9 e A a F, como #1E88E5.');
+      return;
+    }
+    widget.settings.update(color: hex);
+    setState(() => _error = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hsv = HSVColor.fromColor(_current);
+    Widget slider(String label, String keyName, double value, double max, HSVColor Function(double) apply) => Row(
+      children: [
+        SizedBox(width: 90, child: Text(label)),
+        Expanded(
+          child: Slider(
+            key: Key(keyName),
+            value: value.clamp(0, max),
+            max: max,
+            onChanged: (next) => _choose(DisplaySettings.hexOf(apply(next).toColor())),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      key: const Key('base-color'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Cor base'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final entry in DisplaySettings.colors.entries)
+              Tooltip(
+                message: entry.value.$1,
+                child: InkWell(
+                  key: Key('base-color-${entry.key}'),
+                  customBorder: const CircleBorder(),
+                  onTap: () => _choose(entry.key),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: entry.value.$2[600],
+                      shape: BoxShape.circle,
+                      boxShadow: PdvShape.shadow,
+                      border: Border.all(color: widget.settings.color == entry.key ? PdvColors.ink : Colors.transparent, width: 3),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        slider('Matiz', 'base-color-hue', hsv.hue, 360, (value) => hsv.withHue(value)),
+        slider('Saturação', 'base-color-saturation', hsv.saturation, 1, (value) => hsv.withSaturation(value)),
+        slider('Brilho', 'base-color-value', hsv.value, 1, (value) => hsv.withValue(value)),
+        TextField(
+          key: const Key('base-color-hex'),
+          controller: _hex,
+          maxLength: 7,
+          decoration: InputDecoration(
+            labelText: 'Hexadecimal',
+            counterText: '',
+            errorText: _error,
+            prefixIcon: Icon(Icons.circle, color: _current),
+          ),
+          onSubmitted: _typed,
+          onChanged: (text) {
+            // Aplica assim que o código fica completo; o erro só aparece no Enter.
+            final clean = text.trim().replaceFirst('#', '');
+            if (clean.length == 6 && DisplaySettings.normalizeColor(clean) != null) _typed('#$clean');
+          },
+        ),
+      ],
+    );
+  }
 }

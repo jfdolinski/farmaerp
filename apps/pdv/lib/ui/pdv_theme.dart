@@ -29,6 +29,12 @@ abstract final class PdvShape {
   static const field = 8.0;
   static const button = 10.0;
   static const focusWidth = 3.0;
+
+  /// Sombra suave dos cartões e das seções: o bloco se destaca do fundo sem pesar.
+  static const shadow = [
+    BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 3)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 2, offset: Offset(0, 1)),
+  ];
 }
 
 /// Algarismos de largura fixa: valores e quantidades alinham nas colunas.

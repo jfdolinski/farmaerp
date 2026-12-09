@@ -507,6 +507,7 @@ class _Notice extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.errorContainer,
         borderRadius: BorderRadius.circular(8),
+        boxShadow: PdvShape.shadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1425,6 +1426,7 @@ class _CheckoutBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: done ? scheme.primaryContainer : scheme.tertiaryContainer,
         borderRadius: BorderRadius.circular(8),
+        boxShadow: PdvShape.shadow,
       ),
       child: Row(
         children: [

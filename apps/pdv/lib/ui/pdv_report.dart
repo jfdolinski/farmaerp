@@ -49,16 +49,19 @@ class PdvFigure extends StatelessWidget {
           border: accent != null
               ? Border.all(color: accent!, width: 2)
               : Border.all(color: warning ? PdvColors.attention : PdvColors.line),
+          boxShadow: PdvShape.shadow,
         ),
+        // Nome e conteúdo centralizados no cartão.
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: soft),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: soft),
             Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: muted ? 11 : 15,
                 fontWeight: muted ? FontWeight.w500 : FontWeight.w700,
@@ -67,7 +70,7 @@ class PdvFigure extends StatelessWidget {
               ),
             ),
             // A linha da explicação fica sempre reservada: todos os cartões com a mesma altura.
-            Text(detail ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: soft),
+            Text(detail ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: soft),
           ],
         ),
       ),
@@ -390,6 +393,7 @@ class _PdvTableState extends State<PdvTable> {
         color: PdvColors.surface,
         borderRadius: BorderRadius.circular(PdvShape.panel),
         border: Border.all(color: PdvColors.line),
+        boxShadow: PdvShape.shadow,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
