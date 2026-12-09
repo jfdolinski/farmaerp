@@ -267,3 +267,39 @@ List<InstallmentState> creditApplyPayment(
         state,
   ].where((state) => state.principalOpenCents > 0).toList();
 }
+
+/// Score do crediário, de 0 a 1000: pontualidade (até 700) + uso do limite (até 300), como
+/// app.credit_score. Pontualidade: parcelas pagas em dia sobre as pagas nos 12 meses (sem nenhuma,
+/// metade), caindo 1/60 por dia de atraso da parcela vencida mais antiga. Uso: a parte livre do
+/// limite. Arredonda metade para cima (conta exata, sem ponto flutuante).
+int creditScore({
+  required int paidInstallments,
+  required int onTimeInstallments,
+  required int overdueDays,
+  required int principalOpenCents,
+  required int limitCents,
+}) {
+  final late = BigInt.from(60 - overdueDays.clamp(0, 60));
+  // Pontualidade = pn / pd.
+  final paid = paidInstallments < 0 ? 0 : paidInstallments;
+  final pn = paid == 0 ? BigInt.from(350) * late : BigInt.from(700 * onTimeInstallments.clamp(0, paid)) * late;
+  final pd = BigInt.from(paid == 0 ? 60 : paid * 60);
+  // Uso = un / ud.
+  final limit = limitCents < 0 ? 0 : limitCents;
+  final open = principalOpenCents.clamp(0, limit);
+  final un = limit == 0 ? BigInt.zero : BigInt.from(300) * BigInt.from(limit - open);
+  final ud = BigInt.from(limit == 0 ? 1 : limit);
+  final numerator = pn * ud + un * pd;
+  final denominator = pd * ud;
+  final rounded = ((numerator * BigInt.two + denominator) ~/ (denominator * BigInt.two)).toInt();
+  return rounded.clamp(0, 1000);
+}
+
+/// Faixa do score para o operador.
+String creditScoreBand(int score) => score >= 800
+    ? 'Ótimo'
+    : score >= 600
+    ? 'Bom'
+    : score >= 400
+    ? 'Regular'
+    : 'Ruim';

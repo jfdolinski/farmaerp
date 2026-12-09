@@ -123,8 +123,8 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
             empty: 'Nenhum cliente com crediário encontrado neste terminal.',
             fill: true,
             sortable: true,
-            columns: const ['Código', 'Nome', 'CPF/CNPJ', 'Idade', 'Telefone', 'Endereço', 'Curva ABC', 'Grupo', 'Em aberto', 'Situação'],
-            numeric: const {0, 3, 8},
+            columns: const ['Código', 'Nome', 'CPF/CNPJ', 'Idade', 'Telefone', 'Endereço', 'Curva ABC', 'Grupo', 'Em aberto', 'Score', 'Situação'],
+            numeric: const {0, 3, 8, 9},
             rowKeys: [for (final info in customers) Key('credit-customer-${info.code}')],
             onSelect: (row) => _choose(customers[row].id),
             rows: [
@@ -142,6 +142,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
                     info.abcCurve ?? '',
                     info.groupName ?? '',
                     formatCents(summary.totalOpenCents),
+                    '${info.score(summary)}',
                     info.situation(summary),
                   ];
                 }(),
@@ -163,6 +164,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
     final days = stats.avgPaymentDays;
     final birthday = info.daysToBirthday(today);
     final situation = info.situation(summary);
+    final score = info.score(summary);
     return [
       PdvFigure(
         key: const Key('credit-figure-payment-time'),
@@ -215,8 +217,13 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
         muted: birthday == null,
         detail: info.birthDate == null ? null : '${brDay(info.birthDate!).substring(0, 5)} · ${info.ageOn(today)} anos',
       ),
-      // A regra do score ainda vai ser definida: o cartão fica reservado.
-      const PdvFigure(key: Key('credit-figure-score'), label: 'Score', value: '—', muted: true, detail: 'Regra a definir'),
+      PdvFigure(
+        key: const Key('credit-figure-score'),
+        label: 'Score',
+        value: '$score · ${creditScoreBand(score)}',
+        warning: score < 400,
+        detail: stats.paidInstallments == 0 ? 'Cliente novo' : 'Pontualidade e uso do limite',
+      ),
       PdvFigure(
         key: const Key('credit-figure-situation'),
         label: 'Situação',

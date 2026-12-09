@@ -167,6 +167,13 @@ describe('contas do crediário (casos compartilhados com o PDV)', () => {
       expect(rows[0].r).toEqual(item.expected);
     });
   }
+  for (const item of cases.score) {
+    it(`score: ${item.name}`, async () => {
+      const { rows } = await ownerPool.query('SELECT app.credit_score($1, $2, $3, $4, $5) AS r',
+        [item.paid_installments, item.on_time_installments, item.overdue_days, item.principal_open, item.credit_limit]);
+      expect(rows[0].r).toBe(item.expected);
+    });
+  }
   for (const item of cases.allocate) {
     it(`abatimento: ${item.name}`, async () => {
       const { rows } = await ownerPool.query('SELECT app.credit_allocate($1::jsonb, $2, $3::date, $4::jsonb) AS r',
@@ -791,7 +798,7 @@ describe('recebimento pelas parcelas marcadas no PDV', () => {
       },
     ]);
     expect(credit.stats).toEqual({
-      avg_payment_days: null, paid_installments: 0, avg_ticket: 50, sales_count: 2, customer_group_name: groupName,
+      avg_payment_days: null, paid_installments: 0, on_time_installments: 0, avg_ticket: 50, sales_count: 2, customer_group_name: groupName,
     });
     // Quitou a venda de uma parcela no caixa: ela sai das vendas em aberto e entra no tempo médio.
     const [paid] = await idsOf(second.payload.id);
@@ -800,7 +807,7 @@ describe('recebimento pelas parcelas marcadas no PDV', () => {
     expect(after.sales.map((s) => s.sale_id)).toEqual([first.payload.id]);
     const today = (await ownerPool.query('SELECT app.credit_today()::text AS d')).rows[0].d;
     const early = (Date.parse(today) - Date.parse(paid.due_date)) / 86400000;
-    expect(after.stats).toMatchObject({ avg_payment_days: early, paid_installments: 1 });
+    expect(after.stats).toMatchObject({ avg_payment_days: early, paid_installments: 1, on_time_installments: 1 });
     expect(early).toBeLessThan(0);
   });
 });
