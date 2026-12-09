@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Menu da barra de cima onde fica cada opção (Caixa, Vendas, Sistema).
+/// Menu da barra de cima onde fica cada opção (Atendimento, Caixa, Vendas, Sistema).
 const _menuOf = {
+  'menu-customer': 'menu-service',
+  'menu-quote': 'menu-service',
+  'menu-invoice-document': 'menu-service',
+  'menu-delivery': 'menu-service',
+  'menu-credit-receipt': 'menu-service',
+  'menu-pbm': 'menu-service',
+  'menu-checkout-quantity': 'menu-service',
+  'version-info': 'menu-system',
   'cash-withdrawal': 'menu-cash',
   'cash-supply': 'menu-cash',
   'close-shift': 'menu-cash',

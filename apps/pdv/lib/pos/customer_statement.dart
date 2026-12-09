@@ -11,7 +11,8 @@ import 'cart.dart';
 import 'money.dart';
 
 /// Extrato do cliente na tela toda: os números do ano em cartões e, em tabelas, as compras dos
-/// últimos 30 dias e os produtos que ele costuma repetir. Busca na central uma vez, ao abrir.
+/// últimos 30 dias (clicar numa compra mostra os produtos dela) e os produtos que ele costuma
+/// repetir. Busca na central uma vez, ao abrir.
 class CustomerStatement extends StatelessWidget {
   const CustomerStatement({super.key, required this.customer, required this.history});
 
@@ -64,15 +65,26 @@ class CustomerStatement extends StatelessWidget {
   }
 }
 
-class _Body extends StatelessWidget {
+class _Body extends StatefulWidget {
   const _Body({required this.customer, required this.history});
 
   final SaleCustomer customer;
   final CustomerHistory history;
 
   @override
+  State<_Body> createState() => _BodyState();
+}
+
+class _BodyState extends State<_Body> {
+  /// Compra aberta na tabela dos produtos: a mais recente ao abrir.
+  late int? _sale = widget.history.recent.isEmpty ? null : 0;
+
+  @override
   Widget build(BuildContext context) {
+    final customer = widget.customer;
+    final history = widget.history;
     final credit = customer.credit;
+    final sale = _sale == null ? null : history.recent[_sale!];
     final cards = <Widget>[
       PdvFigure(
         key: const Key('customer-history-ticket'),
@@ -100,9 +112,30 @@ class _Body extends StatelessWidget {
       empty: 'Nenhuma compra nos últimos 30 dias.',
       columns: const ['Data', 'Venda', 'Filial', 'Itens', 'Total'],
       numeric: const {3, 4},
+      rowKeys: [for (final sale in history.recent) Key('customer-history-sale-${sale.code}')],
+      selected: _sale,
+      onSelect: (index) => setState(() => _sale = index),
       rows: [
         for (final sale in history.recent)
           [CustomerStatement.date(sale.soldAt), sale.code, sale.branchName, '${sale.items}', formatCents(sale.totalCents)],
+      ],
+    );
+    final products = PdvTable(
+      key: const Key('customer-history-products'),
+      layoutKey: 'customer.sale_products',
+      title: sale == null ? 'Produtos da compra' : 'Produtos da compra ${sale.code} (${CustomerStatement.date(sale.soldAt)})',
+      empty: sale == null ? 'Clique numa compra para ver os produtos.' : 'Sem produtos nesta compra.',
+      columns: const ['Produto', 'Qtd.', 'Preço', 'Desconto', 'Total'],
+      numeric: const {1, 2, 3, 4},
+      rows: [
+        for (final item in sale?.products ?? const <CustomerSaleProduct>[])
+          [
+            item.name,
+            formatMilli(item.quantityMilli),
+            formatCents(item.unitPriceCents),
+            item.discountCents == 0 ? '' : formatCents(item.discountCents),
+            formatCents(item.totalCents),
+          ],
       ],
     );
     final recurring = PdvTable(
@@ -136,13 +169,20 @@ class _Body extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: recent),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [recent, const SizedBox(height: 16), products],
+                      ),
+                    ),
                     const SizedBox(width: 16),
                     Expanded(child: recurring),
                   ],
                 )
               else ...[
                 recent,
+                const SizedBox(height: 16),
+                products,
                 const SizedBox(height: 16),
                 recurring,
               ],
