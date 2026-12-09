@@ -118,9 +118,77 @@ class PosScreen extends StatelessWidget {
                 ),
               ],
             ),
-            // Barra de cima em menus (Caixa, Vendas, Sistema) e o Sair solto. Os atalhos de teclado
-            // continuam valendo sem abrir o menu.
+            // Barra de cima em menus (Atendimento, Caixa, Vendas, Sistema) e o Sair solto. Toda tela
+            // que abre por tecla também está num menu, com a tecla ao lado; os atalhos continuam
+            // valendo sem abrir o menu.
             actions: [
+              _BarMenu(
+                key: const Key('menu-service'),
+                icon: Icons.support_agent,
+                label: 'Atendimento',
+                items: [
+                  if (controller.quoteMode || (operator != null && controller.session != null)) ...[
+                    if (controller.customers != null)
+                      _MenuEntry(
+                        key: const Key('menu-customer'),
+                        icon: Icons.person_search,
+                        label: 'Identificar cliente',
+                        shortcut: 'F4',
+                        onPressed: controller.cart.locked ? null : () => showCustomerDialog(context, controller),
+                      ),
+                    if (!controller.quoteMode && controller.findQuote != null)
+                      _MenuEntry(
+                        key: const Key('menu-quote'),
+                        icon: Icons.assignment,
+                        label: 'Puxar orçamento',
+                        shortcut: 'F3',
+                        onPressed: controller.cart.locked ? null : () => showQuoteLookup(context, controller),
+                      ),
+                    if (!controller.quoteMode)
+                      _MenuEntry(
+                        key: const Key('menu-invoice-document'),
+                        icon: Icons.badge_outlined,
+                        label: 'CPF/CNPJ na nota',
+                        shortcut: 'F1',
+                        onPressed: controller.cart.isEmpty ? null : () => showInvoiceDocumentDialog(context, controller),
+                      ),
+                    if (controller.canDeliver || controller.cart.orderNote != null)
+                      _MenuEntry(
+                        key: const Key('menu-delivery'),
+                        icon: Icons.delivery_dining,
+                        label: 'Entrega',
+                        shortcut: 'F5',
+                        onPressed: () => showDeliveryDialog(context, controller),
+                      ),
+                    if (!controller.quoteMode && controller.session != null)
+                      _MenuEntry(
+                        key: const Key('menu-credit-receipt'),
+                        icon: Icons.account_balance_wallet,
+                        label: 'Receber crediário',
+                        shortcut: 'F11',
+                        onPressed: () => showCreditReceiptDialog(context, controller),
+                      ),
+                    if (!controller.quoteMode && controller.pbmAuthorize != null)
+                      _MenuEntry(
+                        key: const Key('menu-pbm'),
+                        icon: Icons.health_and_safety_outlined,
+                        label: 'PBM',
+                        shortcut: 'F12',
+                        onPressed: controller.paying || controller.cart.isEmpty || controller.cart.locked
+                            ? null
+                            : () => showPbmDialog(context, controller),
+                      ),
+                    if (controller.cart.checkout)
+                      _MenuEntry(
+                        key: const Key('menu-checkout-quantity'),
+                        icon: Icons.pin_outlined,
+                        label: 'Quantidade da conferência',
+                        shortcut: 'Ctrl+Q',
+                        onPressed: controller.paying ? null : () => showCheckoutQuantityDialog(context, controller),
+                      ),
+                  ],
+                ],
+              ),
               _BarMenu(
                 key: const Key('menu-cash'),
                 icon: Icons.point_of_sale_outlined,
@@ -226,6 +294,14 @@ class PosScreen extends StatelessWidget {
                       icon: Icons.system_update_alt,
                       label: 'Atualizar o PDV',
                       onPressed: () => showUpdateDialog(context, controller),
+                    ),
+                  // A versão instalada, à vista no menu; com a permissão, abre a atualização.
+                  if (appVersion != null)
+                    _MenuEntry(
+                      key: const Key('version-info'),
+                      icon: Icons.info_outline,
+                      label: 'Versão do PDV v$appVersion',
+                      onPressed: controller.canUpdatePdv ? () => showUpdateDialog(context, controller) : null,
                     ),
                   if (onDisplaySettings != null)
                     _MenuEntry(
