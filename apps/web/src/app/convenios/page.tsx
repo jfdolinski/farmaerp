@@ -6,6 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { AgreementForm, AgreementRow } from "../clientes/ui";
 import styles from "../terminais/page.module.css";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Convênios · Suri" };
 
@@ -53,10 +54,12 @@ async function AgreementsData({ user }: { user: CurrentUser }) {
         <h1>Convênios</h1>
         <Link href="/clientes">Voltar para clientes</Link>
       </div>
-      <section className={styles.card}>
-        <h2>Novo convênio</h2>
-        <AgreementForm />
-      </section>
+      <NewEntry label="Novo convênio">
+        <section className={styles.card}>
+          <h2>Novo convênio</h2>
+          <AgreementForm />
+        </section>
+      </NewEntry>
       <section className={styles.card}>
         <h2>Convênios</h2>
         {!agreements.ok && <ErrorNotice error={agreements.error} />}

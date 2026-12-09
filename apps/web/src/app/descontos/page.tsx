@@ -12,6 +12,7 @@ import { CreateDiscountForm, CustomerGroupForm, EndDiscountButton, SimulatorForm
 import { PromotionImportForm } from "./importar/ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Descontos · Suri" };
 
@@ -106,17 +107,19 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
             </section>
 
             {canManage && (
-              <section className={styles.card}>
-                <h2>Novo desconto</h2>
-                <CreateDiscountForm
-                  manufacturers={options?.ok ? options.data.manufacturers : []}
-                  categories={structure?.ok ? structure.data.categories : []}
-                  groups={structure?.ok ? structure.data.groups : []}
-                  branches={branchList}
-                  customerGroups={groupList}
-                  agreements={agreementList}
-                />
-              </section>
+              <NewEntry label="Novo desconto">
+                <section className={styles.card}>
+                  <h2>Novo desconto</h2>
+                  <CreateDiscountForm
+                    manufacturers={options?.ok ? options.data.manufacturers : []}
+                    categories={structure?.ok ? structure.data.categories : []}
+                    groups={structure?.ok ? structure.data.groups : []}
+                    branches={branchList}
+                    customerGroups={groupList}
+                    agreements={agreementList}
+                  />
+                </section>
+              </NewEntry>
             )}
 
             <section className={styles.card}>

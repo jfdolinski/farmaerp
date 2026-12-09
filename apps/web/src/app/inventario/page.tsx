@@ -8,6 +8,7 @@ import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
 import { type CountRow, STATUS_LABELS } from "./labels";
 import { NewCountForm } from "./ui";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Inventário de abertura · Suri" };
 
@@ -59,10 +60,12 @@ async function CountsData({ user }: { user: CurrentUser }) {
         que não foi contado vai a zero. O inventário dos controlados para o SNGPC continua na tela do SNGPC.
       </p>
       {can(user, "stock.opening") && (
-        <section className={styles.card}>
-          <h2>Novo inventário</h2>
-          <NewCountForm branches={branches.ok ? branches.data : []} />
-        </section>
+        <NewEntry label="Novo inventário">
+          <section className={styles.card}>
+            <h2>Novo inventário</h2>
+            <NewCountForm branches={branches.ok ? branches.data : []} />
+          </section>
+        </NewEntry>
       )}
       <section className={styles.card}>
         <h2>Inventários</h2>

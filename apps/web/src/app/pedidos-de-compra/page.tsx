@@ -8,6 +8,7 @@ import { money, type OrderList, STATUS_LABEL } from "./logic";
 import { NewOrder } from "./ui";
 import styles from "../terminais/page.module.css";
 import calc from "../produtos/curva-abc/calculadora/calculator.module.css";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Pedidos de compra · Suri" };
 
@@ -125,7 +126,7 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
       {list && !list.ok && <ErrorNotice error={list.error} />}
       {selected && list?.ok && (
         <>
-          {list.data.canManage && <NewOrder branchId={selected.id} branchName={selected.name} />}
+          {list.data.canManage && <NewEntry label="Novo pedido"><NewOrder branchId={selected.id} branchName={selected.name} /></NewEntry>}
           <section className={styles.card}>
             <h2>
               {list.data.total} {list.data.total === 1 ? "pedido" : "pedidos"} em {selected.name}

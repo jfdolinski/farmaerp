@@ -241,6 +241,61 @@ void main() {
       expect(printer.printed.keys, ['O1-000006']);
     });
 
+    test('filial com plaquinhas cadastradas: só as ligadas valem; sem cadastro, número livre', () async {
+      database.applyPage(
+        PullPage(format: 3, until: '11', items: [
+          PullItem(type: 'fiscal', id: branchId, data: {
+            'branch': {'id': branchId, 'name': 'Loja Centro'}, 'company': const {}, 'series': const [],
+            'terminal_profile': 'quote', 'last_quote_number': 3,
+            'quote_cards': {
+              'registered': true,
+              'active': [
+                {'number': 1, 'label': 'Azul'},
+                {'number': 2, 'label': null},
+              ],
+            },
+          }),
+        ]),
+        now: synced,
+      );
+      expect(database.quoteCards, [(number: 1, label: 'Azul'), (number: 2, label: null)]);
+      await controller.identifySeller('6');
+      controller.scan('7890000000017');
+      expect(await controller.finishQuote(cardNumber: 15), isFalse);
+      expect(noticeCode(), 'FA297');
+      expect(controller.cart.lines, hasLength(1));
+      // A plaquinha ligada vale.
+      expect(await controller.finishQuote(cardNumber: 2), isTrue);
+      expect(database.nextOutboxBatch().last.payload['card_number'], 2);
+    });
+
+    testWidgets('tela: com plaquinhas cadastradas, escolhe na lista', (tester) async {
+      database.applyPage(
+        PullPage(format: 3, until: '11', items: [
+          PullItem(type: 'fiscal', id: branchId, data: {
+            'branch': {'id': branchId, 'name': 'Loja Centro'}, 'company': const {}, 'series': const [],
+            'terminal_profile': 'quote', 'last_quote_number': 3,
+            'quote_cards': {'registered': true, 'active': [{'number': 7, 'label': 'Verde'}]},
+          }),
+        ]),
+        now: synced,
+      );
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.enterText(find.byKey(const Key('seller-code')), '6');
+      await tester.tap(find.byKey(const Key('seller-confirm')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(findTextContaining('1 plaquinhas ligadas'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quote-card-pick')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quote-card-picker')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quote-card-7')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const Key('quote-card')), matching: find.text('7')), findsOneWidget);
+    });
+
     test('o código de barras do cupom sai em Code 128 na térmica', () {
       final bytes = encodeEscPos(const [ReceiptLine.barcode('O1-000004')]);
       final data = 'O1-000004'.codeUnits;

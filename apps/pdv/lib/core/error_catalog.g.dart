@@ -760,6 +760,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Marque na tabela as parcelas que o cliente vai pagar e aperte F10.',
     retryable: false,
   ),
+  'FA297': ErrorCatalogEntry(
+    code: 'FA297',
+    message: 'Esta plaquinha não está cadastrada ou está desligada nesta loja.',
+    action: 'Escolha uma plaquinha da lista ou peça à retaguarda para cadastrá-la em Plaquinhas.',
+    retryable: false,
+  ),
+  'FA298': ErrorCatalogEntry(
+    code: 'FA298',
+    message: 'A faixa ou o nome da plaquinha é inválido.',
+    action: 'Use números de 1 a 9999, até 500 por vez, e um nome com até 40 letras.',
+    retryable: false,
+  ),
   'FA299': ErrorCatalogEntry(
     code: 'FA299',
     message: 'Esta tela não pode ir para os favoritos.',

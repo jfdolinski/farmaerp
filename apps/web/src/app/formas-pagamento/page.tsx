@@ -7,6 +7,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { kindLabel, kindNfce, PAYMENT_KINDS, percentText } from "./kinds";
 import { type BranchOption, PaymentFormEditor, type PaymentFormRow } from "./ui";
+import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Formas de pagamento · Suri" };
 
@@ -88,10 +89,12 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
         para o financeiro. Depois de usada numa venda, o tipo não muda; para tirar do caixa, desative.
       </p>
       {canManage && (
-        <section className={styles.card}>
-          <h2>Nova forma de pagamento</h2>
-          <PaymentFormEditor branches={branches} />
-        </section>
+        <NewEntry label="Nova forma de pagamento">
+          <section className={styles.card}>
+            <h2>Nova forma de pagamento</h2>
+            <PaymentFormEditor branches={branches} />
+          </section>
+        </NewEntry>
       )}
       {historyId && (
         <section className={styles.card}>
