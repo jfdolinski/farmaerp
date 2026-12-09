@@ -40,6 +40,19 @@ void main() {
     });
   }
 
+  for (final item in (cases['score'] as List).cast<Map<String, dynamic>>()) {
+    test('score: ${item['name']}', () {
+      final score = creditScore(
+        paidInstallments: item['paid_installments'] as int,
+        onTimeInstallments: item['on_time_installments'] as int,
+        overdueDays: item['overdue_days'] as int,
+        principalOpenCents: cents(item['principal_open']),
+        limitCents: cents(item['credit_limit']),
+      );
+      expect(score, item['expected']);
+    });
+  }
+
   for (final item in (cases['allocate'] as List).cast<Map<String, dynamic>>()) {
     test('abatimento: ${item['name']}', () {
       final states = [for (final s in (item['states'] as List).cast<Map<String, dynamic>>()) InstallmentState.fromJson(s)];

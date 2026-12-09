@@ -347,7 +347,7 @@ void main() {
          {'line': 1, 'product_id': dipirona, 'name': 'Dipirona 500 mg', 'quantity': 1, 'total': 30},
        ]},
     ],
-    'stats': {'avg_payment_days': 2.5, 'paid_installments': 4, 'avg_ticket': 87.5, 'sales_count': 6, 'customer_group_name': 'Aposentados'},
+    'stats': {'avg_payment_days': 2.5, 'paid_installments': 4, 'on_time_installments': 3, 'avg_ticket': 87.5, 'sales_count': 6, 'customer_group_name': 'Aposentados'},
   };
 
   test('cliente do recebimento: cadastro, números, linhas por produto e o que ainda não subiu', () async {
@@ -363,6 +363,8 @@ void main() {
     expect(info.daysToBirthday(controller.creditToday), 6);
     expect(info.situation(info.account.summary(controller.creditToday)), 'Atrasado 10 dias');
     expect(info.account.stats.avgTicketCents, 8750);
+    // 3 de 4 em dia (525), 10 dias de atraso (437,5) e R$ 370 livres de R$ 500 (222): 660.
+    expect(info.score(info.account.summary(controller.creditToday)), 660);
     expect(controller.creditReceiptCustomers('demonstra').map((c) => c.code), [1]);
     // Uma linha por produto, em ordem de vencimento; o produto leva a parte dele na parcela.
     final lines = creditReceiptLines(info.account, controller.creditToday);
@@ -454,7 +456,7 @@ void main() {
     await tester.tap(find.byKey(const Key('credit-receipt-open')));
     await tester.pumpAndSettle();
     expect(findText('Receber crediário de Cliente Demonstração'), findsOneWidget);
-    expect(find.byKey(const Key('credit-figure-score')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('credit-figure-score')), matching: findText('660 · Bom')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('credit-figure-situation')), matching: findText('Atrasado 10 dias')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('credit-figure-birthday')), matching: findText('Em 6 dias')), findsOneWidget);
     // Sem nada marcado, o F10 avisa.

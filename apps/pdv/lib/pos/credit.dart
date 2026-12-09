@@ -72,7 +72,11 @@ class CreditSale {
 
 /// Números do cliente calculados na central (últimos 12 meses).
 class CreditStats {
-  const CreditStats({this.avgPaymentDays, this.paidInstallments = 0, this.avgTicketCents, this.salesCount = 0, this.groupName});
+  const CreditStats({
+    this.avgPaymentDays,
+    this.paidInstallments = 0,
+    this.onTimeInstallments = 0,
+    this.avgTicketCents, this.salesCount = 0, this.groupName});
 
   static CreditStats fromJson(Object? value) {
     if (value is! Map) return const CreditStats();
@@ -81,6 +85,7 @@ class CreditStats {
     return CreditStats(
       avgPaymentDays: (json['avg_payment_days'] as num?)?.toDouble(),
       paidInstallments: (json['paid_installments'] as num?)?.toInt() ?? 0,
+      onTimeInstallments: (json['on_time_installments'] as num?)?.toInt() ?? 0,
       avgTicketCents: ticket == null ? null : (ticket * 100).round(),
       salesCount: (json['sales_count'] as num?)?.toInt() ?? 0,
       groupName: json['customer_group_name'] as String?,
@@ -90,6 +95,9 @@ class CreditStats {
   /// Média de dias entre o vencimento e o pagamento (negativo: pagou antes). Nulo sem histórico.
   final double? avgPaymentDays;
   final int paidInstallments;
+
+  /// Das pagas, quantas até o vencimento (para o score).
+  final int onTimeInstallments;
   final int? avgTicketCents;
   final int salesCount;
   final String? groupName;

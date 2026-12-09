@@ -84,6 +84,15 @@ class CreditCustomerInfo {
     return DateTime.utc(next.year, next.month, next.day).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
   }
 
+  /// Score de 0 a 1000 com o que está em aberto agora (veja creditScore).
+  int score(CreditSummary summary) => creditScore(
+    paidInstallments: account.stats.paidInstallments,
+    onTimeInstallments: account.stats.onTimeInstallments,
+    overdueDays: summary.overdueDays,
+    principalOpenCents: summary.principalOpenCents,
+    limitCents: account.limitCents,
+  );
+
   /// Situação do crediário para o operador.
   String situation(CreditSummary summary) {
     if (account.blocked) return 'Bloqueado';

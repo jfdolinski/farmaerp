@@ -1,5 +1,5 @@
 {
-  "about": "Casos do crediário: a função do banco (app.credit_schedule, app.credit_position, app.credit_allocate) e a do PDV precisam dar o mesmo resultado, centavo a centavo. Valores em reais; datas no fuso de São Paulo.",
+  "about": "Casos do crediário: a função do banco (app.credit_schedule, app.credit_position, app.credit_allocate, app.credit_score) e a do PDV precisam dar o mesmo resultado, centavo a centavo. Valores em reais; datas no fuso de São Paulo.",
   "schedule": [
     {
       "name": "fechamento: compra antes do fechamento vence no dia 10 do mês seguinte",
@@ -262,5 +262,16 @@
         "excess": 0
       }
     }
+  ],
+  "score": [
+    {"name": "cliente novo, sem uso do limite: metade da pontualidade e o uso todo", "paid_installments": 0, "on_time_installments": 0, "overdue_days": 0, "principal_open": 0, "credit_limit": 500, "expected": 650},
+    {"name": "9 de 10 em dia, sem atraso agora, 40% do limite usado", "paid_installments": 10, "on_time_installments": 9, "overdue_days": 0, "principal_open": 200, "credit_limit": 500, "expected": 810},
+    {"name": "o mesmo com a parcela mais antiga 30 dias vencida: a pontualidade cai pela metade", "paid_installments": 10, "on_time_installments": 9, "overdue_days": 30, "principal_open": 200, "credit_limit": 500, "expected": 495},
+    {"name": "60 dias ou mais de atraso e limite todo usado: zero", "paid_installments": 4, "on_time_installments": 4, "overdue_days": 75, "principal_open": 500, "credit_limit": 500, "expected": 0},
+    {"name": "limite zero: só a pontualidade", "paid_installments": 2, "on_time_installments": 2, "overdue_days": 0, "principal_open": 0, "credit_limit": 0, "expected": 700},
+    {"name": "em aberto acima do limite: o uso não fica negativo", "paid_installments": 3, "on_time_installments": 1, "overdue_days": 0, "principal_open": 600, "credit_limit": 500, "expected": 233},
+    {"name": "arredondamento: metade para cima", "paid_installments": 8, "on_time_installments": 1, "overdue_days": 0, "principal_open": 500, "credit_limit": 500, "expected": 88},
+    {"name": "tudo em dia e nada usado: 1000", "paid_installments": 5, "on_time_installments": 5, "overdue_days": 0, "principal_open": 0, "credit_limit": 100, "expected": 1000},
+    {"name": "um dia de atraso e metade do limite usada", "paid_installments": 3, "on_time_installments": 2, "overdue_days": 1, "principal_open": 50, "credit_limit": 100, "expected": 609}
   ]
 }
