@@ -7133,5 +7133,25 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA297": {
+    "message": "Esta plaquinha não está cadastrada ou está desligada nesta loja.",
+    "action": "Escolha uma plaquinha da lista ou peça à retaguarda para cadastrá-la em Plaquinhas.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA298": {
+    "message": "A faixa ou o nome da plaquinha é inválido.",
+    "action": "Use números de 1 a 9999, até 500 por vez, e um nome com até 40 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "quote_card_number_check",
+      "quote_card_label_check",
+      "quote_card_id_uuid_v7_check"
+    ]
   }
 }
