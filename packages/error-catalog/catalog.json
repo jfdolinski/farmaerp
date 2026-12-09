@@ -7149,7 +7149,7 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": [
-      "quote_card_number_check",
+      "quote_card_range_check",
       "quote_card_label_check",
       "quote_card_id_uuid_v7_check"
     ]

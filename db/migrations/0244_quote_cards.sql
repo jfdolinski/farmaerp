@@ -16,7 +16,7 @@ CREATE TABLE quote_card (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   economic_group_id uuid NOT NULL REFERENCES economic_group (id),
   branch_id uuid NOT NULL REFERENCES branch (id),
-  number integer NOT NULL CONSTRAINT quote_card_number_check CHECK (number BETWEEN 1 AND 9999),
+  number integer NOT NULL CONSTRAINT quote_card_range_check CHECK (number BETWEEN 1 AND 9999),
   label text CONSTRAINT quote_card_label_check CHECK (label IS NULL OR (btrim(label) <> '' AND pg_catalog.char_length(label) <= 40)),
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
