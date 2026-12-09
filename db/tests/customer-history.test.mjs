@@ -142,6 +142,11 @@ describe('histórico de compras do cliente', () => {
     expect(Number(r.average_ticket)).toBe(46.67);
     expect(r.last_30_days.map((s) => [Number(s.total), s.items])).toEqual([[70, 2], [20, 1], [30, 1]]);
     expect(r.last_30_days[1].branch_name).toBe(a.branch2.name);
+    // Cada compra traz os produtos, na ordem dos itens, com quantidade, preço e total.
+    expect(r.last_30_days[0].products.map((item) => [item.product_id, Number(item.quantity), Number(item.unit_price), Number(item.total)])).toEqual([
+      [dipirona, 1, 10, 10], [losartana, 2, 30, 60],
+    ]);
+    expect(r.last_30_days[0].products[0].name).toMatch(/^Dipirona/);
     // Losartana em 2 compras e dipirona em 2 (a de 400 dias fica fora).
     expect(r.recurring.map((p) => [p.product_id, p.purchases, Number(p.quantity)])).toEqual(expect.arrayContaining([
       [losartana, 3, 5], [dipirona, 2, 3],

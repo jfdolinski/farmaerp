@@ -5,15 +5,40 @@ import '../terminal/terminal_api.dart';
 /// Códigos de falta de conexão: aí a busca usa só os clientes guardados no terminal.
 const _offlineCodes = {'FA001', 'FA008', 'FA009'};
 
-/// Compra do cliente nos últimos 30 dias.
+/// Produto de uma compra do extrato.
+class CustomerSaleProduct {
+  const CustomerSaleProduct({
+    required this.name,
+    required this.quantityMilli,
+    required this.unitPriceCents,
+    required this.discountCents,
+    required this.totalCents,
+  });
+
+  final String name;
+  final int quantityMilli;
+  final int unitPriceCents;
+  final int discountCents;
+  final int totalCents;
+}
+
+/// Compra do cliente nos últimos 30 dias, com os produtos dela.
 class CustomerRecentSale {
-  const CustomerRecentSale({required this.code, required this.soldAt, required this.branchName, required this.totalCents, required this.items});
+  const CustomerRecentSale({
+    required this.code,
+    required this.soldAt,
+    required this.branchName,
+    required this.totalCents,
+    required this.items,
+    this.products = const [],
+  });
 
   final String code;
   final DateTime soldAt;
   final String branchName;
   final int totalCents;
   final int items;
+  final List<CustomerSaleProduct> products;
 }
 
 /// Produto que o cliente compra com frequência (2 ou mais compras em 180 dias).
@@ -66,6 +91,16 @@ class CustomerHistory {
           branchName: sale['branch_name'] as String,
           totalCents: _cents(sale['total']),
           items: (sale['items'] as num).toInt(),
+          products: [
+            for (final item in ((sale['products'] as List?) ?? const []).cast<Map<String, dynamic>>())
+              CustomerSaleProduct(
+                name: '${item['name'] ?? ''}',
+                quantityMilli: ((num.tryParse('${item['quantity']}') ?? 0) * 1000).round(),
+                unitPriceCents: _cents(item['unit_price']),
+                discountCents: _cents(item['discount']),
+                totalCents: _cents(item['total']),
+              ),
+          ],
         ),
     ],
     recurring: [
