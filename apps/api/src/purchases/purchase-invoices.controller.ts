@@ -250,6 +250,33 @@ export class PurchaseInvoicesController {
     return this.checkinGroupCall('SELECT app.submit_purchase_checkin_by_invoice($1) AS r', [[requireUuid(id)]]);
   }
 
+  /**
+   * Sugestão da conferência (permissão de conferir pela nota): as quantidades da nota em unidades de
+   * estoque, para a tela preencher os campos. Uma nota: por item; grupo: somadas por produto. Não grava.
+   */
+  @Post('purchase-checkin-suggestion')
+  @HttpCode(200)
+  checkinSuggestion(@RequestBody() rawBody: unknown) {
+    return this.checkinGroupCall('SELECT app.purchase_checkin_suggestion($1) AS r', [groupInvoiceIds(asBody(rawBody))]);
+  }
+
+  /** Finalizar depois da sugestão: grava o que o usuário revisou (item numa nota, produto no grupo). */
+  @Post('purchase-checkin-suggested')
+  @HttpCode(200)
+  submitSuggestedCheckin(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const invoiceIds = groupInvoiceIds(body);
+    const key = new Set(invoiceIds).size === 1 ? 'item_id' : 'product_id';
+    const counts = body.counts;
+    if (!Array.isArray(counts) || counts.length === 0 || counts.length > 5000) throw new AppError('FA005');
+    const parsed = counts.map((raw) => {
+      const entry = asBody(raw);
+      if (typeof entry.stockQuantity !== 'number' || !Number.isFinite(entry.stockQuantity)) throw new AppError('FA005');
+      return { [key]: requireUuid(entry.id), stock_quantity: entry.stockQuantity };
+    });
+    return this.checkinGroupCall('SELECT app.submit_purchase_checkin_suggested($1, $2::jsonb) AS r', [invoiceIds, JSON.stringify(parsed)]);
+  }
+
   /** Conferência em grupo: as notas (mesmo fornecedor e filial) e os produtos somados, sem a quantidade das notas. */
   @Post('purchase-checkin-groups/view')
   @HttpCode(200)

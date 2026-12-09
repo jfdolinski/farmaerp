@@ -276,6 +276,17 @@ describe('notas de compra contra o banco real', () => {
     expect((await call('get', `/admin/purchase-invoices/${thirdId}/checkin`).expect(200)).body).toMatchObject({ status: 'done', by_invoice: true });
     expect(codeOf(await call('post', `/admin/purchase-invoices/${thirdId}/checkin/by-invoice`, MANAGER).expect(409))).toBe('FA630');
     expect(codeOf(await call('post', `${groups}/by-invoice`, MANAGER).send({ invoiceIds: [last, strangerId] }).expect(409))).toBe('FA588');
+
+    // Sugestão: o operador não pode; o gerente recebe as quantidades da nota e finaliza o que revisou.
+    const suggestion = '/admin/purchase-checkin-suggestion';
+    const suggestedPath = '/admin/purchase-checkin-suggested';
+    expect(codeOf(await call('post', suggestion, OPERATOR).send({ invoiceIds: [last] }).expect(403))).toBe('FA002');
+    const lines = ((await call('post', suggestion, MANAGER).send({ invoiceIds: [last] }).expect(200)).body as Json).lines as Json[];
+    expect(lines.length).toBeGreaterThan(0);
+    const reviewed = lines.map((line) => ({ id: line.id, stockQuantity: line.stock_quantity }));
+    expect(codeOf(await call('post', suggestedPath, MANAGER).send({ invoiceIds: [last], counts: [{ id: lines[0].id, stockQuantity: '1' }] }).expect(422))).toBe('FA005');
+    expect((await call('post', suggestedPath, MANAGER).send({ invoiceIds: [last], counts: reviewed }).expect(200)).body).toMatchObject({ status: 'done' });
+    expect((await call('get', `/admin/purchase-invoices/${last}/checkin`).expect(200)).body).toMatchObject({ status: 'done', by_invoice: true });
   });
 
   it('recusa XML alterado, corpo que não é XML e nota de filial de fora', async () => {

@@ -55,3 +55,36 @@ export function plusOne(raw: string): string {
   const next = (Number.isNaN(current) ? 0 : current) + 1;
   return Number.isInteger(next) ? String(next) : String(Math.round(next * 1000) / 1000).replace(".", ",");
 }
+
+/** Quantidade sugerida no formato do campo: vírgula decimal, sem milhar, até 3 casas. */
+export function quantityField(value: number): string {
+  return String(Math.round(value * 1000) / 1000).replace(".", ",");
+}
+
+/**
+ * Abaixo, confere ou passou contra a quantidade sugerida. Quem recebe a sugestão pode ver a nota,
+ * então a comparação é feita na tela. Sem sugestão ou com valor inválido: nada.
+ */
+export function statusAgainst(raw: string, expected: number | undefined): "under" | "match" | "over" | undefined {
+  const value = parseQuantity(raw);
+  if (Number.isNaN(value) || expected === undefined) return undefined;
+  return value < expected ? "under" : value > expected ? "over" : "match";
+}
+
+/**
+ * Sugestão refeita (o fracionamento mudou): o campo que ainda estava com a sugestão antiga recebe a
+ * nova; o que o usuário mudou fica como está.
+ */
+export function refreshSuggested(
+  counts: Record<string, string>,
+  previous: Record<string, number>,
+  next: Record<string, number>,
+): Record<string, string> {
+  const result = { ...counts };
+  for (const [id, value] of Object.entries(next)) {
+    const old = previous[id];
+    if (result[id] === undefined || (old !== undefined && result[id] === quantityField(old))) result[id] = quantityField(value);
+  }
+  return result;
+}
+
