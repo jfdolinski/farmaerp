@@ -104,6 +104,7 @@ import { OfflineRulesController, TerminalStockController } from './terminals/off
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
 import { HealthProfessionalsController } from './sales/health-professionals.controller.js';
 import { PaymentFormsController } from './sales/payment-forms.controller.js';
+import { QuoteCardsController } from './sales/quote-cards.controller.js';
 import { ImportIssuersController } from './imports/import-issuers.controller.js';
 import { ImportsController, PlatformImportsController } from './imports/imports.controller.js';
 import { ImportsService } from './imports/imports.service.js';
@@ -235,6 +236,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TerminalNfceController,
     HealthProfessionalsController,
     PaymentFormsController,
+    QuoteCardsController,
     ImportsController,
     PlatformImportsController,
     ImportIssuersController,

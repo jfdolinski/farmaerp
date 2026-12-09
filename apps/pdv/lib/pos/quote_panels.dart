@@ -298,6 +298,7 @@ class _QuotePanelState extends State<QuotePanel> {
     final cart = controller.cart;
     final last = controller.lastQuote;
     final noCard = _card.text.trim().isEmpty;
+    final cards = controller.database.quoteCards;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -391,7 +392,24 @@ class _QuotePanelState extends State<QuotePanel> {
               key: const Key('quote-card'),
               controller: _card,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-              decoration: const InputDecoration(labelText: 'Plaquinha (número do cartão, opcional)'),
+              decoration: InputDecoration(
+                labelText: 'Plaquinha (número do cartão, opcional)',
+                helperText: cards == null ? null : '${cards.length} plaquinhas ligadas nesta loja',
+                // Com plaquinhas cadastradas, a lista para escolher.
+                suffixIcon: cards == null || cards.isEmpty
+                    ? null
+                    : IconButton(
+                        key: const Key('quote-card-pick'),
+                        tooltip: 'Escolher a plaquinha',
+                        icon: const Icon(Icons.style_outlined),
+                        onPressed: () async {
+                          final picked = await showQuoteCardPicker(context, cards);
+                          if (picked == null) return;
+                          _card.text = '$picked';
+                          setState(() {});
+                        },
+                      ),
+              ),
               onChanged: (_) => setState(() {}),
             ),
             CheckboxListTile(
@@ -683,4 +701,28 @@ class _QuoteLookupDialogState extends State<_QuoteLookupDialog> {
       },
     );
   }
+}
+
+/// Lista das plaquinhas ligadas da loja, para escolher a do orçamento.
+Future<int?> showQuoteCardPicker(BuildContext context, List<({int number, String? label})> cards) {
+  return showDialog<int>(
+    context: context,
+    builder: (context) => PdvWindow(
+      key: const Key('quote-card-picker'),
+      title: 'Escolher a plaquinha',
+      size: PdvWindowSize.compact,
+      content: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final card in cards)
+            ActionChip(
+              key: Key('quote-card-${card.number}'),
+              label: Text(card.label == null ? '${card.number}' : '${card.number} · ${card.label}'),
+              onPressed: () => Navigator.of(context).pop(card.number),
+            ),
+        ],
+      ),
+    ),
+  );
 }
