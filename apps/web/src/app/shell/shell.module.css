@@ -429,3 +429,43 @@
     display: none !important;
   }
 }
+
+/* Estrela dos favoritos ao lado de cada tela do menu: aparece ao passar o mouse, e fica acesa na favorita. */
+.linkRow {
+  position: relative;
+}
+
+.linkRow .link {
+  padding-right: 32px;
+}
+
+.star {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  min-height: 0;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--fast) var(--ease);
+}
+
+.linkRow:hover .star,
+.star:focus-visible,
+.star[data-on="true"] {
+  opacity: 1;
+}
+
+.star[data-on="true"] {
+  color: var(--mark);
+}
+
+.star:hover:not(:disabled) {
+  background: transparent;
+  color: var(--mark-strong);
+}

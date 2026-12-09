@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import styles from "./shell.module.css";
 import { SuriIcon } from "../brand/suri-mark";
+import { saveFavoriteScreen } from "./favorite-actions";
+
+/** Grupo das telas marcadas com a estrela, no alto do menu. */
+const FAVORITES = "Favoritos";
 
 export interface NavLink {
   href: string;
@@ -33,13 +37,24 @@ function remember(update: Partial<typeof remembered>) {
 }
 
 /** Menu lateral agrupado. Em tela estreita vira gaveta aberta pelo botão Menu. */
-export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: string }) {
+export function Sidebar({ groups, version, favorites: saved = [] }: { groups: NavGroup[]; version?: string; favorites?: string[] }) {
   const pathname = usePathname();
   const current = groups.find((group) => group.links.some((link) => isActive(pathname, link.href)))?.label;
   const [choices, setChoices] = useState<Record<string, boolean>>(() => ({ ...remembered.groups }));
   const [shownPath, setShownPath] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const nav = useRef<HTMLElement>(null);
+  // Favoritas: a estrela muda na hora; se a gravação falhar, volta ao que estava.
+  const [favorites, setFavorites] = useState(saved);
+  const byHref = new Map(groups.flatMap((group) => group.links).map((link) => [link.href, link]));
+  const favoriteLinks = favorites.flatMap((href) => byHref.get(href) ?? []);
+  const shown: NavGroup[] = favoriteLinks.length > 0 ? [{ label: FAVORITES, links: favoriteLinks }, ...groups] : groups;
+  const toggleFavorite = async (href: string) => {
+    const before = favorites;
+    const on = !before.includes(href);
+    setFavorites(on ? [...before, href] : before.filter((item) => item !== href));
+    setFavorites((await saveFavoriteScreen(href, on)) ?? before);
+  };
 
   // Ao abrir uma tela, o grupo dela aparece aberto, mesmo que tenha sido recolhido antes.
   if (shownPath !== pathname) {
@@ -59,15 +74,15 @@ export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: str
     element.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [pathname]);
 
-  const isOpen = (label: string) => choices[label] ?? label === current;
+  const isOpen = (label: string) => choices[label] ?? (label === current || label === FAVORITES);
   const toggle = (label: string) => {
     const next = { ...choices, [label]: !isOpen(label) };
     remember({ groups: next });
     setChoices(next);
   };
-  const anyOpen = groups.some((group) => isOpen(group.label));
+  const anyOpen = shown.some((group) => isOpen(group.label));
   const setAll = (open: boolean) => {
-    const next = Object.fromEntries(groups.map((group) => [group.label, open]));
+    const next = Object.fromEntries(shown.map((group) => [group.label, open]));
     remember({ groups: next, scroll: 0 });
     setChoices(next);
     if (nav.current) nav.current.scrollTop = 0;
@@ -97,7 +112,7 @@ export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: str
           ref={nav}
           onScroll={(event) => remember({ scroll: event.currentTarget.scrollTop })}
         >
-          {groups.map((group) => {
+          {shown.map((group) => {
             const expanded = isOpen(group.label);
             const id = `menu-${group.label.toLowerCase().replace(/\W+/g, "-")}`;
             return (
@@ -125,8 +140,9 @@ export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: str
                         !group.links.some(
                           (other) => other.href.length > link.href.length && isActive(pathname, other.href),
                         );
+                      const favorite = favorites.includes(link.href);
                       return (
-                        <li key={link.href}>
+                        <li key={link.href} className={styles.linkRow}>
                           <Link
                             href={link.href}
                             className={styles.link}
@@ -137,6 +153,18 @@ export function Sidebar({ groups, version }: { groups: NavGroup[]; version?: str
                             {link.label}
                             {link.badge}
                           </Link>
+                          <button
+                            type="button"
+                            className={styles.star}
+                            data-on={favorite}
+                            aria-pressed={favorite}
+                            aria-label={favorite ? `Tirar ${link.label} dos favoritos` : `Pôr ${link.label} nos favoritos`}
+                            title={favorite ? "Tirar dos favoritos" : "Pôr nos favoritos"}
+                            tabIndex={expanded ? undefined : -1}
+                            onClick={() => void toggleFavorite(link.href)}
+                          >
+                            {favorite ? "★" : "☆"}
+                          </button>
                         </li>
                       );
                     })}

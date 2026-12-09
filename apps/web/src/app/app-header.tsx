@@ -27,6 +27,12 @@ async function NewSignupsBadge() {
   );
 }
 
+/** Telas favoritas de quem está usando (uma consulta por página). Se falhar, o menu vem sem favoritas. */
+const favoriteScreens = cache(async (): Promise<string[]> => {
+  const result = await apiFetch<string[]>("/admin/favorite-screens");
+  return result.ok ? result.data : [];
+});
+
 /** Ponto no grupo do menu, para quando ele está fechado. */
 async function NewSignupsDot() {
   if ((await unseenSignupCount()) === 0) return null;
@@ -189,10 +195,11 @@ function versionLabel(apiBuild: string | null | undefined): string {
   return `Versão da retaguarda: ${web ?? "—"}\nVersão da API: ${api ?? "—"}`;
 }
 
-export function AppHeader({ user }: { user: CurrentUser }) {
+export async function AppHeader({ user }: { user: CurrentUser }) {
+  const favorites = await favoriteScreens();
   return (
     <>
-      <Sidebar groups={menu(user)} version={versionLabel(user.apiBuild)} />
+      <Sidebar groups={menu(user)} version={versionLabel(user.apiBuild)} favorites={favorites} />
       {user.viewing && (
         <div className={`${shell.viewing} ${user.viewing.canChange ? shell.changing : ""}`} role="status">
           <span>

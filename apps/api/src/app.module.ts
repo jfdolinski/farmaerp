@@ -103,6 +103,7 @@ import { ReleaseRequestsController, TerminalReleaseRequestsController } from './
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
 import { HealthProfessionalsController } from './sales/health-professionals.controller.js';
+import { FavoriteScreensController } from './auth/favorite-screens.controller.js';
 import { PaymentFormsController } from './sales/payment-forms.controller.js';
 import { ImportIssuersController } from './imports/import-issuers.controller.js';
 import { ImportsController, PlatformImportsController } from './imports/imports.controller.js';
@@ -234,6 +235,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TerminalStockController,
     TerminalNfceController,
     HealthProfessionalsController,
+    FavoriteScreensController,
     PaymentFormsController,
     ImportsController,
     PlatformImportsController,
