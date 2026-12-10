@@ -172,6 +172,18 @@ export class TasksController {
     return this.tasks.run('SELECT app.my_tasks() AS x');
   }
 
+  /**
+   * Ranking do mês para toda a equipe: month (aaaa-mm, padrão o atual) e branch. O banco decide as
+   * filiais e se a pessoa recebe os atrasos e as notas (só quem acompanha as tarefas).
+   */
+  @Get('ranking')
+  @Throttle(POLL)
+  ranking(@Query('month') month?: string, @Query('branch') branch?: string) {
+    if (month !== undefined && month !== '' && !/^\d{4}-\d{2}$/.test(month)) throw new AppError('FA005');
+    const filters = { month: month || undefined, branch: branch ? requireUuid(branch) : undefined };
+    return this.tasks.run('SELECT app.task_ranking($1::jsonb) AS x', [JSON.stringify(filters)]);
+  }
+
   @Post(':id/start')
   @HttpCode(200)
   @Throttle(WRITE)
@@ -250,13 +262,6 @@ export class TaskBoardController {
     return this.tasks.run('SELECT app.rate_task($1, $2, $3) AS x', [requireUuid(id), body.rating, comment]);
   }
 
-  /** Ranking do mês: month (aaaa-mm, padrão o atual) e branch. */
-  @Get('ranking')
-  ranking(@Query('month') month?: string, @Query('branch') branch?: string) {
-    if (month !== undefined && month !== '' && !/^\d{4}-\d{2}$/.test(month)) throw new AppError('FA005');
-    const filters = { month: month || undefined, branch: branch ? requireUuid(branch) : undefined };
-    return this.tasks.run('SELECT app.task_ranking($1::jsonb) AS x', [JSON.stringify(filters)]);
-  }
 }
 
 /** Rotinas de tarefas: lista (com os perfis e as filiais do formulário), cria e altera. Regras no banco. */

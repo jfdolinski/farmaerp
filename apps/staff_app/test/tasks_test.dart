@@ -254,4 +254,32 @@ void main() {
     final attachment = http_.taskAttachment('abc', fileId: 'f2', kind: 'photo');
     expect([attachment.uri.toString(), attachment.headers, attachment.kind], ['https://api.exemplo/tasks/files/f2', {'Authorization': 'Bearer abc'}, 'image']);
   });
+
+  testWidgets('ranking da equipe: posições, a própria linha destacada e troca de mês', (tester) async {
+    api.rankingData = {
+      'month': '2026-12', 'detailed': false, 'me': 'user-2', 'unrated': 0, 'branches': [],
+      'rows': [
+        {'user_id': 'user-1', 'name': 'Ana', 'done': 3, 'points': 42.5},
+        {'user_id': 'user-2', 'name': 'Bruno', 'done': 1, 'points': 8},
+      ],
+    };
+    await enter(tester);
+    await tester.tap(find.byKey(const Key('tasks-ranking')));
+    await tester.pumpAndSettle();
+    expect(find.text('dezembro de 2026'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('ranking-row-1')), matching: find.text('Ana')), findsOneWidget);
+    expect(find.text('42,5 pts'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('ranking-row-2')), matching: find.text('Bruno (você)')), findsOneWidget);
+    expect(find.text('1 tarefa finalizada'), findsOneWidget);
+    // Não há mês seguinte ao atual; o anterior carrega e libera a volta.
+    expect(tester.widget<IconButton>(find.byKey(const Key('ranking-next'))).onPressed, isNull);
+    api.rankingData = {...api.rankingData, 'rows': []};
+    await tester.tap(find.byKey(const Key('ranking-previous')));
+    await tester.pumpAndSettle();
+    expect(api.rankingMonths, [null, '2026-11']);
+    expect(find.text('novembro de 2026'), findsOneWidget);
+    expect(find.byKey(const Key('ranking-empty')), findsOneWidget);
+    expect(tester.widget<IconButton>(find.byKey(const Key('ranking-next'))).onPressed, isNotNull);
+    expect(shiftTaskMonth('2026-01', -1), '2025-12');
+  });
 }

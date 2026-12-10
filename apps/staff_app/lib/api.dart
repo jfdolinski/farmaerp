@@ -142,6 +142,9 @@ abstract class StaffApi {
   /// os pontos do mês (month).
   Future<Map<String, dynamic>> myTasks(String token);
 
+  /// Ranking das tarefas do mês ([month] aaaa-mm; nulo = mês atual) nas filiais da pessoa.
+  Future<Map<String, dynamic>> taskRanking(String token, String? month);
+
   /// Inicia a tarefa: a pessoa fica responsável e o prazo começa a contar. Devolve a tarefa.
   Future<Map<String, dynamic>> startTask(String token, String id);
 
@@ -405,6 +408,9 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<Map<String, dynamic>> myTasks(String token) => _map('/tasks/mine', token: token);
+
+  @override
+  Future<Map<String, dynamic>> taskRanking(String token, String? month) => _map('/tasks/ranking${month == null ? '' : '?month=$month'}', token: token);
 
   @override
   Future<Map<String, dynamic>> startTask(String token, String id) => _map('/tasks/${Uri.encodeComponent(id)}/start', token: token, body: const {});

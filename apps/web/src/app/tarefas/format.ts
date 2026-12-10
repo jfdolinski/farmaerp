@@ -78,8 +78,11 @@ export interface TaskBoard {
 export interface TaskRanking {
   month: string;
   branches: { id: string; name: string }[];
+  /** Só quem acompanha as tarefas recebe os atrasos e as notas de cada pessoa. */
+  detailed: boolean;
+  me: string;
   unrated: number;
-  rows: { user_id: string; name: string; done: number; on_time: number; late: number; rated: number; average_rating: number | null; points: number }[];
+  rows: { user_id: string; name: string; done: number; points: number; on_time?: number; late?: number; rated?: number; average_rating?: number | null }[];
 }
 
 export interface Routine {

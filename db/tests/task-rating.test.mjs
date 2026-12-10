@@ -142,7 +142,19 @@ describe('pontos e ranking', () => {
       expect((await ranking(client, { month: '2020-01' })).rows).toEqual([]);
       for (const filters of [{ month: '2026-13' }, { month: 'janeiro' }, { branch: 'x' }]) await expectCode(client, () => ranking(client, filters), 'FA005');
       expect((await ranking(client, { branch: a.branch2.id })).rows).toEqual([]);
+
+      // A equipe vê o ranking da filial onde trabalha, sem os atrasos e as notas dos colegas.
       await asPerson(client, clerk);
+      const team = await ranking(client);
+      expect(team).toMatchObject({ detailed: false, me: clerk.id, unrated: 0 });
+      expect(team.branches.map((branch) => branch.id)).toEqual([a.branch1.id]);
+      expect(of(team, clerk)).toEqual({ user_id: clerk.id, name: clerk.name, done: 2, points: 20 });
+      expect(of(team, colleague)).toEqual({ user_id: colleague.id, name: colleague.name, done: 1, points: 20 });
+      // Filial que a pessoa não acessa fica de fora; quem acompanha continua com o detalhe.
+      expect((await ranking(client, { branch: a.branch2.id })).rows).toEqual([]);
+      await asPerson(client, reviewer);
+      expect(await ranking(client)).toMatchObject({ detailed: true, me: reviewer.id });
+      await client.query("SELECT set_config('app.user_id', '', true)");
       await expectCode(client, () => ranking(client), 'FA002');
     });
   });
