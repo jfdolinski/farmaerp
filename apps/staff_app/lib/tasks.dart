@@ -244,7 +244,16 @@ class _TasksScreenState extends State<TasksScreen> {
               key: const Key('tasks-month'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('tasks-ranking'),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TaskRankingScreen(controller: controller))),
+                icon: const Icon(Icons.emoji_events_outlined),
+                label: const Text('Ver o ranking da equipe'),
+              ),
+            ),
+            const SizedBox(height: 4),
             if (startFailure != null) ...[FailureBox(failure: startFailure), const SizedBox(height: 12)],
             if (running.isEmpty && pending.isEmpty)
               const Padding(
@@ -265,6 +274,129 @@ class _TasksScreenState extends State<TasksScreen> {
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Tarefas')),
+      body: SafeArea(child: body),
+    );
+  }
+}
+
+/// "2026-12" → "2026-11" com [step] -1.
+String shiftTaskMonth(String month, int step) {
+  final date = DateTime(int.parse(month.substring(0, 4)), int.parse(month.substring(5, 7)) + step);
+  return '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}';
+}
+
+const _monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/// "2026-12" → "dezembro de 2026".
+String taskMonthName(String month) => '${_monthNames[int.parse(month.substring(5, 7)) - 1]} de ${month.substring(0, 4)}';
+
+/// Ranking da equipe: posição, nome, tarefas finalizadas e pontos do mês nas filiais da pessoa.
+class TaskRankingScreen extends StatefulWidget {
+  const TaskRankingScreen({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<TaskRankingScreen> createState() => _TaskRankingScreenState();
+}
+
+class _TaskRankingScreenState extends State<TaskRankingScreen> {
+  bool _loading = true;
+  AppFailure? _failure;
+  String? _month;
+  String? _current;
+  String? _me;
+  List<Map<String, dynamic>> _rows = const [];
+
+  AppController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(null);
+  }
+
+  Future<void> _load(String? month) async {
+    setState(() {
+      _loading = true;
+      _failure = null;
+    });
+    try {
+      final data = await controller.call((token) => controller.api.taskRanking(token, month));
+      if (!mounted) return;
+      setState(() {
+        _month = data['month'] as String?;
+        // A primeira resposta é a do mês atual: não há ranking do futuro.
+        _current ??= _month;
+        _me = data['me'] as String?;
+        _rows = _maps(data['rows']);
+        _loading = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _failure = failure;
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = _failure;
+    final month = _month;
+    Widget body;
+    if (failure != null) {
+      body = ListView(padding: const EdgeInsets.all(16), children: [FailureBox(failure: failure, retry: () => _load(month))]);
+    } else if (month == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      body = ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                key: const Key('ranking-previous'),
+                tooltip: 'Mês anterior',
+                onPressed: _loading ? null : () => _load(shiftTaskMonth(month, -1)),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(taskMonthName(month), key: const Key('ranking-month'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+              ),
+              IconButton(
+                key: const Key('ranking-next'),
+                tooltip: 'Mês seguinte',
+                onPressed: _loading || month == _current ? null : () => _load(shiftTaskMonth(month, 1)),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text('Pontos das tarefas finalizadas no mês. Feita no prazo vale tudo; com atraso, a metade; a nota do gerente ajusta o total.'),
+          const SizedBox(height: 12),
+          if (_loading) const LinearProgressIndicator(),
+          if (!_loading && _rows.isEmpty) const Text('Nenhuma tarefa finalizada neste mês.', key: Key('ranking-empty')),
+          for (final (index, row) in _rows.indexed)
+            Card(
+              key: Key('ranking-row-${index + 1}'),
+              color: row['user_id'] == _me ? Theme.of(context).colorScheme.primaryContainer : null,
+              child: ListTile(
+                leading: CircleAvatar(child: Text('${index + 1}º')),
+                title: Text('${row['name']}${row['user_id'] == _me ? ' (você)' : ''}'),
+                subtitle: Text(() {
+                  final done = (row['done'] as num?)?.toInt() ?? 0;
+                  return '$done ${done == 1 ? 'tarefa finalizada' : 'tarefas finalizadas'}';
+                }()),
+                trailing: Text('${taskPoints(row['points'])} pts', style: Theme.of(context).textTheme.titleMedium),
+              ),
+            ),
+        ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ranking das tarefas')),
       body: SafeArea(child: body),
     );
   }

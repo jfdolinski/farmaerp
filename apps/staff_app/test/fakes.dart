@@ -402,6 +402,17 @@ class FakeApi implements StaffApi {
   @override
   Future<Map<String, dynamic>> myTasks(String token) async => tasksError == null ? tasksData : _fail(tasksError!);
 
+  Map<String, dynamic> rankingData = {'month': '2026-12', 'detailed': false, 'me': 'user-1', 'unrated': 0, 'branches': [], 'rows': []};
+  Object? rankingError;
+  final rankingMonths = <String?>[];
+
+  @override
+  Future<Map<String, dynamic>> taskRanking(String token, String? month) async {
+    rankingMonths.add(month);
+    if (rankingError != null) _fail(rankingError!);
+    return {...rankingData, 'month': ?month};
+  }
+
   @override
   Future<Map<String, dynamic>> startTask(String token, String id) async {
     calls.add('startTask $id');

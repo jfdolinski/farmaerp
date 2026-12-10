@@ -161,13 +161,20 @@ describe('tarefas contra o banco real', () => {
     expect((own.done as Json[]).find((entry) => entry.id === taskId)).toMatchObject({ rating: 4, score: 16 });
     expect(Number(own.month.points)).toBeGreaterThanOrEqual(16);
 
-    const ranking = (await call('get', `/admin/tasks/ranking?branch=${CENTRO}`, MANAGER).expect(200)).body as Json;
+    const ranking = (await call('get', `/tasks/ranking?branch=${CENTRO}`, MANAGER).expect(200)).body as Json;
     const row = (ranking.rows as Json[]).find((entry) => entry.name === 'Administrador') as Json;
     expect(row.done).toBeGreaterThanOrEqual(1);
     expect(Number(row.points)).toBeGreaterThanOrEqual(16);
     expect(ranking.month).toMatch(/^\d{4}-\d{2}$/);
-    expect(codeOf(await call('get', '/admin/tasks/ranking?month=dezembro', MANAGER).expect(422))).toBe('FA005');
-    expect(codeOf(await call('get', '/admin/tasks/ranking', OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/tasks/ranking?month=dezembro', MANAGER).expect(422))).toBe('FA005');
+    expect(ranking.detailed).toBe(true);
+    expect(row.late).toBeGreaterThanOrEqual(0);
+    // A equipe vê o ranking da filial, sem os atrasos e as notas dos colegas.
+    const team = (await call('get', '/tasks/ranking', OPERATOR).expect(200)).body as Json;
+    expect(team.detailed).toBe(false);
+    const teamRow = (team.rows as Json[]).find((entry) => entry.name === 'Administrador') as Json;
+    for (const hidden of ['on_time', 'late', 'rated', 'average_rating']) expect(teamRow).not.toHaveProperty(hidden);
+    expect(teamRow.done).toBeGreaterThanOrEqual(1);
   });
 
   it('o gerente cancela com motivo a tarefa que ainda não foi finalizada', async () => {

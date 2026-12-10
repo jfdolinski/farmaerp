@@ -115,7 +115,7 @@ function menu(user: CurrentUser): NavGroup[] {
         // Toda pessoa pode receber tarefa pelo perfil que tem.
         { href: "/tarefas", label: "Minhas tarefas" },
         can(user, "tasks.review") && { href: "/tarefas/acompanhamento", label: "Acompanhamento" },
-        can(user, "tasks.review") && { href: "/tarefas/ranking", label: "Ranking" },
+        { href: "/tarefas/ranking", label: "Ranking" },
         can(user, "tasks.configure") && { href: "/tarefas/rotinas", label: "Rotinas" },
       ],
     },

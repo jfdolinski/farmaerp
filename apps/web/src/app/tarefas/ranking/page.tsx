@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { apiFetch, redirectIfNeeded, requireUser } from "@/lib/api";
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
@@ -25,28 +25,18 @@ async function TaskRankingContent({ searchParams }: { searchParams: SearchParams
   const user = await requireUser("/tarefas/ranking");
   return (
     <Shell user={user} loading={<p className={styles.hint}>Carregando o ranking...</p>}>
-      <TaskRankingData searchParams={searchParams} user={user} />
+      <TaskRankingData searchParams={searchParams} />
     </Shell>
   );
 }
 
-async function TaskRankingData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
-  if (!can(user, "tasks.review")) {
-    return (
-      <>
-        <h1>Ranking das tarefas</h1>
-        <section className={styles.card}>
-          <p>Você não tem permissão para ver o ranking das tarefas.</p>
-        </section>
-      </>
-    );
-  }
+async function TaskRankingData({ searchParams }: { searchParams: SearchParams }) {
   const raw = await searchParams;
   const one = (name: string) => (typeof raw[name] === "string" ? (raw[name] as string) : "");
   const query = new URLSearchParams();
   if (/^\d{4}-\d{2}$/.test(one("mes"))) query.set("month", one("mes"));
   if (/^[0-9a-f-]{36}$/i.test(one("filial"))) query.set("branch", one("filial"));
-  const result = await apiFetch<TaskRanking>(`/admin/tasks/ranking?${query}`);
+  const result = await apiFetch<TaskRanking>(`/tasks/ranking?${query}`);
   if (!result.ok) redirectIfNeeded(result.error, "/tarefas/ranking");
   const data = result.ok ? result.data : null;
 
@@ -99,26 +89,39 @@ async function TaskRankingData({ searchParams, user }: { searchParams: SearchPar
                     <th>Pessoa</th>
                     <th>Pontos</th>
                     <th>Finalizadas</th>
-                    <th>No prazo</th>
-                    <th>Com atraso</th>
-                    <th>Nota média</th>
+                    {data.detailed && (
+                      <>
+                        <th>No prazo</th>
+                        <th>Com atraso</th>
+                        <th>Nota média</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {data.rows.map((row, index) => (
                     <tr key={row.user_id}>
                       <td>{index + 1}º</td>
-                      <td>{row.name}</td>
+                      <td>
+                        {row.name}
+                        {row.user_id === data.me && <span className={styles.hint}> (você)</span>}
+                      </td>
                       <td>
                         <strong>{pointsText(row.points)}</strong>
                       </td>
                       <td>{row.done}</td>
-                      <td>{row.on_time}</td>
-                      <td>{row.late}</td>
-                      <td>
-                        {row.average_rating === null ? <span className={styles.hint}>sem avaliação</span> : pointsText(row.average_rating)}
-                        {row.rated > 0 && row.rated < row.done && <small className={styles.hint}> ({row.rated} de {row.done} avaliadas)</small>}
-                      </td>
+                      {data.detailed && (
+                        <>
+                          <td>{row.on_time}</td>
+                          <td>{row.late}</td>
+                          <td>
+                            {row.average_rating == null ? <span className={styles.hint}>sem avaliação</span> : pointsText(row.average_rating)}
+                            {(row.rated ?? 0) > 0 && (row.rated ?? 0) < row.done && (
+                              <small className={styles.hint}> ({row.rated} de {row.done} avaliadas)</small>
+                            )}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
