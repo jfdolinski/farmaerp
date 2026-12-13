@@ -844,6 +844,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Fale com o suporte para reorganizar os terminais da filial.',
     retryable: false,
   ),
+  'FA312': ErrorCatalogEntry(
+    code: 'FA312',
+    message: 'As regras da escala são inválidas.',
+    action: 'Confira o horário da loja em cada dia, o piso por perfil, a sobre-escala (0 a 60 minutos) e o mínimo de domingos de folga.',
+    retryable: false,
+  ),
+  'FA313': ErrorCatalogEntry(
+    code: 'FA313',
+    message: 'Os dados do turno são inválidos.',
+    action: 'Confira o perfil, o nome, o período, o horário de início e fim e o intervalo, que precisa caber dentro do turno.',
+    retryable: false,
+  ),
+  'FA314': ErrorCatalogEntry(
+    code: 'FA314',
+    message: 'A carga semanal ou o turno preferido é inválido.',
+    action: 'Informe a carga de 1 a 60 horas por semana e escolha manhã, tarde ou noite.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
