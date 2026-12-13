@@ -6,7 +6,7 @@ import { ErrorNotice } from "../error-notice";
 import base from "../terminais/page.module.css";
 import { copyScheduleWeek, type GridResult, setScheduleDay, setScheduleEntry } from "./actions";
 import {
-  addDays, breakName, dayLabel, dayMonth, durationText, type EntryKind, type GridDay, type GridEntry, type GridWarning, KIND_LABEL, KIND_SHORT, monthStart,
+  addDays, breakName, coverageRange, dayLabel, dayMonth, durationText, type EntryKind, type GridDay, type GridEntry, type GridWarning, KIND_LABEL, KIND_SHORT, monthStart,
   PERIOD_SHORT, periodLabel, type ScheduleGrid, type SchedulePerson, type Shift, timeToMinutes, WARNING_GROUPS, warningText, WEEKDAY_SHORT,
 } from "./format";
 import styles from "./grade.module.css";
@@ -288,7 +288,7 @@ function warningLines(list: GridWarning[], personName: (id: string) => string, r
   list.forEach((warning, index) => {
     if (warning.type !== "coverage" && warning.type !== "break") return void lines.set(String(index), warningText(warning, personName, roleName));
     const id = `${warning.type}|${warning.date}|${warning.role_id}`;
-    const range = `${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}`;
+    const range = coverageRange(warning);
     const before = lines.get(id);
     lines.set(id, before ? `${before.slice(0, -1)}; ${range}.` : warningText(warning, personName, roleName));
   });
@@ -370,6 +370,8 @@ function DayPanel({ grid, day, roleName, personName, pending, run }: {
   const place = (from: number, to: number) => ({ left: `${((from - start) / span) * 100}%`, width: `${(Math.max(0, to - from) / span) * 100}%` });
   const marks = Array.from({ length: Math.floor(span / 60) + 1 }, (_, index) => start + index * 60).filter((_, index, list) => list.length <= 12 || index % 2 === 0);
   const roles = [...new Set([...grid.setting.floors.map((floor) => floor.roleId), ...work.map((entry) => entry.role_id as string)])];
+  const capacityRoles = new Set(grid.setting.coupon_capacity.map((item) => item.roleId));
+  const demand = grid.demand.filter((row) => row.date === day.date && row.hour * 60 >= start && row.hour * 60 < end);
 
   return (
     <section className={base.card}>
@@ -395,6 +397,22 @@ function DayPanel({ grid, day, roleName, personName, pending, run }: {
               ))}
             </div>
           </div>
+          {demand.length > 0 && (
+            <div className={styles.lane}>
+              <span title="Cupons esperados em cada hora, pela meta do mês ou pela média das últimas semanas">Cupons por hora</span>
+              <div className={styles.ruler}>
+                {demand.map((row) => (
+                  <span
+                    key={row.hour}
+                    style={{ left: `${((row.hour * 60 + 30 - start) / span) * 100}%` }}
+                    title={`${String(row.hour).padStart(2, "0")}h: ${row.coupons} cupons${row.roles.map((role) => ` · ${roleName(role.role_id)}: ${role.people}`).join("")}`}
+                  >
+                    {Math.round(row.coupons)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           {roles.map((roleId) => {
             const floors = grid.setting.floors.filter((floor) => floor.roleId === roleId);
             const gaps = grid.warnings.filter((warning) => (warning.type === "coverage" || warning.type === "break") && warning.date === day.date && warning.role_id === roleId);
@@ -402,7 +420,7 @@ function DayPanel({ grid, day, roleName, personName, pending, run }: {
               <div key={roleId} className={styles.timeline}>
                 <div className={styles.lane}>
                   <span className={styles.laneRole}>{roleName(roleId)}</span>
-                  {floors.length > 0 && !day.closed ? (
+                  {(floors.length > 0 || capacityRoles.has(roleId)) && !day.closed ? (
                     <div className={styles.track} title="Verde: piso atendido. Vermelho: falta gente. Laranja: falta por causa do almoço.">
                       {floors.map((floor, index) => (
                         <span key={index} className={styles.need} style={place(Math.max(start, timeToMinutes(floor.from)), Math.min(end, timeToMinutes(floor.to)))} />
@@ -413,13 +431,13 @@ function DayPanel({ grid, day, roleName, personName, pending, run }: {
                             key={index}
                             className={`${styles.gap} ${warning.type === "break" ? styles.gapBreak : ""}`}
                             style={place(timeToMinutes(warning.from), timeToMinutes(warning.to))}
-                            title={`${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}`}
+                            title={coverageRange(warning)}
                           />
                         ) : null,
                       )}
                     </div>
                   ) : (
-                    <span className={base.hint}>sem piso</span>
+                    <span className={base.hint}>sem piso nem capacidade</span>
                   )}
                 </div>
                 {work

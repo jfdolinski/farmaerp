@@ -20,6 +20,9 @@ export function SettingForm({ config }: { config: ScheduleConfig }) {
   const [week, setWeek] = useState<DayHours[]>(config.setting.week_hours);
   const [floors, setFloors] = useState<DraftFloor[]>(config.setting.floors.map((floor, index) => ({ ...floor, key: index })));
   const [nextKey, setNextKey] = useState(config.setting.floors.length);
+  const [capacity, setCapacity] = useState<Record<string, string>>(() =>
+    Object.fromEntries(config.setting.coupon_capacity.map((item) => [item.roleId, String(item.perHour)])),
+  );
   const [overlap, setOverlap] = useState(String(config.setting.overlap_minutes));
   const [sundays, setSundays] = useState(String(config.setting.min_sundays_off));
   const [tolerance, setTolerance] = useState(String(config.setting.hours_tolerance_minutes));
@@ -39,6 +42,9 @@ export function SettingForm({ config }: { config: ScheduleConfig }) {
   const data = {
     weekHours: week.map((item) => ({ weekday: item.weekday, closed: item.closed, open: item.closed ? null : item.open, close: item.closed ? null : item.close })),
     floors: floors.map((floor) => ({ roleId: floor.roleId, from: floor.from, to: floor.to, people: Number(floor.people) })),
+    couponCapacity: Object.entries(capacity)
+      .filter(([, value]) => value.trim() !== "")
+      .map(([roleId, value]) => ({ roleId, perHour: Number(value) })),
     overlapMinutes: Number(overlap),
     minSundaysOff: Number(sundays),
     hoursToleranceMinutes: Number(tolerance),
@@ -153,6 +159,32 @@ export function SettingForm({ config }: { config: ScheduleConfig }) {
         <button type="button" onClick={addFloor} disabled={config.roles.length === 0}>
           Adicionar faixa
         </button>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>Capacidade de atendimento</legend>
+        <p className={styles.hint}>
+          Quantos cupons por hora uma pessoa de cada perfil atende. Com isso, a grade usa a meta de cupons do mês (lançada em Metas) para dizer
+          quantas pessoas cada hora precisa, e cobra o maior entre isso e o piso. Deixe em branco o perfil que fica só com o piso, como o
+          farmacêutico.
+        </p>
+        <div className={styles.inline}>
+          {config.roles.map((role) => (
+            <label key={role.id}>
+              {role.name}
+              <input
+                type="number"
+                min={1}
+                max={500}
+                style={{ width: "6rem" }}
+                placeholder="só piso"
+                aria-label={`Cupons por hora por pessoa: ${role.name}`}
+                value={capacity[role.id] ?? ""}
+                onChange={(event) => setCapacity((current) => ({ ...current, [role.id]: event.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
       </fieldset>
 
       <fieldset className={styles.fieldset}>

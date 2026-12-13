@@ -104,6 +104,17 @@ async function ScheduleData({ searchParams, user }: { searchParams: SearchParams
             <button type="submit">Abrir</button>
           </form>
         )}
+        {grid && grid.setting.coupon_capacity.length > 0 && (
+          <p className={base.hint}>
+            {grid.coupon_goals.length > 0
+              ? `Meta de cupons: ${grid.coupon_goals.map((goal) => `${Number(goal.amount).toLocaleString("pt-BR")} em ${monthLabel(goal.month).toLowerCase()}`).join(" e ")}. `
+              : grid.has_history
+                ? "Sem meta de cupons neste mês: a necessidade usa a média das últimas 8 semanas. "
+                : "Sem meta de cupons e sem vendas recentes: a grade cobra só o piso. "}
+            {grid.coupon_goals.length > 0 &&
+              (grid.has_history ? "A meta é repartida pelo movimento das últimas 8 semanas." : "Sem vendas recentes, a meta é repartida por igual nas horas abertas.")}
+          </p>
+        )}
         {grid && !grid.configured && (
           <p className={base.warning}>
             Esta filial ainda não gravou as regras da escala; a conferência usa o padrão. <Link href={`/escala/cadastros?filial=${grid.branch.id}`}>Abrir Turnos e regras</Link>

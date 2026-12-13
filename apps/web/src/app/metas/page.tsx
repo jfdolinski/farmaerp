@@ -15,7 +15,7 @@ interface Target {
   branch_name: string;
   seller_id: string | null;
   seller_name: string | null;
-  kind: "quantity" | "product" | "manufacturer";
+  kind: "quantity" | "product" | "manufacturer" | "coupons";
   measure: "quantity" | "revenue";
   product_code: number | null;
   product_name: string | null;
@@ -43,15 +43,16 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const units = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const amountText = (target: Target, value: number) => (target.measure === "revenue" ? money(value) : `${units(value)} un.`);
+const amountText = (target: Target, value: number) =>
+  target.measure === "revenue" ? money(value) : target.kind === "coupons" ? `${units(value)} cupons` : `${units(value)} un.`;
 
 function subject(target: Target): string {
   if (target.kind === "product") return `${target.product_code ?? ""} · ${target.product_name ?? "Produto"}`;
   if (target.kind === "manufacturer") return `Fabricante ${target.manufacturer ?? ""}`;
-  return "Todas as unidades";
+  return target.kind === "coupons" ? "Todas as vendas" : "Todas as unidades";
 }
 const kindText = (target: Target) =>
-  target.kind === "quantity" ? "Quantidade" : target.kind === "product" ? "Produto" : target.measure === "revenue" ? "Fabricante (faturamento)" : "Fabricante (unidades)";
+  target.kind === "coupons" ? "Cupons" : target.kind === "quantity" ? "Quantidade" : target.kind === "product" ? "Produto" : target.measure === "revenue" ? "Fabricante (faturamento)" : "Fabricante (unidades)";
 
 export default function TargetsPage({ searchParams }: { searchParams: SearchParams }) {
   return (

@@ -7190,7 +7190,8 @@
       "schedule_setting_overlap_minutes_check",
       "schedule_setting_min_sundays_off_check",
       "schedule_setting_hours_tolerance_minutes_check",
-      "schedule_setting_id_uuid_v7_check"
+      "schedule_setting_id_uuid_v7_check",
+      "schedule_setting_coupon_capacity_check"
     ]
   },
   "FA313": {

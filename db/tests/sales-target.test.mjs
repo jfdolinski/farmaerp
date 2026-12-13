@@ -272,3 +272,46 @@ describe('metas por quantidade, produto e fabricante', () => {
     }
   });
 });
+
+describe('meta de cupons', () => {
+  it('conta as vendas que valem, da filial e do vendedor, sem olhar valor', async () => {
+    const branchGoal = await setTarget(a.admin, { kind: 'coupons', amount: 500 });
+    const sellerGoal = await setTarget(a.admin, { kind: 'coupons', sellerId: seller.id, amount: 200 });
+    expect(await setTarget(a.admin, { kind: 'coupons', amount: 600 })).toBe(branchGoal);
+    await expect(setTarget(a.admin, { kind: 'coupons', amount: 10.5 })).rejects.toSatisfy(hasCode('FA533'));
+    await expect(setTarget(operator, { kind: 'coupons', amount: 10 })).rejects.toSatisfy(hasCode('FA002'));
+
+    const before = await targets(a.admin);
+    // Duas vendas da vendedora (uma com dois itens: é um cupom só) e uma de outro vendedor.
+    await applied([
+      ['sale', sale([[plain.id, 100], [nivea.id, 100]])],
+      ['sale', sale([[plain.id, 100]])],
+      ['sale', sale([[plain.id, 100]], other.id)],
+    ]);
+    const after = await targets(a.admin);
+    expect(find(after, branchGoal)).toMatchObject({ kind: 'coupons', measure: 'quantity', amount: 600, seller_id: null });
+    expect(find(after, branchGoal).achieved - find(before, branchGoal).achieved).toBe(3);
+    expect(find(after, sellerGoal).achieved - find(before, sellerGoal).achieved).toBe(2);
+  });
+
+  it('a grade da escala reparte a meta do mês pelo movimento das últimas semanas', async () => {
+    // Uma venda de ontem ao meio-dia: o histórico passa a existir e pesa só naquele dia da semana e hora.
+    const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
+    const noon = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(yesterday)}T12:30:00-03:00`);
+    await applied([['sale', sale([[plain.id, 100]], seller.id, noon)]]);
+    const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0].id;
+    const weekHours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, closed: false, open: '08:00', close: '22:00' }));
+    await call(a.admin, 'SELECT app.save_schedule_setting($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ weekHours, couponCapacity: [{ roleId: role, perHour: 10 }] })]);
+    await setTarget(a.admin, { kind: 'coupons', m: month(), amount: 600 });
+
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + 6 * 24 * 3600 * 1000));
+    const grid = (await call(a.admin, 'SELECT app.schedule_grid($1, $2::date, 1) AS x', [a.branch1.id, from]))[0].x;
+    expect(grid.has_history).toBe(true);
+    expect(grid.setting.coupon_capacity).toEqual([{ roleId: role, perHour: 10 }]);
+    // Daqui a 6 dias é o mesmo dia da semana de ontem: toda a demanda do dia cai na hora do meio-dia.
+    const withDemand = grid.demand.filter((row) => Number(row.coupons) > 0);
+    expect(withDemand.map((row) => row.hour)).toEqual([12]);
+    expect(withDemand[0].roles).toEqual([{ role_id: role, people: Math.ceil(Number(withDemand[0].coupons) / 10) }]);
+    if (from.slice(0, 7) === month().slice(0, 7)) expect(grid.coupon_goals).toEqual([{ month: month(), amount: 600 }]);
+  });
+});

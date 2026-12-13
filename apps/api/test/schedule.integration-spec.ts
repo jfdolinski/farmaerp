@@ -45,12 +45,14 @@ describe('cadastros da escala contra o banco real', () => {
     expect(before.setting.week_hours).toHaveLength(7);
     const role = (before.roles as Json[])[0];
     const weekHours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, closed: false, open: '08:00', close: weekday === 0 ? '20:00' : '22:00' }));
-    const body = { weekHours, floors: [{ roleId: role.id, from: '08:00', to: '20:00', people: 2 }], overlapMinutes: 5, minSundaysOff: 1, hoursToleranceMinutes: 60 };
+    const body = { weekHours, floors: [{ roleId: role.id, from: '08:00', to: '20:00', people: 2 }], couponCapacity: [{ roleId: role.id, perHour: 12 }], overlapMinutes: 5, minSundaysOff: 1, hoursToleranceMinutes: 60 };
     await call('put', `/admin/schedule/setting?branch=${CENTRO}`).send(body).expect(200);
     const after = await config();
     expect(after.configured).toBe(true);
     expect(after.setting.week_hours[0]).toEqual({ weekday: 0, closed: false, open: '08:00', close: '20:00' });
     expect(after.setting.floors).toEqual([{ roleId: role.id, from: '08:00', to: '20:00', people: 2 }]);
+    expect(after.setting.coupon_capacity).toEqual([{ roleId: role.id, perHour: 12 }]);
+    expect(codeOf(await call('put', `/admin/schedule/setting?branch=${CENTRO}`).send({ ...body, couponCapacity: [{ roleId: role.id, perHour: 0 }] }).expect(422))).toBe('FA312');
 
     expect(codeOf(await call('put', `/admin/schedule/setting?branch=${CENTRO}`).send({ ...body, overlapMinutes: 99 }).expect(422))).toBe('FA312');
     expect(codeOf(await call('put', `/admin/schedule/setting?branch=${CENTRO}`).send({ ...body, pad: 'x'.repeat(60_000) }).expect(422))).toBe('FA312');
@@ -108,6 +110,10 @@ describe('cadastros da escala contra o banco real', () => {
       { date: day(1), kind: 'off' },
     ]);
     expect(Array.isArray(week.warnings)).toBe(true);
+    // Com capacidade no perfil, a grade devolve a demanda de cupons por hora (ou vazia, sem meta e sem vendas recentes).
+    expect(Array.isArray(week.demand)).toBe(true);
+    expect(Array.isArray(week.coupon_goals)).toBe(true);
+    expect(typeof week.has_history).toBe('boolean');
     expect((await grid(day(0), 35)).days).toHaveLength(35);
 
     const copied = (await call('post', `/admin/schedule/copy-week?branch=${CENTRO}`).send({ source: day(0), target: day(7), weeks: 1 }).expect(200)).body as Json;

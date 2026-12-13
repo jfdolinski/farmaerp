@@ -696,6 +696,7 @@ class GoalCard extends StatelessWidget {
 }
 
 String _unitsText(num value) => '${units(value)} un.';
+String _couponsText(num value) => '${units(value)} cupons';
 
 class TargetsScreen extends StatefulWidget {
   const TargetsScreen({super.key, required this.controller, this.initial});
@@ -761,6 +762,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
       final title = switch (row['kind']) {
         'product' => 'Produto: ${row['product_name'] ?? ''}',
         'manufacturer' => 'Fabricante: ${row['manufacturer'] ?? ''}${revenueMeasure ? ' (faturamento)' : ' (unidades)'}',
+        'coupons' => 'Cupons (vendas)',
         _ => 'Unidades vendidas',
       };
       add(row['seller_id'] != null && row['seller_id'] == me, GoalCard(
@@ -771,7 +773,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
         pct: row['pct'] as num?,
         perDayLeft: row['per_day_left'] as num?,
         projection: row['projection'] as num?,
-        format: revenueMeasure ? money : _unitsText,
+        format: revenueMeasure ? money : row['kind'] == 'coupons' ? _couponsText : _unitsText,
       ));
     }
     if (mine.isEmpty && others.isEmpty) {
