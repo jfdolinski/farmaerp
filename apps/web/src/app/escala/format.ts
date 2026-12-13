@@ -60,7 +60,15 @@ export interface ScheduleConfig {
   branch: { id: string; name: string };
   branches: { id: string; name: string }[];
   configured: boolean;
-  setting: { week_hours: DayHours[]; floors: Floor[]; overlap_minutes: number; min_sundays_off: number; hours_tolerance_minutes: number };
+  setting: {
+    week_hours: DayHours[];
+    floors: Floor[];
+    /** Cupons por hora que uma pessoa de cada perfil atende; perfil fora da lista fica só com o piso. */
+    coupon_capacity: { roleId: string; perHour: number }[];
+    overlap_minutes: number;
+    min_sundays_off: number;
+    hours_tolerance_minutes: number;
+  };
   roles: ScheduleRole[];
   shifts: Shift[];
   people: SchedulePerson[];
@@ -119,7 +127,7 @@ export interface GridEntry {
 }
 
 export type GridWarning =
-  | { type: "coverage" | "break"; date: string; role_id: string; from: string; to: string; have: number; need: number }
+  | { type: "coverage" | "break"; date: string; role_id: string; from: string; to: string; have: number; need: number; by_goal: boolean }
   | { type: "overlap"; date: string; role_id: string; user_id: string; at: string; have: number; need: number }
   | { type: "outside"; date: string; user_id: string; closed: boolean }
   | { type: "hours"; week: string; user_id: string; minutes: number; expected: number }
@@ -133,6 +141,11 @@ export interface ScheduleGrid extends ScheduleConfig {
   hours: { week: string; user_id: string; minutes: number; away: boolean }[];
   sundays: { month: string; user_id: string; off: number }[];
   warnings: GridWarning[];
+  /** Há vendas nas últimas 8 semanas para repartir a demanda por dia da semana e hora. */
+  has_history: boolean;
+  coupon_goals: { month: string; amount: number }[];
+  /** Cupons esperados por hora e as pessoas que cada perfil com capacidade precisa. */
+  demand: { date: string; hour: number; coupons: number; roles: { role_id: string; people: number }[] }[];
 }
 
 export const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -183,7 +196,7 @@ export const breakName = (minutes: number) => (minutes >= 30 ? "almoço" : "desc
 export function warningText(warning: GridWarning, personName: (id: string) => string, roleName: (id: string) => string): string {
   switch (warning.type) {
     case "coverage":
-      return `${dayLabel(warning.date)} · ${roleName(warning.role_id)}: ${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}.`;
+      return `${dayLabel(warning.date)} · ${roleName(warning.role_id)}: ${coverageRange(warning)}.`;
     case "break":
       return `${dayLabel(warning.date)} · ${roleName(warning.role_id)}: o almoço deixa ${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}.`;
     case "overlap":
@@ -201,8 +214,12 @@ export function warningText(warning: GridWarning, personName: (id: string) => st
   }
 }
 
+/** "1 de 3 das 08:00 às 12:00 (meta de cupons)". */
+export const coverageRange = (warning: Extract<GridWarning, { type: "coverage" | "break" }>) =>
+  `${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}${warning.by_goal ? " (meta de cupons)" : ""}`;
+
 export const WARNING_GROUPS: { types: GridWarning["type"][]; title: string }[] = [
-  { types: ["coverage"], title: "Abaixo do piso" },
+  { types: ["coverage"], title: "Falta gente" },
   { types: ["break"], title: "Almoço sem cobertura" },
   { types: ["overlap"], title: "Sobre-escala" },
   { types: ["hours"], title: "Horas da semana" },

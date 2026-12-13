@@ -142,14 +142,14 @@ describe('conferências da grade', () => {
       await setEntry(client, caio, addDays(MONDAY, 3), { kind: 'vacation' });
 
       const data = await grid(client, MONDAY);
-      expect(warningsOf(data, 'break', MONDAY)).toEqual([{ type: 'break', date: MONDAY, role_id: counterRole, from: '11:00', to: '12:00', have: 1, need: 2 }]);
+      expect(warningsOf(data, 'break', MONDAY)).toEqual([{ type: 'break', date: MONDAY, role_id: counterRole, from: '11:00', to: '12:00', have: 1, need: 2, by_goal: false }]);
       expect(warningsOf(data, 'coverage', MONDAY)).toEqual([]);
       expect(warningsOf(data, 'overlap', MONDAY)).toEqual([{ type: 'overlap', date: MONDAY, role_id: counterRole, user_id: ana.id, at: '14:00', have: 0, need: 5 }]);
       expect(warningsOf(data, 'coverage', tuesday)).toEqual([
-        { type: 'coverage', date: tuesday, role_id: counterRole, from: '08:00', to: '11:00', have: 1, need: 2 },
-        { type: 'coverage', date: tuesday, role_id: counterRole, from: '11:00', to: '12:00', have: 0, need: 2 },
-        { type: 'coverage', date: tuesday, role_id: counterRole, from: '12:00', to: '14:00', have: 1, need: 2 },
-        { type: 'coverage', date: tuesday, role_id: counterRole, from: '14:00', to: '20:00', have: 0, need: 2 },
+        { type: 'coverage', date: tuesday, role_id: counterRole, from: '08:00', to: '11:00', have: 1, need: 2, by_goal: false },
+        { type: 'coverage', date: tuesday, role_id: counterRole, from: '11:00', to: '12:00', have: 0, need: 2, by_goal: false },
+        { type: 'coverage', date: tuesday, role_id: counterRole, from: '12:00', to: '14:00', have: 1, need: 2, by_goal: false },
+        { type: 'coverage', date: tuesday, role_id: counterRole, from: '14:00', to: '20:00', have: 0, need: 2, by_goal: false },
       ]);
       expect(warningsOf(data, 'outside')).toEqual([{ type: 'outside', date: wednesday, user_id: bia.id, closed: false }]);
       // Dia sem ninguém escalado ainda não foi montado: não entra nos avisos de cobertura.
@@ -210,6 +210,50 @@ describe('conferências da grade', () => {
       data = await grid(client, weekStart);
       expect(warningsOf(data, 'sunday')).toEqual([]);
       expect(data.sundays.find((row) => row.user_id === ana.id).off).toBe(1);
+    });
+  });
+});
+
+describe('necessidade pela meta de cupons', () => {
+  it('sem histórico, a meta do mês é repartida por igual nas horas abertas e cobra o maior entre o piso e a demanda', async () => {
+    await asOwner(async (client) => {
+      await prepare(client);
+      const weekHours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, closed: false, open: '08:00', close: '22:00' }));
+      const save = (capacity) => client.query('SELECT app.save_schedule_setting($1, $2::jsonb)', [a.branch1.id, JSON.stringify({
+        weekHours, floors: [{ roleId: counterRole, from: '08:00', to: '20:00', people: 2 }], couponCapacity: capacity,
+      })]);
+      await save([{ roleId: counterRole, perHour: 10 }]);
+      // 25 cupons por hora em todas as horas abertas do mês: 3 pessoas com 10 cupons por hora cada.
+      const first = new Date(`${NEXT_MONTH}T00:00:00Z`);
+      const daysInMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+      // A meta é de quem tem goals.manage; a escala só a lê.
+      await asPerson(client, a.admin);
+      await client.query("SELECT app.set_sales_target($1, $2::date, NULL, 'coupons', NULL, NULL, NULL, $3)", [a.branch1.id, NEXT_MONTH, 25 * 14 * daysInMonth]);
+      await asPerson(client, manager);
+      const day = addDays(NEXT_MONTH, 9);
+      for (const person of [ana, bia]) await setEntry(client, person, day, { kind: 'work', roleId: counterRole, startTime: '08:00', endTime: '22:00' });
+
+      const data = await grid(client, day, 1);
+      expect(data.has_history).toBe(false);
+      expect(data.coupon_goals).toEqual([{ month: NEXT_MONTH, amount: 25 * 14 * daysInMonth }]);
+      expect(data.demand).toHaveLength(14);
+      expect(data.demand[0]).toEqual({ date: day, hour: 8, coupons: 25, roles: [{ role_id: counterRole, people: 3 }] });
+      // O piso de 2 está coberto; a meta pede 3 o dia todo, inclusive depois das 20:00, onde não há piso.
+      expect(warningsOf(data, 'coverage', day)).toEqual([{ type: 'coverage', date: day, role_id: counterRole, from: '08:00', to: '22:00', have: 2, need: 3, by_goal: true }]);
+
+      // Com a terceira pessoa, a demanda fica atendida.
+      await setEntry(client, caio, day, { kind: 'work', roleId: counterRole, startTime: '08:00', endTime: '22:00' });
+      expect(warningsOf(await grid(client, day, 1), 'coverage', day)).toEqual([]);
+      // Sem capacidade no perfil, vale só o piso e a grade não devolve demanda.
+      await setEntry(client, caio, day, { kind: 'clear' });
+      await save([]);
+      const plain = await grid(client, day, 1);
+      expect(plain.demand).toEqual([]);
+      expect(warningsOf(plain, 'coverage', day)).toEqual([]);
+
+      await expectCode(client, () => save([{ roleId: counterRole, perHour: 0 }]), 'FA312');
+      await expectCode(client, () => save([{ roleId: counterRole, perHour: 10 }, { roleId: counterRole, perHour: 20 }]), 'FA312');
+      await expectCode(client, () => save([{ roleId: a.branch1.id, perHour: 10 }]), 'FA312');
     });
   });
 });

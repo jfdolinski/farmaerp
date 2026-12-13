@@ -96,6 +96,13 @@ describe('metas por quantidade, produto e fabricante contra o banco real', () =>
     expect(codeOf(await call('post', '/admin/sales-targets').send({ ...base, amount: 'dez' }).expect(422))).toBe('FA533');
     expect(codeOf(await call('post', '/admin/sales-targets').send({ ...base, amount: 0 }).expect(422))).toBe('FA533');
     expect(codeOf(await call('post', '/admin/sales-targets').send({ ...base, kind: 'outro' }).expect(422))).toBe('FA533');
+    // Meta de cupons: quantidade inteira de vendas no mês.
+    expect(codeOf(await call('post', '/admin/sales-targets').send({ ...base, kind: 'coupons', amount: 10.5 }).expect(422))).toBe('FA533');
+    const coupons = (await call('post', '/admin/sales-targets').send({ ...base, kind: 'coupons', amount: 900 })).body as Json;
+    expect(typeof coupons.id).toBe('string');
+    const listed = ((await call('get', `/admin/sales-targets?month=${month}`).expect(200)).body as Json).targets as Json[];
+    expect(listed.find((item) => item.id === coupons.id)).toMatchObject({ kind: 'coupons', measure: 'quantity', amount: 900 });
+    await call('delete', `/admin/sales-targets/${coupons.id}`).expect(200);
     expect(codeOf(await call('post', '/admin/sales-targets').send({ ...base, kind: 'product', product: `x${tag}` }).expect(422))).toBe('FA970');
     expect(codeOf(await call('post', '/admin/sales-targets').send({ ...base, kind: 'manufacturer', manufacturer: `Ninguém ${tag}` }).expect(404))).toBe('FA534');
   });

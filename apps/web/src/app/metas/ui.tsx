@@ -70,6 +70,7 @@ export function NewTargetForm({
           Meta de
           <select name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
             <option value="quantity">Quantidade (todas as unidades)</option>
+            <option value="coupons">Cupons (quantidade de vendas)</option>
             <option value="product">Unidades de um produto</option>
             <option value="manufacturer:quantity">Unidades de um fabricante</option>
             <option value="manufacturer:revenue">Faturamento de um fabricante</option>
@@ -93,7 +94,7 @@ export function NewTargetForm({
           </label>
         )}
         <label>
-          {quantity ? "Unidades no mês" : "Valor no mês (R$)"}
+          {kind === "coupons" ? "Cupons no mês" : quantity ? "Unidades no mês" : "Valor no mês (R$)"}
           <input name="amount" inputMode="decimal" required size={12} placeholder={quantity ? "100" : "5.000,00"} />
         </label>
         <button type="submit" disabled={pending}>
