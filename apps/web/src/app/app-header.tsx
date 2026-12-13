@@ -120,6 +120,10 @@ function menu(user: CurrentUser): NavGroup[] {
       ],
     },
     {
+      label: "Escala",
+      links: [can(user, "schedule.manage") && { href: "/escala/cadastros", label: "Turnos e regras" }],
+    },
+    {
       label: "Fiscal",
       links: [
         any("fiscal.view", "fiscal.manage", "fiscal.certificate") && { href: "/fiscal", label: "Fiscal" },

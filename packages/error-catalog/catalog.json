@@ -7177,5 +7177,47 @@
       "registry_merge_counts_check",
       "registry_merge_id_uuid_v7_check"
     ]
+  },
+  "FA312": {
+    "message": "As regras da escala são inválidas.",
+    "action": "Confira o horário da loja em cada dia, o piso por perfil, a sobre-escala (0 a 60 minutos) e o mínimo de domingos de folga.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "schedule_setting_week_hours_check",
+      "schedule_setting_floors_check",
+      "schedule_setting_overlap_minutes_check",
+      "schedule_setting_min_sundays_off_check",
+      "schedule_setting_hours_tolerance_minutes_check",
+      "schedule_setting_id_uuid_v7_check"
+    ]
+  },
+  "FA313": {
+    "message": "Os dados do turno são inválidos.",
+    "action": "Confira o perfil, o nome, o período, o horário de início e fim e o intervalo, que precisa caber dentro do turno.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "schedule_shift_name_check",
+      "schedule_shift_period_check",
+      "schedule_shift_break_minutes_check",
+      "schedule_shift_hours_check",
+      "schedule_shift_break_check",
+      "schedule_shift_id_uuid_v7_check"
+    ]
+  },
+  "FA314": {
+    "message": "A carga semanal ou o turno preferido é inválido.",
+    "action": "Informe a carga de 1 a 60 horas por semana e escolha manhã, tarde ou noite.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "schedule_person_weekly_minutes_check",
+      "schedule_person_preferred_period_check",
+      "schedule_person_id_uuid_v7_check"
+    ]
   }
 }

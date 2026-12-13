@@ -96,6 +96,7 @@ import { GoodsReceiptController, StaffGoodsReceiptController } from './staff/goo
 import { PushSender, PushService, StaffPushController } from './push/push.controller.js';
 import { PlatformSupportCallsController, StaffSupportCallsController } from './support/calls.controller.js';
 import { PlatformSupportController, StaffSupportController, SupportFilesService, SupportService } from './support/support.controller.js';
+import { ScheduleController } from './schedule/schedule.controller.js';
 import { TaskBoardController, TaskRoutinesController, TasksController, TasksService } from './tasks/tasks.controller.js';
 import { SampleCountController, StaffSampleCountController } from './staff/sample-count.controller.js';
 import { StaffAppController, StaffDevicesController, StaffLinkController } from './staff/staff-app.controller.js';
@@ -193,6 +194,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PlatformSupportCallsController,
     TasksController,
     TaskBoardController,
+    ScheduleController,
     TaskRoutinesController,
     StaffPushController,
     StaffSampleCountController,
