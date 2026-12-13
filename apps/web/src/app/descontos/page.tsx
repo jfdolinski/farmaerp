@@ -4,11 +4,12 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { dayText, levelLabel } from "../regras/format";
+import { LEVELS } from "../regras/format";
 import type { CategoryOption, GroupOption, NamedOption } from "../regras/ui";
-import { DiscountRow, discountText, kindLabel, STACKING_LABELS, STATUS_LABELS } from "./format";
+import { DISCOUNT_KINDS, DiscountPage, STACKING_LABELS, STATUS_FILTERS } from "./format";
+import { DiscountGrid } from "./grade";
 import { CashbackPolicy, CashbackPolicyForm } from "../cashback/ui";
-import { CreateDiscountForm, CustomerGroupForm, EndDiscountButton, SimulatorForm } from "./ui";
+import { CreateDiscountForm, CustomerGroupForm, SimulatorForm } from "./ui";
 import { PromotionImportForm } from "./importar/ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
@@ -16,18 +17,60 @@ import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Descontos · Suri" };
 
-type SearchParams = Promise<{ historico?: string | string[]; aba?: string | string[] }>;
+type Param = string | string[] | undefined;
+type SearchParams = Promise<Record<string, Param>>;
 
-const STATUS_STYLES: Record<string, string> = {
-  active: styles.active,
-  scheduled: styles.pending,
-  expired: styles.offline,
-  ended: styles.offline,
-};
+/** Filtros da grade no endereço (em português, como aparecem para quem compartilha o link). */
+const FILTER_FIELDS = [
+  "busca", "fabricante", "agrupamento", "ncm", "tipo", "acumulo", "nivel", "filial", "situacao",
+  "inicioDe", "inicioAte", "fimDe", "fimAte",
+] as const;
+type FilterField = (typeof FILTER_FIELDS)[number];
+type Filters = Record<FilterField, string>;
 
-/** A promoção importada acaba à meia-noite depois do último dia: mostra o último dia, como na planilha. */
-const lastDay = (row: DiscountRow) =>
-  row.promo_price !== null && row.valid_to ? new Date(Date.parse(row.valid_to) - 1).toISOString() : row.valid_to;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isDate = (field: FilterField) => field === "inicioDe" || field === "inicioAte" || field === "fimDe" || field === "fimAte";
+
+function readFilters(params: Record<string, Param>): Filters {
+  const filters = {} as Filters;
+  for (const field of FILTER_FIELDS) {
+    const raw = params[field];
+    const value = typeof raw === "string" ? raw.trim().slice(0, 100) : "";
+    filters[field] = isDate(field) && !DAY.test(value) ? "" : value;
+  }
+  // Endereço antigo: "mostrar encerrados e vencidos".
+  if (!filters.situacao && params.historico === "1") filters.situacao = "all";
+  return filters;
+}
+
+/** Os dias valem inteiros, no fuso da operação. */
+function apiQuery(filters: Filters, page: number): string {
+  const query = new URLSearchParams();
+  const set = (name: string, value: string) => value && query.set(name, value);
+  set("query", filters.busca);
+  set("manufacturer", filters.fabricante);
+  set("grouping", filters.agrupamento);
+  set("ncm", filters.ncm);
+  set("kind", filters.tipo);
+  set("stacking", filters.acumulo);
+  set("level", filters.nivel);
+  set("branch", filters.filial);
+  set("status", filters.situacao);
+  set("startFrom", filters.inicioDe && `${filters.inicioDe}T00:00:00.000-03:00`);
+  set("startTo", filters.inicioAte && `${filters.inicioAte}T23:59:59.999-03:00`);
+  set("endFrom", filters.fimDe && `${filters.fimDe}T00:00:00.000-03:00`);
+  set("endTo", filters.fimAte && `${filters.fimAte}T23:59:59.999-03:00`);
+  if (page > 1) query.set("page", String(page));
+  return query.toString();
+}
+
+function pageHref(filters: Filters, page: number): string {
+  const query = new URLSearchParams();
+  for (const field of FILTER_FIELDS) if (filters[field]) query.set(field, filters[field]);
+  if (page > 1) query.set("pagina", String(page));
+  const text = query.toString();
+  return text ? `/descontos?${text}` : "/descontos";
+}
 
 export default function DiscountsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -63,7 +106,9 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
     );
   }
   const params = await searchParams;
-  const showHistory = params.historico === "1";
+  const filters = readFilters(params);
+  const filtering = FILTER_FIELDS.some((field) => filters[field] !== "");
+  const pageNumber = typeof params.pagina === "string" && /^\d{1,5}$/.test(params.pagina) ? Math.max(1, Number(params.pagina)) : 1;
   const tabs: TabItem[] = [
     { id: "descontos", label: "Descontos" },
     ...(canManage ? [{ id: "importar", label: "Importar promoções" }] : []),
@@ -71,15 +116,15 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
     { id: "cashback", label: "Cashback" },
     { id: "grupos", label: "Grupos de clientes" },
   ];
-  const tab = activeTab(tabs, params.aba);
+  const tab = activeTab(tabs, typeof params.aba === "string" ? params.aba : undefined);
   const onList = tab === "descontos";
   const [rules, options, structure, branches, customerGroups, agreements, cashback] = await Promise.all([
-    onList ? apiFetch<DiscountRow[]>(`/admin/discount-rules${showHistory ? "?historico=1" : ""}`) : null,
+    onList ? apiFetch<DiscountPage>(`/admin/discount-rules/page?${apiQuery(filters, pageNumber)}`) : null,
     onList && canManage ? apiFetch<{ manufacturers: NamedOption[] }>("/admin/rule-options") : null,
     onList && canManage
       ? apiFetch<{ categories: CategoryOption[]; groups: GroupOption[] }>("/admin/product-structure")
       : null,
-    (onList && canManage) || tab === "simulador" || tab === "importar" ? apiFetch<NamedOption[]>("/admin/branches") : null,
+    onList || tab === "simulador" || tab === "importar" ? apiFetch<NamedOption[]>("/admin/branches") : null,
     (onList && canManage) || tab === "grupos" ? apiFetch<NamedOption[]>("/admin/customer-groups") : null,
     (onList && canManage) || tab === "simulador" ? apiFetch<NamedOption[]>("/admin/agreements") : null,
     tab === "cashback" ? apiFetch<CashbackPolicy>("/admin/cashback-policy") : null,
@@ -123,59 +168,139 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
             )}
 
             <section className={styles.card}>
-              <div className={styles.header}>
-                <h2>{showHistory ? "Descontos e histórico" : "Descontos em vigor e agendados"}</h2>
-                <Link href={showHistory ? "/descontos" : "/descontos?historico=1"}>
-                  {showHistory ? "Esconder encerrados" : "Mostrar encerrados e vencidos"}
-                </Link>
-              </div>
+              <h2>Descontos cadastrados</h2>
+              <form action="/descontos" className={styles.inline}>
+                <label>
+                  Buscar
+                  <input
+                    name="busca"
+                    type="search"
+                    size={34}
+                    maxLength={100}
+                    defaultValue={filters.busca}
+                    placeholder="Desconto, produto, código ou código de barras"
+                  />
+                </label>
+                <label>
+                  Fabricante
+                  <input name="fabricante" maxLength={100} defaultValue={filters.fabricante} />
+                </label>
+                <label>
+                  Agrupamento
+                  <input
+                    name="agrupamento"
+                    maxLength={100}
+                    defaultValue={filters.agrupamento}
+                    placeholder="Departamento, categoria ou subcategoria"
+                  />
+                </label>
+                <label>
+                  NCM
+                  <input name="ncm" size={10} maxLength={10} inputMode="numeric" defaultValue={filters.ncm} placeholder="Começa com" />
+                </label>
+                <label>
+                  Tipo
+                  <select name="tipo" defaultValue={filters.tipo}>
+                    <option value="">Todos</option>
+                    {DISCOUNT_KINDS.map((kind) => (
+                      <option key={kind.code} value={kind.code}>
+                        {kind.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Acúmulo
+                  <select name="acumulo" defaultValue={filters.acumulo}>
+                    <option value="">Todos</option>
+                    {Object.entries(STACKING_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Vale para
+                  <select name="nivel" defaultValue={filters.nivel}>
+                    <option value="">Todos</option>
+                    {LEVELS.map((level) => (
+                      <option key={level.code} value={level.code}>
+                        {level.code === "store_default" ? "Todos os produtos" : level.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Filial
+                  <select name="filial" defaultValue={filters.filial}>
+                    <option value="">Todas</option>
+                    <option value="network">Rede inteira</option>
+                    {branchList.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Situação
+                  <select name="situacao" defaultValue={filters.situacao}>
+                    {STATUS_FILTERS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Início de
+                  <input name="inicioDe" type="date" defaultValue={filters.inicioDe} />
+                </label>
+                <label>
+                  Início até
+                  <input name="inicioAte" type="date" defaultValue={filters.inicioAte} />
+                </label>
+                <label>
+                  Fim de
+                  <input name="fimDe" type="date" defaultValue={filters.fimDe} />
+                </label>
+                <label>
+                  Fim até
+                  <input name="fimAte" type="date" defaultValue={filters.fimAte} />
+                </label>
+                <button type="submit">Filtrar</button>
+                {filtering && <Link href="/descontos">Limpar filtros</Link>}
+              </form>
               {!rules.ok && <ErrorNotice error={rules.error} />}
-              {rules.ok && rules.data.length === 0 && <p className={styles.hint}>Nenhum desconto cadastrado.</p>}
-              {rules.ok && rules.data.length > 0 && (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Desconto</th>
-                        <th>Dá</th>
-                        <th>Vale para</th>
-                        <th>Onde</th>
-                        <th>Validade</th>
-                        <th>Situação</th>
-                        {canManage && <th>Ações</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rules.data.map((row) => (
-                        <tr key={row.id}>
-                          <td>
-                            <strong>{row.name}</strong>
-                            <small>
-                              {kindLabel(row.kind)} · {STACKING_LABELS[row.stacking] ?? row.stacking}
-                            </small>
-                          </td>
-                          <td>{discountText(row)}</td>
-                          <td>
-                            {row.level === "store_default" ? "Todos os produtos" : levelLabel(row.level)}
-                            {row.target_name && <small>{row.target_name}</small>}
-                          </td>
-                          <td>{row.branch_id ? row.branch_name : "Rede inteira"}</td>
-                          <td>
-                            {dayText(row.valid_from)}
-                            <small>{row.valid_to ? `até ${dayText(lastDay(row))}` : "Sem data final"}</small>
-                          </td>
-                          <td>
-                            <span className={`${styles.badge} ${STATUS_STYLES[row.status] ?? ""}`}>
-                              {STATUS_LABELS[row.status] ?? row.status}
-                            </span>
-                            {row.reason && <small>{row.reason}</small>}
-                          </td>
-                          {canManage && <td>{row.status !== "ended" && <EndDiscountButton id={row.id} />}</td>}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+              {rules.ok && rules.data.total === 0 && (
+                <p className={styles.hint}>
+                  {filtering ? "Nenhum desconto com estes filtros." : "Nenhum desconto em vigor ou agendado."}
+                </p>
+              )}
+              {rules.ok && rules.data.total > 0 && (
+                <>
+                  <p className={styles.hint}>
+                    {rules.data.total === 1 ? "1 desconto" : `${rules.data.total.toLocaleString("pt-BR")} descontos`}
+                    {rules.data.total > rules.data.page_size &&
+                      ` · página ${rules.data.page} de ${Math.ceil(rules.data.total / rules.data.page_size)}`}
+                  </p>
+                  {rules.data.rows.length === 0 ? (
+                    <p className={styles.hint}>
+                      Esta página não tem mais descontos. <Link href={pageHref(filters, 1)}>Voltar para a primeira</Link>.
+                    </p>
+                  ) : (
+                    <DiscountGrid rows={rules.data.rows} canManage={canManage} />
+                  )}
+                  {rules.data.total > rules.data.page_size && (
+                    <div className={styles.nav}>
+                      {rules.data.page > 1 && <Link href={pageHref(filters, rules.data.page - 1)}>‹ Anterior</Link>}
+                      {rules.data.page * rules.data.page_size < rules.data.total && (
+                        <Link href={pageHref(filters, rules.data.page + 1)}>Próxima ›</Link>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </section>
           </>

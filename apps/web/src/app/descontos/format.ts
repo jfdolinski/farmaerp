@@ -63,7 +63,41 @@ export interface DiscountRow {
   status: string;
   /** Promoção de preço fixo (importada pela planilha). */
   promo_price: string | null;
+  /** Dados do produto, quando o desconto é de um produto só; fabricante e agrupamento também vêm do alvo. */
+  product_id?: string | null;
+  product_code?: number | null;
+  product_name?: string | null;
+  barcode?: string | null;
+  manufacturer?: string | null;
+  ncm?: string | null;
+  department?: string | null;
+  category?: string | null;
+  subcategory?: string | null;
 }
+
+export interface DiscountPage {
+  total: number;
+  page: number;
+  page_size: number;
+  rows: DiscountRow[];
+}
+
+/** Filtro de situação da grade; vazio é o padrão (em vigor e agendados). */
+export const STATUS_FILTERS: { value: string; label: string }[] = [
+  { value: "", label: "Em vigor e agendados" },
+  { value: "active", label: "Em vigor" },
+  { value: "scheduled", label: "Agendados" },
+  { value: "expired", label: "Vencidos" },
+  { value: "ended", label: "Excluídos (encerrados)" },
+  { value: "all", label: "Todos" },
+];
+
+/** "30049099" → "3004.90.99". */
+export const ncmText = (ncm: string | null | undefined) =>
+  ncm && /^\d{8}$/.test(ncm) ? `${ncm.slice(0, 4)}.${ncm.slice(4, 6)}.${ncm.slice(6)}` : (ncm ?? "");
+
+/** Departamento › categoria › subcategoria, como na tela de Produtos. */
+export const groupingText = (row: DiscountRow) => [row.department, row.category, row.subcategory].filter(Boolean).join(" › ");
 
 /** O que o desconto dá, em uma frase. */
 export function discountText(row: DiscountRow): string {

@@ -1,0 +1,32 @@
+/* Grade dos descontos: muitas colunas, então o texto é mais denso e a ação fica presa à direita. */
+.grid table {
+  font-size: 0.875rem;
+}
+
+.grid th,
+.grid td {
+  padding-inline: 0.5rem;
+}
+
+.grid .name {
+  min-width: 9rem;
+}
+
+.grid .product {
+  min-width: 10rem;
+}
+
+.grid .nowrap {
+  white-space: nowrap;
+}
+
+.grid .pick {
+  width: 1.75rem;
+}
+
+.grid .act {
+  position: sticky;
+  right: 0;
+  background: var(--surface, #fff);
+  box-shadow: -8px 0 8px -8px rgb(0 0 0 / 18%);
+}

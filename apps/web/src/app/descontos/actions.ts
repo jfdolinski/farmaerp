@@ -77,11 +77,12 @@ export async function createDiscount(_previous: DiscountFormState, form: FormDat
   return { done: true };
 }
 
-export async function endDiscount(_previous: DiscountFormState, form: FormData): Promise<DiscountFormState> {
-  const result = await apiFetch(`/admin/discount-rules/${encodeURIComponent(text(form, "id"))}/end`, { method: "POST" });
+/** Exclui (encerra) os descontos marcados: tudo ou nada. Eles saem do caixa e ficam no histórico. */
+export async function endDiscounts(ids: string[]): Promise<{ error?: ApiError; ended?: number }> {
+  const result = await apiFetch<{ ended: number }>("/admin/discount-rules/end", { method: "POST", body: { ids } });
   if (!result.ok) return handleFailure(result.error);
   refresh();
-  return { done: true };
+  return { ended: result.data.ended };
 }
 
 export async function simulateDiscounts(_previous: SimulationState, form: FormData): Promise<SimulationState> {

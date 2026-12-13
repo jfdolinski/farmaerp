@@ -37,6 +37,12 @@ function optionalUuid(body: Body, field: string): string | null {
 
 const LINE_LIMIT = 50;
 
+/** Filtros da grade de descontos; o banco valida o conteúdo de cada um. */
+const PAGE_FILTERS = [
+  'query', 'manufacturer', 'grouping', 'ncm', 'kind', 'stacking', 'level', 'branch', 'status',
+  'startFrom', 'startTo', 'endFrom', 'endTo', 'page', 'pageSize',
+] as const;
+
 /** Item de venda de exemplo para o simulador: produto, quantidade e preço unitário. */
 function simulatedLines(value: unknown) {
   if (!Array.isArray(value) || value.length === 0 || value.length > LINE_LIMIT) throw new AppError('FA005');
@@ -63,6 +69,38 @@ export class DiscountsController {
     return this.database.withContext(
       async (client) => (await client.query('SELECT * FROM app.list_discount_rules($1, $2)', [branchId, history === '1'])).rows,
     );
+  }
+
+  /** Grade da retaguarda: página filtrada, com os dados do produto de cada desconto. */
+  @Get('discount-rules/page')
+  page(@Query() query: Record<string, unknown>) {
+    const filter: Record<string, string> = {};
+    for (const key of PAGE_FILTERS) {
+      const value = query[key];
+      if (value === undefined || value === '') continue;
+      if (typeof value !== 'string' || value.length > 100) throw new AppError('FA005');
+      filter[key] = value.trim();
+    }
+    for (const key of ['page', 'pageSize'] as const) {
+      if (filter[key] !== undefined && !/^\d{1,6}$/.test(filter[key])) throw new AppError('FA005');
+    }
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ result: unknown }>('SELECT app.discount_rule_page($1::jsonb) AS result', [JSON.stringify(filter)])).rows[0].result,
+    );
+  }
+
+  /** Encerra vários descontos de uma vez (tudo ou nada). Eles continuam no histórico. */
+  @Post('discount-rules/end')
+  @HttpCode(200)
+  async endMany(@RequestBody() rawBody: unknown) {
+    const ids = asBody(rawBody).ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200) throw new AppError('FA005');
+    const ruleIds = ids.map((id) => requireUuid(id));
+    const ended = await this.database.withContext(
+      async (client) => (await client.query<{ ended: number }>('SELECT app.end_discount_rules($1::uuid[]) AS ended', [ruleIds])).rows[0].ended,
+    );
+    return { ended };
   }
 
   @Post('discount-rules')
