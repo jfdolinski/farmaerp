@@ -862,6 +862,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe a carga de 1 a 60 horas por semana e escolha manhã, tarde ou noite.',
     retryable: false,
   ),
+  'FA315': ErrorCatalogEntry(
+    code: 'FA315',
+    message: 'O lançamento da escala é inválido.',
+    action: 'Confira o tipo, o turno ou perfil, o horário de início e fim e o intervalo, que precisa caber dentro do horário.',
+    retryable: false,
+  ),
+  'FA316': ErrorCatalogEntry(
+    code: 'FA316',
+    message: 'O dia especial é inválido.',
+    action: 'Marque o dia como fechado ou informe a abertura e o fechamento, com a descrição de até 60 letras.',
+    retryable: false,
+  ),
+  'FA317': ErrorCatalogEntry(
+    code: 'FA317',
+    message: 'O período da escala é inválido.',
+    action: 'Escolha semanas que começam na segunda-feira, com o destino depois da origem, e um período de até 6 semanas na grade.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

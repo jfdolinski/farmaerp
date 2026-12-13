@@ -7219,5 +7219,39 @@
       "schedule_person_preferred_period_check",
       "schedule_person_id_uuid_v7_check"
     ]
+  },
+  "FA315": {
+    "message": "O lançamento da escala é inválido.",
+    "action": "Confira o tipo, o turno ou perfil, o horário de início e fim e o intervalo, que precisa caber dentro do horário.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "schedule_entry_kind_check",
+      "schedule_entry_break_minutes_check",
+      "schedule_entry_shape_check",
+      "schedule_entry_break_check",
+      "schedule_entry_id_uuid_v7_check"
+    ]
+  },
+  "FA316": {
+    "message": "O dia especial é inválido.",
+    "action": "Marque o dia como fechado ou informe a abertura e o fechamento, com a descrição de até 60 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "schedule_day_note_check",
+      "schedule_day_hours_check",
+      "schedule_day_id_uuid_v7_check"
+    ]
+  },
+  "FA317": {
+    "message": "O período da escala é inválido.",
+    "action": "Escolha semanas que começam na segunda-feira, com o destino depois da origem, e um período de até 6 semanas na grade.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }
