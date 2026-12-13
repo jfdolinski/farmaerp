@@ -96,3 +96,10 @@ export async function copyScheduleWeek(branch: string, source: string, target: s
   refresh();
   return { copied: result.data.copied };
 }
+
+export async function publishSchedule(branch: string, from: string, to: string): Promise<GridResult & { people?: number }> {
+  const result = await apiFetch<{ people: number; days: number }>(`/admin/schedule/publish?branch=${part(branch)}`, { method: "POST", body: { from, to } });
+  if (!result.ok) return gridFailure(result.error);
+  refresh();
+  return { people: result.data.people };
+}

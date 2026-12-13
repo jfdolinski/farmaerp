@@ -42,6 +42,7 @@ void main() {
     // Sem as permissões de gestão, os atalhos falam das metas e comissões da própria pessoa.
     expect(find.text('Minhas metas'), findsOneWidget);
     expect(find.text('Minhas comissões'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Versão 0.1.0'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Versão 0.1.0'), findsOneWidget);
   });
 

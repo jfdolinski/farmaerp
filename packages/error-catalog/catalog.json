@@ -7254,5 +7254,20 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA318": {
+    "message": "O período da publicação é inválido.",
+    "action": "Publique um período de até 2 meses, com o fim depois do início.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "schedule_publication_people_check",
+      "schedule_publication_range_check",
+      "schedule_publication_id_uuid_v7_check",
+      "schedule_published_kind_check",
+      "schedule_published_break_minutes_check",
+      "schedule_published_id_uuid_v7_check"
+    ]
   }
 }

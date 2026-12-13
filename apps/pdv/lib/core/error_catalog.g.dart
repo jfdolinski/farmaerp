@@ -880,6 +880,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha semanas que começam na segunda-feira, com o destino depois da origem, e um período de até 6 semanas na grade.',
     retryable: false,
   ),
+  'FA318': ErrorCatalogEntry(
+    code: 'FA318',
+    message: 'O período da publicação é inválido.',
+    action: 'Publique um período de até 2 meses, com o fim depois do início.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

@@ -12,6 +12,7 @@ import 'media.dart';
 import 'push.dart';
 import 'releases.dart';
 import 'scanner.dart';
+import 'schedule.dart';
 import 'screens.dart';
 import 'session.dart';
 import 'support.dart';
@@ -647,6 +648,7 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
       pushSupport when controller.user?.can('support.chat') ?? false => SupportScreen(controller: controller),
       pushRelease => ReleasesScreen(controller: controller),
       pushTask => TasksScreen(controller: controller),
+      pushSchedule => ScheduleScreen(controller: controller),
       _ => null,
     };
     if (screen != null && controller.activeCall == null) {

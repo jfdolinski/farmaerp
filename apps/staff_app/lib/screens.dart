@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'attendance.dart';
 import 'counting.dart';
+import 'schedule.dart';
 import 'tasks.dart';
 import 'errors.dart';
 import 'format.dart';
@@ -472,6 +473,14 @@ class HomeScreen extends StatelessWidget {
               'Tarefas',
               'As tarefas do seu perfil: inicie, preencha e finalize.',
               TasksScreen(controller: controller),
+            ),
+            const SizedBox(height: 12),
+            shortcut(
+              'home-schedule',
+              Icons.calendar_month_outlined,
+              'Minha escala',
+              'Seus horários, folgas e o almoço de cada dia.',
+              ScheduleScreen(controller: controller),
             ),
             if (user.can('purchases.receive')) ...[
               const SizedBox(height: 12),

@@ -96,6 +96,15 @@ export class ScheduleController {
     return { status: 'ok' };
   }
 
+  /** Publica o período: o que está na grade passa a ser o que a equipe vê no Suri Equipe. */
+  @Post('publish')
+  @HttpCode(200)
+  @Throttle(WRITE)
+  publish(@Query('branch') branch: string | undefined, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    return this.run('SELECT app.publish_schedule($1, $2, $3) AS x', [requireUuid(branch), requireDate(body.from, 'FA318'), requireDate(body.to, 'FA318')]);
+  }
+
   /** Copia a semana de `source` (segunda) para `weeks` semanas a partir de `target` (segunda). */
   @Post('copy-week')
   @HttpCode(200)
@@ -108,5 +117,19 @@ export class ScheduleController {
         requireUuid(branch), requireDate(body.source, 'FA317'), requireDate(body.target, 'FA317'), weeks,
       ]),
     };
+  }
+}
+
+/** A escala publicada de quem está logado, para o Suri Equipe. Não pede permissão: cada pessoa vê a sua. */
+@Controller('schedule')
+@UseGuards(SessionGuard)
+export class MyScheduleController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get('mine')
+  mine(@Query('from') from: string | undefined, @Query('days') days: string | undefined) {
+    const count = /^\d{1,2}$/.test(days ?? '') ? Number(days) : 28;
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.my_schedule($1, $2) AS x', [from ? requireDate(from, 'FA317') : null, count])).rows[0].x);
   }
 }

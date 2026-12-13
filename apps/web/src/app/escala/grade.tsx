@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import base from "../terminais/page.module.css";
-import { copyScheduleWeek, type GridResult, setScheduleDay, setScheduleEntry } from "./actions";
+import { copyScheduleWeek, type GridResult, publishSchedule, setScheduleDay, setScheduleEntry } from "./actions";
 import {
   addDays, breakName, coverageRange, dayLabel, dayMonth, durationText, type EntryKind, type GridDay, type GridEntry, type GridWarning, KIND_LABEL, KIND_SHORT, monthStart,
   PERIOD_SHORT, periodLabel, type ScheduleGrid, type SchedulePerson, type Shift, timeToMinutes, WARNING_GROUPS, warningText, WEEKDAY_SHORT,
@@ -55,14 +55,22 @@ export function GridBoard({ grid, view, month, today }: { grid: ScheduleGrid; vi
     return count;
   }, [grid.warnings]);
 
-  const run = (call: () => Promise<GridResult>, message = "") =>
+  const run = (call: () => Promise<GridResult & { people?: number }>, message = "") =>
     startTransition(async () => {
       setError(undefined);
       setDone("");
       const result = await call();
       if (result.error) setError(result.error);
-      else setDone(result.copied === undefined ? message : `${result.copied} lançamento(s) copiado(s).`);
+      else if (result.people !== undefined) {
+        setDone(result.people === 0 ? "Escala publicada. Ninguém teve mudança." : `Escala publicada. ${result.people === 1 ? "1 pessoa teve mudança e recebe" : `${result.people} pessoas tiveram mudança e recebem`} o aviso no Suri Equipe.`);
+      } else setDone(result.copied === undefined ? message : `${result.copied} lançamento(s) copiado(s).`);
     });
+  const pendingDays = grid.publication.pending;
+  const publish = () => {
+    const period = `${dayMonth(grid.from)} a ${dayMonth(grid.to)}`;
+    if (!window.confirm(`Publicar a escala de ${period}? A equipe passa a ver este período no Suri Equipe, e quem teve mudança recebe um aviso.`)) return;
+    run(() => publishSchedule(branch, grid.from, grid.to));
+  };
 
   const clickCell = (person: SchedulePerson, date: string) => {
     if (tool === "edit") return setEditing({ person, date });
@@ -77,6 +85,23 @@ export function GridBoard({ grid, view, month, today }: { grid: ScheduleGrid; vi
 
   return (
     <>
+      <section className={base.card}>
+        <div className={styles.nav}>
+          <p className={pendingDays > 0 ? base.warning : base.hint} role="status">
+            {pendingDays > 0
+              ? `${pendingDays} ${pendingDays === 1 ? "dia alterado" : "dias alterados"} que a equipe ainda não vê.`
+              : grid.publication.last_at
+                ? "Tudo deste período está publicado."
+                : "Nada lançado neste período ainda."}
+            {grid.publication.last_at &&
+              ` Última publicação em ${new Date(grid.publication.last_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}.`}
+          </p>
+          <button type="button" disabled={pending || pendingDays === 0} onClick={publish}>
+            Publicar este período
+          </button>
+        </div>
+      </section>
+
       <section className={base.card}>
         <div className={styles.toolGroup} role="group" aria-label="O que o clique na grade faz">
           <span className={styles.toolLabel}>Clicar em um dia:</span>

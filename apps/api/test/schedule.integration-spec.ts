@@ -128,8 +128,21 @@ describe('cadastros da escala contra o banco real', () => {
     expect(codeOf(await call('get', `/admin/schedule/grid?branch=${CENTRO}&from=${day(0)}`, OPERATOR).expect(403))).toBe('FA002');
     expect(codeOf(await call('put', entry(day(0)), OPERATOR).send(work).expect(403))).toBe('FA002');
 
+    // Publicar leva a grade para a pessoa; antes disso ela não vê nada.
+    const mine = async (email: string) => ((await call('get', `/schedule/mine?from=${day(0)}&days=7`, email).expect(200)).body as Json).days as Json[];
+    const owner = [MANAGER, OPERATOR].find((email) => email.startsWith(String(person.name).split(' ')[0].toLowerCase())) ?? MANAGER;
+    const published = (await call('post', `/admin/schedule/publish?branch=${CENTRO}`).send({ from: day(0), to: day(6) }).expect(200)).body as Json;
+    expect(published.days).toBeGreaterThanOrEqual(2);
+    expect((await grid(day(0))).publication).toMatchObject({ pending: 0 });
+    expect((await mine(owner)).filter((item) => item.date === day(0))).toMatchObject([{ kind: 'work', start_time: '09:00', end_time: '15:00' }]);
+    expect(codeOf(await call('post', `/admin/schedule/publish?branch=${CENTRO}`).send({ from: day(6), to: day(0) }).expect(422))).toBe('FA318');
+    expect(codeOf(await call('post', `/admin/schedule/publish?branch=${CENTRO}`, OPERATOR).send({ from: day(0), to: day(6) }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/schedule/mine?from=ontem').expect(422))).toBe('FA317');
+
     // Deixa as duas semanas como estavam.
     for (const offset of [0, 1, 7, 8]) await call('put', entry(day(offset))).send({ kind: 'clear' }).expect(200);
     await call('put', `/admin/schedule/days/${day(2)}?branch=${CENTRO}`).send({ clear: true }).expect(200);
+    await call('post', `/admin/schedule/publish?branch=${CENTRO}`).send({ from: day(0), to: day(13) }).expect(200);
+    expect(await mine(owner)).toEqual([]);
   });
 });
