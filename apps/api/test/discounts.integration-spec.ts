@@ -125,4 +125,36 @@ describe('descontos automáticos contra o banco real', () => {
     await call('post', `/admin/customer-groups/${group}/delete`).expect(200);
     expect(codeOf(await call('post', `/admin/customer-groups/${group}/delete`).expect(404))).toBe('FA006');
   });
+
+  it('grade: página filtrada com os dados do produto e encerramento de vários de uma vez', async () => {
+    const barcode = await newProduct();
+    const mark = randomBytes(4).toString('hex');
+    const create = async (name: string, extra: Json = {}) =>
+      ((await call('post', '/admin/discount-rules').send({ name: `${name} ${mark}`, kind: 'product', level: 'store_default', percent: 5, stacking: 'cumulative', ...extra }).expect(201)).body as Json).id as string;
+    const onProduct = await create('Grade produto', { level: 'product', productLookup: barcode, branchId: BRANCH_CENTRO });
+    const network = await create('Grade rede');
+    const other = await create('Grade outra', { stacking: 'exclusive' });
+
+    const page = (await call('get', `/admin/discount-rules/page?query=${mark}`).expect(200)).body as Json;
+    expect(page).toMatchObject({ total: 3, page: 1 });
+    expect((page.rows as Json[]).find((r) => r.id === onProduct)).toMatchObject({ barcode, status: 'active', branch_id: BRANCH_CENTRO, product_code: expect.any(Number) });
+    const byBarcode = (await call('get', `/admin/discount-rules/page?query=${barcode}&branch=${BRANCH_CENTRO}&level=product`).expect(200)).body as Json;
+    expect((byBarcode.rows as Json[]).map((r) => r.id)).toEqual([onProduct]);
+    const exclusive = (await call('get', `/admin/discount-rules/page?query=${mark}&stacking=exclusive&branch=network&pageSize=1`).expect(200)).body as Json;
+    expect([exclusive.total, (exclusive.rows as Json[])[0].id]).toEqual([1, other]);
+    expect(codeOf(await call('get', '/admin/discount-rules/page?status=qualquer').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/discount-rules/page?page=abc').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/discount-rules/page?branch=abc').expect(422))).toBe('FA005');
+
+    // Lote: recusa lista vazia, id inválido, quem não pode e um desconto que não existe (nada muda).
+    expect(codeOf(await call('post', '/admin/discount-rules/end').send({ ids: [] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/discount-rules/end').send({ ids: ['x'] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/discount-rules/end', MANAGER).send({ ids: [network] }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/discount-rules/end').send({ ids: [network, '019a0000-0000-7000-8000-00000000ffff'] }).expect(404))).toBe('FA006');
+    expect(((await call('get', `/admin/discount-rules/page?query=${mark}&status=active`).expect(200)).body as Json).total).toBe(3);
+    expect((await call('post', '/admin/discount-rules/end').send({ ids: [onProduct, network] }).expect(200)).body).toEqual({ ended: 2 });
+    expect((((await call('get', `/admin/discount-rules/page?query=${mark}`).expect(200)).body as Json).rows as Json[]).map((r) => r.id)).toEqual([other]);
+    expect(((await call('get', `/admin/discount-rules/page?query=${mark}&status=ended`).expect(200)).body as Json).total).toBe(2);
+    await call('post', `/admin/discount-rules/${other}/end`).expect(200);
+  });
 });

@@ -538,3 +538,93 @@ describe('importação de promoções por planilha', () => {
     )).rejects.toThrow(/discount_rule_fields_check/);
   });
 });
+
+describe('grade de descontos (retaguarda)', () => {
+  const page = (user, filter = {}) => readAs(user, 'SELECT app.discount_rule_page($1::jsonb) AS r', [JSON.stringify(filter)]).then((rows) => rows[0].r);
+  const endMany = (user, ids) => committed(user, (client) => client.query('SELECT app.end_discount_rules($1::uuid[]) AS n', [ids]).then((r) => r.rows[0].n));
+
+  it('traz os dados do produto e filtra por cada campo da grade', async () => {
+    const item = await product();
+    const mark = tag();
+    const level = async (n, parent, name) => (await ownerPool.query('INSERT INTO product_category (economic_group_id, level, parent_id, name) VALUES ($1, $2, $3, $4) RETURNING id', [a.group.id, n, parent, name])).rows[0].id;
+    const sub = { department: `Depto ${mark}`, category: `Categoria ${mark}`, name: `Subcategoria ${mark}` };
+    sub.id = await level(3, await level(2, await level(1, null, sub.department), sub.category), sub.name);
+    await ownerPool.query('UPDATE product SET catalog_product_id = NULL, own_ncm = $2, own_manufacturer = $3, category_id = $4 WHERE id = $1',
+      [item.id, '30049099', `Laboratório Ácme ${mark}`, sub.id]);
+    const onProduct = await rule(a.admin, { name: `Grade produto ${mark}`, level: 'product', productLookup: String(item.code), percent: 12, branchId: a.branch1.id, stacking: 'exclusive' });
+    const network = await rule(a.admin, { name: `Grade rede ${mark}`, kind: 'coupon', coupon: `G${mark.toUpperCase()}`, percent: 5, validFrom: '2099-01-01T00:00:00Z', validTo: '2099-02-01T00:00:00Z' });
+    const onCategory = await rule(a.admin, { name: `Grade categoria ${mark}`, level: 'subcategory', categoryId: sub.id, percent: 3 });
+    const ids = async (filter) => (await page(a.admin, { query: mark, ...filter })).rows.map((r) => r.id).sort();
+    const sorted = (...list) => [...list].sort();
+
+    const all = await page(a.admin, { query: mark });
+    expect(all).toMatchObject({ total: 3, page: 1, page_size: 50 });
+    expect(all.rows.find((r) => r.id === onProduct)).toMatchObject({
+      status: 'active', product_id: item.id, product_code: Number(item.code), barcode: item.barcode, ncm: '30049099',
+      manufacturer: `Laboratório Ácme ${mark}`, department: sub.department, category: sub.category, subcategory: sub.name,
+      target_name: expect.any(String), branch_id: a.branch1.id, stacking: 'exclusive',
+    });
+    expect(all.rows.find((r) => r.id === network)).toMatchObject({ status: 'scheduled', product_id: null, product_code: null, barcode: null, ncm: null, target_name: null });
+    expect(all.rows.find((r) => r.id === onCategory)).toMatchObject({ product_id: null, target_name: sub.name, subcategory: sub.name, department: sub.department });
+    expect(all.rows[0]).not.toHaveProperty('product_search');
+
+    // Busca: código, código de barras, nome do produto e nome do desconto (sem acento nem caixa).
+    expect((await page(a.admin, { query: String(item.code) })).rows.map((r) => r.id)).toContain(onProduct);
+    expect((await page(a.admin, { query: item.barcode })).rows.map((r) => r.id)).toEqual([onProduct]);
+    expect(await ids({ query: `GRADE CATEGORIA ${mark}` })).toEqual([onCategory]);
+    expect(await ids({ manufacturer: `laboratorio acme ${mark}` })).toEqual([onProduct]);
+    expect(await ids({ ncm: '3004.90' })).toEqual([onProduct]);
+    expect(await ids({ ncm: '9999' })).toEqual([]);
+    expect(await ids({ grouping: sub.name.toUpperCase() })).toEqual(sorted(onProduct, onCategory));
+    expect(await ids({ kind: 'coupon' })).toEqual([network]);
+    expect(await ids({ stacking: 'exclusive' })).toEqual([onProduct]);
+    expect(await ids({ level: 'subcategory' })).toEqual([onCategory]);
+    expect(await ids({ branch: a.branch1.id })).toEqual([onProduct]);
+    expect(await ids({ branch: 'network' })).toEqual(sorted(network, onCategory));
+    expect(await ids({ status: 'scheduled' })).toEqual([network]);
+    expect(await ids({ status: 'active' })).toEqual(sorted(onProduct, onCategory));
+    expect(await ids({ startFrom: '2098-12-31T00:00:00Z', startTo: '2099-01-02T00:00:00Z' })).toEqual([network]);
+    expect(await ids({ endFrom: '2099-01-31T00:00:00Z', endTo: '2099-02-02T00:00:00Z' })).toEqual([network]);
+    expect(await ids({ endTo: '2098-01-01T00:00:00Z' })).toEqual([]);
+    // O curinga do LIKE digitado no filtro é texto comum.
+    expect(await ids({ manufacturer: '%' })).toEqual([]);
+
+    // Paginação: o total é o do filtro; a página traz só o pedaço dela.
+    const first = await page(a.admin, { query: mark, pageSize: 2 });
+    const second = await page(a.admin, { query: mark, pageSize: 2, page: 2 });
+    expect([first.total, first.rows.length, second.rows.length]).toEqual([3, 2, 1]);
+    expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(3);
+
+    // Quem não vê regras não vê nada; outro grupo também não. Filtro malformado é recusado.
+    expect((await page(operator, { query: mark })).total).toBe(0);
+    expect((await page(b.admin, { query: mark })).total).toBe(0);
+    await expect(page(a.admin, { status: 'qualquer' })).rejects.toSatisfy(hasCode('FA005'));
+    await expect(page(a.admin, { branch: 'abc' })).rejects.toSatisfy(hasCode('FA005'));
+    await expect(page(a.admin, { startFrom: 'ontem' })).rejects.toSatisfy(hasCode('FA005'));
+    await expect(page(a.admin, { page: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+  });
+
+  it('encerra vários de uma vez, tudo ou nada, e mantém o histórico', async () => {
+    const mark = tag();
+    const [one, two, three] = [await rule(a.admin, { name: `Lote 1 ${mark}` }), await rule(a.admin, { name: `Lote 2 ${mark}` }), await rule(a.admin, { name: `Lote 3 ${mark}` })];
+    const foreign = await rule(b.admin, { name: `Lote fora ${mark}` });
+    // Sem permissão, lista vazia, de outro grupo ou já encerrado: nada muda.
+    await expect(endMany(manager, [one, two])).rejects.toSatisfy(hasCode('FA002'));
+    await expect(endMany(a.admin, [])).rejects.toSatisfy(hasCode('FA005'));
+    await expect(endMany(a.admin, null)).rejects.toSatisfy(hasCode('FA005'));
+    await expect(endMany(a.admin, [one, foreign])).rejects.toSatisfy(hasCode('FA006'));
+    expect((await page(a.admin, { query: mark, status: 'active' })).total).toBe(3);
+
+    // O id repetido conta uma vez.
+    expect(await endMany(a.admin, [one, two, one])).toBe(2);
+    await expect(endMany(a.admin, [two, three])).rejects.toSatisfy(hasCode('FA006'));
+    expect((await page(a.admin, { query: mark })).rows.map((r) => r.id)).toEqual([three]);
+    const history = await page(a.admin, { query: mark, status: 'ended' });
+    expect(history.rows.map((r) => r.id).sort()).toEqual([one, two].sort());
+    expect(history.rows.every((r) => r.status === 'ended' && r.ended_at !== null)).toBe(true);
+    expect((await page(a.admin, { query: mark, status: 'all' })).total).toBe(3);
+    // Nada foi apagado fisicamente.
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM discount_rule WHERE id = ANY($1::uuid[]) AND deleted_at IS NOT NULL', [[one, two]])).rows[0].n).toBe(2);
+    expect((await ownerPool.query('SELECT deleted_at FROM discount_rule WHERE id = $1', [foreign])).rows[0].deleted_at).toBeNull();
+  });
+});

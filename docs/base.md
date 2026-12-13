@@ -177,7 +177,7 @@ Documento de estruturação da base do sistema. Stack: Flutter (PDV, multiplataf
 
 - **Crediário**: conta titular e dependentes, venda > parcelas, recebimentos parciais e todas as formas de pagamento, juros, multa e atraso; limite sugerido pelo sistema e ajustado manualmente com registro.
 - **Cashback**: meio de pagamento, gerado só sobre o valor pago; o valor pago com cashback não gera cashback novo; carência, validade, limite e extrato.
-- **Descontos**: dez tipos no motor de regras, cada regra acumulável ou exclusiva; entre exclusivas, vale a de maior desconto, respeitando margem mínima e PMC.
+- **Descontos**: dez tipos no motor de regras, cada regra acumulável ou exclusiva; entre exclusivas, vale a de maior desconto, respeitando margem mínima e PMC. Na retaguarda, a grade de descontos (`0252_discount_rule_page.sql`, `app.discount_rule_page`) mostra os dados do produto (código, código de barras, fabricante, NCM e agrupamento), filtra por todos os campos com paginação e permite excluir vários de uma vez (`app.end_discount_rules`, tudo ou nada); excluir é encerrar por exclusão lógica, e o desconto continua no histórico.
 
 ## Etapa 8 – Fiscal e regulatório
 

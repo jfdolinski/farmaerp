@@ -8,7 +8,6 @@ import type { CategoryOption, GroupOption, NamedOption } from "../regras/ui";
 import {
   createDiscount,
   DiscountFormState,
-  endDiscount,
   saveCustomerGroup,
   setCustomerGroup,
   simulateDiscounts,
@@ -232,19 +231,6 @@ export function CreateDiscountForm({
           Desconto criado. Chega aos PDVs na próxima sincronização.
         </p>
       )}
-    </form>
-  );
-}
-
-export function EndDiscountButton({ id }: { id: string }) {
-  const [state, action, pending] = useActionState<DiscountFormState, FormData>(endDiscount, {});
-  return (
-    <form action={action}>
-      <input type="hidden" name="id" value={id} />
-      <button type="submit" className={styles.danger} disabled={pending}>
-        Encerrar
-      </button>
-      <ErrorNotice error={state.error} />
     </form>
   );
 }
