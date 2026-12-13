@@ -23,6 +23,7 @@ import {
 } from "../format";
 import { ReturnsSection, type ReturnNfe, type Returns } from "./returns";
 import { type Checkin, CheckinSection } from "../checkin";
+import { type OperationConfirmation, OperationConfirmationSection } from "../operation-confirmation";
 import { type Payable, PayableSection } from "../payable";
 import { type PriceUpdate, PricesSection } from "../prices";
 import { COMPETITOR_PERMISSION, type CompetitorResult } from "../../produtos/competitor-prices";
@@ -197,13 +198,15 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
     );
   }
 
-  const [result, correctionResult, checkinResult, payableResult, pricesResult] = await Promise.all([
+  const [result, correctionResult, checkinResult, payableResult, pricesResult, confirmationResult] = await Promise.all([
     apiFetch<InvoiceDetail>(`/admin/purchase-invoices/${encodeURIComponent(id)}`),
     apiFetch<{ correction: PurchaseCorrection | null; email_enabled: boolean }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction`),
     apiFetch<Checkin>(`/admin/purchase-invoices/${encodeURIComponent(id)}/checkin`),
     apiFetch<Payable>(`/admin/purchase-invoices/${encodeURIComponent(id)}/payable`),
     apiFetch<PriceUpdate>(`/admin/purchase-invoices/${encodeURIComponent(id)}/prices`),
+    apiFetch<OperationConfirmation>(`/admin/purchase-invoices/${encodeURIComponent(id)}/operation-confirmation`),
   ]);
+  const confirmation = confirmationResult.ok ? confirmationResult.data : null;
   const prices = pricesResult.ok ? pricesResult.data : null;
   const payable = payableResult.ok ? payableResult.data : null;
   const checkin = checkinResult.ok ? checkinResult.data : null;
@@ -249,6 +252,14 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
           id: "conferencia",
           label: "Conferência",
           attention: invoice.status === "review" && !checkedIn && !checkin?.blocker,
+        }]
+      : []),
+    // Depois da conferência: a Confirmação da Operação na Sefaz. Chama a atenção quando depende de um clique.
+    ...(confirmation && (checkedIn || confirmation.status)
+      ? [{
+          id: "confirmacao",
+          label: "Confirmação",
+          attention: confirmation.can_confirm && confirmation.status !== "queued",
         }]
       : []),
     ...(checkedIn || payable?.confirmed
@@ -563,6 +574,7 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
         {tab === "correcao" && correction && <CorrectionSection invoiceId={invoice.id} correction={correction} emailEnabled={emailEnabled} />}
         {tab === "conferencia" && checkin && <CheckinSection invoiceId={invoice.id} checkin={checkin} />}
         {tab === "conferencia" && !checkinResult.ok && <ErrorNotice error={checkinResult.error} />}
+        {tab === "confirmacao" && confirmation && <OperationConfirmationSection invoiceId={invoice.id} confirmation={confirmation} />}
         {tab === "pagar" && payable && <PayableSection invoiceId={invoice.id} payable={payable} checkedIn={checkedIn} />}
         {tab === "pagar" && !payableResult.ok && <ErrorNotice error={payableResult.error} />}
         {tab === "precos" && prices && <PricesSection invoiceId={invoice.id} update={prices} competitors={competitors} />}

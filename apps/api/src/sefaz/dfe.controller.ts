@@ -42,6 +42,37 @@ export class DfeController {
     return { status: 'ok' };
   }
 
+  /** Confirmação automática: a rotina confirma a operação em nome da empresa ao concluir a conferência. */
+  @Post('branches/:id/dfe-confirmation')
+  @ClientOnly()
+  @HttpCode(200)
+  async setAutoConfirmation(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const branchId = requireUuid(id);
+    const { enabled } = asBody(rawBody);
+    if (typeof enabled !== 'boolean') throw new AppError('FA005');
+    await this.database.withContext((client) => client.query('SELECT app.set_dfe_auto_confirmation($1, $2)', [branchId, enabled]));
+    return { status: 'ok' };
+  }
+
+  /** Situação da Confirmação da Operação da nota, para a etapa depois da conferência. */
+  @Get('purchase-invoices/:id/operation-confirmation')
+  operationConfirmation(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ c: unknown }>('SELECT app.purchase_operation_confirmation($1) AS c', [invoiceId])).rows[0].c,
+    );
+  }
+
+  /** Manifestação oficial à Sefaz em nome da empresa: só por pedido na tela, uma nota por vez. */
+  @Post('purchase-invoices/:id/operation-confirmation')
+  @ClientOnly()
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  confirmOperation(@Param('id') id: string) {
+    return this.dfe.confirmOperation(requireUuid(id));
+  }
+
   @Get('purchase-summaries')
   summaries(@Query('branch') branch?: string) {
     const branchId = branch ? requireUuid(branch) : null;

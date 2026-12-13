@@ -12,6 +12,7 @@ export const DIST_ACTION = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribui
 export const EVENT_ACTION = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4/nfeRecepcaoEventoNF';
 /** Ciência da operação: o destinatário sabe da nota; basta para a Sefaz liberar o XML completo. */
 export const AWARENESS_EVENT = '210210';
+export const CONFIRMATION_EVENT = '210200';
 export const CANCELLATION_EVENT = '110111';
 export const CORRECTION_EVENT = '110110';
 
@@ -269,13 +270,27 @@ export interface AwarenessRequest {
 }
 
 /** Evento de ciência assinado (RSA-SHA1, C14N, envelopado), como pede o leiaute do evento 1.00. */
+/** Ciência da Operação (210210): libera o XML completo, sem dizer que a mercadoria chegou. */
 export function awarenessEnvelope(request: AwarenessRequest, pem: { key: string; cert: string }): string {
-  const id = `ID${AWARENESS_EVENT}${request.accessKey}01`;
+  return manifestationEnvelope(request, pem, AWARENESS_EVENT, 'Ciencia da Operacao');
+}
+
+/** Confirmação da Operação (210200): declara que a mercadoria chegou e a operação aconteceu. */
+export function confirmationEnvelope(request: AwarenessRequest, pem: { key: string; cert: string }): string {
+  return manifestationEnvelope(request, pem, CONFIRMATION_EVENT, 'Confirmacao da Operacao');
+}
+
+/**
+ * Manifestação do destinatário sem justificativa: mesmo leiaute para a ciência e a confirmação,
+ * mudando só o tipo e a descrição do evento.
+ */
+function manifestationEnvelope(request: AwarenessRequest, pem: { key: string; cert: string }, event: string, description: string): string {
+  const id = `ID${event}${request.accessKey}01`;
   const evento =
     `<evento xmlns="${NFE_NS}" versao="1.00"><infEvento Id="${id}"><cOrgao>91</cOrgao><tpAmb>${request.environment}</tpAmb>` +
     `<CNPJ>${escapeXml(request.cnpj)}</CNPJ><chNFe>${escapeXml(request.accessKey)}</chNFe><dhEvento>${request.at ?? brasiliaNow()}</dhEvento>` +
-    `<tpEvento>${AWARENESS_EVENT}</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
-    `<detEvento versao="1.00"><descEvento>Ciencia da Operacao</descEvento></detEvento></infEvento></evento>`;
+    `<tpEvento>${event}</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
+    `<detEvento versao="1.00"><descEvento>${description}</descEvento></detEvento></infEvento></evento>`;
   const signer = new SignedXml({
     privateKey: pem.key,
     publicCert: pem.cert,

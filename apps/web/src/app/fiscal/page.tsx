@@ -15,6 +15,7 @@ import {
   CopyCertificateForm,
   CscForm,
   DfeAwarenessToggle,
+  DfeConfirmationToggle,
   DfeToggle,
   FiscalRow,
   NfceForm,
@@ -266,6 +267,7 @@ interface DfeRow {
   nfse_last_message: string | null;
   nfse_last_error: string | null;
   auto_awareness: boolean;
+  auto_confirmation: boolean;
   sefaz_environment: number | null;
   last_nsu: string | null;
   max_nsu: string | null;
@@ -367,6 +369,15 @@ function DfeStatus({ row, branchId }: { row?: DfeRow; branchId: string }) {
           </p>
         )}
         {row.enabled && row.can_manage && <DfeAwarenessToggle branchId={branchId} enabled={row.auto_awareness} />}
+        <p>
+          <strong>Confirmação da operação automática {row.auto_confirmation ? "ligada" : "desligada"}.</strong>{" "}
+          {row.auto_confirmation
+            ? "Ao concluir a conferência de uma nota, o sistema informa à Sefaz que a mercadoria chegou."
+            : "Depois da conferência, cada nota espera o botão na aba Confirmação da nota."}
+        </p>
+        {row.can_manage && row.has_certificate && (
+          <DfeConfirmationToggle branchId={branchId} enabled={row.auto_confirmation} />
+        )}
       </fieldset>
 
       <fieldset className={styles.fieldset}>

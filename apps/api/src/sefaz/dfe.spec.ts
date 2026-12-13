@@ -7,6 +7,7 @@ import { buildNfe } from '../../test/nfe-fixture.js';
 import { AppError } from '../observability/app-error.js';
 import {
   awarenessEnvelope,
+  confirmationEnvelope,
   brasiliaNow,
   distributionEnvelope,
   parseDistribution,
@@ -140,6 +141,13 @@ describe('ciência da operação', () => {
 
   it('senha errada não abre o certificado', () => {
     expectCode(() => pemFromPfx(pfx, 'errada'), 'FA912');
+  });
+
+  it('a confirmação da operação usa o mesmo leiaute, com o tipo 210200 e a descrição dela', () => {
+    const envelope = confirmationEnvelope({ environment: 1, cnpj: '11222333000181', accessKey: KEY, at: '2026-11-22T10:00:00-03:00' }, pem);
+    expect(envelope).toContain(`<infEvento Id="ID210200${KEY}01"><cOrgao>91</cOrgao><tpAmb>1</tpAmb><CNPJ>11222333000181</CNPJ><chNFe>${KEY}</chNFe><dhEvento>2026-11-22T10:00:00-03:00</dhEvento><tpEvento>210200</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento><detEvento versao="1.00"><descEvento>Confirmacao da Operacao</descEvento></detEvento></infEvento>`);
+    expect(envelope).toContain('<SignatureValue>');
+    expect(envelope).not.toContain('210210');
   });
 
   it('o evento sai assinado, com o Id e os campos do leiaute', () => {
