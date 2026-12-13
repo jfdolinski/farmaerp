@@ -7269,5 +7269,37 @@
       "schedule_published_break_minutes_check",
       "schedule_published_id_uuid_v7_check"
     ]
+  },
+  "FA319": {
+    "message": "A Sefaz recusou a confirmação da operação desta nota.",
+    "action": "Veja o motivo na aba Confirmação da nota. Se for passageiro, tente de novo mais tarde.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA320": {
+    "message": "A confirmação da operação só pode ser enviada depois da conferência da nota.",
+    "action": "Conclua a conferência (check-in) da mercadoria e tente de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA321": {
+    "message": "Esta nota não pode ter a operação confirmada.",
+    "action": "A nota foi cancelada, descartada, é de outro ambiente da Sefaz ou passou do prazo de 180 dias. Atualize a tela para ver o motivo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": ["purchase_operation_confirmation_id_uuid_v7_check", "purchase_operation_confirmation_status_check", "purchase_operation_confirmation_attempts_check", "purchase_operation_confirmation_message_check", "purchase_operation_confirmation_protocol_check", "purchase_operation_confirmation_requester_check", "purchase_operation_confirmation_confirmed_check"]
+  },
+  "FA322": {
+    "message": "A operação desta nota já foi confirmada.",
+    "action": "Atualize a tela para ver a confirmação.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

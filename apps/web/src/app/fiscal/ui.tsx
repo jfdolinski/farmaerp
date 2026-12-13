@@ -12,6 +12,7 @@ import {
   setCsc,
   setDfe,
   setDfeAwareness,
+  setDfeConfirmation,
   setNfce,
   setRegime,
   setSeries,
@@ -373,6 +374,39 @@ export function DfeAwarenessToggle({ branchId, enabled }: { branchId: string; en
       <div>
         <button type="submit" className={enabled ? styles.danger : undefined} disabled={pending}>
           {enabled ? "Desligar a ciência automática" : "Ligar a ciência automática"}
+        </button>
+      </div>
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
+/**
+ * Liga ou desliga a Confirmação da Operação automática da filial. É uma declaração oficial de que a
+ * mercadoria chegou, então ligar pede confirmação.
+ */
+export function DfeConfirmationToggle({ branchId, enabled }: { branchId: string; enabled: boolean }) {
+  const [state, action, pending] = useActionState<FiscalFormState, FormData>(setDfeConfirmation, {});
+  return (
+    <form
+      action={action}
+      className={styles.stack}
+      onSubmit={(event) => {
+        if (
+          !enabled &&
+          !window.confirm(
+            "Ligar a confirmação automática? Ao concluir a conferência de cada nota desta filial, o sistema vai informar à Sefaz, em nome da empresa, que a mercadoria foi recebida.",
+          )
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="branchId" value={branchId} />
+      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
+      <div>
+        <button type="submit" className={enabled ? styles.danger : undefined} disabled={pending}>
+          {enabled ? "Desligar a confirmação automática" : "Ligar a confirmação automática"}
         </button>
       </div>
       <ErrorNotice error={state.error} />

@@ -886,6 +886,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Publique um período de até 2 meses, com o fim depois do início.',
     retryable: false,
   ),
+  'FA319': ErrorCatalogEntry(
+    code: 'FA319',
+    message: 'A Sefaz recusou a confirmação da operação desta nota.',
+    action: 'Veja o motivo na aba Confirmação da nota. Se for passageiro, tente de novo mais tarde.',
+    retryable: false,
+  ),
+  'FA320': ErrorCatalogEntry(
+    code: 'FA320',
+    message: 'A confirmação da operação só pode ser enviada depois da conferência da nota.',
+    action: 'Conclua a conferência (check-in) da mercadoria e tente de novo.',
+    retryable: false,
+  ),
+  'FA321': ErrorCatalogEntry(
+    code: 'FA321',
+    message: 'Esta nota não pode ter a operação confirmada.',
+    action: 'A nota foi cancelada, descartada, é de outro ambiente da Sefaz ou passou do prazo de 180 dias. Atualize a tela para ver o motivo.',
+    retryable: false,
+  ),
+  'FA322': ErrorCatalogEntry(
+    code: 'FA322',
+    message: 'A operação desta nota já foi confirmada.',
+    action: 'Atualize a tela para ver a confirmação.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

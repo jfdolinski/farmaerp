@@ -43,6 +43,16 @@ export async function setDfeAwareness(_previous: FiscalFormState, form: FormData
   );
 }
 
+export async function setDfeConfirmation(_previous: FiscalFormState, form: FormData): Promise<FiscalFormState> {
+  const id = encodeURIComponent(text(form, "branchId"));
+  return finish(
+    await apiFetch(`/admin/branches/${id}/dfe-confirmation`, {
+      method: "POST",
+      body: { enabled: text(form, "enabled") === "true" },
+    }),
+  );
+}
+
 export async function setRegime(_previous: FiscalFormState, form: FormData): Promise<FiscalFormState> {
   const id = encodeURIComponent(text(form, "companyId"));
   return finish(

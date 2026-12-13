@@ -14,7 +14,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { DfeService } from './../src/sefaz/dfe.service.js';
 import { buildPfx } from './fiscal-pfx.js';
-import { buildNfe, testCnpj } from './nfe-fixture.js';
+import { buildNfe, testCnpj, testGtin } from './nfe-fixture.js';
 
 const PASSWORD = 'farmaerp-dev-123';
 const ADMIN = 'admin@farmaerp.test';
@@ -346,6 +346,77 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     expect(received).toEqual([]);
     await call('post', `/admin/branches/${CENTRO}/dfe-awareness`).send({ enabled: false }).expect(200);
     expect(await status()).toMatchObject({ auto_awareness: false });
+  });
+
+  it('confirmação da operação: depois da conferência, pelo botão e pela rotina da filial', async () => {
+    const DIPIRONA = '019a0000-0000-7000-8000-000000000027';
+    // A nota de teste tem data fixa; a autorização (fora da assinatura) fica de ontem, dentro do prazo de 180 dias.
+    const recent = (xml: string) => xml.replace(/<dhRecbto>[^<]+<\/dhRecbto>/, `<dhRecbto>${new Date(Date.now() - 86_400_000).toISOString()}</dhRecbto>`);
+    const newNote = async () => {
+      const note = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), afterSign: recent, items: [{ code: `OP-${randomInt(1e9)}`, ean: testGtin() }] });
+      const id = await importXml(note.xml);
+      const [item] = (await invoice(id)).items as Json[];
+      await call('post', `/admin/purchase-invoice-items/${item.id as string}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+      return { id, key: note.key };
+    };
+    const checkIn = async (id: string) => {
+      const [item] = (await invoice(id)).items as Json[];
+      const view = (await call('get', `/admin/purchase-invoices/${id}/checkin`).expect(200)).body as Json;
+      const fraction = Number(((view.items as Json[])[0].fraction as number | null) ?? 1);
+      await call('post', `/admin/purchase-invoices/${id}/checkin`)
+        .send({ counts: [{ itemId: item.id, stockQuantity: Math.round(Number(item.quantity) * fraction * 1000) / 1000 }] }).expect(200);
+    };
+    const confirmation = (id: string) => call('get', `/admin/purchase-invoices/${id}/operation-confirmation`).expect(200).then((r) => r.body as Json);
+    const path = (id: string) => `/admin/purchase-invoices/${id}/operation-confirmation`;
+
+    // Pelo botão: só depois da conferência, por quem gerencia as notas.
+    const manual = await newNote();
+    expect(await confirmation(manual.id)).toMatchObject({ status: null, blocker: 'checkin', can_confirm: false, auto_enabled: false });
+    expect(codeOf(await call('post', path(manual.id)).expect(409))).toBe('FA320');
+    await checkIn(manual.id);
+    expect(await confirmation(manual.id)).toMatchObject({ status: null, blocker: null, can_confirm: true });
+    expect(codeOf(await call('post', path(manual.id), OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', path('x')).expect(422))).toBe('FA005');
+
+    respond = (route) => (route === '/event' ? { status: 200, body: eventResponse('596', 'Rejeição: Evento apresentado fora do prazo') } : { status: 500, body: '' });
+    expect(codeOf(await call('post', path(manual.id)).expect(422))).toBe('FA319');
+    expect(await confirmation(manual.id)).toMatchObject({ status: 'refused', message: 'Rejeição: Evento apresentado fora do prazo', can_confirm: true });
+    // A Sefaz não respondeu: o pedido fica na fila para a rotina.
+    respond = () => ({ status: 500, body: 'erro' });
+    expect(codeOf(await call('post', path(manual.id)).expect(503))).toBe('FA944');
+    expect(await confirmation(manual.id)).toMatchObject({ status: 'queued', auto: false, message: null });
+
+    received.length = 0;
+    respond = (route) => (route === '/event' ? { status: 200, body: eventResponse('135', 'Evento registrado e vinculado a NF-e') } : { status: 500, body: '' });
+    expect((await call('post', path(manual.id)).expect(200)).body).toEqual({ protocol: '891260000000001' });
+    expect(received[0].body).toContain(`<infEvento Id="ID210200${manual.key}01"><cOrgao>91</cOrgao><tpAmb>2</tpAmb><CNPJ>${CENTRO_CNPJ}</CNPJ>`);
+    expect(received[0].body).toContain('<descEvento>Confirmacao da Operacao</descEvento>');
+    expect(received[0].body).toContain('<SignatureValue>');
+    expect(received[0].clientCertificate).toBe(true);
+    expect(await confirmation(manual.id)).toMatchObject({ status: 'confirmed', protocol: '891260000000001', can_confirm: false });
+    expect(codeOf(await call('post', path(manual.id)).expect(409))).toBe('FA322');
+    expect(((await invoice(manual.id)).audit as Json[]).some((entry) => entry.kind === 'operation_confirmed')).toBe(true);
+
+    // Pela rotina: a filial liga a opção e a conferência concluída vai para a fila.
+    expect(codeOf(await call('post', `/admin/branches/${CENTRO}/dfe-confirmation`, OPERATOR).send({ enabled: true }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/branches/${CENTRO}/dfe-confirmation`).send({ enabled: 1 }).expect(422))).toBe('FA005');
+    await call('post', `/admin/branches/${CENTRO}/dfe-confirmation`).send({ enabled: true }).expect(200);
+    expect(await status()).toMatchObject({ auto_confirmation: true });
+    const automatic = await newNote();
+    await checkIn(automatic.id);
+    expect(await confirmation(automatic.id)).toMatchObject({ status: 'queued', auto: true, auto_enabled: true });
+    received.length = 0;
+    await app.get(DfeService).runConfirmations();
+    const events = received.filter((r) => r.path === '/event');
+    expect(events).toHaveLength(1);
+    expect(events[0].body).toContain(`<infEvento Id="ID210200${automatic.key}01">`);
+    expect(await confirmation(automatic.id)).toMatchObject({ status: 'confirmed', auto: true, requested_by_name: null });
+    // Nada mais na fila: a rodada seguinte não chama a Sefaz.
+    received.length = 0;
+    await app.get(DfeService).runConfirmations();
+    expect(received).toEqual([]);
+    await call('post', `/admin/branches/${CENTRO}/dfe-confirmation`).send({ enabled: false }).expect(200);
+    expect(await status()).toMatchObject({ auto_confirmation: false });
   });
 
   it('DFE_REAL_INVOICES=on busca na Sefaz de produção, com o NSU do zero', async () => {

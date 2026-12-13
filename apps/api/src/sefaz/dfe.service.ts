@@ -10,6 +10,7 @@ import { readAuthorizedNfe, sha256 } from '../purchases/nfe-xml.js';
 import {
   awarenessEnvelope,
   CANCELLATION_EVENT,
+  confirmationEnvelope,
   CORRECTION_EVENT,
   DIST_ACTION,
   DistDocument,
@@ -74,6 +75,13 @@ interface ClaimedQuery extends SealedCertificate {
 
 interface ClaimedAwareness extends SealedCertificate {
   summary_id: string;
+  branch_id: string;
+  cnpj: string;
+  access_key: string;
+}
+
+interface ClaimedConfirmation extends SealedCertificate {
+  confirmation_id: string;
   branch_id: string;
   cnpj: string;
   access_key: string;
@@ -165,6 +173,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       await runWithContext({ traceId: uuidv7() }, async () => {
         await this.syncBranches();
         await this.runAutoAwareness();
+        await this.runConfirmations();
         await this.runQueries();
         await this.runKeyRequests();
         await this.syncServiceInvoices();
@@ -319,6 +328,40 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         );
       } catch (error) {
         this.logger.pino.warn({ context: 'DfeService', branchId: summary.branch_id, err: error }, 'ciência automática falhou');
+      }
+    }
+  }
+
+  /**
+   * Confirmação da Operação das notas na fila: as conferidas nas filiais que ligaram a opção e as
+   * pedidas na tela que a Sefaz não respondeu. Recusa fica na nota; falha de rede tenta depois.
+   */
+  async runConfirmations(): Promise<void> {
+    const confirmations = await this.worker(async (client) =>
+      (await client.query<ClaimedConfirmation>('SELECT * FROM app.dfe_claim_confirmations($1::smallint, 10)', [dfeEnvironment()])).rows,
+    );
+    const endpoints = dfeEndpoints();
+    for (const confirmation of confirmations) {
+      try {
+        const certificate = certificateOf(confirmation);
+        const response = await postSoap(
+          endpoints.event,
+          EVENT_ACTION,
+          confirmationEnvelope(
+            { environment: dfeEnvironment(), cnpj: confirmation.cnpj, accessKey: confirmation.access_key },
+            pemFromPfx(certificate.pfx, certificate.passphrase),
+          ),
+          certificate,
+          endpoints.ca,
+        );
+        const result = parseEventResponse(response);
+        await this.worker((client) =>
+          client.query('SELECT app.dfe_confirmation_result($1, $2, $3, $4)', [
+            confirmation.confirmation_id, result.registered, result.protocol, result.registered ? null : result.message || `cStat ${result.status}`,
+          ]),
+        );
+      } catch (error) {
+        this.logger.pino.warn({ context: 'DfeService', branchId: confirmation.branch_id, err: error }, 'confirmação da operação falhou');
       }
     }
   }
@@ -547,6 +590,42 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       throw new AppError('FA945', { cause: new Error(`cStat ${result.status}: ${result.message}`) });
     }
     await this.database.withContext((client) => client.query('SELECT app.record_awareness($1, $2)', [summaryId, result.protocol]));
+    return { protocol: result.protocol };
+  }
+
+  /**
+   * Confirmação da Operação pedida na tela. O pedido fica na fila antes de falar com a Sefaz: se
+   * ela não responder, a rotina reenvia; se recusar, o motivo fica na nota.
+   */
+  async confirmOperation(invoiceId: string): Promise<{ protocol: string | null }> {
+    const target = await this.database.withContext(async (client) => {
+      const { rows } = await client.query<SealedCertificate & { access_key: string; cnpj: string }>(
+        'SELECT * FROM app.operation_confirmation_target($1, $2::smallint)',
+        [invoiceId, dfeEnvironment()],
+      );
+      return rows[0];
+    });
+    const certificate = certificateOf(target);
+    const endpoints = dfeEndpoints();
+    const response = await postSoap(
+      endpoints.event,
+      EVENT_ACTION,
+      confirmationEnvelope(
+        { environment: dfeEnvironment(), cnpj: target.cnpj, accessKey: target.access_key },
+        pemFromPfx(certificate.pfx, certificate.passphrase),
+      ),
+      certificate,
+      endpoints.ca,
+    );
+    const result = parseEventResponse(response);
+    await this.database.withContext((client) =>
+      client.query('SELECT app.record_operation_confirmation($1, $2, $3, $4)', [
+        invoiceId, result.registered, result.protocol, result.registered ? null : result.message || `cStat ${result.status}`,
+      ]),
+    );
+    if (!result.registered) {
+      throw new AppError('FA319', { cause: new Error(`cStat ${result.status}: ${result.message}`) });
+    }
     return { protocol: result.protocol };
   }
 }
