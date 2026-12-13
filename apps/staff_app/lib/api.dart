@@ -138,6 +138,9 @@ abstract class StaffApi {
   /// Suporte: onde baixar o anexo de uma mensagem, com a sessão.
   SupportAttachment supportAttachment(String token, {required String messageId, required String kind, int? durationSeconds});
 
+  /// Minha escala: os dias publicados da pessoa nos próximos 28 dias (days) e o dia de hoje (today).
+  Future<Map<String, dynamic>> mySchedule(String token);
+
   /// Tarefas da pessoa: as abertas dos perfis dela (open), as finalizadas nos últimos dias (done) e
   /// os pontos do mês (month).
   Future<Map<String, dynamic>> myTasks(String token);
@@ -405,6 +408,9 @@ class HttpStaffApi implements StaffApi {
     if (json is! Map<String, dynamic>) throw AppFailure.unexpected;
     return json;
   }
+
+  @override
+  Future<Map<String, dynamic>> mySchedule(String token) => _map('/schedule/mine?days=28', token: token);
 
   @override
   Future<Map<String, dynamic>> myTasks(String token) => _map('/tasks/mine', token: token);

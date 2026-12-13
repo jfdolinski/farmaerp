@@ -141,6 +141,8 @@ export interface ScheduleGrid extends ScheduleConfig {
   hours: { week: string; user_id: string; minutes: number; away: boolean }[];
   sundays: { month: string; user_id: string; off: number }[];
   warnings: GridWarning[];
+  /** Dias de pessoas diferentes do que a equipe vê, e quando foi a última publicação que pega o período. */
+  publication: { pending: number; last_at: string | null };
   /** Há vendas nas últimas 8 semanas para repartir a demanda por dia da semana e hora. */
   has_history: boolean;
   coupon_goals: { month: string; amount: number }[];

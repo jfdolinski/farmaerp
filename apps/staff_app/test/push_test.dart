@@ -77,6 +77,7 @@ void main() {
     expect(find.byType(SupportScreen), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('home-releases')), 200, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const Key('home-releases')), findsOneWidget);
   });
 

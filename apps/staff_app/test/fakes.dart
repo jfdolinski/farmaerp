@@ -399,6 +399,12 @@ class FakeApi implements StaffApi {
 
   Map<String, dynamic> _task(String id) => (tasksData['open'] as List).cast<Map<String, dynamic>>().firstWhere((task) => task['id'] == id);
 
+  Map<String, dynamic> scheduleData = {'from': '2026-12-14', 'to': '2027-01-10', 'today': '2026-12-14', 'published_at': null, 'days': []};
+  Object? scheduleError;
+
+  @override
+  Future<Map<String, dynamic>> mySchedule(String token) async => scheduleError == null ? scheduleData : _fail(scheduleError!);
+
   @override
   Future<Map<String, dynamic>> myTasks(String token) async => tasksError == null ? tasksData : _fail(tasksError!);
 

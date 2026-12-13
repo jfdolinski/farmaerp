@@ -58,6 +58,9 @@ describe('aviso enviado', () => {
         data: { kind: 'task' }, android: { priority: 'HIGH', notification: { tag: 'task' } },
       },
     });
+    expect(fcmMessage('endereco', 'schedule').message).toMatchObject({
+      notification: { title: 'Escala', body: 'Sua escala foi publicada. Toque para ver.' }, data: { kind: 'schedule' },
+    });
     expect(fcmMessage('endereco', 'support_call')).toEqual({
       message: {
         token: 'endereco', notification: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },
