@@ -5,11 +5,21 @@ import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
-const WRITE = { default: { limit: 300, ttl: 60_000 } };
+// A grade grava um lançamento por clique: o limite de escrita é folgado.
+const WRITE = { default: { limit: 600, ttl: 60_000 } };
+
+/** Data AAAA-MM-DD que existe no calendário; a regra de quais datas valem fica no banco. */
+function requireDate(value: unknown, code: string): string {
+  const text = typeof value === 'string' ? value : '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null;
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) throw new AppError(code);
+  return text;
+}
 
 /**
  * Cadastros da escala da equipe, por filial: regras (horário da loja, piso por perfil, sobre-escala,
  * domingos de folga), turnos por perfil e os dados de cada pessoa (carga semanal e turno preferido).
+ * A grade guarda o que cada pessoa faz em cada dia e devolve os avisos das conferências.
  * As regras e a permissão (schedule.manage na filial) ficam no banco.
  */
 @Controller('admin/schedule')
@@ -61,5 +71,42 @@ export class ScheduleController {
   async setPerson(@Param('userId') userId: string, @Query('branch') branch: string | undefined, @RequestBody() rawBody: unknown) {
     await this.run('SELECT app.set_schedule_person($1, $2, $3::jsonb) AS x', [requireUuid(branch), requireUuid(userId), this.json(rawBody, 'FA314')]);
     return { status: 'ok' };
+  }
+
+  /** A grade de `days` dias a partir de `from`, com os avisos. */
+  @Get('grid')
+  grid(@Query('branch') branch: string | undefined, @Query('from') from: string | undefined, @Query('days') days: string | undefined) {
+    const count = /^\d{1,2}$/.test(days ?? '') ? Number(days) : 7;
+    return this.run('SELECT app.schedule_grid($1, $2, $3) AS x', [branch ? requireUuid(branch) : null, requireDate(from, 'FA317'), count]);
+  }
+
+  @Put('entries/:userId/:date')
+  @Throttle(WRITE)
+  async setEntry(@Param('userId') userId: string, @Param('date') date: string, @Query('branch') branch: string | undefined, @RequestBody() rawBody: unknown) {
+    await this.run('SELECT app.set_schedule_entry($1, $2, $3, $4::jsonb) AS x', [
+      requireUuid(branch), requireUuid(userId), requireDate(date, 'FA315'), this.json(rawBody, 'FA315'),
+    ]);
+    return { status: 'ok' };
+  }
+
+  @Put('days/:date')
+  @Throttle(WRITE)
+  async setDay(@Param('date') date: string, @Query('branch') branch: string | undefined, @RequestBody() rawBody: unknown) {
+    await this.run('SELECT app.set_schedule_day($1, $2, $3::jsonb) AS x', [requireUuid(branch), requireDate(date, 'FA316'), this.json(rawBody, 'FA316')]);
+    return { status: 'ok' };
+  }
+
+  /** Copia a semana de `source` (segunda) para `weeks` semanas a partir de `target` (segunda). */
+  @Post('copy-week')
+  @HttpCode(200)
+  @Throttle(WRITE)
+  async copyWeek(@Query('branch') branch: string | undefined, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const weeks = typeof body.weeks === 'number' && Number.isInteger(body.weeks) ? body.weeks : 1;
+    return {
+      copied: await this.run<number>('SELECT app.copy_schedule_week($1, $2, $3, $4) AS x', [
+        requireUuid(branch), requireDate(body.source, 'FA317'), requireDate(body.target, 'FA317'), weeks,
+      ]),
+    };
   }
 }

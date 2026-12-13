@@ -80,4 +80,50 @@ describe('cadastros da escala contra o banco real', () => {
     expect(codeOf(await call('put', `/admin/schedule/people/${person.user_id}?branch=${CENTRO}`).send({ weeklyMinutes: 5 }).expect(422))).toBe('FA314');
     await call('put', `/admin/schedule/people/${person.user_id}?branch=${CENTRO}`).send({ weeklyMinutes: person.weekly_minutes, preferredPeriod: person.preferred_period }).expect(200);
   });
+
+  it('lança, lê e copia a grade, com os avisos e os dias especiais', async () => {
+    // Uma segunda-feira bem à frente, para não esbarrar em escala de verdade do banco de desenvolvimento.
+    const start = new Date();
+    start.setUTCDate(start.getUTCDate() + 280 + ((8 - start.getUTCDay()) % 7));
+    const day = (offset: number) => {
+      const date = new Date(start);
+      date.setUTCDate(date.getUTCDate() + offset);
+      return date.toISOString().slice(0, 10);
+    };
+    const data = await config();
+    const person = (data.people as Json[])[0];
+    const role = (data.roles as Json[])[0];
+    const grid = async (from: string, days = 7) => (await call('get', `/admin/schedule/grid?branch=${CENTRO}&from=${from}&days=${days}`).expect(200)).body as Json;
+    const entry = (date: string) => `/admin/schedule/entries/${person.user_id}/${date}?branch=${CENTRO}`;
+    const work = { kind: 'work', roleId: role.id, startTime: '09:00', endTime: '15:00', breakMinutes: 60, breakStart: '12:00' };
+
+    await call('put', entry(day(0))).send(work).expect(200);
+    await call('put', entry(day(1))).send({ kind: 'off' }).expect(200);
+    await call('put', `/admin/schedule/days/${day(2)}?branch=${CENTRO}`).send({ closed: true, note: 'Feriado' }).expect(200);
+    const week = await grid(day(0));
+    expect(week.days).toHaveLength(7);
+    expect(week.days[2]).toMatchObject({ date: day(2), closed: true, note: 'Feriado', special: true });
+    expect((week.entries as Json[]).filter((item) => item.user_id === person.user_id)).toMatchObject([
+      { date: day(0), kind: 'work', start_time: '09:00', break_start: '12:00', worked_minutes: 300 },
+      { date: day(1), kind: 'off' },
+    ]);
+    expect(Array.isArray(week.warnings)).toBe(true);
+    expect((await grid(day(0), 35)).days).toHaveLength(35);
+
+    const copied = (await call('post', `/admin/schedule/copy-week?branch=${CENTRO}`).send({ source: day(0), target: day(7), weeks: 1 }).expect(200)).body as Json;
+    expect(copied.copied).toBeGreaterThanOrEqual(2);
+    expect(((await grid(day(7))).entries as Json[]).find((item) => item.user_id === person.user_id && item.date === day(7))).toMatchObject({ kind: 'work', end_time: '15:00' });
+
+    expect(codeOf(await call('put', entry(day(0))).send({ ...work, endTime: '08:00' }).expect(422))).toBe('FA315');
+    expect(codeOf(await call('put', entry('2027-02-31')).send(work).expect(422))).toBe('FA315');
+    expect(codeOf(await call('put', `/admin/schedule/days/${day(2)}?branch=${CENTRO}`).send({ open: '10:00' }).expect(422))).toBe('FA316');
+    expect(codeOf(await call('get', `/admin/schedule/grid?branch=${CENTRO}&from=amanha`).expect(422))).toBe('FA317');
+    expect(codeOf(await call('post', `/admin/schedule/copy-week?branch=${CENTRO}`).send({ source: day(1), target: day(7) }).expect(422))).toBe('FA317');
+    expect(codeOf(await call('get', `/admin/schedule/grid?branch=${CENTRO}&from=${day(0)}`, OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('put', entry(day(0)), OPERATOR).send(work).expect(403))).toBe('FA002');
+
+    // Deixa as duas semanas como estavam.
+    for (const offset of [0, 1, 7, 8]) await call('put', entry(day(offset))).send({ kind: 'clear' }).expect(200);
+    await call('put', `/admin/schedule/days/${day(2)}?branch=${CENTRO}`).send({ clear: true }).expect(200);
+  });
 });

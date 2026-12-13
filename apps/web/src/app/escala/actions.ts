@@ -60,3 +60,39 @@ export async function setSchedulePerson(_previous: ScheduleState, form: FormData
   refresh();
   return { done: "Salvo." };
 }
+
+// ---- Grade: chamadas diretas da tela (um clique grava um lançamento) ----
+
+export interface GridResult {
+  error?: ApiError;
+  copied?: number;
+}
+
+function gridFailure(error: ApiError): GridResult {
+  if (error.code === "FA402") redirect(`/login?next=${encodeURIComponent("/escala")}&expired=1`);
+  if (error.code === "FA403") redirect("/trocar-senha");
+  return { error };
+}
+
+const part = (value: string) => encodeURIComponent(value);
+
+export async function setScheduleEntry(branch: string, userId: string, date: string, data: Record<string, unknown>): Promise<GridResult> {
+  const result = await apiFetch(`/admin/schedule/entries/${part(userId)}/${part(date)}?branch=${part(branch)}`, { method: "PUT", body: data });
+  if (!result.ok) return gridFailure(result.error);
+  refresh();
+  return {};
+}
+
+export async function setScheduleDay(branch: string, date: string, data: Record<string, unknown>): Promise<GridResult> {
+  const result = await apiFetch(`/admin/schedule/days/${part(date)}?branch=${part(branch)}`, { method: "PUT", body: data });
+  if (!result.ok) return gridFailure(result.error);
+  refresh();
+  return {};
+}
+
+export async function copyScheduleWeek(branch: string, source: string, target: string, weeks: number): Promise<GridResult> {
+  const result = await apiFetch<{ copied: number }>(`/admin/schedule/copy-week?branch=${part(branch)}`, { method: "POST", body: { source, target, weeks } });
+  if (!result.ok) return gridFailure(result.error);
+  refresh();
+  return { copied: result.data.copied };
+}

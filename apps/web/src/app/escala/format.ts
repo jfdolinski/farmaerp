@@ -83,3 +83,129 @@ export function shiftText(shift: Shift): string {
   const rest = shift.break_minutes > 0 ? ` · intervalo de ${shift.break_minutes} min às ${shift.break_start}` : " · sem intervalo";
   return `${shift.start_time} às ${shift.end_time}${rest} · ${durationText(shiftWorkedMinutes(shift))} de trabalho`;
 }
+
+// ---- Grade ----
+
+export type EntryKind = "work" | "off" | "vacation" | "sick";
+
+export const KIND_LABEL: Record<EntryKind, string> = { work: "Trabalho", off: "Folga", vacation: "Férias", sick: "Atestado" };
+/** Sigla da célula na vista do mês. */
+export const KIND_SHORT: Record<Exclude<EntryKind, "work">, string> = { off: "F", vacation: "Fé", sick: "At" };
+export const PERIOD_SHORT: Record<Period, string> = { morning: "M", afternoon: "T", night: "N" };
+
+export interface GridDay {
+  date: string;
+  weekday: number;
+  closed: boolean;
+  open: string | null;
+  close: string | null;
+  note: string | null;
+  special: boolean;
+}
+
+export interface GridEntry {
+  user_id: string;
+  date: string;
+  kind: EntryKind;
+  shift_id: string | null;
+  role_id: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  break_minutes: number;
+  break_start: string | null;
+  worked_minutes: number;
+  period: Period | null;
+  off_preference: boolean;
+}
+
+export type GridWarning =
+  | { type: "coverage" | "break"; date: string; role_id: string; from: string; to: string; have: number; need: number }
+  | { type: "overlap"; date: string; role_id: string; user_id: string; at: string; have: number; need: number }
+  | { type: "outside"; date: string; user_id: string; closed: boolean }
+  | { type: "hours"; week: string; user_id: string; minutes: number; expected: number }
+  | { type: "sunday"; month: string; user_id: string; have: number; need: number };
+
+export interface ScheduleGrid extends ScheduleConfig {
+  from: string;
+  to: string;
+  days: GridDay[];
+  entries: GridEntry[];
+  hours: { week: string; user_id: string; minutes: number; away: boolean }[];
+  sundays: { month: string; user_id: string; off: number }[];
+  warnings: GridWarning[];
+}
+
+export const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+export const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+const asDate = (text: string) => new Date(`${text}T00:00:00Z`);
+const asText = (date: Date) => date.toISOString().slice(0, 10);
+
+export const isDateText = (text: unknown): text is string =>
+  typeof text === "string" && /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(asDate(text).getTime()) && asText(asDate(text)) === text;
+
+export function addDays(text: string, days: number): string {
+  const date = asDate(text);
+  date.setUTCDate(date.getUTCDate() + days);
+  return asText(date);
+}
+
+/** A segunda-feira da semana do dia. */
+export const mondayOf = (text: string) => addDays(text, -((asDate(text).getUTCDay() + 6) % 7));
+export const monthStart = (text: string) => `${text.slice(0, 7)}-01`;
+
+export function addMonths(text: string, months: number): string {
+  const date = asDate(monthStart(text));
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return asText(date);
+}
+
+/** O mês em semanas inteiras: da segunda da semana do dia 1 ao domingo da semana do último dia. */
+export function monthRange(text: string): { from: string; days: number } {
+  const from = mondayOf(monthStart(text));
+  const last = addDays(addMonths(text, 1), -1);
+  const end = addDays(mondayOf(last), 6);
+  return { from, days: Math.round((asDate(end).getTime() - asDate(from).getTime()) / 86_400_000) + 1 };
+}
+
+/** "2026-12-14" → "14/12". */
+export const dayMonth = (text: string) => `${text.slice(8, 10)}/${text.slice(5, 7)}`;
+export const weekdayOf = (text: string) => asDate(text).getUTCDay();
+export const dayLabel = (text: string) => `${WEEKDAY_SHORT[weekdayOf(text)]} ${dayMonth(text)}`;
+export const monthLabel = (text: string) => `${MONTHS[Number(text.slice(5, 7)) - 1]} de ${text.slice(0, 4)}`;
+
+export const timeToMinutes = toMinutes;
+
+/** Intervalo a partir de 30 minutos é almoço; menor é descanso. */
+export const breakName = (minutes: number) => (minutes >= 30 ? "almoço" : "descanso");
+
+/** O texto de um aviso, com os nomes no lugar dos identificadores. */
+export function warningText(warning: GridWarning, personName: (id: string) => string, roleName: (id: string) => string): string {
+  switch (warning.type) {
+    case "coverage":
+      return `${dayLabel(warning.date)} · ${roleName(warning.role_id)}: ${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}.`;
+    case "break":
+      return `${dayLabel(warning.date)} · ${roleName(warning.role_id)}: o almoço deixa ${warning.have} de ${warning.need} das ${warning.from} às ${warning.to}.`;
+    case "overlap":
+      return `${dayLabel(warning.date)} · ${personName(warning.user_id)} sai às ${warning.at} e quem rende chega ${
+        warning.have === 0 ? "na mesma hora" : `${warning.have} min antes`
+      } (mínimo ${warning.need} min).`;
+    case "outside":
+      return `${dayLabel(warning.date)} · ${personName(warning.user_id)} está escalado(a) ${warning.closed ? "em dia de loja fechada" : "fora do horário da loja"}.`;
+    case "hours":
+      return `Semana de ${dayMonth(warning.week)} · ${personName(warning.user_id)}: ${durationText(warning.minutes)} escaladas para a carga de ${durationText(warning.expected)}.`;
+    case "sunday":
+      return `${MONTHS[Number(warning.month.slice(5, 7)) - 1]} · ${personName(warning.user_id)}: ${
+        warning.have === 0 ? "nenhum domingo" : `${warning.have} domingo(s)`
+      } de folga (mínimo ${warning.need}).`;
+  }
+}
+
+export const WARNING_GROUPS: { types: GridWarning["type"][]; title: string }[] = [
+  { types: ["coverage"], title: "Abaixo do piso" },
+  { types: ["break"], title: "Almoço sem cobertura" },
+  { types: ["overlap"], title: "Sobre-escala" },
+  { types: ["hours"], title: "Horas da semana" },
+  { types: ["sunday"], title: "Domingo de folga" },
+  { types: ["outside"], title: "Fora do horário da loja" },
+];
