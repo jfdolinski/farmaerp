@@ -228,6 +228,20 @@ describe('NF-e de devolução emitida pela central', () => {
     });
   });
 
+  it('a natureza da operação e a finalidade vêm do cadastro de operações; sem a operação, valem os padrões', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const r = await returned(client);
+      await client.query('SELECT app.update_supplier($1, $2::jsonb)', [r.supplierId, JSON.stringify(supplierAddress)]);
+      const save = (id, data) => client.query('SELECT app.save_fiscal_operation($1, $2::jsonb)', [id, JSON.stringify(data)]);
+      const op = (await client.query("SELECT id FROM v_fiscal_operation WHERE kind = 'purchase_return' AND direction = 'exit'")).rows[0];
+      await save(op.id, { name: 'Devolução ao fornecedor', kind: 'purchase_return' });
+      expect((await prepare(client, r.returnId)).input).toMatchObject({ operation: 'Devolução ao fornecedor', purpose: 4 });
+      // O CFOP passa para uma operação de outro tipo: a nota de devolução não usa o nome dela.
+      await save(op.id, { name: 'Devolução ao fornecedor', kind: 'other' });
+      expect((await prepare(client, r.returnId)).input).toMatchObject({ operation: 'DEVOLUCAO DE COMPRA', purpose: 4 });
+    });
+  });
+
   it('numeração da central: série que nenhum caixa usa no modelo 55, um número por emissão', async () => {
     await asUser(a.admin.id, async (client) => {
       const first = await returned(client);

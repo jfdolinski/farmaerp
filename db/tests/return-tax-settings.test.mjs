@@ -7,6 +7,16 @@ import { asUser, closePools, createFixtures, hasCode, ownerPool } from './helper
 let a;
 let b;
 
+/** Inclui um CFOP na operação de saída do tipo (cadastro de operações); devolve a operação. */
+const addCfop = async (client, kind, cfop) => {
+  const op = (await client.query(
+    `SELECT o.id, o.name, (SELECT array_agg(c.cfop) FROM v_fiscal_operation_cfop c WHERE c.operation_id = o.id) AS cfops
+       FROM v_fiscal_operation o WHERE o.kind = $1 AND o.direction = 'exit' AND o.economic_group_id = $2`, [kind, a.group.id])).rows[0];
+  await client.query('SELECT app.save_fiscal_operation($1, $2::jsonb)', [op.id, JSON.stringify({ name: op.name, kind, cfops: [...op.cfops, cfop] })]);
+  return op;
+};
+const saveOperation = (client, id, data) => client.query('SELECT app.save_fiscal_operation($1, $2::jsonb)', [id, JSON.stringify(data)]);
+
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
 });
@@ -56,6 +66,7 @@ describe('padrões fiscais da devolução ao fornecedor', () => {
 
   it('altera só os campos que vierem, aparando espaços; volta ao padrão', async () => {
     await asUser(a.admin.id, async (client) => {
+      await addCfop(client, 'purchase_return', '5949');
       const changed = await set(client, a.branch1.id, { cfop_internal: ' 5949 ', pis_cst: '99', unknown: 'x', normal_cst: null });
       expect(changed).toEqual({ ...DEFAULTS, cfop_internal: '5949', pis_cst: '99' });
       // Segunda alteração parte da primeira.
@@ -73,6 +84,7 @@ describe('padrões fiscais da devolução ao fornecedor', () => {
 
   it('a emissão usa o que foi alterado', async () => {
     await asUser(a.admin.id, async (client) => {
+      await addCfop(client, 'purchase_return', '5413');
       await set(client, a.branch2.id, { cfop_st_internal: '5413' });
       const { rows } = await client.query('SELECT cfop_st_internal FROM v_purchase_return_tax_setting WHERE branch_id = $1', [a.branch2.id]);
       expect(rows).toEqual([{ cfop_st_internal: '5413' }]);
@@ -88,6 +100,34 @@ describe('padrões fiscais da devolução ao fornecedor', () => {
       await expectCode(client, () => set(client, a.branch1.id, { cofins_cst: '01' }), 'FA775');
       await expectCode(client, () => client.query("SELECT app.set_return_tax_setting($1, '[]'::jsonb)", [a.branch1.id]), 'FA775');
       expect((await list(client)).find((r) => r.branch_id === a.branch1.id).settings).toEqual(DEFAULTS);
+    });
+  });
+
+  it('CFOP trocado precisa estar na operação certa do cadastro; o que já estava gravado continua valendo', async () => {
+    await asUser(a.admin.id, async (client) => {
+      // Fora do cadastro, na operação de outro tipo e em operação inativa.
+      await expectCode(client, () => set(client, a.branch1.id, { cfop_internal: '5949' }), 'FA330');
+      await expectCode(client, () => set(client, a.branch1.id, { cfop_internal: '5152' }), 'FA330');
+      await expectCode(client, () => set(client, a.branch1.id, { transfer_cfop_interstate: '6202' }), 'FA330');
+      const op = await addCfop(client, 'purchase_return', '5949');
+      await saveOperation(client, op.id, { name: op.name, kind: 'purchase_return', isActive: false });
+      await expectCode(client, () => set(client, a.branch1.id, { cfop_internal: '5949' }), 'FA330');
+      await saveOperation(client, op.id, { name: op.name, kind: 'purchase_return', isActive: true });
+      expect((await set(client, a.branch1.id, { cfop_internal: '5949' })).cfop_internal).toBe('5949');
+      // O CFOP sai do cadastro depois: o padrão gravado fica, e os outros campos ainda podem mudar.
+      await saveOperation(client, op.id, { name: op.name, kind: 'purchase_return', cfops: op.cfops });
+      expect(await set(client, a.branch1.id, { pis_cst: '99' })).toMatchObject({ cfop_internal: '5949', pis_cst: '99' });
+      expect((await list(client)).find((r) => r.branch_id === a.branch1.id)).toMatchObject({
+        return_operation: 'DEVOLUCAO DE COMPRA', return_registered: false, transfer_operation: 'TRANSFERENCIA DE MERCADORIA', transfer_registered: true });
+    });
+  });
+
+  it('a lista mostra a natureza da operação que vai na nota, com o nome do cadastro', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const op = (await client.query("SELECT id FROM v_fiscal_operation WHERE kind = 'transfer' AND direction = 'exit'")).rows[0];
+      await saveOperation(client, op.id, { name: 'Transferência entre lojas', kind: 'transfer' });
+      expect((await list(client)).find((r) => r.branch_id === a.branch1.id)).toMatchObject({
+        return_operation: 'DEVOLUCAO DE COMPRA', return_registered: true, transfer_operation: 'Transferência entre lojas', transfer_registered: true });
     });
   });
 
