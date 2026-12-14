@@ -149,8 +149,8 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
             <p className={styles.hint}>
               Cada operação tem o nome que vai na nota como natureza da operação, os parâmetros que valem quando ela
               for executada e os CFOP que fazem parte dela. Um CFOP pertence a uma única operação. A entrada de notas
-              de compra já segue este cadastro; as NF-e de devolução e transferência e a importação continuam com
-              as regras próprias. Confira os CFOP com o contador.
+              de compra e as NF-e de devolução e transferência já seguem este cadastro; a importação de notas antigas
+              continua com a regra própria. Confira os CFOP com o contador.
             </p>
             {!operations.ok && <ErrorNotice error={operations.error} />}
             {operations.ok && <Operations rows={operations.data.operations} map={operations.data.entry_map} canManage={operations.data.can_manage} />}

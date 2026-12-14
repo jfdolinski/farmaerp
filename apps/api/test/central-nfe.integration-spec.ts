@@ -352,6 +352,10 @@ describe('NF-e de devolução emitida pela central', () => {
     expect(((await admin('get', '/fiscal/return-tax').expect(200)).body as Json[]).find((row) => row.branch_id === SUL)).toMatchObject({ customized: true });
 
     expect(codeOf(await admin('patch', `/fiscal/return-tax/${SUL}`).send({ cfop_internal: '6202' }).expect(422))).toBe('FA775');
+    // CFOP que não está na operação de devolução do cadastro de operações.
+    expect(codeOf(await admin('patch', `/fiscal/return-tax/${SUL}`).send({ cfop_internal: '5949' }).expect(422))).toBe('FA330');
+    expect(rows.find((row) => row.branch_id === SUL)).toMatchObject({
+      return_operation: 'DEVOLUCAO DE COMPRA', return_registered: true, transfer_registered: true });
     expect(codeOf(await admin('patch', `/fiscal/return-tax/${SUL}`, OPERATOR).send({ pis_cst: '49' }).expect(403))).toBe('FA002');
     expect(codeOf(await admin('patch', '/fiscal/return-tax/nao-e-uuid').send({}).expect(422))).toBe('FA005');
 

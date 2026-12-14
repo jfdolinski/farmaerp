@@ -12,6 +12,24 @@ export interface ReturnTaxRow {
   settings: Record<string, string>;
   customized: boolean;
   can_manage: boolean;
+  /** Natureza da operação que vai na nota e se ela veio do cadastro de operações. */
+  return_operation: string;
+  return_registered: boolean;
+  transfer_operation: string;
+  transfer_registered: boolean;
+}
+
+/** De onde vem a natureza da operação da nota. */
+function OperationHint({ name, registered }: { name: string; registered: boolean }) {
+  return (
+    <p className={styles.hint}>
+      Natureza da operação na nota: <strong>{name}</strong>.{" "}
+      {registered
+        ? "Vem da operação que tem este CFOP em Fiscal › Operações, junto com a finalidade da nota."
+        : "O CFOP de dentro do estado não está numa operação ativa do tipo em Fiscal › Operações, então vale o texto padrão."}{" "}
+      Para trocar um CFOP aqui, ele precisa estar nessa operação.
+    </p>
+  );
 }
 
 /** Valores aceitos pelo banco, com o nome curto para a tela. */
@@ -111,6 +129,7 @@ export function ReturnTaxForm({ row }: { row: ReturnTaxRow }) {
         <input type="hidden" name="branchId" value={row.branch_id} />
         <fieldset className={styles.fieldset}>
           <legend>CFOP da devolução ao fornecedor</legend>
+          <OperationHint name={row.return_operation} registered={row.return_registered} />
           <div className={styles.inline}>
             <Cfop
               name="cfop_internal"
@@ -144,6 +163,7 @@ export function ReturnTaxForm({ row }: { row: ReturnTaxRow }) {
         </fieldset>
         <fieldset className={styles.fieldset}>
           <legend>CFOP da transferência entre filiais</legend>
+          <OperationHint name={row.transfer_operation} registered={row.transfer_registered} />
           <div className={styles.inline}>
             <Cfop
               name="transfer_cfop_internal"

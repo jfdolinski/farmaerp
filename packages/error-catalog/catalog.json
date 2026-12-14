@@ -7385,5 +7385,13 @@
       "fiscal_cfop_entry_map_entry_cfop_check",
       "fiscal_cfop_entry_map_key"
     ]
+  },
+  "FA330": {
+    "message": "O CFOP escolhido não está na operação do cadastro de operações.",
+    "action": "Em Fiscal › Operações, inclua o CFOP na operação de devolução de compra ou de transferência (de saída e ativa) e grave de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

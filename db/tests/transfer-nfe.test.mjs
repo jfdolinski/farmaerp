@@ -21,6 +21,16 @@ const setFiscal = (branchId, data = {}) => {
   );
 };
 
+/** Inclui um CFOP na operação de saída do tipo (cadastro de operações); devolve a operação. */
+const addCfop = async (client, kind, cfop) => {
+  const op = (await client.query(
+    `SELECT o.id, o.name, (SELECT array_agg(c.cfop) FROM v_fiscal_operation_cfop c WHERE c.operation_id = o.id) AS cfops
+       FROM v_fiscal_operation o WHERE o.kind = $1 AND o.direction = 'exit' AND o.economic_group_id = $2`, [kind, a.group.id])).rows[0];
+  await client.query('SELECT app.save_fiscal_operation($1, $2::jsonb)', [op.id, JSON.stringify({ name: op.name, kind, cfops: [...op.cfops, cfop] })]);
+  return op;
+};
+const saveOperation = (client, id, data) => client.query('SELECT app.save_fiscal_operation($1, $2::jsonb)', [id, JSON.stringify(data)]);
+
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   await setFiscal(a.branch1.id);
@@ -147,9 +157,16 @@ describe('NF-e de transferência entre filiais', () => {
       const away = await prepare(client, await transfer(client, other, { to: a.branchFree.id, quantity: 1 }));
       expect(away.input.items[0].tax.cfop).toBe('6152');
       expect(away.input.recipient).toMatchObject({ uf: 'RJ', cnpj: a.branchFree.cnpj });
+      const op = await addCfop(client, 'transfer', '5151');
       await client.query('SELECT app.set_return_tax_setting($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ transfer_cfop_internal: '5151' })]);
       const changed = await prepare(client, await transfer(client, other, { quantity: 1 }));
       expect(changed.input.items[0].tax.cfop).toBe('5151');
+      // A natureza da operação e a finalidade vêm da operação do cadastro que tem o CFOP.
+      await saveOperation(client, op.id, { name: 'Transferência entre lojas', kind: 'transfer', purpose: 3 });
+      expect((await prepare(client, await transfer(client, other, { quantity: 1 }))).input).toMatchObject({ operation: 'Transferência entre lojas', purpose: 3 });
+      // Operação inativa: valem os padrões de sempre.
+      await saveOperation(client, op.id, { name: 'Transferência entre lojas', kind: 'transfer', isActive: false });
+      expect((await prepare(client, await transfer(client, other, { quantity: 1 }))).input).toMatchObject({ operation: 'TRANSFERENCIA DE MERCADORIA', purpose: 1 });
     });
   });
 

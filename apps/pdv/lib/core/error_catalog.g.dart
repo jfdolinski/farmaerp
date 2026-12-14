@@ -952,6 +952,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O CFOP do fornecedor começa com 5, 6 ou 7 e o CFOP de entrada com 1, 2 ou 3, os dois com 4 dígitos.',
     retryable: false,
   ),
+  'FA330': ErrorCatalogEntry(
+    code: 'FA330',
+    message: 'O CFOP escolhido não está na operação do cadastro de operações.',
+    action: 'Em Fiscal › Operações, inclua o CFOP na operação de devolução de compra ou de transferência (de saída e ativa) e grave de novo.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
