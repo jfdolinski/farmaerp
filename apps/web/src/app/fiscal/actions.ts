@@ -187,3 +187,26 @@ export async function clearCatalogKey(_previous: FiscalFormState, form: FormData
 export async function refreshFiscalTables(): Promise<FiscalFormState> {
   return finish(await apiFetch("/admin/fiscal/tables/refresh", { method: "POST" }));
 }
+
+/** Cria (sem id) ou altera uma operação do cadastro. Os CFOP chegam num campo só, separados por vírgula ou espaço. */
+export async function saveOperation(_previous: FiscalFormState, form: FormData): Promise<FiscalFormState> {
+  const id = text(form, "id");
+  const body = {
+    name: text(form, "name"),
+    ...(id ? {} : { direction: text(form, "direction") }),
+    kind: text(form, "kind"),
+    purpose: Number(text(form, "purpose")),
+    movesStock: form.get("movesStock") === "on",
+    generatesFinance: form.get("generatesFinance") === "on",
+    updatesCost: form.get("updatesCost") === "on",
+    requiresReference: form.get("requiresReference") === "on",
+    isActive: form.get("isActive") === "on",
+    cfops: text(form, "cfops").split(/[\s,;]+/).filter(Boolean),
+  };
+  return finish(
+    await apiFetch(id ? `/admin/fiscal/operations/${encodeURIComponent(id)}` : "/admin/fiscal/operations", {
+      method: id ? "PUT" : "POST",
+      body,
+    }),
+  );
+}

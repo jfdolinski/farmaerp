@@ -910,6 +910,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela para ver a confirmação.',
     retryable: false,
   ),
+  'FA323': ErrorCatalogEntry(
+    code: 'FA323',
+    message: 'Os dados da operação são inválidos.',
+    action: 'Confira o nome (até 60 caracteres), o sentido, o tipo, a finalidade e os CFOP (4 dígitos). Só operação de entrada atualiza o custo.',
+    retryable: false,
+  ),
+  'FA324': ErrorCatalogEntry(
+    code: 'FA324',
+    message: 'Já existe uma operação com este nome.',
+    action: 'Use outro nome ou reative a operação que já existe.',
+    retryable: false,
+  ),
+  'FA325': ErrorCatalogEntry(
+    code: 'FA325',
+    message: 'O CFOP não combina com o sentido da operação.',
+    action: 'Em operação de entrada use CFOP iniciado em 1, 2 ou 3; em operação de saída, iniciado em 5, 6 ou 7.',
+    retryable: false,
+  ),
+  'FA326': ErrorCatalogEntry(
+    code: 'FA326',
+    message: 'Um dos CFOP já pertence a outra operação.',
+    action: 'Retire o CFOP da outra operação antes de usá-lo nesta.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

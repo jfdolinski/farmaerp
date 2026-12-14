@@ -7292,7 +7292,15 @@
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,
-    "dbConstraints": ["purchase_operation_confirmation_id_uuid_v7_check", "purchase_operation_confirmation_status_check", "purchase_operation_confirmation_attempts_check", "purchase_operation_confirmation_message_check", "purchase_operation_confirmation_protocol_check", "purchase_operation_confirmation_requester_check", "purchase_operation_confirmation_confirmed_check"]
+    "dbConstraints": [
+      "purchase_operation_confirmation_id_uuid_v7_check",
+      "purchase_operation_confirmation_status_check",
+      "purchase_operation_confirmation_attempts_check",
+      "purchase_operation_confirmation_message_check",
+      "purchase_operation_confirmation_protocol_check",
+      "purchase_operation_confirmation_requester_check",
+      "purchase_operation_confirmation_confirmed_check"
+    ]
   },
   "FA322": {
     "message": "A operação desta nota já foi confirmada.",
@@ -7301,5 +7309,50 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA323": {
+    "message": "Os dados da operação são inválidos.",
+    "action": "Confira o nome (até 60 caracteres), o sentido, o tipo, a finalidade e os CFOP (4 dígitos). Só operação de entrada atualiza o custo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "fiscal_operation_id_uuid_v7_check",
+      "fiscal_operation_name_check",
+      "fiscal_operation_direction_check",
+      "fiscal_operation_kind_check",
+      "fiscal_operation_purpose_check",
+      "fiscal_operation_cost_check",
+      "fiscal_operation_cfop_id_uuid_v7_check",
+      "fiscal_operation_cfop_cfop_check"
+    ]
+  },
+  "FA324": {
+    "message": "Já existe uma operação com este nome.",
+    "action": "Use outro nome ou reative a operação que já existe.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "fiscal_operation_name_key"
+    ]
+  },
+  "FA325": {
+    "message": "O CFOP não combina com o sentido da operação.",
+    "action": "Em operação de entrada use CFOP iniciado em 1, 2 ou 3; em operação de saída, iniciado em 5, 6 ou 7.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA326": {
+    "message": "Um dos CFOP já pertence a outra operação.",
+    "action": "Retire o CFOP da outra operação antes de usá-lo nesta.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "fiscal_operation_cfop_key"
+    ]
   }
 }

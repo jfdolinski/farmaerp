@@ -8,6 +8,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { CatalogKeyForm, type CatalogKeyRow } from "./catalog-keys";
+import { Operations, type OperationRow } from "./operations";
 import { ReturnTaxForm, type ReturnTaxRow } from "./return-tax";
 import { FiscalTables, type TablesQuery } from "./tables";
 import {
@@ -41,6 +42,7 @@ const TABS: TabItem[] = [
   { id: "tributacao", label: "Tributação" },
   { id: "ncm", label: "NCM e NBS" },
   { id: "series", label: "Séries" },
+  { id: "operacoes", label: "Operações" },
   { id: "devolucao", label: "NF-e de devolução e transferência" },
   { id: "catalogo", label: "Catálogo" },
 ];
@@ -87,7 +89,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
     code: single(params.codigo).replace(/\D/g, ""),
   };
   // A base da tela e os dados da aba aberta saem juntos, e não um depois do outro.
-  const [result, series, coverage, dfe, nfce, returnTax, catalogKeys] = await Promise.all([
+  const [result, series, coverage, dfe, nfce, returnTax, catalogKeys, operations] = await Promise.all([
     apiFetch<FiscalRow[]>("/admin/fiscal"),
     tab === "series" ? apiFetch<SeriesRow[]>("/admin/fiscal/series") : null,
     tab === "tributacao" ? apiFetch<CoverageRow[]>("/admin/fiscal/tax-coverage") : null,
@@ -95,6 +97,9 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
     tab === "nfce" ? apiFetch<NfceRow[]>("/admin/fiscal/nfce") : null,
     tab === "devolucao" ? apiFetch<ReturnTaxRow[]>("/admin/fiscal/return-tax") : null,
     tab === "catalogo" ? apiFetch<{ configured: boolean; branches: CatalogKeyRow[] }>("/admin/catalog-keys") : null,
+    tab === "operacoes"
+      ? apiFetch<{ can_manage: boolean; operations: OperationRow[] }>("/admin/fiscal/operations")
+      : null,
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/fiscal");
   const rows = result.ok ? result.data : [];
@@ -139,6 +144,18 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
               ))}
           </>
         )}
+        {operations && (
+          <>
+            <p className={styles.hint}>
+              Cada operação tem o nome que vai na nota como natureza da operação, os parâmetros que valem quando ela
+              for executada e os CFOP que fazem parte dela. Um CFOP pertence a uma única operação. Por enquanto este
+              cadastro é só consulta e preparo: as notas continuam seguindo as regras atuais do sistema. Confira os
+              CFOP com o contador.
+            </p>
+            {!operations.ok && <ErrorNotice error={operations.error} />}
+            {operations.ok && <Operations rows={operations.data.operations} canManage={operations.data.can_manage} />}
+          </>
+        )}
         {tab === "ncm" && <FiscalTables params={tables} canManage={can(user, "fiscal.manage")} />}
         {catalogKeys && (
           <>
@@ -165,7 +182,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
               ))}
           </>
         )}
-        {tab !== "devolucao" && tab !== "catalogo" && tab !== "ncm" &&
+        {tab !== "devolucao" && tab !== "catalogo" && tab !== "ncm" && tab !== "operacoes" &&
           companies.map((companyId) => {
             const branches = rows.filter((row) => row.company_id === companyId);
             return (
@@ -240,7 +257,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
               </div>
             );
           })}
-        {tab !== "devolucao" && tab !== "catalogo" && tab !== "ncm" && (
+        {tab !== "devolucao" && tab !== "catalogo" && tab !== "ncm" && tab !== "operacoes" && (
           <p className={styles.hint}>
             O arquivo, a senha e o código CSC ficam criptografados no servidor e não voltam para a tela.
           </p>

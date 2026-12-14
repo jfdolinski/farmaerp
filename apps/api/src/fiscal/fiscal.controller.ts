@@ -24,6 +24,18 @@ const MAX_PFX_BASE64 = 64_000;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const CSC_TOKEN = /^[0-9A-Za-z-]{1,36}$/;
 const MAX_COPY_TARGETS = 500;
+const OPERATION_FIELDS = [
+  'name',
+  'direction',
+  'kind',
+  'movesStock',
+  'generatesFinance',
+  'updatesCost',
+  'purpose',
+  'requiresReference',
+  'isActive',
+  'cfops',
+];
 
 /** Texto da busca nas tabelas fiscais: até 100 caracteres. */
 const tableQuery = (value?: string) => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
@@ -126,6 +138,39 @@ export class FiscalController {
     return this.database.withContext(async (client) => {
       const { rows } = await client.query('SELECT * FROM app.catalog_tax_problems($1)', [branchId]);
       return rows;
+    });
+  }
+
+  /** Cadastro de operações (natureza da operação) do grupo, com os parâmetros e os CFOP de cada uma. */
+  @Get('operations')
+  operations() {
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ data: unknown }>('SELECT app.fiscal_operations() AS data');
+      return rows[0].data;
+    });
+  }
+
+  @Post('operations')
+  createOperation(@RequestBody() body: unknown) {
+    return this.saveOperation(null, body);
+  }
+
+  @Put('operations/:id')
+  @HttpCode(200)
+  updateOperation(@Param('id') id: string, @RequestBody() body: unknown) {
+    return this.saveOperation(requireUuid(id), body);
+  }
+
+  /** Só repassa os campos do cadastro: quem valida os valores é o banco. */
+  private saveOperation(id: string | null, raw: unknown) {
+    const body = asBody(raw);
+    const data = Object.fromEntries(OPERATION_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]));
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.save_fiscal_operation($1, $2::jsonb) AS id', [
+        id,
+        JSON.stringify(data),
+      ]);
+      return { id: rows[0].id };
     });
   }
 
