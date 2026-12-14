@@ -3,6 +3,7 @@ import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:flutter/material.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +128,73 @@ void main() {
     expect(printed, contains('Cashback ganho'));
     expect(printed, contains('1,00'));
     expect(api.released, isEmpty);
+  });
+
+  test('cupom do cashback: sai à parte, com o ganho e o uso em letra grande e o saldo', () async {
+    api.cashbackBalances[customerId]!['policy'] = {'max_use_percent': 50, 'waiting_days': 7, 'validity_days': 90};
+    await sell(3);
+    expect(await controller.addCashback(1000), isTrue);
+    controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 2000));
+    await controller.finish();
+    final code = controller.lastSale!.code;
+    final coupon = printer.printed['$code-cashback']!;
+    final texts = coupon.map((line) => line.text).toList();
+    // Título em letra branca no fundo preto, 100% maior.
+    expect(coupon.first.text.trim(), 'CASHBACK');
+    expect([coupon.first.large, coupon.first.inverse], [true, true]);
+    final earned = coupon.firstWhere((line) => line.text.startsWith('Ganhou'));
+    final used = coupon.firstWhere((line) => line.text.startsWith('Usou'));
+    expect([earned.large, used.large], [true, true]);
+    expect(earned.text, endsWith('R\$ 1,00'));
+    expect(used.text, endsWith('R\$ 10,00'));
+    expect(earned.text.length, receiptLargeWidth);
+    expect(texts, contains(predicate<String>((text) => text.startsWith('Saldo para usar') && text.endsWith('R\$ 10,00'))));
+    expect(texts, contains(startsWith('Liberado em ')));
+    expect(texts.join('\n'), contains('Cliente: Cliente Demonstração'));
+    // O comprovante da venda continua o mesmo.
+    expect(printer.printed[code]!.map((line) => line.text).join('\n'), contains('Cashback ganho'));
+  });
+
+  test('cupom do cashback: só o ganho, sem prazo de liberação; sem cliente, não sai', () async {
+    await sell(3);
+    controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 3000));
+    await controller.finish();
+    final texts = printer.printed['${controller.lastSale!.code}-cashback']!.map((line) => line.text).toList();
+    expect(texts.where((text) => text.startsWith('Usou')), isEmpty);
+    expect(texts, contains(startsWith('Ganhou')));
+    expect(texts, contains(startsWith('Vale até ')));
+
+    printer.printed.clear();
+    controller.scan('7890000000017');
+    controller.startPayment();
+    controller.skipInvoiceDocument();
+    controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: 1000));
+    await controller.finish();
+    expect(printer.printed.keys.where((key) => key.endsWith('-cashback')), isEmpty);
+    expect(printer.printed, contains(controller.lastSale!.code));
+  });
+
+  test('impressora: letra grande e fundo preto só na linha marcada', () {
+    final bytes = encodeEscPos(const [
+      ReceiptLine('CASHBACK', large: true, inverse: true),
+      ReceiptLine('normal'),
+    ]);
+    int count(List<int> command) {
+      var found = 0;
+      for (var i = 0; i + command.length <= bytes.length; i += 1) {
+        var match = true;
+        for (var j = 0; j < command.length; j += 1) {
+          if (bytes[i + j] != command[j]) match = false;
+        }
+        if (match) found += 1;
+      }
+      return found;
+    }
+
+    expect(count([0x1D, 0x21, 0x11]), 1);
+    expect(count([0x1D, 0x42, 0x01]), 1);
+    expect(count([0x1D, 0x21, 0x00]), 1);
+    expect(count([0x1D, 0x42, 0x00]), 1);
   });
 
   test('desistência libera a reserva: tirar o pagamento, voltar aos itens ou trocar o cliente', () async {

@@ -37,7 +37,14 @@ import 'receipt.dart';
 
 /// Venda concluída, para a tela e a reimpressão.
 class CompletedSale {
-  const CompletedSale({required this.code, required this.totalCents, required this.changeCents, required this.lines, this.saleId});
+  const CompletedSale({
+    required this.code,
+    required this.totalCents,
+    required this.changeCents,
+    required this.lines,
+    this.saleId,
+    this.cashbackLines,
+  });
 
   final String code;
   /// Id da venda (para cancelar a NFC-e dela). Vazio no orçamento.
@@ -45,6 +52,9 @@ class CompletedSale {
   final int totalCents;
   final int changeCents;
   final List<ReceiptLine> lines;
+
+  /// Cupom do cashback (o cliente ganhou ou usou), impresso à parte depois do comprovante.
+  final List<ReceiptLine>? cashbackLines;
 }
 
 /// Produto sem estoque esperando a autorização do gerente (PDV sem internet há bastante tempo).
@@ -2411,7 +2421,7 @@ class PosController extends ChangeNotifier {
 
   /// Cashback do cliente da venda, buscado na central (só com internet). Vazio: sem cliente, ainda
   /// não buscado ou sem internet ([cashbackOffline]).
-  ({int availableCents, int waitingCents, bool consent, int maxUseBp, int waitingDays})? saleCashback;
+  ({int availableCents, int waitingCents, bool consent, int maxUseBp, int waitingDays, int validityDays})? saleCashback;
   bool cashbackOffline = false;
 
   Future<void> loadCashback() async {
@@ -2429,6 +2439,7 @@ class PosController extends ChangeNotifier {
         consent: data['consent'] == true,
         maxUseBp: (((policy['max_use_percent'] as num?) ?? 50) * 100).round(),
         waitingDays: (policy['waiting_days'] as num?)?.toInt() ?? 0,
+        validityDays: (policy['validity_days'] as num?)?.toInt() ?? 90,
       );
     } on ApiException catch (error) {
       cashbackOffline = const {'FA001', 'FA008', 'FA009'}.contains(error.code);
@@ -2505,6 +2516,7 @@ class PosController extends ChangeNotifier {
           consent: info.consent,
           maxUseBp: info.maxUseBp,
           waitingDays: info.waitingDays,
+          validityDays: info.validityDays,
         );
       }
       return true;
@@ -2536,6 +2548,7 @@ class PosController extends ChangeNotifier {
           consent: info.consent,
           maxUseBp: info.maxUseBp,
           waitingDays: info.waitingDays,
+          validityDays: info.validityDays,
         );
       }
     }
@@ -3605,6 +3618,21 @@ class PosController extends ChangeNotifier {
         cashbackWaitingDays: saleCashback?.waitingDays ?? 0,
         nfce: document,
       );
+      // Cupom do cashback: o cliente ganhou ou usou nesta venda.
+      final cashbackEarned = cashbackEarnEstimateCents;
+      final cashbackUsed = cashbackInCartCents;
+      final cashbackLines = cart.customer != null && (cashbackEarned > 0 || cashbackUsed > 0)
+          ? buildCashbackReceipt(
+              saleCode: draft.code,
+              soldAt: now,
+              customerName: cart.customer!.name,
+              earnedCents: cashbackEarned,
+              usedCents: cashbackUsed,
+              balanceCents: saleCashback?.availableCents,
+              waitingDays: saleCashback?.waitingDays ?? 0,
+              validityDays: saleCashback?.validityDays ?? 90,
+            )
+          : null;
       saleCashback = null;
       lastSale = CompletedSale(
         code: draft.code,
@@ -3612,6 +3640,7 @@ class PosController extends ChangeNotifier {
         changeCents: cart.changeCents,
         lines: lines,
         saleId: saleId,
+        cashbackLines: cashbackLines,
       );
       lastSaleCanceled = false;
       logger?.info('Venda concluída', fields: {'sale_code': draft.code, 'items': cart.lines.length});
@@ -4141,6 +4170,7 @@ class PosController extends ChangeNotifier {
   Future<void> _print(CompletedSale sale) async {
     try {
       await printer().print(sale.code, sale.lines);
+      if (sale.cashbackLines case final cashback?) await printer().print('${sale.code}-cashback', cashback);
     } catch (error, stack) {
       logger?.error('Falha ao imprimir o comprovante', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': sale.code});
       notice = ErrorDisplay.fromCode('FA973');
