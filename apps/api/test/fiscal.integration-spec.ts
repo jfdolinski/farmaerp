@@ -196,6 +196,37 @@ describe('configuração fiscal contra o banco real', () => {
     }
   });
 
+  it('cadastro de operações: lista, cria, altera e recusa CFOP de outro sentido ou de outra operação', async () => {
+    const list = async (email = ADMIN) => (await call('get', '/admin/fiscal/operations', email).expect(200)).body as Json;
+    const before = await list();
+    expect(before.can_manage).toBe(true);
+    expect((before.operations as Json[]).find((o) => o.kind === 'sale')).toMatchObject({ direction: 'exit', name: 'VENDA' });
+    // Sobra de uma execução anterior: libera o CFOP do teste.
+    for (const old of (before.operations as Json[]).filter((o) => (o.cfops as string[]).includes('5949'))) {
+      await call('put', `/admin/fiscal/operations/${old.id}`).send({ name: old.name, kind: old.kind, cfops: [] }).expect(200);
+    }
+    const name = `Outra saída ${randomInt(1_000_000)}`;
+    const created = await call('post', '/admin/fiscal/operations')
+      .send({ name, direction: 'exit', kind: 'other', cfops: ['5949'], generatesFinance: true, ignorado: 'x' })
+      .expect(201);
+    const id = (created.body as Json).id as string;
+    expect(((await list()).operations as Json[]).find((o) => o.id === id)).toMatchObject({
+      name, direction: 'exit', kind: 'other', generates_finance: true, moves_stock: true, cfops: ['5949'] });
+
+    expect(codeOf(await call('put', `/admin/fiscal/operations/${id}`).send({ name, kind: 'other', cfops: ['1949'] }).expect(422))).toBe('FA325');
+    expect(codeOf(await call('put', `/admin/fiscal/operations/${id}`).send({ name, kind: 'other', cfops: ['5102'] }).expect(409))).toBe('FA326');
+    expect(codeOf(await call('put', `/admin/fiscal/operations/${id}`).send({ name: 'venda', kind: 'other' }).expect(409))).toBe('FA324');
+    expect(codeOf(await call('post', '/admin/fiscal/operations').send({ name: '', direction: 'exit', kind: 'other' }).expect(422))).toBe('FA323');
+    await call('put', '/admin/fiscal/operations/nao-e-uuid').send({ name, kind: 'other' }).expect(422);
+
+    await call('put', `/admin/fiscal/operations/${id}`).send({ name, kind: 'other', isActive: false, cfops: [] }).expect(200);
+    expect(((await list()).operations as Json[]).find((o) => o.id === id)).toMatchObject({ is_active: false, cfops: [] });
+
+    // O operador de caixa não tem acesso ao fiscal.
+    expect(codeOf(await call('get', '/admin/fiscal/operations', OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/fiscal/operations', OPERATOR).send({ name, direction: 'exit', kind: 'other' }).expect(403))).toBe('FA002');
+  });
+
   it('o log não recebe senha, token nem arquivo', () => {
     const log = logLines.join('');
     expect(log.length).toBeGreaterThan(0);
