@@ -37,35 +37,38 @@ describe('cadastro de operações', () => {
       const x = await list(client);
       expect(x.can_manage).toBe(true);
       expect(x.operations.map((o) => `${o.direction}:${o.name}`)).toEqual([
-        'entry:COMPRA DE MERCADORIA', 'entry:DEVOLUCAO DE VENDA', 'entry:TRANSFERENCIA DE MERCADORIA',
+        'entry:BONIFICACAO', 'entry:COMPRA DE MERCADORIA', 'entry:DEVOLUCAO DE VENDA', 'entry:TRANSFERENCIA DE MERCADORIA',
         'exit:DEVOLUCAO DE COMPRA', 'exit:TRANSFERENCIA DE MERCADORIA', 'exit:VENDA']);
       expect(x.operations.find((o) => o.kind === 'purchase')).toMatchObject({
         moves_stock: true, generates_finance: true, updates_cost: true, purpose: 1, requires_reference: false, is_active: true,
         cfops: ['1102', '1403', '2102', '2403'] });
       expect(x.operations.find((o) => o.kind === 'purchase_return')).toMatchObject({
         purpose: 4, requires_reference: true, updates_cost: false, cfops: ['5202', '5411', '6202', '6411'] });
+      // A bonificação nasce inativa: só vale depois que o grupo ativar.
+      expect(x.operations.find((o) => o.kind === 'bonus')).toMatchObject({
+        is_active: false, moves_stock: true, generates_finance: false, updates_cost: false, cfops: ['1910', '2910'] });
     });
   });
 
   it('cria, altera os parâmetros e troca a lista de CFOP sem apagar linha', async () => {
     await asUser(a.admin.id, async (client) => {
-      const id = await save(client, null, { name: '  Bonificação   recebida ', direction: 'entry', kind: 'bonus', cfops: ['1910', '2910', '1910'] });
+      const id = await save(client, null, { name: '  Amostra   recebida ', direction: 'entry', kind: 'bonus', cfops: ['1917', '2917', '1917'] });
       expect(find(await list(client), id)).toMatchObject({
-        name: 'Bonificação recebida', direction: 'entry', kind: 'bonus', moves_stock: true, generates_finance: false,
-        updates_cost: false, purpose: 1, requires_reference: false, is_active: true, cfops: ['1910', '2910'] });
+        name: 'Amostra recebida', direction: 'entry', kind: 'bonus', moves_stock: true, generates_finance: false,
+        updates_cost: false, purpose: 1, requires_reference: false, is_active: true, cfops: ['1917', '2917'] });
       // Sem cfops no pedido, a lista fica como está; com cfops, o que não vier sai.
-      await save(client, id, { name: 'Bonificação', kind: 'bonus', updatesCost: true, movesStock: false, isActive: false });
+      await save(client, id, { name: 'Amostra', kind: 'bonus', updatesCost: true, movesStock: false, isActive: false });
       expect(find(await list(client), id)).toMatchObject({
-        name: 'Bonificação', updates_cost: true, moves_stock: false, is_active: false, cfops: ['1910', '2910'] });
-      await save(client, id, { name: 'Bonificação', kind: 'bonus', cfops: ['2910', '1911'] });
-      expect(find(await list(client), id).cfops).toEqual(['1911', '2910']);
+        name: 'Amostra', updates_cost: true, moves_stock: false, is_active: false, cfops: ['1917', '2917'] });
+      await save(client, id, { name: 'Amostra', kind: 'bonus', cfops: ['2917', '1918'] });
+      expect(find(await list(client), id).cfops).toEqual(['1918', '2917']);
       const lines = (await client.query('SELECT cfop, deleted_at IS NULL AS live FROM fiscal_operation_cfop WHERE operation_id = $1 ORDER BY cfop', [id])).rows;
-      expect(lines).toEqual([{ cfop: '1910', live: false }, { cfop: '1911', live: true }, { cfop: '2910', live: true }]);
+      expect(lines).toEqual([{ cfop: '1917', live: false }, { cfop: '1918', live: true }, { cfop: '2917', live: true }]);
       // O CFOP retirado volta a ficar livre para a mesma ou para outra operação.
-      await save(client, id, { name: 'Bonificação', kind: 'bonus', cfops: ['1910'] });
-      expect(find(await list(client), id).cfops).toEqual(['1910']);
+      await save(client, id, { name: 'Amostra', kind: 'bonus', cfops: ['1917'] });
+      expect(find(await list(client), id).cfops).toEqual(['1917']);
       // O sentido não muda depois de criada: o pedido é ignorado.
-      await save(client, id, { name: 'Bonificação', kind: 'bonus', direction: 'exit' });
+      await save(client, id, { name: 'Amostra', kind: 'bonus', direction: 'exit' });
       expect(find(await list(client), id).direction).toBe('entry');
     });
   });
@@ -139,7 +142,7 @@ describe('cadastro de operações', () => {
     await asUser(b.admin.id, async (client) => {
       const x = await list(client);
       expect(find(x, id)).toBeUndefined();
-      expect(x.operations).toHaveLength(6);
+      expect(x.operations).toHaveLength(7);
       await expectCode(client, () => save(client, id, { name: 'Perda', kind: 'loss' }), 'FA006');
       // O mesmo CFOP pode estar numa operação de outro grupo.
       await save(client, null, { name: 'Perda', direction: 'exit', kind: 'loss', cfops: ['5927'] });

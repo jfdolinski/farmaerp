@@ -23,6 +23,7 @@ import {
 } from "../format";
 import { ReturnsSection, type ReturnNfe, type Returns } from "./returns";
 import { type Checkin, CheckinSection } from "../checkin";
+import { type ItemOperations, ItemOperationsSection } from "../item-operations";
 import { type OperationConfirmation, OperationConfirmationSection } from "../operation-confirmation";
 import { type Payable, PayableSection } from "../payable";
 import { type PriceUpdate, PricesSection } from "../prices";
@@ -198,15 +199,17 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
     );
   }
 
-  const [result, correctionResult, checkinResult, payableResult, pricesResult, confirmationResult] = await Promise.all([
+  const [result, correctionResult, checkinResult, payableResult, pricesResult, confirmationResult, operationsResult] = await Promise.all([
     apiFetch<InvoiceDetail>(`/admin/purchase-invoices/${encodeURIComponent(id)}`),
     apiFetch<{ correction: PurchaseCorrection | null; email_enabled: boolean }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction`),
     apiFetch<Checkin>(`/admin/purchase-invoices/${encodeURIComponent(id)}/checkin`),
     apiFetch<Payable>(`/admin/purchase-invoices/${encodeURIComponent(id)}/payable`),
     apiFetch<PriceUpdate>(`/admin/purchase-invoices/${encodeURIComponent(id)}/prices`),
     apiFetch<OperationConfirmation>(`/admin/purchase-invoices/${encodeURIComponent(id)}/operation-confirmation`),
+    apiFetch<ItemOperations>(`/admin/purchase-invoices/${encodeURIComponent(id)}/operations`),
   ]);
   const confirmation = confirmationResult.ok ? confirmationResult.data : null;
+  const operations = operationsResult.ok ? operationsResult.data : null;
   const prices = pricesResult.ok ? pricesResult.data : null;
   const payable = payableResult.ok ? payableResult.data : null;
   const checkin = checkinResult.ok ? checkinResult.data : null;
@@ -536,6 +539,7 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
             ))}
           </section>
         )}
+        {tab === "itens" && operations && <ItemOperationsSection invoiceId={invoice.id} data={operations} />}
 
         {tab === "dados" && (
           <>

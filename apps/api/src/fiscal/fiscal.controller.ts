@@ -161,6 +161,18 @@ export class FiscalController {
     return this.saveOperation(requireUuid(id), body);
   }
 
+  /** Grava a conversão de um CFOP do fornecedor para o CFOP de entrada; sem entryCfop, tira a conversão. */
+  @Put('cfop-entry-map')
+  @HttpCode(200)
+  async saveCfopEntryMap(@RequestBody() raw: unknown) {
+    const body = asBody(raw);
+    const cfop = (value: unknown) => (typeof value === 'string' && value !== '' ? value.slice(0, 10) : null);
+    await this.database.withContext((client) =>
+      client.query('SELECT app.save_cfop_entry_map($1, $2)', [cfop(body.supplierCfop), cfop(body.entryCfop)]),
+    );
+    return { status: 'ok' };
+  }
+
   /** Só repassa os campos do cadastro: quem valida os valores é o banco. */
   private saveOperation(id: string | null, raw: unknown) {
     const body = asBody(raw);
