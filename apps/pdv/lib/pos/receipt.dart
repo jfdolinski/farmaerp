@@ -29,15 +29,19 @@ void setReceiptWidth(int columns) => _receiptWidth = receiptWidthChoices.contain
 /// Linha do comprovante, com destaque opcional. [barcode] imprime o texto como código de barras
 /// (Code 128), centralizado e com o texto embaixo.
 class ReceiptLine {
-  const ReceiptLine(this.text, {this.bold = false, this.center = false}) : barcode = false, qr = false, side = const [];
-  const ReceiptLine.barcode(this.text) : bold = false, center = true, barcode = true, qr = false, side = const [];
+  const ReceiptLine(this.text, {this.bold = false, this.center = false, this.large = false, this.inverse = false})
+      : barcode = false, qr = false, side = const [];
+  const ReceiptLine.barcode(this.text)
+      : bold = false, center = true, barcode = true, qr = false, side = const [], large = false, inverse = false;
 
   /// QR Code (o da consulta da NFC-e).
-  const ReceiptLine.qr(this.text) : bold = false, center = true, barcode = false, qr = true, side = const [];
+  const ReceiptLine.qr(this.text)
+      : bold = false, center = true, barcode = false, qr = true, side = const [], large = false, inverse = false;
 
   /// QR Code à esquerda e as linhas [side] à direita (bloco fiscal do DANFE NFC-e). Na térmica o
   /// bloco sai como imagem; cada linha do lado diminui a letra até caber.
-  const ReceiptLine.qrBlock(this.text, this.side) : bold = false, center = true, barcode = false, qr = true;
+  const ReceiptLine.qrBlock(this.text, this.side)
+      : bold = false, center = true, barcode = false, qr = true, large = false, inverse = false;
 
   final String text;
   final bool bold;
@@ -45,12 +49,21 @@ class ReceiptLine {
   final bool barcode;
   final bool qr;
 
+  /// Letra 100% maior (dobro da largura e da altura): cabem [receiptLargeWidth] colunas.
+  final bool large;
+
+  /// Letra branca sobre fundo preto.
+  final bool inverse;
+
   /// Linhas ao lado do QR Code (vazio: QR sozinho).
   final List<ReceiptLine> side;
 
   /// Não cabe na letra normal: sai na letra menor, sem quebrar.
-  bool get small => !qr && !barcode && text.length > receiptWidth;
+  bool get small => !qr && !barcode && !large && text.length > receiptWidth;
 }
+
+/// Colunas na letra grande ([ReceiptLine.large]): metade da fonte normal.
+int get receiptLargeWidth => _receiptWidth ~/ 2;
 
 /// Todos os textos do comprovante, inclusive os do lado do QR Code (para conferir e testar).
 List<String> receiptTexts(List<ReceiptLine> lines) => [
@@ -283,6 +296,49 @@ List<ReceiptLine> buildReceipt({
     else
       const ReceiptLine('Nota fiscal pendente de emissão.', center: true),
     const ReceiptLine('Obrigado pela preferência!', center: true),
+  ];
+}
+
+/// Cupom do cashback, à parte do comprovante da venda: o que o cliente ganhou e usou, em destaque,
+/// e o saldo para usar ([balanceCents] vazio: sem internet, não mostra). Só sai com ganho ou uso.
+List<ReceiptLine> buildCashbackReceipt({
+  required String saleCode,
+  required DateTime soldAt,
+  required String customerName,
+  int earnedCents = 0,
+  int usedCents = 0,
+  int? balanceCents,
+  int waitingDays = 0,
+  int validityDays = 90,
+}) {
+  final local = soldAt.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  String day(DateTime value) => '${two(value.day)}/${two(value.month)}/${value.year}';
+  String large(String label, int cents) {
+    final money = formatCents(cents);
+    final space = receiptLargeWidth - money.length;
+    return label.padRight(space < label.length + 1 ? label.length + 1 : space) + money;
+  }
+
+  final title = 'CASHBACK';
+  final left = (receiptLargeWidth - title.length) ~/ 2;
+  final release = DateTime(local.year, local.month, local.day + waitingDays);
+  final expires = DateTime(release.year, release.month, release.day + validityDays);
+  final rule = '-' * receiptWidth;
+  return [
+    ReceiptLine((' ' * left + title).padRight(receiptLargeWidth), bold: true, large: true, inverse: true),
+    ReceiptLine(_twoColumns('Venda $saleCode', day(local))),
+    ReceiptLine('Cliente: $customerName'),
+    ReceiptLine(rule),
+    if (earnedCents > 0) ReceiptLine(large('Ganhou', earnedCents), bold: true, large: true),
+    if (usedCents > 0) ReceiptLine(large('Usou', usedCents), bold: true, large: true),
+    if (balanceCents != null) ReceiptLine(_twoColumns('Saldo para usar', formatCents(balanceCents))),
+    ReceiptLine(rule),
+    if (earnedCents > 0)
+      ReceiptLine(waitingDays > 0
+          ? 'Liberado em ${two(release.day)}/${two(release.month)}. Vale até ${day(expires)}.'
+          : 'Vale até ${day(expires)}.'),
+    const ReceiptLine('Para usar, peça no caixa na próxima compra.'),
   ];
 }
 
@@ -640,7 +696,10 @@ Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = co
     bytes.add([0x1B, 0x61, line.center ? 1 : 0]); // ESC a: alinhamento
     bytes.add([0x1B, 0x45, line.bold ? 1 : 0]); // ESC E: negrito
     bytes.add([0x1B, 0x4D, line.small ? 1 : 0]); // ESC M: fonte A (48 ou 42 colunas) ou B (64 ou 56)
-    final content = line.text.length > receiptSmallWidth ? line.text.substring(0, receiptSmallWidth) : line.text;
+    bytes.add([0x1D, 0x21, line.large ? 0x11 : 0x00]); // GS !: dobro da largura e da altura
+    bytes.add([0x1D, 0x42, line.inverse ? 1 : 0]); // GS B: letra branca no fundo preto
+    final max = line.large ? receiptLargeWidth : receiptSmallWidth;
+    final content = line.text.length > max ? line.text.substring(0, max) : line.text;
     for (final char in content.split('')) {
       final code = char.codeUnitAt(0);
       bytes.addByte(code < 0x80 ? code : (_cp860[char] ?? 0x3F));
@@ -773,14 +832,21 @@ const _pdfSideWidth = _pdfWidth - 27 * PdfPageFormat.mm;
 /// Linha de texto do PDF: nunca quebra; a que não cabe diminui a letra até caber na largura
 /// (Courier tem 0,6 do tamanho da letra por caractere).
 pw.Widget _pdfLine(ReceiptLine line, pw.Font font, pw.Font bold, {double width = _pdfWidth}) {
-  final fits = line.text.isEmpty ? _pdfFontSize : width / (line.text.length * 0.6);
-  return pw.Text(
+  final size = line.large ? _pdfFontSize * 2 : _pdfFontSize;
+  final fits = line.text.isEmpty ? size : width / (line.text.length * 0.6);
+  final text = pw.Text(
     line.text.isEmpty ? ' ' : line.text,
     softWrap: false,
     maxLines: 1,
     textAlign: line.center ? pw.TextAlign.center : pw.TextAlign.left,
-    style: pw.TextStyle(font: line.bold ? bold : font, fontSize: fits < _pdfFontSize ? fits : _pdfFontSize, lineSpacing: 0),
+    style: pw.TextStyle(
+      font: line.bold ? bold : font,
+      fontSize: fits < size ? fits : size,
+      lineSpacing: 0,
+      color: line.inverse ? PdfColors.white : PdfColors.black,
+    ),
   );
+  return line.inverse ? pw.Container(color: PdfColors.black, child: text) : text;
 }
 
 
