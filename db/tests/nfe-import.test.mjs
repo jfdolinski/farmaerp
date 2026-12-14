@@ -395,6 +395,43 @@ describe('recebidas de terceiros e notas de fora', () => {
   });
 });
 
+describe('natureza pelo cadastro de operações', () => {
+  it('vale a operação ativa do grupo que tem o CFOP; fora do cadastro ou inativa, a regra fixa', async () => {
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      const kind = (cfop, group = a.group.id) =>
+        client.query('SELECT app.import_cfop_kind($1, $2) AS k', [group, cfop]).then((r) => r.rows[0].k);
+      const operation = async (name, direction, kindCode, cfops, active = true) => {
+        const { rows: [op] } = await client.query(
+          'INSERT INTO fiscal_operation (economic_group_id, name, direction, kind, is_active) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+          [a.group.id, name, direction, kindCode, active]);
+        for (const cfop of cfops) {
+          await client.query('INSERT INTO fiscal_operation_cfop (economic_group_id, operation_id, cfop) VALUES ($1, $2, $3)', [a.group.id, op.id, cfop]);
+        }
+        return op.id;
+      };
+      // Com o cadastro como nasce, o resultado é o da regra fixa.
+      expect(await Promise.all(['5102', '1102', '5202', '1202', '5152', '1409', '5910', '5949', null].map((c) => kind(c))))
+        .toEqual(['sale', 'sale', 'return', 'return', 'transfer', 'transfer', 'other', 'other', 'other']);
+      // 5949 e 5910 são "other" na regra fixa; 5117 é "sale". O cadastro muda os três.
+      await operation('Venda fora do padrão', 'exit', 'sale', ['5949']);
+      await operation('Devolução especial', 'exit', 'purchase_return', ['5910']);
+      const consumption = await operation('Remessa de consumo', 'exit', 'consumption', ['5117']);
+      expect(await kind('5949')).toBe('sale');
+      expect(await kind('5910')).toBe('return');
+      expect(await kind('5117')).toBe('other');
+      // Operação inativa não vale: volta a regra fixa. Outro grupo não é afetado.
+      await client.query('UPDATE fiscal_operation SET is_active = false WHERE id = $1', [consumption]);
+      expect(await kind('5117')).toBe('sale');
+      expect(await kind('5949', b.group.id)).toBe('other');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+});
+
 describe('consulta das notas importadas', () => {
   let branch2User;
 
