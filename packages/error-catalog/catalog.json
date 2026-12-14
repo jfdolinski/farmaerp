@@ -7354,5 +7354,36 @@
     "dbConstraints": [
       "fiscal_operation_cfop_key"
     ]
+  },
+  "FA327": {
+    "message": "A operação do item só pode ser alterada antes do lançamento da nota.",
+    "action": "Para mudar a operação de uma nota lançada, estorne a nota, ajuste o item e lance de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA328": {
+    "message": "A operação escolhida não vale para este item.",
+    "action": "Escolha uma operação de entrada ativa do cadastro (Fiscal › Operações).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_invoice_item_operation_manual_check"
+    ]
+  },
+  "FA329": {
+    "message": "Os dados da conversão de CFOP são inválidos.",
+    "action": "O CFOP do fornecedor começa com 5, 6 ou 7 e o CFOP de entrada com 1, 2 ou 3, os dois com 4 dígitos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "fiscal_cfop_entry_map_id_uuid_v7_check",
+      "fiscal_cfop_entry_map_supplier_cfop_check",
+      "fiscal_cfop_entry_map_entry_cfop_check",
+      "fiscal_cfop_entry_map_key"
+    ]
   }
 }

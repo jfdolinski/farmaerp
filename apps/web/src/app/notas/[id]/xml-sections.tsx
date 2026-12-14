@@ -466,6 +466,8 @@ export function auditText(entry: AuditEntry): string {
         diff === 0 ? "" : ` (${moneyText(String(Math.abs(diff)))} ${diff > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`
       }${d.source === "xml" ? "; títulos do XML" : "; sugerido pelo valor da nota"}${d.edited ? ", ajustados à mão" : ""}`;
     }
+    case "item_operation_changed":
+      return `Operação do item ${text(d.item_number)}: ${d.operation ? text(d.operation) : "voltou para a automática, pelo CFOP"}`;
     case "operation_confirmed":
       return `Operação confirmada na Sefaz${d.auto ? " pelo sistema, depois da conferência" : ""}`;
     case "prices_updated":

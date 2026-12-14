@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
-import { FiscalFormState, saveOperation } from "./actions";
+import { FiscalFormState, saveCfopEntryMap, saveOperation } from "./actions";
 
 export interface OperationRow {
   id: string;
@@ -180,11 +180,92 @@ function OperationList({ title, rows, all, locked }: { title: string; rows: Oper
   );
 }
 
+export interface CfopEntryMapRow {
+  supplier_cfop: string;
+  entry_cfop: string;
+}
+
+function EntryMapRow({ row, rows, locked }: { row: CfopEntryMapRow; rows: OperationRow[]; locked: boolean }) {
+  const [state, action, pending] = useActionState<FiscalFormState, FormData>(saveCfopEntryMap, {});
+  const operation = rows.find((item) => item.direction === "entry" && item.cfops.includes(row.entry_cfop));
+  return (
+    <tr>
+      <td>{row.supplier_cfop}</td>
+      <td>{row.entry_cfop}</td>
+      <td>
+        {operation ? operation.name : "Nenhuma operação tem este CFOP: o item entra como compra"}
+        {operation && !operation.is_active && " (inativa: o item entra como compra)"}
+      </td>
+      {!locked && (
+        <td>
+          <form action={action}>
+            <input type="hidden" name="supplierCfop" value={row.supplier_cfop} />
+            <input type="hidden" name="intent" value="remove" />
+            <button type="submit" disabled={pending}>
+              {pending ? "Tirando..." : "Tirar"}
+            </button>
+            <ErrorNotice error={state.error} />
+          </form>
+        </td>
+      )}
+    </tr>
+  );
+}
+
+/** Conversão do CFOP que vem na nota do fornecedor para o CFOP de entrada, usada na entrada de notas. */
+function EntryMap({ map, rows, locked }: { map: CfopEntryMapRow[]; rows: OperationRow[]; locked: boolean }) {
+  const [state, action, pending] = useActionState<FiscalFormState, FormData>(saveCfopEntryMap, {});
+  return (
+    <section className={styles.card}>
+      <h2>CFOP do fornecedor → CFOP de entrada</h2>
+      <p className={styles.hint}>
+        A nota de compra chega com o CFOP do fornecedor (de saída). Na entrada, ele é convertido para o CFOP de entrada
+        abaixo, e a operação que tem esse CFOP decide o que acontece com o item. CFOP sem conversão entra como compra.
+      </p>
+      <div className={styles.tableWrap}>
+        <table>
+          <thead>
+            <tr>
+              <th>CFOP do fornecedor</th>
+              <th>CFOP de entrada</th>
+              <th>Operação</th>
+              {!locked && <th>Ação</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {map.map((row) => (
+              <EntryMapRow key={`${row.supplier_cfop}-${row.entry_cfop}`} row={row} rows={rows} locked={locked} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!locked && (
+        <form action={action} onSubmit={keepValues(action)} className={styles.inline}>
+          <label>
+            CFOP do fornecedor
+            <input name="supplierCfop" required inputMode="numeric" pattern="[5-7][0-9]{3}" maxLength={4} size={6} placeholder="5102" />
+          </label>
+          <label>
+            CFOP de entrada
+            <input name="entryCfop" required inputMode="numeric" pattern="[1-3][0-9]{3}" maxLength={4} size={6} placeholder="1102" />
+          </label>
+          <button type="submit" disabled={pending}>
+            {pending ? "Salvando..." : "Gravar conversão"}
+          </button>
+          {state.done && <span className={styles.success}>Conversão gravada.</span>}
+          <ErrorNotice error={state.error} />
+        </form>
+      )}
+    </section>
+  );
+}
+
 /** Cadastro de operações do grupo: entradas e saídas, com os parâmetros e os CFOP de cada uma. */
-export function Operations({ rows, canManage }: { rows: OperationRow[]; canManage: boolean }) {
+export function Operations({ rows, map, canManage }: { rows: OperationRow[]; map: CfopEntryMapRow[]; canManage: boolean }) {
   return (
     <>
       <OperationList title="Entradas" rows={rows.filter((row) => row.direction === "entry")} all={rows} locked={!canManage} />
+      <EntryMap map={map} rows={rows} locked={!canManage} />
       <OperationList title="Saídas" rows={rows.filter((row) => row.direction === "exit")} all={rows} locked={!canManage} />
       {canManage && (
         <section className={styles.card}>

@@ -210,3 +210,16 @@ export async function saveOperation(_previous: FiscalFormState, form: FormData):
     }),
   );
 }
+
+/** Grava a conversão de um CFOP do fornecedor para o CFOP de entrada; "remove" tira a conversão. */
+export async function saveCfopEntryMap(_previous: FiscalFormState, form: FormData): Promise<FiscalFormState> {
+  return finish(
+    await apiFetch("/admin/fiscal/cfop-entry-map", {
+      method: "PUT",
+      body: {
+        supplierCfop: text(form, "supplierCfop").trim(),
+        entryCfop: form.get("intent") === "remove" ? null : text(form, "entryCfop").trim(),
+      },
+    }),
+  );
+}

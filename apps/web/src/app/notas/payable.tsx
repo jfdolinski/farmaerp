@@ -13,7 +13,12 @@ interface Title {
 }
 
 export interface Payable {
+  /** O que a nota gera de financeiro: o total menos os itens de operação sem contas a pagar. */
   invoice_total: number;
+  note_total: number;
+  excluded_total: number;
+  /** Nenhum item gera contas a pagar: a nota é lançada sem título. */
+  no_finance: boolean;
   source: "xml" | "suggested";
   content_pending: boolean;
   suggestion: Title[];
@@ -196,6 +201,22 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
   );
 }
 
+/** Nota em que nenhum item gera contas a pagar: confirma sem título e lança. */
+function NoFinanceForm({ invoiceId }: { invoiceId: string }) {
+  const [state, action, pending] = useActionState<PayableState, FormData>(confirmPayable, {});
+  return (
+    <form action={action} className={styles.stack}>
+      <input type="hidden" name="id" value={invoiceId} />
+      <div>
+        <button type="submit" disabled={pending}>
+          {pending ? "Lançando..." : "Lançar a nota sem contas a pagar"}
+        </button>
+      </div>
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
 export function PayableSection({
   invoiceId,
   payable,
@@ -209,10 +230,22 @@ export function PayableSection({
   return (
     <section className={styles.card}>
       <h2>Contas a pagar</h2>
-      <p className={styles.hint}>
-        <strong>Fonte:</strong> {SOURCE_TEXT[payable.source]}
-        {payable.content_pending && " O XML ainda está sendo lido: se ele trouxer duplicatas, a sugestão muda em instantes."}
-      </p>
+      {payable.no_finance ? (
+        <p className={styles.hint}>
+          Pela operação dos itens (aba Itens), esta nota não gera contas a pagar: ela é lançada sem título.
+        </p>
+      ) : (
+        <p className={styles.hint}>
+          <strong>Fonte:</strong> {SOURCE_TEXT[payable.source]}
+          {payable.content_pending && " O XML ainda está sendo lido: se ele trouxer duplicatas, a sugestão muda em instantes."}
+        </p>
+      )}
+      {!payable.no_finance && payable.excluded_total > 0 && (
+        <p className={styles.warning}>
+          {moneyText(payable.excluded_total)} da nota ({moneyText(payable.note_total)}) são de itens cuja operação não gera
+          contas a pagar. Os títulos devem somar {moneyText(payable.invoice_total)}.
+        </p>
+      )}
       {confirmed && (
         <>
           <p className={styles.success}>
@@ -221,6 +254,7 @@ export function PayableSection({
               ` (${moneyText(Math.abs(confirmed.difference))} ${confirmed.difference > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`}
             {confirmed.edited ? "; os títulos foram ajustados à mão." : "."}
           </p>
+          {confirmed.titles.length > 0 && (
           <div className={styles.tableWrap}>
             <table>
               <thead>
@@ -245,13 +279,15 @@ export function PayableSection({
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
       {!confirmed && !checkedIn && <p className={styles.warning}>Faça a conferência (check-in) antes do contas a pagar.</p>}
       {!confirmed && checkedIn && !payable.can_confirm && (
         <p className={styles.hint}>Você não tem permissão para lançar notas nesta filial.</p>
       )}
-      {payable.can_confirm && <PayableForm invoiceId={invoiceId} payable={payable} items={payable.items} />}
+      {payable.can_confirm && payable.no_finance && <NoFinanceForm invoiceId={invoiceId} />}
+      {payable.can_confirm && !payable.no_finance && <PayableForm invoiceId={invoiceId} payable={payable} items={payable.items} />}
     </section>
   );
 }

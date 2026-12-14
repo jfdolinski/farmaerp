@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -338,6 +339,29 @@ export class PurchaseInvoicesController {
     const reason = optionalText(asBody(rawBody), 'reason', 500);
     await this.database.withContext((client) =>
       client.query('SELECT app.discard_purchase_invoice($1, $2)', [invoiceId, reason]),
+    );
+    return { status: 'ok' };
+  }
+
+  /** Operação (cadastro de operações) de cada item da nota e o que ela faz no lançamento. */
+  @Get('purchase-invoices/:id/operations')
+  operations(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ o: unknown }>('SELECT app.purchase_invoice_operations($1) AS o', [invoiceId])).rows[0].o,
+    );
+  }
+
+  /** Escolhe à mão a operação de um item; sem operationId, volta para a do cadastro pelo CFOP. */
+  @Put('purchase-invoice-items/:id/operation')
+  @HttpCode(200)
+  async setItemOperation(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const itemId = requireUuid(id);
+    const raw = asBody(rawBody).operationId;
+    const operationId = raw === undefined || raw === null || raw === '' ? null : requireUuid(raw);
+    await this.database.withContext((client) =>
+      client.query('SELECT app.set_purchase_item_operation($1, $2)', [itemId, operationId]),
     );
     return { status: 'ok' };
   }

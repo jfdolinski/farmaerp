@@ -8,7 +8,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { CatalogKeyForm, type CatalogKeyRow } from "./catalog-keys";
-import { Operations, type OperationRow } from "./operations";
+import { type CfopEntryMapRow, Operations, type OperationRow } from "./operations";
 import { ReturnTaxForm, type ReturnTaxRow } from "./return-tax";
 import { FiscalTables, type TablesQuery } from "./tables";
 import {
@@ -98,7 +98,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
     tab === "devolucao" ? apiFetch<ReturnTaxRow[]>("/admin/fiscal/return-tax") : null,
     tab === "catalogo" ? apiFetch<{ configured: boolean; branches: CatalogKeyRow[] }>("/admin/catalog-keys") : null,
     tab === "operacoes"
-      ? apiFetch<{ can_manage: boolean; operations: OperationRow[] }>("/admin/fiscal/operations")
+      ? apiFetch<{ can_manage: boolean; operations: OperationRow[]; entry_map: CfopEntryMapRow[] }>("/admin/fiscal/operations")
       : null,
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/fiscal");
@@ -148,12 +148,12 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
           <>
             <p className={styles.hint}>
               Cada operação tem o nome que vai na nota como natureza da operação, os parâmetros que valem quando ela
-              for executada e os CFOP que fazem parte dela. Um CFOP pertence a uma única operação. Por enquanto este
-              cadastro é só consulta e preparo: as notas continuam seguindo as regras atuais do sistema. Confira os
-              CFOP com o contador.
+              for executada e os CFOP que fazem parte dela. Um CFOP pertence a uma única operação. A entrada de notas
+              de compra já segue este cadastro; as NF-e de devolução e transferência e a importação continuam com
+              as regras próprias. Confira os CFOP com o contador.
             </p>
             {!operations.ok && <ErrorNotice error={operations.error} />}
-            {operations.ok && <Operations rows={operations.data.operations} canManage={operations.data.can_manage} />}
+            {operations.ok && <Operations rows={operations.data.operations} map={operations.data.entry_map} canManage={operations.data.can_manage} />}
           </>
         )}
         {tab === "ncm" && <FiscalTables params={tables} canManage={can(user, "fiscal.manage")} />}

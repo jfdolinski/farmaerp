@@ -26,7 +26,7 @@ describe('notas de compra contra o banco real', () => {
   const sessions = new Map<string, string>();
 
   const newIp = () => `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
-  const call = (method: 'get' | 'post' | 'patch', path: string, email = ADMIN) =>
+  const call = (method: 'get' | 'post' | 'patch' | 'put', path: string, email = ADMIN) =>
     request(app.getHttpServer())
       [method](path)
       .set('X-Forwarded-For', newIp())
@@ -141,6 +141,40 @@ describe('notas de compra contra o banco real', () => {
     expect(finance.payables.weeks).toHaveLength(8);
     expect(codeOf(await call('get', '/admin/dashboard/finance?from=ontem&to=hoje').expect(422))).toBe('FA005');
     expect(codeOf(await call('get', `/admin/dashboard/finance?from=${today}&to=${today}&supplier=x`).expect(422))).toBe('FA005');
+  });
+
+  it('operação dos itens pela API: conversão do CFOP, escolha à mão e nota sem financeiro', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `OPER-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM DA OPERACAO', cfop: '6949' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const view = async () => (await call('get', `/admin/purchase-invoices/${id}/operations`).expect(200)).body as Json;
+    // Sobra de outra execução: sem conversão para o 6949.
+    await call('put', '/admin/fiscal/cfop-entry-map').send({ supplierCfop: '6949', entryCfop: null }).expect(200);
+    const first = await view();
+    expect(first.can_edit).toBe(true);
+    expect(first.items[0]).toMatchObject({ cfop: '6949', entry_cfop: null, operation_id: null, generates_finance: true });
+
+    await call('put', '/admin/fiscal/cfop-entry-map').send({ supplierCfop: '6949', entryCfop: '2102' }).expect(200);
+    expect((await view()).items[0]).toMatchObject({ entry_cfop: '2102', operation_name: 'COMPRA DE MERCADORIA', manual: false });
+    const map = ((await call('get', '/admin/fiscal/operations').expect(200)).body as Json).entry_map as Json[];
+    expect(map).toContainEqual({ supplier_cfop: '6949', entry_cfop: '2102' });
+    expect(codeOf(await call('put', '/admin/fiscal/cfop-entry-map').send({ supplierCfop: '1102', entryCfop: '2102' }).expect(422))).toBe('FA329');
+    expect(codeOf(await call('put', '/admin/fiscal/cfop-entry-map', OPERATOR).send({ supplierCfop: '6949', entryCfop: '2102' }).expect(403))).toBe('FA002');
+
+    // À mão: a transferência de entrada não gera financeiro, e a nota fica sem contas a pagar.
+    const transfer = (first.options as Json[]).find((o) => o.name === 'TRANSFERENCIA DE MERCADORIA')!;
+    const itemId = first.items[0].item_id as string;
+    await call('put', `/admin/purchase-invoice-items/${itemId}/operation`).send({ operationId: transfer.id }).expect(200);
+    expect((await view()).items[0]).toMatchObject({ operation_id: transfer.id, manual: true, generates_finance: false });
+    expect((await call('get', `/admin/purchase-invoices/${id}/payable`).expect(200)).body).toMatchObject({
+      invoice_total: 0, note_total: 20, excluded_total: 20, no_finance: true, suggestion: [] });
+    await call('put', `/admin/purchase-invoice-items/${itemId}/operation`).send({ operationId: null }).expect(200);
+    expect((await view()).items[0]).toMatchObject({ operation_name: 'COMPRA DE MERCADORIA', manual: false });
+    expect((await call('get', `/admin/purchase-invoices/${id}/payable`).expect(200)).body).toMatchObject({ invoice_total: 20, no_finance: false });
+
+    await call('put', `/admin/purchase-invoice-items/${itemId}/operation`).send({ operationId: 'x' }).expect(422);
+    expect(codeOf(await call('put', `/admin/purchase-invoice-items/${itemId}/operation`).send({ operationId: randomUUID() }).expect(422))).toBe('FA328');
+    await call('put', `/admin/purchase-invoice-items/${itemId}/operation`, OPERATOR).send({ operationId: null }).expect((r) => expect([403, 404]).toContain(r.status));
+    await call('put', '/admin/fiscal/cfop-entry-map').send({ supplierCfop: '6949', entryCfop: null }).expect(200);
   });
 
   it('atualização de preços pela API e margem e custo no cadastro do produto', async () => {

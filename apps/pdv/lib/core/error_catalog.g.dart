@@ -934,6 +934,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Retire o CFOP da outra operação antes de usá-lo nesta.',
     retryable: false,
   ),
+  'FA327': ErrorCatalogEntry(
+    code: 'FA327',
+    message: 'A operação do item só pode ser alterada antes do lançamento da nota.',
+    action: 'Para mudar a operação de uma nota lançada, estorne a nota, ajuste o item e lance de novo.',
+    retryable: false,
+  ),
+  'FA328': ErrorCatalogEntry(
+    code: 'FA328',
+    message: 'A operação escolhida não vale para este item.',
+    action: 'Escolha uma operação de entrada ativa do cadastro (Fiscal › Operações).',
+    retryable: false,
+  ),
+  'FA329': ErrorCatalogEntry(
+    code: 'FA329',
+    message: 'Os dados da conversão de CFOP são inválidos.',
+    action: 'O CFOP do fornecedor começa com 5, 6 ou 7 e o CFOP de entrada com 1, 2 ou 3, os dois com 4 dígitos.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
