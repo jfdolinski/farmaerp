@@ -1,13 +1,12 @@
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:print_share/print_share.dart';
-import 'package:win32/win32.dart';
 
 import 'home_screen.dart';
 import 'share_state.dart';
+import 'tray.dart';
 import 'windows_system.dart';
 
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0');
@@ -42,13 +41,8 @@ Future<void> main(List<String> args) async {
       startsWithWindows: Platform.isWindows ? startup : null,
     ),
   ));
-  // Na entrada do Windows o app abre minimizado na barra de tarefas.
-  if (Platform.isWindows && args.contains('--minimizado')) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => using((arena) {
-      final window = FindWindow('FLUTTER_RUNNER_WIN32_WINDOW'.toPcwstr(allocator: arena), null);
-      if (window.value.address != 0) ShowWindow(window.value, SW_MINIMIZE);
-    }));
-  }
+  // Perto do relógio: fechar a janela não para o compartilhamento. Na entrada do Windows, só o ícone.
+  if (Platform.isWindows) await TrayKeeper(onExit: server.stop).start(hidden: args.contains('--minimizado'));
 }
 
 class PrintServerApp extends StatelessWidget {

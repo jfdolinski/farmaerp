@@ -185,7 +185,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Computador ${state.name}, porta $printSharePort. O código vale para um PDV e muda sozinho depois de cada pareamento.',
+          'Computador ${state.name}, porta $printSharePort. O código vale para um PDV e muda sozinho depois de cada pareamento. '
+          'Fechar esta janela não para o compartilhamento: o Suri Impressão continua no ícone perto do relógio (para sair, clique nele com o botão direito).',
           style: const TextStyle(color: Tones.inkSoft),
         ),
         const SizedBox(height: 12),
