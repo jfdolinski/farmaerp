@@ -13,7 +13,8 @@ import {
   simulateDiscounts,
   SimulationState,
 } from "./actions";
-import { DISCOUNT_KINDS, PAYMENT_METHODS } from "./format";
+import { DISCOUNT_KINDS, PAYMENT_METHODS, promotionDefaults } from "./format";
+import { ProductPromotions } from "./product-promotions";
 import styles from "../terminais/page.module.css";
 
 const CATEGORY_LEVEL: Record<string, number> = { department: 1, category: 2, subcategory: 3 };
@@ -63,9 +64,17 @@ export function CreateDiscountForm({
   customerGroups: NamedOption[];
   agreements: NamedOption[];
 }) {
-  const [state, action, pending] = useActionState<DiscountFormState, FormData>(createDiscount, {});
-  const [kind, setKind] = useState("product");
-  const [level, setLevel] = useState("store_default");
+  const [name, setName] = useState("");
+  // O nome fica fora do formulário (vale também para a tabela por produto): limpa ao criar.
+  const [state, action, pending] = useActionState<DiscountFormState, FormData>(async (previous, data) => {
+    const result = await createDiscount(previous, data);
+    if (result.done) setName("");
+    return result;
+  }, {});
+  // Padrões do novo desconto: promoção exclusiva, por produto, na rede, de hoje ao fim do mês.
+  const [kind, setKind] = useState("promotion");
+  const [level, setLevel] = useState("product");
+  const [period] = useState(() => promotionDefaults(new Date()));
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state.done) form.current?.reset();
@@ -74,98 +83,15 @@ export function CreateDiscountForm({
   const groupKind = GROUP_KIND[level];
 
   return (
-    <form
-      ref={form}
-      action={action}
-      onSubmit={keepValues(action)}
-      onReset={() => {
-        setKind("product");
-        setLevel("store_default");
-      }}
-      className={styles.stack}
-    >
+    <div className={styles.stack}>
       <div className={styles.inline}>
         <label>
           Nome (aparece no caixa)
-          <input name="name" required maxLength={80} size={28} />
+          <input name="name" form="discount-form" required maxLength={80} size={Math.max(28, name.length + 2)} value={name} onChange={(event) => setName(event.target.value)} />
         </label>
-        <label>
-          Tipo
-          <select name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-            {DISCOUNT_KINDS.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Combina
-          <select name="stacking" defaultValue="cumulative">
-            <option value="cumulative">Acumulável (soma com os outros)</option>
-            <option value="exclusive">Exclusiva (vale sozinha, se der mais)</option>
-          </select>
-        </label>
-      </div>
-      <p className={styles.hint}>{DISCOUNT_KINDS.find((item) => item.code === kind)?.hint}</p>
-      <div className={styles.inline}>
-        {kind === "buy_x_pay_y" ? (
-          <>
-            <label>
-              Leve
-              <input name="buyQuantity" inputMode="numeric" required size={4} />
-            </label>
-            <label>
-              Pague
-              <input name="payQuantity" inputMode="numeric" required size={4} />
-            </label>
-          </>
-        ) : (
-          <label>
-            Desconto (%)
-            <input name="percent" inputMode="decimal" required size={6} />
-          </label>
-        )}
-        {kind === "quantity" && (
-          <label>
-            A partir da unidade
-            <input name="minQuantity" inputMode="numeric" required size={4} placeholder="2" />
-          </label>
-        )}
-        {kind === "payment_method" && (
-          <label>
-            Forma de pagamento
-            <select name="paymentMethod" required defaultValue="">
-              <option value="" disabled>
-                Selecione
-              </option>
-              {Object.entries(PAYMENT_METHODS).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {kind === "customer_group" && <Choose name="customerGroupId" label="Grupo de clientes" options={customerGroups} />}
-        {kind === "agreement" && <Choose name="agreementId" label="Convênio" options={agreements} />}
-        {kind === "cart_total" && (
-          <label>
-            Compra a partir de (R$)
-            <input name="minTotal" inputMode="decimal" required size={8} />
-          </label>
-        )}
-        {kind === "coupon" && (
-          <label>
-            Código do cupom
-            <input name="coupon" required maxLength={20} size={12} pattern="[A-Za-z0-9]{3,20}" />
-          </label>
-        )}
-      </div>
-      <div className={styles.inline}>
         <label>
           Vale para
-          <select name="level" value={level} onChange={(event) => setLevel(event.target.value)}>
+          <select name="level" form="discount-form" value={level} onChange={(event) => setLevel(event.target.value)}>
             {LEVELS.map((item) => (
               <option key={item.code} value={item.code}>
                 {item.code === "store_default" ? "Todos os produtos" : item.label}
@@ -173,65 +99,148 @@ export function CreateDiscountForm({
             ))}
           </select>
         </label>
-        {level === "product" && (
-          <label>
-            Código ou código de barras
-            <input name="productLookup" required maxLength={30} />
-          </label>
-        )}
-        {level === "manufacturer" && <Choose name="manufacturerId" label="Fabricante" options={manufacturers} />}
-        {categoryLevel && (
-          <Choose
-            key={level}
-            name="categoryId"
-            label={LEVELS.find((item) => item.code === level)?.label ?? ""}
-            options={categories.filter((item) => item.level === categoryLevel).map((item) => ({ id: item.id, name: categoryLabel(item, categories) }))}
-          />
-        )}
-        {groupKind && (
-          <Choose
-            key={level}
-            name="productGroupId"
-            label={LEVELS.find((item) => item.code === level)?.label ?? ""}
-            options={groups.filter((item) => item.kind === groupKind)}
-          />
-        )}
-        <label>
-          Onde
-          <select name="branchId" defaultValue="">
-            <option value="">Rede inteira</option>
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
-      <div className={styles.inline}>
-        <label>
-          Início
-          <input type="date" name="validFrom" />
-        </label>
-        <label>
-          Fim{kind === "promotion" ? "" : " (opcional)"}
-          <input type="date" name="validTo" required={kind === "promotion"} />
-        </label>
-        <label>
-          Motivo
-          <input name="reason" maxLength={500} size={30} />
-        </label>
-        <button type="submit" disabled={pending}>
-          Criar desconto
-        </button>
-      </div>
-      <ErrorNotice error={state.error} />
-      {state.done && (
-        <p className={styles.success} role="status">
-          Desconto criado. Chega aos PDVs na próxima sincronização.
-        </p>
+      {level === "product" ? (
+        <ProductPromotions name={name} branches={branches} />
+      ) : (
+        <form
+          id="discount-form"
+          ref={form}
+          action={action}
+          onSubmit={keepValues(action)}
+          onReset={() => setKind("promotion")}
+          className={styles.stack}
+        >
+          <div className={styles.inline}>
+            <label>
+              Tipo
+              <select name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
+                {DISCOUNT_KINDS.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Combina
+              <select name="stacking" defaultValue="exclusive">
+                <option value="cumulative">Acumulável (soma com os outros)</option>
+                <option value="exclusive">Exclusiva (vale sozinha, se der mais)</option>
+              </select>
+            </label>
+          </div>
+          <p className={styles.hint}>{DISCOUNT_KINDS.find((item) => item.code === kind)?.hint}</p>
+          <div className={styles.inline}>
+            {kind === "buy_x_pay_y" ? (
+              <>
+                <label>
+                  Leve
+                  <input name="buyQuantity" inputMode="numeric" required size={4} />
+                </label>
+                <label>
+                  Pague
+                  <input name="payQuantity" inputMode="numeric" required size={4} />
+                </label>
+              </>
+            ) : (
+              <label>
+                Desconto (%)
+                <input name="percent" inputMode="decimal" required size={6} />
+              </label>
+            )}
+            {kind === "quantity" && (
+              <label>
+                A partir da unidade
+                <input name="minQuantity" inputMode="numeric" required size={4} placeholder="2" />
+              </label>
+            )}
+            {kind === "payment_method" && (
+              <label>
+                Forma de pagamento
+                <select name="paymentMethod" required defaultValue="">
+                  <option value="" disabled>
+                    Selecione
+                  </option>
+                  {Object.entries(PAYMENT_METHODS).map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {kind === "customer_group" && <Choose name="customerGroupId" label="Grupo de clientes" options={customerGroups} />}
+            {kind === "agreement" && <Choose name="agreementId" label="Convênio" options={agreements} />}
+            {kind === "cart_total" && (
+              <label>
+                Compra a partir de (R$)
+                <input name="minTotal" inputMode="decimal" required size={8} />
+              </label>
+            )}
+            {kind === "coupon" && (
+              <label>
+                Código do cupom
+                <input name="coupon" required maxLength={20} size={12} pattern="[A-Za-z0-9]{3,20}" />
+              </label>
+            )}
+          </div>
+          <div className={styles.inline}>
+            {level === "manufacturer" && <Choose name="manufacturerId" label="Fabricante" options={manufacturers} />}
+            {categoryLevel && (
+              <Choose
+                key={level}
+                name="categoryId"
+                label={LEVELS.find((item) => item.code === level)?.label ?? ""}
+                options={categories.filter((item) => item.level === categoryLevel).map((item) => ({ id: item.id, name: categoryLabel(item, categories) }))}
+              />
+            )}
+            {groupKind && (
+              <Choose
+                key={level}
+                name="productGroupId"
+                label={LEVELS.find((item) => item.code === level)?.label ?? ""}
+                options={groups.filter((item) => item.kind === groupKind)}
+              />
+            )}
+            <label>
+              Onde
+              <select name="branchId" defaultValue="">
+                <option value="">Rede inteira</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className={styles.inline}>
+            <label>
+              Início
+              <input type="date" name="validFrom" defaultValue={period.start} />
+            </label>
+            <label>
+              Fim{kind === "promotion" ? "" : " (opcional)"}
+              <input type="date" name="validTo" required={kind === "promotion"} defaultValue={period.end} />
+            </label>
+            <label>
+              Motivo (opcional)
+              <input name="reason" maxLength={500} size={30} />
+            </label>
+            <button type="submit" disabled={pending}>
+              Criar desconto
+            </button>
+          </div>
+          <ErrorNotice error={state.error} />
+          {state.done && (
+            <p className={styles.success} role="status">
+              Desconto criado. Chega aos PDVs na próxima sincronização.
+            </p>
+          )}
+        </form>
       )}
-    </form>
+    </div>
   );
 }
 

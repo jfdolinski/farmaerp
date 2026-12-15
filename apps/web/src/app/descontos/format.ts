@@ -123,3 +123,39 @@ export function discountText(row: DiscountRow): string {
       return percent(row.percent ?? 0);
   }
 }
+
+/** Dia (aaaa-mm-dd) no horário de Brasília. */
+function brasiliaDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+}
+
+/** Padrões do novo desconto por produto: Exclusiva, rede inteira, de hoje ao último dia do mês. */
+export function promotionDefaults(now: Date) {
+  const today = brasiliaDay(now);
+  const [year, month] = today.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    stacking: "exclusive",
+    branchId: "",
+    start: today,
+    end: `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`,
+    reason: "",
+  };
+}
+
+/** Número digitado com vírgula ou ponto ("1.234,56", "7,5", "10"). Vazio ou inválido: null. */
+export function readDecimal(raw: string): number | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const normal = text.includes(",") ? text.replaceAll(".", "").replace(",", ".") : text;
+  if (!/^\d+(\.\d+)?$/.test(normal)) return null;
+  return Number(normal);
+}
+
+/** Preço final da promoção: percentual sobre o preço atual ou o próprio preço promocional. */
+export function promotionFinalPrice(price: number | null, mode: "percent" | "price", value: number | null): number | null {
+  if (value === null || value <= 0) return null;
+  if (mode === "price") return value;
+  if (price === null || value > 100) return null;
+  return Math.round(price * (100 - value)) / 100;
+}

@@ -77,6 +77,51 @@ export async function createDiscount(_previous: DiscountFormState, form: FormDat
   return { done: true };
 }
 
+export interface DiscountProduct {
+  id: string;
+  code: number;
+  name: string;
+  barcode: string | null;
+  /** Preço da rede (vazio: sem preço cadastrado). */
+  price: number | null;
+}
+
+/** Produto do novo desconto, pelo código ou pelo código de barras. Vazio: não achou. */
+export async function findDiscountProduct(code: string): Promise<{ error?: ApiError; product?: DiscountProduct | null }> {
+  const result = await apiFetch<{ product: DiscountProduct | null }>(`/admin/discount-rules/product?codigo=${encodeURIComponent(code)}`);
+  if (!result.ok) return handleFailure(result.error);
+  return { product: result.data.product };
+}
+
+export interface ProductPromotionRow {
+  productId: string;
+  percent: number | null;
+  promoPrice: number | null;
+  stacking: string;
+  branchId: string | null;
+  start: string;
+  end: string;
+  reason: string | null;
+}
+
+export interface ProductPromotionResult {
+  error?: ApiError;
+  created?: number;
+  /** Linhas recusadas (contadas a partir de 1, na ordem enviada): nada foi gravado. */
+  errors?: { line: number; code: string; message: string }[];
+}
+
+/** Novo desconto por produto: uma promoção por linha, tudo ou nada. */
+export async function createProductPromotions(name: string, rows: ProductPromotionRow[]): Promise<ProductPromotionResult> {
+  const result = await apiFetch<{ created: number; errors: { line: number; code: string; message: string }[] }>(
+    "/admin/discount-rules/products",
+    { method: "POST", body: { name, rows } },
+  );
+  if (!result.ok) return handleFailure(result.error);
+  if (result.data.created > 0) refresh();
+  return { created: result.data.created, errors: result.data.errors };
+}
+
 /** Exclui (encerra) os descontos marcados: tudo ou nada. Eles saem do caixa e ficam no histórico. */
 export async function endDiscounts(ids: string[]): Promise<{ error?: ApiError; ended?: number }> {
   const result = await apiFetch<{ ended: number }>("/admin/discount-rules/end", { method: "POST", body: { ids } });

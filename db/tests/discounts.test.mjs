@@ -539,6 +539,73 @@ describe('importação de promoções por planilha', () => {
   });
 });
 
+describe('novo desconto por produto em lote (retaguarda)', () => {
+  const day = (offset = 0) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
+  const lookup = (user, code) => readAs(user, 'SELECT app.discount_product($1) AS r', [code]).then((rows) => rows[0].r);
+  const createAs = (actor, name, rows) => committed(actor, (client) => client.query(
+    'SELECT app.create_product_promotions($1, $2::jsonb) AS r', [name, JSON.stringify(rows)],
+  ).then((r) => r.rows[0].r));
+  const rulesOf = (productId) => ownerPool.query(
+    'SELECT * FROM discount_rule WHERE product_id = $1 AND deleted_at IS NULL ORDER BY created_at, id', [productId],
+  ).then((r) => r.rows);
+
+  it('acha o produto pelo código de barras ou pelo código, com o preço da rede; desconhecido volta vazio', async () => {
+    const item = await product();
+    expect(await lookup(a.admin, item.barcode)).toMatchObject({ id: item.id, barcode: item.barcode, price: 10 });
+    expect(await lookup(a.admin, String(item.code))).toMatchObject({ id: item.id, code: Number(item.code) });
+    expect(await lookup(a.admin, '0000000000000')).toBeNull();
+    expect(await lookup(b.admin, item.barcode)).toBeNull();
+  });
+
+  it('grava uma promoção por produto: percentual ou preço promocional, combina, filial, período e motivo', async () => {
+    const first = await product();
+    const second = await product();
+    const result = await createAs(a.admin, 'Promoção de dezembro', [
+      { line: 1, productId: first.id, percent: 15, stacking: 'exclusive', branchId: null, start: day(0), end: day(10), reason: '' },
+      { line: 2, productId: second.id, promoPrice: 7.5, stacking: 'cumulative', branchId: a.branch1.id, start: day(1), end: day(5), reason: 'Ponta de gôndola' },
+    ]);
+    expect(result).toEqual({ created: 2, errors: [] });
+    const [one] = await rulesOf(first.id);
+    expect(one).toMatchObject({ name: 'Promoção de dezembro', kind: 'promotion', level: 'product', branch_id: null, stacking: 'exclusive', promo_price: null, reason: null });
+    expect(Number(one.percent)).toBe(15);
+    const brt = (value) => new Date(new Date(value).getTime() - 3 * 3600_000).toISOString();
+    expect(brt(one.valid_from)).toBe(`${day(0)}T00:00:00.000Z`);
+    expect(brt(one.valid_to)).toBe(`${day(11)}T00:00:00.000Z`);
+    const [two] = await rulesOf(second.id);
+    expect(two).toMatchObject({ branch_id: a.branch1.id, stacking: 'cumulative', percent: null, reason: 'Ponta de gôndola' });
+    expect(Number(two.promo_price)).toBe(7.5);
+  });
+
+  it('tudo ou nada: com uma linha errada nada é gravado, e cada erro volta com a linha', async () => {
+    const good = await product();
+    const other = await product();
+    const base = { stacking: 'exclusive', branchId: null, start: day(0), end: day(5) };
+    const result = await createAs(a.admin, 'Promoção', [
+      { ...base, line: 1, productId: good.id, percent: 10 },
+      { ...base, line: 2, productId: uuidV7(), percent: 10 },
+      { ...base, line: 3, productId: other.id, percent: 10, promoPrice: 5 },
+      { ...base, line: 4, productId: other.id, percent: 10, start: day(5), end: day(1) },
+      { ...base, line: 5, productId: other.id, percent: 10, start: day(-10), end: day(-1) },
+      { ...base, line: 6, productId: other.id, percent: 150 },
+    ]);
+    expect(result.created).toBe(0);
+    expect(result.errors.map((e) => [e.line, e.sqlstate])).toEqual([
+      [2, 'FA563'], [3, 'FA005'], [4, 'FA565'], [5, 'FA566'], [6, '23514'],
+    ]);
+    expect(result.errors[4].constraint).toBe('discount_rule_percent_check');
+    expect(await rulesOf(good.id)).toHaveLength(0);
+  });
+
+  it('sem permissão de regras na filial não grava; lista vazia é recusada', async () => {
+    const item = await product();
+    const row = { line: 1, productId: item.id, percent: 10, stacking: 'exclusive', branchId: a.branch1.id, start: day(0), end: day(3) };
+    expect((await createAs(operator, 'Promoção', [row])).errors.map((e) => e.sqlstate)).toEqual(['FA002']);
+    expect((await createAs(a.admin, 'Promoção', [{ ...row, branchId: b.branch1.id }])).errors.map((e) => e.sqlstate)).toEqual(['FA002']);
+    await expect(createAs(a.admin, 'Promoção', [])).rejects.toSatisfy(hasCode('FA005'));
+    expect(await rulesOf(item.id)).toHaveLength(0);
+  });
+});
+
 describe('grade de descontos (retaguarda)', () => {
   const page = (user, filter = {}) => readAs(user, 'SELECT app.discount_rule_page($1::jsonb) AS r', [JSON.stringify(filter)]).then((rows) => rows[0].r);
   const endMany = (user, ids) => committed(user, (client) => client.query('SELECT app.end_discount_rules($1::uuid[]) AS n', [ids]).then((r) => r.rows[0].n));
