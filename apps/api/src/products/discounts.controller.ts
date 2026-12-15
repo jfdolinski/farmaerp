@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { codeFromDbError, FALLBACK_CODE, getError } from '@farmaerp/error-catalog';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, Body, optionalInstant, optionalText, requireText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
@@ -36,6 +37,34 @@ function optionalUuid(body: Body, field: string): string | null {
 }
 
 const LINE_LIMIT = 50;
+
+/** Até quantos produtos o novo desconto por produto grava de uma vez. */
+const PROMOTION_ROWS = 500;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Linha do novo desconto por produto: o banco confere o resto (período, valores, permissão). */
+function promotionRows(value: unknown) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > PROMOTION_ROWS) throw new AppError('FA005');
+  return value.map((raw, index) => {
+    const item = asBody(raw);
+    const start = requireText(item, 'start', 10);
+    const end = requireText(item, 'end', 10);
+    const stacking = requireText(item, 'stacking', 20);
+    if (!DAY.test(start) || !DAY.test(end) || !['cumulative', 'exclusive'].includes(stacking)) throw new AppError('FA005');
+    return {
+      line: index + 1,
+      productId: requireUuid(item.productId),
+      percent: optionalNumber(item, 'percent', 4),
+      promoPrice: optionalNumber(item, 'promoPrice', 2),
+      stacking,
+      branchId: optionalUuid(item, 'branchId'),
+      start,
+      end,
+      reason: optionalText(item, 'reason', 500),
+    };
+  });
+}
 
 /** Filtros da grade de descontos; o banco valida o conteúdo de cada um. */
 const PAGE_FILTERS = [
@@ -132,6 +161,39 @@ export class DiscountsController {
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ id: string }>('SELECT app.create_discount_rule($1::jsonb) AS id', [JSON.stringify(data)]);
       return { id: rows[0].id };
+    });
+  }
+
+  /** Produto do novo desconto, pelo código ou pelo código de barras, com o preço da rede. */
+  @Get('discount-rules/product')
+  product(@Query('codigo') code?: string) {
+    if (typeof code !== 'string' || code.trim() === '' || code.length > 30) throw new AppError('FA005');
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: unknown }>('SELECT app.discount_product($1) AS r', [code]);
+      return { product: rows[0].r ?? null };
+    });
+  }
+
+  /** Novo desconto por produto: uma promoção por linha, tudo ou nada. Erros voltam com a linha. */
+  @Post('discount-rules/products')
+  @HttpCode(200)
+  createProducts(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const name = requireText(body, 'name', 80);
+    const rows = promotionRows(body.rows);
+    return this.database.withContext(async (client) => {
+      const { rows: found } = await client.query<{ r: { created: number; errors: { line: number; sqlstate: string; constraint: string | null }[] } }>(
+        'SELECT app.create_product_promotions($1, $2::jsonb) AS r',
+        [name, JSON.stringify(rows)],
+      );
+      const result = found[0].r;
+      return {
+        created: result.created,
+        errors: result.errors.map((error) => {
+          const entry = getError(codeFromDbError({ code: error.sqlstate, constraint: error.constraint ?? undefined }) ?? FALLBACK_CODE);
+          return { line: error.line, code: entry.code, message: entry.message };
+        }),
+      };
     });
   }
 

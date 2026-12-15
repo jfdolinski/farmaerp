@@ -126,6 +126,27 @@ describe('descontos automáticos contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/customer-groups/${group}/delete`).expect(404))).toBe('FA006');
   });
 
+  it('novo desconto por produto: acha pelo código de barras e grava a lista de uma vez, com o erro na linha', async () => {
+    const barcode = await newProduct();
+    const found = (await call('get', `/admin/discount-rules/product?codigo=${barcode}`).expect(200)).body as Json;
+    expect(found.product).toMatchObject({ barcode });
+    expect((await call('get', '/admin/discount-rules/product?codigo=0000000000000').expect(200)).body).toEqual({ product: null });
+    expect(codeOf(await call('get', '/admin/discount-rules/product').expect(422))).toBe('FA005');
+
+    const day = (offset: number) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
+    const row = { productId: found.product.id, stacking: 'exclusive', branchId: null, start: day(0), end: day(5) };
+    const bad = (await call('post', '/admin/discount-rules/products')
+      .send({ name: 'Promoção de teste', rows: [{ ...row, promoPrice: 5 }, { ...row, percent: 10, start: day(5), end: day(1) }] })
+      .expect(200)).body as Json;
+    expect(bad).toEqual({ created: 0, errors: [{ line: 2, code: 'FA565', message: expect.any(String) }] });
+
+    const done = (await call('post', '/admin/discount-rules/products')
+      .send({ name: 'Promoção de teste', rows: [{ ...row, promoPrice: 5 }] })
+      .expect(200)).body as Json;
+    expect(done).toEqual({ created: 1, errors: [] });
+    expect(codeOf(await call('post', '/admin/discount-rules/products').send({ name: 'x', rows: [{ ...row, start: '15/12/2026' }] }).expect(422))).toBe('FA005');
+  });
+
   it('grade: página filtrada com os dados do produto e encerramento de vários de uma vez', async () => {
     const barcode = await newProduct();
     const mark = randomBytes(4).toString('hex');
