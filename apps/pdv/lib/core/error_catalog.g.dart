@@ -3109,7 +3109,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA837': ErrorCatalogEntry(
     code: 'FA837',
     message: 'Confira os parâmetros do crediário.',
-    action: 'Multa até 2%, juros até 10% ao mês, de 1 a 24 parcelas, fechamento e vencimento entre os dias 1 e 28, intervalo de 7 a 90 dias, bloqueio de 1 a 365 dias e fator do limite de 0,1 a 10.',
+    action: 'Multa até 2%, juros até 10% ao mês, de 1 a 24 parcelas, fechamento e vencimento entre os dias 1 e 28, intervalo de 7 a 90 dias, bloqueio a partir de 1 dia e fator do limite de 0,1 a 10.',
     retryable: false,
   ),
   'FA838': ErrorCatalogEntry(
