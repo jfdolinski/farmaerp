@@ -7482,6 +7482,24 @@
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
-    "dbConstraints": []
+    "dbConstraints": [
+      "customer_legacy_link_code_check",
+      "legacy_credit_sale_note_check",
+      "legacy_credit_sale_customer_code_check",
+      "legacy_credit_sale_total_check",
+      "legacy_credit_sale_item_line_check",
+      "legacy_credit_sale_item_code_check",
+      "legacy_credit_sale_item_quantity_check",
+      "legacy_credit_sale_item_unit_price_check",
+      "legacy_credit_sale_item_total_check",
+      "credit_installment_source_check",
+      "customer_legacy_link_id_uuid_v7_check",
+      "legacy_credit_sale_id_uuid_v7_check",
+      "legacy_credit_sale_item_id_uuid_v7_check",
+      "customer_legacy_link_key",
+      "legacy_credit_sale_note_key",
+      "legacy_credit_sale_item_line_key",
+      "credit_installment_legacy_sale_key"
+    ]
   }
 }
