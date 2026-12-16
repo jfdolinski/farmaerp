@@ -38,6 +38,7 @@ import 'sync/sync_service.dart';
 import 'terminal/terminal_api.dart';
 import 'terminal/terminal_controller.dart';
 import 'terminal/terminal_screen.dart';
+import 'ui/fit_screen.dart';
 import 'ui/table_layout.dart';
 import 'ui/caps.dart';
 import 'ui/login_image.dart';
@@ -458,7 +459,9 @@ class FarmaErpPdvApp extends StatelessWidget {
         final layouts = tableLayouts;
         final tables = layouts == null ? base : PdvTableLayouts(store: layouts, child: base);
         final ready = updateReady;
-        final content = ready == null ? tables : UpdateBanner(readyVersion: ready, child: tables);
+        final banner = ready == null ? tables : UpdateBanner(readyVersion: ready, child: tables);
+        // Tela pequena: o PDV inteiro é reduzido por igual até caber (ver FitScreen).
+        final content = FitScreen(child: banner);
         return settings == null ? content : settings.apply(context, content);
       },
       home: pos == null || database == null
