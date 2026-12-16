@@ -161,7 +161,7 @@ export function AdjustmentList({ row }: { row: PayableRow }) {
         const after = adjustmentsText(item);
         return (
           <li key={item.id}>
-            {dateText(item.created_at.slice(0, 10))}, {item.user_name}: {before || "sem ajuste"} → {after || "sem ajuste"}
+            {new Date(item.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}, {item.user_name}: {before || "sem ajuste"} → {after || "sem ajuste"}
             {item.reason && `. ${item.reason}`}
           </li>
         );
