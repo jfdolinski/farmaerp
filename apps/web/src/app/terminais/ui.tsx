@@ -64,9 +64,11 @@ export interface Installer {
 export function AddTerminal({
   branches,
   installer,
+  printServer,
 }: {
   branches: { id: string; name: string }[];
   installer: Installer | null;
+  printServer: Installer | null;
 }) {
   const [lookup, lookupAction, lookingUp] = useActionState<LookupState, FormData>(
     lookupPairing,
@@ -105,6 +107,16 @@ export function AddTerminal({
       ) : (
         <p className={styles.hint}>
           O instalador do PDV ainda não está disponível: peça para liberar uma versão em Versões.
+        </p>
+      )}
+      {printServer && (
+        <p className={styles.hint}>
+          Impressoras num computador só, para todos os PDVs da loja?{" "}
+          <a href="/terminais/suri-impressao" className={styles.download}>
+            Baixar o Suri Impressão (Windows)
+          </a>{" "}
+          versão {printServer.version}, {Math.ceil(printServer.size / 1024 / 1024)} MB. Instale no computador das
+          impressoras e, no PDV, escolha em Impressora o servidor de impressão da loja.
         </p>
       )}
       <p className={styles.hint}>

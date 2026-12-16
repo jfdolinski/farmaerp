@@ -149,6 +149,27 @@ describe('versões do PDV', () => {
     expect((await file())?.version).not.toBe(w(1));
   });
 
+  it('Suri Impressão: só Windows; o app instalado vê a versão liberada mais nova, com a assinatura', async () => {
+    const file = () => run(async () => {}, 'SELECT app.public_print_server_file() AS r').then((r) => r[0].r);
+    const w = (patch) => `9996.${major}.${patch}`;
+    const server = (version) => ({ app: 'print_server', platform: 'windows', fileName: `Suri-Impressao-Setup-${version}.exe` });
+    await expect(publish(w(1), { app: 'print_server', platform: 'android' })).rejects.toThrow();
+    const older = await publish(w(1), server(w(1)));
+    const newer = await publish(w(2), server(w(2)));
+    try {
+      expect((await file())?.version).not.toBe(w(2));
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [older, 'general']);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [newer, 'general']);
+      const found = await file();
+      expect(found).toMatchObject({ app: 'print_server', platform: 'windows', version: w(2), fileName: `Suri-Impressao-Setup-${w(2)}.exe`, size: 1234 });
+      expect(found.signature).toMatch(/^[A-Za-z0-9+/]{86}==$/);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [newer, 'withdrawn']);
+      expect((await file()).version).toBe(w(1));
+    } finally {
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [older, 'withdrawn']);
+    }
+  });
+
   it('terminal bloqueado não consulta', async () => {
     await ownerPool.query("UPDATE terminal SET status = 'blocked' WHERE id = $1", [b.terminal1.id]);
     await expect(check(b.terminal1)).rejects.toThrow();

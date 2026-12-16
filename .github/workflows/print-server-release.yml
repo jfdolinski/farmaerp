@@ -1,0 +1,101 @@
+# Versão do Suri Impressão (servidor de impressão da loja, Windows): gera o instalador, assina e
+# publica na homologação. A liberação para as lojas é em /plataforma/versoes; o app instalado se
+# atualiza sozinho com a versão liberada.
+#
+# Roda sozinho quando uma mudança em apps/print_server ou packages/print_share chega à main: a
+# versão é a seguinte à última tag print-server-v* (a primeira é 0.1.0), e a tag nova é criada aqui
+# mesmo. Em PR que muda o instalador ou esta esteira, só gera o instalador (para conferir), sem
+# publicar.
+name: Versão do Suri Impressão
+
+on:
+  push:
+    tags: ['print-server-v*']
+    branches: [main]
+    paths: ['apps/print_server/**', 'packages/print_share/**', '.github/workflows/print-server-release.yml']
+  pull_request:
+    paths: ['apps/print_server/installer/**', 'apps/print_server/tool/**', '.github/workflows/print-server-release.yml']
+  workflow_dispatch:
+
+permissions:
+  # Escrita só para criar a tag da versão publicada sozinha.
+  contents: write
+
+concurrency:
+  group: print-server-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Instalador Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+      - name: Versão
+        id: version
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if ($env:REF_TYPE -eq 'tag') { $version = $env:REF_NAME.Substring(14) }
+          elseif ($env:EVENT -eq 'pull_request') { $version = '0.0.1' }
+          else {
+            if ($env:REF -ne 'refs/heads/main') { throw "A publicação automática só roda na main (recebido: $env:REF)." }
+            git fetch --tags --force --quiet
+            $last = git tag --list 'print-server-v*' |
+              Where-Object { $_ -match '^print-server-v\d{1,4}\.\d{1,4}\.\d{1,4}$' } |
+              ForEach-Object { [version]$_.Substring(14) } | Sort-Object | Select-Object -Last 1
+            $version = if ($last) { "$($last.Major).$($last.Minor).$($last.Build + 1)" } else { '0.1.0' }
+            "automatic=true" >> $env:GITHUB_OUTPUT
+          }
+          if ($version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "Versão inválida: $version" }
+          "value=$version" >> $env:GITHUB_OUTPUT
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Testes
+        working-directory: apps/print_server
+        run: |
+          flutter pub get
+          flutter test
+      - name: Instalador
+        working-directory: apps/print_server
+        shell: pwsh
+        run: ./tool/build-installer.ps1 -Version ${{ steps.version.outputs.value }} -ApiUrl $env:API_URL -AppEnv homologation
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Suri-Impressao-Setup-${{ steps.version.outputs.value }}
+          path: apps/print_server/build/installer/Suri-Impressao-Setup-${{ steps.version.outputs.value }}.exe
+          retention-days: 30
+      - name: Tag da versão automática
+        if: steps.version.outputs.automatic == 'true'
+        shell: pwsh
+        run: |
+          git tag "print-server-v${{ steps.version.outputs.value }}" $env:GITHUB_SHA
+          git push origin "print-server-v${{ steps.version.outputs.value }}"
+      - name: Publicar na homologação
+        if: github.ref_type == 'tag' || steps.version.outputs.automatic == 'true'
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          RELEASE_UPLOAD_TOKEN: ${{ secrets.RELEASE_UPLOAD_TOKEN }}
+          RELEASE_API_URL: ${{ env.API_URL }}
+          RELEASE_NOTES: ${{ github.event.head_commit.message }}
+        run: node scripts/release/publish-release.mjs "apps/print_server/build/installer/Suri-Impressao-Setup-${{ steps.version.outputs.value }}.exe" ${{ steps.version.outputs.value }} windows print_server

@@ -994,6 +994,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O comprovante foi salvo em PDF. Em Impressora, abra o servidor de impressão da loja, pareie de novo ou escolha outra impressora.',
     retryable: false,
   ),
+  'FA337': ErrorCatalogEntry(
+    code: 'FA337',
+    message: 'O Suri Impressão ainda não está disponível para baixar.',
+    action: 'Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.',
+    retryable: true,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

@@ -30,9 +30,18 @@ const MAX_SIZE = 500 * 1024 * 1024;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const PLATFORMS = new Set(['windows', 'linux']);
-/** O que cada app publica: o PDV no computador; a tela do cliente (tablet) e o Suri Equipe (celular), no Android. */
+/**
+ * O que cada app publica: o PDV no computador; a tela do cliente (tablet) e o Suri Equipe (celular), no
+ * Android; o Suri Impressão (servidor de impressão da loja), no Windows.
+ */
 const ANDROID = new Set(['android']);
-const APP_PLATFORMS: Record<string, ReadonlySet<string>> = { pdv: PLATFORMS, customer_display: ANDROID, staff: ANDROID };
+const WINDOWS = new Set(['windows']);
+const APP_PLATFORMS: Record<string, ReadonlySet<string>> = {
+  pdv: PLATFORMS,
+  customer_display: ANDROID,
+  staff: ANDROID,
+  print_server: WINDOWS,
+};
 const REPORTS = new Set(['downloaded', 'applied', 'rolled_back', 'failed']);
 
 /** Pasta das versões (volume da VPS). Sem ela, o envio e o download ficam desligados. */
@@ -132,19 +141,22 @@ interface PublicApk {
   fileName: string;
   size: number;
   sha256: string;
+  /** Só o Suri Impressão: o app confere a assinatura antes de instalar. */
+  signature?: string;
 }
 
 /**
- * Download de um app Android sem login (a tela do cliente e o Suri Equipe): a versão liberada mais
- * nova. O APK não tem segredo nem dado de cliente.
+ * Download de um app sem login (a tela do cliente e o Suri Equipe, no Android; o Suri Impressão, no
+ * Windows): a versão liberada mais nova. O arquivo não tem segredo nem dado de cliente.
  */
-abstract class PublicApkDownload {
+abstract class PublicAppDownload {
   /** Função do banco que devolve a versão liberada. */
   protected abstract readonly source: string;
   /** Erro do catálogo quando ainda não há versão liberada. */
   protected abstract readonly missing: string;
   protected abstract readonly title: string;
   protected abstract readonly downloadName: string;
+  protected readonly contentType: string = 'application/vnd.android.package-archive';
 
   constructor(protected readonly database: DatabaseService) {}
 
@@ -160,7 +172,7 @@ abstract class PublicApkDownload {
   async version() {
     const info = await this.info();
     if (!info) throw new AppError(this.missing);
-    return { version: info.version, size: info.size, sha256: info.sha256 };
+    return { version: info.version, size: info.size, sha256: info.sha256, ...(info.signature ? { signature: info.signature } : {}) };
   }
 
   @Get()
@@ -187,7 +199,7 @@ abstract class PublicApkDownload {
           acceptRanges: true,
           cacheControl: false,
           headers: {
-            'Content-Type': 'application/vnd.android.package-archive',
+            'Content-Type': this.contentType,
             'Content-Disposition': `attachment; filename="${this.downloadName}"`,
             'Cache-Control': 'no-store',
           },
@@ -200,7 +212,7 @@ abstract class PublicApkDownload {
 
 /** Download do app da tela do cliente, aberto pelo QR Code do PDV no navegador do tablet (sem login). */
 @Controller('app-cliente')
-export class CustomerDisplayDownloadController extends PublicApkDownload {
+export class CustomerDisplayDownloadController extends PublicAppDownload {
   protected readonly source = 'public_customer_display_file';
   protected readonly missing = 'FA515';
   protected readonly title = 'Suri Cliente';
@@ -213,11 +225,28 @@ export class CustomerDisplayDownloadController extends PublicApkDownload {
 
 /** Download do Suri Equipe, aberto pelo QR Code de "Minha conta" no navegador do celular (sem login). */
 @Controller('app-equipe')
-export class StaffAppDownloadController extends PublicApkDownload {
+export class StaffAppDownloadController extends PublicAppDownload {
   protected readonly source = 'public_staff_app_file';
   protected readonly missing = 'FA560';
   protected readonly title = 'Suri Equipe';
   protected readonly downloadName = 'suri-equipe.apk';
+
+  constructor(@Inject(DatabaseService) database: DatabaseService) {
+    super(database);
+  }
+}
+
+/**
+ * Instalador do Suri Impressão sem login: o link de Terminais e a atualização automática do app
+ * instalado (que confere a assinatura antes de instalar). Não tem segredo nem dado de cliente.
+ */
+@Controller('suri-impressao')
+export class PrintServerDownloadController extends PublicAppDownload {
+  protected readonly source = 'public_print_server_file';
+  protected readonly missing = 'FA337';
+  protected readonly title = 'Suri Impressão';
+  protected readonly downloadName = 'Suri-Impressao-Setup.exe';
+  protected readonly contentType = 'application/octet-stream';
 
   constructor(@Inject(DatabaseService) database: DatabaseService) {
     super(database);

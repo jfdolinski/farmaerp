@@ -7443,4 +7443,13 @@
     "retryable": false,
     "dbConstraints": []
   }
+,
+  "FA337": {
+    "message": "O Suri Impressão ainda não está disponível para baixar.",
+    "action": "Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.",
+    "httpStatus": 404,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  }
 }

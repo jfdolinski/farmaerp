@@ -5,6 +5,7 @@ import 'package:print_share/print_share.dart';
 
 import 'share_state.dart';
 import 'test_pages.dart';
+import 'updater.dart';
 
 /// As mesmas cores do PDV.
 abstract final class Tones {
@@ -26,7 +27,7 @@ String _moment(DateTime value) {
 /// Tela única do Suri Impressão: onde o PDV encontra este computador, o código de pareamento, as
 /// impressoras compartilhadas, os PDVs pareados e as últimas impressões.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.state, required this.addresses, this.startError, this.startsWithWindows});
+  const HomeScreen({super.key, required this.state, required this.addresses, this.startError, this.startsWithWindows, this.updater});
 
   final ShareState state;
 
@@ -38,6 +39,9 @@ class HomeScreen extends StatefulWidget {
 
   /// Abrir junto com o Windows (vazio: fora do Windows, sem a opção).
   final ValueNotifier<bool>? startsWithWindows;
+
+  /// Atualização automática (vazio: sem central configurada).
+  final AppUpdater? updater;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -110,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: state,
+      listenable: Listenable.merge([state, ?widget.updater]),
       builder: (context, _) => Scaffold(
         backgroundColor: Tones.paper,
         body: ListView(
@@ -139,6 +143,14 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(width: 12),
       const Text('Impressão', style: TextStyle(fontSize: 22, color: Tones.inkSoft)),
       const Spacer(),
+      if (widget.updater?.ready case final next?) ...[
+        FilledButton(
+          key: const Key('update-now'),
+          onPressed: widget.updater!.installing ? null : widget.updater!.apply,
+          child: Text(widget.updater!.installing ? 'Atualizando…' : 'Atualizar para a versão $next'),
+        ),
+        const SizedBox(width: 12),
+      ],
       Text('Versão ${state.version}', style: const TextStyle(color: Tones.inkSoft)),
     ],
   );
