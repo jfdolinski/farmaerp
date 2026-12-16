@@ -5,8 +5,8 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateText, PayableRow, STATUS_LABELS } from "./format";
-import { PayForm, PaymentList } from "./ui";
+import { adjustmentsText, brl, dateText, PayableRow, STATUS_LABELS } from "./format";
+import { AdjustForm, AdjustmentList, PayForm, PaymentList } from "./ui";
 
 export const metadata: Metadata = { title: "Contas a pagar · Suri" };
 
@@ -78,7 +78,8 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
       <h1>Contas a pagar</h1>
       <p className={styles.hint}>
         Títulos das notas de entrada lançadas e das despesas. A baixa registra o pagamento (parcial ou total); o estorno devolve o saldo e
-        fica registrado com o motivo.
+        fica registrado com o motivo. Desconto, acréscimo e taxa de boleto do título mudam o valor a pagar e podem ser ajustados enquanto
+        o título não tem baixa.
       </p>
       <nav className={styles.inline} aria-label="Situação">
         {STATUS_FILTERS.map(([id, label]) => (
@@ -130,6 +131,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
                     <th>Fornecedor</th>
                     <th>Origem</th>
                     <th>Valor</th>
+                    <th>A pagar</th>
                     <th>Saldo</th>
                     <th>Situação</th>
                   </tr>
@@ -160,6 +162,10 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
                         {row.expense_amount_pending && <small className={styles.warning}> valor a confirmar</small>}
                       </td>
                       <td>{brl(row.amount)}</td>
+                      <td>
+                        {brl(row.amount_due)}
+                        {adjustmentsText(row) && <small className={styles.hint}> {adjustmentsText(row)}</small>}
+                      </td>
                       <td>{brl(row.balance)}</td>
                       <td>
                         <span className={`${styles.badge} ${row.status === "paid" ? styles.active : row.overdue ? styles.revoked : styles.pending}`}>
@@ -171,6 +177,13 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
                           <PaymentList row={row} />
                           {row.can_pay && row.status !== "paid" && <PayForm row={row} today={today} />}
                         </details>
+                        {(row.can_adjust || row.adjustments.length > 0) && (
+                          <details>
+                            <summary>{row.can_adjust ? "Ajustar" : `Ajustes (${row.adjustments.length})`}</summary>
+                            <AdjustmentList row={row} />
+                            {row.can_adjust && <AdjustForm row={row} />}
+                          </details>
+                        )}
                       </td>
                     </tr>
                   ))}

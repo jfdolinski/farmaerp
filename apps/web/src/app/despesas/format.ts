@@ -6,6 +6,11 @@ export interface ExpenseTitle {
   number: string | null;
   due_date: string;
   amount: number;
+  /** Desconto, acréscimo e taxa de boleto: a pagar = valor − desconto + acréscimo + taxa. */
+  discount: number;
+  surcharge: number;
+  bank_fee: number;
+  amount_due: number;
   paid: number;
   status: "open" | "partial" | "paid";
   paid_at: string | null;
@@ -126,7 +131,10 @@ export interface ExpenseRow {
   document_number: string | null;
   competence: string;
   amount: number;
+  /** Soma do valor a pagar das parcelas (com desconto, acréscimo e taxa de boleto). */
+  amount_due: number;
   paid: number;
+  /** Saldo pelo valor a pagar. */
   balance: number;
   status: ExpenseStatus;
   next_due: string | null;

@@ -15,7 +15,13 @@ function amountOf(raw: string): number | string {
   return /^\d{1,13}(\.\d{1,2})?$/.test(normalized) ? Number(normalized) : text;
 }
 
-/** Confirma os títulos (campos number-N, due-N, amount-N) e lança a nota. */
+/** Desconto, acréscimo ou taxa: só vai quando digitado. */
+function optionalAmountOf(raw: FormDataEntryValue | null): number | string | undefined {
+  const text = String(raw ?? "").trim();
+  return text === "" ? undefined : amountOf(text);
+}
+
+/** Confirma os títulos (campos number-N, due-N, amount-N, discount-N, surcharge-N, fee-N) e lança a nota. */
 export async function confirmPayable(_previous: PayableState, form: FormData): Promise<PayableState> {
   const id = String(form.get("id") ?? "");
   const lines = [...new Set([...form.keys()].filter((key) => key.startsWith("amount-")).map((key) => key.slice(7)))];
@@ -23,6 +29,9 @@ export async function confirmPayable(_previous: PayableState, form: FormData): P
     number: String(form.get(`number-${line}`) ?? "").trim() || null,
     dueDate: String(form.get(`due-${line}`) ?? "") || null,
     amount: amountOf(String(form.get(`amount-${line}`) ?? "")),
+    discount: optionalAmountOf(form.get(`discount-${line}`)),
+    surcharge: optionalAmountOf(form.get(`surcharge-${line}`)),
+    bankFee: optionalAmountOf(form.get(`fee-${line}`)),
   }));
   const result = await apiFetch<{ payable_total: number; difference: number }>(`/admin/purchase-invoices/${encodeURIComponent(id)}/payable`, {
     method: "POST",
