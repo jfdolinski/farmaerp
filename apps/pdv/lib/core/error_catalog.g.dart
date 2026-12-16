@@ -958,6 +958,42 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Em Fiscal › Operações, inclua o CFOP na operação de devolução de compra ou de transferência (de saída e ativa) e grave de novo.',
     retryable: false,
   ),
+  'FA331': ErrorCatalogEntry(
+    code: 'FA331',
+    message: 'O servidor de impressão da loja não imprimiu o comprovante.',
+    action: 'A venda foi salva e o comprovante ficou em PDF. Confira se o computador das impressoras está ligado com o Suri Impressão aberto e use Reimprimir.',
+    retryable: true,
+  ),
+  'FA332': ErrorCatalogEntry(
+    code: 'FA332',
+    message: 'O servidor de impressão não respondeu neste endereço.',
+    action: 'Confira o endereço mostrado no Suri Impressão, se o computador das impressoras está ligado e se o firewall do Windows liberou o Suri Impressão.',
+    retryable: true,
+  ),
+  'FA333': ErrorCatalogEntry(
+    code: 'FA333',
+    message: 'Código de pareamento errado.',
+    action: 'Digite o código de 6 números que aparece agora no Suri Impressão.',
+    retryable: true,
+  ),
+  'FA334': ErrorCatalogEntry(
+    code: 'FA334',
+    message: 'Pareamento travado por muitos códigos errados.',
+    action: 'No Suri Impressão, clique em Gerar outro código e tente de novo com o código novo.',
+    retryable: true,
+  ),
+  'FA335': ErrorCatalogEntry(
+    code: 'FA335',
+    message: 'A impressora A4 do servidor não imprimiu o DANFE.',
+    action: 'O DANFE foi para a impressora padrão deste computador. Confira o computador das impressoras e a impressora A4.',
+    retryable: true,
+  ),
+  'FA336': ErrorCatalogEntry(
+    code: 'FA336',
+    message: 'O servidor de impressão não aceitou este PDV ou a impressora escolhida.',
+    action: 'O comprovante foi salvo em PDF. Em Impressora, abra o servidor de impressão da loja, pareie de novo ou escolha outra impressora.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

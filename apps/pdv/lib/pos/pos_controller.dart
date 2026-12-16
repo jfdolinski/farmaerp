@@ -34,6 +34,7 @@ import 'margin.dart';
 import 'money.dart';
 import 'pos_auth.dart';
 import 'receipt.dart';
+import 'shared_printer.dart';
 
 /// Venda concluída, para a tela e a reimpressão.
 class CompletedSale {
@@ -4160,7 +4161,12 @@ class PosController extends ChangeNotifier {
     try {
       final printed = await printer.print(nfe.accessKey, await buildDanfeA4(nfe.xml));
       lastDanfePath = printed.file.path;
-      if (printed.result != DanfeResult.printed) notice = ErrorDisplay.fromCode('FA783');
+      if (printed.result == DanfeResult.printedHere) {
+        logger?.warn('Servidor de impressão não imprimiu o DANFE', fields: {'error_code': 'FA335', 'number': nfe.number});
+        notice = ErrorDisplay.fromCode('FA335');
+      } else if (printed.result != DanfeResult.printed) {
+        notice = ErrorDisplay.fromCode('FA783');
+      }
     } catch (error, stack) {
       logger?.error('Falha ao gerar ou imprimir o DANFE', errorCode: 'FA783', error: error, stackTrace: stack, fields: {'number': nfe.number});
       notice = ErrorDisplay.fromCode('FA783');
@@ -4171,6 +4177,10 @@ class PosController extends ChangeNotifier {
     try {
       await printer().print(sale.code, sale.lines);
       if (sale.cashbackLines case final cashback?) await printer().print('${sale.code}-cashback', cashback);
+    } on SharedPrintFallback catch (fallback) {
+      // Servidor de impressão da loja fora: o comprovante ficou em PDF.
+      logger?.warn('Servidor de impressão não imprimiu o comprovante', fields: {'error_code': fallback.code, 'sale_code': sale.code, 'err': '${fallback.cause}'});
+      notice = ErrorDisplay.fromCode(fallback.code);
     } catch (error, stack) {
       logger?.error('Falha ao imprimir o comprovante', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': sale.code});
       notice = ErrorDisplay.fromCode('FA973');

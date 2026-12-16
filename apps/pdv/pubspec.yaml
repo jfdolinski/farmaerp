@@ -23,6 +23,8 @@ dependencies:
   path_provider: ^2.1.6
   pdf: 3.13.1
   pointycastle: 4.0.0
+  print_share:
+    path: ../../packages/print_share
   sqlite3: 3.9.2
   uuid: ^4.6.0
   win32: 6.4.0
