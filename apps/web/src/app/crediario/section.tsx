@@ -33,6 +33,8 @@ interface CreditDetail {
     id: string;
     sale_id: string;
     sale_code: string;
+    /** Venda do sistema anterior (importada): não tem página de venda. */
+    legacy?: boolean;
     sold_at: string;
     branch_name: string;
     dependent_name: string | null;
@@ -179,7 +181,11 @@ export async function CreditSection({ customerId }: { customerId: string }) {
                 <tr key={item.id}>
                   <td>{dayText(item.due_date)}</td>
                   <td>
-                    <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
+                    {item.legacy ? (
+                      <span title="Venda do sistema anterior">{item.sale_code}</span>
+                    ) : (
+                      <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
+                    )}
                     <small className={styles.hint}>
                       {" "}
                       · {item.branch_name}
@@ -257,7 +263,11 @@ export async function CreditSection({ customerId }: { customerId: string }) {
                   <tr key={item.id}>
                     <td>{dayText(item.due_date)}</td>
                     <td>
+                      {item.legacy ? (
+                      <span title="Venda do sistema anterior">{item.sale_code}</span>
+                    ) : (
                       <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
+                    )}
                     </td>
                     <td>
                       {item.number} de {item.count}

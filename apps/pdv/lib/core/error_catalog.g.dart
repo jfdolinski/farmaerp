@@ -1000,6 +1000,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.',
     retryable: true,
   ),
+  'FA338': ErrorCatalogEntry(
+    code: 'FA338',
+    message: 'Há clientes do arquivo sem cliente escolhido.',
+    action: 'Na prévia, escolha um cliente já cadastrado ou digite o CPF/CNPJ de cada cliente marcado e importe de novo.',
+    retryable: false,
+  ),
+  'FA339': ErrorCatalogEntry(
+    code: 'FA339',
+    message: 'O arquivo precisa ser de uma filial só, que exista neste grupo.',
+    action: 'Confira o CNPJ da filial no arquivo. Com mais de uma filial, separe um arquivo para cada.',
+    retryable: false,
+  ),
+  'FA340': ErrorCatalogEntry(
+    code: 'FA340',
+    message: 'Uma nota do arquivo tem cliente, data de emissão ou vencimento diferentes entre as linhas.',
+    action: 'Corrija a nota no arquivo (todas as linhas dela com o mesmo cliente, emissão e vencimento) e envie de novo.',
+    retryable: false,
+  ),
+  'FA341': ErrorCatalogEntry(
+    code: 'FA341',
+    message: 'O arquivo do crediário não está no formato esperado.',
+    action: 'Envie o CSV separado por ponto e vírgula, com a primeira linha de títulos (cnpj_filial, clientes_id, nome, cpf, ... data_vencimento).',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

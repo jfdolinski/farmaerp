@@ -37,6 +37,7 @@ import { AllExceptionsFilter } from './observability/all-exceptions.filter.js';
 import { AppLogger, createPinoLogger } from './observability/app-logger.js';
 import { CatalogImagesController } from './products/catalog-images.js';
 import { ProductImportController } from './products/product-import.controller.js';
+import { CREDIT_IMPORT_CONTENT_TYPE, CreditImportController } from './customers/credit-import.controller.js';
 import { PromotionImportController } from './products/promotion-import.controller.js';
 import { ProductsController } from './products/products.controller.js';
 import { RulesController } from './products/rules.controller.js';
@@ -133,6 +134,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     UsersController,
     RolesController,
     ProductImportController,
+    CreditImportController,
     PromotionImportController,
     ProductsController,
     CatalogImagesController,
@@ -309,6 +311,13 @@ export class AppModule implements NestModule {
         // A planilha de promoções.
         { path: 'admin/discount-rules/import', method: RequestMethod.POST },
         { path: 'admin/discount-rules/import/preview', method: RequestMethod.POST },
+      );
+    // O arquivo do crediário segue em JSON junto com as escolhas da prévia: tipo próprio, limite maior.
+    consumer
+      .apply(express.json({ type: CREDIT_IMPORT_CONTENT_TYPE, limit: '5mb' }))
+      .forRoutes(
+        { path: 'admin/credit-import', method: RequestMethod.POST },
+        { path: 'admin/credit-import/preview', method: RequestMethod.POST },
       );
   }
 }
