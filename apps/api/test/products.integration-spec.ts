@@ -391,6 +391,22 @@ describe('produtos contra o banco real', () => {
       expect(prices[1]).toMatchObject({ reason: 'Ação local', author: 'Administrador' });
     });
 
+    it('histórico de preços numa lista só, com antes e depois e filtro de data', async () => {
+      const { id } = await newProduct();
+      await call('post', `/admin/products/${id}/prices`).send({ price: 10 }).expect(201);
+      await call('post', `/admin/products/${id}/prices`).send({ price: 12, reason: 'Reajuste' }).expect(201);
+      await call('post', `/admin/products/${id}/pricing`).send({ margin: 30, cost: 5 }).expect(201);
+      await call('post', `/admin/products/${id}/pmc`).send({ state: 'SP', value: 15 }).expect(201);
+      const rows = (await call('get', `/admin/products/${id}/price-history`).expect(200)).body as Json[];
+      expect(rows.map((row) => String(row.kind)).sort((x, y) => x.localeCompare(y))).toEqual(['margin', 'pmc', 'price', 'price', 'reference_cost']);
+      expect(rows.find((row) => row.kind === 'price' && row.origin === 'Reajuste')).toMatchObject({
+        place: 'Rede', before_value: '10.00', after_value: '12.00', author: 'Administrador',
+      });
+      expect((await call('get', `/admin/products/${id}/price-history?desde=2999-01-01`).expect(200)).body).toEqual([]);
+      expect(((await call('get', `/admin/products/${id}/price-history?desde=ontem`).expect(422)).body as Json).code).toBe('FA005');
+      expect(((await call('get', `/admin/products/${id}/price-history?desde=2026-02-31`).expect(422)).body as Json).code).toBe('FA005');
+    });
+
     it.each([
       ['três decimais', { price: 1.234 }],
       ['texto', { price: 'abc' }],

@@ -331,6 +331,28 @@ export class ProductsController {
     ]);
   }
 
+  /**
+   * Histórico de preços numa lista só (preço, margem, custo de referência, PMC, custo da compra e
+   * custo médio), do mais novo para o mais antigo. `desde` (aaaa-mm-dd, horário de Brasília) limita o
+   * começo; sem ele, vem tudo (até 500 mudanças). Quem pode ver cada tipo fica no banco.
+   */
+  @Get('products/:id/price-history')
+  priceHistory(@Param('id') id: string, @Query('desde') since?: string) {
+    const productId = requireUuid(id);
+    // A volta pela data confere o dia: 2026-02-31 viraria 03/03 e passaria.
+    const valid = (text: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(text) && new Date(`${text}T12:00:00Z`).toISOString().slice(0, 10) === text;
+    if (since !== undefined && !valid(since)) {
+      throw new AppError('FA005');
+    }
+    return this.database.withContext(async (client) =>
+      (await client.query(
+        'SELECT occurred_at, kind, place, before_value, after_value, origin, author FROM app.product_price_history($1, $2)',
+        [productId, since === undefined ? null : `${since}T00:00:00-03:00`],
+      )).rows,
+    );
+  }
+
   /** Margem (sobre o preço) e custo de referência: da rede e de cada filial, com o histórico. */
   @Get('products/:id/pricing')
   pricing(@Param('id') id: string) {
