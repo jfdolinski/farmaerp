@@ -238,14 +238,16 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     expect(codeOf(await ask(noteB.key).expect(409))).toBe('FA929');
 
     // E: a Sefaz só devolve o resumo; F: o XML completo; G: a ciência é recusada; H: nota de fora da rede;
-    // I: o resumo diz que a nota foi cancelada.
+    // I: o resumo diz que a nota foi cancelada; M: só vem um evento; N: o XML completo vem corrompido.
     const noteE = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `E-${randomInt(1e9)}` }] });
     const noteF = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `F-${randomInt(1e9)}` }] });
     const noteG = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `G-${randomInt(1e9)}` }] });
     const noteH = buildNfe({ destCnpj: testCnpj(), emitterCnpj: testCnpj(), items: [{ code: `H-${randomInt(1e9)}` }] });
     const noteI = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `I-${randomInt(1e9)}` }] });
+    const noteM = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `M-${randomInt(1e9)}` }] });
+    const noteN = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `N-${randomInt(1e9)}` }] });
     const ids: Record<string, string> = {};
-    for (const [name, note] of Object.entries({ E: noteE, F: noteF, G: noteG, H: noteH, I: noteI })) {
+    for (const [name, note] of Object.entries({ E: noteE, F: noteF, G: noteG, H: noteH, I: noteI, M: noteM, N: noteN })) {
       // Chave como vem no DANFE, em blocos de 4.
       ids[name] = ((await ask(note.key.replace(/(.{4})/g, '$1 ').trim()).expect(200)).body as Json).id as string;
     }
@@ -261,19 +263,24 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
       if (body.includes(`<chNFe>${noteF.key}</chNFe>`)) return { status: 200, body: distribution('138', 0, 0, [[21, 'procNFe_v4.00', noteF.xml]]) };
       if (body.includes(`<chNFe>${noteH.key}</chNFe>`)) return { status: 200, body: distribution('138', 0, 0, [[22, 'procNFe_v4.00', noteH.xml]]) };
       if (body.includes(`<chNFe>${noteI.key}</chNFe>`)) return { status: 200, body: distribution('138', 0, 0, [[23, 'resNFe_v1.01', summaryOf(noteI, 3)]]) };
+      if (body.includes(`<chNFe>${noteM.key}</chNFe>`)) return { status: 200, body: distribution('138', 0, 0, [[24, 'resEvento_v1.01', cancellation(noteM.key).replace('110111', '210210')]]) };
+      if (body.includes(`<chNFe>${noteN.key}</chNFe>`)) {
+        // O docZip da nota completa não é um gzip: o sistema não abre.
+        return { status: 200, body: distribution('138', 0, 0, [[25, 'procNFe_v4.00', noteN.xml]]).replace(/(<docZip NSU="000000000000025"[^>]*>)[^<]+/, '$1bm90YS1xdWVicmFkYQ==') };
+      }
       return { status: 200, body: distribution('137', 0, 0) };
     };
     received.length = 0;
     await app.get(DfeService).runKeyRequests();
     const events = received.filter((r) => r.path === '/event');
-    expect(events).toHaveLength(5);
+    expect(events).toHaveLength(7);
     expect(events.every((r) => r.clientCertificate && r.body.includes('<SignatureValue>'))).toBe(true);
     const keyOf = (body: string) => /<chNFe>([0-9]{44})<\/chNFe>/.exec(body)?.[1];
-    expect(new Set(events.map((r) => keyOf(r.body)))).toEqual(new Set([noteE.key, noteF.key, noteG.key, noteH.key, noteI.key]));
+    expect(new Set(events.map((r) => keyOf(r.body)))).toEqual(new Set([noteE.key, noteF.key, noteG.key, noteH.key, noteI.key, noteM.key, noteN.key]));
     // A recusada na ciência não chega a ser consultada.
     const queried = received.filter((r) => r.path === '/dist').map((r) => keyOf(r.body));
-    expect(queried).toHaveLength(4);
-    expect(new Set(queried)).toEqual(new Set([noteE.key, noteF.key, noteH.key, noteI.key]));
+    expect(queried).toHaveLength(6);
+    expect(new Set(queried)).toEqual(new Set([noteE.key, noteF.key, noteH.key, noteI.key, noteM.key, noteN.key]));
 
     const rows = await keyRequests();
     const byId = (id: string) => rows.find((r) => r.id === id) as Json;
@@ -281,6 +288,9 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
       status: 'pending', attempts: 1, awareness_at: expect.any(String), access_key: noteE.key, requested_by_name: expect.any(String), message: 'A Sefaz já tem a nota, mas ainda não liberou o XML completo.',
     });
     expect(byId(ids.I)).toMatchObject({ status: 'failed', message: 'A Sefaz informa que esta nota foi cancelada ou denegada.' });
+    // Só evento: continua buscando e a tela diz o que veio. XML que não abre: a busca para com o motivo real.
+    expect(byId(ids.M)).toMatchObject({ status: 'pending', attempts: 1, message: 'A Sefaz devolveu só eventos da nota, sem o XML completo.' });
+    expect(byId(ids.N)).toMatchObject({ status: 'failed', message: 'A Sefaz enviou o XML da nota, mas o sistema não conseguiu abrir o arquivo.' });
     expect(byId(ids.F)).toMatchObject({ status: 'done', invoice_id: expect.any(String), message: null });
     expect(byId(ids.G)).toMatchObject({ status: 'failed', message: 'Rejeição: NF-e não consta na base de dados da SEFAZ' });
     expect(byId(ids.H)).toMatchObject({ status: 'failed', message: 'Esta nota não é de uma filial da rede.', invoice_id: null });
@@ -289,10 +299,19 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     const summaryE = ((await call('get', '/admin/purchase-summaries').expect(200)).body as Json[]).find((r) => r.access_key === noteE.key);
     expect(summaryE).toMatchObject({ awareness_at: expect.any(String) });
 
-    // Antes de 10 minutos, a busca que espera não sai de novo.
+    // Antes de 2 minutos, a busca que espera não sai de novo.
     received.length = 0;
     await app.get(DfeService).runKeyRequests();
     expect(received).toEqual([]);
+
+    // A consulta automática do XML (nota com ciência que ainda não chegou) guarda a resposta da Sefaz.
+    const summaryOfE = async () => ((await call('get', '/admin/purchase-summaries').expect(200)).body as Json[]).find((r) => r.access_key === noteE.key);
+    expect(await summaryOfE()).toMatchObject({ last_query_message: null });
+    await app.get(DfeService).runQueries();
+    expect(received.some((r) => r.path === '/dist' && r.body.includes(noteE.key))).toBe(true);
+    expect(await summaryOfE()).toMatchObject({
+      last_query_at: expect.any(String), last_query_message: 'A Sefaz já tem a nota, mas ainda não liberou o XML completo.',
+    });
   });
 
   it('ciência automática: a rotina dá a ciência do resumo novo e o XML chega sem clique', async () => {
@@ -305,6 +324,8 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString();
     const noteJ = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `J-${randomInt(1e9)}` }] });
     const noteK = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `K-${randomInt(1e9)}` }] });
+    // L: o serviço de eventos da Sefaz responde com erro.
+    const noteL = buildNfe({ destCnpj: CENTRO_CNPJ, emitterCnpj: testCnpj(), items: [{ code: `L-${randomInt(1e9)}` }] });
     await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: false }).expect(200);
     await call('post', `/admin/branches/${CENTRO}/dfe`).send({ enabled: true }).expect(200);
     // Ligar de novo não fura a espera de uma hora da Sefaz.
@@ -314,13 +335,14 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     await requeue();
     respond = (path, body) => {
       if (path === '/event') {
+        if (body.includes(noteL.key)) return { status: 503, body: 'fora do ar' };
         return body.includes(noteK.key)
           ? { status: 200, body: eventResponse('596', 'Rejeição: Evento apresentado fora do prazo') }
           : { status: 200, body: eventResponse('135', 'Evento registrado e vinculado a NF-e') };
       }
       if (path !== '/dist') return { status: 500, body: '' };
       if (body.includes('<ultNSU>000000000000003</ultNSU>')) {
-        return { status: 200, body: distribution('138', 5, 5, [[4, 'resNFe_v1.01', summaryOf(noteJ, 1, yesterday)], [5, 'resNFe_v1.01', summaryOf(noteK, 1, yesterday)]]) };
+        return { status: 200, body: distribution('138', 6, 6, [[4, 'resNFe_v1.01', summaryOf(noteJ, 1, yesterday)], [5, 'resNFe_v1.01', summaryOf(noteK, 1, yesterday)], [6, 'resNFe_v1.01', summaryOf(noteL, 1, yesterday)]]) };
       }
       if (body.includes(`<chNFe>${noteJ.key}</chNFe>`)) return { status: 200, body: distribution('138', 0, 0, [[30, 'procNFe_v4.00', noteJ.xml]]) };
       return { status: 200, body: distribution('137', 5, 5) };
@@ -329,7 +351,7 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     await app.get(DfeService).tick();
     const events = received.filter((r) => r.path === '/event');
     const keyOf = (body: string) => /<chNFe>([0-9]{44})<\/chNFe>/.exec(body)?.[1];
-    expect(new Set(events.map((r) => keyOf(r.body)))).toEqual(new Set([noteJ.key, noteK.key]));
+    expect(new Set(events.map((r) => keyOf(r.body)))).toEqual(new Set([noteJ.key, noteK.key, noteL.key]));
     expect(events.every((r) => r.clientCertificate && r.body.includes('<SignatureValue>') && r.body.includes('<tpAmb>2</tpAmb>'))).toBe(true);
 
     const list = (await call('get', '/admin/purchase-invoices').expect(200)).body as Json[];
@@ -337,7 +359,11 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     const summaries = (await call('get', '/admin/purchase-summaries').expect(200)).body as Json[];
     expect(summaries.some((s) => s.access_key === noteJ.key)).toBe(false);
     expect(summaries.find((s) => s.access_key === noteK.key)).toMatchObject({
-      awareness_at: null, awareness_auto: false, awareness_message: 'Rejeição: Evento apresentado fora do prazo',
+      awareness_at: null, awareness_auto: false, awareness_message: 'Rejeição: Evento apresentado fora do prazo', awareness_unreachable: false,
+    });
+    // A falha de comunicação aparece na nota, com o código técnico e sem contar como recusa.
+    expect(summaries.find((s) => s.access_key === noteL.key)).toMatchObject({
+      awareness_at: null, awareness_unreachable: true, awareness_message: 'A Sefaz respondeu com erro (HTTP 503).', awareness_blocker: null,
     });
 
     // Antes de uma hora, a recusada não é tentada de novo.

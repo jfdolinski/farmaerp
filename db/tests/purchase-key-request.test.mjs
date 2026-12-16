@@ -153,7 +153,7 @@ describe('rotina da busca pela chave', () => {
     });
   });
 
-  it('pega o pedido na hora, pede ciência uma vez e tenta de novo depois de 10 minutos', async () => {
+  it('pega o pedido na hora, pede ciência uma vez e tenta de novo depois de 2 minutos', async () => {
     await session(async (client, { as, worker }) => {
       await certificate(client, a.branch1);
       const key = accessKey();
@@ -190,17 +190,19 @@ describe('rotina da busca pela chave', () => {
       await asWorker();
       expect((await taken(id)).needs_awareness).toBe(true);
       await awareness(client, id, '135260000000003');
-      // Depois da 1ª, 10 minutos.
-      await setRow(id, "last_query_at = now() - interval '9 minutes'");
+      // Depois da 1ª, 2 minutos: a Sefaz costuma liberar o XML logo depois da ciência.
+      await setRow(id, "last_query_at = now() - interval '1 minute'");
       expect(await taken(id)).toBeUndefined();
-      await setRow(id, "last_query_at = now() - interval '11 minutes'");
+      await setRow(id, "last_query_at = now() - interval '3 minutes'");
       expect(await taken(id)).toMatchObject({ needs_awareness: false });
       expect((await row(client, id)).attempts).toBe(2);
-      // Depois da 2ª, 20 minutos; da 6ª em diante, 1 hora.
-      await setRow(id, "last_query_at = now() - interval '19 minutes'");
+      // Depois da 2ª, 5 minutos; depois 10, 20 e 30; da 6ª em diante, 1 hora.
+      await setRow(id, "last_query_at = now() - interval '4 minutes'");
       expect(await taken(id)).toBeUndefined();
-      await setRow(id, "last_query_at = now() - interval '21 minutes'");
+      await setRow(id, "last_query_at = now() - interval '6 minutes'");
       expect(await taken(id)).toBeDefined();
+      const waits = (await client.query('SELECT pg_catalog.array_agg(app.key_request_wait_minutes(n) ORDER BY n) AS w FROM pg_catalog.generate_series(0, 7) n')).rows[0].w;
+      expect(waits).toEqual([2, 2, 5, 10, 20, 30, 60, 60]);
       await setRow(id, "attempts = 8, last_query_at = now() - interval '59 minutes'");
       expect(await taken(id)).toBeUndefined();
       await setRow(id, "last_query_at = now() - interval '61 minutes'");

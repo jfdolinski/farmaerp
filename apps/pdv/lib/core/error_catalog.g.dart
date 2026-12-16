@@ -1024,6 +1024,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Envie o CSV separado por ponto e vírgula, com a primeira linha de títulos (cnpj_filial, clientes_id, nome, cpf, ... data_vencimento).',
     retryable: false,
   ),
+  'FA342': ErrorCatalogEntry(
+    code: 'FA342',
+    message: 'A Sefaz enviou o XML da nota, mas o sistema não conseguiu abrir o arquivo.',
+    action: 'Peça o XML ao fornecedor e importe o arquivo em Entrada de mercadoria. Se repetir, informe o suporte com o código abaixo.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

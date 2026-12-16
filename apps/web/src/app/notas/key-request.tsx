@@ -25,8 +25,8 @@ const keyText = (key: string) => key.replace(/(.{4})/g, "$1 ").trim();
 const whenText = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
-/** Espera até a próxima tentativa: 10 minutos a mais a cada tentativa, no máximo 60 (a mesma conta do banco). */
-export const nextWaitMinutes = (attempts: number) => Math.min(10 * Math.max(attempts, 1), 60);
+/** Espera até a próxima tentativa: curta no começo, no máximo 60 (a conta de app.key_request_wait_minutes). */
+export const nextWaitMinutes = (attempts: number) => [2, 2, 5, 10, 20, 30][Math.max(attempts, 0)] ?? 60;
 
 function Situation({ row }: { row: KeyRequestRow }) {
   if (row.status === "done" && row.invoice_id) {

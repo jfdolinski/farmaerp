@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../observability/app-error.js';
-import { failureReason } from './dfe.service.js';
+import { EVENTS_ONLY, failureReason, queryAnswer, SUMMARY_ONLY } from './dfe.service.js';
 
 const sefaz = (cause: string) => new AppError('FA944', { cause: new Error(cause) });
 
@@ -23,5 +23,15 @@ describe('motivo da falha da busca, para a tela', () => {
       'O sistema não conseguiu preparar ou tratar a busca (ERR_CRYPTO_UNSUPPORTED_OPERATION).',
     );
     expect(failureReason(new Error('qualquer texto'))).toBe('O sistema não conseguiu preparar ou tratar a busca.');
+  });
+});
+
+describe('o que a consulta da chave trouxe, para a tela', () => {
+  const document = (schema: string) => ({ nsu: '000000000000001', schema, xml: '<x/>' });
+  it('diz se veio só o resumo, só eventos ou a resposta da Sefaz com o código', () => {
+    expect(queryAnswer({ status: '138', message: 'Documento localizado', documents: [document('resNFe_v1.01')] })).toBe(SUMMARY_ONLY);
+    expect(queryAnswer({ status: '138', message: 'Documento localizado', documents: [document('resEvento_v1.01')] })).toBe(EVENTS_ONLY);
+    expect(queryAnswer({ status: '137', message: 'Nenhum documento localizado', documents: [] })).toBe('Nenhum documento localizado (código 137)');
+    expect(queryAnswer({ status: '640', message: '', documents: [] })).toBe('A Sefaz não liberou esta nota. (código 640)');
   });
 });
