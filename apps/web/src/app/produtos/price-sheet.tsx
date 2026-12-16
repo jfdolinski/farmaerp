@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useActionState, useEffect, useRef } from "react";
+import { type FormEvent, useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
@@ -55,6 +55,15 @@ function networkPmc(grid: BranchRow[]): NetworkPmc[] {
   return [...found.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
+/** Custo médio da rede: a média simples do custo médio das filiais que têm custo. */
+function networkAverage(averageCosts: Record<string, string | null> | null): number | null {
+  const values = Object.values(averageCosts ?? {})
+    .filter((value): value is string => value !== null && value !== "")
+    .map(Number)
+    .filter((value) => Number.isFinite(value));
+  return values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 /**
  * Preços do produto em planilha, no modelo dos códigos de barras: a rede na primeira linha, com
  * preço, PMC, margem e custo; as lojas embaixo, seguindo a rede ou com preço específico.
@@ -96,11 +105,11 @@ export function PriceSheet({
             <tr>
               {canStatus && <th>Marcar</th>}
               <th>Onde</th>
+              {showAverageCost && <th>Custo médio atual</th>}
+              <th>Custo de referência</th>
+              <th>Margem (%)</th>
               <th>Preço de venda</th>
               <th>PMC</th>
-              <th>Margem (%)</th>
-              <th>Custo de referência</th>
-              {showAverageCost && <th>Custo médio atual</th>}
               <th>Status</th>
               <th>Na venda</th>
               {canPrice && <th>Motivo (opcional)</th>}
@@ -116,6 +125,7 @@ export function PriceSheet({
               canPrice={canPrice}
               canStatus={canStatus}
               showAverageCost={showAverageCost}
+              averageCost={networkAverage(averageCosts)}
             />
             {grid.map((row) => (
               <BranchPriceRow
@@ -200,6 +210,7 @@ function NetworkRow({
   canPrice,
   canStatus,
   showAverageCost,
+  averageCost,
 }: {
   productId: string;
   price: string | null;
@@ -208,6 +219,7 @@ function NetworkRow({
   canPrice: boolean;
   canStatus: boolean;
   showAverageCost: boolean;
+  averageCost: number | null;
 }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(savePriceRow, {});
   const form = `price-network-${productId}`;
@@ -220,6 +232,48 @@ function NetworkRow({
       <td style={{ whiteSpace: "nowrap" }}>
         <strong>Rede</strong>
         <small>Todas as lojas</small>
+      </td>
+      {/* Custo médio da rede: média das filiais. */}
+      {showAverageCost && <td>{costText(averageCost)}</td>}
+      <td>
+        {canPrice ? (
+          <>
+            <input
+              key={fieldText(cost, 6)}
+              form={form}
+              name="cost"
+              inputMode="decimal"
+              size={9}
+              style={NUMBER_FIELD}
+              placeholder="0,00"
+              aria-label="Custo de referência da rede"
+              defaultValue={fieldText(cost, 6)}
+            />
+            <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
+          </>
+        ) : (
+          costText(cost)
+        )}
+      </td>
+      <td>
+        {canPrice ? (
+          <>
+            <input
+              key={fieldText(margin)}
+              form={form}
+              name="margin"
+              inputMode="decimal"
+              size={6}
+              style={PERCENT_FIELD}
+              placeholder="35,00"
+              aria-label="Margem da rede"
+              defaultValue={fieldText(margin)}
+            />
+            <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
+          </>
+        ) : (
+          percentText(margin)
+        )}
       </td>
       <td>
         {canPrice ? (
@@ -268,48 +322,6 @@ function NetworkRow({
           ),
         )}
       </td>
-      <td>
-        {canPrice ? (
-          <>
-            <input
-              key={fieldText(margin)}
-              form={form}
-              name="margin"
-              inputMode="decimal"
-              size={6}
-              style={PERCENT_FIELD}
-              placeholder="35,00"
-              aria-label="Margem da rede"
-              defaultValue={fieldText(margin)}
-            />
-            <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
-          </>
-        ) : (
-          percentText(margin)
-        )}
-      </td>
-      <td>
-        {canPrice ? (
-          <>
-            <input
-              key={fieldText(cost, 6)}
-              form={form}
-              name="cost"
-              inputMode="decimal"
-              size={9}
-              style={NUMBER_FIELD}
-              placeholder="0,00"
-              aria-label="Custo de referência da rede"
-              defaultValue={fieldText(cost, 6)}
-            />
-            <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
-          </>
-        ) : (
-          costText(cost)
-        )}
-      </td>
-      {/* O custo médio é de cada filial: a rede não tem. */}
-      {showAverageCost && <td>—</td>}
       <td>—</td>
       <td>—</td>
       {canPrice && (
@@ -365,6 +377,11 @@ function BranchPriceRow({
   const ownPricing = pricing?.own ?? false;
   const margin = ownPricing ? (pricing?.margin_percent ?? null) : null;
   const cost = ownPricing ? (pricing?.reference_cost ?? null) : null;
+  // Sem preço, margem ou custo próprios, a loja segue a rede e os campos ficam ocultos até
+  // a pessoa clicar em "Adicionar preço filial".
+  const filled = specific || ownPricing;
+  const [opened, setOpened] = useState(false);
+  const open = filled || opened;
 
   // Preço específico é exceção: a pessoa decide sabendo que a loja deixa de acompanhar a rede.
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -381,6 +398,8 @@ function BranchPriceRow({
         return;
       }
     }
+    // Voltar a seguir a rede esconde os campos de novo.
+    if (submitter?.value === "follow") setOpened(false);
     keepValues(action)(event);
   };
 
@@ -402,71 +421,80 @@ function BranchPriceRow({
         {row.branch_name}
         <small>{row.state ?? "Estado não informado"}</small>
       </td>
-      <td>
-        {editable ? (
-          <>
-            <input
-              key={fieldText(row.exception_price)}
-              form={form}
-              name="price"
-              inputMode="decimal"
-              size={9}
-              style={NUMBER_FIELD}
-              placeholder={networkPrice === null ? "0,00" : fieldText(networkPrice)}
-              aria-label={`Preço específico de ${row.branch_name}`}
-              defaultValue={fieldText(row.exception_price)}
-            />
-            <input form={form} type="hidden" name="was-price" value={fieldText(row.exception_price)} />
-          </>
-        ) : (
-          moneyText(row.effective_price)
-        )}
-        <small>{specific ? "Preço específico da loja" : "Segue a rede"}</small>
-        {row.above_pmc && <small className={styles.warning}>Acima do PMC</small>}
-      </td>
-      <td>{moneyText(row.pmc)}</td>
-      <td>
-        {editable ? (
-          <>
-            <input
-              key={fieldText(margin)}
-              form={form}
-              name="margin"
-              inputMode="decimal"
-              size={6}
-              style={PERCENT_FIELD}
-              placeholder={fieldText(pricing?.margin_percent) || "35,00"}
-              aria-label={`Margem de ${row.branch_name}`}
-              defaultValue={fieldText(margin)}
-            />
-            <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
-          </>
-        ) : (
-          percentText(pricing?.margin_percent)
-        )}
-        {pricing && <small>{ownPricing ? "Da loja" : "Segue a rede"}</small>}
-      </td>
-      <td>
-        {editable ? (
-          <>
-            <input
-              key={fieldText(cost, 6)}
-              form={form}
-              name="cost"
-              inputMode="decimal"
-              size={9}
-              style={NUMBER_FIELD}
-              placeholder={fieldText(pricing?.reference_cost, 6) || "0,00"}
-              aria-label={`Custo de referência de ${row.branch_name}`}
-              defaultValue={fieldText(cost, 6)}
-            />
-            <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
-          </>
-        ) : (
-          costText(pricing?.reference_cost)
-        )}
-      </td>
       {showAverageCost && <td>{averageCost === null ? "—" : costText(Number(averageCost))}</td>}
+      {open ? (
+        <>
+          <td>
+            {editable ? (
+              <>
+                <input
+                  key={fieldText(cost, 6)}
+                  form={form}
+                  name="cost"
+                  inputMode="decimal"
+                  size={9}
+                  style={NUMBER_FIELD}
+                  placeholder={fieldText(pricing?.reference_cost, 6) || "0,00"}
+                  aria-label={`Custo de referência de ${row.branch_name}`}
+                  defaultValue={fieldText(cost, 6)}
+                />
+                <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
+              </>
+            ) : (
+              costText(pricing?.reference_cost)
+            )}
+          </td>
+          <td>
+            {editable ? (
+              <>
+                <input
+                  key={fieldText(margin)}
+                  form={form}
+                  name="margin"
+                  inputMode="decimal"
+                  size={6}
+                  style={PERCENT_FIELD}
+                  placeholder={fieldText(pricing?.margin_percent) || "35,00"}
+                  aria-label={`Margem de ${row.branch_name}`}
+                  defaultValue={fieldText(margin)}
+                />
+                <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
+              </>
+            ) : (
+              percentText(pricing?.margin_percent)
+            )}
+            {pricing && <small>{ownPricing ? "Da loja" : "Segue a rede"}</small>}
+          </td>
+          <td>
+            {editable ? (
+              <>
+                <input
+                  key={fieldText(row.exception_price)}
+                  form={form}
+                  name="price"
+                  inputMode="decimal"
+                  size={9}
+                  style={NUMBER_FIELD}
+                  placeholder={networkPrice === null ? "0,00" : fieldText(networkPrice)}
+                  aria-label={`Preço específico de ${row.branch_name}`}
+                  defaultValue={fieldText(row.exception_price)}
+                />
+                <input form={form} type="hidden" name="was-price" value={fieldText(row.exception_price)} />
+              </>
+            ) : (
+              moneyText(row.effective_price)
+            )}
+            <small>{specific ? "Preço específico da loja" : "Segue a rede"}</small>
+            {row.above_pmc && <small className={styles.warning}>Acima do PMC</small>}
+          </td>
+        </>
+      ) : (
+        <td colSpan={3}>
+          <small>Segue a rede: {moneyText(row.effective_price)}</small>
+          {row.above_pmc && <small className={styles.warning}>Acima do PMC</small>}
+        </td>
+      )}
+      <td>{moneyText(row.pmc)}</td>
       <td>
         <span className={`${styles.badge} ${STATUS_STYLES[row.status] ?? ""}`}>{statusLabel(row.status)}</span>
       </td>
@@ -475,11 +503,16 @@ function BranchPriceRow({
         {row.notice && <small className={styles.warning}>{noticeText(row.notice)}</small>}
       </td>
       {canPrice && (
-        <td>{editable && <ReasonField form={form} label={`Motivo da mudança em ${row.branch_name}`} done={state} />}</td>
+        <td>{editable && open && <ReasonField form={form} label={`Motivo da mudança em ${row.branch_name}`} done={state} />}</td>
       )}
       {canPrice && (
         <td style={{ whiteSpace: "nowrap" }}>
-          {editable && (
+          {editable && !open && (
+            <button type="button" onClick={() => setOpened(true)}>
+              Adicionar preço filial
+            </button>
+          )}
+          {editable && open && (
             <form id={form} action={action} onSubmit={submit} className={styles.inline}>
               <input type="hidden" name="productId" value={productId} />
               <input type="hidden" name="branchId" value={row.branch_id} />
@@ -489,6 +522,11 @@ function BranchPriceRow({
               {specific && (
                 <button type="submit" name="intent" value="follow" disabled={pending}>
                   Seguir a rede
+                </button>
+              )}
+              {!filled && (
+                <button type="button" onClick={() => setOpened(false)} disabled={pending}>
+                  Cancelar
                 </button>
               )}
             </form>
