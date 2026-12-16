@@ -60,6 +60,24 @@ describe('item do Catálogo', () => {
     expect(mapItem({ ...item, unit: 'CX' }, BASE)?.hash).not.toBe(mapItem({ ...item, unit: 'UN' }, BASE)?.hash);
   });
 
+  it('PMC e preço fábrica por estado: um por UF, só PMC válido, sem a data no hash', () => {
+    const pmc = [
+      { uf: 'pr', pmc: 16.1, factory_price: 10.5, updated_at: '2026-12-01T10:00:00Z' },
+      { uf: 'SP', pmc: '15.999', factory_price: null },
+      { uf: 'PR', pmc: 99, factory_price: 1 },
+      { uf: 'XYZ', pmc: 10 },
+      { uf: 'RJ', pmc: 0 },
+    ];
+    expect(mapItem({ ...item, pmc }, BASE)?.pmc).toEqual([
+      { state: 'PR', value: 16.1, factoryPrice: 10.5 },
+      { state: 'SP', value: 16, factoryPrice: null },
+    ]);
+    expect(mapItem(item, BASE)?.pmc).toEqual([]);
+    const hash = mapItem({ ...item, pmc }, BASE)?.hash;
+    expect(mapItem({ ...item, pmc: pmc.map((entry) => ({ ...entry, updated_at: 'outra' })) }, BASE)?.hash).toBe(hash);
+    expect(mapItem({ ...item, pmc: [{ uf: 'PR', pmc: 16.1, factory_price: 11 }] }, BASE)?.hash).not.toBe(hash);
+  });
+
   it('a impressão digital muda quando o item muda, e não muda quando é igual', () => {
     const hash = mapItem(item, BASE)?.hash;
     expect(mapItem({ ...item }, BASE)?.hash).toBe(hash);
