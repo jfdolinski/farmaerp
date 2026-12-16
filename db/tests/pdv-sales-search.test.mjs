@@ -437,6 +437,14 @@ describe('consulta de vendas: todas as lojas, reimpressão e cupom de conferênc
     // Pelo caixa de outra loja, o lote não é de lá: vai o código de barras do produto.
     const fromOther = await coupon(sale.id, a.admin, a.terminal2);
     expect(fromOther.items[1]).toMatchObject({ batch_number: 'LT77', scan_code: codes[batchedProduct].barcode });
+    // Lote sem saldo não desce para o caixa: também vai o código de barras do produto.
+    const { rows: [{ quantity: saved }] } = await ownerPool.query('SELECT quantity FROM stock_balance WHERE batch_id = $1', [batch]);
+    await ownerPool.query('UPDATE stock_balance SET quantity = 0 WHERE batch_id = $1', [batch]);
+    try {
+      expect((await coupon(sale.id)).items[1]).toMatchObject({ batch_number: 'LT77', scan_code: codes[batchedProduct].barcode });
+    } finally {
+      await ownerPool.query('UPDATE stock_balance SET quantity = $2 WHERE batch_id = $1', [batch, saved]);
+    }
 
     // Venda sem vendedor nem CPF: os campos vêm vazios.
     expect(await coupon(authorized.id)).toMatchObject({ seller: null, invoice_document: null });

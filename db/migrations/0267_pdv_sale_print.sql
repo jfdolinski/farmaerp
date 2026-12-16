@@ -8,8 +8,8 @@
 --     caixa. Só nota autorizada (ou emitida em contingência); cancelada não reimprime (FA345).
 --   * Cupom de conferência: os dados para o caixa imprimir um cupom com códigos de barras do vendedor,
 --     do CPF/CNPJ na nota e de cada produto (com a quantidade), para repor a venda numa venda nova.
---     O código de cada item é decidido aqui: o do lote (só se o lote é da filial do caixa, porque o
---     caixa só conhece os lotes da filial dele), senão o código de barras do produto lido no caixa
+--     O código de cada item é decidido aqui: o do lote (só se o lote é da filial do caixa e tem saldo,
+--     porque o caixa só conhece esses lotes), senão o código de barras do produto lido no caixa
 --     (sem fracionamento, para a quantidade valer em unidades), senão o código interno do produto.
 --     Venda cancelada não tem cupom (FA346).
 
@@ -276,7 +276,13 @@ BEGIN
       SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
         'line', i.line, 'product_id', p.id, 'product_code', p.code, 'product_name', p.display_name, 'quantity', i.quantity,
         'batch_number', b.batch_number,
-        'scan_code', COALESCE(CASE WHEN b.branch_id = v_terminal.branch_id THEN b.barcode END, bc.code, p.code::text)
+        'scan_code', COALESCE(
+          -- O caixa só conhece os lotes da filial dele com saldo (app.pdv_stock_data).
+          CASE WHEN b.branch_id = v_terminal.branch_id AND EXISTS (
+            SELECT 1 FROM public.stock_balance sb
+             WHERE sb.batch_id = b.id AND sb.branch_id = v_terminal.branch_id AND sb.deleted_at IS NULL AND sb.quantity <> 0
+          ) THEN b.barcode END,
+          bc.code, p.code::text)
       ) ORDER BY i.line)
         FROM public.sale_item i
         JOIN public.product p ON p.id = i.product_id

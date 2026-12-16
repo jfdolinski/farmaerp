@@ -355,13 +355,15 @@ class PosController extends ChangeNotifier {
 
   /// Depois de concluir: o vendedor padrão já entra; sem ele, bloqueia pedindo o vendedor.
   void _lockForNextSeller() {
+    _sellerScanPending = false;
     _applyFixedSeller();
     sellerLock = cart.seller == null;
   }
 
   /// Vendedor fixo do terminal (autoatendimento) entra sozinho.
   void _applyFixedSeller() {
-    if (cart.seller != null) return;
+    // Vendedor lido no cupom esperando o PIN: o fixo não volta no lugar dele.
+    if (cart.seller != null || _sellerScanPending) return;
     final id = database.fixedSellerId;
     if (id != null) cart.seller = database.userById(id);
   }
@@ -386,6 +388,7 @@ class PosController extends ChangeNotifier {
       cart.seller = user;
       sellerLock = false;
       pendingSellerCode = null;
+      _sellerScanPending = false;
       info = null;
       logger?.info('Vendedor identificado', fields: {'seller_code': user.code});
       return true;
@@ -401,6 +404,9 @@ class PosController extends ChangeNotifier {
   /// Código do vendedor lido no cupom de conferência (V42) quando a filial exige o PIN: o painel do
   /// vendedor já vem com o código e o cursor no PIN. O painel pega o código uma vez só.
   String? pendingSellerCode;
+
+  /// O vendedor lido no cupom ainda não digitou o PIN (o vendedor padrão do terminal espera).
+  bool _sellerScanPending = false;
 
   String? takePendingSellerCode() {
     final code = pendingSellerCode;
@@ -422,6 +428,7 @@ class PosController extends ChangeNotifier {
     if (database.sellerPinRequired) {
       cart.seller = null;
       pendingSellerCode = '$code';
+      _sellerScanPending = true;
       info = 'Vendedor ${user.name}: digite o PIN.';
       notifyListeners();
       return;
@@ -664,6 +671,7 @@ class PosController extends ChangeNotifier {
   void logout() {
     operator = null;
     sellerLock = false;
+    _sellerScanPending = false;
     pendingControlled = null;
     _payAfterControlled = false;
     _quoteAfterControlled = null;

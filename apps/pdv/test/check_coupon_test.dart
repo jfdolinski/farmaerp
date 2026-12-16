@@ -1,6 +1,7 @@
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
+import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/quote_panels.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/scan_code.dart';
@@ -39,7 +40,7 @@ PullItem product(String id, int code, String name, List<Map<String, Object?>> ba
       'controlled_class': controlledClass, 'max_discount': 20, 'barcodes': barcodes, 'taxes': const [],
     });
 
-LocalDatabase seeded({bool pinRequired = false}) {
+LocalDatabase seeded({bool pinRequired = false, String? fixedSeller}) {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 3, until: '10', items: [
@@ -51,6 +52,7 @@ LocalDatabase seeded({bool pinRequired = false}) {
         'terminal_profile': 'cashier',
         'seller_pin_required': pinRequired,
         'delivery_fee_product_id': entrega,
+        'fixed_seller_id': ?fixedSeller,
       }),
       user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'pdv.sales_search']),
       user(clerkId, 42, 'Balconista Ana', const ['sales.sell']),
@@ -218,8 +220,8 @@ void main() {
 
     String? noticeCode() => controller.notice?.reference.replaceFirst('Código ', '');
 
-    Future<void> open({bool pinRequired = false}) async {
-      final db = seeded(pinRequired: pinRequired);
+    Future<void> open({bool pinRequired = false, String? fixedSeller}) async {
+      final db = seeded(pinRequired: pinRequired, fixedSeller: fixedSeller);
       addTearDown(db.close);
       database = db;
       controller = build(database);
@@ -267,6 +269,37 @@ void main() {
       expect(controller.info, contains('digite o PIN'));
       expect(await controller.identifySeller('42', '2468'), isTrue);
       expect([controller.seller?.id, controller.pendingSellerCode], [clerkId, null]);
+    });
+
+    test('terminal com vendedor padrão e PIN na filial: o vendedor lido espera o PIN sem o padrão voltar', () async {
+      await open(pinRequired: true, fixedSeller: operatorId);
+      expect(controller.seller?.id, operatorId);
+      controller.scan('7890000000017');
+      controller.scan('V42');
+      expect([controller.seller, controller.pendingSellerCode], [null, '42']);
+      // O padrão não volta enquanto o PIN não vem (nem numa leitura de produto).
+      controller.scan('7890000000017');
+      expect([noticeCode(), controller.seller, controller.cart.lines.single.quantityMilli], ['FA881', null, 1000]);
+      expect(await controller.identifySeller('42', '2468'), isTrue);
+      expect(controller.seller?.id, clerkId);
+    });
+
+    testWidgets('tela: V42 no campo de leitura com PIN na filial abre o painel com o código e o cursor no PIN', (tester) async {
+      await tester.runAsync(() async {
+        await open(pinRequired: true);
+        await controller.identifySeller('3', '2468');
+      });
+      await tester.binding.setSurfaceSize(const Size(1600, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('scan-field')), 'V42');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      EditableText field(String key) => tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText)));
+      expect(field('seller-code').controller.text, '42');
+      expect(field('seller-pin').focusNode.hasFocus, isTrue);
+      expect(controller.cart.isEmpty, isTrue);
     });
 
     test('códigos que não valem: o aviso com o código do erro e nada muda', () async {
