@@ -147,6 +147,30 @@ describe('despesas contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: 'ontem', method: 'cash' } })).expect(422))).toBe('FA659');
   });
 
+  it('parcelas com desconto, acréscimo e taxa de boleto; o ajuste no contas a pagar até a baixa', async () => {
+    const id = ((await call('post', '/admin/expenses', MANAGER).send(expense({
+      installments: [{ dueDate: dayOffset(7), amount: '450.00', discount: '10.00', bankFee: 2.5 }],
+    })).expect(201)).body as Json).id as string;
+    const row = ((await list()).rows as Json[]).find((r) => r.id === id)!;
+    expect(row).toMatchObject({ amount: 450, amount_due: 442.5, balance: 442.5 });
+    const title = (row.titles as Json[])[0].id as string;
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ installments: [{ dueDate: dayOffset(7), amount: '450.00', surcharge: '1,50' }] })).expect(422))).toBe('FA343');
+
+    // O Gerente lança despesas e ajusta o título; o operador não.
+    expect(codeOf(await call('post', `/admin/payables/${title}/adjustments`, OPERATOR).send({ bankFee: 3 }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/payables/${title}/adjustments`).send({ discount: 'x' }).expect(422))).toBe('FA343');
+    expect(codeOf(await call('post', `/admin/payables/${title}/adjustments`).send({ discount: 450 }).expect(422))).toBe('FA343');
+    expect(await call('post', `/admin/payables/${title}/adjustments`, MANAGER).send({ surcharge: '4.00', bankFee: 3, reason: 'Boleto novo' }).expect(200).then((r) => r.body))
+      .toEqual({ discount: 0, surcharge: 4, bank_fee: 3, amount_due: 457 });
+    const listed = (((await call('get', `/admin/payables?supplier=${supplier}`).expect(200)).body as Json).rows as Json[]).find((p) => p.id === title)!;
+    expect(listed).toMatchObject({ amount: 450, amount_due: 457, balance: 457, surcharge: 4, bank_fee: 3, can_adjust: true });
+    expect((listed.adjustments as Json[]).map((h) => [h.previous_discount, h.discount, h.surcharge, h.bank_fee, h.reason])).toEqual([[10, 0, 4, 3, 'Boleto novo']]);
+
+    await call('post', `/admin/payables/${title}/payments`).send({ paidOn: today, principal: 457, method: 'boleto' }).expect(201);
+    expect(((await list('?status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 457, balance: 0 });
+    expect(codeOf(await call('post', `/admin/payables/${title}/adjustments`).send({ bankFee: 1 }).expect(409))).toBe('FA344');
+  });
+
   it('programação: cria, a rotina gera a despesa do mês uma vez e o valor é confirmado', async () => {
     const description = `Link da loja ${randomBytes(3).toString('hex')}`;
     const schedule = (changes: Json = {}) => ({

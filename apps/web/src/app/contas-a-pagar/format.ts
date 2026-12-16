@@ -34,14 +34,49 @@ export interface PayableRow {
   line: number;
   number: string | null;
   due_date: string;
+  /** Valor do documento (a parcela da nota ou da despesa). */
   amount: number;
+  /** Desconto, acréscimo e taxa de boleto do título: o valor a pagar é amount − discount + surcharge + bank_fee. */
+  discount: number;
+  surcharge: number;
+  bank_fee: number;
+  amount_due: number;
   paid: number;
+  /** Saldo pelo valor a pagar. */
   balance: number;
   status: "open" | "partial" | "paid";
   paid_at: string | null;
   overdue: boolean;
   can_pay: boolean;
+  /** Pode mudar desconto, acréscimo e taxa (título sem baixa). */
+  can_adjust: boolean;
   payments: PayablePayment[];
+  adjustments: PayableAdjustment[];
+}
+
+/** Uma mudança de desconto, acréscimo e taxa depois do lançamento. */
+export interface PayableAdjustment {
+  id: string;
+  created_at: string;
+  user_name: string;
+  reason: string | null;
+  previous_discount: number;
+  previous_surcharge: number;
+  previous_bank_fee: number;
+  discount: number;
+  surcharge: number;
+  bank_fee: number;
+}
+
+/** Os ajustes do título em texto curto ("desconto R$ 2,00 · taxa R$ 3,49"); vazio sem ajuste. */
+export function adjustmentsText(values: { discount: number; surcharge: number; bank_fee: number }): string {
+  return [
+    values.discount > 0 && `desconto ${brl(values.discount)}`,
+    values.surcharge > 0 && `acréscimo ${brl(values.surcharge)}`,
+    values.bank_fee > 0 && `taxa ${brl(values.bank_fee)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export const METHOD_LABELS: Record<string, string> = {

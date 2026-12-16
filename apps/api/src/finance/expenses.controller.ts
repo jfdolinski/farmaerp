@@ -31,6 +31,14 @@ function list(value: unknown, max: number): Body[] {
   });
 }
 
+/** Desconto, acréscimo ou taxa de boleto da parcela: até 2 casas; ausente vale 0. */
+function adjustment(value: unknown): number {
+  if (value === undefined || value === null || value === '') return 0;
+  const number = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,13}(\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(number)) throw new AppError('FA343');
+  return number;
+}
+
 const TAX_KINDS = new Set(['pis', 'cofins', 'icms', 'ibs', 'cbs', 'iss', 'irrf', 'inss', 'csrf']);
 /** Número com até [places] casas (número ou texto "12.34"); ausente vale null. */
 function taxNumber(value: unknown, places: number): number | null {
@@ -155,7 +163,7 @@ export class ExpensesController {
 
   /**
    * Lança a despesa: branch, type, supplier, description, document, competence (aaaa-mm), amount,
-   * installments [{dueDate, amount, number}], allocations [{branch, percent}], paid {paidOn, method} e
+   * installments [{dueDate, amount, number, discount, surcharge, bankFee}], allocations [{branch, percent}], paid {paidOn, method} e
    * taxes [{kind, base, rate, amount, creditable}].
    */
   @Post()
@@ -166,7 +174,14 @@ export class ExpensesController {
     if (typeof body.competence !== 'string' || !MONTH.test(body.competence)) throw new AppError('FA265');
     const installments = list(body.installments, 120).map((item) => {
       if (typeof item.dueDate !== 'string' || !DAY.test(item.dueDate)) throw new AppError('FA265');
-      return { dueDate: item.dueDate, amount: decimal(item.amount, 'FA265'), number: text(item, 'number', 60) };
+      return {
+        dueDate: item.dueDate,
+        amount: decimal(item.amount, 'FA265'),
+        number: text(item, 'number', 60),
+        discount: adjustment(item.discount),
+        surcharge: adjustment(item.surcharge),
+        bankFee: adjustment(item.bankFee),
+      };
     });
     const allocations = body.allocations === undefined || body.allocations === null ? [] : list(body.allocations, 200).map((item) => {
       if (typeof item.branch !== 'string') throw new AppError('FA265');

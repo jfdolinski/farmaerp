@@ -41,6 +41,23 @@ export async function payTitle(_previous: PayableState, form: FormData): Promise
   return { done: "Baixa registrada." };
 }
 
+/** Desconto, acréscimo e taxa de boleto do título (só sem baixa), com o motivo opcional. */
+export async function adjustTitle(_previous: PayableState, form: FormData): Promise<PayableState> {
+  const id = String(form.get("id") ?? "");
+  const result = await apiFetch(`/admin/payables/${encodeURIComponent(id)}/adjustments`, {
+    method: "POST",
+    body: {
+      discount: amountOf(form.get("discount")) ?? null,
+      surcharge: amountOf(form.get("surcharge")) ?? null,
+      bankFee: amountOf(form.get("bankFee")) ?? null,
+      reason: String(form.get("reason") ?? "").trim() || null,
+    },
+  });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: "Ajuste gravado." };
+}
+
 export async function reversePayment(_previous: PayableState, form: FormData): Promise<PayableState> {
   const id = String(form.get("id") ?? "");
   const result = await apiFetch(`/admin/payables/payments/${encodeURIComponent(id)}/reverse`, {

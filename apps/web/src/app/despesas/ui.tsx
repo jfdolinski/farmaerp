@@ -15,7 +15,19 @@ const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "c
 interface Installment {
   dueDate: string;
   amount: string;
+  /** Desconto, acréscimo e taxa de boleto da parcela (opcionais). */
+  discount: string;
+  surcharge: string;
+  bankFee: string;
 }
+
+const ADJUSTMENT_FIELDS = [
+  ["discount", "Desconto"],
+  ["surcharge", "Acréscimo"],
+  ["bankFee", "Taxa de boleto"],
+] as const;
+/** Desconto, acréscimo ou taxa digitado: vazio vale 0; null se inválido. */
+const adjustmentCents = (raw: string) => (raw.trim() === "" ? 0 : toCentsOrZero(raw));
 
 /** Lançamento da despesa: dados, parcelas (divididas por mês e ajustáveis), rateio e "já paga". */
 export function ExpenseForm({ options, month }: { options: ExpenseOptions; month: string }) {
@@ -60,26 +72,38 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
   const [branch, setBranch] = useState(branches[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [count, setCount] = useState("1");
-  const [installments, setInstallments] = useState<Installment[]>([{ dueDate: options.today, amount: "" }]);
+  const [installments, setInstallments] = useState<Installment[]>([{ dueDate: options.today, amount: "", discount: "", surcharge: "", bankFee: "" }]);
   const [shared, setShared] = useState(false);
   const [percents, setPercents] = useState<Record<string, string>>({});
   const [paid, setPaid] = useState(false);
 
   const total = toCents(amount);
   const canPay = options.branches.find((item) => item.id === branch)?.can_pay ?? false;
-  /** Refaz as parcelas iguais, mês a mês, a partir do primeiro vencimento. */
+  /** Refaz as parcelas iguais, mês a mês, a partir do primeiro vencimento (o desconto, o acréscimo e a taxa já digitados ficam). */
   const spread = (nextAmount: string, nextCount: string, firstDue: string) => {
     const cents = toCents(nextAmount);
     const size = Math.max(1, Math.min(120, Number.parseInt(nextCount, 10) || 1));
+    const kept = (i: number) => ({
+      discount: installments[i]?.discount ?? "",
+      surcharge: installments[i]?.surcharge ?? "",
+      bankFee: installments[i]?.bankFee ?? "",
+    });
     setInstallments(
       cents === null
-        ? Array.from({ length: size }, (_, i) => ({ dueDate: splitInstallments(size, size, firstDue)[i].dueDate, amount: "" }))
-        : splitInstallments(cents, size, firstDue).map((item) => ({ dueDate: item.dueDate, amount: centsInput(item.cents) })),
+        ? Array.from({ length: size }, (_, i) => ({ dueDate: splitInstallments(size, size, firstDue)[i].dueDate, amount: "", ...kept(i) }))
+        : splitInstallments(cents, size, firstDue).map((item, i) => ({ dueDate: item.dueDate, amount: centsInput(item.cents), ...kept(i) })),
     );
   };
   const firstDue = installments[0]?.dueDate || options.today;
   const installmentCents = installments.map((item) => toCents(item.amount));
   const installmentSum = installmentCents.reduce<number>((sum, cents) => sum + (cents ?? 0), 0);
+  /** Valor a pagar de cada parcela (valor − desconto + acréscimo + taxa), em centavos; null se algo é inválido. */
+  const dueCents = installments.map((item, i) => {
+    const parts = [installmentCents[i], adjustmentCents(item.discount), adjustmentCents(item.surcharge), adjustmentCents(item.bankFee)];
+    if (parts.some((part) => part === null)) return null;
+    const [amountCents, discount, surcharge, bankFee] = parts as number[];
+    return amountCents - discount + surcharge + bankFee;
+  });
   const allocations = options.branches
     .map((item) => ({ branch: item.id, name: item.name, hundredths: toHundredths(percents[item.id] ?? "") }))
     .filter((item) => item.hundredths !== null);
@@ -198,8 +222,27 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
                 onChange={(event) => setInstallments(installments.map((row, i) => (i === index ? { ...row, amount: event.target.value } : row)))}
               />
             </label>
+            {ADJUSTMENT_FIELDS.map(([field, label]) => (
+              <label key={field}>
+                {label}
+                <input
+                  inputMode="decimal"
+                  size={8}
+                  placeholder="0,00"
+                  value={item[field]}
+                  onChange={(event) => setInstallments(installments.map((row, i) => (i === index ? { ...row, [field]: event.target.value } : row)))}
+                />
+              </label>
+            ))}
+            {dueCents[index] !== null && dueCents[index] !== installmentCents[index] && (
+              <span className={dueCents[index] > 0 ? styles.hint : styles.warning}>A pagar {brl(dueCents[index])}</span>
+            )}
           </div>
         ))}
+        <p className={styles.hint}>
+          Desconto, acréscimo e taxa de boleto (opcionais) mudam só o valor a pagar da parcela, não o valor da despesa. Podem ser ajustados no
+          Contas a pagar enquanto a parcela não tem baixa.
+        </p>
         {total !== null && installmentSum !== total && (
           <p className={styles.warning}>
             As parcelas somam {brl(installmentSum)} e a despesa é de {brl(total)}.
@@ -209,7 +252,23 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
       <input
         type="hidden"
         name="installments"
-        value={JSON.stringify(installments.map((item, i) => ({ dueDate: item.dueDate, amount: installmentCents[i] === null ? item.amount : centsText(installmentCents[i]) })))}
+        value={JSON.stringify(
+          installments.map((item, i) => {
+            // O que não deu para ler vai como foi digitado, e a API recusa com a mensagem certa.
+            const adjustment = (raw: string) => {
+              if (raw.trim() === "") return null;
+              const cents = adjustmentCents(raw);
+              return cents === null ? raw : centsText(cents);
+            };
+            return {
+              dueDate: item.dueDate,
+              amount: installmentCents[i] === null ? item.amount : centsText(installmentCents[i]),
+              discount: adjustment(item.discount),
+              surcharge: adjustment(item.surcharge),
+              bankFee: adjustment(item.bankFee),
+            };
+          }),
+        )}
       />
 
       <label className={styles.check}>
