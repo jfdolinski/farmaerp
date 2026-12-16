@@ -100,6 +100,18 @@ jobs:
           dart pub get
           dart analyze
           dart test
+      - name: Conversa com o Suri Impressão (impressoras compartilhadas)
+        working-directory: packages/print_share
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: App Suri Impressão
+        working-directory: apps/print_server
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
       - name: App da tela do cliente
         working-directory: apps/customer_display_app
         run: |

@@ -1,0 +1,36 @@
+name: print_server
+description: "Suri Impressão: compartilha as impressoras deste computador com os PDVs da loja."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  ffi: 2.2.0
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.6
+  pdf: 3.13.1
+  print_share:
+    path: ../../packages/print_share
+  tray_manager: 0.5.2
+  win32: 6.4.0
+  window_manager: 0.5.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # Marca do Suri e a fonte do nome (Outfit Light, SIL Open Font License), as mesmas do PDV.
+  assets:
+    - assets/suri_figure.png
+    # Ícone perto do relógio (o mesmo do executável).
+    - assets/app_icon.ico
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Light.ttf
+          weight: 300
