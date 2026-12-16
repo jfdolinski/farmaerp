@@ -74,6 +74,8 @@ interface NetworkPmc {
   state: string;
   region: string | null;
   value: string | null;
+  /** Preço fábrica do Catálogo no estado. */
+  factory: string | null;
 }
 
 function networkPmc(grid: BranchRow[]): NetworkPmc[] {
@@ -81,7 +83,7 @@ function networkPmc(grid: BranchRow[]): NetworkPmc[] {
   for (const row of grid) {
     if (!row.state) continue;
     const key = `${row.state}|${row.pmc_region ?? ""}`;
-    if (!found.has(key)) found.set(key, { key, state: row.state, region: row.pmc_region, value: row.pmc });
+    if (!found.has(key)) found.set(key, { key, state: row.state, region: row.pmc_region, value: row.pmc, factory: row.factory_price });
   }
   return [...found.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -127,7 +129,7 @@ export function PriceSheet({
   }, [status]);
   const statusFormId = `status-${productId}`;
   const showAverageCost = averageCosts !== null;
-  const columns = 5 + (showAverageCost ? 1 : 0) + (canPrice ? 2 : 0);
+  const columns = 6 + (showAverageCost ? 1 : 0) + (canPrice ? 2 : 0);
   const branchPricing = (branchId: string) => pricing?.branches.find((item) => item.branch_id === branchId) ?? null;
   // Filial que segue a rede (sem preço, margem ou custo próprios) não aparece na planilha: entra
   // pelo "Adicionar preço filial" e sai de novo se a pessoa cancelar ou voltar a seguir a rede.
@@ -151,6 +153,7 @@ export function PriceSheet({
               <th>Custo de referência</th>
               <th>Margem (%)</th>
               <th>Preço de venda</th>
+              <th>Preço fábrica</th>
               <th>PMC</th>
               {canPrice && <th>Motivo (opcional)</th>}
               {canPrice && <th>Ações</th>}
@@ -216,7 +219,8 @@ export function PriceSheet({
       <p className={styles.hint}>
         O preço da rede vale para todas as lojas. Importações e entradas de nota atualizam só o preço da rede. A
         margem é sobre o preço (preço = custo ÷ (1 − margem)): mudar a margem ou o custo recalcula o preço de
-        venda, e mudar o preço de venda recalcula a margem.
+        venda, e mudar o preço de venda recalcula a margem. O preço fábrica e o PMC vêm do Catálogo, pelo estado
+        de cada filial.
       </p>
       <h3>Status nas filiais</h3>
       <div className={styles.tableWrap}>
@@ -407,6 +411,16 @@ function NetworkRow({
           moneyText(price)
         )}
       </td>
+      {/* Preço fábrica vem do Catálogo, por estado: só leitura. */}
+      <td>
+        {pmc.length === 0 && "—"}
+        {pmc.map((item) => (
+          <span key={item.key}>
+            {pmc.length > 1 && <small>{item.state}</small>}
+            {moneyText(item.factory)}
+          </span>
+        ))}
+      </td>
       <td>
         {pmc.length === 0 && "—"}
         {pmc.map((item) =>
@@ -586,6 +600,7 @@ function BranchPriceRow({
         <small>{specific ? "Preço específico da loja" : "Segue a rede"}</small>
         {row.above_pmc && <small className={styles.warning}>Acima do PMC</small>}
       </td>
+      <td>{moneyText(row.factory_price)}</td>
       <td>{moneyText(row.pmc)}</td>
       {canPrice && (
         <td>{editable && <ReasonField form={form} label={`Motivo da mudança em ${row.branch_name}`} done={state} />}</td>

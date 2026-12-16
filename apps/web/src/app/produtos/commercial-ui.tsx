@@ -21,6 +21,8 @@ export interface BranchRow {
   effective_price: string | null;
   pmc: string | null;
   above_pmc: boolean;
+  /** Preço fábrica do Catálogo no estado da filial. */
+  factory_price: string | null;
   sellable: boolean | null;
   notice: string | null;
 }
