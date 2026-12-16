@@ -36,6 +36,8 @@ export interface ExternalItem {
   tax_origin?: unknown;
   category?: unknown;
   tax_type?: unknown;
+  /** PMC por estado: [{uf, pmc, factory_price, updated_at}]. */
+  pmc?: unknown;
   /** Os outros campos do Catálogo (descrição, medidas, medicamento, IPI, IS...). */
   [field: string]: unknown;
 }
@@ -56,6 +58,8 @@ export interface MappedItem {
   cest: string | null;
   barcodes: string[];
   pending: boolean;
+  /** PMC e preço fábrica por estado (sem a data, para o hash só mudar quando o valor muda). */
+  pmc: { state: string; value: number; factoryPrice: number | null }[];
   images: string[];
   /** Origem do produto para a tributação (0 a 8), como o Catálogo guarda. */
   origin: string | null;
@@ -126,12 +130,30 @@ export function mapItem(item: ExternalItem, baseUrl: string): MappedItem | null 
     cest: text(item.cest),
     barcodes: [...new Set(barcodes)],
     pending: item.pending === true,
+    pmc: pmcList(item.pmc),
     images,
     origin: text(item.tax_origin),
     taxType: item.tax_type === 'service' ? ('service' as const) : item.tax_type === 'product' ? ('product' as const) : null,
     details: details(item),
   };
   return { ...mapped, hash: createHash('sha256').update(JSON.stringify(mapped)).digest('hex') };
+}
+
+const price = (value: unknown): number | null => {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : null;
+};
+
+/** Lista de PMC do Catálogo: um por estado (o primeiro vale), só com PMC válido, em ordem de UF. */
+function pmcList(value: unknown): MappedItem['pmc'] {
+  const found = new Map<string, MappedItem['pmc'][number]>();
+  for (const entry of list(value).map(record)) {
+    const state = typeof entry.uf === 'string' ? entry.uf.trim().toUpperCase() : '';
+    const pmc = price(entry.pmc);
+    if (!/^[A-Z]{2}$/.test(state) || pmc === null || found.has(state)) continue;
+    found.set(state, { state, value: pmc, factoryPrice: price(entry.factory_price) });
+  }
+  return [...found.values()].sort((a, b) => a.state.localeCompare(b.state));
 }
 
 function details(item: ExternalItem): MappedItem['details'] {

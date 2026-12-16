@@ -1410,7 +1410,8 @@
       "product_pmc_source_check",
       "catalog_product_pmc_state_check",
       "catalog_product_pmc_region_check",
-      "catalog_product_pmc_value_check"
+      "catalog_product_pmc_value_check",
+      "catalog_product_pmc_factory_check"
     ]
   },
   "FA615": {
