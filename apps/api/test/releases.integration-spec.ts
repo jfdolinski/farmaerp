@@ -220,6 +220,42 @@ describe('versões do PDV contra o banco real', () => {
     expect(codeOf(await info().expect(404))).toBe('FA560');
   });
 
+  it('Suri Impressão: só Windows; baixa sem login depois de liberado e a versão traz a assinatura', async () => {
+    const version = `${MAJOR}.4.0`;
+    const content = randomBytes(3000);
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    const signedExe = (platform = 'windows') => {
+      const manifest = { app: 'print_server', platform, version, sha256, size: content.length };
+      const signature = sign(null, releaseMessage(manifest), releaseKeys.privateKey).toString('base64');
+      return { ...manifest, signature, fileName: `Suri-Impressao-Setup-${version}.exe` };
+    };
+    const download = () => request(server()).get('/suri-impressao').set('X-Forwarded-For', ip).buffer(true).parse((res, done) => {
+      const parts: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => parts.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(parts)));
+    });
+    const info = () => request(server()).get('/suri-impressao/versao').set('X-Forwarded-For', ip);
+    expect(codeOf(await upload(signedExe('android'), content).expect(422))).toBe('FA869');
+    const exe = signedExe();
+    const id = ((await upload(exe, content).expect(201)).body as Json).id as string;
+    expect((await download()).status).toBe(404);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'general' }).expect(200);
+    const released = await download();
+    expect(released.status).toBe(200);
+    expect(released.headers['content-type']).toBe('application/octet-stream');
+    expect(released.headers['content-disposition']).toContain('Suri-Impressao-Setup.exe');
+    expect(Buffer.compare(released.body as Buffer, content)).toBe(0);
+    expect((await info().expect(200)).body).toEqual({ version, size: content.length, sha256, signature: exe.signature });
+    // O PDV nunca recebe o Suri Impressão como atualização dele.
+    const check = (await asTerminal('get', `/terminals/updates?platform=windows&current=${MAJOR}.3.9`).expect(200)).body as Json;
+    expect(check.release?.id).not.toBe(id);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'withdrawn' }).expect(200);
+    const after = await download();
+    expect(after.status).toBe(404);
+    expect((after.body as Buffer).toString()).toContain('FA337');
+    expect(codeOf(await info().expect(404))).toBe('FA337');
+  });
+
   it('instalador do PDV: a versão liberada mais nova, só para quem pode cadastrar terminal', async () => {
     const version = `9999.${MAJOR}.1`;
     const content = randomBytes(5000);

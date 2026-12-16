@@ -32,10 +32,16 @@ const STATUS: Record<string, string> = {
   withdrawn: "Retirada",
 };
 const PLATFORM: Record<string, string> = { windows: "Windows", linux: "Linux", android: "Android" };
-const APP: Record<string, string> = { pdv: "PDV", customer_display: "Tela do cliente", staff: "Suri Equipe" };
+const APP: Record<string, string> = {
+  pdv: "PDV",
+  customer_display: "Tela do cliente",
+  staff: "Suri Equipe",
+  print_server: "Suri Impressão",
+};
 const DOWNLOAD: Record<string, string> = {
   customer_display: "Baixado pelo QR Code do PDV",
   staff: "Baixado pelo QR Code de Minha conta",
+  print_server: "Baixado em Terminais; o app instalado se atualiza sozinho",
 };
 type SearchParams = Promise<{ dia?: string | string[] }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

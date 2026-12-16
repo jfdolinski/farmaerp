@@ -158,7 +158,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
   const canBlock = can(user, "terminals.block");
   const canRevoke = can(user, "terminals.revoke");
   const canStructure = can(user, "structure.manage");
-  const [series, terminals, branches, sellers, installer] = await Promise.all([
+  const [series, terminals, branches, sellers, installer, printServer] = await Promise.all([
     apiFetch<TerminalSeries[]>("/admin/fiscal/series"),
     apiFetch<MonitorRow[]>("/admin/terminals"),
     apiFetch<
@@ -178,6 +178,8 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
     >("/admin/branches"),
     canApprove ? apiFetch<SellerOption[]>("/admin/terminals/seller-options") : null,
     canRequest ? apiFetch<{ installer: Installer | null }>("/admin/pdv-installer") : null,
+    // Suri Impressão: sem versão liberada, a API responde FA337 e o link não aparece.
+    canRequest ? apiFetch<Installer>("/suri-impressao/versao") : null,
   ]);
   const seriesOf = (id: string) =>
     (series.ok ? series.data : [])
@@ -228,6 +230,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
           <AddTerminal
             branches={branches.ok ? branches.data : []}
             installer={installer?.ok ? installer.data.installer : null}
+            printServer={printServer?.ok ? printServer.data : null}
           />
         )}
 

@@ -7,9 +7,13 @@ import 'package:print_share/print_share.dart';
 import 'home_screen.dart';
 import 'share_state.dart';
 import 'tray.dart';
+import 'updater.dart';
 import 'windows_system.dart';
 
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0');
+
+/// API da central, para a atualização automática (vazio: sem atualização, como no desenvolvimento).
+const apiUrl = String.fromEnvironment('API_URL');
 
 /// Suri Impressão: compartilha as impressoras deste computador com os PDVs da loja.
 Future<void> main(List<String> args) async {
@@ -33,12 +37,21 @@ Future<void> main(List<String> args) async {
   }
   final startup = ValueNotifier(Platform.isWindows && system.startsWithWindows);
   startup.addListener(() => system.startsWithWindows = startup.value);
+  final updater = apiUrl.isEmpty
+      ? null
+      : (AppUpdater(
+          apiUrl: apiUrl,
+          currentVersion: appVersion,
+          directory: Directory('${folder.path}${Platform.pathSeparator}updates'),
+          lastJobAt: () => state.jobs.firstOrNull?.at,
+        )..start());
   runApp(PrintServerApp(
     home: HomeScreen(
       state: state,
       addresses: await localAddresses(),
       startError: startError,
       startsWithWindows: Platform.isWindows ? startup : null,
+      updater: updater,
     ),
   ));
   // Perto do relógio: fechar a janela não para o compartilhamento. Na entrada do Windows, só o ícone.
