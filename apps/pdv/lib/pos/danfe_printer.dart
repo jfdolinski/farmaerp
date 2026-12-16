@@ -4,9 +4,10 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
-/// O que aconteceu com o DANFE A4: impresso (mandado à impressora padrão), aberto na tela para
-/// imprimir à mão, ou só guardado (fora do Windows, ou nem abrir deu certo).
-enum DanfeResult { printed, opened, saved }
+/// O que aconteceu com o DANFE A4: impresso (mandado à impressora), impresso neste computador
+/// porque o servidor de impressão da loja falhou, aberto na tela para imprimir à mão, ou só guardado
+/// (fora do Windows, ou nem abrir deu certo).
+enum DanfeResult { printed, printedHere, opened, saved }
 
 /// Imprime o DANFE A4 da NF-e de venda. Separado para os testes.
 abstract class DanfePrinter {
@@ -25,11 +26,17 @@ class WindowsDanfePrinter implements DanfePrinter {
   /// Chamada ao Windows (verbo e arquivo); devolve se deu certo. Trocável nos testes.
   final bool Function(String verb, String path) shell;
 
-  @override
-  Future<({DanfeResult result, File file})> print(String accessKey, Uint8List pdf) async {
+  /// Só guarda a cópia na pasta do caixa.
+  Future<File> save(String accessKey, Uint8List pdf) async {
     await directory.create(recursive: true);
     final file = File('${directory.path}${Platform.pathSeparator}DANFE-$accessKey.pdf');
     await file.writeAsBytes(pdf, flush: true);
+    return file;
+  }
+
+  @override
+  Future<({DanfeResult result, File file})> print(String accessKey, Uint8List pdf) async {
+    final file = await save(accessKey, pdf);
     if (!Platform.isWindows && shell == _shellExecute) return (result: DanfeResult.saved, file: file);
     if (shell('print', file.path)) return (result: DanfeResult.printed, file: file);
     if (shell('open', file.path)) return (result: DanfeResult.opened, file: file);

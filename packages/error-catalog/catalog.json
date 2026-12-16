@@ -7394,4 +7394,53 @@
     "retryable": false,
     "dbConstraints": []
   }
+,
+  "FA331": {
+    "message": "O servidor de impressão da loja não imprimiu o comprovante.",
+    "action": "A venda foi salva e o comprovante ficou em PDF. Confira se o computador das impressoras está ligado com o Suri Impressão aberto e use Reimprimir.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA332": {
+    "message": "O servidor de impressão não respondeu neste endereço.",
+    "action": "Confira o endereço mostrado no Suri Impressão, se o computador das impressoras está ligado e se o firewall do Windows liberou o Suri Impressão.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA333": {
+    "message": "Código de pareamento errado.",
+    "action": "Digite o código de 6 números que aparece agora no Suri Impressão.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA334": {
+    "message": "Pareamento travado por muitos códigos errados.",
+    "action": "No Suri Impressão, clique em Gerar outro código e tente de novo com o código novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA335": {
+    "message": "A impressora A4 do servidor não imprimiu o DANFE.",
+    "action": "O DANFE foi para a impressora padrão deste computador. Confira o computador das impressoras e a impressora A4.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA336": {
+    "message": "O servidor de impressão não aceitou este PDV ou a impressora escolhida.",
+    "action": "O comprovante foi salvo em PDF. Em Impressora, abra o servidor de impressão da loja, pareie de novo ou escolha outra impressora.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  }
 }

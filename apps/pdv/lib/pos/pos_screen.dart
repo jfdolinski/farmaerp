@@ -2378,6 +2378,8 @@ Future<({String printer, int columns})?> choosePrinter(
   required List<String> printers,
   required String? current,
   int columns = 48,
+  String? shared,
+  bool share = false,
 }) {
   var chosen = receiptWidthChoices.contains(columns) ? columns : 48;
   return showDialog<({String printer, int columns})>(
@@ -2401,7 +2403,17 @@ Future<({String printer, int columns})?> choosePrinter(
                 title: Text('$name (térmica ESC/POS)${current == 'escpos:$name' ? ' (em uso)' : ''}'),
               ),
             if (printers.isEmpty) const Text('Nenhuma impressora instalada no Windows.'),
-            if (printers.isNotEmpty) ...[
+            if (share)
+            ListTile(
+              key: const Key('printer-share'),
+              onTap: () => Navigator.pop(context, (printer: 'share', columns: chosen)),
+              title: Text(
+                shared == null
+                    ? 'Servidor de impressão da loja (Suri Impressão)'
+                    : 'Servidor de impressão da loja: $shared${current == 'share' ? ' (em uso)' : ''}',
+              ),
+            ),
+            ...[
               const Divider(),
               const Text('Largura do papel da térmica'),
               const SizedBox(height: 8),

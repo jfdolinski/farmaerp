@@ -10,9 +10,11 @@ import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
+import 'package:farmaerp_pdv/pos/shared_printer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:print_share/print_share.dart';
 
 import 'caps_finders.dart';
 
@@ -433,6 +435,20 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
       expect(printer.printed.keys, ['1-000008']);
+    });
+
+    testWidgets('servidor de impressão fora: a venda fica salva e o aviso diz que o comprovante ficou em PDF', (tester) async {
+      await tester.runAsync(() => controller.login('3', '2468'));
+      controller.openShift(0);
+      await pump(tester);
+      controller.scan('7890000000017');
+      controller.startPayment();
+      controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: 1290));
+      printer.failure = const SharedPrintFallback('FA331', PrintShareException(PrintShareError.offline));
+      await tester.runAsync(() => controller.finish());
+      await tester.pump();
+      expect(findText('O servidor de impressão da loja não imprimiu o comprovante.'), findsOneWidget);
+      expect(database.debugSelect('SELECT count(*) AS n FROM sale').first['n'], 1);
     });
 
     testWidgets('PIN errado mostra a mensagem e não entra', (tester) async {

@@ -26,6 +26,7 @@ import 'fiscal/sefaz.dart';
 import 'local/local_database.dart';
 import 'pos/table_layouts.dart';
 import 'pos/danfe_printer.dart';
+import 'pos/shared_printer.dart';
 import 'pos/update_dialog.dart';
 import 'update/pdv_updater.dart';
 import 'customers/postal_service.dart';
@@ -250,10 +251,15 @@ Future<void> main() async {
     nfce: nfceEmitter,
     database: database,
     auth: PosAuth(database: database, logger: logger),
-    printer: () => configuredPrinter(database, pdfDirectory),
+    printer: () => configuredPrinter(database, pdfDirectory, secrets: store),
     // DANFE A4 da NF-e de venda: cópia em Documentos\Suri\danfe e impressão pelo Windows.
-    danfePrinter: WindowsDanfePrinter(
-      Directory('${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}danfe'),
+    // Com uma A4 do servidor de impressão da loja escolhida, o DANFE vai para ela.
+    danfePrinter: RoutedDanfePrinter(
+      database: database,
+      secrets: store,
+      local: WindowsDanfePrinter(
+        Directory('${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}danfe'),
+      ),
     ),
     terminalNumber: () => controller.terminalNumber,
     // A venda sobe logo, sem esperar o próximo sinal de vida.
@@ -359,6 +365,7 @@ Future<void> main() async {
     loginImage: loginImage,
     tableLayouts: PosTableLayouts(pos, database),
     updateReady: updates.ready,
+    secrets: store,
   ));
   // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
   // ir direto para o código da entrada (sem precisar clicar).
@@ -404,6 +411,7 @@ class FarmaErpPdvApp extends StatelessWidget {
     this.tableLayouts,
     this.updateReady,
     this.loginImage,
+    this.secrets,
   });
 
   final TerminalController controller;
@@ -430,6 +438,9 @@ class FarmaErpPdvApp extends StatelessWidget {
 
   /// Versão baixada esperando a instalação: faixa de aviso no topo de todas as telas.
   final ValueListenable<String?>? updateReady;
+
+  /// Guarda do segredo do servidor de impressão da loja.
+  final SecretStore? secrets;
 
   @override
   Widget build(BuildContext context) {
@@ -461,6 +472,7 @@ class FarmaErpPdvApp extends StatelessWidget {
               face: face,
               loginImage: loginImage,
               customerDisplay: customerDisplay,
+              secrets: secrets,
             ),
     );
     return settings == null ? app(context) : ListenableBuilder(listenable: settings, builder: (context, _) => app(context));
