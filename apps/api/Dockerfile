@@ -1,6 +1,6 @@
 # Construir a partir da raiz do repositório: a API usa db/ e packages/.
 #   docker build -f apps/api/Dockerfile .
-FROM node:24.22.1-slim AS build
+FROM mirror.gcr.io/library/node:24.22.1-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
@@ -14,7 +14,7 @@ COPY packages/error-catalog packages/error-catalog
 COPY packages/fiscal-js packages/fiscal-js
 RUN npm run build -w apps/api
 
-FROM node:24.22.1-slim AS deps
+FROM mirror.gcr.io/library/node:24.22.1-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
@@ -24,7 +24,7 @@ COPY packages/error-catalog/package.json packages/error-catalog/
 COPY packages/fiscal-js/package.json packages/fiscal-js/
 RUN npm ci --omit=dev --no-audit --no-fund -w apps/api -w db -w packages/error-catalog -w packages/fiscal-js
 
-FROM node:24.22.1-slim
+FROM mirror.gcr.io/library/node:24.22.1-slim
 ENV NODE_ENV=production
 ENV PORT=3001
 WORKDIR /app
