@@ -302,6 +302,8 @@ Future<void> main() async {
         api.saleSearch(accessToken: await controller.accessToken(), userId: userId, filter: filter),
     fetchSaleDetail: (userId, kind, id) async =>
         api.saleSearchDetail(accessToken: await controller.accessToken(), userId: userId, kind: kind, id: id),
+    fetchSalePrint: (userId, saleId, print) async =>
+        api.saleSearchPrint(accessToken: await controller.accessToken(), userId: userId, saleId: saleId, print: print),
     separationCall: (path, body) async => api.separation(accessToken: await controller.accessToken(), path: path, body: body),
     releaseCall: (path, body) async => api.releaseRequest(accessToken: await controller.accessToken(), path: path, body: body),
     syncNow: controller.syncNow,

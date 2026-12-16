@@ -45,6 +45,7 @@ import 'receipt.dart';
 import 'seller_lock.dart';
 import 'return_dialog.dart';
 import 'sale_search_dialog.dart';
+import 'scan_code.dart';
 import 'status_bar.dart';
 
 /// Caixa: entrada, abertura do turno e venda. Tudo funciona sem internet.
@@ -1045,8 +1046,9 @@ class _SaleViewState extends State<_SaleView> {
   void _onTyping(String text) {
     _typing?.cancel();
     final value = text.trim();
-    // Código de barras, código do produto ou cupom do orçamento: sem sugestões.
-    if (value.isEmpty || RegExp(r'^\d+$').hasMatch(value) || RegExp(r'^[Oo]\d+-').hasMatch(value)) {
+    // Código de barras, código do produto, cupom do orçamento ou código do cupom de conferência
+    // (V42, C + CPF, 3*código): sem sugestões.
+    if (value.isEmpty || RegExp(r'^\d+$').hasMatch(value) || RegExp(r'^[Oo]\d+-').hasMatch(value) || looksLikeScanCode(value)) {
       controller.clearResults();
       return;
     }
@@ -1074,7 +1076,7 @@ class _SaleViewState extends State<_SaleView> {
     _typing?.cancel();
     final results = controller.results;
     final value = _scan.text.trim();
-    final typedName = value.isNotEmpty && !RegExp(r'^\d+$').hasMatch(value) && !RegExp(r'^[Oo]\d+-').hasMatch(value);
+    final typedName = value.isNotEmpty && !RegExp(r'^\d+$').hasMatch(value) && !RegExp(r'^[Oo]\d+-').hasMatch(value) && !looksLikeScanCode(value);
     if (typedName && _highlight >= 0 && _highlight < results.length) {
       controller.add(results[_highlight]);
     } else {

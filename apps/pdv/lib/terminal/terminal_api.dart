@@ -218,6 +218,10 @@ abstract class TerminalApi {
   /// Detalhe da venda ou do orçamento da consulta ([kind]: sale ou quote).
   Future<Map<String, dynamic>> saleSearchDetail({required String accessToken, required String userId, required String kind, required String id});
 
+  /// Impressão de uma venda da consulta: [print] reprint (a nota guardada na central, para a 2ª via)
+  /// ou check-coupon (os dados do cupom de conferência).
+  Future<Map<String, dynamic>> saleSearchPrint({required String accessToken, required String userId, required String saleId, required String print});
+
   /// Separação dos pedidos de canais (com internet): [path] depois de /terminals/separation (lista
   /// com a busca, ou /{pedido} e a ação); com [body], POST.
   Future<Object?> separation({required String accessToken, required String path, Map<String, Object?>? body});
@@ -640,6 +644,17 @@ class HttpTerminalApi implements TerminalApi {
     final params = Uri(queryParameters: {'userId': userId}).query;
     final json = await _request(
       '/terminals/sale-search/${Uri.encodeComponent(kind)}/${Uri.encodeComponent(id)}?$params',
+      accessToken: accessToken,
+    );
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> saleSearchPrint({required String accessToken, required String userId, required String saleId, required String print}) async {
+    final params = Uri(queryParameters: {'userId': userId}).query;
+    final json = await _request(
+      '/terminals/sale-search/sale/${Uri.encodeComponent(saleId)}/${Uri.encodeComponent(print)}?$params',
       accessToken: accessToken,
     );
     if (json is! Map<String, dynamic>) throw const ApiException('FA000');

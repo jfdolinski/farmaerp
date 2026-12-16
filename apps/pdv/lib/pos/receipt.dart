@@ -9,6 +9,7 @@ import '../local/local_database.dart' show LocalNfce;
 import 'cart.dart';
 import 'credit_engine.dart';
 import 'money.dart';
+import 'scan_code.dart';
 
 /// Larguras de bobina aceitas, em colunas da fonte normal: 48 (o comum na bobina de 80 mm) ou 42
 /// (térmicas com área de impressão menor).
@@ -27,26 +28,29 @@ int get receiptSmallWidth => _receiptWidth * 4 ~/ 3;
 void setReceiptWidth(int columns) => _receiptWidth = receiptWidthChoices.contains(columns) ? columns : 48;
 
 /// Linha do comprovante, com destaque opcional. [barcode] imprime o texto como código de barras
-/// (Code 128), centralizado e com o texto embaixo.
+/// (Code 128), centralizado e com o texto embaixo (sem ele com [barcodeText] falso: dado pessoal).
 class ReceiptLine {
   const ReceiptLine(this.text, {this.bold = false, this.center = false, this.large = false, this.inverse = false})
-      : barcode = false, qr = false, side = const [];
-  const ReceiptLine.barcode(this.text)
+      : barcode = false, barcodeText = true, qr = false, side = const [];
+  const ReceiptLine.barcode(this.text, {this.barcodeText = true})
       : bold = false, center = true, barcode = true, qr = false, side = const [], large = false, inverse = false;
 
   /// QR Code (o da consulta da NFC-e).
   const ReceiptLine.qr(this.text)
-      : bold = false, center = true, barcode = false, qr = true, side = const [], large = false, inverse = false;
+      : bold = false, center = true, barcode = false, barcodeText = true, qr = true, side = const [], large = false, inverse = false;
 
   /// QR Code à esquerda e as linhas [side] à direita (bloco fiscal do DANFE NFC-e). Na térmica o
   /// bloco sai como imagem; cada linha do lado diminui a letra até caber.
   const ReceiptLine.qrBlock(this.text, this.side)
-      : bold = false, center = true, barcode = false, qr = true, large = false, inverse = false;
+      : bold = false, center = true, barcode = false, barcodeText = true, qr = true, large = false, inverse = false;
 
   final String text;
   final bool bold;
   final bool center;
   final bool barcode;
+
+  /// O código de barras sai com o texto embaixo (falso: só as barras, como no CPF do cupom de conferência).
+  final bool barcodeText;
   final bool qr;
 
   /// Letra 100% maior (dobro da largura e da altura): cabem [receiptLargeWidth] colunas.
@@ -65,10 +69,11 @@ class ReceiptLine {
 /// Colunas na letra grande ([ReceiptLine.large]): metade da fonte normal.
 int get receiptLargeWidth => _receiptWidth ~/ 2;
 
-/// Todos os textos do comprovante, inclusive os do lado do QR Code (para conferir e testar).
+/// Todos os textos do comprovante, inclusive os do lado do QR Code (para conferir e testar). O código
+/// de barras sem texto embaixo não entra (ele não aparece no papel).
 List<String> receiptTexts(List<ReceiptLine> lines) => [
   for (final line in lines) ...[
-    if (!line.qr) line.text,
+    if (!line.qr && (!line.barcode || line.barcodeText)) line.text,
     for (final item in line.side) item.text,
   ],
 ];
@@ -416,6 +421,102 @@ List<ReceiptLine> buildNfceReprint(LocalNfce nfce, {required String saleCode}) {
   ];
 }
 
+/// Nota guardada na central (consulta de vendas de outro caixa ou loja), como a nota do caixa: o QR
+/// Code e o endereço da consulta pela chave saem do próprio XML (infNFeSupl). Serve para a 2ª via.
+LocalNfce centralNfce(Map<String, dynamic> data) {
+  final xml = data['xml'] as String;
+  XmlElement? supl;
+  try {
+    supl = XmlDocument.parse(xml).findAllElements('infNFeSupl').firstOrNull;
+  } on XmlException {
+    supl = null;
+  }
+  return LocalNfce(
+    id: data['id'] as String,
+    saleId: data['sale_id'] as String,
+    model: '${data['model'] ?? '65'}',
+    series: (data['series'] as num).toInt(),
+    number: (data['number'] as num).toInt(),
+    accessKey: data['access_key'] as String,
+    environment: (data['environment'] as num).toInt(),
+    emissionType: (data['emission_type'] as num? ?? 1).toInt(),
+    status: data['status'] as String,
+    protocol: data['protocol'] as String?,
+    statusCode: data['status_code'] as String?,
+    reason: data['reason'] as String?,
+    xml: xml,
+    qrCode: _xmlText(supl, 'qrCode'),
+    consultUrl: _xmlText(supl, 'urlChave'),
+    emittedAt: DateTime.parse(data['emitted_at'] as String),
+    authorizedAt: data['authorized_at'] is String ? DateTime.parse(data['authorized_at'] as String) : null,
+  );
+}
+
+/// CPF/CNPJ na nota mascarado para o papel: ***.444.777-35 (CNPJ: **.222.333/0001-81).
+String maskedInvoiceDocument(String document) {
+  final formatted = formatInvoiceDocument(document);
+  final dot = formatted.indexOf('.');
+  return dot <= 0 ? formatted : '${'*' * dot}${formatted.substring(dot)}';
+}
+
+/// Cupom de conferência de uma venda finalizada (dados da central): não é documento fiscal. Traz os
+/// códigos de barras para repor a venda numa venda nova, lidos de cima para baixo: o vendedor (V42),
+/// o CPF/CNPJ na nota (C + documento, só as barras: o texto sai mascarado) e cada produto com a
+/// quantidade (3*código; o código do lote quando é desta loja). A taxa de entrega não entra: ela vem
+/// pela entrega.
+List<ReceiptLine> buildSaleCheckCoupon(Map<String, dynamic> data, {String? deliveryFeeProductId}) {
+  final company = (data['company'] as Map?) ?? const {};
+  final branch = (data['branch'] as Map?) ?? const {};
+  final terminal = (data['terminal'] as Map?) ?? const {};
+  final document = data['document'] as Map?;
+  final seller = data['seller'] as Map?;
+  final invoiceDocument = data['invoice_document'] as String?;
+  final soldAt = DateTime.tryParse('${data['sold_at'] ?? ''}')?.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  final when = soldAt == null ? '' : '${two(soldAt.day)}/${two(soldAt.month)}/${soldAt.year} ${two(soldAt.hour)}:${two(soldAt.minute)}';
+  final terminalLabel = terminal['number'] != null ? 'Caixa ${terminal['number']}' : '${terminal['name'] ?? ''}';
+  final rule = '-' * receiptWidth;
+  final items = [
+    for (final item in ((data['items'] as List?) ?? const []).cast<Map>())
+      if (item['product_id'] == null || item['product_id'] != deliveryFeeProductId) item,
+  ];
+  return [
+    ReceiptLine('${company['trade_name'] ?? company['legal_name'] ?? ''}', bold: true, center: true),
+    ReceiptLine('${branch['name'] ?? ''}', center: true),
+    const ReceiptLine(''),
+    const ReceiptLine('CUPOM DE CONFERÊNCIA', bold: true, center: true),
+    const ReceiptLine('Não é documento fiscal', center: true),
+    const ReceiptLine(''),
+    ReceiptLine(_twoColumns('Venda ${data['sale_code'] ?? ''}', when)),
+    ReceiptLine(_twoColumns(
+      terminalLabel,
+      document == null ? 'Sem nota' : '${document['model'] == '55' ? 'NF-e' : 'NFC-e'} ${document['number']} Série ${document['series']}',
+    )),
+    ReceiptLine(rule),
+    if (seller != null && seller['code'] != null) ...[
+      for (final text in _wrap('Vendedor: ${seller['code']} - ${seller['name'] ?? ''}')) ReceiptLine(text),
+      ReceiptLine.barcode(sellerScanText((seller['code'] as num).toInt())),
+    ],
+    if (invoiceDocument != null && invoiceDocument.isNotEmpty) ...[
+      ReceiptLine('CPF na nota: ${maskedInvoiceDocument(invoiceDocument)}'.replaceFirst('CPF', invoiceDocument.length == 14 ? 'CNPJ' : 'CPF')),
+      ReceiptLine.barcode(invoiceDocumentScanText(invoiceDocument), barcodeText: false),
+    ],
+    ReceiptLine(rule),
+    for (final item in items) ...[
+      for (final text in _wrap('${item['line'] ?? ''} ${item['product_name'] ?? ''}')) ReceiptLine(text),
+      ReceiptLine([
+        '  Qtd. ${formatMilli(((item['quantity'] as num) * 1000).round())}',
+        if (item['batch_number'] != null) 'Lote ${item['batch_number']}',
+      ].join(' · ')),
+      ReceiptLine.barcode(itemScanText(((item['quantity'] as num) * 1000).round(), '${item['scan_code']}')),
+    ],
+    if (items.isEmpty) const ReceiptLine('Sem produtos.', center: true),
+    ReceiptLine(rule),
+    // Linha maior que a bobina sai inteira na letra menor.
+    const ReceiptLine('Passe os códigos na nova venda, de cima para baixo.', center: true),
+  ];
+}
+
 /// Parte fiscal do DANFE NFC-e: número, série, protocolo, consulta pela chave e o QR Code.
 /// NF-e de venda (modelo 55): o documento fiscal é o DANFE A4; o cupom só diz qual é a nota.
 List<ReceiptLine> nfeReceiptLines(LocalNfce nfe) {
@@ -738,7 +839,7 @@ Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = co
       bytes.add([0x1B, 0x61, 1]); // centraliza
       bytes.add([0x1D, 0x68, 80]); // GS h: altura
       bytes.add([0x1D, 0x77, 2]); // GS w: largura do módulo
-      bytes.add([0x1D, 0x48, 2]); // GS H: texto embaixo
+      bytes.add([0x1D, 0x48, line.barcodeText ? 2 : 0]); // GS H: texto embaixo (ou nenhum)
       bytes.add([0x1D, 0x6B, 73, data.length + 2, 0x7B, 0x42, ...data]); // GS k Code 128, conjunto B
       bytes.addByte(0x0A);
       continue;
@@ -809,6 +910,7 @@ class PdfReceiptPrinter implements ReceiptPrinter {
                 child: pw.BarcodeWidget(
                   barcode: pw.Barcode.code128(),
                   data: line.text,
+                  drawText: line.barcodeText,
                   height: 12 * PdfPageFormat.mm,
                   textStyle: pw.TextStyle(font: font, fontSize: _pdfFontSize),
                 ),

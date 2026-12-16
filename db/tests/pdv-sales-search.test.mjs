@@ -303,12 +303,14 @@ describe('consulta de vendas no PDV', () => {
     expect(quoted.items).toEqual([expect.objectContaining({ quantity: 1, total: 10, batches: [] })]);
   });
 
-  it('detalhe só da filial do caixa e do tipo certo', async () => {
-    await expect(detail('sale', otherBranch.id)).rejects.toSatisfy(hasCode('FA006'));
+  it('detalhe das filiais que a pessoa consulta e do tipo certo', async () => {
+    // Outra loja do grupo, com a permissão lá: o detalhe abre e diz a loja.
+    expect(await detail('sale', otherBranch.id)).toMatchObject({ mine: false, here: false, branch: a.branch2.name });
+    expect(await detail('sale', authorized.id)).toMatchObject({ here: true, branch: a.branch1.name });
     await expect(detail('quote', authorized.id)).rejects.toSatisfy(hasCode('FA006'));
     await expect(detail('sale', quoteId)).rejects.toSatisfy(hasCode('FA006'));
     await expect(detail('outro', authorized.id)).rejects.toSatisfy(hasCode('FA006'));
-    await expect(detail('quote', otherQuote)).rejects.toSatisfy(hasCode('FA006'));
+    expect((await detail('quote', otherQuote)).here).toBe(false);
     await expect(detail('quote', deletedQuote)).rejects.toSatisfy(hasCode('FA006'));
     expect((await detail('quote', otherQuote, a.admin, a.terminal2)).mine).toBe(true);
     expect((await detail('sale', otherBranch.id, a.admin, a.terminal2)).mine).toBe(true);
@@ -335,5 +337,112 @@ describe('consulta de vendas no PDV', () => {
     expect(r).toMatchObject({ sale_kept: 'FA749' });
     expect((await detail('sale', sale.id)).status).toBe('canceled');
     expect((await search({ ...day(), statuses: ['canceled'] })).rows.map((x) => x.id)).toContain(sale.id);
+  });
+});
+
+describe('consulta de vendas: todas as lojas, reimpressão e cupom de conferência', () => {
+  const reprint = async (id, user = a.admin, terminal = a.terminal1) =>
+    (await asTerminal(terminal, 'SELECT app.pdv_sale_reprint($1, $2) AS r', [user.id, id]))[0].r;
+  const coupon = async (id, user = a.admin, terminal = a.terminal1) =>
+    (await asTerminal(terminal, 'SELECT app.pdv_sale_check_coupon($1, $2) AS r', [user.id, id]))[0].r;
+  let branchOnly;
+
+  beforeAll(async () => {
+    // Pessoa com a permissão só na filial do caixa (está nas duas filiais).
+    const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Consulta ${randomInt(1e6)}`]);
+    const { rows: [role] } = await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Só consulta ${randomInt(1e6)}`]);
+    await ownerPool.query("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'pdv.sales_search'", [role.id]);
+    for (const branch of [a.branch1, a.branch2]) await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, branch.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role.id, a.branch1.id]);
+    branchOnly = user;
+  });
+
+  it('todas as lojas: entram as filiais do grupo em que a pessoa tem a permissão, com o nome da loja', async () => {
+    const here = idsOf(await search(day()));
+    expect(here).not.toContain(otherBranch.id);
+    const all = await search({ ...day(), all_branches: true });
+    expect(idsOf(all)).toEqual(expect.arrayContaining([authorized.id, otherBranch.id, otherQuote]));
+    expect(all.rows.find((r) => r.id === otherBranch.id)).toMatchObject({ branch: a.branch2.name, here: false, mine: false });
+    expect(all.rows.find((r) => r.id === authorized.id)).toMatchObject({ branch: a.branch1.name, here: true, mine: true });
+    // Sem a permissão na outra filial, ela não entra (nem o detalhe abre).
+    const limited = idsOf(await search({ ...day(), all_branches: true }, branchOnly));
+    expect(limited).toContain(authorized.id);
+    expect(limited).not.toContain(otherBranch.id);
+    await expect(detail('sale', otherBranch.id, branchOnly)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(search({ ...day(), all_branches: 'talvez' })).rejects.toSatisfy(hasCode('FA709'));
+  });
+
+  it('reimpressão: a nota autorizada guardada na central, de qualquer caixa e loja permitida', async () => {
+    const doc = await reprint(authorized.id);
+    expect(doc).toMatchObject({
+      sale_id: authorized.id, sale_code: expect.any(String), id: authorizedDoc.id, model: '65', series: 999, number: authorizedDoc.number,
+      access_key: authorizedDoc.access_key, status: 'authorized', protocol: authorizedDoc.protocol, environment: 2, emission_type: 1,
+      xml: authorizedDoc.xml, simulated: true,
+    });
+    expect(doc.emitted_at).toBeTruthy();
+    // Venda de outra loja: a nota dela.
+    const otherDoc = await authorize(otherBranch, a.terminal2);
+    expect((await reprint(otherBranch.id)).access_key).toBe(otherDoc.access_key);
+    await expect(reprint(otherBranch.id, branchOnly)).rejects.toSatisfy(hasCode('FA006'));
+    // Cancelada ou sem nota autorizada: não reimprime.
+    await expect(reprint(canceled.id)).rejects.toSatisfy(hasCode('FA345'));
+    await expect(reprint(pending.id)).rejects.toSatisfy(hasCode('FA345'));
+    // Sem a permissão ou venda que não existe.
+    await expect(reprint(authorized.id, { id: uuidV7() })).rejects.toSatisfy(hasCode('FA002'));
+    await expect(reprint(uuidV7())).rejects.toSatisfy(hasCode('FA006'));
+  });
+
+  it('cupom de conferência: loja, vendedor, CPF na nota e o código de cada item', async () => {
+    const plain = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Só caixa ${randomInt(1e6)}`, barcode: gtin() })]))[0].id;
+    // O único código de barras é o da caixa com 12: não serve para a quantidade em unidades.
+    await ownerPool.query('UPDATE product_barcode SET fraction_quantity = 12 WHERE product_id = $1', [plain]);
+    await asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 10, NULL)', [plain]);
+    number += 1;
+    const sale = {
+      id: uuidV7(), number, cash_session_id: session[a.terminal1.id], operator_id: operator.id, seller_id: operator.id, customer_id: null,
+      sold_at: new Date().toISOString(), fiscal_model: '65',
+      items: [
+        { id: uuidV7(), line: 1, product_id: product, barcode_id: null, quantity: 3, unit_price: 10, discount: 0, total: 30, batch_id: null, release: null },
+        { id: uuidV7(), line: 2, product_id: batchedProduct, barcode_id: null, quantity: 1, unit_price: 10, discount: 0, total: 10, batch_id: batch, release: null },
+        { id: uuidV7(), line: 3, product_id: plain, barcode_id: null, quantity: 0.5, unit_price: 10, discount: 0, total: 5, batch_id: null, release: null },
+      ],
+      payments: [{ id: uuidV7(), method: 'cash', amount: 45, change: 0 }], subtotal: 45, discount_total: 0, total: 45,
+    };
+    await push(a.terminal1, 'sale', sale);
+    await push(a.terminal1, 'sale_invoice_document', { sale_id: sale.id, document: '111.444.777-35' });
+    const doc = await authorize(sale);
+    const codes = Object.fromEntries((await ownerPool.query(
+      "SELECT p.id, p.code::text AS code, (SELECT pb.code FROM product_barcode pb WHERE pb.product_id = p.id AND pb.deleted_at IS NULL ORDER BY pb.is_primary DESC LIMIT 1) AS barcode FROM product p WHERE p.id = ANY ($1)",
+      [[product, batchedProduct, plain]],
+    )).rows.map((r) => [r.id, r]));
+    const { rows: [{ barcode: batchBarcode }] } = await ownerPool.query('SELECT barcode FROM product_batch WHERE id = $1', [batch]);
+    const { rows: [seller] } = await ownerPool.query('SELECT code FROM user_account WHERE id = $1', [operator.id]);
+
+    const result = await coupon(sale.id);
+    expect(result).toMatchObject({
+      sale_id: sale.id, sale_code: expect.any(String),
+      company: { trade_name: expect.any(String) }, branch: { name: a.branch1.name }, terminal: { name: 'Caixa 1' },
+      document: { model: '65', series: 999, number: doc.number, status: 'authorized' },
+      seller: { code: Number(seller.code), name: operator.name },
+      invoice_document: '11144477735',
+    });
+    expect(result.items).toEqual([
+      expect.objectContaining({ line: 1, product_id: product, quantity: 3, batch_number: null, scan_code: codes[product].barcode }),
+      // Lote desta filial: o código do lote (29...).
+      expect.objectContaining({ line: 2, product_id: batchedProduct, quantity: 1, batch_number: 'LT77', scan_code: batchBarcode }),
+      // Sem código de barras de unidade: o código interno.
+      expect.objectContaining({ line: 3, product_id: plain, quantity: 0.5, scan_code: codes[plain].code }),
+    ]);
+    expect(batchBarcode).toMatch(/^29\d{11}$/);
+    // Pelo caixa de outra loja, o lote não é de lá: vai o código de barras do produto.
+    const fromOther = await coupon(sale.id, a.admin, a.terminal2);
+    expect(fromOther.items[1]).toMatchObject({ batch_number: 'LT77', scan_code: codes[batchedProduct].barcode });
+
+    // Venda sem vendedor nem CPF: os campos vêm vazios.
+    expect(await coupon(authorized.id)).toMatchObject({ seller: null, invoice_document: null });
+    // Cancelada não tem cupom; outra loja sem permissão, nem acha.
+    await expect(coupon(canceled.id)).rejects.toSatisfy(hasCode('FA346'));
+    await expect(coupon(sale.id, branchOnly, a.terminal2)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(coupon(uuidV7())).rejects.toSatisfy(hasCode('FA006'));
   });
 });

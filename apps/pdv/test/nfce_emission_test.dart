@@ -158,6 +158,7 @@ void main() {
     List<String> operatorPermissions = const ['sales.sell'],
     Future<Map<String, dynamic>> Function(String userId, Map<String, String> filter)? searchSales,
     Future<Map<String, dynamic>> Function(String userId, String kind, String id)? fetchSaleDetail,
+    Future<Map<String, dynamic>> Function(String userId, String saleId, String print)? fetchSalePrint,
     FakePrinter? printer,
   }) async {
     database = await seeded(
@@ -193,6 +194,7 @@ void main() {
       cancelNfce: cancelNfce,
       searchSales: searchSales,
       fetchSaleDetail: fetchSaleDetail,
+      fetchSalePrint: fetchSalePrint,
       syncNow: syncNow,
       clock: clock,
     );
@@ -554,6 +556,48 @@ void main() {
       expect(await controller.reprintSale('019a0000-0000-7000-8000-00000000ffff', 'X'), isFalse);
     });
 
+    test('reimprime venda de outro caixa ou loja com a nota guardada na central; cancelada não', () async {
+      final printer = FakePrinter();
+      final asked = <(String, String, String)>[];
+      Map<String, dynamic>? central;
+      Object? failure;
+      await setUpPos(
+        printer: printer,
+        operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
+        fetchSalePrint: (userId, saleId, print) async {
+          asked.add((userId, saleId, print));
+          if (failure != null) throw failure;
+          return central!;
+        },
+      );
+      final saleId = await sell('7890000000017');
+      final local = database.nfceOfSale(saleId)!;
+      // A nota deste caixa sai daqui, sem perguntar à central.
+      expect(await controller.reprintSale(saleId, controller.lastSale!.code), isTrue);
+      expect(asked, isEmpty);
+      // Outra venda (de outro caixa): a central devolve a nota como ela guardou (o XML autorizado).
+      const otherSale = '019a0000-0000-7000-8000-00000000ff01';
+      central = {...local.toPayload(), 'sale_id': otherSale, 'sale_code': '2-000009'};
+      printer.printed.clear();
+      expect(await controller.reprintSale(otherSale, '2-000009'), isTrue);
+      expect(asked.single, (operatorId, otherSale, 'reprint'));
+      final lines = printer.printed['2-000009']!;
+      // O QR Code e a consulta vêm do XML, iguais aos da nota impressa no caixa que vendeu.
+      expect(lines.singleWhere((line) => line.qr).text, local.qrCode);
+      final texts = receiptTexts(lines);
+      expect(texts, containsAll(['Farmácia Demonstração', '2ª via (reimpressão)', local.consultUrl]));
+      expect(texts, contains(allOf(startsWith('TOTAL'), endsWith(r'R$ 12,90'))));
+      // A central recusa (cancelada, sem nota): o aviso com o código.
+      failure = const ApiException('FA345');
+      expect(await controller.reprintSale(otherSale, '2-000009'), isFalse);
+      expect(noticeCode(), 'FA345');
+      // Nota deste caixa já cancelada: nem pergunta.
+      database.updateNfce(local.copyWith(status: 'canceled'), now: DateTime(2026, 11, 26, 12, 30));
+      asked.clear();
+      expect(await controller.reprintSale(saleId, 'X'), isFalse);
+      expect([noticeCode(), asked], ['FA345', isEmpty]);
+    });
+
     testWidgets('tela: filtros, lista, detalhe com o lote do item e as ações da venda deste caixa', (tester) async {
       var now = DateTime.parse('2026-11-26T15:10:00-03:00');
       final searched = <Map<String, String>>[];
@@ -659,6 +703,7 @@ void main() {
       expect(tester.widget<FilledButton>(find.byKey(const Key('sales-cancel'))).onPressed, isNotNull);
       expect(find.byKey(const Key('sales-cancel-reason')), findsNothing);
       expect(find.byKey(const Key('sales-reprint')), findsOneWidget);
+      expect(find.byKey(const Key('sales-check-coupon')), findsOneWidget);
       // Passados os 30 minutos da NFC-e, o motivo manda usar a devolução; outro caixa diz onde cancelar.
       expect(controller.cancelBlockReason(saleId, mine: true), isNull);
       now = now.add(const Duration(minutes: 31));
@@ -709,6 +754,73 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sales-error')), findsOneWidget);
       expect(find.textContaining(caps(ErrorDisplay.fromCode('FA984').message)), findsOneWidget);
+    });
+
+    testWidgets('tela: todas as lojas; venda de outra loja reimprime pela central e imprime o cupom de conferência', (tester) async {
+      final searched = <Map<String, String>>[];
+      final asked = <(String, String)>[];
+      const otherId = '019a0000-0000-7000-8000-0000000000cc';
+      final printer = FakePrinter();
+      await tester.runAsync(() async {
+        await setUpPos(
+          printer: printer,
+          operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
+          searchSales: (userId, filter) async {
+            searched.add(filter);
+            return {
+              'truncated': false,
+              'rows': [
+                {'kind': 'sale', 'id': otherId, 'type': 'nfce', 'code': '5-000002', 'at': '2026-11-26T18:00:00Z', 'status': 'returned',
+                 'total': 5, 'mine': false, 'here': false, 'branch': 'Loja Norte', 'terminal': 'Caixa 5', 'payments': ['pix']},
+              ],
+            };
+          },
+          fetchSaleDetail: (userId, kind, id) async => {
+            'kind': 'sale', 'id': id, 'code': '5-000002', 'status': 'returned', 'mine': false, 'here': false, 'branch': 'Loja Norte',
+            'document': {'model': '65', 'series': 1, 'number': 9, 'access_key': '3526', 'status': 'authorized', 'protocol': '1352'},
+            'items': const [], 'payments': const [], 'returns': const [],
+          },
+          fetchSalePrint: (userId, saleId, print) async {
+            asked.add((saleId, print));
+            if (print == 'reprint') throw const ApiException('FA345');
+            return {
+              'sale_code': '5-000002', 'company': {'trade_name': 'Farmácia Demonstração'}, 'branch': {'name': 'Loja Norte'},
+              'terminal': {'number': 5}, 'seller': {'code': 3, 'name': 'Operador Centro'}, 'invoice_document': null,
+              'items': [{'line': 1, 'product_id': 'x', 'product_name': 'Dipirona', 'quantity': 2, 'scan_code': '7890000000017'}],
+            };
+          },
+        );
+      });
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaleSearchDialog(controller: controller))));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(searched.single.containsKey('allBranches'), isFalse);
+      await tester.tap(find.byKey(const Key('sales-all-branches')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('sales-search')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(searched.last, containsPair('allBranches', '1'));
+      expect(find.text(caps('Loja Norte · Caixa 5')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sales-row-$otherId')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      // Devolvida, com a nota autorizada: reimprime (pela central) e tem o cupom de conferência.
+      expect(find.byKey(const Key('sales-reprint')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sales-check-coupon')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(asked.last, (otherId, 'check-coupon'));
+      expect(find.byKey(const Key('sales-done')), findsOneWidget);
+      expect(receiptTexts(printer.printed['5-000002-conferencia']!), contains('CUPOM DE CONFERÊNCIA'));
+      // A central recusou a 2ª via: o aviso aparece na própria consulta.
+      await tester.tap(find.byKey(const Key('sales-reprint')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(asked.last, (otherId, 'reprint'));
+      expect(find.textContaining(caps(ErrorDisplay.fromCode('FA345').message)), findsOneWidget);
     });
 
     testWidgets('barra: botão Vendas só com a permissão, apagado sem internet', (tester) async {
