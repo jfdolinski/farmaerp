@@ -1109,7 +1109,7 @@ describe('contas a pagar da nota', () => {
 
 describe('atualização de preços depois da entrada', () => {
   const screen = (client, id) => client.query('SELECT app.purchase_price_update($1) AS p', [id]).then((r) => r.rows[0].p);
-  const apply = (client, id, items) => client.query('SELECT app.apply_purchase_prices($1, $2::jsonb) AS n', [id, JSON.stringify(items)]).then((r) => r.rows[0].n);
+  const apply = (client, id, items) => client.query('SELECT app.apply_purchase_prices($1, $2::jsonb) AS r', [id, JSON.stringify(items)]).then((r) => r.rows[0].r.applied);
   const setPrice = (client, productId, price, branch = null) => client.query('SELECT app.set_product_price($1, $2, $3, $4)', [productId, branch, price, 'Tabela']);
   const priceAt = (client, productId) => client.query('SELECT app.effective_price_at($1, $2, now()) AS p', [productId, a.branch1.id]).then((r) => Number(r.rows[0].p));
   const pricing = (client, productId) => client.query('SELECT * FROM app.effective_pricing($1, $2)', [productId, a.branch1.id]).then((r) => r.rows[0]);
@@ -1122,7 +1122,7 @@ describe('atualização de preços depois da entrada', () => {
     return id;
   };
 
-  it('sugere pelo custo novo e a margem; sem margem no cadastro, a que o preço de hoje dá; custo igual e PMC ficam de fora', async () => {
+  it('sugere pelo custo novo e a margem; sem margem no cadastro, a que o preço de hoje dá; custo igual fica de fora; PMC aparece', async () => {
     await asUser(a.admin.id, async (client) => {
       // A filial com estado: o PMC da nota passa a valer nela.
       await client.query('SELECT app.set_branch_location($1, $2, $3)', [a.branch1.id, 'SP', null]);
@@ -1163,8 +1163,9 @@ describe('atualização de preços depois da entrada', () => {
 
       const s = await screen(client, id);
       expect(s).toMatchObject({ posted: true, done: null, can_apply: true });
-      // O igual (custo 5 → 5) e o de PMC ficam de fora.
-      expect(s.items.map((row) => row.item_number)).toEqual([1, 2]);
+      // O igual (custo 5 → 5) fica de fora; o de PMC aparece, com o PMC da UF da filial.
+      expect(s.items.map((row) => row.item_number)).toEqual([1, 2, 4]);
+      expect(s.items[2]).toMatchObject({ product_id: withPmc.id, pmc: 30, factory_price: null, decision: null });
       // A: sem margem no cadastro, 50% (R$ 20 sobre R$ 10); custo 12 → R$ 24,00, sobe.
       expect(s.items[0]).toMatchObject({
         product_id: prodA.id, entry_cost: 12, previous_cost: 10, current_price: 20, margin_percent: 50, margin_source: 'current', suggested_price: 24,
@@ -1198,14 +1199,16 @@ describe('atualização de preços depois da entrada', () => {
       expect(Number((await client.query('SELECT app.effective_price_at($1, $2, now()) AS p', [prodA.id, a.branch2.id])).rows[0].p)).toBe(24);
       const reasons = (await client.query("SELECT reason FROM product_price WHERE product_id = ANY ($1) AND branch_id IS NULL AND reason LIKE 'Entrada%' ORDER BY created_at, id", [[prodA.id, sibling.id]])).rows;
       expect(reasons.map((r) => r.reason)).toEqual([expect.stringMatching(/^Entrada NF-e \d+ série 1$/), expect.stringMatching(/^Entrada NF-e \d+ série 1 \(família de preço\)$/)]);
-      // Feita: não aplica de novo; a tela mostra quem fez.
-      expect(await screen(client, id)).toMatchObject({ can_apply: false, done: { applied: 3, by: a.admin.name } });
-      await expectCode(client, () => apply(client, id, []), 'FA636');
+      // Só os enviados foram gravados: o de PMC continua pendente; os aplicados não voltam.
+      expect(await screen(client, id)).toMatchObject({ can_apply: true, done: null, applied: 2, discarded: 0 });
+      expect((await screen(client, id)).items.map((row) => row.product_id)).toEqual([withPmc.id]);
+      await expectCode(client, () => apply(client, id, [{ product_id: prodA.id, price: 25 }]), 'FA637');
+      await expectCode(client, () => apply(client, id, []), 'FA637');
       const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'prices_updated'", [id])).rows;
-      expect(audit).toEqual([{ detail: { applied: 3, chosen: 2 } }]);
-      // Estornada, a atualização pode ser feita de novo no próximo lançamento.
+      expect(audit).toEqual([{ detail: { applied: 3, chosen: 2, scheduled_for: null } }]);
+      // Estornada, as decisões caem e a atualização pode ser feita de novo no próximo lançamento.
       await reverse(client, id);
-      expect((await client.query('SELECT count(*)::int AS n FROM v_purchase_price_update WHERE invoice_id = $1', [id])).rows[0].n).toBe(0);
+      expect((await client.query('SELECT count(*)::int AS n FROM v_purchase_price_decision WHERE invoice_id = $1', [id])).rows[0].n).toBe(0);
     });
   });
 
@@ -1242,7 +1245,7 @@ describe('atualização de preços depois da entrada', () => {
 
 describe('atualização de preços: preço específico de filial', () => {
   const screen = (client, id) => client.query('SELECT app.purchase_price_update($1) AS p', [id]).then((r) => r.rows[0].p);
-  const apply = (client, id, items) => client.query('SELECT app.apply_purchase_prices($1, $2::jsonb) AS n', [id, JSON.stringify(items)]).then((r) => r.rows[0].n);
+  const apply = (client, id, items) => client.query('SELECT app.apply_purchase_prices($1, $2::jsonb) AS r', [id, JSON.stringify(items)]).then((r) => r.rows[0].r.applied);
   const setPrice = (client, productId, price, branch = null) => client.query('SELECT app.set_product_price($1, $2, $3, $4)', [productId, branch, price, 'Tabela']);
   const priceAt = (client, productId, branch) => client.query('SELECT app.effective_price_at($1, $2, now()) AS p', [productId, branch.id]).then((r) => Number(r.rows[0].p));
   const enter = async (client, prod, value) => {
@@ -1283,6 +1286,113 @@ describe('atualização de preços: preço específico de filial', () => {
       expect((await client.query('SELECT app.price_exceptions($1) AS e', [close.id])).rows[0].e).toEqual([]);
       const closed = (await client.query('SELECT reason FROM product_price WHERE product_id = $1 AND branch_id = $2 AND price IS NULL', [close.id, a.branch1.id])).rows;
       expect(closed).toEqual([{ reason: expect.stringMatching(/^Entrada NF-e \d+ série 1: preço específico encerrado$/) }]);
+    });
+  });
+});
+
+describe('atualização de preços: pendências, margem, descarte e agendamento', () => {
+  const screen = (client, id) => client.query('SELECT app.purchase_price_update($1) AS p', [id]).then((r) => r.rows[0].p);
+  const decide = (client, id, items, schedule = null) =>
+    client.query('SELECT app.apply_purchase_prices($1, $2::jsonb, $3::date) AS r', [id, JSON.stringify(items), schedule]).then((r) => r.rows[0].r);
+  const discard = (client, id, ids) => client.query('SELECT app.discard_purchase_prices($1, $2::uuid[]) AS n', [id, ids]).then((r) => r.rows[0].n);
+  const cancel = (client, id, productId) => client.query('SELECT app.cancel_purchase_price_schedule($1, $2)', [id, productId]);
+  const pending = (client) => client.query('SELECT app.pending_purchase_prices() AS p', []).then((r) => r.rows[0].p);
+  const setPrice = (client, productId, price) => client.query('SELECT app.set_product_price($1, NULL, $2, $3)', [productId, price, 'Tabela']);
+  const priceAt = (client, productId) => client.query('SELECT app.effective_price_at($1, $2, now()) AS p', [productId, a.branch1.id]).then((r) => Number(r.rows[0].p));
+  const pricing = (client, productId) => client.query('SELECT * FROM app.effective_pricing($1, $2)', [productId, a.branch1.id]).then((r) => r.rows[0]);
+  const day = (client, plus) =>
+    client.query("SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + $1::int)::text AS d", [plus]).then((r) => r.rows[0].d);
+  /** Roda a rotina dos agendamentos (sem usuário) e volta ao usuário. */
+  const worker = async (client, today, userId = a.admin.id) => {
+    await client.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', 'prices', true)");
+    const n = (await client.query('SELECT app.apply_scheduled_purchase_prices($1::date) AS n', [today])).rows[0].n;
+    await client.query("SELECT set_config('app.worker', '', true)");
+    await setUser(client, userId);
+    return n;
+  };
+  const note = async (client, rows) => {
+    const total = rows.reduce((sum, [, value]) => sum + value, 0).toFixed(2);
+    const id = await importInvoice(client, invoice({
+      items: rows.map(([prod, value], i) => item({ number: i + 1, barcode: prod.code, quantity: '1', productsValue: value.toFixed(2) })),
+      totals: { products: total, invoice: total },
+    }));
+    await post(client, id);
+    return id;
+  };
+
+  it('grava só os escolhidos com a margem digitada; descartado sai; pendências mostram a nota mais recente', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const one = await product(client);
+      const two = await product(client);
+      const three = await product(client);
+      for (const prod of [one, two, three]) await setPrice(client, prod.id, 20);
+      const id = await note(client, [[one, 12], [two, 8], [three, 6]]);
+      expect((await screen(client, id)).items.map((row) => row.product_id)).toEqual([one.id, two.id, three.id]);
+
+      // Margem fora de 0 a 99,99 ou em texto: recusa.
+      await expectCode(client, () => decide(client, id, [{ product_id: two.id, price: 10, margin: 100 }]), 'FA637');
+      await expectCode(client, () => decide(client, id, [{ product_id: two.id, price: 10, margin: '20' }]), 'FA637');
+      // Só o escolhido: preço da rede e a margem digitada no cadastro da filial.
+      expect(await decide(client, id, [{ product_id: one.id, price: 15, margin: 20 }])).toEqual({ applied: 1, scheduled: 0 });
+      expect(await priceAt(client, one.id)).toBe(15);
+      expect(await pricing(client, one.id)).toMatchObject({ margin_percent: '20.00', reference_cost: '12.000000' });
+      expect([await priceAt(client, two.id), await priceAt(client, three.id)]).toEqual([20, 20]);
+
+      // Descartado: sai das pendências sem mudar o preço; não descarta de novo.
+      expect(await discard(client, id, [two.id])).toBe(1);
+      await expectCode(client, () => discard(client, id, [two.id]), 'FA637');
+      expect(await priceAt(client, two.id)).toBe(20);
+      const s = await screen(client, id);
+      expect(s).toMatchObject({ applied: 1, discarded: 1, can_apply: true });
+      expect(s.items.map((row) => row.product_id)).toEqual([three.id]);
+
+      // Pendências: o que sobrou, com a nota; uma nota mais nova do mesmo produto fica no lugar.
+      const mine = (list) => list.items.filter((row) => [one.id, two.id, three.id].includes(row.product_id));
+      expect(mine(await pending(client))).toEqual([expect.objectContaining({ product_id: three.id, invoice_id: id, branch_name: a.branch1.name })]);
+      const newer = await note(client, [[three, 7]]);
+      expect(mine(await pending(client))).toEqual([expect.objectContaining({ product_id: three.id, invoice_id: newer })]);
+      // Aplicado na nota mais nova, a pendência da nota antiga não volta.
+      expect(await decide(client, newer, [{ product_id: three.id, price: 9 }])).toEqual({ applied: 1, scheduled: 0 });
+      expect(mine(await pending(client))).toEqual([]);
+
+      // Quem não mexe em preço não descarta; outro grupo não vê as pendências daqui.
+      await setUser(client, buyer.id);
+      await expectCode(client, () => discard(client, id, [three.id]), 'FA002');
+      expect((await pending(client)).can_apply).toBe(false);
+      await setUser(client, b.admin.id);
+      expect(mine(await pending(client))).toEqual([]);
+    });
+  });
+
+  it('agenda para outro dia: aplica às 0h do dia em nome de quem agendou; cancelar volta a pendência', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      await setPrice(client, prod.id, 20);
+      const id = await note(client, [[prod, 10]]);
+      const [today, tomorrow] = [await day(client, 0), await day(client, 1)];
+      // Hoje ou passado não agenda.
+      await expectCode(client, () => decide(client, id, [{ product_id: prod.id, price: 22 }], today), 'FA637');
+      expect(await decide(client, id, [{ product_id: prod.id, price: 22, margin: 54.55 }], tomorrow)).toEqual({ applied: 0, scheduled: 1 });
+      expect(await priceAt(client, prod.id)).toBe(20);
+      expect((await screen(client, id)).items[0].decision).toMatchObject({ status: 'scheduled', price: 22, scheduled_for: tomorrow, by: a.admin.name });
+      await expectCode(client, () => decide(client, id, [{ product_id: prod.id, price: 23 }]), 'FA637');
+
+      // Cancelar: volta a ficar pendente; cancelar de novo não acha.
+      await cancel(client, id, prod.id);
+      expect((await screen(client, id)).items[0].decision).toBeNull();
+      await expectCode(client, () => cancel(client, id, prod.id), 'FA006');
+      await decide(client, id, [{ product_id: prod.id, price: 22, margin: 54.55 }], tomorrow);
+
+      // A rotina só roda como rotina; antes do dia não aplica; no dia aplica com o usuário que agendou.
+      await expectCode(client, () => client.query('SELECT app.apply_scheduled_purchase_prices($1::date)', [tomorrow]), 'FA002');
+      expect(await worker(client, today)).toBe(0);
+      expect(await priceAt(client, prod.id)).toBe(20);
+      expect(await worker(client, tomorrow)).toBeGreaterThanOrEqual(1);
+      expect(await priceAt(client, prod.id)).toBe(22);
+      expect(await pricing(client, prod.id)).toMatchObject({ margin_percent: '54.55', reference_cost: '10.000000' });
+      const last = (await client.query('SELECT updated_by FROM product_price WHERE product_id = $1 AND branch_id IS NULL ORDER BY created_at DESC, id DESC LIMIT 1', [prod.id])).rows[0];
+      expect(last.updated_by).toBe(a.admin.id);
+      expect(await screen(client, id)).toMatchObject({ applied: 1, items: [] });
     });
   });
 });

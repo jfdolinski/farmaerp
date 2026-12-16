@@ -195,8 +195,17 @@ describe('notas de compra contra o banco real', () => {
     const screen = (await call('get', `/admin/purchase-invoices/${id}/prices`).expect(200)).body as Json;
     expect(screen).toMatchObject({ posted: true, can_apply: true, items: [{ product_id: linked, entry_cost: 10, margin_percent: 50, suggested_price: 20 }] });
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: 'x' }).expect(422))).toBe('FA637');
-    expect((await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 21.5 }] }).expect(200)).body).toEqual({ applied: 1 });
-    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [] }).expect(409))).toBe('FA636');
+    // Agenda para amanhã (data inválida recusa), cancela e aplica agora: só o enviado.
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 21.5 }], scheduleFor: '31/12/2026' }).expect(422))).toBe('FA637');
+    const tomorrow = new Date(Date.now() + 36 * 3600 * 1000).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    expect((await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 21.5, margin: 53.49 }], scheduleFor: tomorrow }).expect(200)).body).toEqual({ applied: 0, scheduled: 1 });
+    const pending = (await call('get', '/admin/purchase-prices/pending').expect(200)).body as Json;
+    expect((pending.items as Json[]).find((row) => row.product_id === linked)).toMatchObject({ invoice_id: id, decision: { status: 'scheduled', price: 21.5 } });
+    await call('post', `/admin/purchase-invoices/${id}/prices/${linked}/cancel-schedule`).expect(200);
+    expect((await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 21.5 }] }).expect(200)).body).toEqual({ applied: 1, scheduled: 0 });
+    // Já decidido: não aplica nem descarta de novo.
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 22 }] }).expect(422))).toBe('FA637');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices/discard`).send({ productIds: [linked] }).expect(422))).toBe('FA637');
     const pricing = (await call('get', `/admin/products/${linked}/pricing`).expect(200)).body as Json;
     expect((pricing.branches as Json[]).find((row) => row.branch_name === 'Loja Centro')).toMatchObject({ own: true, reference_cost: 10 });
   });
