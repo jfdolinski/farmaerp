@@ -20,6 +20,10 @@ import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { readAuthorizedNfe, sha256 } from './nfe-xml.js';
 
+/** Data aaaa-mm-dd que existe no calendário. */
+const isIsoDate = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
 const STATUSES = new Set(['review', 'not_postable', 'posted', 'cancelled']);
 const MAX_BATCHES = 50;
 
@@ -424,26 +428,68 @@ export class PurchaseInvoicesController {
     );
   }
 
-  /** Aplica os preços escolhidos ([{productId, price, family, closeExceptions}]) na rede; a nota guarda que a atualização foi feita. */
+  /**
+   * Aplica (ou agenda, com scheduleFor aaaa-mm-dd) só os preços enviados ([{productId, price, margin?, family,
+   * closeExceptions}]); os outros produtos da nota continuam pendentes.
+   */
   @Post('purchase-invoices/:id/prices')
   @HttpCode(200)
   async applyPrices(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const invoiceId = requireUuid(id);
-    const raw = asBody(rawBody).items;
+    const body = asBody(rawBody);
+    const raw = body.items;
     if (!Array.isArray(raw) || raw.length > 990) throw new AppError('FA637');
+    const schedule = body.scheduleFor === undefined || body.scheduleFor === null || body.scheduleFor === '' ? null : body.scheduleFor;
+    if (schedule !== null && (typeof schedule !== 'string' || !isIsoDate(schedule))) throw new AppError('FA637');
     const items = raw.map((entry) => {
       const item = asBody(entry);
       return {
-        product_id: requireUuid(item.productId), price: item.price ?? null, family: item.family === true,
+        product_id: requireUuid(item.productId), price: item.price ?? null, margin: item.margin ?? null, family: item.family === true,
         // Encerrar os preços específicos de filial do produto (e da família): decisão de quem aplica.
         close_exceptions: item.closeExceptions === true,
       };
     });
-    const applied = await this.database.withContext(
+    return this.database.withContext(
       async (client) =>
-        (await client.query<{ n: number }>('SELECT app.apply_purchase_prices($1, $2::jsonb) AS n', [invoiceId, JSON.stringify(items)])).rows[0].n,
+        (await client.query<{ r: { applied: number; scheduled: number } }>('SELECT app.apply_purchase_prices($1, $2::jsonb, $3::date) AS r', [
+          invoiceId,
+          JSON.stringify(items),
+          schedule,
+        ])).rows[0].r,
     );
-    return { applied };
+  }
+
+  /** Descarta produtos da atualização de preços da nota: saem das pendências sem mudar preço. */
+  @Post('purchase-invoices/:id/prices/discard')
+  @HttpCode(200)
+  async discardPrices(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const raw = asBody(rawBody).productIds;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > 990) throw new AppError('FA637');
+    const productIds = raw.map((value: unknown) => requireUuid(value));
+    const discarded = await this.database.withContext(
+      async (client) =>
+        (await client.query<{ n: number }>('SELECT app.discard_purchase_prices($1, $2::uuid[]) AS n', [invoiceId, productIds])).rows[0].n,
+    );
+    return { discarded };
+  }
+
+  /** Cancela o agendamento de um produto da nota: ele volta a ficar pendente. */
+  @Post('purchase-invoices/:id/prices/:productId/cancel-schedule')
+  @HttpCode(200)
+  async cancelPriceSchedule(@Param('id') id: string, @Param('productId') productId: string) {
+    const invoiceId = requireUuid(id);
+    const product = requireUuid(productId);
+    await this.database.withContext((client) => client.query('SELECT app.cancel_purchase_price_schedule($1, $2)', [invoiceId, product]));
+    return { cancelled: true };
+  }
+
+  /** Preços pendentes de todas as notas lançadas (de cada produto, a nota mais recente). */
+  @Get('purchase-prices/pending')
+  pendingPrices() {
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.pending_purchase_prices() AS p')).rows[0].p,
+    );
   }
 
   @Post('purchase-invoices/:id/post')

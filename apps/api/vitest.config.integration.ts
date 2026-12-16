@@ -14,6 +14,7 @@ export default defineConfig({
     env: {
       APP_ENV: 'development',
       DFE_WORKER: 'off',
+      PRICE_WORKER: 'off',
       CATALOG_WORKER: 'off',
       FLOW_WORKER: 'off',
       // Nunca consulta o ViaCEP de verdade: os testes usam um falso.
