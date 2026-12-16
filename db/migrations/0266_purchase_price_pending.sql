@@ -44,7 +44,7 @@ CREATE TRIGGER block_immutable_columns BEFORE UPDATE ON purchase_price_decision
     'economic_group_id', 'branch_id', 'invoice_id', 'product_id', 'price', 'margin_percent', 'family', 'close_exceptions',
     'scheduled_for', 'user_id');
 CREATE POLICY purchase_price_decision_select ON purchase_price_decision FOR SELECT TO farmaerp_app
-  USING (economic_group_id = (SELECT app.current_user_group()) AND branch_id = ANY (app.allowed_branch_ids()));
+  USING (economic_group_id = (SELECT app.current_user_group()) AND branch_id = ANY ((SELECT app.allowed_branch_ids())::uuid[]));
 CREATE VIEW v_purchase_price_decision WITH (security_invoker = true) AS
   SELECT * FROM purchase_price_decision WHERE deleted_at IS NULL;
 GRANT SELECT ON purchase_price_decision, v_purchase_price_decision TO farmaerp_app;

@@ -433,6 +433,7 @@
       "purchase_payable_confirmation_id_uuid_v7_check",
       "product_pricing_id_uuid_v7_check",
       "purchase_price_update_id_uuid_v7_check",
+      "purchase_price_decision_id_uuid_v7_check",
       "user_pin_history_id_uuid_v7_check",
       "branch_mail_message_id_uuid_v7_check",
       "sale_email_id_uuid_v7_check",
