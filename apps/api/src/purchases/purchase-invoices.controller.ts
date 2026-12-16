@@ -397,7 +397,13 @@ export class PurchaseInvoicesController {
       if (!Array.isArray(raw)) throw new AppError('FA633');
       titles = raw.map((entry) => {
         const title = asBody(entry);
-        return { number: title.number ?? null, due_date: title.dueDate ?? null, amount: title.amount ?? null };
+        // Desconto, acréscimo e taxa de boleto só vão quando informados: sem eles, o título segue igual à sugestão.
+        const adjustments = Object.fromEntries(
+          ([['discount', title.discount], ['surcharge', title.surcharge], ['bank_fee', title.bankFee]] as const).filter(
+            ([, value]) => value !== undefined && value !== null && value !== '' && value !== 0,
+          ),
+        );
+        return { number: title.number ?? null, due_date: title.dueDate ?? null, amount: title.amount ?? null, ...adjustments };
       });
     }
     return this.database.withContext(

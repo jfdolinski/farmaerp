@@ -21,7 +21,7 @@ function money(value: unknown, optional = false): number {
   return number;
 }
 
-/** Contas a pagar das notas de entrada: lista, baixa e estorno. Regras e permissões no banco. */
+/** Contas a pagar das notas de entrada e das despesas: lista, baixa, estorno e ajuste. Regras e permissões no banco. */
 @Controller('admin/payables')
 @UseGuards(SessionGuard)
 export class PayablesController {
@@ -70,6 +70,31 @@ export class PayablesController {
       const { rows } = await client.query<{ id: string }>('SELECT app.pay_payable($1, $2::jsonb) AS id', [payableId, JSON.stringify(data)]);
       return { id: rows[0].id };
     });
+  }
+
+  /** Muda o desconto, o acréscimo e a taxa de boleto de um título sem baixa: discount, surcharge, bankFee, reason. */
+  @Post(':id/adjustments')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async adjust(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const payableId = requireUuid(id);
+    const body = asBody(rawBody);
+    if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.length > 300)) throw new AppError('FA343');
+    const adjustment = (value: unknown) => {
+      if (value === undefined || value === null || value === '') return 0;
+      const number = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,13}(\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+      if (!Number.isFinite(number)) throw new AppError('FA343');
+      return number;
+    };
+    const data = {
+      discount: adjustment(body.discount),
+      surcharge: adjustment(body.surcharge),
+      bankFee: adjustment(body.bankFee),
+      reason: typeof body.reason === 'string' ? body.reason : null,
+    };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.set_payable_adjustments($1, $2::jsonb) AS x', [payableId, JSON.stringify(data)])).rows[0].x,
+    );
   }
 
   @Post('payments/:id/reverse')

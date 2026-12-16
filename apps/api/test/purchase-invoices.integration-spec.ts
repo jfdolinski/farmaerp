@@ -111,11 +111,12 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('get', `/admin/purchase-invoices/${id}/payable/preview?total=abc`).expect(422))).toBe('FA633');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/payable`).send({ titles: [{ dueDate: '2026-12-01', amount: -1 }] }).expect(422))).toBe('FA633');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/payable`).send({ titles: 'x' }).expect(422))).toBe('FA633');
+    expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/payable`).send({ titles: [{ dueDate: '2026-12-01', amount: 22, discount: 22 }] }).expect(422))).toBe('FA343');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/post`).expect(409))).toBe('FA634');
     expect((await call('post', `/admin/purchase-invoices/${id}/payable`).send({ titles: [{ number: 'D1', dueDate: '2026-12-20', amount: 22 }] }).expect(200)).body)
       .toEqual({ payable_total: 22, difference: 2, status: 'posted' });
     const after = (await call('get', `/admin/purchase-invoices/${id}/payable`).expect(200)).body as Json;
-    expect(after.confirmed).toMatchObject({ payable_total: 22, difference: 2, titles: [{ number: 'D1', due_date: '2026-12-20', amount: 22 }] });
+    expect(after.confirmed).toMatchObject({ payable_total: 22, difference: 2, titles: [{ number: 'D1', due_date: '2026-12-20', amount: 22, discount: 0, bank_fee: 0, amount_due: 22 }] });
 
     // Contas a pagar: o título aparece, recebe baixa parcial e total, e o estorno devolve o saldo.
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());

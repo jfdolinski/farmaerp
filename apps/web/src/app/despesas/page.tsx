@@ -276,6 +276,14 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
                               {row.titles.map((title) => (
                                 <li key={title.id}>
                                   Parcela {title.line}: {brl(title.amount)} para {dateText(title.due_date)}
+                                  {title.amount_due !== title.amount &&
+                                    ` (a pagar ${brl(title.amount_due)}: ${[
+                                      title.discount > 0 && `desconto ${brl(title.discount)}`,
+                                      title.surcharge > 0 && `acréscimo ${brl(title.surcharge)}`,
+                                      title.bank_fee > 0 && `taxa de boleto ${brl(title.bank_fee)}`,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(", ")})`}
                                   {row.status !== "cancelled" &&
                                     (title.status === "paid"
                                       ? ` — paga${title.paid_at ? ` em ${dateText(title.paid_at)}` : ""}`

@@ -10,6 +10,11 @@ interface Title {
   number: string | null;
   due_date: string;
   amount: number;
+  /** Desconto, acréscimo e taxa de boleto do título (nos confirmados); a pagar = valor − desconto + acréscimo + taxa. */
+  discount?: number;
+  surcharge?: number;
+  bank_fee?: number;
+  amount_due?: number;
 }
 
 export interface Payable {
@@ -42,6 +47,9 @@ export interface PayableItem {
   value: number;
 }
 
+const FIELD_LABELS = { discount: "Desconto", surcharge: "Acréscimo", fee: "Taxa de boleto" } as const;
+const STATUS_TEXT: Record<string, string> = { open: "Em aberto", partial: "Parcial", paid: "Pago" };
+
 const SOURCE_TEXT: Record<Payable["source"], string> = {
   xml: "Títulos das duplicatas do XML da nota.",
   suggested: "O XML não traz duplicatas: a sugestão é um título com o valor da nota, vencendo na emissão. Confira com o boleto.",
@@ -55,6 +63,26 @@ function parseAmount(raw: string): number | null {
 }
 const cents = (value: number) => Math.round(value * 100);
 const amountInput = (value: number) => value.toFixed(2).replace(".", ",");
+/** Desconto, acréscimo ou taxa digitado: vazio vale 0; null se inválido. */
+const optionalAmount = (raw: string) => (raw.trim() === "" ? 0 : parseAmount(raw));
+
+type RowField = "number" | "due" | "amount" | "discount" | "surcharge" | "fee";
+interface Row {
+  key: number;
+  number: string;
+  due: string;
+  amount: string;
+  discount: string;
+  surcharge: string;
+  fee: string;
+}
+/** Valor a pagar do título digitado (valor − desconto + acréscimo + taxa); null se algo é inválido. */
+function dueOf(row: Row): number | null {
+  const values = [parseAmount(row.amount), optionalAmount(row.discount), optionalAmount(row.surcharge), optionalAmount(row.fee)];
+  if (values.some((value) => value === null)) return null;
+  const [amount, discount, surcharge, fee] = values.map((value) => cents(value ?? 0));
+  return (amount - discount + surcharge + fee) / 100;
+}
 
 /** O mesmo rateio do banco: na proporção do valor de cada item; o último fica com a sobra. */
 function apportion(items: PayableItem[], difference: number) {
@@ -71,16 +99,20 @@ function apportion(items: PayableItem[], difference: number) {
 /** Os títulos editáveis, o aviso da diferença e o rateio; confirmar grava os títulos e lança a nota. */
 function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable: Payable; items: PayableItem[] }) {
   const [state, action, pending] = useActionState<PayableState, FormData>(confirmPayable, {});
-  const [rows, setRows] = useState(() =>
-    payable.suggestion.map((title, index) => ({ key: index, number: title.number ?? "", due: title.due_date, amount: amountInput(title.amount) })),
+  const [rows, setRows] = useState<Row[]>(() =>
+    payable.suggestion.map((title, index) => ({
+      key: index, number: title.number ?? "", due: title.due_date, amount: amountInput(title.amount), discount: "", surcharge: "", fee: "",
+    })),
   );
   const [nextKey, setNextKey] = useState(rows.length);
   const total = rows.reduce((sum, row) => sum + (parseAmount(row.amount) ?? 0), 0);
-  const invalid = rows.some((row) => parseAmount(row.amount) === null || parseAmount(row.amount) === 0 || !row.due);
+  const totalDue = rows.reduce((sum, row) => sum + (dueOf(row) ?? 0), 0);
+  const invalid = rows.some((row) => parseAmount(row.amount) === null || parseAmount(row.amount) === 0 || !row.due || (dueOf(row) ?? 0) <= 0);
+  const adjusted = rows.some((row) => [row.discount, row.surcharge, row.fee].some((value) => value.trim() !== ""));
   const difference = (cents(total) - cents(payable.invoice_total)) / 100;
   const percent = payable.invoice_total > 0 ? (difference / payable.invoice_total) * 100 : 0;
   const shares = useMemo(() => apportion(items, difference), [items, difference]);
-  const update = (key: number, field: "number" | "due" | "amount", value: string) =>
+  const update = (key: number, field: RowField, value: string) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
 
   return (
@@ -94,6 +126,10 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
               <th>Número</th>
               <th>Vencimento</th>
               <th>Valor</th>
+              <th>Desconto</th>
+              <th>Acréscimo</th>
+              <th>Taxa de boleto</th>
+              <th>A pagar</th>
               <th />
             </tr>
           </thead>
@@ -118,6 +154,20 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                     onChange={(e) => update(row.key, "amount", e.target.value)}
                   />
                 </td>
+                {(["discount", "surcharge", "fee"] as const).map((field) => (
+                  <td key={field}>
+                    <input
+                      name={`${field}-${row.key}`}
+                      inputMode="decimal"
+                      size={7}
+                      placeholder="0,00"
+                      value={row[field]}
+                      aria-label={`${FIELD_LABELS[field]} do título ${index + 1}`}
+                      onChange={(e) => update(row.key, field, e.target.value)}
+                    />
+                  </td>
+                ))}
+                <td>{dueOf(row) === null ? "—" : moneyText(dueOf(row) ?? 0)}</td>
                 <td>
                   {rows.length > 1 && (
                     <button type="button" onClick={() => setRows(rows.filter((other) => other.key !== row.key))}>
@@ -132,6 +182,8 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
             <tr>
               <th colSpan={3}>Total dos títulos</th>
               <th>{moneyText(total)}</th>
+              <th colSpan={3} />
+              <th>{moneyText(totalDue)}</th>
               <th />
             </tr>
           </tfoot>
@@ -141,7 +193,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
         <button
           type="button"
           onClick={() => {
-            setRows([...rows, { key: nextKey, number: "", due: rows.at(-1)?.due ?? "", amount: "" }]);
+            setRows([...rows, { key: nextKey, number: "", due: rows.at(-1)?.due ?? "", amount: "", discount: "", surcharge: "", fee: "" }]);
             setNextKey(nextKey + 1);
           }}
         >
@@ -149,6 +201,12 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
         </button>
       </div>
 
+      {adjusted && (
+        <p className={styles.hint}>
+          Desconto, acréscimo e taxa de boleto mudam só o valor a pagar de cada título: não entram na comparação com a nota nem no custo
+          dos produtos. Podem ser ajustados no Contas a pagar enquanto o título não tem baixa.
+        </p>
+      )}
       {difference === 0 ? (
         <p className={styles.success}>O total dos títulos bate com o valor da nota ({moneyText(payable.invoice_total)}).</p>
       ) : (
@@ -263,6 +321,7 @@ export function PayableSection({
                   <th>Número</th>
                   <th>Vencimento</th>
                   <th>Valor</th>
+                  <th>A pagar</th>
                   <th>Situação</th>
                 </tr>
               </thead>
@@ -273,7 +332,8 @@ export function PayableSection({
                     <td>{title.number ?? ""}</td>
                     <td>{dayText(title.due_date)}</td>
                     <td>{moneyText(title.amount)}</td>
-                    <td>{title.status === "open" ? "Em aberto" : title.status}</td>
+                    <td>{moneyText(title.amount_due ?? title.amount)}</td>
+                    <td>{STATUS_TEXT[title.status] ?? title.status}</td>
                   </tr>
                 ))}
               </tbody>

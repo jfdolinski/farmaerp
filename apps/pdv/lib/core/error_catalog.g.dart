@@ -1030,6 +1030,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça o XML ao fornecedor e importe o arquivo em Entrada de mercadoria. Se repetir, informe o suporte com o código abaixo.',
     retryable: false,
   ),
+  'FA343': ErrorCatalogEntry(
+    code: 'FA343',
+    message: 'Os valores de desconto, acréscimo ou taxa de boleto do título são inválidos.',
+    action: 'Informe valores de zero em diante, com até 2 casas. O desconto não pode zerar o valor a pagar do título.',
+    retryable: false,
+  ),
+  'FA344': ErrorCatalogEntry(
+    code: 'FA344',
+    message: 'Este título já tem baixa e não pode ser ajustado.',
+    action: 'Para mudar o desconto, o acréscimo ou a taxa de boleto, estorne antes as baixas do título.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
