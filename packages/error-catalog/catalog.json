@@ -7543,5 +7543,21 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA345": {
+    "message": "Esta venda não tem nota autorizada para reimprimir.",
+    "action": "Venda cancelada não reimprime. Com a nota pendente ou recusada, resolva a nota antes; o cupom de conferência continua disponível.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA346": {
+    "message": "Esta venda foi cancelada e não tem cupom de conferência.",
+    "action": "Escolha uma venda finalizada na consulta de vendas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

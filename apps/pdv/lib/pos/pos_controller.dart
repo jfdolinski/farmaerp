@@ -34,6 +34,7 @@ import 'margin.dart';
 import 'money.dart';
 import 'pos_auth.dart';
 import 'receipt.dart';
+import 'scan_code.dart';
 import 'shared_printer.dart';
 
 /// Venda concluída, para a tela e a reimpressão.
@@ -129,6 +130,7 @@ class PosController extends ChangeNotifier {
     this.cancelNfce,
     this.searchSales,
     this.fetchSaleDetail,
+    this.fetchSalePrint,
     this.separationCall,
     this.releaseCall,
     this.danfePrinter,
@@ -263,6 +265,10 @@ class PosController extends ChangeNotifier {
   /// Detalhe da venda ou do orçamento da consulta (quem está no caixa, sale|quote, id). Com internet.
   final Future<Map<String, dynamic>> Function(String userId, String kind, String id)? fetchSaleDetail;
 
+  /// Impressão de uma venda da consulta (quem está no caixa, id da venda, reprint|check-coupon): a nota
+  /// guardada na central ou os dados do cupom de conferência. Com internet.
+  final Future<Map<String, dynamic>> Function(String userId, String saleId, String print)? fetchSalePrint;
+
   /// Separação dos pedidos de canais na central (caminho depois de /terminals/separation; com corpo, POST).
   final Future<Object?> Function(String path, Map<String, Object?>? body)? separationCall;
 
@@ -349,13 +355,15 @@ class PosController extends ChangeNotifier {
 
   /// Depois de concluir: o vendedor padrão já entra; sem ele, bloqueia pedindo o vendedor.
   void _lockForNextSeller() {
+    _sellerScanPending = false;
     _applyFixedSeller();
     sellerLock = cart.seller == null;
   }
 
   /// Vendedor fixo do terminal (autoatendimento) entra sozinho.
   void _applyFixedSeller() {
-    if (cart.seller != null) return;
+    // Vendedor lido no cupom esperando o PIN: o fixo não volta no lugar dele.
+    if (cart.seller != null || _sellerScanPending) return;
     final id = database.fixedSellerId;
     if (id != null) cart.seller = database.userById(id);
   }
@@ -379,6 +387,8 @@ class PosController extends ChangeNotifier {
       if (!user.can('sales.quote') && !user.can('sales.sell')) throw const PosException('FA880');
       cart.seller = user;
       sellerLock = false;
+      pendingSellerCode = null;
+      _sellerScanPending = false;
       info = null;
       logger?.info('Vendedor identificado', fields: {'seller_code': user.code});
       return true;
@@ -389,6 +399,51 @@ class PosController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// Código do vendedor lido no cupom de conferência (V42) quando a filial exige o PIN: o painel do
+  /// vendedor já vem com o código e o cursor no PIN. O painel pega o código uma vez só.
+  String? pendingSellerCode;
+
+  /// O vendedor lido no cupom ainda não digitou o PIN (o vendedor padrão do terminal espera).
+  bool _sellerScanPending = false;
+
+  String? takePendingSellerCode() {
+    final code = pendingSellerCode;
+    pendingSellerCode = null;
+    return code;
+  }
+
+  /// Vendedor lido no cupom de conferência (V42): a mesma regra de quando ele se identifica. Com PIN na
+  /// filial, o painel do vendedor pede o PIN; sem PIN, já troca (os itens ficam).
+  void _scanSeller(int code) {
+    final current = cart.seller;
+    if (current != null && current.code == code) {
+      info = 'Vendedor: ${current.name}.';
+      notifyListeners();
+      return;
+    }
+    final user = database.userByCode(code);
+    if (user == null || (!user.can('sales.quote') && !user.can('sales.sell'))) return _fail('FA880');
+    if (database.sellerPinRequired) {
+      cart.seller = null;
+      pendingSellerCode = '$code';
+      _sellerScanPending = true;
+      info = 'Vendedor ${user.name}: digite o PIN.';
+      notifyListeners();
+      return;
+    }
+    unawaited(identifySeller('$code'));
+  }
+
+  /// CPF/CNPJ na nota lido no cupom de conferência (C + documento): a mesma conferência do F1. O log
+  /// não leva o documento.
+  void _scanInvoiceDocument(String document) {
+    final error = setInvoiceDocument(document);
+    if (error != null) return _fail(error);
+    info = '${document.length == 11 ? 'CPF' : 'CNPJ'} na nota: ${maskedInvoiceDocument(document)}.';
+    logger?.info('CPF/CNPJ na nota pelo cupom de conferência');
+    notifyListeners();
   }
 
   /// Vendedor desta venda ou orçamento (o fixo do terminal entra sozinho).
@@ -616,6 +671,7 @@ class PosController extends ChangeNotifier {
   void logout() {
     operator = null;
     sellerLock = false;
+    _sellerScanPending = false;
     pendingControlled = null;
     _payAfterControlled = false;
     _quoteAfterControlled = null;
@@ -647,10 +703,22 @@ class PosController extends ChangeNotifier {
       unawaited(loadQuote(value.toUpperCase()));
       return;
     }
+    // Cupom de conferência: CPF/CNPJ na nota, vendedor e produto com a quantidade.
+    final special = parseScanCode(value);
+    if (special case InvoiceDocumentScan(:final document)) return _scanInvoiceDocument(document);
     // Pedido separado: nada entra na venda.
     if (cart.locked) return _fail('FA900');
+    if (special case SellerScan(:final code)) return _scanSeller(code);
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
+    if (special case QuantityScan(:final quantityMilli, :final code)) {
+      if (quantityMilli <= 0) return _fail('FA975');
+      final product = database.saleProductByCode(code);
+      if (product == null) return _fail('FA970');
+      if (cart.checkout && quantityMilli % 1000 == 0) return _checkoutRead(product, quantityMilli ~/ 1000);
+      add(product, quantityMilli: quantityMilli);
+      return;
+    }
     if (RegExp(r'^\d+$').hasMatch(value)) {
       final product = database.saleProductByCode(value);
       if (product == null) return _fail('FA970');
@@ -4026,17 +4094,36 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  /// Reimprime o comprovante da nota de uma venda deste caixa (consulta de vendas), montado da nota
-  /// guardada aqui. False quando a nota não está neste caixa.
+  /// Reimprime o comprovante da nota de uma venda da consulta (de qualquer caixa ou loja): montado da
+  /// nota guardada aqui quando ela é deste caixa; senão, da nota guardada na central (o XML
+  /// autorizado). Nota cancelada não reimprime (FA345). False quando não imprimiu (o aviso diz o porquê).
   Future<bool> reprintSale(String saleId, String saleCode) async {
-    final document = database.nfceOfSale(saleId);
-    if (document == null || busy) return false;
+    if (busy) return false;
+    var document = database.nfceOfSale(saleId);
+    if (document?.status == 'canceled') {
+      _fail('FA345');
+      return false;
+    }
     busy = true;
+    notice = null;
     notifyListeners();
     try {
+      final local = document != null && document.printable;
+      if (!local) {
+        final central = await _salePrint(saleId, 'reprint');
+        if (central.code != null) {
+          notice = ErrorDisplay.fromCode(central.code!);
+          return false;
+        }
+        document = centralNfce(central.data!);
+      }
       final lines = document.isNfe ? nfeReceiptLines(document) : buildNfceReprint(document, saleCode: saleCode);
       await printer().print(saleCode, lines);
-      logger?.info('Comprovante reimpresso pela consulta', fields: {'sale_code': saleCode});
+      logger?.info('Comprovante reimpresso pela consulta', fields: {'sale_code': saleCode, 'source': local ? 'local' : 'central'});
+      return true;
+    } on SharedPrintFallback catch (fallback) {
+      logger?.warn('Servidor de impressão não imprimiu o comprovante', fields: {'error_code': fallback.code, 'sale_code': saleCode});
+      notice = ErrorDisplay.fromCode(fallback.code);
       return true;
     } catch (error, stack) {
       logger?.error('Falha ao imprimir o comprovante', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': saleCode});
@@ -4045,6 +4132,51 @@ class PosController extends ChangeNotifier {
     } finally {
       busy = false;
       notifyListeners();
+    }
+  }
+
+  /// Cupom de conferência de uma venda finalizada (de qualquer caixa ou loja), com os dados da central:
+  /// os códigos de barras do vendedor, do CPF/CNPJ na nota e dos produtos, para repor a venda numa
+  /// venda nova. False quando não imprimiu (o aviso diz o porquê).
+  Future<bool> printCheckCoupon(String saleId, String saleCode) async {
+    if (busy) return false;
+    busy = true;
+    notice = null;
+    notifyListeners();
+    try {
+      final result = await _salePrint(saleId, 'check-coupon');
+      if (result.code != null) {
+        notice = ErrorDisplay.fromCode(result.code!);
+        return false;
+      }
+      final lines = buildSaleCheckCoupon(result.data!, deliveryFeeProductId: database.deliveryFeeProductId);
+      await printer().print('$saleCode-conferencia', lines);
+      logger?.info('Cupom de conferência impresso', fields: {'sale_code': saleCode});
+      return true;
+    } on SharedPrintFallback catch (fallback) {
+      logger?.warn('Servidor de impressão não imprimiu o cupom de conferência', fields: {'error_code': fallback.code, 'sale_code': saleCode});
+      notice = ErrorDisplay.fromCode(fallback.code);
+      return true;
+    } catch (error, stack) {
+      logger?.error('Falha ao imprimir o cupom de conferência', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': saleCode});
+      notice = ErrorDisplay.fromCode('FA973');
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Busca na central o que imprimir da venda (reprint ou check-coupon). Devolve os dados ou o código do erro.
+  Future<({Map<String, dynamic>? data, String? code})> _salePrint(String saleId, String print) async {
+    final fetch = fetchSalePrint;
+    final user = actor;
+    if (fetch == null) return (data: null, code: 'FA984');
+    if (user == null || !user.can('pdv.sales_search')) return (data: null, code: 'FA002');
+    try {
+      return (data: await fetch(user.id, saleId, print), code: null);
+    } on ApiException catch (error) {
+      return (data: null, code: _onlineCode(error.code));
     }
   }
 

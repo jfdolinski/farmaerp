@@ -29,6 +29,9 @@ describe('consulta de vendas do caixa', () => {
     expect(saleSearchFilter({ ...range, types: 'nfce,quote', statuses: 'canceled', limit: '50' }))
       .toEqual({ ...range, types: ['nfce', 'quote'], statuses: ['canceled'], limit: 50 });
     expect(saleSearchFilter({ ...range, types: '' }).types).toEqual([]);
+    // Todas as lojas: só com allBranches=1; 0 é o de sempre (a filial do caixa).
+    expect(saleSearchFilter({ ...range, allBranches: '1' })).toEqual({ ...range, types: [], statuses: [], all_branches: true });
+    expect(saleSearchFilter({ ...range, allBranches: '0' })).toEqual({ ...range, types: [], statuses: [] });
   });
 
   it('recusa data, lista e limite malformados (FA005)', () => {
@@ -39,6 +42,8 @@ describe('consulta de vendas do caixa', () => {
       { ...range, types: ['nfce'] },
       { ...range, statuses: 'a,'.repeat(60) },
       { ...range, limit: '1.5' },
+      { ...range, allBranches: 'sim' },
+      { ...range, allBranches: ['1'] },
     ]) {
       expect(code(() => saleSearchFilter(query as Record<string, unknown>))).toBe('FA005');
     }
@@ -60,5 +65,20 @@ describe('consulta de vendas do caixa', () => {
     expect(code(() => target.detail('nota', SALE, USER))).toBe('FA005');
     expect(code(() => target.detail('sale', 'x', USER))).toBe('FA005');
     expect(code(() => target.detail('sale', SALE, undefined))).toBe('FA005');
+  });
+
+  it('impressão da venda: 2ª via da nota ou cupom de conferência, pela função do banco', async () => {
+    const { calls, target } = controller();
+    expect(await target.print(SALE, 'reprint', USER)).toEqual({ ok: true });
+    expect(calls[0].sql).toContain('app.pdv_sale_reprint($1, $2)');
+    expect(calls[0].params).toEqual([USER, SALE]);
+    await target.print(SALE, 'check-coupon', USER);
+    expect(calls[1].sql).toContain('app.pdv_sale_check_coupon($1, $2)');
+    for (const print of ['nota', 'toString', '__proto__', 'constructor']) {
+      expect(code(() => target.print(SALE, print, USER)), print).toBe('FA005');
+    }
+    expect(code(() => target.print('x', 'reprint', USER))).toBe('FA005');
+    expect(code(() => target.print(SALE, 'reprint', undefined))).toBe('FA005');
+    expect(calls).toHaveLength(2);
   });
 });

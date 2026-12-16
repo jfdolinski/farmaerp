@@ -20,23 +20,31 @@ function instant(value: unknown): string {
 
 /**
  * Filtro da consulta de vendas do caixa: período (from, to), tipos (nfce, nfe, quote), situações
- * (authorized, canceled, returned) e limite. O banco confere os valores e o período (FA709).
+ * (authorized, canceled, returned), limite e allBranches=1 (todas as lojas em que a pessoa consulta).
+ * O banco confere os valores e o período (FA709).
  */
 export function saleSearchFilter(query: Record<string, unknown>) {
   const limit = query.limit === undefined ? undefined : Number(query.limit);
   if (limit !== undefined && !Number.isInteger(limit)) throw new AppError('FA005');
+  const all = query.allBranches;
+  if (all !== undefined && all !== '1' && all !== '0') throw new AppError('FA005');
   return {
     from: instant(query.from),
     to: instant(query.to),
     types: csv(query.types),
     statuses: csv(query.statuses),
     ...(limit === undefined ? {} : { limit }),
+    ...(all === '1' ? { all_branches: true } : {}),
   };
 }
 
+/** O que imprimir da venda: a 2ª via da nota (reprint) ou o cupom de conferência (check-coupon). */
+const PRINTS = { reprint: 'app.pdv_sale_reprint', 'check-coupon': 'app.pdv_sale_check_coupon' } as const;
+
 /**
- * Consulta de vendas no caixa (só com internet): vendas e orçamentos da filial do terminal. Quem
- * está no caixa vai em userId; o banco confere a permissão de consultar vendas no PDV.
+ * Consulta de vendas no caixa (só com internet): vendas e orçamentos da filial do terminal (ou de todas
+ * as lojas permitidas), a 2ª via da nota e o cupom de conferência. Quem está no caixa vai em userId;
+ * o banco confere a permissão de consultar vendas no PDV.
  */
 @Controller('terminals/sale-search')
 @UseGuards(TerminalGuard)
@@ -49,6 +57,18 @@ export class TerminalSaleSearchController {
     const filter = saleSearchFilter(query);
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_sales_search($1, $2::jsonb) AS result', [userId, JSON.stringify(filter)]);
+      return rows[0].result;
+    });
+  }
+
+  @Get('sale/:id/:print')
+  print(@Param('id') id: string, @Param('print') print: string, @Query('userId') userId: unknown) {
+    const fn = Object.hasOwn(PRINTS, print) ? PRINTS[print as keyof typeof PRINTS] : undefined;
+    if (!fn) throw new AppError('FA005');
+    const user = requireUuid(userId);
+    const sale = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ result: unknown }>(`SELECT ${fn}($1, $2) AS result`, [user, sale]);
       return rows[0].result;
     });
   }

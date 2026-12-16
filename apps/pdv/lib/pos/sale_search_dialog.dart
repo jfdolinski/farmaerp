@@ -14,11 +14,13 @@ import 'pos_controller.dart';
 import 'pos_dialogs.dart';
 import 'controlled_mark.dart';
 
-/// Consulta de vendas (Ctrl+H): as vendas e os orçamentos da loja num período, com filtro de tipo e
-/// de situação. Clicar na venda mostra o detalhe embaixo: os itens e, ao lado, a tabela com os lotes
-/// de todos os itens (clicar no item marca o lote dele). Os dados da venda ficam no rodapé. Venda
-/// deste caixa pode ser cancelada (até 30 minutos a NFC-e, com supervisor) e reimpressa; fora disso
-/// o botão fica apagado e o rodapé diz o porquê. Só com internet: tudo vem da central.
+/// Consulta de vendas (Ctrl+H): as vendas e os orçamentos da loja (ou de todas as lojas em que a
+/// pessoa consulta) num período, com filtro de tipo e de situação. Clicar na venda mostra o detalhe
+/// embaixo: os itens e, ao lado, a tabela com os lotes de todos os itens (clicar no item marca o lote
+/// dele). Os dados da venda ficam no rodapé. Venda deste caixa pode ser cancelada (até 30 minutos a
+/// NFC-e, com supervisor); fora disso o botão fica apagado e o rodapé diz o porquê. Qualquer venda
+/// com nota autorizada reimprime (a nota vem da central quando não é deste caixa), e qualquer venda
+/// finalizada imprime o cupom de conferência. Só com internet: tudo vem da central.
 Future<void> showSaleSearchDialog(BuildContext context, PosController controller) => showDialog<void>(
   context: context,
   builder: (_) => SaleSearchDialog(controller: controller),
@@ -108,6 +110,9 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   final Set<String> _types = {};
   final Set<String> _statuses = {};
 
+  /// Todas as lojas em que a pessoa consulta vendas (não só a deste caixa).
+  bool _allBranches = false;
+
   bool _loading = false;
   String? _error;
   List<Map<String, dynamic>> _rows = const [];
@@ -172,6 +177,7 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
       'to': to.toUtc().toIso8601String(),
       if (_types.isNotEmpty) 'types': _types.join(','),
       if (_statuses.isNotEmpty) 'statuses': _statuses.join(','),
+      if (_allBranches) 'allBranches': '1',
     });
     if (!mounted) return;
     final data = result.data;
@@ -225,7 +231,19 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   Future<void> _reprint(Map<String, dynamic> detail) async {
     final ok = await _controller.reprintSale(detail['id'] as String, detail['code'] as String);
     if (!mounted) return;
-    setState(() => _done = ok ? 'Comprovante da venda ${detail['code']} enviado à impressora.' : null);
+    setState(() => _done = ok ? 'Comprovante da venda ${detail['code']} enviado à impressora.' : _failure());
+  }
+
+  Future<void> _checkCoupon(Map<String, dynamic> detail) async {
+    final ok = await _controller.printCheckCoupon(detail['id'] as String, detail['code'] as String);
+    if (!mounted) return;
+    setState(() => _done = ok ? 'Cupom de conferência da venda ${detail['code']} enviado à impressora.' : _failure());
+  }
+
+  /// O aviso de quando não imprimiu, na própria tela da consulta.
+  String? _failure() {
+    final notice = _controller.notice;
+    return notice == null ? null : '${notice.message} ${notice.action}';
   }
 
   Widget _chips(String label, Map<String, String> options, Set<String> chosen, String keyPrefix) {
@@ -281,6 +299,12 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
           ),
           _chips('Tipo', saleTypeLabels, _types, 'sales-type'),
           _chips('Situação', saleStatusFilters, _statuses, 'sales-status'),
+          FilterChip(
+            key: const Key('sales-all-branches'),
+            label: const Text('Todas as lojas'),
+            selected: _allBranches,
+            onSelected: (on) => setState(() => _allBranches = on),
+          ),
           FilledButton.icon(
             key: const Key('sales-search'),
             onPressed: _loading ? null : _search,
@@ -319,7 +343,11 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
               (row['payments'] as List? ?? const []).map(_method).join(', '),
               _money(row['total']),
               saleStatusLabel(row['kind'] as String, row['status'] as String?),
-              row['mine'] == true ? 'Este caixa' : '${row['terminal'] ?? ''}',
+              row['mine'] == true
+                  ? 'Este caixa'
+                  : row['here'] == false
+                  ? '${row['branch'] ?? ''} · ${row['terminal'] ?? ''}'
+                  : '${row['terminal'] ?? ''}',
             ],
         ],
     );
@@ -332,7 +360,8 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
     final document = detail['document'] as Map<String, dynamic>?;
     final quote = detail['kind'] == 'quote';
     return [
-      '${quote ? 'Orçamento' : 'Venda'} ${detail['code']} · ${_dateTime(detail['at'])} · ${saleStatusLabel(detail['kind'] as String, detail['status'] as String?)}',
+      '${quote ? 'Orçamento' : 'Venda'} ${detail['code']} · ${_dateTime(detail['at'])} · ${saleStatusLabel(detail['kind'] as String, detail['status'] as String?)}'
+          '${detail['here'] == false ? ' · loja ${detail['branch'] ?? ''}' : ''}',
       'Subtotal ${_money(detail['subtotal'])} · desconto ${_money(detail['discount_total'])} · total ${_money(detail['total'])}',
       if (payments.isNotEmpty)
         'Pagamento: ${payments.map((p) => '${_method(p['method'])} ${_money(p['amount'])}${_cents(p['change']) > 0 ? ' (troco ${_money(p['change'])})' : ''}').join(', ')}',
@@ -442,18 +471,22 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
-    final saleId = detail?['kind'] == 'sale' && detail?['mine'] == true ? detail!['id'] as String : null;
     // Venda (não orçamento): o botão de cancelar aparece sempre; sem poder, apagado e com o porquê.
     final sale = detail != null && !_detailLoading && detail['kind'] == 'sale' && detail['status'] != 'canceled';
     final blocked = sale ? _controller.cancelBlockReason(detail['id'] as String, mine: detail['mine'] == true) : null;
     final cancelable = sale && blocked == null;
-    final printable = saleId != null && !_controller.quoteMode && _controller.database.nfceOfSale(saleId) != null;
+    // Reimprime venda de qualquer caixa ou loja com a nota autorizada (ou em contingência): a nota
+    // deste caixa sai daqui; a dos outros vem da central. Devolvida também (a nota continua valendo).
+    final document = sale ? detail['document'] as Map<String, dynamic>? : null;
+    final local = sale ? _controller.database.nfceOfSale(detail['id'] as String) : null;
+    final printable = sale && !_controller.quoteMode &&
+        ((local != null && local.printable) || const {'authorized', 'contingency'}.contains(document?['status']));
     final facts = detail == null || _detailLoading ? const <String>[] : _facts(detail);
     final footer = [...facts, if (blocked != null) 'Cancelar: $blocked'];
     return PdvWindow(
       key: const Key('sales-dialog'),
       title: 'Consulta de vendas',
-      subtitle: 'Vendas e orçamentos desta loja. Precisa de internet: os dados vêm da central.',
+      subtitle: 'Vendas e orçamentos desta loja (ou de todas as lojas). Precisa de internet: os dados vêm da central.',
       tags: [if (_searched && _error == null) _rows.length == 1 ? '1 encontrada' : '${_rows.length} encontradas'],
       closeKey: const Key('sales-close'),
       scroll: false,
@@ -476,7 +509,14 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 2,
               children: [
-                if (_done != null) Text(_done!, key: const Key('sales-done'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (_done != null)
+                  Text(
+                    _done!,
+                    key: const Key('sales-done'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 for (final line in footer)
                   Text(
                     line,
@@ -492,9 +532,19 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
         if (printable)
           OutlinedButton.icon(
             key: const Key('sales-reprint'),
-            onPressed: _controller.busy ? null : () => _reprint(detail!),
+            onPressed: _controller.busy ? null : () => _reprint(detail),
             icon: const Icon(Icons.print_outlined),
             label: const Text('Reimprimir'),
+          ),
+        if (sale)
+          Tooltip(
+            message: 'Cupom com os códigos de barras do vendedor, do CPF na nota e dos produtos, para passar numa venda nova.',
+            child: OutlinedButton.icon(
+              key: const Key('sales-check-coupon'),
+              onPressed: _controller.busy ? null : () => _checkCoupon(detail),
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Cupom de conferência'),
+            ),
           ),
         if (sale)
           Tooltip(

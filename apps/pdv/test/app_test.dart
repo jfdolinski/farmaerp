@@ -359,6 +359,12 @@ class FakeApi implements TerminalApi {
   }
 
   @override
+  Future<Map<String, dynamic>> saleSearchPrint({required String accessToken, required String userId, required String saleId, required String print}) async {
+    _maybeFail();
+    return {};
+  }
+
+  @override
   Future<Map<String, dynamic>> quote({required String accessToken, required String key}) async {
     _maybeFail();
     quoteKeys.add(key);

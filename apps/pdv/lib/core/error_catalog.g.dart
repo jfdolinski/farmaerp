@@ -1042,6 +1042,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Para mudar o desconto, o acréscimo ou a taxa de boleto, estorne antes as baixas do título.',
     retryable: false,
   ),
+  'FA345': ErrorCatalogEntry(
+    code: 'FA345',
+    message: 'Esta venda não tem nota autorizada para reimprimir.',
+    action: 'Venda cancelada não reimprime. Com a nota pendente ou recusada, resolva a nota antes; o cupom de conferência continua disponível.',
+    retryable: false,
+  ),
+  'FA346': ErrorCatalogEntry(
+    code: 'FA346',
+    message: 'Esta venda foi cancelada e não tem cupom de conferência.',
+    action: 'Escolha uma venda finalizada na consulta de vendas.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

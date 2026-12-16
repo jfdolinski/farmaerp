@@ -65,6 +65,14 @@ class _SellerPanelState extends State<SellerPanel> {
     // Identificado, o vendedor aparece no cabeçalho do cartão de finalização (SaleHeader).
     if (seller != null) return const SizedBox.shrink();
     final pinRequired = controller.database.sellerPinRequired;
+    // Vendedor lido no cupom de conferência (V42) com PIN na filial: o código já vem e o cursor vai ao PIN.
+    if (controller.takePendingSellerCode() case final code?) {
+      _code.text = code;
+      _pin.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pinFocus.requestFocus();
+      });
+    }
     final scheme = Theme.of(context).colorScheme;
     // Campos e botão com a mesma altura, rótulo sempre em cima do campo (não encosta no título).
     const fieldStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.5);
