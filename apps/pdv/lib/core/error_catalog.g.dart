@@ -1921,7 +1921,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA637': ErrorCatalogEntry(
     code: 'FA637',
     message: 'Os preços informados são inválidos.',
-    action: 'Cada preço precisa ser maior que zero, com até 2 casas, e de um produto da nota.',
+    action: 'Cada preço precisa ser maior que zero, com até 2 casas, de um produto da nota ainda pendente; a margem, de 0 a 99,99; e o agendamento, de amanhã até um ano.',
     retryable: false,
   ),
   'FA638': ErrorCatalogEntry(

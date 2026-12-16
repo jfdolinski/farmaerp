@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { type KeyboardEvent, useActionState, useState } from "react";
 import type { ApiResult } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { CompetitorResult, CompetitorTable } from "../produtos/competitor-prices";
 import styles from "../terminais/page.module.css";
-import { dateTimeText, moneyText } from "./format";
-import { applyPrices, PricesState } from "./prices-actions";
+import { dateTimeText, dayText, moneyText } from "./format";
+import { cancelPriceSchedule, decidePrices, PricesState } from "./prices-actions";
 
 interface PriceException {
   branch_id: string;
@@ -24,7 +24,17 @@ interface FamilyProduct {
   has_pmc: boolean;
 }
 
-interface PriceItem {
+interface Decision {
+  status: "applied" | "discarded" | "scheduled" | "failed";
+  price: number | null;
+  margin_percent: number | null;
+  scheduled_for: string | null;
+  message: string | null;
+  at: string;
+  by: string | null;
+}
+
+export interface PriceItem {
   item_number: number;
   product_id: string;
   product_code: number;
@@ -37,13 +47,27 @@ interface PriceItem {
   margin_percent: number | null;
   margin_source: "product" | "current" | null;
   suggested_price: number | null;
+  pmc: number | null;
+  factory_price: number | null;
+  uses_pmc: boolean;
+  decision: Decision | null;
   family: null | { id: string; name: string; products: FamilyProduct[] };
+  /** Na tela de pendências: a nota de onde veio. */
+  invoice_id?: string;
+  invoice_number?: number;
+  invoice_series?: number;
+  issued_at?: string;
+  supplier_name?: string;
+  branch_name?: string;
 }
 
 export interface PriceUpdate {
   posted: boolean;
   done: null | { applied: number; at: string; by: string };
   can_apply: boolean;
+  today: string;
+  applied: number;
+  discarded: number;
   items: PriceItem[];
 }
 
@@ -52,14 +76,19 @@ const MARGIN_SOURCE: Record<string, string> = {
   current: "do preço de hoje",
 };
 
-function parsePrice(raw: string): number | null {
+/** Número digitado (1.234,56 ou 1234.56); vazio ou inválido dá null. */
+function parseNumber(raw: string): number | null {
   const text = raw.trim();
+  if (text === "") return null;
   const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
   return /^\d{1,7}(\.\d{1,2})?$/.test(normalized) ? Number(normalized) : null;
 }
-const priceInput = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
+const fieldText = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
 const costText = (value: number | null) =>
   value === null ? "—" : value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
+/** Mesma conta do cadastro do produto: preço = custo ÷ (1 − margem). */
+const priceFor = (cost: number, margin: number) => Math.round((cost / (1 - margin / 100)) * 100) / 100;
+const marginFor = (cost: number, price: number) => Math.round((1 - cost / price) * 10000) / 100;
 
 /** Cor da linha: verde quando o preço baixa, vermelha quando sobe. */
 function rowTone(current: number | null, next: number | null): React.CSSProperties | undefined {
@@ -84,124 +113,214 @@ function CompetitorCell({ result, productId }: { result: CompetitorResult; produ
   );
 }
 
-export function PricesSection({
+/** Enter num campo não envia a tela: aplicar, agendar e descartar só pelos botões. */
+function blockEnter(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault();
+}
+
+/** Cancela o agendamento de um produto (formulário próprio, fora da tabela de escolhas). */
+function CancelSchedule({ invoiceId, productId, back }: { invoiceId: string; productId: string; back: string }) {
+  const [state, action, pending] = useActionState<PricesState, FormData>(cancelPriceSchedule, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <input type="hidden" name="productId" value={productId} />
+      <input type="hidden" name="back" value={back} />
+      <button type="submit" disabled={pending}>
+        {pending ? "Cancelando..." : "Cancelar agendamento"}
+      </button>
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
+/**
+ * Tabela de decisão de preços (na aba da nota e na tela de pendências). Margem e preço se recalculam
+ * como no cadastro do produto; editar marca a linha. Só as linhas marcadas são aplicadas, agendadas
+ * ou descartadas; as outras continuam pendentes.
+ */
+export function PriceDecisions({
   invoiceId,
-  update,
+  items,
+  canApply,
+  today,
+  back,
   competitors = null,
+  showInvoice = false,
 }: {
-  invoiceId: string;
-  update: PriceUpdate;
-  /** Preços da concorrência (do Catálogo, na hora); null quando o usuário não vê. */
+  /** Nota da aba; na tela de pendências cada item traz a sua. */
+  invoiceId: string | null;
+  items: PriceItem[];
+  canApply: boolean;
+  today: string;
+  back: string;
   competitors?: ApiResult<CompetitorResult> | null;
+  showInvoice?: boolean;
 }) {
-  const [state, action, pending] = useActionState<PricesState, FormData>(applyPrices, {});
+  const [state, action, pending] = useActionState<PricesState, FormData>(decidePrices, {});
+  const open = items.filter((item) => item.decision?.status !== "scheduled");
+  const scheduled = items.filter((item) => item.decision?.status === "scheduled");
+  const keyOf = (item: PriceItem) => `${item.invoice_id ?? invoiceId}:${item.product_id}`;
   const [prices, setPrices] = useState<Record<string, string>>(() =>
-    Object.fromEntries(update.items.map((item) => [item.product_id, priceInput(item.suggested_price ?? item.network_price)])),
+    Object.fromEntries(open.map((item) => [keyOf(item), fieldText(item.suggested_price ?? item.network_price)])),
   );
-  const [chosen, setChosen] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(update.items.map((item) => [item.product_id, item.suggested_price !== null && item.suggested_price !== item.network_price])),
+  const [margins, setMargins] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      open.map((item) => {
+        const price = item.suggested_price ?? item.network_price;
+        const margin = item.margin_percent ?? (price !== null && price > 0 ? marginFor(item.entry_cost, price) : null);
+        return [keyOf(item), fieldText(margin)];
+      }),
+    ),
   );
-  const families = update.items.filter((item) => item.family);
-  /** Preços específicos de filial do produto e dos relacionados pela família (para o aviso). */
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const [families, setFamilies] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(open.filter((item) => item.family).map((item) => [keyOf(item), true])),
+  );
+  const [closing, setClosing] = useState<Record<string, boolean>>({});
+  const [scheduleFor, setScheduleFor] = useState("");
+
+  const changePrice = (item: PriceItem, value: string) => {
+    const key = keyOf(item);
+    setPrices({ ...prices, [key]: value });
+    const price = parseNumber(value);
+    if (price !== null && price > 0 && item.entry_cost > 0) setMargins({ ...margins, [key]: fieldText(marginFor(item.entry_cost, price)) });
+    setChosen({ ...chosen, [key]: true });
+  };
+  const changeMargin = (item: PriceItem, value: string) => {
+    const key = keyOf(item);
+    setMargins({ ...margins, [key]: value });
+    const margin = parseNumber(value);
+    if (margin !== null && margin < 100 && item.entry_cost > 0) setPrices({ ...prices, [key]: fieldText(priceFor(item.entry_cost, margin)) });
+    setChosen({ ...chosen, [key]: true });
+  };
+
+  const picked = open.filter((item) => chosen[keyOf(item)]);
+  const choices = picked.map((item) => {
+    const key = keyOf(item);
+    const price = parseNumber(prices[key] ?? "");
+    return {
+      invoiceId: item.invoice_id ?? invoiceId,
+      productId: item.product_id,
+      price: price ?? prices[key] ?? "",
+      margin: parseNumber(margins[key] ?? ""),
+      family: families[key] ?? false,
+      closeExceptions: closing[key] ?? false,
+    };
+  });
   const exceptionsOf = (item: PriceItem) => [
     ...item.exceptions.map((e) => ({ ...e, product: null as string | null })),
     ...(item.family?.products ?? []).flatMap((related) =>
       related.has_pmc ? [] : related.exceptions.map((e) => ({ ...e, product: related.product_name as string | null })),
     ),
   ];
-  const withExceptions = update.items.filter((item) => exceptionsOf(item).length > 0);
+  const withExceptions = open.filter((item) => exceptionsOf(item).length > 0);
+  const withFamily = open.filter((item) => item.family);
+  const minDate = (() => {
+    const next = new Date(`${today}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return next.toISOString().slice(0, 10);
+  })();
 
-  if (!update.posted) {
-    return (
-      <section className={styles.card}>
-        <h2>Atualização de preços</h2>
-        <p className={styles.hint}>A atualização de preços vem depois do lançamento da nota.</p>
-      </section>
-    );
-  }
   return (
-    <section className={styles.card}>
-      <h2>Atualização de preços</h2>
-      {update.done && (
-        <p className={styles.success}>
-          Preços atualizados por {update.done.by} em {dateTimeText(update.done.at)}: {update.done.applied}{" "}
-          {update.done.applied === 1 ? "produto" : "produtos"}.
-        </p>
-      )}
-      {update.items.length === 0 && (
-        <p className={styles.hint}>Nenhum produto desta nota mudou de custo (os que têm PMC ficam de fora). Não há preço a atualizar.</p>
-      )}
-      {update.items.length > 0 && (
-        <form action={action} className={styles.stack}>
-          <input type="hidden" name="id" value={invoiceId} />
-          <p className={styles.hint}>
-            Só aparecem os produtos cujo custo da entrada ficou diferente do custo da filial; os que têm PMC ficam de fora. A sugestão é o
-            custo da entrada com a margem (preço = custo ÷ (1 − margem)). Verde: o preço baixa; vermelho: sobe.
-          </p>
-          <p className={styles.hint}>
-            O preço novo vale para a <strong>rede</strong> (todas as lojas); o custo e a margem ficam na filial desta nota.
-            {!update.can_apply && !update.done && " Para aplicar é preciso a permissão de preço em todas as filiais."}
-          </p>
+    <div className={styles.stack}>
+      {open.length > 0 && (
+        <form action={action} onKeyDown={blockEnter} className={styles.stack}>
+          <input type="hidden" name="back" value={back} />
+          <input type="hidden" name="choices" value={JSON.stringify(choices)} />
           <div className={styles.tableWrap}>
             <table>
               <thead>
                 <tr>
-                  <th>Atualizar</th>
+                  <th>Marcar</th>
                   <th>Produto</th>
+                  {showInvoice && <th>Nota</th>}
                   <th>Custo antes</th>
                   <th>Custo da entrada</th>
-                  <th>Margem</th>
+                  <th>Margem (%)</th>
                   <th>Preço da rede hoje</th>
                   <th>Preço novo da rede</th>
+                  <th>Preço fábrica</th>
+                  <th>PMC</th>
                   {competitors && <th>Concorrência</th>}
                   <th>Família de preço</th>
                 </tr>
               </thead>
               <tbody>
-                {update.items.map((item) => {
-                  const next = parsePrice(prices[item.product_id] ?? "");
+                {open.map((item) => {
+                  const key = keyOf(item);
+                  const next = parseNumber(prices[key] ?? "");
                   return (
-                    <tr key={item.product_id} style={chosen[item.product_id] ? rowTone(item.network_price, next) : undefined}>
+                    <tr key={key} style={chosen[key] ? rowTone(item.network_price, next) : undefined}>
                       <td>
                         <input
                           type="checkbox"
-                          name={`apply-${item.product_id}`}
-                          checked={chosen[item.product_id] ?? false}
-                          disabled={!update.can_apply}
-                          aria-label={`Atualizar o preço de ${item.product_name}`}
-                          onChange={(e) => setChosen({ ...chosen, [item.product_id]: e.target.checked })}
+                          checked={chosen[key] ?? false}
+                          disabled={!canApply}
+                          aria-label={`Marcar ${item.product_name}`}
+                          onChange={(e) => setChosen({ ...chosen, [key]: e.target.checked })}
                         />
                       </td>
                       <td>
                         {item.product_code} · {item.product_name}
+                        {item.decision?.status === "failed" && (
+                          <small className={styles.warning}>O agendamento não foi aplicado: {item.decision.message}</small>
+                        )}
                       </td>
+                      {showInvoice && (
+                        <td>
+                          <a href={`/notas/${item.invoice_id}?aba=precos`}>
+                            {item.invoice_number}/{item.invoice_series}
+                          </a>
+                          <small>
+                            {item.supplier_name} · {item.branch_name}
+                          </small>
+                        </td>
+                      )}
                       <td>{costText(item.previous_cost)}</td>
                       <td>{costText(item.entry_cost)}</td>
                       <td>
-                        {item.margin_percent === null
-                          ? "—"
-                          : `${item.margin_percent.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% ${MARGIN_SOURCE[item.margin_source ?? ""] ?? ""}`}
+                        <input
+                          inputMode="decimal"
+                          size={6}
+                          style={{ width: "5rem" }}
+                          value={margins[key] ?? ""}
+                          disabled={!canApply}
+                          aria-label={`Margem de ${item.product_name}`}
+                          onChange={(e) => changeMargin(item, e.target.value)}
+                        />
+                        {item.margin_source && <small>{MARGIN_SOURCE[item.margin_source]}</small>}
                       </td>
                       <td>{item.network_price === null ? "sem preço" : moneyText(item.network_price)}</td>
                       <td>
                         <input
-                          name={`price-${item.product_id}`}
                           inputMode="decimal"
                           size={9}
-                          value={prices[item.product_id] ?? ""}
-                          disabled={!update.can_apply}
+                          style={{ width: "6.5rem" }}
+                          value={prices[key] ?? ""}
+                          disabled={!canApply}
                           aria-label={`Preço novo de ${item.product_name}`}
-                          onChange={(e) => setPrices({ ...prices, [item.product_id]: e.target.value })}
+                          onChange={(e) => changePrice(item, e.target.value)}
                         />
                         {item.suggested_price === null && <small>Sem margem para sugerir</small>}
+                        {item.pmc !== null && next !== null && next > item.pmc && (
+                          <small className={styles.warning}>Acima do PMC</small>
+                        )}
                       </td>
+                      <td>{item.factory_price === null ? "—" : moneyText(item.factory_price)}</td>
+                      <td>{item.pmc === null ? "—" : moneyText(item.pmc)}</td>
                       {competitors && (
                         <td>{competitors.ok ? <CompetitorCell result={competitors.data} productId={item.product_id} /> : "—"}</td>
                       )}
                       <td>
                         {item.family ? (
                           <label className={styles.check}>
-                            <input type="checkbox" name={`family-${item.product_id}`} defaultChecked disabled={!update.can_apply} />
+                            <input
+                              type="checkbox"
+                              checked={families[key] ?? false}
+                              disabled={!canApply}
+                              onChange={(e) => setFamilies({ ...families, [key]: e.target.checked })}
+                            />
                             {item.family.name} ({item.family.products.length})
                           </label>
                         ) : (
@@ -223,8 +342,8 @@ export function PricesSection({
                   <p className={styles.hint}>
                     Vendas da concorrência guardadas no Catálogo, consultadas agora. As da cidade da filial desta nota vêm primeiro.
                   </p>
-                  {update.items.map((item) => (
-                    <details key={item.product_id}>
+                  {open.map((item) => (
+                    <details key={keyOf(item)}>
                       <summary>
                         {item.product_code} · {item.product_name}
                       </summary>
@@ -252,14 +371,14 @@ export function PricesSection({
                 <table>
                   <thead>
                     <tr>
-                      <th>Produto da nota</th>
+                      <th>Produto</th>
                       <th>Loja com preço específico</th>
                       <th>O que fazer</th>
                     </tr>
                   </thead>
                   <tbody>
                     {withExceptions.map((item) => (
-                      <tr key={item.product_id}>
+                      <tr key={keyOf(item)}>
                         <td>
                           {item.product_code} · {item.product_name}
                         </td>
@@ -273,10 +392,10 @@ export function PricesSection({
                         </td>
                         <td>
                           <select
-                            name={`exceptions-${item.product_id}`}
-                            defaultValue="keep"
-                            disabled={!update.can_apply}
+                            value={closing[keyOf(item)] ? "close" : "keep"}
+                            disabled={!canApply}
                             aria-label={`Preço específico de ${item.product_name}`}
+                            onChange={(e) => setClosing({ ...closing, [keyOf(item)]: e.target.value === "close" })}
                           >
                             <option value="keep">Manter o preço específico da loja</option>
                             <option value="close">Encerrar: a loja passa a seguir a rede</option>
@@ -290,7 +409,7 @@ export function PricesSection({
             </>
           )}
 
-          {families.length > 0 && (
+          {withFamily.length > 0 && (
             <>
               <h3>Produtos relacionados pela família de preço</h3>
               <p className={styles.hint}>
@@ -301,18 +420,18 @@ export function PricesSection({
                   <thead>
                     <tr>
                       <th>Família</th>
-                      <th>Produto da nota</th>
+                      <th>Produto</th>
                       <th>Relacionado</th>
                       <th>Preço da rede hoje</th>
                       <th>Fica com</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {families.flatMap((item) =>
+                    {withFamily.flatMap((item) =>
                       item.family!.products.map((related) => {
-                        const next = parsePrice(prices[item.product_id] ?? "");
+                        const next = parseNumber(prices[keyOf(item)] ?? "");
                         return (
-                          <tr key={`${item.product_id}-${related.product_id}`}>
+                          <tr key={`${keyOf(item)}-${related.product_id}`}>
                             <td>{item.family!.name}</td>
                             <td>{item.product_name}</td>
                             <td>
@@ -330,21 +449,159 @@ export function PricesSection({
             </>
           )}
 
-          {update.can_apply && (
-            <div>
-              <button type="submit" disabled={pending}>
-                {pending ? "Atualizando..." : "Finalizar a atualização de preços"}
+          {canApply && (
+            <div className={styles.inline}>
+              <button type="submit" name="intent" value="apply" disabled={pending || picked.length === 0}>
+                {pending ? "Gravando..." : `Aplicar agora (${picked.length})`}
+              </button>
+              <label>
+                Agendar para
+                <input type="date" name="scheduleFor" min={minDate} value={scheduleFor} onChange={(e) => setScheduleFor(e.target.value)} />
+              </label>
+              <button type="submit" name="intent" value="schedule" disabled={pending || picked.length === 0 || scheduleFor === ""}>
+                Agendar os marcados
+              </button>
+              <button
+                type="submit"
+                name="intent"
+                value="discard"
+                disabled={pending || picked.length === 0}
+                onClick={(event) => {
+                  const total = `${picked.length} ${picked.length === 1 ? "produto" : "produtos"}`;
+                  if (!window.confirm(`Descartar ${total}? O preço não muda e eles saem das pendências.`)) event.preventDefault();
+                }}
+              >
+                Descartar os marcados
               </button>
             </div>
           )}
-          {state.applied !== undefined && (
-            <p className={styles.success}>
-              {state.applied} {state.applied === 1 ? "preço da rede atualizado" : "preços da rede atualizados"}; o custo e a margem do cadastro foram
-              atualizados na filial.
-            </p>
-          )}
-          <ErrorNotice error={state.error} />
+          <p className={styles.hint}>
+            Só os produtos marcados são gravados (editar a margem ou o preço marca a linha). Os outros ficam pendentes, aqui e em Compras ›
+            Preços pendentes. O agendamento aplica às 0h do dia escolhido, em nome de quem agendou.
+          </p>
         </form>
+      )}
+
+      {(state.applied ?? 0) + (state.scheduled ?? 0) + (state.discarded ?? 0) > 0 && (
+        <p className={styles.success} role="status">
+          {[
+            state.applied ? `${state.applied} ${state.applied === 1 ? "preço aplicado" : "preços aplicados"}` : null,
+            state.scheduled ? `${state.scheduled} ${state.scheduled === 1 ? "produto agendado" : "produtos agendados"}` : null,
+            state.discarded ? `${state.discarded} ${state.discarded === 1 ? "produto descartado" : "produtos descartados"}` : null,
+          ]
+            .filter(Boolean)
+            .join("; ")}
+          .
+        </p>
+      )}
+      <ErrorNotice error={state.error} />
+
+      {scheduled.length > 0 && (
+        <>
+          <h3>Agendados</h3>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  {showInvoice && <th>Nota</th>}
+                  <th>Preço novo da rede</th>
+                  <th>Margem</th>
+                  <th>Aplica em</th>
+                  <th>Agendado por</th>
+                  {canApply && <th>Ações</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {scheduled.map((item) => (
+                  <tr key={keyOf(item)}>
+                    <td>
+                      {item.product_code} · {item.product_name}
+                    </td>
+                    {showInvoice && (
+                      <td>
+                        {item.invoice_number}/{item.invoice_series}
+                      </td>
+                    )}
+                    <td>{moneyText(item.decision?.price ?? null)}</td>
+                    <td>{item.decision?.margin_percent == null ? "—" : `${fieldText(item.decision.margin_percent)}%`}</td>
+                    <td>{dayText(item.decision?.scheduled_for ?? null)}, às 0h</td>
+                    <td>
+                      {item.decision?.by ?? "—"}
+                      <small>{item.decision ? dateTimeText(item.decision.at) : ""}</small>
+                    </td>
+                    {canApply && (
+                      <td>
+                        <CancelSchedule invoiceId={item.invoice_id ?? invoiceId ?? ""} productId={item.product_id} back={back} />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function PricesSection({
+  invoiceId,
+  update,
+  competitors = null,
+}: {
+  invoiceId: string;
+  update: PriceUpdate;
+  /** Preços da concorrência (do Catálogo, na hora); null quando o usuário não vê. */
+  competitors?: ApiResult<CompetitorResult> | null;
+}) {
+  if (!update.posted) {
+    return (
+      <section className={styles.card}>
+        <h2>Atualização de preços</h2>
+        <p className={styles.hint}>A atualização de preços vem depois do lançamento da nota.</p>
+      </section>
+    );
+  }
+  return (
+    <section className={styles.card}>
+      <h2>Atualização de preços</h2>
+      {update.done && (
+        <p className={styles.success}>
+          Preços atualizados por {update.done.by} em {dateTimeText(update.done.at)}: {update.done.applied}{" "}
+          {update.done.applied === 1 ? "produto" : "produtos"}.
+        </p>
+      )}
+      {(update.applied > 0 || update.discarded > 0) && (
+        <p className={styles.hint}>
+          Já decididos nesta nota: {update.applied} {update.applied === 1 ? "aplicado" : "aplicados"} e {update.discarded}{" "}
+          {update.discarded === 1 ? "descartado" : "descartados"}.
+        </p>
+      )}
+      {update.items.length === 0 && !update.done && (
+        <p className={styles.hint}>Nenhum produto desta nota está pendente de atualização de preço.</p>
+      )}
+      {update.items.length > 0 && (
+        <>
+          <p className={styles.hint}>
+            Aparecem os produtos cujo custo da entrada ficou diferente do custo da filial. A sugestão é o custo da entrada com a margem
+            (preço = custo ÷ (1 − margem)): mudar a margem recalcula o preço, e mudar o preço recalcula a margem. Verde: o preço baixa;
+            vermelho: sobe. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
+          </p>
+          <p className={styles.hint}>
+            O preço novo vale para a <strong>rede</strong> (todas as lojas); o custo e a margem ficam na filial desta nota.
+            {!update.can_apply && " Para aplicar é preciso a permissão de preço em todas as filiais."}
+          </p>
+          <PriceDecisions
+            invoiceId={invoiceId}
+            items={update.items}
+            canApply={update.can_apply}
+            today={update.today}
+            back={`/notas/${invoiceId}?aba=precos`}
+            competitors={competitors}
+          />
+        </>
       )}
     </section>
   );
