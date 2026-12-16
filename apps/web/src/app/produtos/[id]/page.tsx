@@ -18,7 +18,8 @@ import { PriceSheet } from "../price-sheet";
 import { BarcodeRow, BarcodeTable, EditProductForm, ProductStructure, ProductValues } from "../ui";
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
 import { StockLevel, type StockLevelRow } from "../curva-abc/calculadora/stock-level";
-import { type Pricing, PricingHistory } from "../pricing-ui";
+import { PriceHistory, type PriceHistoryRow } from "../price-history";
+import type { Pricing } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
 import { ProductTaxInfo } from "../tax-info";
@@ -188,12 +189,12 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   // O histórico vem do mais novo para o mais antigo: o primeiro sem filial é o preço da rede.
   const networkPrice = product.prices.find((event) => event.branch_id === null)?.price ?? null;
 
-  const [productSuppliers, supplierOptions, averageCosts, stock, pricing, abcCurves, stockLevels] = await Promise.all([
+  const [productSuppliers, supplierOptions, averageCosts, stock, pricing, abcCurves, stockLevels, priceHistory] = await Promise.all([
     tab === "fornecedores" && canSeeSuppliers
       ? apiFetch<ProductSupplierRow[]>(`/admin/products/${productPath}/suppliers`)
       : null,
     tab === "fornecedores" && canManageSuppliers ? apiFetch<SupplierOption[]>("/admin/suppliers?limit=200") : null,
-    tab === "estoque" && canSeeSuppliers
+    (tab === "estoque" || tab === "precos") && canSeeSuppliers
       ? apiFetch<AverageCostRow[]>(`/admin/products/${productPath}/average-costs`)
       : null,
     tab === "estoque" && canSeeStock
@@ -202,6 +203,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     tab === "precos" ? apiFetch<Pricing>(`/admin/products/${productPath}/pricing`) : null,
     tab === "estoque" ? apiFetch<AbcCurveRow[]>(`/admin/product-abc/products/${productPath}`) : null,
     tab === "estoque" ? apiFetch<StockLevelRow[]>(`/admin/product-abc/stock-levels/${productPath}`) : null,
+    tab === "precos" ? apiFetch<PriceHistoryRow[]>(`/admin/products/${productPath}/price-history`) : null,
   ]);
 
   const query = typeof catalogo === "string" ? catalogo.trim() : "";
@@ -411,37 +413,21 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 pricing={pricing?.ok ? pricing.data : null}
                 canPrice={canPrice}
                 canStatus={can(user, "products.status")}
+                averageCosts={
+                  canSeeSuppliers
+                    ? Object.fromEntries(
+                        (averageCosts?.ok ? averageCosts.data : []).map((row) => [row.branch_id, row.average_cost]),
+                      )
+                    : null
+                }
               />
               {can(user, "products.reactivate") && product.grid.some((row) => row.status === "inactive") && (
                 <ReactivateForm productId={product.id} grid={product.grid} />
               )}
-              <details className={styles.reason}>
-                <summary>Histórico de preços</summary>
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Quando</th>
-                        <th>Onde</th>
-                        <th>Preço</th>
-                        <th>Motivo</th>
-                        <th>Quem</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {product.prices.map((event, index) => (
-                        <tr key={index}>
-                          <td>{dateText(event.created_at)}</td>
-                          <td>{event.branch_id ? event.branch_name : "Rede"}</td>
-                          <td>{event.price === null ? "Exceção encerrada" : moneyText(event.price)}</td>
-                          <td>{event.reason}</td>
-                          <td>{event.author}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
+              {priceHistory && !priceHistory.ok && <ErrorNotice error={priceHistory.error} />}
+              {priceHistory?.ok && (
+                <PriceHistory rows={priceHistory.data} />
+              )}
               <details className={styles.reason}>
                 <summary>Histórico de status</summary>
                 <div className={styles.tableWrap}>
@@ -471,9 +457,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   </table>
                 </div>
               </details>
-              {pricing?.ok && <PricingHistory history={pricing.data.history} />}
               <details className={styles.reason}>
-                <summary>PMC por estado e histórico</summary>
+                <summary>PMC por estado</summary>
                 {product.pmc.length === 0 && <p className={styles.hint}>Nenhum PMC informado.</p>}
               {product.pmc.length > 0 && (
                 <div className={styles.tableWrap}>

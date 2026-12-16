@@ -68,6 +68,7 @@ export function PriceSheet({
   pricing,
   canPrice,
   canStatus,
+  averageCosts,
 }: {
   productId: string;
   grid: BranchRow[];
@@ -75,6 +76,8 @@ export function PriceSheet({
   pricing: Pricing | null;
   canPrice: boolean;
   canStatus: boolean;
+  /** Custo médio atual de cada filial (pelo id); vazio esconde a coluna (quem não vê compras). */
+  averageCosts: Record<string, string | null> | null;
 }) {
   const [status, statusAction, statusPending] = useActionState<ProductFormState, FormData>(setStatus, {});
   const statusForm = useRef<HTMLFormElement>(null);
@@ -82,7 +85,8 @@ export function PriceSheet({
     if (status.done) statusForm.current?.reset();
   }, [status]);
   const statusFormId = `status-${productId}`;
-  const columns = 7 + (canStatus ? 1 : 0) + (canPrice ? 2 : 0);
+  const showAverageCost = averageCosts !== null;
+  const columns = 7 + (showAverageCost ? 1 : 0) + (canStatus ? 1 : 0) + (canPrice ? 2 : 0);
 
   return (
     <div className={styles.stack}>
@@ -96,6 +100,7 @@ export function PriceSheet({
               <th>PMC</th>
               <th>Margem (%)</th>
               <th>Custo de referência</th>
+              {showAverageCost && <th>Custo médio atual</th>}
               <th>Status</th>
               <th>Na venda</th>
               {canPrice && <th>Motivo (opcional)</th>}
@@ -110,6 +115,7 @@ export function PriceSheet({
               pricing={pricing}
               canPrice={canPrice}
               canStatus={canStatus}
+              showAverageCost={showAverageCost}
             />
             {grid.map((row) => (
               <BranchPriceRow
@@ -118,6 +124,8 @@ export function PriceSheet({
                 row={row}
                 networkPrice={networkPrice}
                 pricing={pricing?.branches.find((item) => item.branch_id === row.branch_id) ?? null}
+                averageCost={averageCosts?.[row.branch_id] ?? null}
+                showAverageCost={showAverageCost}
                 canPrice={canPrice}
                 canStatus={canStatus}
                 statusFormId={statusFormId}
@@ -191,6 +199,7 @@ function NetworkRow({
   pricing,
   canPrice,
   canStatus,
+  showAverageCost,
 }: {
   productId: string;
   price: string | null;
@@ -198,6 +207,7 @@ function NetworkRow({
   pricing: Pricing | null;
   canPrice: boolean;
   canStatus: boolean;
+  showAverageCost: boolean;
 }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(savePriceRow, {});
   const form = `price-network-${productId}`;
@@ -298,6 +308,8 @@ function NetworkRow({
           costText(cost)
         )}
       </td>
+      {/* O custo médio é de cada filial: a rede não tem. */}
+      {showAverageCost && <td>—</td>}
       <td>—</td>
       <td>—</td>
       {canPrice && (
@@ -330,6 +342,8 @@ function BranchPriceRow({
   row,
   networkPrice,
   pricing,
+  averageCost,
+  showAverageCost,
   canPrice,
   canStatus,
   statusFormId,
@@ -338,6 +352,8 @@ function BranchPriceRow({
   row: BranchRow;
   networkPrice: string | null;
   pricing: Pricing["branches"][number] | null;
+  averageCost: string | null;
+  showAverageCost: boolean;
   canPrice: boolean;
   canStatus: boolean;
   statusFormId: string;
@@ -450,6 +466,7 @@ function BranchPriceRow({
           costText(pricing?.reference_cost)
         )}
       </td>
+      {showAverageCost && <td>{averageCost === null ? "—" : costText(Number(averageCost))}</td>}
       <td>
         <span className={`${styles.badge} ${STATUS_STYLES[row.status] ?? ""}`}>{statusLabel(row.status)}</span>
       </td>
