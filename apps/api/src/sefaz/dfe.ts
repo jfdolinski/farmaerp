@@ -98,7 +98,7 @@ export interface DistResult {
   maxNsu: string | null;
   documents: DistDocument[];
   /** Documentos que não puderam ser abertos (grandes demais ou corrompidos), só para o log. */
-  skipped: { nsu: string; reason: string }[];
+  skipped: { nsu: string; schema: string; reason: string }[];
 }
 
 const NSU = /^[0-9]{15}$/;
@@ -114,21 +114,21 @@ export function parseDistribution(xml: string): DistResult {
   const lastNsu = text(result, 'ultNSU');
   const maxNsu = text(result, 'maxNSU');
   const documents: DistDocument[] = [];
-  const skipped: { nsu: string; reason: string }[] = [];
+  const skipped: { nsu: string; schema: string; reason: string }[] = [];
   const zips = (child(result, 'loteDistDFeInt')?.docZip ?? []) as unknown[];
   for (const zip of zips) {
     const nsu = attr(zip, 'NSU');
     const schema = SCHEMA.exec(attr(zip, 'schema'))?.[1] ?? '';
     const content = typeof zip === 'string' ? zip : text({ value: zip }, 'value');
     if (!NSU.test(nsu) || !schema || !content) {
-      skipped.push({ nsu, reason: 'documento sem NSU, esquema ou conteúdo' });
+      skipped.push({ nsu, schema, reason: 'documento sem NSU, esquema ou conteúdo' });
       continue;
     }
     try {
       const raw = gunzipSync(Buffer.from(content, 'base64'), { maxOutputLength: MAX_XML_BYTES });
       documents.push({ nsu, schema, xml: raw.toString('utf8') });
     } catch (error) {
-      skipped.push({ nsu, reason: `não abriu: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}` });
+      skipped.push({ nsu, schema, reason: `não abriu: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}` });
     }
   }
   return {

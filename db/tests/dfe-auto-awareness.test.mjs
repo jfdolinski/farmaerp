@@ -195,6 +195,60 @@ describe('ciência automática', () => {
     await step('admin', (client) => enable(client, branch, false));
   });
 
+  it('falha de comunicação fica no resumo sem contar recusa, e a lista diz por que a rotina parou', async () => {
+    await session(async (client, { as, worker }) => {
+      const failure = (id, message) => client.query('SELECT app.dfe_awareness_failure($1, $2)', [id, message]);
+      const answer = (key, message) => client.query('SELECT app.dfe_summary_query_result($1, $2, $3)', [a.branch1.id, key, message]);
+      await expectCode(client, () => failure(a.branch1.id, 'x'), 'FA002');
+      await expectCode(client, () => answer(accessKey(), 'x'), 'FA002');
+      await ready(client, { as, worker });
+      await auto(client, a.branch1);
+      await worker();
+      const fresh = summaryData();
+      const id = await record(client, a.branch1, fresh);
+      const old = await record(client, a.branch1, summaryData({ issuedAt: daysAgo(11) }));
+      expect(await summaryRow(client, id, { as, worker })).toMatchObject({
+        awareness_unreachable: false, awareness_blocker: null, last_query_message: null,
+      });
+      // Nota de mais de 10 dias: a rotina não pega, e a lista diz o porquê.
+      expect((await claimAwareness(client)).map((row) => row.summary_id)).toEqual([id]);
+      expect(await summaryRow(client, old, { as, worker })).toMatchObject({ awareness_blocker: 'old' });
+
+      // A Sefaz não respondeu: o motivo aparece, não conta como recusa e a rotina tenta na hora seguinte.
+      await failure(id, ' A Sefaz não respondeu em 30 segundos. ');
+      expect(await summaryRow(client, id, { as, worker })).toMatchObject({
+        awareness_at: null, awareness_unreachable: true, awareness_message: 'A Sefaz não respondeu em 30 segundos.', awareness_blocker: null,
+      });
+      await failure(id, null);
+      expect(await summaryRow(client, id, { as, worker })).toMatchObject({ awareness_message: 'A comunicação com a Sefaz falhou.' });
+      expect(await claimAwareness(client)).toEqual([]);
+      await as(a.admin.id);
+      await auto(client, a.branch1);
+      await worker();
+      // Três recusas da Sefaz: aí sim a rotina para, e a lista avisa.
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        await result(client, id, false, null, 'Rejeição: Evento apresentado fora do prazo');
+      }
+      expect(await summaryRow(client, id, { as, worker })).toMatchObject({
+        awareness_unreachable: false, awareness_blocker: 'attempts', awareness_message: 'Rejeição: Evento apresentado fora do prazo',
+      });
+      // Com a ciência automática desligada, não há o que explicar.
+      await as(a.admin.id);
+      await auto(client, a.branch1, false);
+      expect(await summaryRow(client, old, { as, worker })).toMatchObject({ awareness_blocker: null });
+
+      // Depois da ciência, a consulta do XML guarda a última resposta da Sefaz.
+      await result(client, id, true, '135260000000007', null);
+      await answer(fresh.accessKey, ' A Sefaz já tem a nota, mas ainda não liberou o XML completo. ');
+      expect(await summaryRow(client, id, { as, worker })).toMatchObject({
+        awareness_auto: true, awareness_message: null, awareness_blocker: null,
+        last_query_message: 'A Sefaz já tem a nota, mas ainda não liberou o XML completo.',
+      });
+      await answer(fresh.accessKey, null);
+      expect(await summaryRow(client, id, { as, worker })).toMatchObject({ last_query_message: null });
+    });
+  });
+
   it('o NSU recomeça quando o ambiente da busca muda, e a ciência só sai no ambiente da última busca', async () => {
     await session(async (client, ctx) => {
       await certificate(client, a.branch1);

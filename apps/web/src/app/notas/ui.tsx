@@ -600,10 +600,17 @@ export interface SummaryRow {
   can_manage: boolean;
   awareness_auto: boolean;
   awareness_message: string | null;
+  awareness_unreachable: boolean;
+  /** Por que a ciência automática não vale para a nota: old (mais de 10 dias) ou attempts (3 recusas). */
+  awareness_blocker: "old" | "attempts" | null;
+  last_query_at: string | null;
+  last_query_message: string | null;
 }
 
 const moneyOf = (value: string) => Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dayOf = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const timeOf = (value: string) =>
+  new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
 /**
  * Notas que a Sefaz mostrou e ainda não chegaram completas. A ciência é uma manifestação oficial
@@ -676,11 +683,27 @@ export function AwarenessList({ rows }: { rows: SummaryRow[] }) {
                     {row.situation === 1 && row.awareness_at && (
                       <span>
                         Ciência dada {row.awareness_auto ? "pelo sistema" : `por ${row.awareness_by_name ?? "usuário"}`} em{" "}
-                        {dayOf(row.awareness_at)}. O XML completo chega em alguns minutos.
+                        {dayOf(row.awareness_at)}.{" "}
+                        {row.last_query_message
+                          ? `Última resposta da Sefaz${row.last_query_at ? ` (${timeOf(row.last_query_at)})` : ""}: ${row.last_query_message} O sistema consulta de novo a cada 10 minutos.`
+                          : "O XML completo chega em alguns minutos."}
                       </span>
                     )}
                     {row.situation === 1 && !row.awareness_at && row.awareness_message && (
-                      <span className={styles.warning}>A Sefaz recusou a ciência automática: {row.awareness_message} </span>
+                      <span className={styles.warning}>
+                        {row.awareness_unreachable
+                          ? "A ciência automática não conseguiu falar com a Sefaz e tenta de novo em até uma hora: "
+                          : "A Sefaz recusou a ciência automática: "}
+                        {row.awareness_message}{" "}
+                      </span>
+                    )}
+                    {row.awareness_blocker === "attempts" && (
+                      <span className={styles.hint}>Depois de 3 recusas o sistema parou de tentar. </span>
+                    )}
+                    {row.awareness_blocker === "old" && (
+                      <span className={styles.hint}>
+                        Nota emitida há mais de 10 dias: a ciência automática não vale para ela. Dê a ciência pelo botão.{" "}
+                      </span>
                     )}
                     {canSend && (
                       <button type="button" disabled={busy} onClick={() => void send([row.id])}>

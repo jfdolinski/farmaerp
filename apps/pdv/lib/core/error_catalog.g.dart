@@ -1000,6 +1000,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.',
     retryable: true,
   ),
+  'FA338': ErrorCatalogEntry(
+    code: 'FA338',
+    message: 'A Sefaz enviou o XML da nota, mas o sistema não conseguiu abrir o arquivo.',
+    action: 'Peça o XML ao fornecedor e importe o arquivo em Entrada de mercadoria. Se repetir, informe o suporte com o código abaixo.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

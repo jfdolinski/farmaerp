@@ -14,6 +14,7 @@ import {
   CORRECTION_EVENT,
   DIST_ACTION,
   DistDocument,
+  DistResult,
   distributionEnvelope,
   EVENT_ACTION,
   parseDistribution,
@@ -37,6 +38,19 @@ import { ClientCertificate, httpsCall, postSoap } from './soap.js';
 const TICK_MS = 60_000;
 /** Busca pela chave que só achou o resumo: a Sefaz libera o XML completo um tempo depois da ciência. */
 export const SUMMARY_ONLY = 'A Sefaz já tem a nota, mas ainda não liberou o XML completo.';
+/** A consulta da chave trouxe documentos (eventos), mas nem o resumo nem a nota. */
+export const EVENTS_ONLY = 'A Sefaz devolveu só eventos da nota, sem o XML completo.';
+
+/**
+ * O que a consulta da chave trouxe quando a nota completa não entrou, em texto para a tela:
+ * só o resumo, só eventos, ou a resposta da própria Sefaz (com o código dela).
+ */
+export function queryAnswer(distribution: Pick<DistResult, 'status' | 'message' | 'documents'>): string {
+  if (distribution.status !== '138') {
+    return `${distribution.message || 'A Sefaz não liberou esta nota.'} (código ${distribution.status})`;
+  }
+  return distribution.documents.some((document) => document.schema.startsWith('resNFe')) ? SUMMARY_ONLY : EVENTS_ONLY;
+}
 
 // Uma rodada busca até 10 páginas (500 documentos) por filial; o resto fica para o minuto seguinte.
 const MAX_PAGES = 10;
@@ -104,6 +118,9 @@ function certificateOf(row: SealedCertificate): ClientCertificate {
     passphrase: open(row.encrypted_password, context).toString('utf8'),
   };
 }
+
+/** A nota completa (procNFe) veio na resposta, mas não pôde ser aberta. */
+const unopenedInvoice = (result: Pick<DistResult, 'skipped'>) => result.skipped.some((skipped) => skipped.schema.startsWith('procNFe'));
 
 const codeOf = (error: unknown) => (error instanceof AppError ? error.code : 'FA944');
 /** Código do catálogo de um erro da API ou do banco; nenhum quando é falha de rede ou da Sefaz. */
@@ -219,9 +236,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
           endpoints.ca,
         );
         const result = parseDistribution(response);
-        for (const skipped of result.skipped) {
-          this.logger.pino.warn({ context: 'DfeService', branchId: branch.branch_id, nsu: skipped.nsu, reason: skipped.reason }, 'documento da Sefaz ignorado');
-        }
+        this.logSkipped(branch.branch_id, result);
         await this.handleDocuments(branch.branch_id, result.documents);
         const base = { status: result.status, message: result.message, ultNsu: result.lastNsu ?? lastNsu, maxNsu: result.maxNsu };
         // 138: chegou documento. Continua enquanto houver mais; acabando, espera a hora que a Sefaz pede.
@@ -328,6 +343,9 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         );
       } catch (error) {
         this.logger.pino.warn({ context: 'DfeService', branchId: summary.branch_id, err: error }, 'ciência automática falhou');
+        // O motivo vai para a tela (sem dado pessoal); a rotina tenta de novo na hora seguinte.
+        const reason = failureReason(error) ?? getError(codeOf(error)).message;
+        await this.worker((client) => client.query('SELECT app.dfe_awareness_failure($1, $2)', [summary.summary_id, reason])).catch(() => undefined);
       }
     }
   }
@@ -375,6 +393,8 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
     for (const query of queries) {
       const ufCode = UF_CODES[query.state ?? ''];
       if (!ufCode) continue;
+      const summaryAnswer = (message: string | null) =>
+        this.worker((client) => client.query('SELECT app.dfe_summary_query_result($1, $2, $3)', [query.branch_id, query.access_key, message]));
       try {
         const response = await postSoap(
           endpoints.distribution,
@@ -384,16 +404,38 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
           endpoints.ca,
         );
         const result = parseDistribution(response);
+        this.logSkipped(query.branch_id, result);
+        let failure: unknown = null;
         if (result.status === '138' && result.documents.length > 0) {
-          await this.handleDocuments(query.branch_id, result.documents);
+          failure = await this.handleDocuments(query.branch_id, result.documents);
         } else {
           await this.worker((client) =>
             client.query('SELECT app.dfe_record_query_failure($1, $2, $3, $4)', [query.branch_id, query.access_key, result.status, result.message]),
           );
         }
+        if (query.kind === 'xml') {
+          // A nota que não chegou mostra na tela o que a Sefaz respondeu nesta consulta.
+          const arrived = result.documents.some((document) => document.schema.startsWith('procNFe'));
+          let answer: string | null = null;
+          if (arrived && failure) answer = getError(catalogCodeOf(failure) ?? 'FA930').message;
+          else if (!arrived && unopenedInvoice(result)) answer = getError('FA338').message;
+          else if (!arrived) answer = queryAnswer(result);
+          await summaryAnswer(answer);
+        }
       } catch (error) {
         this.logger.pino.warn({ context: 'DfeService', branchId: query.branch_id, err: error }, 'consulta por chave falhou');
+        if (query.kind === 'xml') await summaryAnswer(failureReason(error) ?? getError(codeOf(error)).message).catch(() => undefined);
       }
+    }
+  }
+
+  /** Documento que a Sefaz mandou e o sistema não abriu: só NSU, esquema e motivo vão para o log. */
+  private logSkipped(branchId: string, result: DistResult): void {
+    for (const skipped of result.skipped) {
+      this.logger.pino.warn(
+        { context: 'DfeService', branchId, nsu: skipped.nsu, schema: skipped.schema, reason: skipped.reason },
+        'documento da Sefaz ignorado',
+      );
     }
   }
 
@@ -461,6 +503,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         endpoints.ca,
       );
       const distribution = parseDistribution(response);
+      this.logSkipped(request.branch_id, distribution);
       const failure = distribution.status === '138' ? await this.handleDocuments(request.branch_id, distribution.documents) : null;
       const arrived = distribution.documents.some((document) => document.schema.startsWith('procNFe'));
       // Resumo de nota cancelada ou denegada: o XML nunca vai ser liberado.
@@ -473,11 +516,14 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         await result(code, getError(code).message);
       } else if (!arrived && closed) {
         await result('FA648', getError('FA648').message);
+      } else if (!arrived && unopenedInvoice(distribution)) {
+        // A nota completa veio e não abriu (grande demais ou corrompida): esperar não resolve.
+        await result('FA338', getError('FA338').message);
       } else if (!arrived) {
-        // Só o resumo (138), nada ainda (137) ou recusa da Sefaz: o banco decide se espera ou encerra.
-        // O "documento localizado" do resumo não vai para a tela, que ainda mostra a busca: no lugar
-        // vai o aviso de que o XML ainda não saiu (e a falha de uma tentativa anterior some).
-        await result(distribution.status, distribution.status === '138' ? SUMMARY_ONLY : distribution.message || null);
+        // Só o resumo ou só eventos (138), nada ainda (137) ou recusa da Sefaz: o banco decide se
+        // espera ou encerra. O "documento localizado" do 138 não vai para a tela, que ainda mostra a
+        // busca: no lugar vai o que de fato veio (e a falha de uma tentativa anterior some).
+        await result(distribution.status, distribution.status === '138' ? queryAnswer(distribution) : distribution.message || null);
       }
     } catch (error) {
       this.logger.pino.warn({ context: 'DfeService', branchId: request.branch_id, err: error }, 'busca pela chave falhou');
