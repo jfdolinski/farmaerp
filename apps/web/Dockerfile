@@ -1,6 +1,6 @@
 # Construir a partir da raiz do repositório: a retaguarda usa packages/.
 #   docker build -f apps/web/Dockerfile .
-FROM node:24.22.1-slim AS build
+FROM mirror.gcr.io/library/node:24.22.1-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
@@ -14,7 +14,7 @@ COPY packages/error-catalog packages/error-catalog
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN mkdir -p apps/web/public && npm run build -w apps/web
 
-FROM node:24.22.1-slim
+FROM mirror.gcr.io/library/node:24.22.1-slim
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
