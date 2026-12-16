@@ -37,6 +37,37 @@ const costText = (value: number | null | undefined) =>
     ? "—"
     : value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
 
+/** Lê o campo como número; vazio usa o valor herdado (data-inherited), quando há. */
+function fieldNumber(input: HTMLInputElement | null): number | null {
+  if (!input) return null;
+  const raw = (input.value.trim() || input.dataset.inherited || "").trim();
+  const value = raw.includes(",") ? raw.replaceAll(".", "").replace(",", ".") : raw;
+  const parsed = Number(value);
+  return value === "" || !Number.isFinite(parsed) ? null : parsed;
+}
+
+/**
+ * Recalcula a linha enquanto a pessoa digita (preço = custo ÷ (1 − margem)):
+ * margem ou custo mudam o preço de venda; o preço de venda muda a margem.
+ */
+function recalculate(form: string, changed: "cost" | "margin" | "price") {
+  const field = (name: string) =>
+    document.querySelector<HTMLInputElement>(`input[form="${form}"][name="${name}"]:not([type="hidden"])`);
+  const cost = fieldNumber(field("cost"));
+  if (cost === null || cost <= 0) return;
+  if (changed === "price") {
+    const price = fieldNumber(field("price"));
+    const target = field("margin");
+    if (price === null || price <= 0 || !target) return;
+    target.value = fieldText(Math.round((1 - cost / price) * 10000) / 100);
+  } else {
+    const margin = fieldNumber(field("margin"));
+    const target = field("price");
+    if (margin === null || margin >= 100 || !target) return;
+    target.value = fieldText(Math.round((cost / (1 - margin / 100)) * 100) / 100);
+  }
+}
+
 /** PMC que vale na rede: um por estado (e região) onde a rede tem loja. */
 interface NetworkPmc {
   key: string;
@@ -151,7 +182,8 @@ export function PriceSheet({
       </div>
       <p className={styles.hint}>
         O preço da rede vale para todas as lojas. Importações e entradas de nota atualizam só o preço da rede. A
-        margem é sobre o preço (preço = custo ÷ (1 − margem)).
+        margem é sobre o preço (preço = custo ÷ (1 − margem)): mudar a margem ou o custo recalcula o preço de
+        venda, e mudar o preço de venda recalcula a margem.
       </p>
       {canStatus && (
         <form
@@ -247,6 +279,7 @@ function NetworkRow({
               style={NUMBER_FIELD}
               placeholder="0,00"
               aria-label="Custo de referência da rede"
+              onInput={() => recalculate(form, "cost")}
               defaultValue={fieldText(cost, 6)}
             />
             <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
@@ -267,6 +300,7 @@ function NetworkRow({
               style={PERCENT_FIELD}
               placeholder="35,00"
               aria-label="Margem da rede"
+              onInput={() => recalculate(form, "margin")}
               defaultValue={fieldText(margin)}
             />
             <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
@@ -287,6 +321,7 @@ function NetworkRow({
               style={NUMBER_FIELD}
               placeholder="0,00"
               aria-label="Preço de venda da rede"
+              onInput={() => recalculate(form, "price")}
               defaultValue={fieldText(price)}
             />
             <input form={form} type="hidden" name="was-price" value={fieldText(price)} />
@@ -436,6 +471,8 @@ function BranchPriceRow({
                   style={NUMBER_FIELD}
                   placeholder={fieldText(pricing?.reference_cost, 6) || "0,00"}
                   aria-label={`Custo de referência de ${row.branch_name}`}
+                  data-inherited={fieldText(pricing?.reference_cost, 6)}
+                  onInput={() => recalculate(form, "cost")}
                   defaultValue={fieldText(cost, 6)}
                 />
                 <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
@@ -456,6 +493,8 @@ function BranchPriceRow({
                   style={PERCENT_FIELD}
                   placeholder={fieldText(pricing?.margin_percent) || "35,00"}
                   aria-label={`Margem de ${row.branch_name}`}
+                  data-inherited={fieldText(pricing?.margin_percent)}
+                  onInput={() => recalculate(form, "margin")}
                   defaultValue={fieldText(margin)}
                 />
                 <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
@@ -477,6 +516,8 @@ function BranchPriceRow({
                   style={NUMBER_FIELD}
                   placeholder={networkPrice === null ? "0,00" : fieldText(networkPrice)}
                   aria-label={`Preço específico de ${row.branch_name}`}
+                  data-inherited={fieldText(networkPrice)}
+                  onInput={() => recalculate(form, "price")}
                   defaultValue={fieldText(row.exception_price)}
                 />
                 <input form={form} type="hidden" name="was-price" value={fieldText(row.exception_price)} />
