@@ -96,7 +96,10 @@ async function CreditData({ searchParams, user }: { searchParams: SearchParams; 
 
   return (
     <>
-      <h1>Crediário</h1>
+      <div className={styles.header}>
+        <h1>Crediário</h1>
+        {can(user, "credit.import") && <Link href="/crediario/importar">Importar crediário de outro sistema</Link>}
+      </div>
       <section className={styles.card}>
         <h2>Contas</h2>
         <p className={styles.hint}>
