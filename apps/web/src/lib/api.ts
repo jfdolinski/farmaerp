@@ -59,6 +59,8 @@ export async function apiFetch<T>(
     body?: unknown;
     xml?: string;
     csv?: string;
+    /** JSON grande (arquivo inteiro), com tipo próprio e limite maior na API. */
+    bulk?: { type: string; body: unknown };
     /** Operações longas (planilha grande, aplicar o inventário). */
     timeoutMs?: number;
   } = {},
@@ -75,12 +77,23 @@ export async function apiFetch<T>(
       headers: {
         // O XML da nota e a planilha do inventário seguem como texto; o resto, como JSON.
         "Content-Type":
-          options.xml !== undefined ? "application/xml" : options.csv !== undefined ? "text/csv" : "application/json",
+          options.xml !== undefined
+            ? "application/xml"
+            : options.csv !== undefined
+              ? "text/csv"
+              : (options.bulk?.type ?? "application/json"),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         // O limite de tentativas precisa ver o IP de quem usa, não o da retaguarda.
         ...(ip ? { "X-Forwarded-For": ip } : {}),
       },
-      body: options.xml ?? options.csv ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+      body:
+        options.xml ??
+        options.csv ??
+        (options.bulk !== undefined
+          ? JSON.stringify(options.bulk.body)
+          : options.body === undefined
+            ? undefined
+            : JSON.stringify(options.body)),
     });
   } catch {
     return { ok: false, error: unavailable() };

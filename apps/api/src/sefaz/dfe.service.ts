@@ -418,7 +418,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
           const arrived = result.documents.some((document) => document.schema.startsWith('procNFe'));
           let answer: string | null = null;
           if (arrived && failure) answer = getError(catalogCodeOf(failure) ?? 'FA930').message;
-          else if (!arrived && unopenedInvoice(result)) answer = getError('FA338').message;
+          else if (!arrived && unopenedInvoice(result)) answer = getError('FA342').message;
           else if (!arrived) answer = queryAnswer(result);
           await summaryAnswer(answer);
         }
@@ -518,7 +518,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
         await result('FA648', getError('FA648').message);
       } else if (!arrived && unopenedInvoice(distribution)) {
         // A nota completa veio e não abriu (grande demais ou corrompida): esperar não resolve.
-        await result('FA338', getError('FA338').message);
+        await result('FA342', getError('FA342').message);
       } else if (!arrived) {
         // Só o resumo ou só eventos (138), nada ainda (137) ou recusa da Sefaz: o banco decide se
         // espera ou encerra. O "documento localizado" do 138 não vai para a tela, que ainda mostra a
