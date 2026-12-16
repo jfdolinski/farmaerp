@@ -234,7 +234,7 @@ export function PolicyForm({ branchId, policy, canEdit }: { branchId: string; po
         </label>
         <label>
           Bloqueia após (dias de atraso)
-          <input name="blockAfterDays" type="number" min={1} max={365} defaultValue={policy.block_after_days} />
+          <input name="blockAfterDays" type="number" min={1} max={32767} defaultValue={policy.block_after_days} />
         </label>
         <label>
           Fator do limite sugerido
