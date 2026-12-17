@@ -129,6 +129,18 @@
     justify-content: center;
   }
 
+  :global(html[data-menu="collapsed"]) .railFoot {
+    display: flex;
+    justify-content: center;
+    margin-top: auto;
+    padding: 10px 0;
+  }
+
+  :global(html[data-menu="collapsed"]) .railFoot .envTag {
+    margin: 0;
+    padding: 1px 6px;
+  }
+
   :global(html[data-menu="collapsed"]) .brandName,
   :global(html[data-menu="collapsed"]) .search,
   :global(html[data-menu="collapsed"]) .groups,
@@ -196,12 +208,42 @@
 }
 
 .version {
-  margin: 4px 0 0;
   padding: 0 6px;
   color: var(--muted);
   font-size: 0.6875rem;
   line-height: 1.4;
   white-space: pre-line;
+}
+
+/* Versão e, na homologação, a etiqueta do ambiente de testes logo acima dela. */
+.versionInfo {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.envTag {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 999px;
+  color: var(--warning);
+  background: var(--warning-bg);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.envDetail {
+  font-weight: 400;
+}
+
+/* Pé da faixa do menu recolhido: só aparece com o menu recolhido. */
+.railFoot {
+  display: none;
 }
 
 .group + .group {
@@ -491,6 +533,13 @@
   padding: 16px 2px 24px;
   animation: panel-in 160ms var(--ease);
   scrollbar-gutter: stable;
+}
+
+/* O painel da aba já rola dentro da janela: a caixa da tabela cabe nele, com o cabeçalho à vista. */
+@media screen and (min-width: 901px) {
+  .tabPanel {
+    --table-max-height: max(240px, calc(100dvh - 240px));
+  }
 }
 
 @keyframes panel-in {

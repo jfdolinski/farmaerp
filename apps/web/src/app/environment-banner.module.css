@@ -1,6 +1,6 @@
 /*
- * Etiqueta da homologação: pequena, logo abaixo do logotipo. Nas telas com menu fica dentro do menu
- * lateral; na tela de entrada, sob a marca; em tela estreita (menu em gaveta), na barra de cima.
+ * Etiqueta da homologação nas telas sem menu (entrada): pequena, sob a marca, com a versão. Nas telas
+ * com menu ela fica no pé do menu, junto da versão, e esta some.
  */
 .banner {
   position: fixed;
@@ -20,22 +20,16 @@
   pointer-events: auto;
 }
 
-.detail {
+.detail,
+.version {
   font-weight: 400;
 }
 
 :global(body:has([data-shell])) .banner {
-  top: calc(var(--topbar-height) - 8px);
-  left: 20px;
+  display: none;
 }
 
 @media (max-width: 900px) {
-  :global(body:has([data-shell])) .banner {
-    top: 17px;
-    left: 96px;
-    z-index: 19;
-  }
-
   .detail {
     display: none;
   }

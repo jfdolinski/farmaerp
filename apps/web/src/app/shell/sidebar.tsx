@@ -60,7 +60,18 @@ function setCollapsed(collapsed: boolean) {
 }
 
 /** Menu lateral agrupado. Em tela estreita vira gaveta aberta pelo botão Menu. */
-export function Sidebar({ groups, version, favorites: saved = [] }: { groups: NavGroup[]; version?: string; favorites?: string[] }) {
+export function Sidebar({
+  groups,
+  version,
+  homologation = false,
+  favorites: saved = [],
+}: {
+  groups: NavGroup[];
+  version?: string;
+  /** Ambiente de testes: a etiqueta "Homologação" fica junto da versão. */
+  homologation?: boolean;
+  favorites?: string[];
+}) {
   const pathname = usePathname();
   const current = groups.find((group) => group.links.some((link) => isActive(pathname, link.href)))?.label;
   const [choices, setChoices] = useState<Record<string, boolean>>(() => ({ ...remembered.groups }));
@@ -311,8 +322,25 @@ export function Sidebar({ groups, version, favorites: saved = [] }: { groups: Na
           <button type="button" className={styles.collapseAll} onClick={() => setAll(!anyOpen)}>
             {anyOpen ? "Recolher todos os menus" : "Expandir todos os menus"}
           </button>
-          {version && <p className={styles.version}>{version}</p>}
+          {(version || homologation) && (
+            <div className={styles.versionInfo}>
+              {homologation && (
+                <span className={styles.envTag} title="Ambiente de testes, sem dados reais">
+                  Homologação <span className={styles.envDetail}>· ambiente de testes</span>
+                </span>
+              )}
+              {version && <p className={styles.version}>{version}</p>}
+            </div>
+          )}
         </div>
+        {/* Menu recolhido: a homologação continua à vista, compacta, no pé da faixa. */}
+        {homologation && (
+          <div className={styles.railFoot}>
+            <span className={styles.envTag} title={`Homologação: ambiente de testes, sem dados reais${version ? `\n${version}` : ""}`}>
+              HML
+            </span>
+          </div>
+        )}
       </aside>
     </>
   );

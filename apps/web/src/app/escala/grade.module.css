@@ -61,7 +61,9 @@
 }
 
 .gridWrap {
-  overflow-x: auto;
+  /* Rolagem própria: o cabeçalho da tabela gruda no alto da caixa (regra em globals.css). */
+  max-height: var(--table-max-height);
+  overflow: var(--table-overflow);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
