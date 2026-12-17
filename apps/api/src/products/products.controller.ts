@@ -208,10 +208,12 @@ export class ProductsController {
                 cp.ms_registration, cp.controlled_class, cp.ncm, cp.cest,
                 p.tax_origin, p.own_ncm, p.own_cest, p.own_nbs, cp.tax_origin AS catalog_tax_origin,
                 app.product_catalog_state(p.id) AS catalog_state,
-                cp.external_details AS catalog_details, cp.tax_type AS catalog_tax_type
+                cp.external_details AS catalog_details, cp.tax_type AS catalog_tax_type,
+                p.cloned_from_id, src.code AS cloned_from_code, src.display_name AS cloned_from_name
            FROM v_product p
            LEFT JOIN v_catalog_product cp ON cp.id = p.catalog_product_id
            LEFT JOIN v_catalog_manufacturer m ON m.id = cp.manufacturer_id
+           LEFT JOIN v_product src ON src.id = p.cloned_from_id
           WHERE p.id = $1`,
         [productId],
       );
@@ -480,6 +482,29 @@ export class ProductsController {
     // Vinculado ao Catálogo: a tributação e as imagens vêm já, sem esperar a volta da rotina.
     if (data.catalogProductId) this.catalogSync.taxesSoon();
     return created;
+  }
+
+  /**
+   * Clona o cadastro: o banco copia tudo menos códigos de barras, fornecedores, MS, estoque e
+   * histórico. Sem código de barras informado, o clone ganha um código interno.
+   */
+  @Post('products/:id/clone')
+  async cloneProduct(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const productId = requireUuid(id);
+    const body = asBody(rawBody);
+    const barcode = optionalText(body, 'barcode', 30);
+    const data = {
+      displayName: requireText(body, 'displayName', 200),
+      barcode,
+      barcodeIsInternal: barcode ? optionalBoolean(body, 'barcodeIsInternal') : null,
+    };
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: Record<string, unknown> }>('SELECT app.clone_product($1, $2::jsonb) AS r', [
+        productId,
+        JSON.stringify(data),
+      ]);
+      return rows[0].r;
+    });
   }
 
   @Patch('products/:id')
