@@ -20,6 +20,7 @@ import {
   NoteDataSection,
 } from "../../notas/[id]/xml-sections";
 import { activeTab, type TabItem, Tabs } from "../../shell/tabs";
+import { DeleteEntry } from "../delete-entry";
 import { ItemsEditor, type MaintenanceItem } from "../items-editor";
 
 export const metadata: Metadata = { title: "Manutenção de nota · Suri" };
@@ -55,6 +56,7 @@ interface InvoiceDetail {
   status: string;
   can_post: boolean;
   can_negative_stock: boolean;
+  can_delete: boolean;
   cancelled_at: string | null;
   returns: { returns: unknown[] };
   items: (MaintenanceItem & {
@@ -271,8 +273,17 @@ async function MaintenanceInvoiceData({
             )}
             lockedReason={
               hasReturn
-                ? "Esta nota tem devolução ao fornecedor: o fracionamento não pode mais ser alterado."
+                ? "Esta nota tem devolução ao fornecedor: o fracionamento não pode mais ser alterado e a entrada não pode ser excluída."
                 : null
+            }
+            sideAction={
+              invoice.can_delete && (
+                <DeleteEntry
+                  invoiceId={invoice.id}
+                  label={`nota ${invoice.number} / ${invoice.series}`}
+                  blockedReason={hasReturn ? "Esta nota tem devolução ao fornecedor: a entrada não pode ser excluída." : null}
+                />
+              )
             }
           />
         )}

@@ -8,7 +8,15 @@ import { PostedInvoicesTable, type PostedRow } from "./list";
 
 export const metadata: Metadata = { title: "Manutenção de notas · Suri" };
 
-type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; fornecedor?: string; numero?: string }>;
+type SearchParams = Promise<{
+  de?: string;
+  ate?: string;
+  filial?: string;
+  fornecedor?: string;
+  numero?: string;
+  excluida?: string;
+  mantidos?: string;
+}>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (offset = 0) => {
   const date = new Date(Date.now() + offset * 86_400_000);
@@ -65,13 +73,26 @@ async function MaintenanceData({ searchParams, user }: { searchParams: SearchPar
   ]);
   if (!invoices.ok) redirectIfNeeded(invoices.error, "/manutencao-notas");
 
+  // Volta da exclusão da entrada: qual nota e quantos títulos com baixa ficaram.
+  const deleted = typeof params.excluida === "string" ? params.excluida.slice(0, 60) : "";
+  const kept = typeof params.mantidos === "string" && /^\d{1,3}$/.test(params.mantidos) ? Number(params.mantidos) : 0;
+
   return (
     <>
       <h1>Manutenção de notas</h1>
+      {deleted && (
+        <p className={styles.success} role="status">
+          Entrada da {deleted} excluída: o estoque e o custo foram desfeitos e a nota pode ser importada de novo.
+          {kept > 0 &&
+            ` ${kept === 1 ? "O título com baixa ficou" : `Os ${kept} títulos com baixa ficaram`} no contas a pagar e ${
+              kept === 1 ? "volta" : "voltam"
+            } para a nota se ela for importada de novo.`}
+        </p>
+      )}
       <section className={styles.card}>
         <p className={styles.hint}>
           Notas de compra já lançadas, para consulta. Na nota, a aba Itens permite corrigir o fracionamento: o estoque, o custo e o
-          vínculo com o fornecedor são acertados juntos.
+          vínculo com o fornecedor são acertados juntos. Quem tem permissão também pode excluir a entrada da nota.
         </p>
         <form action="/manutencao-notas" className={styles.inline}>
           <label>

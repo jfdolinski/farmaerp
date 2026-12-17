@@ -33,3 +33,40 @@ export async function saveFractions(
     notice: `Fracionamento alterado em ${changed} ${changed === 1 ? "item" : "itens"}. O estoque e o custo foram acertados.`,
   };
 }
+
+/** O que a exclusão da entrada desfaz e o que fica (prévia do banco). */
+export interface DeletePreview {
+  can_delete: boolean;
+  has_return: boolean;
+  items: number;
+  open_titles: number;
+  open_total: number;
+  kept_titles: { line: number; number: string | null; due_date: string; amount: number; amount_due: number; paid: number; status: string }[];
+  scheduled_prices: number;
+  order_receipts: number;
+}
+
+export async function loadDeletePreview(invoiceId: string): Promise<{ error?: ApiError; preview?: DeletePreview }> {
+  const result = await apiFetch<DeletePreview>(`/admin/purchase-invoices/${encodeURIComponent(invoiceId)}/delete-preview`);
+  if (!result.ok) {
+    if (result.error.code === "FA402") redirect(`/login?next=${encodeURIComponent(`/manutencao-notas/${invoiceId}`)}&expired=1`);
+    if (result.error.code === "FA403") redirect("/trocar-senha");
+    return { error: result.error };
+  }
+  return { preview: result.data };
+}
+
+/** Exclui a entrada da nota; deu certo, volta para a lista com o aviso. */
+export async function deleteEntry(invoiceId: string, reason: string, label: string): Promise<{ error?: ApiError }> {
+  const result = await apiFetch<{ removed_titles: number; kept_titles: number }>(
+    `/admin/purchase-invoices/${encodeURIComponent(invoiceId)}/delete`,
+    { method: "POST", body: { reason: reason.trim() }, timeoutMs: 60_000 },
+  );
+  if (!result.ok) {
+    if (result.error.code === "FA402") redirect(`/login?next=${encodeURIComponent(`/manutencao-notas/${invoiceId}`)}&expired=1`);
+    if (result.error.code === "FA403") redirect("/trocar-senha");
+    return { error: result.error };
+  }
+  const query = new URLSearchParams({ excluida: label, mantidos: String(result.data.kept_titles) });
+  redirect(`/manutencao-notas?${query.toString()}`);
+}

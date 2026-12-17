@@ -470,6 +470,10 @@ export function auditText(entry: AuditEntry): string {
       return `Operação do item ${text(d.item_number)}: ${d.operation ? text(d.operation) : "voltou para a automática, pelo CFOP"}`;
     case "operation_confirmed":
       return `Operação confirmada na Sefaz${d.auto ? " pelo sistema, depois da conferência" : ""}`;
+    case "payables_recovered":
+      return `${d.titles === 1 ? "Título já baixado recuperado" : `${text(d.titles)} títulos já baixados recuperados`} de uma entrada excluída desta nota (${moneyText(text(d.amount))})`;
+    case "entry_deleted":
+      return `Entrada excluída: ${text(d.reason)}`;
     case "prices_updated":
       return `Atualização de preços: ${text(d.applied)} ${d.applied === 1 ? "preço atualizado" : "preços atualizados"}`;
     case "arrived":

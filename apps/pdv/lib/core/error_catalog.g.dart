@@ -1054,6 +1054,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha uma venda finalizada na consulta de vendas.',
     retryable: false,
   ),
+  'FA347': ErrorCatalogEntry(
+    code: 'FA347',
+    message: 'Esta nota tem devolução ao fornecedor e a entrada não pode ser excluída.',
+    action: 'O que já voltou ao fornecedor não pode entrar e sair de novo. Para acertar a nota, fale com o fornecedor ou com o suporte.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
