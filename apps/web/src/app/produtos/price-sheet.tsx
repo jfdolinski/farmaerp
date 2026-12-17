@@ -8,6 +8,7 @@ import { ProductFormState, savePriceRow, setStatus } from "./actions";
 import { moneyText, noticeText, STATUS_LABELS, statusLabel } from "./commercial-format";
 import type { BranchRow } from "./commercial-ui";
 import type { Pricing } from "./pricing-ui";
+import { marginFromMarkup, markupFromMargin, markupFromPrice, priceFromMarkup } from "./markup";
 
 const STATUS_STYLES: Record<string, string> = {
   active: styles.active,
@@ -47,26 +48,45 @@ function fieldNumber(input: HTMLInputElement | null): number | null {
 }
 
 /**
- * Recalcula a linha enquanto a pessoa digita (preço = custo ÷ (1 − margem)):
- * margem ou custo mudam o preço de venda; o preço de venda muda a margem.
+ * Recalcula a linha enquanto a pessoa digita (preço = custo ÷ (1 − margem) = custo × (1 + markup)):
+ * margem, markup ou custo mudam o preço de venda; o preço de venda muda a margem e o markup; margem e
+ * markup mudam um ao outro. Só a margem é gravada.
  */
-function recalculate(form: string, changed: "cost" | "margin" | "price") {
+function recalculate(form: string, changed: "cost" | "margin" | "markup" | "price") {
   const field = (name: string) =>
     document.querySelector<HTMLInputElement>(`input[form="${form}"][name="${name}"]:not([type="hidden"])`);
+  const set = (name: string, value: number | null) => {
+    const target = field(name);
+    if (target && value !== null) target.value = fieldText(value);
+  };
+  if (changed === "margin") {
+    const margin = fieldNumber(field("margin"));
+    set("markup", margin === null ? null : markupFromMargin(margin));
+  } else if (changed === "markup") {
+    const markup = fieldNumber(field("markup"));
+    set("margin", markup === null ? null : marginFromMarkup(markup));
+  }
   const cost = fieldNumber(field("cost"));
   if (cost === null || cost <= 0) return;
   if (changed === "price") {
     const price = fieldNumber(field("price"));
-    const target = field("margin");
-    if (price === null || price <= 0 || !target) return;
-    target.value = fieldText(Math.round((1 - cost / price) * 10000) / 100);
+    if (price === null || price <= 0) return;
+    set("margin", Math.round((1 - cost / price) * 10000) / 100);
+    set("markup", markupFromPrice(cost, price));
+  } else if (changed === "markup") {
+    const markup = fieldNumber(field("markup"));
+    if (markup === null || markup < 0) return;
+    set("price", priceFromMarkup(cost, markup));
   } else {
     const margin = fieldNumber(field("margin"));
-    const target = field("price");
-    if (margin === null || margin >= 100 || !target) return;
-    target.value = fieldText(Math.round((cost / (1 - margin / 100)) * 100) / 100);
+    if (margin === null || margin >= 100) return;
+    set("price", Math.round((cost / (1 - margin / 100)) * 100) / 100);
   }
 }
+
+/** Markup da margem gravada (ou herdada), para mostrar e para o campo. */
+const markupOf = (margin: string | number | null | undefined) =>
+  margin === null || margin === undefined || margin === "" ? null : markupFromMargin(Number(margin));
 
 /** PMC que vale na rede: um por estado (e região) onde a rede tem loja. */
 interface NetworkPmc {
@@ -129,7 +149,7 @@ export function PriceSheet({
   }, [status]);
   const statusFormId = `status-${productId}`;
   const showAverageCost = averageCosts !== null;
-  const columns = 6 + (showAverageCost ? 1 : 0) + (canPrice ? 2 : 0);
+  const columns = 7 + (showAverageCost ? 1 : 0) + (canPrice ? 2 : 0);
   const branchPricing = (branchId: string) => pricing?.branches.find((item) => item.branch_id === branchId) ?? null;
   // Filial que segue a rede (sem preço, margem ou custo próprios) não aparece na planilha: entra
   // pelo "Adicionar preço filial" e sai de novo se a pessoa cancelar ou voltar a seguir a rede.
@@ -152,6 +172,7 @@ export function PriceSheet({
               {showAverageCost && <th>Custo médio atual</th>}
               <th>Custo de referência</th>
               <th>Margem (%)</th>
+              <th>Markup (%)</th>
               <th>Preço de venda</th>
               <th>Preço fábrica</th>
               <th>PMC</th>
@@ -218,9 +239,10 @@ export function PriceSheet({
       )}
       <p className={styles.hint}>
         O preço da rede vale para todas as lojas. Importações e entradas de nota atualizam só o preço da rede. A
-        margem é sobre o preço (preço = custo ÷ (1 − margem)): mudar a margem ou o custo recalcula o preço de
-        venda, e mudar o preço de venda recalcula a margem. O preço fábrica e o PMC vêm do Catálogo, pelo estado
-        de cada filial.
+        margem é sobre o preço (preço = custo ÷ (1 − margem)) e o markup é sobre o custo (preço = custo × (1 +
+        markup)): mudar a margem, o markup ou o custo recalcula o preço de venda, e mudar o preço de venda
+        recalcula a margem e o markup. Só a margem é gravada; o markup é a mesma conta vista pelo custo. O preço
+        fábrica e o PMC vêm do Catálogo, pelo estado de cada filial.
       </p>
       <h3>Status nas filiais</h3>
       <div className={styles.tableWrap}>
@@ -388,6 +410,24 @@ function NetworkRow({
           </>
         ) : (
           percentText(margin)
+        )}
+      </td>
+      <td>
+        {canPrice ? (
+          <input
+            key={fieldText(markupOf(margin))}
+            form={form}
+            name="markup"
+            inputMode="decimal"
+            size={6}
+            style={PERCENT_FIELD}
+            placeholder="53,85"
+            aria-label="Markup da rede"
+            onInput={() => recalculate(form, "markup")}
+            defaultValue={fieldText(markupOf(margin))}
+          />
+        ) : (
+          percentText(markupOf(margin))
         )}
       </td>
       <td>
@@ -575,6 +615,25 @@ function BranchPriceRow({
           percentText(pricing?.margin_percent)
         )}
         {pricing && <small>{ownPricing ? "Da loja" : "Segue a rede"}</small>}
+      </td>
+      <td>
+        {editable ? (
+          <input
+            key={fieldText(markupOf(margin))}
+            form={form}
+            name="markup"
+            inputMode="decimal"
+            size={6}
+            style={PERCENT_FIELD}
+            placeholder={fieldText(markupOf(pricing?.margin_percent)) || "53,85"}
+            aria-label={`Markup de ${row.branch_name}`}
+            data-inherited={fieldText(markupOf(pricing?.margin_percent))}
+            onInput={() => recalculate(form, "markup")}
+            defaultValue={fieldText(markupOf(margin))}
+          />
+        ) : (
+          percentText(markupOf(pricing?.margin_percent))
+        )}
       </td>
       <td>
         {editable ? (
