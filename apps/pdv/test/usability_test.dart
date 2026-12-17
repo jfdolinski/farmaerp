@@ -316,6 +316,10 @@ void main() {
       expect(controller.sellerLock, isTrue);
       expect(find.byKey(const Key('seller-lock')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('seller-lock-change'))).data, caps('R\$ 10,00'));
+      // O troco numa caixa preta, com a letra branca.
+      final changeBox = tester.widget<Container>(find.byKey(const Key('seller-lock-change-box')));
+      expect((changeBox.decoration! as BoxDecoration).color, Colors.black);
+      expect(find.descendant(of: find.byKey(const Key('seller-lock-change-box')), matching: find.byKey(const Key('seller-lock-change'))), findsOneWidget);
       expect(find.byKey(const Key('seller-lock-info')), findsOneWidget);
       // Escurece só 10% (a venda aparece atrás); o troco e o vendedor ficam num cartão escuro.
       expect(tester.widget<Material>(find.byKey(const Key('seller-lock'))).color, Colors.black.withValues(alpha: 0.10));

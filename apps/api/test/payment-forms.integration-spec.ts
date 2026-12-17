@@ -64,6 +64,17 @@ describe('formas de pagamento contra o banco real', () => {
     expect(codeOf(await call('put', '/admin/payment-forms/nada').send(data).expect(422))).toBe('FA005');
   });
 
+  it('cupom de conferência automático: liga e desliga pela forma; fora de booleano dá FA017', async () => {
+    const name = `Conferência Integração ${randomInt(1e6)}`;
+    const data = { name, kind: 'debit_card', auto_print_check_coupon: true };
+    const { id } = (await call('post', '/admin/payment-forms').send(data).expect(201)).body as { id: string };
+    const listed = async () => ((await call('get', '/admin/payment-forms').expect(200)).body as Json[]).find((f) => f.id === id);
+    expect(await listed()).toMatchObject({ auto_print_check_coupon: true });
+    await call('put', `/admin/payment-forms/${id}`).send({ ...data, auto_print_check_coupon: false }).expect(200);
+    expect(await listed()).toMatchObject({ auto_print_check_coupon: false });
+    expect(codeOf(await call('put', `/admin/payment-forms/${id}`).send({ ...data, auto_print_check_coupon: 'sim' }).expect(422))).toBe('FA017');
+  });
+
   it('Pix por QR Code por filial: guarda as contas limpas; conta inválida dá FA017', async () => {
     const name = `Pix QR Integração ${randomInt(1e6)}`;
     const account = { branch_id: null, pix_key: 'Loja@Exemplo.test', pix_name: 'Farmácia Exemplo', pix_city: 'Curitiba' };

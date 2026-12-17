@@ -6,6 +6,7 @@ import 'package:farmaerp_pdv/pos/cart_snapshot.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,10 +23,13 @@ const pixPos = '019a0000-0000-7000-8000-0000000000a3';
 const storeCredit = '019a0000-0000-7000-8000-0000000000a4';
 const unknown = '019a0000-0000-7000-8000-0000000000a5';
 
-PullItem form(String id, String name, String kind, int position, {String? brand, bool asks = false}) => PullItem(
+PullItem form(String id, String name, String kind, int position, {String? brand, bool asks = false, bool checkCoupon = false}) => PullItem(
   type: 'payment_form',
   id: id,
-  data: {'name': name, 'kind': kind, 'card_brand': brand, 'asks_authorization': asks, 'position': position},
+  data: {
+    'name': name, 'kind': kind, 'card_brand': brand, 'asks_authorization': asks, 'position': position,
+    if (checkCoupon) 'auto_print_check_coupon': true,
+  },
 );
 
 void main() {
@@ -207,6 +211,69 @@ void main() {
       final payment = (sale['payments'] as List).single as Map;
       expect([payment['method'], payment['payment_form_id'], payment['authorization_code']], ['pix', pixPos, 'ABC123']);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    });
+  });
+
+  // Forma com o cupom de conferência automático: ao finalizar a venda paga com ela, o caixa imprime
+  // também o cupom de conferência (montado aqui, a venda ainda não subiu).
+  group('cupom de conferência automático', () {
+    const debit = '019a0000-0000-7000-8000-0000000000a6';
+    late LocalDatabase database;
+    late PosController controller;
+    late FakePrinter printer;
+
+    setUp(() async {
+      database = base.seeded();
+      database.applyPage(
+        PullPage(format: 3, until: '12', items: [
+          form(cash, 'Dinheiro', 'cash', 10),
+          form(debit, 'Débito conferido', 'debit_card', 20, checkCoupon: true),
+        ]),
+        now: base.synced,
+      );
+      printer = FakePrinter();
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => base.synced.add(const Duration(minutes: 5))),
+        printer: () => printer,
+        terminalNumber: () => 1,
+        clock: () => base.synced.add(const Duration(minutes: 5)),
+      );
+      await controller.login('3', '2468');
+      controller.openShift(0);
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      controller.scan('7890000000017');
+      controller.skipInvoiceDocument();
+    });
+    tearDown(() => database.close());
+
+    test('a cópia local guarda a opção (desligada quando não vem)', () {
+      expect({for (final f in database.paymentForms) f.name: f.autoPrintCheckCoupon}, {'Dinheiro': false, 'Débito conferido': true});
+    });
+
+    test('paga com a forma marcada: imprime o comprovante e o cupom de conferência; a reimpressão não repete o cupom', () async {
+      controller.addPayment(Payment(method: PaymentMethod.debitCard, amountCents: controller.cart.totalCents, formId: debit, formName: 'Débito conferido'));
+      await controller.finish();
+      final code = controller.lastSale!.code;
+      expect(printer.printed.keys, containsAll([code, '$code-conferencia']));
+      final check = printer.printed['$code-conferencia']!;
+      final texts = receiptTexts(check);
+      expect(texts, containsAll(['CUPOM DE CONFERÊNCIA', 'Não é documento fiscal']));
+      expect(texts, contains(startsWith('Venda $code')));
+      // O vendedor e o produto com a quantidade (2 unidades): os códigos que a venda nova lê.
+      final barcodes = [for (final line in check) if (line.barcode) line.text];
+      expect(barcodes, contains('V3'));
+      expect(barcodes, contains('2*7890000000017'));
+      printer.printed.clear();
+      await controller.reprint();
+      expect(printer.printed.keys, [code]);
+    });
+
+    test('paga com outra forma (ou sem forma cadastrada): só o comprovante', () async {
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents, formId: cash, formName: 'Dinheiro'));
+      await controller.finish();
+      expect(printer.printed.keys, [controller.lastSale!.code]);
     });
   });
 }

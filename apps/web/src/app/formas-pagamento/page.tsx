@@ -15,7 +15,7 @@ type SearchParams = Promise<{ inativas?: string; historico?: string }>;
 
 interface HistoryRow {
   kind: "created" | "changed" | "activated" | "deactivated";
-  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[] };
+  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[]; auto_print_check_coupon?: boolean };
   user_name: string | null;
   at: string;
 }
@@ -125,6 +125,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                         {event.data.pix?.length
                           ? ` · QR Code Pix: ${event.data.pix.map((p) => `${p.branch_name ?? "todas as filiais"} (${p.pix_name})`).join(", ")}`
                           : ""}
+                        {event.data.auto_print_check_coupon ? " · imprime o cupom de conferência" : ""}
                       </td>
                     </tr>
                   ))}
@@ -158,6 +159,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                   <th>NFC-e</th>
                   <th>Bandeira</th>
                   <th>Autorização</th>
+                  <th>Cupom de conferência</th>
                   <th>Taxa</th>
                   <th>Dias para receber</th>
                   <th>Situação</th>
@@ -179,6 +181,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                     <td>{kindNfce(row.kind)}</td>
                     <td>{row.card_brand ?? "—"}</td>
                     <td>{row.asks_authorization ? "Pede" : "—"}</td>
+                    <td>{row.auto_print_check_coupon ? "Imprime" : "—"}</td>
                     <td>{percentText(row.fee_percent)}%</td>
                     <td>{row.settlement_days}</td>
                     <td>{row.active ? "Ativa" : "Inativa"}</td>

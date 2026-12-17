@@ -61,22 +61,38 @@ class SellerLockScreen extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: const TextStyle(color: Colors.white70, fontSize: 18, fontWeight: FontWeight.w600, height: 1.3),
                             ),
+                          // Troco em destaque: caixa preta (com a borda clara, para separar do cartão) e letra branca.
                           if (change > 0) ...[
                             const SizedBox(height: 20),
-                            const Text('Troco', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 20)),
-                            const SizedBox(height: 4),
-                            PdvAppear(
-                              offset: Offset.zero,
-                              scale: 0.9,
-                              delay: PdvMotion.fast,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  formatCents(change),
-                                  key: const Key('seller-lock-change'),
-                                  textAlign: TextAlign.center,
-                                  style: moneyStyle(context, size: 80, color: Colors.white),
-                                ),
+                            Container(
+                              key: const Key('seller-lock-change-box'),
+                              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                              decoration: BoxDecoration(
+                                color: Colors.black,
+                                borderRadius: BorderRadius.circular(PdvShape.panel),
+                                border: Border.all(color: Colors.white24, width: 2),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Text('Troco', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 20)),
+                                  const SizedBox(height: 4),
+                                  PdvAppear(
+                                    offset: Offset.zero,
+                                    scale: 0.9,
+                                    delay: PdvMotion.fast,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        formatCents(change),
+                                        key: const Key('seller-lock-change'),
+                                        textAlign: TextAlign.center,
+                                        style: moneyStyle(context, size: 80, color: Colors.white),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],

@@ -282,8 +282,8 @@ void main() {
       addTearDown(database.close);
       final lines = receipt(database);
       expect(lines.every((line) => line.text.length <= receiptSmallWidth), isTrue);
-      expect(lines.where((line) => line.text.startsWith('---')).every((line) => line.text.length == 42), isTrue);
-      expect(lines.where((line) => line.text.length > 42).every((line) => line.small), isTrue);
+      expect(lines.where((line) => line.text.startsWith('---')).every((line) => line.text.length == receiptWidth), isTrue);
+      expect(lines.where((line) => line.text.length > receiptWidth).every((line) => line.small), isTrue);
     });
 
     test('cabe na bobina e diz que não é fiscal', () {
@@ -392,6 +392,11 @@ void main() {
       expect(find.byKey(const Key('pos-info')), findsOneWidget);
       expect(findText('Venda 1-000008 concluída.'), findsOneWidget);
       expect(find.byKey(const Key('last-change')), findsOneWidget);
+      // O troco da última venda em destaque no cartão de finalização: caixa preta, letra branca.
+      final changeBox = tester.widget<Container>(find.byKey(const Key('last-change-box')));
+      expect((changeBox.decoration! as BoxDecoration).color, Colors.black);
+      expect(find.descendant(of: find.byKey(const Key('last-change-box')), matching: find.byKey(const Key('last-change'))), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('last-change'))).style!.color, Colors.white);
       expect(printer.printed.keys, ['1-000008']);
       expect(saved, 2);
       // Entrada do operador, abertura do turno e a venda.

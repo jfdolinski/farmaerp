@@ -194,7 +194,8 @@ void main() {
     expect(count([0x1D, 0x21, 0x11]), 1);
     expect(count([0x1D, 0x42, 0x01]), 1);
     expect(count([0x1D, 0x21, 0x00]), 1);
-    expect(count([0x1D, 0x42, 0x00]), 1);
+    // Antes da borda de cada linha a letra invertida desliga (a borda sai sempre em branco).
+    expect(count([0x1D, 0x42, 0x00]), 2);
   });
 
   test('desistência libera a reserva: tirar o pagamento, voltar aos itens ou trocar o cliente', () async {

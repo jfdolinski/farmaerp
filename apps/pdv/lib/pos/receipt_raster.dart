@@ -5,16 +5,19 @@ import 'package:barcode/barcode.dart';
 
 import 'receipt.dart';
 
-/// Pontos úteis da bobina: 12 por coluna da fonte normal (576 em 48 colunas, 504 em 42).
-int get receiptDots => receiptWidth * 12;
+/// Pontos da bobina inteira: 12 por coluna da fonte normal (576 em 48 colunas, 504 em 42).
+int get receiptDots => receiptPrinterWidth * 12;
+
+/// Borda branca dos dois lados do bloco, a mesma do texto (uma coluna da fonte normal).
+const _margin = receiptMarginColumns * 12;
 
 /// Lado do QR Code na imagem: 200 pontos, uns 25 mm (o mínimo do DANFE NFC-e).
 const _qrDots = 200;
 const _gap = 8;
 
-/// Letra das linhas ao lado do QR: começa no tamanho da fonte A e diminui até caber.
-const _maxFont = 20.0;
-const _minFont = 11.0;
+/// Letra das linhas ao lado do QR: começa um ponto abaixo do tamanho da fonte A (20) e diminui até caber.
+const _maxFont = 19.0;
+const _minFont = 10.0;
 
 /// Fonte de largura fixa do Windows (a mesma família do cupom).
 const _fontFamily = 'Courier New';
@@ -46,8 +49,9 @@ ui.Paragraph _fitted(ReceiptLine line, double width) {
 /// à direita, centralizados na altura. É assim que a térmica imprime o texto ao lado do QR.
 Future<MonoImage> renderQrBlock(ReceiptLine block, {int? width}) async {
   width ??= receiptDots;
-  const textLeft = _qrDots + _gap;
-  final textWidth = (width - textLeft).toDouble();
+  const qrLeft = _margin;
+  const textLeft = qrLeft + _qrDots + _gap;
+  final textWidth = (width - textLeft - _margin).toDouble();
   final paragraphs = [for (final line in block.side) _fitted(line, textWidth)];
   final textHeight = paragraphs.fold<double>(0, (sum, paragraph) => sum + paragraph.height);
   final height = (textHeight.ceil() > _qrDots ? textHeight.ceil() : _qrDots) + 8;
@@ -64,7 +68,7 @@ Future<MonoImage> renderQrBlock(ReceiptLine block, {int? width}) async {
     if (element is BarcodeBar && element.black) {
       // Módulos em pontos inteiros: sem frestas entre eles na térmica.
       canvas.drawRect(
-        ui.Rect.fromLTRB(element.left.floorToDouble(), (qrTop + element.top).floorToDouble(), (element.left + element.width).ceilToDouble(),
+        ui.Rect.fromLTRB((qrLeft + element.left).floorToDouble(), (qrTop + element.top).floorToDouble(), (qrLeft + element.left + element.width).ceilToDouble(),
             (qrTop + element.top + element.height).ceilToDouble()),
         black,
       );

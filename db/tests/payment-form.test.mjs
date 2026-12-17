@@ -188,7 +188,7 @@ describe('caixa', () => {
   it('desce para os caixas do grupo; mudança e inativação descem de novo', async () => {
     const id = await save(a.admin, { name: `Débito Elo ${tag()}`, kind: 'debit_card', card_brand: 'Elo', position: 31 });
     const first = await pull(a.terminal1);
-    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('Débito Elo'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31 });
+    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('Débito Elo'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false });
     // As 8 padrão descem na carga inicial.
     const standard = ['Dinheiro', 'Cartão de crédito', 'Cartão de débito', 'PIX', 'Convênio', 'Crédito de devolução', 'Crediário', 'Cashback'];
     expect([...formsIn(first).values()].filter((f) => standard.includes(f.name)).map((f) => f.name).sort()).toEqual([...standard].sort());
@@ -376,5 +376,33 @@ describe('Pix por QR Code, por filial', () => {
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'payment_form' AND column_name LIKE 'pix%'",
     )).rows;
     expect(columns).toEqual([]);
+  });
+});
+
+describe('cupom de conferência automático', () => {
+  it('desligado por padrão; liga e desliga na forma, com histórico e lista; desce para o caixa', async () => {
+    const id = await save(a.admin, { name: `Conferência ${tag()}`, kind: 'credit_card', position: 23 });
+    expect(await row(id)).toMatchObject({ auto_print_check_coupon: false });
+    const first = await pull(a.terminal1);
+    expect(formsIn(first).get(id)).toMatchObject({ auto_print_check_coupon: false });
+
+    const name = (await row(id)).name;
+    await save(a.admin, { name, kind: 'credit_card', position: 23, auto_print_check_coupon: true }, id);
+    expect(await row(id)).toMatchObject({ auto_print_check_coupon: true });
+    expect((await list(a.admin)).find((f) => f.id === id)).toMatchObject({ auto_print_check_coupon: true });
+    expect((await history(a.admin, id))[0].data).toMatchObject({ auto_print_check_coupon: true });
+    // A mudança desce de novo para o caixa.
+    expect(formsIn(await pull(a.terminal1, first.until)).get(id)).toMatchObject({ auto_print_check_coupon: true });
+
+    // Sem a opção no cadastro (como a tela manda tudo), volta ao padrão.
+    await save(a.admin, { name, kind: 'credit_card', position: 23 }, id);
+    expect(await row(id)).toMatchObject({ auto_print_check_coupon: false });
+  });
+
+  it('só aceita verdadeiro ou falso', async () => {
+    for (const value of ['sim', 1, null]) {
+      await expect(save(a.admin, { name: `Inválida ${tag()}`, kind: 'cash', auto_print_check_coupon: value }), String(value))
+        .rejects.toSatisfy(hasCode('FA017'));
+    }
   });
 });
