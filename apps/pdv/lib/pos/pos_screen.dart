@@ -121,7 +121,7 @@ class PosScreen extends StatelessWidget {
                 ),
               ],
             ),
-            // Barra de cima em menus (Atendimento, Caixa, Vendas, Sistema) e o Sair solto. Toda tela
+            // Barra de cima em menus (Atendimento, Caixa, Vendas, Sistema), e a Retaguarda e o Sair soltos. Toda tela
             // que abre por tecla também está num menu, com a tecla ao lado; os atalhos continuam
             // valendo sem abrir o menu.
             actions: [
@@ -334,6 +334,7 @@ class PosScreen extends StatelessWidget {
                   key: const Key('web-open'),
                   icon: Icons.open_in_browser,
                   label: 'Retaguarda',
+                  hint: 'Abrir a retaguarda no navegador (Ctrl+W)',
                   onPressed: online ? controller.openWeb : null,
                 ),
               if (operator != null)
@@ -424,13 +425,16 @@ class _BarMenu extends StatelessWidget {
 
 /// Botão da barra de cima: ícone, nome e a tecla de atalho, no tom do terminal.
 class _BarButton extends StatelessWidget {
-  const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.count, this.trailing});
+  const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.count, this.trailing, this.hint});
 
   // onPressed nulo: o botão aparece apagado (ex.: consulta de vendas sem internet).
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+
+  /// Dica ao parar o mouse (ex.: a tecla de atalho); sem ela, o nome.
+  final String? hint;
 
   /// Quantidade pendente (ex.: pedidos esperando separação): aparece num selo sobre o ícone.
   final int? count;
@@ -444,7 +448,7 @@ class _BarButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Tooltip(
-        message: label,
+        message: hint ?? label,
         child: TextButton.icon(
           style: TextButton.styleFrom(
             foregroundColor: onTone,

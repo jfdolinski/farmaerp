@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import 'pdv_motion.dart';
 import 'pdv_theme.dart';
@@ -14,7 +14,7 @@ class GlowBorder extends StatefulWidget {
     super.key,
     required this.child,
     this.active = true,
-    this.color = const Color(0xFFFFFFFF),
+    this.color,
     this.radius = PdvShape.button,
     this.width = 2.5,
     this.period = const Duration(milliseconds: 2600),
@@ -25,8 +25,8 @@ class GlowBorder extends StatefulWidget {
   /// Anima só com o botão ligado.
   final bool active;
 
-  /// Cor do brilho (clara sobre o botão preenchido).
-  final Color color;
+  /// Cor do brilho; sem ela, a do texto do botão preenchido (clara no tom forte, escura no claro).
+  final Color? color;
 
   /// Raio dos cantos, o mesmo do botão.
   final double radius;
@@ -78,14 +78,20 @@ class _GlowBorderState extends State<GlowBorder> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    // Só o botão repinta a cada quadro, não o painel em volta.
+    final theme = Theme.of(context);
+    final color = widget.color ?? theme.colorScheme.onPrimary;
+    // Só o botão repinta a cada quadro, não o painel em volta. Sem a folga de toque em volta do
+    // botão (tablet), o brilho fica bem na borda que aparece.
     return RepaintBoundary(
       child: CustomPaint(
         key: const Key('glow-border'),
         foregroundPainter: _spin.isAnimating
-            ? _GlowPainter(progress: _spin, color: widget.color, radius: widget.radius, width: widget.width)
+            ? _GlowPainter(progress: _spin, color: color, radius: widget.radius, width: widget.width)
             : null,
-        child: widget.child,
+        child: Theme(
+          data: theme.copyWith(materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          child: widget.child,
+        ),
       ),
     );
   }

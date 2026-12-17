@@ -91,6 +91,9 @@ void main() {
       expect(find.byKey(const Key('seller-lock')), findsOneWidget);
       expect(find.byKey(const Key('seller-lock-change')), findsNothing);
       expect(find.descendant(of: find.byKey(const Key('seller-lock')), matching: find.byKey(const Key('seller-code'))), findsOneWidget);
+      // O cursor já está no código do vendedor.
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byKey(const Key('seller-code'))).focusNode!.hasFocus, isTrue);
 
       await tester.enterText(find.byKey(const Key('seller-code')), '42');
       await tester.tap(find.byKey(const Key('seller-confirm')));
