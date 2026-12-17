@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
+import 'package:flutter/rendering.dart';
 
 import 'caps.dart';
 import 'pdv_theme.dart';
@@ -90,6 +91,46 @@ class PdvFigureGrid extends StatelessWidget {
 
 /// Largura máxima de uma célula de texto: o que passar termina em "…" (inteiro ao parar o mouse).
 const double pdvCellMaxWidth = 220;
+
+/// Tamanho da letra das linhas da [PdvTable] e do nome das colunas.
+const double pdvTableFontSize = 12;
+const double pdvTableHeadingFontSize = 11;
+
+/// Filtros de uma consulta na mesma letra da [PdvTable] de baixo: campos, rótulos, opções e botões
+/// com a letra das linhas da tabela, e os campos mais baixos.
+class PdvTableFilters extends StatelessWidget {
+  const PdvTableFilters({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    TextStyle? sized(TextStyle? style) => (style ?? const TextStyle()).copyWith(fontSize: pdvTableFontSize);
+    final text = theme.textTheme;
+    return Theme(
+      key: const Key('pdv-table-filters'),
+      data: theme.copyWith(
+        textTheme: text.copyWith(
+          bodyLarge: sized(text.bodyLarge),
+          bodyMedium: sized(text.bodyMedium),
+          titleMedium: sized(text.titleMedium),
+          labelLarge: sized(text.labelLarge),
+          labelMedium: sized(text.labelMedium),
+        ),
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          labelStyle: const TextStyle(fontSize: pdvTableFontSize, color: PdvColors.inkSoft),
+          floatingLabelStyle: const TextStyle(fontSize: pdvTableFontSize),
+          hintStyle: const TextStyle(fontSize: pdvTableFontSize, color: PdvColors.inkSoft),
+        ),
+        chipTheme: theme.chipTheme.copyWith(labelStyle: sized(theme.chipTheme.labelStyle ?? text.labelLarge)),
+      ),
+      child: DefaultTextStyle.merge(style: const TextStyle(fontSize: pdvTableFontSize), child: child),
+    );
+  }
+}
 
 /// Tabela de um bloco (extrato, informações do produto, consultas), com título e o aviso quando
 /// não há linhas. As barras de rolagem ficam sempre à vista. Com [fill], a tabela ocupa a altura
@@ -215,7 +256,9 @@ class _PdvTableState extends State<PdvTable> {
     if (widget.mirrored) order = order.reversed.toList();
     final rows = _rowOrder();
     final sortAt = _sortColumn == null ? -1 : order.indexOf(_sortColumn!);
-    return DataTable(
+    // O nome das colunas fica à vista quando a lista rola para baixo (dentro do quadro ou na tela).
+    return PdvStickyHeading(
+      child: DataTable(
       showCheckboxColumn: false,
       // Letra e espaços pequenos para caber todas as colunas em telas pequenas.
       columnSpacing: 12,
@@ -223,8 +266,8 @@ class _PdvTableState extends State<PdvTable> {
       headingRowHeight: 32,
       dataRowMinHeight: 30,
       dataRowMaxHeight: 40,
-      headingTextStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
-      dataTextStyle: const TextStyle(fontSize: 12, color: PdvColors.ink),
+      headingTextStyle: const TextStyle(fontSize: pdvTableHeadingFontSize, fontWeight: FontWeight.w600, color: PdvColors.inkSoft),
+      dataTextStyle: const TextStyle(fontSize: pdvTableFontSize, color: PdvColors.ink),
       sortColumnIndex: sortAt < 0 ? null : sortAt,
       sortAscending: _ascending,
       columns: [
@@ -260,6 +303,7 @@ class _PdvTableState extends State<PdvTable> {
             ],
           ),
       ],
+      ),
     );
   }
 
@@ -419,5 +463,135 @@ class _PdvTableState extends State<PdvTable> {
         ],
       ),
     );
+  }
+}
+
+/// Cabeçalho fixo da tabela: quando a lista rola para baixo (dentro do quadro da [PdvTable] ou a tela
+/// em volta dela), a linha com o nome das colunas fica presa no alto da área visível, por cima das
+/// linhas, até a tabela acabar. É a própria linha da tabela desenhada de novo no alto, por isso as
+/// colunas ficam sempre alinhadas e o clique nela (ordenar, marcar todas) funciona como antes.
+class PdvStickyHeading extends StatelessWidget {
+  const PdvStickyHeading({super.key, required this.child});
+
+  /// A tabela (um [DataTable]); a primeira linha dela é o cabeçalho.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
+    return _StickyHeadingBox(scrollable: scrollable, position: scrollable?.position, child: child);
+  }
+}
+
+class _StickyHeadingBox extends SingleChildRenderObjectWidget {
+  const _StickyHeadingBox({required this.scrollable, required this.position, required super.child});
+
+  final ScrollableState? scrollable;
+  final ScrollPosition? position;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => RenderPdvStickyHeading(scrollable, position);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderPdvStickyHeading renderObject) =>
+      renderObject.update(scrollable, position);
+}
+
+/// A caixa que desenha o cabeçalho preso (ver [PdvStickyHeading]).
+class RenderPdvStickyHeading extends RenderProxyBox {
+  RenderPdvStickyHeading(this._scrollable, this._position);
+
+  ScrollableState? _scrollable;
+  ScrollPosition? _position;
+
+  /// Quanto o cabeçalho desceu no último desenho (zero: no lugar dele) e onde ele ficou.
+  double _shift = 0;
+  Rect? _heading;
+
+  /// Quanto o cabeçalho desceu para ficar à vista e onde ele foi desenhado (nulo: no lugar dele).
+  double get headingShift => _shift;
+  Rect? get headingRect => _heading;
+
+  void update(ScrollableState? scrollable, ScrollPosition? position) {
+    if (identical(scrollable, _scrollable) && identical(position, _position)) return;
+    _position?.removeListener(markNeedsPaint);
+    _scrollable = scrollable;
+    _position = position;
+    if (attached) _position?.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _position?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _position?.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  RenderTable? _table() {
+    RenderTable? found;
+    void visit(RenderObject object) {
+      if (found != null) return;
+      if (object is RenderTable) {
+        found = object;
+        return;
+      }
+      object.visitChildren(visit);
+    }
+
+    if (child != null) visit(child!);
+    return found;
+  }
+
+  /// Quanto do alto desta caixa já passou do alto da área que rola (zero: ainda está à vista).
+  double _hidden() {
+    final box = _scrollable?.context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return 0;
+    final top = localToGlobal(Offset.zero, ancestor: box).dy;
+    return top < 0 ? -top : 0;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    _shift = 0;
+    _heading = null;
+    final table = _table();
+    if (table == null || !table.hasSize || table.rows < 2) return;
+    final origin = table.localToGlobal(Offset.zero, ancestor: this);
+    final heading = table.getRowBox(0).shift(origin);
+    final last = table.getRowBox(table.rows - 1).shift(origin);
+    final shift = (_hidden() - heading.top).clamp(0.0, last.bottom - heading.bottom);
+    if (shift <= 0) return;
+    _shift = shift;
+    _heading = heading.shift(Offset(0, shift));
+    final canvas = context.canvas;
+    canvas.drawRect(_heading!.shift(offset), Paint()..color = PdvColors.surface);
+    for (final cell in table.row(0)) {
+      final data = cell.parentData! as TableCellParentData;
+      context.paintChild(cell, offset + origin + data.offset + Offset(0, shift));
+    }
+    // A linha de baixo do cabeçalho, como na tabela.
+    final bottom = _heading!.shift(offset);
+    context.canvas.drawRect(Rect.fromLTRB(bottom.left, bottom.bottom - 1, bottom.right, bottom.bottom), Paint()..color = PdvColors.line);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final heading = _heading;
+    if (_shift > 0 && heading != null && heading.contains(position)) {
+      // O clique no cabeçalho preso vai para o cabeçalho da tabela (ordenar, marcar todas).
+      return result.addWithPaintOffset(
+        offset: Offset(0, _shift),
+        position: position,
+        hitTest: (result, transformed) => super.hitTest(result, position: transformed),
+      );
+    }
+    return super.hitTest(result, position: position);
   }
 }

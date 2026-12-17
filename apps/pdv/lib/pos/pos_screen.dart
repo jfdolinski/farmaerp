@@ -1726,10 +1726,19 @@ class _TotalsPanel extends StatelessWidget {
               Text(
                 'Última venda: ${last.code} · ${formatCents(last.totalCents)}',
               ),
+              // Troco da última venda em destaque: caixa preta com a letra branca.
               if (last.changeCents > 0)
-                Text(
-                  'Troco: ${formatCents(last.changeCents)}',
-                  key: const Key('last-change'),
+                Container(
+                  key: const Key('last-change-box'),
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(PdvShape.panel)),
+                  child: Text(
+                    'Troco: ${formatCents(last.changeCents)}',
+                    key: const Key('last-change'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700, fontFeatures: tabularFigures),
+                  ),
                 ),
               // Nota cancelada não se reimprime.
               if (!controller.lastSaleCanceled)
