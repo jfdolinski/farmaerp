@@ -1823,6 +1823,9 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   /// Pix copiado agora (o aviso some quando o valor muda).
   bool _copied = false;
 
+  /// QR Code do Pix indo para a impressora (o botão espera).
+  bool _printingPix = false;
+
   /// Pix por QR Code da forma escolhida, com o valor digitado. Nulo: outra forma ou valor zero.
   PixCharge? _pixCharge() {
     final form = _form;
@@ -1982,16 +1985,33 @@ class _PaymentPanelState extends State<_PaymentPanel> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
-          Center(
-            child: TextButton.icon(
-              key: const Key('pix-copy'),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: charge.code));
-                if (mounted) setState(() => _copied = true);
-              },
-              icon: Icon(_copied ? Icons.check : Icons.copy),
-              label: Text(_copied ? 'Pix copia e cola copiado' : 'Copiar Pix copia e cola'),
-            ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                key: const Key('pix-copy'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: charge.code));
+                  if (mounted) setState(() => _copied = true);
+                },
+                icon: Icon(_copied ? Icons.check : Icons.copy),
+                label: Text(_copied ? 'Pix copia e cola copiado' : 'Copiar Pix copia e cola'),
+              ),
+              // O mesmo QR no papel, para o cliente ler com calma (não lança o pagamento).
+              TextButton.icon(
+                key: const Key('pix-print'),
+                onPressed: _printingPix
+                    ? null
+                    : () async {
+                        setState(() => _printingPix = true);
+                        await widget.controller.printPixQr(charge);
+                        if (mounted) setState(() => _printingPix = false);
+                      },
+                icon: const Icon(Icons.print),
+                label: const Text('Imprimir QR Code'),
+              ),
+            ],
           ),
         ],
       ),
