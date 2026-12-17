@@ -85,6 +85,8 @@ void main() {
   test('as chaves do PDV são as de scripts/release/update-keys.json', () {
     final file = jsonDecode(File('../../scripts/release/update-keys.json').readAsStringSync()) as Map<String, dynamic>;
     expect(builtInUpdatePublicKeys, (file['keys'] as List).cast<String>());
+    // A produção tem outro par: nenhuma chave vale nos dois ambientes.
+    expect((file['production'] as List).where((key) => builtInUpdatePublicKeys.contains(key)), isEmpty);
   });
 
   test('a assinatura feita pelo CI (Node) confere aqui, com o mesmo texto', () async {
@@ -188,6 +190,96 @@ void main() {
     await updates.tick();
     expect(api.reports.last, {'id': 'r-2', 'status': 'failed', 'detail': 'Assinatura não confere.'});
     expect(Directory('${root.path}/updates/downloads').listSync(), isEmpty);
+  });
+
+  test('versão igual ou anterior à instalada é recusada, mesmo com assinatura válida', () async {
+    expect(isNewerVersion('1.1.0', '1.0.9'), isTrue);
+    expect(isNewerVersion('1.0.10', '1.0.9'), isTrue);
+    expect(isNewerVersion('1.0.0', '1.0.0'), isFalse);
+    expect(isNewerVersion('0.9.9', '1.0.0'), isFalse);
+    expect(isNewerVersion('2.0.0-beta', '1.0.0'), isFalse);
+    expect(isNewerVersion('2.0.0', 'dev'), isFalse);
+
+    final content = utf8.encode('instalador antigo');
+    api.content = content;
+    final updates = service(version: '1.2.0');
+    await updates.load();
+    api.offered = await release(content, version: '1.1.0');
+    await updates.tick();
+    expect(updates.hasReady, isFalse);
+    expect(api.ranges, isEmpty, reason: 'nem chega a baixar');
+    expect(api.reports.single, {'id': 'r-1', 'status': 'failed', 'detail': 'Versão igual ou anterior à instalada.'});
+    api.offered = await release(content, version: '1.2.0', id: 'r-2');
+    await updates.tick();
+    expect(updates.hasReady, isFalse);
+    expect(api.reports.last['id'], 'r-2');
+    // Recusada uma vez, não é perguntada de novo.
+    await updates.tick();
+    expect(api.reports, hasLength(2));
+  });
+
+  test('nome do instalador vindo da central não sai da pasta de downloads', () async {
+    expect(installerFileName('Suri-PDV-Setup-1.1.0.exe', '1.1.0'), 'Suri-PDV-Setup-1.1.0.exe');
+    expect(installerFileName(r'..\..\Startup\mal.exe', '1.1.0'), 'mal.exe');
+    expect(installerFileName('../../etc/passwd', '1.1.0'), 'Suri-PDV-Setup-1.1.0.exe');
+    expect(installerFileName('..', '1.1.0'), 'Suri-PDV-Setup-1.1.0.exe');
+    expect(installerFileName('a..exe', '1.1.0'), 'Suri-PDV-Setup-1.1.0.exe');
+    expect(installerFileName('script.bat', '1.1.0'), 'Suri-PDV-Setup-1.1.0.exe');
+    expect(installerFileName('', '1.1.0'), 'Suri-PDV-Setup-1.1.0.exe');
+
+    final content = utf8.encode('instalador 1.1.0');
+    final good = await release(content);
+    api.offered = AvailableRelease(
+      id: good.id, app: good.app, platform: good.platform, version: good.version, fileName: '../../../fora/mal.bat',
+      size: good.size, sha256: good.sha256, signature: good.signature,
+    );
+    api.content = content;
+    final updates = service();
+    await updates.load();
+    await updates.tick();
+    expect(updates.hasReady, isTrue);
+    expect(File('${root.path}/updates/downloads/Suri-PDV-Setup-1.1.0.exe').existsSync(), isTrue);
+    expect(Directory('${root.path}/fora').existsSync(), isFalse);
+  });
+
+  test('instalador alterado depois do download não é executado', () async {
+    final content = utf8.encode('instalador 1.1.0');
+    api.offered = await release(content);
+    api.content = content;
+    final updates = service();
+    await updates.load();
+    await updates.tick();
+    expect(updates.hasReady, isTrue);
+    File('${root.path}/updates/downloads/Suri-PDV-Setup-1.1.0.exe').writeAsStringSync('outro programa');
+    await updates.apply();
+    expect(launched, isEmpty);
+    expect(updates.hasReady, isFalse);
+    await updates.tick();
+    expect(api.reports.last, {'id': 'r-1', 'status': 'failed', 'detail': 'O instalador baixado foi alterado antes de aplicar.'});
+    expect(updates.hasReady, isFalse, reason: 'não baixa a mesma de novo');
+  });
+
+  test('instalador anterior alterado: a volta não executa nada', () async {
+    final content = utf8.encode('instalador 1.1.0');
+    api.offered = await release(content);
+    api.content = content;
+    final old = service();
+    await old.load();
+    await old.tick();
+    await old.apply();
+    launched.clear();
+    File('${root.path}/updates/rollback/Suri-PDV-Setup-1.0.0.exe').writeAsStringSync('outro programa');
+    final fresh = service(version: '1.1.0');
+    await fresh.load();
+    expect(await fresh.rollback(StateError('migração falhou')), isFalse);
+    expect(launched, isEmpty);
+  });
+
+  test('em produção só valem as chaves da compilação, nunca as de homologação', () {
+    expect(configuredUpdateKeys(environment: 'homologation', define: ''), builtInUpdatePublicKeys);
+    expect(configuredUpdateKeys(environment: 'homologation', define: 'a, b'), ['a', 'b']);
+    expect(configuredUpdateKeys(environment: 'production', define: ''), isEmpty);
+    expect(configuredUpdateKeys(environment: 'production', define: 'chave-prod,${builtInUpdatePublicKeys.first}'), ['chave-prod']);
   });
 
   test('aplica: copia o banco e o instalador atual, abre o instalador sem perguntas', () async {

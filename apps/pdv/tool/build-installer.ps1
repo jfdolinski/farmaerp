@@ -8,7 +8,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Version,
   [Parameter(Mandatory = $true)][string]$ApiUrl,
   [ValidateSet('development', 'homologation', 'production')][string]$AppEnv = 'homologation',
-  # Chaves públicas de assinatura, separadas por vírgula. Sem valor, valem as do código.
+  # Chaves públicas de assinatura, separadas por vírgula. Sem valor, valem as do código (teste e
+  # homologação). Em produção é obrigatória: a chave de produção é outra.
   [string]$UpdateKeys = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,19 @@ if ($Version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "Versão inválida
 if ($AppEnv -ne 'development' -and $ApiUrl -notmatch '^https://') { throw 'Fora do desenvolvimento, a API precisa ser HTTPS.' }
 
 $root = Split-Path $PSScriptRoot -Parent
+
+# Produção tem chave de assinatura própria: sem ela o PDV de produção aceitaria versão assinada
+# para a homologação. As chaves informadas precisam estar em "production" de update-keys.json e
+# nenhuma pode ser uma das de homologação ("keys").
+if ($AppEnv -eq 'production') {
+  $given = @($UpdateKeys.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  if ($given.Count -eq 0) { throw 'Instalador de produção precisa da chave pública de produção: informe -UpdateKeys.' }
+  $keyFile = Get-Content (Join-Path $root '..\..\scripts\release\update-keys.json') -Raw | ConvertFrom-Json
+  foreach ($key in $given) {
+    if (@($keyFile.keys) -contains $key) { throw 'A chave informada é a da homologação: a produção usa outro par de chaves.' }
+    if (@($keyFile.production) -notcontains $key) { throw 'A chave informada não está em "production" de scripts/release/update-keys.json.' }
+  }
+}
 $iscc = @(
   (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

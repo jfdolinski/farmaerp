@@ -1,6 +1,6 @@
 import { createPublicKey, KeyObject, verify } from 'node:crypto';
 import { appEnvironment } from '../config/environment.js';
-import { UPDATE_PUBLIC_KEYS } from './update-keys.js';
+import { UPDATE_PRODUCTION_PUBLIC_KEYS, UPDATE_PUBLIC_KEYS } from './update-keys.js';
 
 export interface ReleaseManifest {
   app: string;
@@ -25,12 +25,14 @@ function publicKey(rawBase64: string): KeyObject | null {
 }
 
 /**
- * Chaves aceitas: as de update-keys.json e, fora da produção, a de teste (UPDATE_TEST_PUBLIC_KEY),
- * usada pelos testes automáticos. Em produção a de teste é ignorada.
+ * Chaves aceitas, por ambiente (update-keys.json). Em produção só valem as de produção: versão
+ * assinada com a chave da homologação não entra. Fora da produção valem as de homologação e a de
+ * teste (UPDATE_TEST_PUBLIC_KEY), usada pelos testes automáticos.
  */
 export function acceptedKeys(env: NodeJS.ProcessEnv = process.env): string[] {
+  if (appEnvironment(env) === 'production') return [...UPDATE_PRODUCTION_PUBLIC_KEYS];
   const keys = [...UPDATE_PUBLIC_KEYS];
-  if (appEnvironment(env) !== 'production' && env.UPDATE_TEST_PUBLIC_KEY) keys.push(env.UPDATE_TEST_PUBLIC_KEY);
+  if (env.UPDATE_TEST_PUBLIC_KEY) keys.push(env.UPDATE_TEST_PUBLIC_KEY);
   return keys;
 }
 

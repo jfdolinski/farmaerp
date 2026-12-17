@@ -40,6 +40,30 @@ enum UpdateCheck {
 ///   a versão anterior ([rollback]) e não tenta mais essa versão.
 ///
 /// O estado fica num arquivo próprio (não no banco), porque precisa existir mesmo quando o banco falha.
+/// [next] é mais nova que [current]? Só números separados por ponto; qualquer outra coisa é "não".
+bool isNewerVersion(String next, String current) {
+  List<int>? parts(String text) =>
+      RegExp(r'^\d{1,9}(\.\d{1,9}){0,3}$').hasMatch(text) ? text.split('.').map(int.parse).toList() : null;
+  final a = parts(next);
+  final b = parts(current);
+  if (a == null || b == null) return false;
+  for (var i = 0; i < a.length || i < b.length; i++) {
+    final x = i < a.length ? a[i] : 0;
+    final y = i < b.length ? b[i] : 0;
+    if (x != y) return x > y;
+  }
+  return false;
+}
+
+/// Nome com que o instalador é gravado. O nome vem da central e não é coberto pela assinatura:
+/// vale só o último pedaço, com letras, números, ponto, traço e sublinhado, terminado em .exe.
+/// Fora disso (pastas, "..", outro tipo de arquivo), o nome é montado pela versão.
+String installerFileName(String offered, String version) {
+  final name = offered.split(RegExp(r'[\\/]')).last;
+  final safe = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.exe$', caseSensitive: false).hasMatch(name) && !name.contains('..');
+  return safe ? name : 'Suri-PDV-Setup-$version.exe';
+}
+
 class UpdateService {
   UpdateService({
     required this.api,
@@ -162,9 +186,16 @@ class UpdateService {
     _refuse(applying['id'] as String);
     _queueReport(applying['id'] as String, 'rolled_back', 'O banco local não abriu na versão $currentVersion; voltou para a ${applying['from']}.');
     final installer = applying['rollback'] as String?;
+    final expected = applying['rollbackSha256'] as String?;
     _state.remove('applying');
     await _save();
     if (installer == null || !File(installer).existsSync()) return false;
+    // A cópia do instalador anterior precisa ser a mesma guardada na hora de aplicar (sem o
+    // resumo, a atualização foi aplicada por uma versão que ainda não o guardava).
+    if (expected != null && await _sha256Of(File(installer)) != expected) {
+      logger?.error('Instalador da versão anterior alterado; não foi executado', errorCode: 'FA879', fields: {'from': applying['from']});
+      return false;
+    }
     await launch(installer, silentInstallArguments);
     return true;
   }
@@ -180,6 +211,17 @@ class UpdateService {
       _publish();
       return;
     }
+    // O arquivo ficou parado no disco desde o download: confere de novo antes de executar.
+    if (await _sha256Of(installer) != ready['sha256']) {
+      _deleteQuietly(installer.parent);
+      _state.remove('ready');
+      _refuse(ready['id'] as String);
+      _queueReport(ready['id'] as String, 'failed', 'O instalador baixado foi alterado antes de aplicar.');
+      await _save();
+      _publish();
+      logger?.error('Instalador da atualização alterado depois do download; não foi executado', errorCode: 'FA869', fields: {'version': ready['version']});
+      return;
+    }
     final backup = Directory(_join(directory.path, 'backup', currentVersion));
     _deleteQuietly(backup);
     backup.createSync(recursive: true);
@@ -189,11 +231,13 @@ class UpdateService {
       if (file.existsSync()) file.copySync(_join(backup.path, '$name$suffix'));
     }
     String? rollbackInstaller;
+    String? rollbackSha256;
     if (installerCache.existsSync()) {
       final target = File(_join(directory.path, 'rollback', 'Suri-PDV-Setup-$currentVersion.exe'));
       target.parent.createSync(recursive: true);
       installerCache.copySync(target.path);
       rollbackInstaller = target.path;
+      rollbackSha256 = await _sha256Of(target);
     }
     _state['applying'] = {
       'id': ready['id'],
@@ -201,6 +245,7 @@ class UpdateService {
       'from': currentVersion,
       'backup': backup.path,
       'rollback': rollbackInstaller,
+      'rollbackSha256': rollbackSha256,
     };
     _state.remove('ready');
     await _save();
@@ -254,6 +299,16 @@ class UpdateService {
       if (release == null) return;
       final refused = ((_state['refused'] as List?) ?? const []).cast<String>();
       if (refused.contains(release.id)) return;
+      // Só versão mais nova que a instalada: uma versão antiga, mesmo com assinatura válida, não
+      // é reinstalada por cima (ela traria de volta falhas já corrigidas).
+      if (!isNewerVersion(release.version, currentVersion)) {
+        _refuse(release.id);
+        _queueReport(release.id, 'failed', 'Versão igual ou anterior à instalada.');
+        await _save();
+        logger?.error('Versão oferecida não é mais nova que a instalada', errorCode: 'FA869', fields: {'version': release.version, 'current': currentVersion});
+        await _flushReports(token);
+        return;
+      }
       await _download(token, release);
       // A conexão caiu no meio: a parte fica guardada e a próxima busca continua dela.
       if (!hasReady && !((_state['refused'] as List?) ?? const []).contains(release.id)) _lastFailed = true;
@@ -302,7 +357,7 @@ class UpdateService {
       logger?.error('Arquivo da atualização não confere', errorCode: 'FA869', fields: {'version': release.version, 'problem': problem});
       return;
     }
-    final installer = File(_join(folder.path, release.fileName));
+    final installer = File(_join(folder.path, installerFileName(release.fileName, release.version)));
     if (installer.existsSync()) installer.deleteSync();
     part.renameSync(installer.path);
     _state['ready'] = {...release.toJson(), 'path': installer.path};
@@ -316,13 +371,7 @@ class UpdateService {
   Future<String?> _verify(File file, AvailableRelease release) async {
     if (release.app != 'pdv' || release.platform != platform) return 'Versão de outro aplicativo ou sistema.';
     if (file.lengthSync() != release.size) return 'Tamanho diferente do publicado.';
-    final sink = Sha256().newHashSink();
-    await for (final chunk in file.openRead()) {
-      sink.add(chunk);
-    }
-    sink.close();
-    final digest = (await sink.hash()).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    if (digest != release.sha256) return 'Resumo (SHA-256) diferente do publicado.';
+    if (await _sha256Of(file) != release.sha256) return 'Resumo (SHA-256) diferente do publicado.';
     final manifest = ReleaseManifest(
       app: release.app,
       platform: release.platform,
@@ -332,6 +381,15 @@ class UpdateService {
     );
     if (!await verifyReleaseSignature(manifest, release.signature, publicKeys)) return 'Assinatura não confere.';
     return null;
+  }
+
+  static Future<String> _sha256Of(File file) async {
+    final sink = Sha256().newHashSink();
+    await for (final chunk in file.openRead()) {
+      sink.add(chunk);
+    }
+    sink.close();
+    return (await sink.hash()).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   static void _deleteQuietly(Directory folder) {

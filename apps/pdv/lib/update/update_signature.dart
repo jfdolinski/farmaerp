@@ -2,14 +2,22 @@ import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
 
-/// Chaves públicas que assinam as versões (cópia de scripts/release/update-keys.json, conferida
-/// por teste). Pode ser trocada na compilação: `--dart-define=UPDATE_PUBLIC_KEYS=chave1,chave2`.
+import '../core/app_environment.dart';
+
+/// Chaves públicas que assinam as versões de teste e homologação (cópia de "keys" em
+/// scripts/release/update-keys.json, conferida por teste). A produção tem chave própria, dada na
+/// compilação: `--dart-define=UPDATE_PUBLIC_KEYS=chave1,chave2`.
 const updatePublicKeysDefine = String.fromEnvironment('UPDATE_PUBLIC_KEYS');
 const builtInUpdatePublicKeys = <String>['Ysd70sEK+5+9mtWwd4Iv7Q8o7NEl+sR6sds2ijlsg1U='];
 
-List<String> configuredUpdateKeys() => updatePublicKeysDefine.isEmpty
-    ? builtInUpdatePublicKeys
-    : updatePublicKeysDefine.split(',').map((key) => key.trim()).where((key) => key.isNotEmpty).toList();
+/// Chaves aceitas por este PDV. Em produção só valem as da compilação e nunca as de homologação:
+/// uma versão assinada para a homologação não instala num PDV de produção (sem chave, nenhuma
+/// atualização é aceita).
+List<String> configuredUpdateKeys({String environment = appEnvironment, String define = updatePublicKeysDefine}) {
+  final given = define.split(',').map((key) => key.trim()).where((key) => key.isNotEmpty).toList();
+  if (environment == 'production') return given.where((key) => !builtInUpdatePublicKeys.contains(key)).toList();
+  return given.isEmpty ? builtInUpdatePublicKeys : given;
+}
 
 /// Dados da versão que a assinatura cobre.
 class ReleaseManifest {

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acceptedKeys, releaseMessage, verifyRelease } from './release-signature.js';
-import { UPDATE_PUBLIC_KEYS } from './update-keys.js';
+import { UPDATE_PRODUCTION_PUBLIC_KEYS, UPDATE_PUBLIC_KEYS } from './update-keys.js';
 
 const manifest = { app: 'pdv', platform: 'windows', version: '1.2.3', sha256: 'a'.repeat(64), size: 1234 };
 
@@ -17,6 +17,9 @@ describe('assinatura das versões', () => {
   it('as chaves da API são as de scripts/release/update-keys.json', () => {
     const file = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'scripts', 'release', 'update-keys.json'), 'utf8'));
     expect([...UPDATE_PUBLIC_KEYS]).toEqual(file.keys);
+    expect([...UPDATE_PRODUCTION_PUBLIC_KEYS]).toEqual(file.production);
+    // Um par de chaves por ambiente: a mesma chave nunca vale nos dois.
+    expect(file.production.filter((key: string) => file.keys.includes(key))).toEqual([]);
   });
 
   it('aceita a assinatura certa e recusa qualquer mudança', () => {
@@ -36,5 +39,11 @@ describe('assinatura das versões', () => {
     expect(acceptedKeys({ APP_ENV: 'development', UPDATE_TEST_PUBLIC_KEY: raw })).toContain(raw);
     expect(acceptedKeys({ APP_ENV: 'homologation', UPDATE_TEST_PUBLIC_KEY: raw })).toContain(raw);
     expect(acceptedKeys({ APP_ENV: 'production', UPDATE_TEST_PUBLIC_KEY: raw })).not.toContain(raw);
+  });
+
+  it('em produção só valem as chaves de produção', () => {
+    expect(acceptedKeys({ APP_ENV: 'homologation' })).toEqual([...UPDATE_PUBLIC_KEYS]);
+    expect(acceptedKeys({ APP_ENV: 'production' })).toEqual([...UPDATE_PRODUCTION_PUBLIC_KEYS]);
+    for (const key of UPDATE_PUBLIC_KEYS) expect(acceptedKeys({ APP_ENV: 'production' })).not.toContain(key);
   });
 });

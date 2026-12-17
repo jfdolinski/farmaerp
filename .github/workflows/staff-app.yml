@@ -34,12 +34,12 @@ jobs:
       run:
         working-directory: apps/staff_app
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-      - uses: subosito/flutter-action@v2.23.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: 3.47.9
           channel: stable
@@ -83,7 +83,7 @@ jobs:
           grep -q "name='br.com.farmaerp.staff_app'" badging.txt
           grep -q 'android.permission.INTERNET' badging.txt
           grep -q 'android.permission.POST_NOTIFICATIONS' badging.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Suri-Equipe-teste
           path: apps/staff_app/build/app/outputs/flutter-apk/app-release.apk
@@ -98,11 +98,11 @@ jobs:
     env:
       DISPLAY_KEY: ${{ secrets.CUSTOMER_DISPLAY_KEY }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Suri-Equipe-teste
           path: apk
