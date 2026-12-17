@@ -2,6 +2,7 @@
 
 import { type FormEvent, useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
+import { COST, formatDecimalOnBlur, MONEY, PERCENT } from "../shell/decimal-field";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { ProductFormState, savePriceRow, setStatus } from "./actions";
@@ -9,6 +10,7 @@ import { moneyText, noticeText, STATUS_LABELS, statusLabel } from "./commercial-
 import type { BranchRow } from "./commercial-ui";
 import type { Pricing } from "./pricing-ui";
 import { marginFromMarkup, markupFromMargin, markupFromPrice, priceFromMarkup } from "./markup";
+import { UsesPmcToggle } from "./uses-pmc";
 
 const STATUS_STYLES: Record<string, string> = {
   active: styles.active,
@@ -21,6 +23,10 @@ const STATUS_STYLES: Record<string, string> = {
 const NUMBER_FIELD = { width: "6.5rem" };
 const PERCENT_FIELD = { width: "5rem" };
 const REASON_FIELD = { width: "10rem" };
+// Ao sair do campo: vírgula e casas fixas (custo de 2 a 6, como o campo mostra).
+const costBlur = formatDecimalOnBlur(COST);
+const percentBlur = formatDecimalOnBlur(PERCENT);
+const moneyBlur = formatDecimalOnBlur(MONEY);
 
 /** Valor para o campo de digitação: vírgula decimal, sem separador de milhar. */
 const fieldText = (value: string | number | null | undefined, maxDigits = 2) =>
@@ -132,6 +138,7 @@ export function PriceSheet({
   canPrice,
   canStatus,
   averageCosts,
+  usesPmc,
 }: {
   productId: string;
   grid: BranchRow[];
@@ -141,6 +148,8 @@ export function PriceSheet({
   canStatus: boolean;
   /** Custo médio atual de cada filial (pelo id); vazio esconde a coluna (quem não vê compras). */
   averageCosts: Record<string, string | null> | null;
+  /** "Respeita PMC" do produto: ligado, o preço acima do PMC é recusado ao salvar. */
+  usesPmc: boolean;
 }) {
   const [status, statusAction, statusPending] = useActionState<ProductFormState, FormData>(setStatus, {});
   const statusForm = useRef<HTMLFormElement>(null);
@@ -164,6 +173,13 @@ export function PriceSheet({
 
   return (
     <div className={styles.stack}>
+      {canPrice ? (
+        <div>
+          <UsesPmcToggle productId={productId} initial={usesPmc} back={`/produtos/${productId}?aba=precos`} />
+        </div>
+      ) : (
+        <p className={styles.hint}>Respeita PMC: {usesPmc ? "sim (o preço acima do PMC é recusado)" : "não (o preço acima do PMC só é avisado)"}.</p>
+      )}
       <div className={styles.tableWrap}>
         <table>
           <thead>
@@ -383,6 +399,7 @@ function NetworkRow({
               placeholder="0,00"
               aria-label="Custo de referência da rede"
               onInput={() => recalculate(form, "cost")}
+              onBlur={costBlur}
               defaultValue={fieldText(cost, 6)}
             />
             <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
@@ -404,6 +421,7 @@ function NetworkRow({
               placeholder="35,00"
               aria-label="Margem da rede"
               onInput={() => recalculate(form, "margin")}
+              onBlur={percentBlur}
               defaultValue={fieldText(margin)}
             />
             <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
@@ -424,6 +442,7 @@ function NetworkRow({
             placeholder="53,85"
             aria-label="Markup da rede"
             onInput={() => recalculate(form, "markup")}
+            onBlur={percentBlur}
             defaultValue={fieldText(markupOf(margin))}
           />
         ) : (
@@ -443,6 +462,7 @@ function NetworkRow({
               placeholder="0,00"
               aria-label="Preço de venda da rede"
               onInput={() => recalculate(form, "price")}
+              onBlur={moneyBlur}
               defaultValue={fieldText(price)}
             />
             <input form={form} type="hidden" name="was-price" value={fieldText(price)} />
@@ -476,6 +496,7 @@ function NetworkRow({
                 style={NUMBER_FIELD}
                 placeholder="0,00"
                 aria-label={`PMC da rede em ${item.state}`}
+                onBlur={moneyBlur}
                 defaultValue={fieldText(item.value)}
               />
               <input form={form} type="hidden" name={`was-pmc-${item.key}`} value={fieldText(item.value)} />
@@ -585,6 +606,7 @@ function BranchPriceRow({
               aria-label={`Custo de referência de ${row.branch_name}`}
               data-inherited={fieldText(pricing?.reference_cost, 6)}
               onInput={() => recalculate(form, "cost")}
+              onBlur={costBlur}
               defaultValue={fieldText(cost, 6)}
             />
             <input form={form} type="hidden" name="was-cost" value={fieldText(cost, 6)} />
@@ -607,6 +629,7 @@ function BranchPriceRow({
               aria-label={`Margem de ${row.branch_name}`}
               data-inherited={fieldText(pricing?.margin_percent)}
               onInput={() => recalculate(form, "margin")}
+              onBlur={percentBlur}
               defaultValue={fieldText(margin)}
             />
             <input form={form} type="hidden" name="was-margin" value={fieldText(margin)} />
@@ -629,6 +652,7 @@ function BranchPriceRow({
             aria-label={`Markup de ${row.branch_name}`}
             data-inherited={fieldText(markupOf(pricing?.margin_percent))}
             onInput={() => recalculate(form, "markup")}
+            onBlur={percentBlur}
             defaultValue={fieldText(markupOf(margin))}
           />
         ) : (
@@ -649,6 +673,7 @@ function BranchPriceRow({
               aria-label={`Preço específico de ${row.branch_name}`}
               data-inherited={fieldText(networkPrice)}
               onInput={() => recalculate(form, "price")}
+              onBlur={moneyBlur}
               defaultValue={fieldText(row.exception_price)}
             />
             <input form={form} type="hidden" name="was-price" value={fieldText(row.exception_price)} />

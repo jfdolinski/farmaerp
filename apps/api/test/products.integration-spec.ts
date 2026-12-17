@@ -429,6 +429,23 @@ describe('produtos contra o banco real', () => {
       expect(await gridRow(id, BRANCH_CENTRO)).toMatchObject({ above_pmc: true });
     });
 
+    it('"Respeita PMC" muda pelas telas de preço: liga, bloqueia acima do PMC, desliga e libera', async () => {
+      const { id } = await newProduct();
+      await call('post', `/admin/products/${id}/pmc`).send({ state: 'SP', value: 10 }).expect(201);
+      const on = await call('post', `/admin/products/${id}/uses-pmc`).send({ usesPmc: true }).expect(200);
+      expect(on.body).toEqual({ changed: true });
+      expect((await detail(id)).uses_pmc).toBe(true);
+      const blocked = await call('post', `/admin/products/${id}/prices`).send({ price: 11 }).expect(422);
+      expect(codeOf(blocked)).toBe('FA610');
+      await call('post', `/admin/products/${id}/uses-pmc`).send({ usesPmc: false }).expect(200);
+      await call('post', `/admin/products/${id}/prices`).send({ price: 11 }).expect(201);
+
+      const invalid = await call('post', `/admin/products/${id}/uses-pmc`).send({ usesPmc: 'sim' }).expect(422);
+      expect(codeOf(invalid)).toBe('FA005');
+      const denied = await call('post', `/admin/products/${id}/uses-pmc`, OPERATOR).send({ usesPmc: true }).expect(403);
+      expect(codeOf(denied)).toBe('FA002');
+    });
+
     it('Gerente não altera preço', async () => {
       const response = await call('post', `/admin/products/${SEED_PRODUCT}/prices`, MANAGER)
         .send({ branchId: BRANCH_CENTRO, price: 1 })

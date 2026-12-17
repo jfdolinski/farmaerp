@@ -5,8 +5,10 @@ import type { ApiResult } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { CompetitorResult, CompetitorTable } from "../produtos/competitor-prices";
 import { marginFromMarkup, markupFromMargin, markupFromPrice, priceFromMarkup } from "../produtos/markup";
+import { UsesPmcToggle } from "../produtos/uses-pmc";
+import { type DecimalPlaces, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
 import styles from "../terminais/page.module.css";
-import { dateTimeText, dayText, moneyText } from "./format";
+import { dateTimeText, dayText, moneyText, percentText } from "./format";
 import { cancelPriceSchedule, decidePrices, PricesState } from "./prices-actions";
 
 interface PriceException {
@@ -23,6 +25,21 @@ interface FamilyProduct {
   network_price: number | null;
   exceptions: PriceException[];
   has_pmc: boolean;
+}
+
+/** Regra de desconto (tela Descontos) que pegava o produto na filial da nota, na data da entrada. */
+interface Promotion {
+  id: string;
+  name: string;
+  kind: "product" | "promotion" | "buy_x_pay_y" | "quantity";
+  percent: number | null;
+  promo_price: number | null;
+  buy_quantity: number | null;
+  pay_quantity: number | null;
+  min_quantity: number | null;
+  valid_from: string;
+  valid_to: string | null;
+  branch_only: boolean;
 }
 
 interface Decision {
@@ -51,6 +68,13 @@ export interface PriceItem {
   pmc: number | null;
   factory_price: number | null;
   uses_pmc: boolean;
+  /** O que veio na nota: nome no XML, código de barras, código no fornecedor e fracionamento da entrada. */
+  xml_name: string;
+  barcode: string | null;
+  supplier_code: string;
+  fraction: number | null;
+  entered_at: string;
+  promotions: Promotion[];
   decision: Decision | null;
   family: null | { id: string; name: string; products: FamilyProduct[] };
   /** Na tela de pendências: a nota de onde veio. */
@@ -91,11 +115,33 @@ const costText = (value: number | null) =>
 const priceFor = (cost: number, margin: number) => Math.round((cost / (1 - margin / 100)) * 100) / 100;
 const marginFor = (cost: number, price: number) => Math.round((1 - cost / price) * 10000) / 100;
 
-/** Cor da linha: verde quando o preço baixa, vermelha quando sobe. */
+/** Cor da linha, marcada ou não: vermelha quando o preço novo sobe sobre o da rede hoje, azul quando baixa. */
 function rowTone(current: number | null, next: number | null): React.CSSProperties | undefined {
   if (current === null || next === null || next === current) return undefined;
-  return next < current ? { background: "var(--success-bg)" } : { background: "var(--danger-bg)" };
+  return next < current ? { background: "var(--info-bg)" } : { background: "var(--danger-bg)" };
 }
+
+/** Variação do preço novo sobre o da rede hoje, em %; vazia sem preço hoje. */
+function variation(current: number | null, next: number | null): number | null {
+  if (current === null || current <= 0 || next === null) return null;
+  return Math.round(((next - current) / current) * 10000) / 100;
+}
+
+const fractionText = (value: number | null) =>
+  value === null ? "—" : value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+/** O que a promoção dá: percentual, preço promocional, leve e pague ou a partir de quantas unidades. */
+function promotionText(promotion: Promotion): string {
+  if (promotion.kind === "buy_x_pay_y") return `leve ${promotion.buy_quantity}, pague ${promotion.pay_quantity}`;
+  const value =
+    promotion.promo_price !== null
+      ? `por ${moneyText(promotion.promo_price)}`
+      : `${(promotion.percent ?? 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% de desconto`;
+  return promotion.kind === "quantity" ? `${value} a partir de ${promotion.min_quantity} un` : value;
+}
+
+const untilText = (value: string | null) =>
+  value === null ? "sem data para acabar" : `até ${new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
 
 /** Menor e média da concorrência numa célula: da cidade da filial, se houver; senão, de todas. */
 function CompetitorCell({ result, productId }: { result: CompetitorResult; productId: string }) {
@@ -208,6 +254,16 @@ export function PriceDecisions({
     if (margin !== null && margin < 100 && item.entry_cost > 0) setPrices({ ...prices, [key]: fieldText(priceFor(item.entry_cost, margin)) });
     setChosen({ ...chosen, [key]: true });
   };
+  const formatField = (
+    setter: (next: Record<string, string>) => void,
+    current: Record<string, string>,
+    item: PriceItem,
+    places: DecimalPlaces,
+  ) => {
+    const key = keyOf(item);
+    const next = formatDecimalText(current[key] ?? "", places);
+    if (next !== (current[key] ?? "")) setter({ ...current, [key]: next });
+  };
   const changeMarkup = (item: PriceItem, value: string) => {
     const key = keyOf(item);
     setMarkups({ ...markups, [key]: value });
@@ -265,6 +321,8 @@ export function PriceDecisions({
                   <th>Markup (%)</th>
                   <th>Preço da rede hoje</th>
                   <th>Preço novo da rede</th>
+                  <th>Variação</th>
+                  <th>Promoção na entrada</th>
                   <th>Preço fábrica</th>
                   <th>PMC</th>
                   {competitors && <th>Concorrência</th>}
@@ -275,8 +333,9 @@ export function PriceDecisions({
                 {open.map((item) => {
                   const key = keyOf(item);
                   const next = parseNumber(prices[key] ?? "");
+                  const change = variation(item.network_price, next);
                   return (
-                    <tr key={key} style={chosen[key] ? rowTone(item.network_price, next) : undefined}>
+                    <tr key={key} style={rowTone(item.network_price, next)}>
                       <td>
                         <input
                           type="checkbox"
@@ -288,6 +347,11 @@ export function PriceDecisions({
                       </td>
                       <td>
                         {item.product_code} · {item.product_name}
+                        <small>No XML: {item.xml_name}</small>
+                        <small>
+                          Código de barras {item.barcode ?? "—"} · no fornecedor {item.supplier_code} · fracionamento{" "}
+                          {fractionText(item.fraction)}
+                        </small>
                         {item.decision?.status === "failed" && (
                           <small className={styles.warning}>O agendamento não foi aplicado: {item.decision.message}</small>
                         )}
@@ -313,6 +377,7 @@ export function PriceDecisions({
                           disabled={!canApply}
                           aria-label={`Margem de ${item.product_name}`}
                           onChange={(e) => changeMargin(item, e.target.value)}
+                          onBlur={() => formatField(setMargins, margins, item, PERCENT)}
                         />
                         {item.margin_source && <small>{MARGIN_SOURCE[item.margin_source]}</small>}
                       </td>
@@ -325,6 +390,7 @@ export function PriceDecisions({
                           disabled={!canApply}
                           aria-label={`Markup de ${item.product_name}`}
                           onChange={(e) => changeMarkup(item, e.target.value)}
+                          onBlur={() => formatField(setMarkups, markups, item, PERCENT)}
                         />
                       </td>
                       <td>{item.network_price === null ? "sem preço" : moneyText(item.network_price)}</td>
@@ -337,14 +403,43 @@ export function PriceDecisions({
                           disabled={!canApply}
                           aria-label={`Preço novo de ${item.product_name}`}
                           onChange={(e) => changePrice(item, e.target.value)}
-                        />
+                          onBlur={() => formatField(setPrices, prices, item, MONEY)}
+                        />{" "}
+                        <button
+                          type="button"
+                          title="Copiar o preço da rede hoje para o preço novo"
+                          aria-label={`Copiar o preço da rede hoje de ${item.product_name}`}
+                          disabled={!canApply || item.network_price === null}
+                          onClick={() => item.network_price !== null && changePrice(item, fieldText(item.network_price))}
+                        >
+                          = hoje
+                        </button>
                         {item.suggested_price === null && <small>Sem margem para sugerir</small>}
                         {item.pmc !== null && next !== null && next > item.pmc && (
-                          <small className={styles.warning}>Acima do PMC</small>
+                          <small className={styles.warning}>
+                            {item.uses_pmc ? "Acima do PMC: com Respeita PMC, não vai gravar" : "Acima do PMC"}
+                          </small>
                         )}
                       </td>
+                      <td style={{ whiteSpace: "nowrap" }}>{change === null ? "" : percentText(change)}</td>
+                      <td>
+                        {item.promotions.length === 0
+                          ? "—"
+                          : item.promotions.map((promotion) => (
+                              <div key={promotion.id}>
+                                {promotion.name}
+                                <small>
+                                  {promotionText(promotion)}, {untilText(promotion.valid_to)}
+                                  {promotion.branch_only ? " (só nesta filial)" : ""}
+                                </small>
+                              </div>
+                            ))}
+                      </td>
                       <td>{item.factory_price === null ? "—" : moneyText(item.factory_price)}</td>
-                      <td>{item.pmc === null ? "—" : moneyText(item.pmc)}</td>
+                      <td>
+                        {item.pmc === null ? "—" : moneyText(item.pmc)}
+                        <UsesPmcToggle productId={item.product_id} initial={item.uses_pmc} disabled={!canApply} back={back} compact />
+                      </td>
                       {competitors && (
                         <td>{competitors.ok ? <CompetitorCell result={competitors.data} productId={item.product_id} /> : "—"}</td>
                       )}
@@ -623,8 +718,10 @@ export function PricesSection({
           <p className={styles.hint}>
             Aparecem os produtos cujo custo da entrada ficou diferente do custo da filial. A sugestão é o custo da entrada com a margem
             (preço = custo ÷ (1 − margem), ou custo × (1 + markup)): mudar a margem ou o markup recalcula o preço, e
-            mudar o preço recalcula a margem e o markup. Verde: o preço baixa;
-            vermelho: sobe. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
+            mudar o preço recalcula a margem e o markup; o botão &quot;= hoje&quot; copia o preço da rede de hoje para o
+            preço novo. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; a Variação mostra
+            quanto. A Promoção na entrada lista os descontos da tela Descontos que valiam para o produto na filial no dia
+            do lançamento da nota. &quot;Respeita PMC&quot; ligado faz o preço acima do PMC ser recusado ao gravar. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
           </p>
           <p className={styles.hint}>
             O preço novo vale para a <strong>rede</strong> (todas as lojas); o custo e a margem ficam na filial desta nota.
