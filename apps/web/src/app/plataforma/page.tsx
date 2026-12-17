@@ -69,7 +69,8 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
   const requested = typeof params.aba === "string" ? params.aba : "";
   // As buscas da aba pedida saem junto com as da tela, e não uma depois da outra. Os cadastros que
   // este administrador ainda não viu: abrir a aba marca como vistos, então nela a contagem não é pedida.
-  const [result, issuers, newSignups, loginImage, catalogSync, signups, responsible] = await Promise.all([
+  const [security, result, issuers, newSignups, loginImage, catalogSync, signups, responsible] = await Promise.all([
+    apiFetch<{ exampleSecrets: string[] }>("/platform/security-status"),
     apiFetch<TenantRow[]>("/platform/tenants"),
     apiFetch<PendingIssuer[]>("/platform/import-issuers"),
     requested === "cadastros" ? 0 : unseenSignupCount(),
@@ -112,6 +113,14 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
           <Link href="/plataforma/versoes">Versões do PDV</Link>
         </nav>
       </div>
+      {security.ok && security.data.exampleSecrets.length > 0 && (
+        <p className={styles.error} role="alert">
+          Segredos de exemplo em uso neste ambiente: {security.data.exampleSecrets.join(", ")}. Esses valores estão publicados no
+          repositório, então qualquer pessoa pode forjar o acesso de um terminal ou abrir certificado e CSC guardados. Troque-os nas
+          variáveis de ambiente do serviço da API, no EasyPanel. Para a FISCAL_ENCRYPTION_KEY, ponha o valor atual em
+          FISCAL_ENCRYPTION_KEY_PREVIOUS antes de trocar: assim nada precisa ser recadastrado.
+        </p>
+      )}
       <Tabs base="/plataforma" items={tabs} active={tab}>
         {tab === "clientes" && (
           <section className={styles.card}>

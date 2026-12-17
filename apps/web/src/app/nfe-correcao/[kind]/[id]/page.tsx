@@ -1,3 +1,4 @@
+import { isInternalPath } from "@/lib/session-cookie";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -50,7 +51,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 /** Volta só para uma página da própria retaguarda. */
-const backOf = (value: string | undefined) => (value && value.startsWith("/") && !value.startsWith("//") ? value : "/notas-fiscais");
+const backOf = (value: string | undefined) => (isInternalPath(value) ? value : "/notas-fiscais");
 
 const groups = (key: string) => key.replace(/(.{4})/g, "$1 ").trim();
 

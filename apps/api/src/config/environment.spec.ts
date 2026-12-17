@@ -1,4 +1,7 @@
-import { appEnvironment, assertEnvironment } from './environment.js';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { appEnvironment, assertEnvironment, EXAMPLE_SECRET_HASHES, exampleSecretsInUse } from './environment.js';
 
 const SECRET = 'a'.repeat(32);
 
@@ -61,5 +64,30 @@ describe('assertEnvironment', () => {
     }
     expect(message).toMatch(/TERMINAL_TOKEN_SECRET precisa ter/);
     expect(message).not.toContain('vazou');
+  });
+});
+
+describe('exampleSecretsInUse', () => {
+  // Os valores de exemplo vêm do próprio .env.example, para o resumo no código não ficar para trás.
+  const example = Object.fromEntries(
+    readFileSync(fileURLToPath(new URL('../../../../.env.example', import.meta.url)), 'utf8')
+      .split('\n')
+      .map((line) => /^([A-Z_]+)=(.*)$/.exec(line.trim()))
+      .filter((match): match is RegExpExecArray => match !== null)
+      .map((match) => [match[1], match[2].trim()]),
+  ) as Record<string, string>;
+
+  it('o resumo guardado é o dos valores publicados no .env.example', () => {
+    for (const [name, hash] of Object.entries(EXAMPLE_SECRET_HASHES)) {
+      expect(createHash('sha256').update(example[name]).digest('hex'), name).toBe(hash);
+    }
+  });
+
+  it('avisa fora de desenvolvimento quando o segredo é o de exemplo, só com o nome da variável', () => {
+    const env = { TERMINAL_TOKEN_SECRET: example.TERMINAL_TOKEN_SECRET, FISCAL_ENCRYPTION_KEY: example.FISCAL_ENCRYPTION_KEY };
+    expect(exampleSecretsInUse({ ...env, APP_ENV: 'production' })).toEqual(['TERMINAL_TOKEN_SECRET', 'FISCAL_ENCRYPTION_KEY']);
+    expect(exampleSecretsInUse({ ...env, APP_ENV: 'homologation', FISCAL_ENCRYPTION_KEY: 'outra' })).toEqual(['TERMINAL_TOKEN_SECRET']);
+    expect(exampleSecretsInUse({ ...env, APP_ENV: 'development' })).toEqual([]);
+    expect(exampleSecretsInUse({ APP_ENV: 'production', TERMINAL_TOKEN_SECRET: 'x'.repeat(40) })).toEqual([]);
   });
 });

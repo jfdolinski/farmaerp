@@ -20,6 +20,23 @@ function encryptionKey(): Buffer {
 }
 
 /**
+ * Chave anterior (FISCAL_ENCRYPTION_KEY_PREVIOUS), para trocar a chave sem recadastrar nada: o que
+ * foi guardado com a antiga continua abrindo; o que for gravado daqui em diante usa a nova.
+ * Vazia ou com tamanho errado, é como se não existisse.
+ */
+function previousKey(): Buffer | null {
+  const key = Buffer.from(process.env.FISCAL_ENCRYPTION_KEY_PREVIOUS ?? '', 'base64');
+  return key.length === KEY_BYTES ? key : null;
+}
+
+function decrypt(sealed: Buffer, context: string, key: Buffer): Buffer {
+  const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(1, 1 + IV_BYTES), { authTagLength: TAG_BYTES });
+  decipher.setAAD(Buffer.from(context, 'utf8'));
+  decipher.setAuthTag(sealed.subarray(1 + IV_BYTES, HEADER_BYTES));
+  return Buffer.concat([decipher.update(sealed.subarray(HEADER_BYTES)), decipher.final()]);
+}
+
+/**
  * AES-256-GCM com o contexto autenticado: o conteúdo de uma empresa ou filial, copiado para
  * outra linha do banco, não abre.
  * Formato: versão (1 byte) + IV (12) + tag (16) + conteúdo.
@@ -36,17 +53,18 @@ export function open(sealed: Buffer, context: string): Buffer {
   if (sealed.length < HEADER_BYTES || sealed[0] !== VERSION) {
     throw new AppError('FA915');
   }
-  const decipher = createDecipheriv(
-    'aes-256-gcm',
-    encryptionKey(),
-    sealed.subarray(1, 1 + IV_BYTES),
-    { authTagLength: TAG_BYTES },
-  );
-  decipher.setAAD(Buffer.from(context, 'utf8'));
-  decipher.setAuthTag(sealed.subarray(1 + IV_BYTES, HEADER_BYTES));
+  const key = encryptionKey();
   try {
-    return Buffer.concat([decipher.update(sealed.subarray(HEADER_BYTES)), decipher.final()]);
+    return decrypt(sealed, context, key);
   } catch (cause) {
+    const previous = previousKey();
+    if (previous) {
+      try {
+        return decrypt(sealed, context, previous);
+      } catch {
+        // Nem a chave atual nem a anterior abrem: o erro é o mesmo de sempre.
+      }
+    }
     throw new AppError('FA915', { cause });
   }
 }

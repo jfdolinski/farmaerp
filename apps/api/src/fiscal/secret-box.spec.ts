@@ -41,6 +41,27 @@ describe('guarda de segredos', () => {
     expect(code(() => open(sealed, 'c'))).toBe('FA915');
   });
 
+  it('com a chave anterior configurada, abre o que foi guardado antes da troca e grava com a nova', () => {
+    const before = seal(Buffer.from('antes'), 'c');
+    const oldKey = process.env.FISCAL_ENCRYPTION_KEY;
+    process.env.FISCAL_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+    try {
+      expect(code(() => open(before, 'c'))).toBe('FA915');
+      process.env.FISCAL_ENCRYPTION_KEY_PREVIOUS = oldKey;
+      expect(open(before, 'c').toString()).toBe('antes');
+      // O contexto continua valendo com a chave anterior.
+      expect(code(() => open(before, 'outro'))).toBe('FA915');
+      // O que é gravado agora usa só a chave nova: sem a anterior, continua abrindo.
+      const after = seal(Buffer.from('depois'), 'c');
+      delete process.env.FISCAL_ENCRYPTION_KEY_PREVIOUS;
+      expect(open(after, 'c').toString()).toBe('depois');
+      process.env.FISCAL_ENCRYPTION_KEY_PREVIOUS = 'curta';
+      expect(code(() => open(before, 'c'))).toBe('FA915');
+    } finally {
+      delete process.env.FISCAL_ENCRYPTION_KEY_PREVIOUS;
+    }
+  });
+
   it.each([[undefined], [''], ['curta']])('chave ausente ou inválida (%j) dá FA915', (value) => {
     if (value === undefined) delete process.env.FISCAL_ENCRYPTION_KEY;
     else process.env.FISCAL_ENCRYPTION_KEY = value;
