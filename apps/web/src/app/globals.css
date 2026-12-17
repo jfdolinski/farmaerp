@@ -217,6 +217,13 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* Menu lateral recolhido: o conteúdo ganha a largura (só em tela larga). */
+@media (min-width: 901px) {
+  html[data-menu="collapsed"] {
+    --sidebar-width: 64px;
+  }
+}
+
 /* A etiqueta de homologação fica logo abaixo do logotipo; o menu lateral abre espaço para ela. */
 @media (min-width: 901px) {
   body:has([data-env-banner]) [data-shell-nav] {
