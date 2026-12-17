@@ -73,6 +73,35 @@ export async function createProduct(
   redirect(`/produtos/${result.data.id}`);
 }
 
+interface CloneResult {
+  id: string;
+  barcodeInternal: boolean;
+  pricesSkipped: boolean;
+  rulesSkipped: boolean;
+}
+
+/** Clona o cadastro e abre o produto novo, com o aviso do que falta (código de barras, preços, regras). */
+export async function cloneProduct(
+  _previous: ProductFormState,
+  form: FormData,
+): Promise<ProductFormState> {
+  const id = encodeURIComponent(text(form, "id"));
+  const barcode = optional(form, "barcode");
+  const result = await apiFetch<CloneResult>(`/admin/products/${id}/clone`, {
+    method: "POST",
+    body: {
+      displayName: text(form, "displayName"),
+      barcode,
+      barcodeIsInternal: barcode ? checked(form, "barcodeIsInternal") : null,
+    },
+  });
+  if (!result.ok) return handleFailure(result.error, `/produtos/${id}`);
+  const notice = new URLSearchParams({ clonado: result.data.barcodeInternal ? "interno" : "1" });
+  if (result.data.pricesSkipped) notice.set("semPrecos", "1");
+  if (result.data.rulesSkipped) notice.set("semRegras", "1");
+  redirect(`/produtos/${encodeURIComponent(result.data.id)}?${notice.toString()}`);
+}
+
 export async function updateProduct(
   _previous: ProductFormState,
   form: FormData,

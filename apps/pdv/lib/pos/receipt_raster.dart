@@ -82,7 +82,47 @@ Future<MonoImage> renderQrBlock(ReceiptLine block, {int? width}) async {
     canvas.drawParagraph(paragraph, ui.Offset(textLeft.toDouble(), y));
     y += paragraph.height;
   }
+  return _mono(recorder, width, height);
+}
 
+/// Lado do QR Code sozinho (o do cupom do Pix): até 300 pontos (uns 37 mm), sempre um número inteiro
+/// de pontos por módulo, para o celular ler mesmo o código longo do Pix.
+const _bigQrDots = 300;
+
+/// QR Code sozinho, grande e centralizado na bobina, como imagem de 1 bit.
+Future<MonoImage> renderQrImage(String text, {int? width}) async {
+  width ??= receiptDots;
+  final qr = Barcode.qrCode(errorCorrectLevel: BarcodeQRCorrectionLevel.medium);
+  // Módulos por lado: cada barra tem a altura de um módulo.
+  final probe = qr.make(text, width: 1000, height: 1000, drawText: false).whereType<BarcodeBar>().first;
+  final modules = (1000 / probe.height).round();
+  final room = width - 2 * _margin;
+  final scale = (_bigQrDots < room ? _bigQrDots : room) ~/ modules;
+  final side = modules * (scale < 1 ? 1 : scale);
+  final height = side + 16;
+  final left = ((width - side) ~/ 2).toDouble();
+  const top = 8.0;
+
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawRect(ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+  final black = ui.Paint()
+    ..color = const ui.Color(0xFF000000)
+    ..isAntiAlias = false;
+  for (final element in qr.make(text, width: side.toDouble(), height: side.toDouble(), drawText: false)) {
+    if (element is BarcodeBar && element.black) {
+      canvas.drawRect(
+        ui.Rect.fromLTRB((left + element.left).roundToDouble(), (top + element.top).roundToDouble(),
+            (left + element.left + element.width).roundToDouble(), (top + element.top + element.height).roundToDouble()),
+        black,
+      );
+    }
+  }
+  return _mono(recorder, width, height);
+}
+
+/// O desenho como imagem de 1 bit.
+Future<MonoImage> _mono(ui.PictureRecorder recorder, int width, int height) async {
   final image = await recorder.endRecording().toImage(width, height);
   final rgba = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
   image.dispose();
@@ -99,11 +139,11 @@ Future<MonoImage> renderQrBlock(ReceiptLine block, {int? width}) async {
   return MonoImage(width: width, height: height, bits: bits);
 }
 
-/// ESC/POS do comprovante com o bloco do QR (texto ao lado) já em imagem.
+/// ESC/POS do comprovante com o QR Code (com o texto ao lado ou sozinho) já em imagem.
 Future<Uint8List> escPosWithImages(List<ReceiptLine> lines) async {
   final images = <int, MonoImage>{
     for (final (index, line) in lines.indexed)
-      if (line.qr && line.side.isNotEmpty) index: await renderQrBlock(line),
+      if (line.qr) index: line.side.isNotEmpty ? await renderQrBlock(line) : await renderQrImage(line.text),
   };
   return encodeEscPos(lines, images: images);
 }
