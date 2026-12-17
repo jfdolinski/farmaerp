@@ -75,9 +75,16 @@ BEGIN
   SELECT * INTO v_item FROM public.catalog_product cp WHERE cp.id = v_source.catalog_product_id AND cp.deleted_at IS NULL;
   IF v_item.id IS NOT NULL THEN
     v_copy := app.catalog_copy_item(v_item.id, v_new.id, 'detached', NULL);
-    UPDATE public.catalog_product
-       SET ms_registration = NULL, external_details = external_details - 'sku'
-     WHERE id = v_copy;
+    UPDATE public.catalog_product SET ms_registration = NULL WHERE id = v_copy;
+    -- PMC do Catálogo: a cópia nasce com todas as linhas na mesma hora, e aí a mais nova de cada
+    -- estado e região deixaria de ser a que vale. Fica só a que vale na origem.
+    UPDATE public.catalog_product_pmc SET deleted_at = pg_catalog.now()
+     WHERE catalog_product_id = v_copy AND deleted_at IS NULL;
+    INSERT INTO public.catalog_product_pmc (catalog_product_id, state, pmc_region, value, factory_price)
+    SELECT DISTINCT ON (cm.state, cm.pmc_region) v_copy, cm.state, cm.pmc_region, cm.value, cm.factory_price
+      FROM public.catalog_product_pmc cm
+     WHERE cm.catalog_product_id = v_item.id AND cm.deleted_at IS NULL
+     ORDER BY cm.state, cm.pmc_region, cm.created_at DESC, cm.id DESC;
     PERFORM app.product_catalog_switch(v_new.id, v_copy);
   END IF;
   INSERT INTO public.product_catalog_event (
@@ -133,14 +140,22 @@ BEGIN
      WHERE cur.price IS NOT NULL
      ORDER BY cur.branch_id NULLS FIRST;
 
+    -- PMC da loja: só onde ele vale na origem (mais novo que o do Catálogo no mesmo estado e região);
+    -- no clone ele nasce depois da cópia do Catálogo e continua valendo.
     INSERT INTO public.product_pmc (economic_group_id, product_id, state, pmc_region, value, source)
     SELECT v_group, v_new.id, cur.state, cur.pmc_region, cur.value, cur.source
       FROM (
-        SELECT DISTINCT ON (pm.state, pm.pmc_region) pm.state, pm.pmc_region, pm.value, pm.source
+        SELECT DISTINCT ON (pm.state, pm.pmc_region) pm.state, pm.pmc_region, pm.value, pm.source, pm.created_at, pm.id
           FROM public.product_pmc pm
          WHERE pm.product_id = v_source.id AND pm.deleted_at IS NULL
          ORDER BY pm.state, pm.pmc_region, pm.created_at DESC, pm.id DESC
-      ) cur;
+      ) cur
+     WHERE NOT EXISTS (
+       SELECT 1 FROM public.catalog_product_pmc cm
+        WHERE cm.catalog_product_id = v_item.id AND cm.deleted_at IS NULL
+          AND cm.state = cur.state AND cm.pmc_region IS NOT DISTINCT FROM cur.pmc_region
+          AND (cm.created_at, cm.id) > (cur.created_at, cur.id)
+     );
 
     -- A margem, sem o custo de referência (o clone ainda não tem custo).
     INSERT INTO public.product_pricing (economic_group_id, product_id, branch_id, margin_percent, reason, user_id)

@@ -167,11 +167,11 @@ describe('clonar o produto', () => {
     const item = await one('SELECT * FROM catalog_product WHERE id = $1', [copy.catalog_product_id]);
     expect(item.id).not.toBe(src.itemId);
     expect(item).toMatchObject({ copy_kind: 'detached', copy_of: null, copy_product_id: result.id, ms_registration: null, controlled_class: 'C1', ncm: '30049099' });
-    expect(item.external_details).toEqual({ unit: 'CX' });
+    expect(item.external_details).toEqual({ sku: '999', unit: 'CX' });
     expect((await one('SELECT count(*)::int AS n FROM catalog_product_barcode WHERE catalog_product_id = $1', [item.id])).n).toBe(0);
     const taxOf = (productId) => asUser(a.admin, 'SELECT r.* FROM app.resolve_product_tax($1, $2) r', [productId, a.branch1.id]);
     expect(await taxOf(result.id)).toEqual(await taxOf(src.productId));
-    expect((await one('SELECT count(*)::int AS n FROM catalog_product_pmc WHERE catalog_product_id = $1', [item.id])).n).toBe(1);
+    expect((await one('SELECT count(*)::int AS n FROM catalog_product_pmc WHERE catalog_product_id = $1 AND deleted_at IS NULL', [item.id])).n).toBe(1);
     expect((await asUser(a.admin, 'SELECT app.product_catalog_state($1) AS s', [result.id]))[0].s.mode).toBe('detached');
 
     // Um código só: o interno, principal, com o código do produto novo.
@@ -211,6 +211,29 @@ describe('clonar o produto', () => {
     // A origem não mudou.
     expect((await one('SELECT catalog_product_id FROM product WHERE id = $1', [src.productId])).catalog_product_id).toBe(src.itemId);
     expect((await one('SELECT ms_registration FROM catalog_product WHERE id = $1', [src.itemId])).ms_registration).toBe('1234567890123');
+  });
+
+  it('o PMC e o preço fábrica que valem no clone são os mesmos da origem', async () => {
+    const src = await fullProduct();
+    // Na origem, o Catálogo trouxe depois um PMC mais novo (com preço fábrica) que passa o da loja em SP,
+    // e há PMC da loja só para a Zona Franca.
+    await ownerPool.query(
+      "INSERT INTO catalog_product_pmc (catalog_product_id, state, value, factory_price) VALUES ($1, 'SP', 21.3, 15.1), ($1, 'AM', 30, NULL)",
+      [src.itemId]);
+    await asUser(a.admin, 'SELECT app.add_product_pmc($1, $2, $3, $4)', [src.productId, 'AM', 'manaus_free_zone', 25]);
+    const result = await clone(a.admin, src.productId, { displayName: 'Clone PMC' });
+    const pmc = (productId, state, region) =>
+      one('SELECT app.effective_pmc($1, $2, $3) AS v, app.effective_factory_price($1, $2, $3) AS f', [productId, state, region]);
+    for (const [state, region] of [['SP', null], ['SP', 'free_trade_area'], ['AM', null], ['AM', 'manaus_free_zone']]) {
+      expect(await pmc(result.id, state, region), `${state} ${region}`).toEqual(await pmc(src.productId, state, region));
+    }
+    expect((await pmc(result.id, 'SP', null)).v).toBe('21.30');
+    // Só o PMC da loja que vale veio; o do Catálogo ficou com uma linha por estado.
+    expect(await all('SELECT state, pmc_region, value FROM product_pmc WHERE product_id = $1', [result.id]))
+      .toEqual([{ state: 'AM', pmc_region: 'manaus_free_zone', value: '25.00' }]);
+    const copyItem = (await one('SELECT catalog_product_id FROM product WHERE id = $1', [result.id])).catalog_product_id;
+    expect(await all('SELECT state, value FROM catalog_product_pmc WHERE catalog_product_id = $1 AND deleted_at IS NULL ORDER BY state', [copyItem]))
+      .toEqual([{ state: 'AM', value: '30.00' }, { state: 'SP', value: '21.30' }]);
   });
 
   it('produto sem Catálogo: copia fabricante e NCM próprios; usa o código de barras informado', async () => {

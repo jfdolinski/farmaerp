@@ -270,7 +270,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
           <Link href="/produtos">Voltar para produtos</Link>
         </div>
       </div>
-      {clonado && (
+      {clonado && product.cloned_from_id && (
         <div role="status" className={styles.card}>
           <p className={styles.success}>
             Produto clonado de {product.cloned_from_code} · {product.cloned_from_name}.
@@ -741,7 +741,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               trocado ou desfeito.
             </p>
             {catalogHistory.ok ? (
-              <CatalogAudit events={catalogHistory.data} />
+              <CatalogAudit
+                events={catalogHistory.data}
+                clonedFrom={product.cloned_from_id ? `${product.cloned_from_code ?? ""} · ${product.cloned_from_name ?? "produto excluído"}` : null}
+              />
             ) : (
               <ErrorNotice error={catalogHistory.error} />
             )}
