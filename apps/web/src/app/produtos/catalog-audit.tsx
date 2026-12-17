@@ -2,7 +2,7 @@ import styles from "../terminais/page.module.css";
 
 export interface CatalogEvent {
   id: string;
-  kind: "search" | "lookup" | "linked" | "changed" | "unlinked" | "refreshed" | "blocked" | "unblocked" | "detached";
+  kind: "search" | "lookup" | "linked" | "changed" | "unlinked" | "refreshed" | "blocked" | "unblocked" | "detached" | "cloned";
   source: "manual" | "barcode" | "import" | null;
   query: string | null;
   result_count: number | null;
@@ -59,6 +59,13 @@ function describe(event: CatalogEvent): { what: string; detail: string } {
       return { what: "Voltou a seguir o Catálogo", detail: event.catalog_name ?? "" };
     case "detached":
       return { what: "Desvinculado do Catálogo", detail: "Dados e tributação ficaram como próprios" };
+    case "cloned":
+      return {
+        what: "Cadastro clonado de outro produto",
+        detail: event.previous_catalog_name
+          ? `Dados e tributação de ${event.previous_catalog_name}, como próprios (sem códigos de barras e sem MS)`
+          : "Sem códigos de barras",
+      };
   }
 }
 
