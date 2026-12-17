@@ -22,6 +22,7 @@ export interface PaymentFormRow {
   updated_at: string;
   can_manage: boolean;
   pix: PixAccount[];
+  auto_print_check_coupon: boolean;
 }
 
 /** Conta que recebe o Pix por QR Code. Sem filial: a conta padrão de todas as filiais. */
@@ -101,6 +102,11 @@ export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow
           </label>
         )}
       </div>
+      <label className={styles.check}>
+        <input type="checkbox" name="auto_print_check_coupon" defaultChecked={row?.auto_print_check_coupon ?? false} />
+        Imprimir o cupom de conferência automaticamente (o caixa imprime o cupom de conferência ao finalizar a venda paga com
+        esta forma, além do comprovante)
+      </label>
       {kind === "pix" && (
         <label className={styles.check}>
           <input type="checkbox" checked={qrCode} onChange={(event) => setQrCode(event.target.checked)} />

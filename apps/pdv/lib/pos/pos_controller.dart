@@ -46,6 +46,7 @@ class CompletedSale {
     required this.lines,
     this.saleId,
     this.cashbackLines,
+    this.checkCouponLines,
   });
 
   final String code;
@@ -57,6 +58,10 @@ class CompletedSale {
 
   /// Cupom do cashback (o cliente ganhou ou usou), impresso à parte depois do comprovante.
   final List<ReceiptLine>? cashbackLines;
+
+  /// Cupom de conferência, impresso depois dos outros quando a venda foi paga com uma forma que pede
+  /// a impressão automática (cadastro da forma de pagamento na retaguarda).
+  final List<ReceiptLine>? checkCouponLines;
 }
 
 /// Produto sem estoque esperando a autorização do gerente (PDV sem internet há bastante tempo).
@@ -3730,6 +3735,10 @@ class PosController extends ChangeNotifier {
             )
           : null;
       saleCashback = null;
+      // Forma de pagamento que pede o cupom de conferência: montado aqui (a venda ainda não subiu).
+      final checkCouponLines = _autoCheckCoupon
+          ? buildSaleCheckCoupon(_checkCouponData(saleId: saleId, saleCode: draft.code, soldAt: now, document: document))
+          : null;
       lastSale = CompletedSale(
         code: draft.code,
         totalCents: cart.totalCents,
@@ -3737,6 +3746,7 @@ class PosController extends ChangeNotifier {
         lines: lines,
         saleId: saleId,
         cashbackLines: cashbackLines,
+        checkCouponLines: checkCouponLines,
       );
       lastSaleCanceled = false;
       logger?.info('Venda concluída', fields: {'sale_code': draft.code, 'items': cart.lines.length});
@@ -4114,7 +4124,8 @@ class PosController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
-      await _print(sale);
+      // A reimpressão repete o comprovante (e o cashback); o cupom de conferência sai pela consulta de vendas.
+      await _print(sale, checkCoupon: false);
     } finally {
       busy = false;
       notifyListeners();
@@ -4192,6 +4203,56 @@ class PosController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// A venda em andamento foi paga com uma forma que pede o cupom de conferência automático.
+  /// Pagamento sem forma cadastrada (o combinado na entrega, caixa antigo) não conta.
+  bool get _autoCheckCoupon {
+    final ids = {for (final payment in cart.payments) ?payment.formId};
+    return ids.isNotEmpty && database.paymentForms.any((form) => form.autoPrintCheckCoupon && ids.contains(form.id));
+  }
+
+  /// Os dados do cupom de conferência da venda que está sendo gravada, no formato que a central manda
+  /// na consulta de vendas (app.pdv_sale_check_coupon): a venda ainda não subiu. A taxa de entrega
+  /// fica fora (vem pela entrega).
+  Map<String, dynamic> _checkCouponData({
+    required String saleId,
+    required String saleCode,
+    required DateTime soldAt,
+    LocalNfce? document,
+  }) {
+    final fiscal = database.fiscal;
+    final seller = cart.seller;
+    return {
+      'sale_id': saleId,
+      'sale_code': saleCode,
+      'sold_at': soldAt.toUtc().toIso8601String(),
+      'company': fiscal?['company'],
+      'branch': fiscal?['branch'],
+      'terminal': {'number': terminalNumber()},
+      'document': document == null || !document.printable
+          ? null
+          : {'model': document.model, 'series': document.series, 'number': document.number, 'status': document.status},
+      'seller': seller == null ? null : {'code': seller.code, 'name': seller.name},
+      'invoice_document': cart.invoiceDocument,
+      'items': [
+        for (final (index, line) in cart.lines.indexed)
+          if (!line.deliveryFee)
+            {
+              'line': index + 1,
+              'product_id': line.product.id,
+              'product_code': line.product.code,
+              'product_name': line.product.name,
+              'quantity': line.quantityMilli / 1000,
+              'batch_number': line.product.controlledClass != null ? line.controlled?.batch?.number : line.batchNumber,
+              'scan_code': database.checkCouponScanCode(
+                productId: line.product.id,
+                productCode: line.product.code,
+                batchId: line.saleBatchId,
+              ),
+            },
+      ],
+    };
   }
 
   /// Busca na central o que imprimir da venda (reprint ou check-coupon). Devolve os dados ou o código do erro.
@@ -4332,10 +4393,11 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  Future<void> _print(CompletedSale sale) async {
+  Future<void> _print(CompletedSale sale, {bool checkCoupon = true}) async {
     try {
       await printer().print(sale.code, sale.lines);
       if (sale.cashbackLines case final cashback?) await printer().print('${sale.code}-cashback', cashback);
+      if (sale.checkCouponLines case final check? when checkCoupon) await printer().print('${sale.code}-conferencia', check);
     } on SharedPrintFallback catch (fallback) {
       // Servidor de impressão da loja fora: o comprovante ficou em PDF.
       logger?.warn('Servidor de impressão não imprimiu o comprovante', fields: {'error_code': fallback.code, 'sale_code': sale.code, 'err': '${fallback.cause}'});

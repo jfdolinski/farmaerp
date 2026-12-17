@@ -39,6 +39,7 @@ export async function savePaymentForm(_previous: PaymentFormState, form: FormDat
     kind: text(form, "kind"),
     card_brand: text(form, "card_brand"),
     asks_authorization: form.get("asks_authorization") === "on",
+    auto_print_check_coupon: form.get("auto_print_check_coupon") === "on",
     fee_percent: numberValue(text(form, "fee_percent")),
     settlement_days: numberValue(text(form, "settlement_days")),
     position: numberValue(text(form, "position")),

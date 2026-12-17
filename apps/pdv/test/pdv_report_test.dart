@@ -1,4 +1,5 @@
 import 'package:farmaerp_pdv/ui/pdv_report.dart';
+import 'package:farmaerp_pdv/ui/pdv_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -138,6 +139,106 @@ void main() {
     expect(checked, {0, 1});
     await tester.tap(find.byKey(const Key('pdv-table-check-all')));
     expect(all, [false]);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Cabeçalho fixo: rolando a lista para baixo, o nome das colunas fica no alto da área visível.
+  RenderPdvStickyHeading sticky(WidgetTester tester) => tester.renderObject<RenderPdvStickyHeading>(find.byType(PdvStickyHeading));
+  ScrollableState vertical(WidgetTester tester) => tester
+      .stateList<ScrollableState>(find.byType(Scrollable))
+      .firstWhere((state) => state.position.axis == Axis.vertical);
+
+  testWidgets('cabeçalho fixo na tabela que rola por dentro: fica no alto, alinhado, e o clique ordena e marca', (tester) async {
+    final all = <bool>[];
+    await show(
+      tester,
+      SizedBox(
+        width: 600,
+        height: 300,
+        child: PdvTable(
+          key: const Key('t'),
+          fill: true,
+          sortable: true,
+          title: 'Vendas',
+          empty: 'Nada',
+          columns: columns,
+          rows: rows(40),
+          checked: const {},
+          onCheck: (_) {},
+          onCheckAll: all.add,
+        ),
+      ),
+    );
+    // Sem rolar, o cabeçalho está no lugar dele.
+    expect(sticky(tester).headingShift, 0);
+    expect(sticky(tester).headingRect, isNull);
+    final headerLeft = tester.getTopLeft(find.byKey(const Key('pdv-table-check-all'))).dx;
+
+    vertical(tester).position.jumpTo(400);
+    await tester.pump();
+    final render = sticky(tester);
+    expect(render.headingShift, greaterThan(0));
+    // Preso no alto da área que rola, com a altura do cabeçalho e a largura da tabela.
+    final area = tester.getRect(find.byKey(const Key('pdv-table-vscroll')));
+    final heading = render.headingRect!;
+    final top = render.localToGlobal(heading.topLeft);
+    expect(top.dy, closeTo(area.top, 0.5));
+    expect(heading.height, closeTo(32, 1));
+    expect(heading.width, closeTo(render.size.width, 0.5));
+    // Desenha o fundo do cabeçalho por cima das linhas (as colunas são as do próprio cabeçalho).
+    expect(render, paints..rect(rect: heading, color: PdvColors.surface));
+
+    // O clique no cabeçalho preso vale como no cabeçalho: marcar todas e ordenar.
+    final y = top.dy + heading.height / 2;
+    await tester.tapAt(Offset(headerLeft + 12, y));
+    await tester.pump();
+    expect(all, [true]);
+    await tester.tapAt(Offset(tester.getCenter(find.text('COLUNA 1')).dx, y));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DataTable>(find.byType(DataTable)).sortColumnIndex, 2); // a de marcar vem antes
+
+    // Rolando para o lado, o cabeçalho preso acompanha as colunas.
+    final horizontal = tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .firstWhere((state) => state.position.axis == Axis.horizontal);
+    horizontal.position.jumpTo(200);
+    await tester.pump();
+    expect(sticky(tester).headingShift, greaterThan(0));
+    expect(tester.getTopLeft(find.byKey(const Key('pdv-table-check-all'))).dx, closeTo(headerLeft - 200, 0.5));
+
+    // De volta ao alto, o cabeçalho volta ao lugar.
+    vertical(tester).position.jumpTo(0);
+    await tester.pump();
+    expect(sticky(tester).headingShift, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cabeçalho fixo na tabela que cresce: rolando a tela, fica no alto até a tabela acabar', (tester) async {
+    await show(
+      tester,
+      SingleChildScrollView(
+        child: Column(
+          children: [
+            const SizedBox(height: 200),
+            PdvTable(key: const Key('t'), title: 'Itens', empty: 'Nada', columns: const ['Produto', 'Qtd.'], rows: [
+              for (var r = 0; r < 30; r += 1) ['Produto $r', '$r'],
+            ]),
+            const SizedBox(height: 1200),
+          ],
+        ),
+      ),
+    );
+    final page = vertical(tester);
+    page.position.jumpTo(400);
+    await tester.pump();
+    final render = sticky(tester);
+    expect(render.headingShift, greaterThan(0));
+    expect(render.localToGlobal(render.headingRect!.topLeft).dy, closeTo(0, 0.5));
+    // Passada a tabela inteira, o cabeçalho para na última linha (não sai da tabela).
+    page.position.jumpTo(1300);
+    await tester.pump();
+    final end = sticky(tester);
+    expect(end.headingRect!.bottom, lessThanOrEqualTo(end.size.height + 0.5));
     expect(tester.takeException(), isNull);
   });
 }

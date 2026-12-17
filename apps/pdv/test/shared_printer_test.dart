@@ -120,7 +120,8 @@ void main() {
       database.setSetting(printerSetting, sharedPrinterValue);
       database.setSetting(printerColumnsSetting, '42');
       applyReceiptWidth(database);
-      expect(receiptWidth, 42);
+      expect(receiptPrinterWidth, 42);
+      expect(receiptWidth, 40); // dentro da borda
       setReceiptWidth(48);
       final printer = configuredPrinter(database, folder, secrets: store);
       expect(printer, isA<SharedReceiptPrinter>());

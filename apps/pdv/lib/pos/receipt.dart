@@ -17,12 +17,22 @@ const receiptWidthChoices = [48, 42];
 
 int _receiptWidth = 48;
 
-/// Colunas da bobina em fonte normal, conforme a impressora deste terminal.
-int get receiptWidth => _receiptWidth;
+/// Colunas da impressora na fonte normal (48 ou 42), como configurado no terminal: a largura inteira
+/// da bobina, com a borda.
+int get receiptPrinterWidth => _receiptWidth;
 
-/// Colunas na letra menor (fonte B da térmica): 64 na bobina de 48 colunas, 56 na de 42. Linha
-/// maior que [receiptWidth] sai nela, inteira: o comprovante nunca quebra uma linha para caber.
-int get receiptSmallWidth => _receiptWidth * 4 ~/ 3;
+/// Borda branca dos dois lados do cupom, em colunas de cada fonte: 1 na normal (12 pontos), 2 na
+/// menor (18 pontos) e 1 na grande (24 pontos). Na térmica, a linha alinhada à esquerda começa
+/// depois dela; a centralizada já sobra dos dois lados, porque nunca passa da largura útil.
+const receiptMarginColumns = 1;
+const receiptSmallMarginColumns = 2;
+
+/// Colunas úteis na fonte normal (dentro da borda): 46 na bobina de 48 colunas, 40 na de 42.
+int get receiptWidth => _receiptWidth - 2 * receiptMarginColumns;
+
+/// Colunas úteis na letra menor (fonte B da térmica): 60 na bobina de 48 colunas, 52 na de 42.
+/// Linha maior que [receiptWidth] sai nela, inteira: o comprovante nunca quebra uma linha para caber.
+int get receiptSmallWidth => _receiptWidth * 4 ~/ 3 - 2 * receiptSmallMarginColumns;
 
 /// Ajusta o comprovante à largura da impressora. Valor fora de [receiptWidthChoices] vira 48.
 void setReceiptWidth(int columns) => _receiptWidth = receiptWidthChoices.contains(columns) ? columns : 48;
@@ -66,8 +76,9 @@ class ReceiptLine {
   bool get small => !qr && !barcode && !large && text.length > receiptWidth;
 }
 
-/// Colunas na letra grande ([ReceiptLine.large]): metade da fonte normal.
-int get receiptLargeWidth => _receiptWidth ~/ 2;
+/// Colunas úteis na letra grande ([ReceiptLine.large], o dobro da normal): 22 na bobina de 48
+/// colunas, 19 na de 42 (borda de 24 pontos dos dois lados).
+int get receiptLargeWidth => (_receiptWidth - 4 * receiptMarginColumns) ~/ 2;
 
 /// Todos os textos do comprovante, inclusive os do lado do QR Code (para conferir e testar). O código
 /// de barras sem texto embaixo não entra (ele não aparece no papel).
@@ -796,9 +807,12 @@ Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = co
   void text(ReceiptLine line) {
     bytes.add([0x1B, 0x61, line.center ? 1 : 0]); // ESC a: alinhamento
     bytes.add([0x1B, 0x45, line.bold ? 1 : 0]); // ESC E: negrito
-    bytes.add([0x1B, 0x4D, line.small ? 1 : 0]); // ESC M: fonte A (48 ou 42 colunas) ou B (64 ou 56)
+    bytes.add([0x1B, 0x4D, line.small ? 1 : 0]); // ESC M: fonte A (46 ou 40 colunas úteis) ou B (60 ou 52)
     bytes.add([0x1D, 0x21, line.large ? 0x11 : 0x00]); // GS !: dobro da largura e da altura
-    bytes.add([0x1D, 0x42, line.inverse ? 1 : 0]); // GS B: letra branca no fundo preto
+    // Borda da esquerda: espaços na fonte da linha, sempre em branco (a letra invertida vem depois).
+    bytes.add([0x1D, 0x42, 0]);
+    if (!line.center) bytes.add(List.filled(line.small ? receiptSmallMarginColumns : receiptMarginColumns, 0x20));
+    if (line.inverse) bytes.add([0x1D, 0x42, 1]); // GS B: letra branca no fundo preto
     final max = line.large ? receiptLargeWidth : receiptSmallWidth;
     final content = line.text.length > max ? line.text.substring(0, max) : line.text;
     for (final char in content.split('')) {
@@ -851,8 +865,11 @@ Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = co
   return bytes.toBytes();
 }
 
-/// Tamanho da letra do PDF: as 48 colunas cabem na largura útil da bobina de 80 mm.
-const _pdfFontSize = 7.0;
+/// Tamanho da letra do PDF: um ponto menor que o de antes (7 pt).
+const _pdfFontSize = 6.0;
+
+/// Borda branca do PDF dos dois lados da bobina.
+const _pdfMargin = 6 * PdfPageFormat.mm;
 
 /// Salva o comprovante em PDF, para testar sem impressora ou guardar a segunda via.
 class PdfReceiptPrinter implements ReceiptPrinter {
@@ -872,9 +889,11 @@ class PdfReceiptPrinter implements ReceiptPrinter {
     final font = pw.Font.courier();
     final bold = pw.Font.courierBold();
     document.addPage(pw.Page(
-      // Bobina de 80 mm com a altura do conteúdo (sem sobra). As 48 colunas cabem na largura: Courier
-      // tem 0,6 do tamanho da fonte por caractere (48 × 0,6 × 7 pt = 201,6 pt de 209,8 pt úteis).
-      pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, double.infinity, marginAll: 3 * PdfPageFormat.mm),
+      // Bobina de 80 mm com a altura do conteúdo (sem sobra) e a borda dos dois lados. As 46 colunas
+      // úteis cabem na largura: Courier tem 0,6 do tamanho da fonte por caractere (46 × 0,6 × 6 pt =
+      // 165,6 pt de 192,8 pt úteis).
+      pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, double.infinity,
+          marginTop: 3 * PdfPageFormat.mm, marginBottom: 3 * PdfPageFormat.mm, marginLeft: _pdfMargin, marginRight: _pdfMargin),
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
@@ -928,7 +947,7 @@ class PdfReceiptPrinter implements ReceiptPrinter {
 }
 
 /// Largura útil da bobina no PDF (80 mm menos as margens) e a da coluna ao lado do QR Code.
-const _pdfWidth = 74 * PdfPageFormat.mm;
+const _pdfWidth = 80 * PdfPageFormat.mm - 2 * _pdfMargin;
 const _pdfSideWidth = _pdfWidth - 27 * PdfPageFormat.mm;
 
 /// Linha de texto do PDF: nunca quebra; a que não cabe diminui a letra até caber na largura

@@ -282,36 +282,39 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   Widget _filters() {
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.enter): _search},
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 10,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [_field(_fromDate, 'De', const Key('sales-from-date')), _field(_fromTime, 'Hora', const Key('sales-from-time'), date: false)],
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [_field(_toDate, 'Até', const Key('sales-to-date')), _field(_toTime, 'Hora', const Key('sales-to-time'), date: false)],
-          ),
-          _chips('Tipo', saleTypeLabels, _types, 'sales-type'),
-          _chips('Situação', saleStatusFilters, _statuses, 'sales-status'),
-          FilterChip(
-            key: const Key('sales-all-branches'),
-            label: const Text('Todas as lojas'),
-            selected: _allBranches,
-            onSelected: (on) => setState(() => _allBranches = on),
-          ),
-          FilledButton.icon(
-            key: const Key('sales-search'),
-            onPressed: _loading ? null : _search,
-            icon: const Icon(Icons.search),
-            label: const Text('Buscar'),
-          ),
-        ],
+      // Filtros na mesma letra da tabela de vendas embaixo.
+      child: PdvTableFilters(
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [_field(_fromDate, 'De', const Key('sales-from-date')), _field(_fromTime, 'Hora', const Key('sales-from-time'), date: false)],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [_field(_toDate, 'Até', const Key('sales-to-date')), _field(_toTime, 'Hora', const Key('sales-to-time'), date: false)],
+            ),
+            _chips('Tipo', saleTypeLabels, _types, 'sales-type'),
+            _chips('Situação', saleStatusFilters, _statuses, 'sales-status'),
+            FilterChip(
+              key: const Key('sales-all-branches'),
+              label: const Text('Todas as lojas'),
+              selected: _allBranches,
+              onSelected: (on) => setState(() => _allBranches = on),
+            ),
+            FilledButton.icon(
+              key: const Key('sales-search'),
+              onPressed: _loading ? null : _search,
+              icon: const Icon(Icons.search),
+              label: const Text('Buscar'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -948,6 +948,7 @@ class LocalPaymentForm {
     this.pixKey,
     this.pixName,
     this.pixCity,
+    this.autoPrintCheckCoupon = false,
   });
 
   factory LocalPaymentForm.fromJson(String id, Map<String, dynamic> data) => LocalPaymentForm(
@@ -960,6 +961,7 @@ class LocalPaymentForm {
     pixKey: data['pix_key'] as String?,
     pixName: data['pix_name'] as String?,
     pixCity: data['pix_city'] as String?,
+    autoPrintCheckCoupon: data['auto_print_check_coupon'] == true,
   );
 
   final String id;
@@ -973,6 +975,9 @@ class LocalPaymentForm {
   final String? pixKey;
   final String? pixName;
   final String? pixCity;
+
+  /// A venda paga com esta forma imprime também o cupom de conferência, sozinha, ao finalizar.
+  final bool autoPrintCheckCoupon;
 
   bool get pixQrCode => kind == 'pix' && pixKey != null && pixName != null && pixCity != null;
 }
@@ -2824,6 +2829,25 @@ class LocalDatabase {
       gtin: gtin != null && RegExp(r'^(\d{8}|\d{12,14})$').hasMatch(gtin) ? gtin : null,
       tax: tax.isEmpty ? null : (jsonDecode(tax.first['data'] as String) as Map).cast<String, dynamic>(),
     );
+  }
+
+  /// Código que o caixa lê para repor o item no cupom de conferência, pela mesma regra da central
+  /// (app.pdv_sale_check_coupon): o código do lote (29…) quando o lote é desta loja e tem saldo; senão
+  /// o código de barras do produto (só números, da unidade); senão o código interno.
+  String checkCouponScanCode({required String productId, required int productCode, String? batchId}) {
+    if (batchId != null) {
+      final batch = _db.select(
+        'SELECT barcode FROM stock_batch WHERE id = ? AND barcode IS NOT NULL AND quantity_milli <> 0',
+        [uuidBytes(batchId)],
+      );
+      if (batch.isNotEmpty) return batch.first['barcode'] as String;
+    }
+    final barcode = _db.select(
+      "SELECT code FROM product_barcode WHERE product_id = ? AND code NOT GLOB '*[^0-9]*' AND code <> '' "
+      'AND (fraction_milli IS NULL OR fraction_milli = 1000) ORDER BY is_primary DESC, code LIMIT 1',
+      [uuidBytes(productId)],
+    );
+    return barcode.isEmpty ? '$productCode' : barcode.first['code'] as String;
   }
 
   /// NFC-e desligada na filial: o caixa não guarda mais o certificado.

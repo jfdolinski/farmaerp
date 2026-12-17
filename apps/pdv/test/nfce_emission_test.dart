@@ -19,6 +19,7 @@ import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/sale_search_dialog.dart';
 import 'package:farmaerp_pdv/ui/caps.dart' show caps;
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
+import 'package:farmaerp_pdv/ui/pdv_report.dart' show pdvTableFontSize;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'pos_test.dart' show FakePrinter, hashFor;
@@ -549,7 +550,7 @@ void main() {
       expect(again, containsAll(['Farmácia Demonstração', '2ª via (reimpressão)', 'DANFE NFC-e - Documento Auxiliar da Nota Fiscal']));
       expect(again, contains(startsWith('# CÓD DESCRIÇÃO')));
       // Em homologação o primeiro item da nota leva o nome exigido pela Sefaz (a 2ª via lê o XML).
-      expect(again, contains('1 1   NOTA FISCAL...          1 12,90      12,90'));
+      expect(again, contains('1 1   NOTA FISCAL...        1 12,90      12,90'));
       expect(again, contains(allOf(startsWith('TOTAL'), endsWith(r'R$ 12,90'))));
       expect(again, contains(allOf(startsWith('Dinheiro'), endsWith(r'R$ 20,00'))));
       expect(again, contains(allOf(startsWith('Troco'), endsWith(r'R$ 7,10'))));
@@ -656,6 +657,19 @@ void main() {
       expect(find.byKey(Key('sales-row-$saleId')), findsOneWidget);
       expect(find.text('CAIXA 2'), findsOneWidget);
       expect(find.byKey(const Key('sales-detail')), findsNothing);
+      // Os filtros na mesma letra da grade de vendas embaixo.
+      double? fieldSize(String key) =>
+          tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).style.fontSize;
+      double? labelSize(String key) =>
+          tester.widget<RichText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(RichText)).last).text.style?.fontSize; // o último: o texto (o ícone vem antes)
+      final grid = tester.widget<DataTable>(find.descendant(of: find.byKey(const Key('sales-table')), matching: find.byType(DataTable)));
+      expect(grid.dataTextStyle!.fontSize, pdvTableFontSize);
+      for (final key in ['sales-from-date', 'sales-from-time', 'sales-to-date', 'sales-to-time']) {
+        expect(fieldSize(key), pdvTableFontSize, reason: key);
+      }
+      for (final key in ['sales-type-nfce', 'sales-status-canceled', 'sales-all-branches', 'sales-search']) {
+        expect(labelSize(key), pdvTableFontSize, reason: key);
+      }
 
       // Filtros de tipo e situação vão juntos.
       await tester.tap(find.byKey(const Key('sales-type-nfce')));
