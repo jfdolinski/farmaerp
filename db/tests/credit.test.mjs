@@ -240,9 +240,10 @@ describe('crediário na retaguarda', () => {
     await expect(call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ late_fee_percent: 2.5 })]))
       .rejects.toSatisfy(hasCode('FA837'));
     await call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ max_installments: 6, due_mode: 'days' })]);
-    // O bloqueio por atraso não tem teto: a filial define (só precisa ser de 1 dia para cima).
+    // O bloqueio por atraso não tem teto: a filial define; 0 desliga o bloqueio.
     await call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ block_after_days: 720 })]);
-    await expect(call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ block_after_days: 0 })]))
+    await call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ block_after_days: 0 })]);
+    await expect(call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ block_after_days: -1 })]))
       .rejects.toSatisfy(hasCode('FA837'));
     await call(a.admin, 'SELECT app.set_credit_policy($1, $2::jsonb)', [a.branch2.id, JSON.stringify({ block_after_days: 10 })]);
     const rows = await call(a.admin, 'SELECT * FROM app.list_credit_policies()');

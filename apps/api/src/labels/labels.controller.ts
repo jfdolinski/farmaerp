@@ -46,7 +46,7 @@ async function refuse(request: Request): Promise<never> {
     request.resume();
     await finished(request).catch(() => undefined);
   }
-  throw new AppError('FA351');
+  throw new AppError('FA355');
 }
 
 /**
@@ -109,7 +109,7 @@ export class LabelsController {
       chunks.push(chunk);
     }
     const content = Buffer.concat(chunks);
-    if (content.length !== declared) throw new AppError('FA351');
+    if (content.length !== declared) throw new AppError('FA355');
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ data: unknown }>('SELECT app.save_label_image($1, $2, $3) AS data', [
         typeof name === 'string' ? name.slice(0, 200) : null,

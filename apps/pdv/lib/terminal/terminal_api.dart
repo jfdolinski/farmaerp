@@ -123,6 +123,16 @@ abstract class TerminalApi {
     required Map<String, Object?> data,
   });
 
+  /// Crediário do cliente pelo caixa (com internet): [kind] due_date, renegotiate ou debit. A central
+  /// confere a permissão de [operatorId] na filial do terminal. Devolve o cliente atualizado.
+  Future<PullItem> creditAction({
+    required String accessToken,
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    required Map<String, Object?> data,
+  });
+
   /// Taxa de entrega calculada pelo Flow (com internet): o valor da venda, à vista ('cash') ou a prazo
   /// ('term'), a forma da entrega e o endereço. Devolve {fee: "7.50"}; FA684 quando o Flow não calcula.
   Future<Map<String, dynamic>> deliveryFee({required String accessToken, required Map<String, Object?> data});
@@ -765,6 +775,22 @@ class HttpTerminalApi implements TerminalApi {
     final json = await _post(
       '/terminals/customers/${Uri.encodeComponent(customerId)}/contacts',
       {'operatorId': operatorId, 'kind': kind, 'contactId': contactId, 'data': data},
+      accessToken: accessToken,
+    );
+    return PullItem(type: 'customer', id: customerId, data: json);
+  }
+
+  @override
+  Future<PullItem> creditAction({
+    required String accessToken,
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    required Map<String, Object?> data,
+  }) async {
+    final json = await _post(
+      '/terminals/customers/${Uri.encodeComponent(customerId)}/credit',
+      {'operatorId': operatorId, 'kind': kind, 'data': data},
       accessToken: accessToken,
     );
     return PullItem(type: 'customer', id: customerId, data: json);

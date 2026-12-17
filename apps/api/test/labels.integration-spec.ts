@@ -93,9 +93,9 @@ describe('etiquetas contra o banco real', () => {
     await call('put', `/admin/label-templates/${created.id as string}`).send({ ...data, isActive: false, elements: [] }).expect(200);
     expect(await find()).toMatchObject({ is_active: false, elements: [] });
 
-    expect(codeOf(await call('post', '/admin/label-templates').send(sheet({ name: data.name })).expect(409))).toBe('FA349');
-    expect(codeOf(await call('post', '/admin/label-templates').send(sheet({ columns: 4 })).expect(422))).toBe('FA350');
-    expect(codeOf(await call('post', '/admin/label-templates').send(sheet({ elements: [{ type: 'text', x: 0, y: 0, w: 5, h: 5 }] })).expect(422))).toBe('FA348');
+    expect(codeOf(await call('post', '/admin/label-templates').send(sheet({ name: data.name })).expect(409))).toBe('FA353');
+    expect(codeOf(await call('post', '/admin/label-templates').send(sheet({ columns: 4 })).expect(422))).toBe('FA354');
+    expect(codeOf(await call('post', '/admin/label-templates').send(sheet({ elements: [{ type: 'text', x: 0, y: 0, w: 5, h: 5 }] })).expect(422))).toBe('FA352');
     expect(codeOf(await call('post', '/admin/label-templates').send([]).expect(422))).toBe('FA005');
     expect(codeOf(await call('put', '/admin/label-templates/x').send(data).expect(422))).toBe('FA005');
     expect(codeOf(await call('put', '/admin/label-templates/019a0000-0000-7000-8000-00000000ffff').send(data).expect(404))).toBe('FA006');
@@ -128,10 +128,10 @@ describe('etiquetas contra o banco real', () => {
     expect(codeOf(await call('get', `/admin/label-images/${image.id as string}`, OPERATOR).expect(403))).toBe('FA002');
     expect(codeOf(await call('get', '/admin/label-images/019a0000-0000-7000-8000-00000000ffff').expect(404))).toBe('FA006');
 
-    expect(codeOf(await sendImage(content, 'image/gif').expect(422))).toBe('FA351');
-    expect(codeOf(await sendImage(Buffer.alloc(10, 1)).expect(422))).toBe('FA351');
-    expect(codeOf(await sendImage(Buffer.alloc(1024 * 1024 + 1, 1)).expect(422))).toBe('FA351');
-    expect(codeOf(await sendImage(png(), 'image/jpeg').expect(422))).toBe('FA351');
+    expect(codeOf(await sendImage(content, 'image/gif').expect(422))).toBe('FA355');
+    expect(codeOf(await sendImage(Buffer.alloc(10, 1)).expect(422))).toBe('FA355');
+    expect(codeOf(await sendImage(Buffer.alloc(1024 * 1024 + 1, 1)).expect(422))).toBe('FA355');
+    expect(codeOf(await sendImage(png(), 'image/jpeg').expect(422))).toBe('FA355');
     expect(codeOf(await sendImage(png(), 'image/png', MANAGER).expect(403))).toBe('FA002');
 
     const created = (await call('post', '/admin/label-templates')

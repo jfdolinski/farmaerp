@@ -1,6 +1,8 @@
+import 'package:farmaerp_pdv/customers/customer_service.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/credit.dart';
+import 'package:farmaerp_pdv/pos/credit_edit_dialogs.dart';
 import 'package:farmaerp_pdv/pos/credit_receipt.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
@@ -25,8 +27,8 @@ const dependentId = '019a0000-0000-7000-8000-000000000033';
 final synced = DateTime.utc(2026, 11, 24, 13);
 late String pin;
 
-PullItem user(String id, int code, String name, Map<String, Object?> limits) => PullItem(type: 'user', id: id, data: {
-  'code': code, 'name': name, 'is_admin': false, 'roles': const [], 'permissions': const ['sales.sell', 'sales.return'],
+PullItem user(String id, int code, String name, Map<String, Object?> limits, {List<String> extra = const []}) => PullItem(type: 'user', id: id, data: {
+  'code': code, 'name': name, 'is_admin': false, 'roles': const [], 'permissions': ['sales.sell', 'sales.return', ...extra],
   'limits': limits, 'pin_hash': pin,
 });
 
@@ -62,7 +64,8 @@ LocalDatabase seeded(Map<String, Object?>? creditData) {
         'fixed_seller_id': operatorId,
       }),
       user(operatorId, 3, 'Operador Centro', const {'cash_withdrawal': 1000, 'credit_sale': 50}),
-      user(managerId, 2, 'Gerente Centro', const {'cash_withdrawal': 1000, 'credit_sale': 500}),
+      user(managerId, 2, 'Gerente Centro', const {'cash_withdrawal': 1000, 'credit_sale': 500},
+          extra: const ['credit.change_due', 'credit.renegotiate', 'credit.debit']),
       PullItem(type: 'product', id: dipirona, data: {
         'code': 1, 'name': 'Dipirona 500 mg', 'status': 'active', 'price': 10, 'fraction_quantity': 1, 'batch_required': false,
         'barcodes': [
@@ -459,6 +462,12 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('credit-figure-score')), matching: findText('660 · Bom')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('credit-figure-situation')), matching: findText('Atrasado 10 dias')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('credit-figure-birthday')), matching: findText('Em 6 dias')), findsOneWidget);
+    // Todas vêm marcadas (a pendente não conta); o botão desmarca e marca todas.
+    expect(find.descendant(of: find.byKey(const Key('credit-figure-selected')), matching: findText(r'R$ 131,17')), findsOneWidget);
+    expect(findText('Desmarcar todas'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('credit-check-toggle')));
+    await tester.pump();
+    expect(findText('Marcar todas'), findsOneWidget);
     // Sem nada marcado, o F10 avisa.
     await tester.sendKeyEvent(LogicalKeyboardKey.f10);
     await tester.pumpAndSettle();
@@ -481,6 +490,128 @@ void main() {
     final sent = outbox('credit_payment').single;
     expect([sent['method'], sent['amount'], sent['installment_ids']], ['cash', 30.0, [i3]]);
     expect(controller.info, contains(r'Troco: R$ 20,00'));
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  test('bloqueio por atraso em 0 dias: desligado', () {
+    final policy = {'late_fee_percent': 2, 'monthly_interest_percent': 1, 'max_installments': 3, 'block_after_days': 0};
+    final account = CreditAccount.fromJson({...receivable(), 'policy': policy})!;
+    final summary = account.summary('2027-06-01');
+    expect(summary.overdueDays, greaterThan(100));
+    expect(summary.blockedByOverdue, isFalse);
+    final blocking = CreditAccount.fromJson(receivable())!.summary('2027-06-01');
+    expect(blocking.blockedByOverdue, isTrue);
+  });
+
+  test('ações do crediário no caixa: permissão, liberação, cliente da central e sem internet', () async {
+    start(receivable());
+    final service = CustomerService(api: api, database: database, accessToken: () async => 't');
+    controller = PosController(
+      database: database,
+      auth: PosAuth(database: database, clock: () => now),
+      printer: () => printer,
+      terminalNumber: () => 1,
+      clock: () => now,
+      customers: service,
+    );
+    await controller.login('3', '2468');
+    controller.openShift(10000);
+    expect(controller.canEditCredit, isTrue);
+    // O operador não tem a permissão: nem chega à central.
+    expect(await controller.creditAction(customerId: customerId, kind: 'debit', data: const {'amount': 10}), 'FA002');
+    expect(api.creditActions, isEmpty);
+    // Liberado pelo gerente: vai com o gerente como responsável; o cliente devolvido fica guardado.
+    final row = database.customerById(customerId)!;
+    final updated = Map<String, dynamic>.from(row)..remove('id');
+    updated['credit'] = {
+      ...receivable(),
+      'installments': [
+        ...(receivable()['installments']! as List),
+        state('019a0000-0000-7000-8000-000000000044', '019a0000-0000-7000-8000-000000000053', 1, '2026-12-24', 15),
+      ],
+    };
+    api.creditActionResult = updated;
+    final before = controller.creditCustomerInfo(customerId)!;
+    expect(await controller.creditAction(
+      customerId: customerId,
+      kind: 'debit',
+      data: const {'amount': 15, 'dueDate': '2026-12-24', 'reason': 'Taxa'},
+      authorizedBy: managerId,
+    ), isNull);
+    expect(api.creditActions.single, {
+      'customerId': customerId, 'operatorId': managerId, 'kind': 'debit',
+      'data': {'amount': 15, 'dueDate': '2026-12-24', 'reason': 'Taxa'},
+    });
+    final after = controller.creditCustomerInfo(customerId)!;
+    expect(identical(after, before), isFalse);
+    expect(after.account.installments, hasLength(4));
+    // Sem internet: aviso com o código do catálogo.
+    api.creditActionFailure = const ApiException('FA001');
+    expect(await controller.creditAction(customerId: customerId, kind: 'debit', data: const {}, authorizedBy: managerId), 'FA984');
+    expect(noticeCode(), 'FA984');
+  });
+
+  test('prévia do reparcelamento: centavo na primeira, um mês entre elas, fim do mês', () {
+    expect(renegotiationPlan(10001, 3, '2027-01-31'), [
+      (dueDate: '2027-01-31', cents: 3335),
+      (dueDate: '2027-02-28', cents: 3333),
+      (dueDate: '2027-03-31', cents: 3333),
+    ]);
+  });
+
+  testWidgets('tela: lançar débito com liberação do gerente; reparcelar mostra a prévia das marcadas', (tester) async {
+    start(receivable());
+    controller = PosController(
+      database: database,
+      auth: PosAuth(database: database, clock: () => now),
+      printer: () => printer,
+      terminalNumber: () => 1,
+      clock: () => now,
+      customers: CustomerService(api: api, database: database, accessToken: () async => 't'),
+    );
+    await tester.runAsync(() async {
+      await controller.login('3', '2468');
+      controller.openShift(10000);
+    });
+    identify();
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await tester.tap(find.byKey(const Key('credit-receipt-open')));
+    await tester.pumpAndSettle();
+    // Reparcelar: as três marcadas, R$ 131,17 hoje, em 2 parcelas mensais.
+    await tester.tap(find.byKey(const Key('credit-renegotiate')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('credit-renegotiate-dialog')), findsOneWidget);
+    expect(findText(r'3 parcelas marcadas: R$ 131,17 hoje, com multa e juros. Elas ficam como reparceladas.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('credit-renegotiate-count')), '2');
+    await tester.pump();
+    expect(find.byKey(const Key('credit-renegotiate-row-1')), findsOneWidget);
+    expect(tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('credit-renegotiate-amount-0')), matching: find.byType(EditableText))).controller.text, '65,59');
+    expect(tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('credit-renegotiate-due-1')), matching: find.byType(EditableText))).controller.text, '24/01/2027');
+    await tester.tap(findText('Cancelar').last);
+    await tester.pumpAndSettle();
+    // Débito: sem motivo, avisa; com motivo, o gerente libera e a central recebe.
+    await tester.tap(find.byKey(const Key('credit-debit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('credit-debit-amount')), '15,00');
+    await tester.tap(find.byKey(const Key('credit-debit-confirm')));
+    await tester.pump();
+    expect(find.byKey(const Key('credit-edit-error')), findsOneWidget);
+    expect(findTextContaining('FA302'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('credit-debit-reason')), 'Taxa de entrega');
+    await tester.tap(find.byKey(const Key('credit-debit-confirm')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('release-code')), '2');
+    await tester.enterText(find.byKey(const Key('release-pin')), '2468');
+    await tester.tap(find.byKey(const Key('release-confirm')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('credit-debit-dialog')), findsNothing);
+    expect(api.creditActions.single, {
+      'customerId': customerId, 'operatorId': managerId, 'kind': 'debit',
+      'data': {'amount': 15.0, 'dueDate': '2026-12-24', 'reason': 'TAXA DE ENTREGA'},
+    });
+    expect(find.byKey(const Key('credit-receipt-dialog')), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
 

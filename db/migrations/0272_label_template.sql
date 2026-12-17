@@ -238,7 +238,7 @@ BEGIN
      OR (p_data ? 'isActive' AND pg_catalog.jsonb_typeof(p_data -> 'isActive') <> 'boolean')
      OR pg_catalog.jsonb_typeof(COALESCE(p_data -> 'elements', '[]'::jsonb)) <> 'array'
      OR pg_catalog.jsonb_array_length(COALESCE(p_data -> 'elements', '[]'::jsonb)) > 80 THEN
-    RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA348', DETAIL = 'Nome, situação ou lista de elementos.';
+    RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA352', DETAIL = 'Nome, situação ou lista de elementos.';
   END IF;
   -- Medidas: número, dentro da faixa de cada coluna (as mesmas dos CHECK da tabela).
   FOR v_key, v_value IN
@@ -248,7 +248,7 @@ BEGIN
   LOOP
     IF v_value IS NULL OR v_value > 5000 OR v_value < 0
        OR (v_key IN ('columns', 'rows') AND v_value <> pg_catalog.trunc(v_value)) THEN
-      RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA348', DETAIL = pg_catalog.format('Medida %s.', v_key);
+      RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA352', DETAIL = pg_catalog.format('Medida %s.', v_key);
     END IF;
     v_n := v_n || pg_catalog.jsonb_build_object(v_key, pg_catalog.round(v_value, 2));
   END LOOP;
@@ -257,18 +257,18 @@ BEGIN
      OR (v_n ->> 'columns')::numeric NOT BETWEEN 1 AND 30 OR (v_n ->> 'rows')::numeric NOT BETWEEN 1 AND 100
      OR (v_n ->> 'labelWidth')::numeric NOT BETWEEN 5 AND 1000 OR (v_n ->> 'labelHeight')::numeric NOT BETWEEN 5 AND 2000
      OR (v_n ->> 'gapX')::numeric > 200 OR (v_n ->> 'gapY')::numeric > 200 THEN
-    RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA348', DETAIL = 'Medida fora da faixa.';
+    RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA352', DETAIL = 'Medida fora da faixa.';
   END IF;
   IF (v_n ->> 'marginLeft')::numeric + (v_n ->> 'columns')::numeric * (v_n ->> 'labelWidth')::numeric
        + ((v_n ->> 'columns')::numeric - 1) * (v_n ->> 'gapX')::numeric > (v_n ->> 'pageWidth')::numeric + 0.5
      OR (v_n ->> 'marginTop')::numeric + (v_n ->> 'rows')::numeric * (v_n ->> 'labelHeight')::numeric
        + ((v_n ->> 'rows')::numeric - 1) * (v_n ->> 'gapY')::numeric > (v_n ->> 'pageHeight')::numeric + 0.5 THEN
-    RAISE EXCEPTION 'As etiquetas não cabem na folha.' USING ERRCODE = 'FA350', DETAIL = 'Margens, colunas, linhas e espaços passam do tamanho da folha.';
+    RAISE EXCEPTION 'As etiquetas não cabem na folha.' USING ERRCODE = 'FA354', DETAIL = 'Margens, colunas, linhas e espaços passam do tamanho da folha.';
   END IF;
   FOR v_element IN SELECT e FROM pg_catalog.jsonb_array_elements(COALESCE(p_data -> 'elements', '[]'::jsonb)) AS e LOOP
     v_clean := app.label_element(v_element, (v_n ->> 'labelWidth')::numeric, (v_n ->> 'labelHeight')::numeric, v_group);
     IF v_clean IS NULL THEN
-      RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA348',
+      RAISE EXCEPTION 'Os dados do modelo de etiqueta são inválidos.' USING ERRCODE = 'FA352',
         DETAIL = pg_catalog.format('Elemento %s inválido ou fora da etiqueta.', pg_catalog.jsonb_array_length(v_elements) + 1);
     END IF;
     v_elements := v_elements || pg_catalog.jsonb_build_array(v_clean);
@@ -276,7 +276,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.label_template t
               WHERE t.economic_group_id = v_group AND t.deleted_at IS NULL
                 AND pg_catalog.lower(t.name) = pg_catalog.lower(v_name) AND t.id IS DISTINCT FROM p_id) THEN
-    RAISE EXCEPTION 'Já existe um modelo de etiqueta com este nome.' USING ERRCODE = 'FA349', DETAIL = 'Nome repetido no grupo.';
+    RAISE EXCEPTION 'Já existe um modelo de etiqueta com este nome.' USING ERRCODE = 'FA353', DETAIL = 'Nome repetido no grupo.';
   END IF;
   IF p_id IS NULL THEN
     INSERT INTO public.label_template
@@ -318,7 +318,7 @@ BEGIN
   END IF;
   IF p_mime IS NULL OR p_content IS NULL OR p_mime NOT IN ('image/jpeg', 'image/png', 'image/webp')
      OR pg_catalog.octet_length(p_content) NOT BETWEEN 64 AND 1048576 THEN
-    RAISE EXCEPTION 'A imagem da etiqueta é inválida.' USING ERRCODE = 'FA351', DETAIL = 'Tipo ou tamanho da imagem.';
+    RAISE EXCEPTION 'A imagem da etiqueta é inválida.' USING ERRCODE = 'FA355', DETAIL = 'Tipo ou tamanho da imagem.';
   END IF;
   v_digest := pg_catalog.encode(pg_catalog.sha256(p_content), 'hex');
   SELECT i.id INTO v_id FROM public.label_image i

@@ -44,7 +44,7 @@ const TYPE_NAMES: Record<ElementType, string> = {
 };
 const round = (value: number) => Math.round(value * 2) / 2;
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
-const localError = (message: string, action: string): ApiError => ({ code: "FA351", message, action, retryable: false, traceId: null });
+const localError = (message: string, action: string): ApiError => ({ code: "FA355", message, action, retryable: false, traceId: null });
 
 /** Reduz a imagem no navegador (lado maior até 1000 px) e mantém a transparência em PNG quando cabe em 1 MB. */
 async function prepare(file: File): Promise<Blob> {

@@ -87,22 +87,22 @@ describe('modelos de etiqueta', () => {
     await asUser(a.admin.id, async (client) => {
       const name = `Único ${tag()}`;
       const id = await save(client, null, sheet({ name }));
-      await expectCode(client, () => save(client, null, sheet({ name: name.toUpperCase() })), 'FA349');
+      await expectCode(client, () => save(client, null, sheet({ name: name.toUpperCase() })), 'FA353');
       // O próprio modelo pode ser gravado de novo com o mesmo nome.
       await save(client, id, sheet({ name }));
-      await expectCode(client, () => save(client, null, sheet({ name: '' })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ name: 'x'.repeat(61) })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ columns: 0 })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ columns: 2.5 })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ pageWidth: '210' })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ labelHeight: 2 })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ gapX: -1 })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ isActive: 'sim' })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ elements: {} })), 'FA348');
-      await expectCode(client, () => save(client, null, sheet({ elements: Array.from({ length: 81 }, () => ({ type: 'barcode', x: 0, y: 0, w: 10, h: 5 })) })), 'FA348');
+      await expectCode(client, () => save(client, null, sheet({ name: '' })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ name: 'x'.repeat(61) })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ columns: 0 })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ columns: 2.5 })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ pageWidth: '210' })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ labelHeight: 2 })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ gapX: -1 })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ isActive: 'sim' })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ elements: {} })), 'FA352');
+      await expectCode(client, () => save(client, null, sheet({ elements: Array.from({ length: 81 }, () => ({ type: 'barcode', x: 0, y: 0, w: 10, h: 5 })) })), 'FA352');
       // 4 colunas de 63,5 mm não cabem em 210 mm; 12 linhas de 25,4 mm não cabem em 297 mm.
-      await expectCode(client, () => save(client, null, sheet({ columns: 4 })), 'FA350');
-      await expectCode(client, () => save(client, null, sheet({ rows: 12 })), 'FA350');
+      await expectCode(client, () => save(client, null, sheet({ columns: 4 })), 'FA354');
+      await expectCode(client, () => save(client, null, sheet({ rows: 12 })), 'FA354');
       const bad = [
         { type: 'foto', x: 0, y: 0, w: 5, h: 5 },
         { type: 'text', x: 0, y: 0, w: 5, h: 5 },
@@ -124,7 +124,7 @@ describe('modelos de etiqueta', () => {
         'texto',
       ];
       for (const element of bad) {
-        await expectCode(client, () => save(client, null, sheet({ elements: [element] })), 'FA348');
+        await expectCode(client, () => save(client, null, sheet({ elements: [element] })), 'FA352');
       }
       await expectCode(client, () => save(client, '019a0000-0000-7000-8000-00000000ffff', sheet()), 'FA006');
     });
@@ -137,11 +137,11 @@ describe('modelos de etiqueta', () => {
       expect(first).toMatchObject({ name: 'Logo da loja', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
       expect((await saveImage(client, 'Outro nome', 'image/png', content)).id).toBe(first.id);
       expect((await saveImage(client, null, 'image/png', png())).name).toBe('Imagem');
-      await expectCode(client, () => saveImage(client, 'x', 'image/gif', content), 'FA351');
-      await expectCode(client, () => saveImage(client, 'x', 'image/png', Buffer.alloc(10, 1)), 'FA351');
-      await expectCode(client, () => saveImage(client, 'x', 'image/png', Buffer.alloc(1_048_577, 1)), 'FA351');
+      await expectCode(client, () => saveImage(client, 'x', 'image/gif', content), 'FA355');
+      await expectCode(client, () => saveImage(client, 'x', 'image/png', Buffer.alloc(10, 1)), 'FA355');
+      await expectCode(client, () => saveImage(client, 'x', 'image/png', Buffer.alloc(1_048_577, 1)), 'FA355');
       // Conteúdo que não é do tipo declarado é barrado pela tabela.
-      await expectCode(client, () => saveImage(client, 'x', 'image/jpeg', png()), 'FA351');
+      await expectCode(client, () => saveImage(client, 'x', 'image/jpeg', png()), 'FA355');
       const stored = (await client.query('SELECT * FROM app.label_image_content($1)', [first.id])).rows[0];
       expect(stored).toMatchObject({ mime: 'image/png', sha256: first.sha256 });
       expect(Buffer.compare(stored.content, content)).toBe(0);
@@ -176,7 +176,7 @@ describe('modelos de etiqueta', () => {
         expect((await list(client)).images.find((item) => item.id === image.id)).toBeUndefined();
         expect((await client.query('SELECT * FROM app.label_image_content($1)', [image.id])).rows).toEqual([]);
         await expectCode(client, () => save(client, id, sheet()), 'FA006');
-        await expectCode(client, () => save(client, null, sheet({ elements: [{ type: 'image', imageId: image.id, x: 0, y: 0, w: 10, h: 10 }] })), 'FA348');
+        await expectCode(client, () => save(client, null, sheet({ elements: [{ type: 'image', imageId: image.id, x: 0, y: 0, w: 10, h: 10 }] })), 'FA352');
         expect((await client.query('SELECT 1 FROM v_label_template WHERE id = $1', [id])).rows).toEqual([]);
       });
     });

@@ -96,3 +96,39 @@ export async function savePolicy(_previous: CreditState, form: FormData): Promis
     "/crediario",
   );
 }
+
+export async function changeDueDate(_previous: CreditState, form: FormData): Promise<CreditState> {
+  return send(
+    `/admin/credit/installments/${encodeURIComponent(text(form, "installmentId"))}/due-date`,
+    { dueDate: text(form, "dueDate"), reason: text(form, "reason") },
+    back(form),
+  );
+}
+
+export async function addDebit(_previous: CreditState, form: FormData): Promise<CreditState> {
+  return send(
+    `/admin/credit/accounts/${encodeURIComponent(text(form, "accountId"))}/debit`,
+    { amount: numberValue(text(form, "amount")), dueDate: text(form, "dueDate"), reason: text(form, "reason") },
+    back(form),
+  );
+}
+
+/** Reparcelamento: a prévia da tela vem pronta no campo "plan" (parcelas escolhidas, total e parcelas novas). */
+export async function renegotiate(_previous: CreditState, form: FormData): Promise<CreditState> {
+  let plan: { installmentIds?: unknown; expectedTotal?: unknown; installments?: { dueDate: string; amount: string }[] };
+  try {
+    plan = JSON.parse(text(form, "plan"));
+  } catch {
+    plan = {};
+  }
+  return send(
+    `/admin/credit/accounts/${encodeURIComponent(text(form, "accountId"))}/renegotiate`,
+    {
+      installmentIds: plan.installmentIds,
+      expectedTotal: plan.expectedTotal,
+      installments: (plan.installments ?? []).map((item) => ({ dueDate: item.dueDate, amount: numberValue(item.amount) })),
+      reason: text(form, "reason"),
+    },
+    back(form),
+  );
+}

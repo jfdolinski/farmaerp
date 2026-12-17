@@ -14,10 +14,10 @@ export async function PUT(request: Request) {
   const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   const declared = Number(request.headers.get("content-length"));
   if (!TYPES.has(type) || !Number.isSafeInteger(declared) || declared < 1 || declared > MAX_BYTES) {
-    return refused("FA351", 422);
+    return refused("FA355", 422);
   }
   const body = await request.arrayBuffer();
-  if (body.byteLength !== declared) return refused("FA351", 422);
+  if (body.byteLength !== declared) return refused("FA355", 422);
   const name = (new URL(request.url).searchParams.get("name") ?? "").slice(0, 80);
   const result = await apiUpload<{ id: string; name: string; sha256: string }>(
     `/admin/label-images?name=${encodeURIComponent(name)}`,
