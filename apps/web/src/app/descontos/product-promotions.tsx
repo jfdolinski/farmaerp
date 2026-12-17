@@ -11,6 +11,7 @@ import {
 } from "./actions";
 import { promotionDefaults, promotionFinalPrice, readDecimal } from "./format";
 import styles from "../terminais/page.module.css";
+import { formatDecimalText, MONEY, PERCENT_4 } from "../shell/decimal-field";
 
 /** Campos pré-preenchidos de cada linha: ao mudar um, a tela pergunta se muda em todas. */
 type Shared = {
@@ -337,6 +338,10 @@ export function ProductPromotions({
                         onChange={(event) =>
                           update(row.key, { value: event.target.value })
                         }
+                        onBlur={() => {
+                          const next = formatDecimalText(row.value, row.mode === "percent" ? PERCENT_4 : MONEY);
+                          if (next !== row.value) update(row.key, { value: next });
+                        }}
                       />
                     </td>
                     <td>

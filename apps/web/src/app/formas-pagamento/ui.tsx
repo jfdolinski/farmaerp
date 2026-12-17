@@ -6,6 +6,7 @@ import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { type PaymentFormState, savePaymentForm } from "./actions";
 import { PAYMENT_KINDS, isCard, percentText } from "./kinds";
+import { formatDecimalOnBlur, PERCENT } from "../shell/decimal-field";
 
 export interface PaymentFormRow {
   id: string;
@@ -121,7 +122,7 @@ export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow
       <div className={styles.inline}>
         <label>
           Taxa (%)
-          <input name="fee_percent" inputMode="decimal" size={6} defaultValue={row ? percentText(row.fee_percent) : "0"} />
+          <input name="fee_percent" inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT)} size={6} defaultValue={row ? percentText(row.fee_percent) : "0"} />
         </label>
         <label>
           Dias para receber

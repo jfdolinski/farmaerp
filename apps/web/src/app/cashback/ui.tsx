@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { CashbackPolicyState, saveCashbackPolicy } from "./actions";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, PERCENT } from "../shell/decimal-field";
 
 export interface CashbackPolicy {
   waiting_days: number;
@@ -27,7 +28,7 @@ export function CashbackPolicyForm({ policy }: { policy: CashbackPolicy }) {
         </label>
         <label>
           Paga até (% da compra)
-          <input name="maxUsePercent" inputMode="decimal" defaultValue={String(policy.max_use_percent).replace(".", ",")} />
+          <input name="maxUsePercent" inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT)} defaultValue={String(policy.max_use_percent).replace(".", ",")} />
         </label>
         {policy.can_edit && (
           <button type="submit" disabled={pending}>

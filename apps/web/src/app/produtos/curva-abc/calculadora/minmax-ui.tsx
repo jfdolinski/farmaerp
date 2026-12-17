@@ -27,6 +27,7 @@ import {
 } from "./minmax-logic";
 import base from "../../../terminais/page.module.css";
 import styles from "./calculator.module.css";
+import { formatDecimalText, PLAIN } from "../../../shell/decimal-field";
 
 function startingInput(setting: ProductAbcSettingRow, yesterday: string): AverageInput {
   return {
@@ -117,7 +118,7 @@ export function MinMaxCalculator({ setting, yesterday, coverage, saved }: Props)
             </label>
             <label>
               Sensibilidade (vezes o padrão)
-              <input id="mm-sensitivity" inputMode="decimal" value={input.sensitivity} onChange={(event) => change({ sensitivity: event.target.value })} />
+              <input id="mm-sensitivity" inputMode="decimal" value={input.sensitivity} onChange={(event) => change({ sensitivity: event.target.value })} onBlur={() => change({ sensitivity: formatDecimalText(input.sensitivity, PLAIN) })} />
             </label>
             <label>
               Piso do limite (unidades)
@@ -641,7 +642,7 @@ function SaveSection({ setting, saved, onSaved }: SaveProps) {
           <div className={styles.fields}>
             <label>
               Sensibilidade (vezes o padrão)
-              <input id="save-sensitivity" inputMode="decimal" value={cut.sensitivity} onChange={(event) => changeCut({ sensitivity: event.target.value })} />
+              <input id="save-sensitivity" inputMode="decimal" value={cut.sensitivity} onChange={(event) => changeCut({ sensitivity: event.target.value })} onBlur={() => changeCut({ sensitivity: formatDecimalText(cut.sensitivity, PLAIN) })} />
             </label>
             <label>
               Piso do limite (unidades)

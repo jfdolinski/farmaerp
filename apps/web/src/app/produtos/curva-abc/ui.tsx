@@ -14,6 +14,7 @@ import {
 } from "./actions";
 import { DAY_MODES, decimal, WEEK_FIELDS } from "./format";
 import styles from "../../terminais/page.module.css";
+import { formatDecimalOnBlur, MONEY } from "../../shell/decimal-field";
 
 export interface ProductAbcSettingRow {
   branch_id: string;
@@ -65,6 +66,7 @@ const amount = (name: string, label: string, value: string | null) => (
     <input
       name={name}
       inputMode="decimal"
+      onBlur={formatDecimalOnBlur(MONEY)}
       pattern="[0-9]{1,6}([.,][0-9]{1,2})?"
       title="Número com até duas casas, como 10 ou 0,01"
       defaultValue={value === null ? "" : decimal(value)}

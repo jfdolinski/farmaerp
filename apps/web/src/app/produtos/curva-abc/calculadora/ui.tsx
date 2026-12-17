@@ -19,6 +19,7 @@ import {
 } from "./logic";
 import base from "../../../terminais/page.module.css";
 import styles from "./calculator.module.css";
+import { formatDecimalText, MONEY } from "../../../shell/decimal-field";
 
 const curveLabel = (curve: CurveName | null) => curve ?? "sem";
 
@@ -100,7 +101,7 @@ export function AbcCalculator({ setting, yesterday }: { setting: ProductAbcSetti
             {(["aMin", "bMin", "cMin", "dMin"] as const).map((field, index) => (
               <label key={field}>
                 {CURVES[index]} a partir de
-                <input id={`calc-${field}`} inputMode="decimal" value={input[field]} onChange={(event) => change({ [field]: event.target.value })} />
+                <input id={`calc-${field}`} inputMode="decimal" value={input[field]} onChange={(event) => change({ [field]: event.target.value })} onBlur={() => change({ [field]: formatDecimalText(input[field], MONEY) })} />
               </label>
             ))}
           </div>

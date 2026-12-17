@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { removeTarget, saveTarget, type TargetState } from "./actions";
+import { formatDecimalOnBlur, MONEY, QUANTITY } from "../shell/decimal-field";
 
 export function NewTargetForm({
   month,
@@ -95,7 +96,7 @@ export function NewTargetForm({
         )}
         <label>
           {kind === "coupons" ? "Cupons no mês" : quantity ? "Unidades no mês" : "Valor no mês (R$)"}
-          <input name="amount" inputMode="decimal" required size={12} placeholder={quantity ? "100" : "5.000,00"} />
+          <input name="amount" inputMode="decimal" onBlur={formatDecimalOnBlur(kind === "coupons" || quantity ? QUANTITY : MONEY)} required size={12} placeholder={quantity ? "100" : "5.000,00"} />
         </label>
         <button type="submit" disabled={pending}>
           {pending ? "Salvando..." : "Lançar meta"}

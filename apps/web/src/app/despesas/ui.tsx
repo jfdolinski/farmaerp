@@ -9,6 +9,7 @@ import {
   canCredit, centsInput, centsText, type ExpenseOptions, type ExpenseRow, type ExpenseTax, splitInstallments, TAX_KINDS, TAX_LABELS, taxCents,
   type TaxKind, toCents, toCentsOrZero, toHundredths, toRate,
 } from "./format";
+import { type DecimalPlaces, formatDecimalOnBlur, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
 
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -175,6 +176,7 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
               setAmount(event.target.value);
               spread(event.target.value, count, firstDue);
             }}
+            onBlur={() => setAmount(formatDecimalText(amount, MONEY))}
           />
         </label>
         <label>
@@ -220,6 +222,7 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
                 value={item.amount}
                 required
                 onChange={(event) => setInstallments(installments.map((row, i) => (i === index ? { ...row, amount: event.target.value } : row)))}
+                onBlur={() => setInstallments(installments.map((row, i) => (i === index ? { ...row, amount: formatDecimalText(row.amount, MONEY) } : row)))}
               />
             </label>
             {ADJUSTMENT_FIELDS.map(([field, label]) => (
@@ -231,6 +234,7 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
                   placeholder="0,00"
                   value={item[field]}
                   onChange={(event) => setInstallments(installments.map((row, i) => (i === index ? { ...row, [field]: event.target.value } : row)))}
+                  onBlur={() => setInstallments(installments.map((row, i) => (i === index ? { ...row, [field]: formatDecimalText(row[field], MONEY) } : row)))}
                 />
               </label>
             ))}
@@ -288,6 +292,7 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
                   placeholder="0"
                   value={percents[item.id] ?? ""}
                   onChange={(event) => setPercents({ ...percents, [item.id]: event.target.value })}
+                  onBlur={() => setPercents({ ...percents, [item.id]: formatDecimalText(percents[item.id] ?? "", PERCENT) })}
                 />
               </label>
             ))}
@@ -376,7 +381,7 @@ export function ConfirmAmountForm({ row }: { row: ExpenseRow }) {
       <input type="hidden" name="id" value={row.id} />
       <label>
         Valor da fatura
-        <input name="amount" inputMode="decimal" required size={10} defaultValue={row.amount.toFixed(2).replace(".", ",")} />
+        <input name="amount" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} required size={10} defaultValue={row.amount.toFixed(2).replace(".", ",")} />
       </label>
       <label>
         Vencimento
@@ -422,6 +427,11 @@ export function TaxFields({ taxes = [] }: { taxes?: ExpenseTax[] }) {
     }
     setDrafts({ ...drafts, [kind]: next });
   };
+  // Ao sair do campo: só o texto (o valor do imposto digitado à mão não é refeito).
+  const formatTax = (kind: TaxKind, field: "base" | "rate" | "amount", places: DecimalPlaces) => {
+    const text = formatDecimalText(drafts[kind][field], places);
+    if (text !== drafts[kind][field]) setDrafts({ ...drafts, [kind]: { ...drafts[kind], [field]: text } });
+  };
   const payload = TAX_KINDS.flatMap((kind) => {
     const draft = drafts[kind];
     if (draft.amount.trim() === "") return [];
@@ -454,13 +464,13 @@ export function TaxFields({ taxes = [] }: { taxes?: ExpenseTax[] }) {
             <tr key={kind}>
               <td>{TAX_LABELS[kind]}</td>
               <td>
-                <input aria-label={`Base de ${TAX_LABELS[kind]}`} inputMode="decimal" size={10} placeholder="0,00" value={drafts[kind].base} onChange={(event) => change(kind, "base", event.target.value)} />
+                <input aria-label={`Base de ${TAX_LABELS[kind]}`} inputMode="decimal" size={10} placeholder="0,00" value={drafts[kind].base} onChange={(event) => change(kind, "base", event.target.value)} onBlur={() => formatTax(kind, "base", MONEY)} />
               </td>
               <td>
-                <input aria-label={`Alíquota de ${TAX_LABELS[kind]}`} inputMode="decimal" size={6} placeholder="0" value={drafts[kind].rate} onChange={(event) => change(kind, "rate", event.target.value)} />
+                <input aria-label={`Alíquota de ${TAX_LABELS[kind]}`} inputMode="decimal" size={6} placeholder="0" value={drafts[kind].rate} onChange={(event) => change(kind, "rate", event.target.value)} onBlur={() => formatTax(kind, "rate", PERCENT)} />
               </td>
               <td>
-                <input aria-label={`Valor de ${TAX_LABELS[kind]}`} inputMode="decimal" size={10} placeholder="0,00" value={drafts[kind].amount} onChange={(event) => change(kind, "amount", event.target.value)} />
+                <input aria-label={`Valor de ${TAX_LABELS[kind]}`} inputMode="decimal" size={10} placeholder="0,00" value={drafts[kind].amount} onChange={(event) => change(kind, "amount", event.target.value)} onBlur={() => formatTax(kind, "amount", MONEY)} />
               </td>
               <td>
                 {canCredit(kind) ? (

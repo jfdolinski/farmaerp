@@ -18,6 +18,7 @@ import local from "./checkin.module.css";
 import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne, refreshSuggested, statusAgainst } from "./checkin-scan";
 import { BatchForm } from "./ui";
 import { dateTimeText, moneyText, quantityText } from "./format";
+import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 export interface CheckinItem {
   item_id: string;
@@ -79,10 +80,10 @@ function FractionCell({ invoiceId, item, editable }: { invoiceId: string; item: 
   const [error, setError] = useState<ApiError | undefined>();
   const original = String(item.fraction ?? 1).replace(".", ",");
   if (!editable) return <>{quantityText(item.fraction ?? 1)}</>;
-  const save = () => {
-    if (value.trim() === original) return;
+  const save = (text = value) => {
+    if (text.trim() === original) return;
     startSaving(async () => {
-      const result = await setCheckinFraction(invoiceId, item.item_id, value);
+      const result = await setCheckinFraction(invoiceId, item.item_id, text);
       setError(result.error);
       if (result.error) setValue(original);
     });
@@ -97,7 +98,11 @@ function FractionCell({ invoiceId, item, editable }: { invoiceId: string; item: 
         aria-label={`Fracionamento do item ${item.item_number} (unidades de estoque em 1 ${item.unit})`}
         onClick={(event) => event.stopPropagation()}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={save}
+        onBlur={() => {
+          const text = formatDecimalText(value, QUANTITY);
+          setValue(text);
+          save(text);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -170,6 +175,14 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
     countsRef.current = { ...countsRef.current, [itemId]: value };
     setCounts(countsRef.current);
     compare(itemId, value, delay);
+  };
+
+  // Ao sair do campo: só o texto, sem conferir de novo (o número é o mesmo).
+  const formatCount = (itemId: string) => {
+    const text = formatDecimalText(countsRef.current[itemId] ?? "", QUANTITY);
+    if (text === (countsRef.current[itemId] ?? "")) return;
+    countsRef.current = { ...countsRef.current, [itemId]: text };
+    setCounts(countsRef.current);
   };
 
   const applySuggestion = (lines: Record<string, number>) => {
@@ -348,6 +361,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
                           setCount(item.item_id, event.target.value, 350);
                           setHit(item.item_id);
                         }}
+                        onBlur={() => formatCount(item.item_id)}
                       />
                       {matched && <small className={local.matchText}>Confere</small>}
                       {over && <small className={local.overText}>Passou da nota</small>}

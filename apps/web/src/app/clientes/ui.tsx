@@ -19,6 +19,7 @@ import {
 import { AddressFields } from "../address-fields";
 import { CHANNELS, PURPOSES, RELATIONSHIPS } from "./format";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
 
 export interface CustomerValues {
   id?: string;
@@ -405,6 +406,7 @@ export function CustomerAgreementForm({
           initial={limitText}
           required
           inputMode="decimal"
+          onBlur={formatDecimalOnBlur(MONEY)}
           size={10}
           disabled={!canManage}
         />

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { ErrorNotice } from "../error-notice";
 import { createRole, deleteRole, RoleFormState, updateRole, saveRoleLimits, saveRolePinPolicy } from "./actions";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, MONEY, PERCENT } from "../shell/decimal-field";
 
 export interface PermissionRow {
   code: string;
@@ -193,6 +194,7 @@ function LimitsForm({ roleId, limits, editable }: { roleId: string; limits: Limi
               <input
                 name={`limit:${row.code}`}
                 inputMode="decimal"
+                onBlur={formatDecimalOnBlur(row.unit === "percent" ? PERCENT : MONEY)}
                 size={10}
                 defaultValue={row.value === null ? "" : Number(row.value).toLocaleString("pt-BR", { useGrouping: false })}
               />

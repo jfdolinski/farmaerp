@@ -18,6 +18,7 @@ import {
 import { workingDaysText } from "./logic";
 import base from "../../../terminais/page.module.css";
 import styles from "./calculator.module.css";
+import { formatDecimalText, PLAIN } from "../../../shell/decimal-field";
 
 function startingInput(setting: ProductAbcSettingRow, yesterday: string): AverageInput {
   return {
@@ -111,7 +112,7 @@ export function AverageCalculator({ setting, yesterday }: { setting: ProductAbcS
             </label>
             <label>
               Sensibilidade (vezes o padrão)
-              <input id="avg-sensitivity" inputMode="decimal" value={input.sensitivity} onChange={(event) => change({ sensitivity: event.target.value })} />
+              <input id="avg-sensitivity" inputMode="decimal" value={input.sensitivity} onChange={(event) => change({ sensitivity: event.target.value })} onBlur={() => change({ sensitivity: formatDecimalText(input.sensitivity, PLAIN) })} />
             </label>
             <label>
               Piso do limite (unidades)

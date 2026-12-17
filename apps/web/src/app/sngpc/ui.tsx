@@ -27,6 +27,7 @@ import {
   SngpcProblem,
 } from "./format";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 function Saved({ state }: { state: SngpcState }) {
   return (
@@ -139,7 +140,7 @@ function QuantityForm({ row }: { row: SngpcMovement }) {
       <input type="hidden" name="movementId" value={row.id} />
       <label>
         Quantidade contada
-        <input name="quantity" inputMode="decimal" defaultValue={quantityText(row.quantity)} required size={8} />
+        <input name="quantity" inputMode="decimal" onBlur={formatDecimalOnBlur(QUANTITY)} defaultValue={quantityText(row.quantity)} required size={8} />
       </label>
       <button type="submit" disabled={pending}>
         Salvar quantidade

@@ -5,6 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { adjustTitle, type PayableState, payTitle, reversePayment } from "./actions";
 import { adjustmentsText, brl, dateText, METHOD_LABELS, PayablePayment, PayableRow } from "./format";
+import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
 
 /** Baixa do título: já vem com o saldo (do valor a pagar) e a data de hoje. */
 export function PayForm({ row, today }: { row: PayableRow; today: string }) {
@@ -19,15 +20,15 @@ export function PayForm({ row, today }: { row: PayableRow; today: string }) {
         </label>
         <label>
           Valor do título pago
-          <input name="principal" inputMode="decimal" defaultValue={row.balance.toFixed(2).replace(".", ",")} required size={10} />
+          <input name="principal" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} defaultValue={row.balance.toFixed(2).replace(".", ",")} required size={10} />
         </label>
         <label>
           Juros/multa
-          <input name="interest" inputMode="decimal" placeholder="0,00" size={8} />
+          <input name="interest" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} />
         </label>
         <label>
           Desconto na baixa
-          <input name="discount" inputMode="decimal" placeholder="0,00" size={8} />
+          <input name="discount" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} />
         </label>
         <label>
           Forma
@@ -124,15 +125,15 @@ export function AdjustForm({ row }: { row: PayableRow }) {
       <div className={styles.inline}>
         <label>
           Desconto
-          <input name="discount" inputMode="decimal" placeholder="0,00" size={8} defaultValue={amountInput(row.discount)} />
+          <input name="discount" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} defaultValue={amountInput(row.discount)} />
         </label>
         <label>
           Acréscimo
-          <input name="surcharge" inputMode="decimal" placeholder="0,00" size={8} defaultValue={amountInput(row.surcharge)} />
+          <input name="surcharge" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} defaultValue={amountInput(row.surcharge)} />
         </label>
         <label>
           Taxa de boleto
-          <input name="bankFee" inputMode="decimal" placeholder="0,00" size={8} defaultValue={amountInput(row.bank_fee)} />
+          <input name="bankFee" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} defaultValue={amountInput(row.bank_fee)} />
         </label>
         <label>
           Motivo (opcional)

@@ -17,6 +17,7 @@ import {
   setBranchLocation,
   StructureFormState,
 } from "./actions";
+import { COORDINATE, formatDecimalOnBlur } from "../shell/decimal-field";
 
 export interface CompanyRow {
   id: string;
@@ -330,11 +331,11 @@ export function BranchLocationForm({ branch, canManage }: { branch: BranchRow; c
       <div className={styles.inline}>
         <label>
           Latitude
-          <input name="latitude" inputMode="decimal" defaultValue={branch.latitude ?? ""} placeholder="-23,561414" size={12} disabled={!canManage} />
+          <input name="latitude" inputMode="decimal" onBlur={formatDecimalOnBlur(COORDINATE)} defaultValue={branch.latitude ?? ""} placeholder="-23,561414" size={12} disabled={!canManage} />
         </label>
         <label>
           Longitude
-          <input name="longitude" inputMode="decimal" defaultValue={branch.longitude ?? ""} placeholder="-46,655881" size={12} disabled={!canManage} />
+          <input name="longitude" inputMode="decimal" onBlur={formatDecimalOnBlur(COORDINATE)} defaultValue={branch.longitude ?? ""} placeholder="-46,655881" size={12} disabled={!canManage} />
         </label>
         <label>
           Raio (metros)

@@ -8,6 +8,7 @@ import { Card } from "./dashboard-view";
 import { ago, brl, fullDate, integer, percent, presets } from "./format";
 import { type GoalState, saveGoal } from "./goals-actions";
 import { GoalsDashboard, HoursDashboard } from "./types";
+import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
 
 type Params = Record<string, string>;
 
@@ -38,6 +39,7 @@ function GoalInput({ branchId, sellerId, month, value, label }: { branchId: stri
         size={10}
         disabled={pending}
         onBlur={(event) => {
+          formatDecimalOnBlur(MONEY)(event);
           if (event.currentTarget.value !== money(value)) event.currentTarget.form?.requestSubmit();
         }}
       />

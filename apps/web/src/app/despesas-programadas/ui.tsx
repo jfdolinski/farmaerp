@@ -5,6 +5,7 @@ import { type ExpenseState, saveExpenseSchedule } from "../despesas/actions";
 import { type ExpenseOptions, type ExpenseSchedule, toHundredths } from "../despesas/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
 
 /** Cria ou altera uma programação: quem paga, a quem, quando vence, quanto e como rateia. */
 export function ScheduleForm({ options, schedule, month }: { options: ExpenseOptions; schedule?: ExpenseSchedule; month: string }) {
@@ -84,7 +85,7 @@ export function ScheduleForm({ options, schedule, month }: { options: ExpenseOpt
         </label>
         <label>
           Valor
-          <input name="amount" inputMode="decimal" required size={12} placeholder="0,00" defaultValue={schedule ? schedule.amount.toFixed(2).replace(".", ",") : ""} />
+          <input name="amount" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} required size={12} placeholder="0,00" defaultValue={schedule ? schedule.amount.toFixed(2).replace(".", ",") : ""} />
         </label>
         <label>
           O valor é
@@ -137,6 +138,7 @@ export function ScheduleForm({ options, schedule, month }: { options: ExpenseOpt
                   placeholder="0"
                   value={percents[item.id] ?? ""}
                   onChange={(event) => setPercents({ ...percents, [item.id]: event.target.value })}
+                  onBlur={() => setPercents({ ...percents, [item.id]: formatDecimalText(percents[item.id] ?? "", PERCENT) })}
                 />
               </label>
             ))}

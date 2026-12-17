@@ -19,6 +19,7 @@ import {
   updateProduct,
 } from "./actions";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 export interface CategoryRow {
   id: string;
@@ -256,6 +257,7 @@ function ProductFields({
           <input
             name="fractionQuantity"
             inputMode="decimal"
+            onBlur={formatDecimalOnBlur(QUANTITY)}
             size={8}
             defaultValue={fractionText(values.fraction_quantity ?? 1)}
             disabled={disabled}
@@ -521,6 +523,7 @@ function BarcodeTableRow({
             form={form}
             name="fractionQuantity"
             inputMode="decimal"
+            onBlur={formatDecimalOnBlur(QUANTITY)}
             size={6}
             placeholder="Do produto"
             aria-label={`Fracionamento próprio do código ${barcode.code}`}
@@ -591,6 +594,7 @@ function AddBarcodeRow({ productId, channels }: { productId: string; channels: C
           form={form}
           name="fractionQuantity"
           inputMode="decimal"
+          onBlur={formatDecimalOnBlur(QUANTITY)}
           size={6}
           placeholder="Do produto"
           aria-label="Fracionamento próprio do código novo"

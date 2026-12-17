@@ -15,6 +15,7 @@ import {
 import base from "../terminais/page.module.css";
 import styles from "../produtos/curva-abc/calculadora/calculator.module.css";
 import print from "../convenios/print.module.css";
+import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
@@ -182,6 +183,10 @@ export function OrderView({ order }: { order: Order }) {
                               onChange={(event) =>
                                 change(lines.map((row) => (row.productId === line.productId ? { ...row, quantity: event.target.value } : row)))
                               }
+                              onBlur={() => {
+                                const text = formatDecimalText(line.quantity, QUANTITY);
+                                if (text !== line.quantity) change(lines.map((row) => (row.productId === line.productId ? { ...row, quantity: text } : row)));
+                              }}
                             />
                           </td>
                           <td>{line.pack === null ? "ao gravar" : quantity === null ? "—" : packText(quantity, line.pack)}</td>
