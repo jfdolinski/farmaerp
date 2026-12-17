@@ -140,8 +140,11 @@ function promotionText(promotion: Promotion): string {
   return promotion.kind === "quantity" ? `${value} a partir de ${promotion.min_quantity} un` : value;
 }
 
+// O fim pode ser 0h do dia seguinte (promoção em lote e importada) ou 23:59:59: o último dia é o do instante anterior.
 const untilText = (value: string | null) =>
-  value === null ? "sem data para acabar" : `até ${new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
+  value === null
+    ? "sem data para acabar"
+    : `até ${new Date(Date.parse(value) - 1).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
 
 /** Menor e média da concorrência numa célula: da cidade da filial, se houver; senão, de todas. */
 function CompetitorCell({ result, productId }: { result: CompetitorResult; productId: string }) {

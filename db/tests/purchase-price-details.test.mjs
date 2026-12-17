@@ -116,6 +116,11 @@ describe('linha da atualização de preços', () => {
       await rule(client, { name: 'Promoção da semana', kind: 'promotion', percent: 15, productLookup: prod.code, validTo: until });
       await rule(client, { name: 'Família na loja 1', level: 'price_family', productGroupId: family, branchId: a.branch1.id, percent: 5 });
       await rule(client, { name: 'Leve 3', kind: 'quantity', minQuantity: 3, percent: 8, productLookup: prod.code });
+      // Preço promocional em lote (tela Descontos > Novo desconto por produto).
+      const batch = (await client.query('SELECT app.create_product_promotions($1, $2::jsonb) AS r', ['Oferta em lote', JSON.stringify([
+        { line: 1, productId: prod.id, promoPrice: 25, stacking: 'exclusive', start: '2026-01-01', end: '2099-12-30' },
+      ])])).rows[0].r;
+      expect(batch).toMatchObject({ created: 1 });
       // Não valem: outra filial, outro produto, padrão da loja, cupom, começa depois, já acabou.
       await rule(client, { name: 'Só na loja 2', branchId: a.branch2.id, productLookup: prod.code });
       await rule(client, { name: 'Outro produto', productLookup: other.code });
@@ -126,7 +131,8 @@ describe('linha da atualização de preços', () => {
 
       const id = await enter(client, prod, { value: 12 });
       const [row] = (await screen(client, id)).items;
-      expect(row.promotions.map((p) => p.name).sort()).toEqual(['Família na loja 1', 'Leve 3', 'Promoção da semana']);
+      expect(row.promotions.map((p) => p.name).sort()).toEqual(['Família na loja 1', 'Leve 3', 'Oferta em lote', 'Promoção da semana']);
+      expect(row.promotions.find((p) => p.name === 'Oferta em lote')).toMatchObject({ kind: 'promotion', promo_price: 25, percent: null });
       expect(row.promotions.find((p) => p.name === 'Promoção da semana')).toMatchObject({
         kind: 'promotion', percent: 15, branch_only: false,
       });
