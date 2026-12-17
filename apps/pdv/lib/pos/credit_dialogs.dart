@@ -13,6 +13,7 @@ import '../ui/pdv_theme.dart';
 import '../ui/qr_code.dart';
 import 'cash.dart';
 import 'credit.dart';
+import 'credit_edit_dialogs.dart';
 import 'credit_engine.dart';
 import 'credit_receipt.dart';
 import 'focus_kit.dart';
@@ -59,9 +60,29 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   final _focus = FocusNode();
   String? _customerId;
 
-  /// Parcelas marcadas (pelo id da parcela).
-  final _checked = <String>{};
+  /// Parcelas desmarcadas (pelo id da parcela): todas vêm marcadas; as novas (reparcelamento,
+  /// débito) também.
+  final _unchecked = <String>{};
   String? _error;
+
+  /// O que a tela mostra do cliente, montado uma vez por versão do cliente (o controller devolve o
+  /// mesmo objeto enquanto nada muda) e por dia: redesenhar não recalcula as parcelas.
+  ({CreditCustomerInfo info, String today, CreditSummary summary, List<CreditReceiptLine> lines})? _view;
+
+  ({CreditCustomerInfo info, String today, CreditSummary summary, List<CreditReceiptLine> lines}) _viewOf(CreditCustomerInfo info, String today) {
+    final view = _view;
+    if (view != null && identical(view.info, info) && view.today == today) return view;
+    return _view = (info: info, today: today, summary: info.account.summary(today), lines: creditReceiptLines(info.account, today));
+  }
+
+  /// Parcelas marcadas: as que podem ser recebidas e não foram desmarcadas.
+  Set<String> get _checked {
+    final lines = _view?.lines ?? const <CreditReceiptLine>[];
+    return {
+      for (final line in lines)
+        if (!line.state.pending && !_unchecked.contains(line.installmentId)) line.installmentId,
+    };
+  }
 
   @override
   void initState() {
@@ -79,7 +100,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   void _choose(String customerId) {
     setState(() {
       _customerId = customerId;
-      _checked.clear();
+      _unchecked.clear();
       _error = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -88,13 +109,14 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   }
 
   Future<void> _pay(CreditCustomerInfo info) async {
-    if (_checked.isEmpty) {
+    final checked = _checked;
+    if (checked.isEmpty) {
       final display = ErrorDisplay.fromCode('FA296');
       setState(() => _error = '${display.message} ${display.action}');
       return;
     }
     setState(() => _error = null);
-    final done = await showCreditPaymentDialog(context, widget.controller, info, {..._checked});
+    final done = await showCreditPaymentDialog(context, widget.controller, info, checked);
     if (done && mounted) Navigator.of(context).pop();
   }
 
@@ -153,7 +175,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
     );
   }
 
-  List<Widget> _figures(PosController controller, CreditCustomerInfo info, CreditSummary summary) {
+  List<Widget> _figures(PosController controller, CreditCustomerInfo info, CreditSummary summary, Set<String> checked) {
     final today = controller.creditToday;
     final stats = info.account.stats;
     final overdue = [for (final item in summary.positions) if (item.state.dueDate.compareTo(today) < 0) item];
@@ -187,9 +209,9 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
       PdvFigure(
         key: const Key('credit-figure-selected'),
         label: 'Total selecionado',
-        value: formatCents(controller.creditSelectedCents(info.account, _checked)),
-        detail: count(_checked.length),
-        accent: _checked.isEmpty ? null : PdvColors.ok,
+        value: formatCents(controller.creditSelectedCents(info.account, checked)),
+        detail: count(checked.length),
+        accent: checked.isEmpty ? null : PdvColors.ok,
       ),
       PdvFigure(
         key: const Key('credit-figure-overdue'),
@@ -242,12 +264,13 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   }
 
   Widget _customer(PosController controller, CreditCustomerInfo info) {
-    final today = controller.creditToday;
-    final summary = info.account.summary(today);
-    final lines = creditReceiptLines(info.account, today);
-    final figures = _figures(controller, info, summary);
+    final view = _viewOf(info, controller.creditToday);
+    final summary = view.summary;
+    final lines = view.lines;
+    final checked = _checked;
+    final figures = _figures(controller, info, summary, checked);
     void toggle(String id) => setState(() {
-      if (!_checked.remove(id)) _checked.add(id);
+      if (!_unchecked.remove(id)) _unchecked.add(id);
       _error = null;
     });
     return Column(
@@ -277,30 +300,34 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
             empty: 'Nada em aberto no crediário.',
             fill: true,
             sortable: true,
-            mirrored: true,
             columns: creditReceiptColumns,
             numeric: creditReceiptNumeric,
             rows: [for (final line in lines) line.cells],
             sortKeys: [for (final line in lines) line.sortKeys],
             checked: {
               for (var i = 0; i < lines.length; i += 1)
-                if (_checked.contains(lines[i].installmentId)) i,
+                if (checked.contains(lines[i].installmentId)) i,
             },
             checkEnabled: (row) => !lines[row].state.pending,
             checkKeys: [for (var i = 0; i < lines.length; i += 1) Key('credit-check-$i')],
             onCheck: (row) => toggle(lines[row].installmentId),
-            onCheckAll: (all) => setState(() {
-              _error = null;
-              if (all) {
-                _checked.addAll([for (final line in lines) if (!line.state.pending) line.installmentId]);
-              } else {
-                _checked.clear();
-              }
-            }),
+            onCheckAll: _checkAll,
           ),
         ),
       ],
     );
+  }
+
+  /// Marca todas (as que podem ser recebidas) ou desmarca todas.
+  void _checkAll(bool all) => setState(() {
+    _error = null;
+    _unchecked.clear();
+    if (!all) _unchecked.addAll([for (final line in _view?.lines ?? const <CreditReceiptLine>[]) line.installmentId]);
+  });
+
+  /// Depois de uma ação do crediário: a central devolveu o cliente; as parcelas novas já vêm marcadas.
+  void _edited(bool done) {
+    if (done && mounted) setState(() => _error = null);
   }
 
   @override
@@ -347,11 +374,35 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
                   key: const Key('credit-other-customer'),
                   onPressed: () => setState(() {
                     _customerId = null;
-                    _checked.clear();
+                    _unchecked.clear();
                     _error = null;
                   }),
                   child: const Text('Outro cliente'),
                 ),
+                TextButton(
+                  key: const Key('credit-check-toggle'),
+                  onPressed: () => _checkAll(_checked.isEmpty),
+                  child: Text(_checked.isEmpty ? 'Marcar todas' : 'Desmarcar todas'),
+                ),
+                if (controller.canEditCredit) ...[
+                  TextButton(
+                    key: const Key('credit-change-due'),
+                    onPressed: controller.busy ? null : () async => _edited(await showCreditDueDateDialog(context, controller, info, _checked)),
+                    child: const Text('Alterar vencimento'),
+                  ),
+                  TextButton(
+                    key: const Key('credit-renegotiate'),
+                    onPressed: controller.busy || _checked.isEmpty
+                        ? null
+                        : () async => _edited(await showCreditRenegotiationDialog(context, controller, info, _checked)),
+                    child: const Text('Reparcelar marcadas'),
+                  ),
+                  TextButton(
+                    key: const Key('credit-debit'),
+                    onPressed: controller.busy ? null : () async => _edited(await showCreditDebitDialog(context, controller, info)),
+                    child: const Text('Lançar débito'),
+                  ),
+                ],
                 FilledButton(
                   key: const Key('credit-pay'),
                   onPressed: controller.busy ? null : () => _pay(info),

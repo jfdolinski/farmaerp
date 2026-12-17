@@ -9,7 +9,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { asBody, requireUuid } from '../common/parse.js';
+import { asBody, optionalText, requireUuid } from '../common/parse.js';
+import { dayText, renegotiationData } from '../customers/credit.controller.js';
 import { addressData, isValidCnpj, phoneData } from '../customers/customers.controller.js';
 import { lookupCnpj } from '../customers/cnpj-lookup.js';
 import { DatabaseService } from '../database.service.js';
@@ -202,6 +203,41 @@ export class TerminalCustomersController {
   }
 
   /** Histórico de compras do cliente na rede (com internet). */
+  /**
+   * Crediário pelo caixa (com internet): alterar vencimento, reparcelar ou lançar débito avulso. O
+   * banco confere a permissão do operador (ou de quem liberou) na filial do terminal. Devolve o
+   * cliente atualizado para o caixa guardar.
+   */
+  @Post(':id/credit')
+  @HttpCode(200)
+  creditAction(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const customerId = requireUuid(id);
+    const operatorId = requireUuid(body.operatorId);
+    const input = asBody(body.data);
+    const reason = optionalText(input, 'reason', 500) ?? '';
+    let data: Record<string, unknown>;
+    if (body.kind === 'due_date') {
+      data = { installment_id: requireUuid(input.installmentId), due_date: dayText(input.dueDate), reason };
+    } else if (body.kind === 'renegotiate') {
+      data = renegotiationData(input);
+    } else if (body.kind === 'debit') {
+      if (typeof input.amount !== 'number' || !Number.isFinite(input.amount)) throw new AppError('FA351');
+      data = { amount: input.amount, due_date: dayText(input.dueDate), reason };
+    } else {
+      throw new AppError('FA005');
+    }
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_credit_action($1, $2, $3, $4::jsonb) AS result', [
+        operatorId,
+        customerId,
+        body.kind,
+        JSON.stringify(data),
+      ]);
+      return rows[0].result;
+    });
+  }
+
   @Get(':id/history')
   history(@Param('id') id: string) {
     const customerId = requireUuid(id);

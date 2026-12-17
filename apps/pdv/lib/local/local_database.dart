@@ -3252,6 +3252,17 @@ class LocalDatabase {
     return cents;
   }
 
+  /// Marca do que muda o crediário do cliente neste terminal: quando a central mandou o cliente, a
+  /// última linha da fila e quantas ainda não subiram. Igual, o crediário calculado continua valendo.
+  String creditRevision(String customerId) {
+    final row = _db.select(
+      'SELECT (SELECT saved_at FROM customer WHERE id = ?) AS saved, (SELECT max(sequence) FROM outbox) AS last, '
+      '(SELECT count(*) FROM outbox WHERE sent_at IS NULL) AS unsent',
+      [uuidBytes(customerId)],
+    ).first;
+    return '${row['saved']}|${row['last']}|${row['unsent']}';
+  }
+
   /// Recebimento do crediário: só a outbox (a central abate e devolve o cliente atualizado).
   void saveCreditPayment(Map<String, Object?> payload, {required DateTime now}) => enqueue('credit_payment', payload, now: now);
 
@@ -3261,10 +3272,13 @@ class LocalDatabase {
     final saved = _db.select('SELECT saved_at FROM customer WHERE id = ?', [uuidBytes(customerId)]);
     final savedAt = saved.isEmpty ? '' : saved.first['saved_at'] as String;
     final events = <Map<String, dynamic>>[];
+    // Só as linhas do cliente (e as devoluções para o crediário): sem abrir o JSON de cada venda da fila.
     final rows = _db.select(
       "SELECT kind, payload FROM outbox WHERE kind IN ('sale', 'credit_payment', 'sale_return') "
-      "AND (sent_at IS NULL OR (sent_at > ? AND result = 'applied')) ORDER BY sequence",
-      [savedAt],
+      "AND (sent_at IS NULL OR (sent_at > ? AND result = 'applied')) "
+      r"AND (json_extract(payload, '$.customer_id') = ? OR (kind = 'sale_return' AND json_extract(payload, '$.destination') = 'store_credit')) "
+      'ORDER BY sequence',
+      [savedAt, customerId],
     );
     for (final row in rows) {
       final payload = jsonDecode(row['payload'] as String) as Map<String, dynamic>;

@@ -227,6 +227,26 @@ class CustomerService {
     logger?.info('Cadastro do cliente corrigido no caixa');
   }
 
+  /// Crediário do cliente pelo caixa (com internet): alterar vencimento, reparcelar ou lançar débito.
+  /// O cliente atualizado (parcelas novas) fica guardado aqui.
+  Future<void> creditAction({
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    required Map<String, Object?> data,
+  }) async {
+    final item = await api.creditAction(
+      accessToken: await accessToken(),
+      customerId: customerId,
+      operatorId: operatorId,
+      kind: kind,
+      data: data,
+    );
+    database.saveCustomer(item);
+    // Sem dados pessoais no log.
+    logger?.info('Crediário alterado no caixa', fields: {'kind': kind});
+  }
+
   /// Consentimentos atuais do cliente (com internet).
   Future<Map<String, bool>> consents({required String customerId, required String operatorId}) async =>
       api.customerConsents(accessToken: await accessToken(), customerId: customerId, operatorId: operatorId);
