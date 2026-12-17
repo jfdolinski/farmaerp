@@ -175,6 +175,7 @@ export class PurchaseInvoicesController {
                 u.name AS author, app.has_permission('purchases.manage', i.branch_id) AS can_manage,
                 app.has_permission('purchases.post', i.branch_id) AS can_post,
                 app.has_permission('purchases.cancel', i.branch_id) AS can_cancel,
+                app.has_permission('purchases.delete', i.branch_id) AS can_delete,
                 app.has_permission('fiscal.nfe_issue', i.branch_id) AS can_issue_nfe,
                 app.has_permission('purchases.negative_stock', i.branch_id) AS can_negative_stock,
                 app.has_permission('purchases.cost_override', i.branch_id) AS can_override_cost
@@ -548,6 +549,30 @@ export class PurchaseInvoicesController {
       client.query('SELECT app.cancel_purchase_invoice($1, $2)', [invoiceId, reason]),
     );
     return { status: 'ok' };
+  }
+
+  /** Prévia da exclusão da entrada: títulos que saem, títulos com baixa que ficam e se pode excluir. */
+  @Get('purchase-invoices/:id/delete-preview')
+  deletePreview(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.purchase_entry_delete_preview($1) AS p', [invoiceId])).rows[0].p,
+    );
+  }
+
+  /**
+   * Exclui a entrada da nota lançada (manutenção de notas): desfaz estoque e custo, mantém os preços,
+   * exclui os títulos sem baixa e mantém os com baixa para quando a nota voltar. Motivo obrigatório.
+   */
+  @Post('purchase-invoices/:id/delete')
+  @HttpCode(200)
+  async deleteEntry(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const reason = optionalText(asBody(rawBody), 'reason', 500);
+    const { rows } = await this.database.withContext((client) =>
+      client.query<{ r: { removed_titles: number; kept_titles: number } }>('SELECT app.delete_purchase_entry($1, $2) AS r', [invoiceId, reason]),
+    );
+    return rows[0].r;
   }
 
   /** Novo fracionamento de um item da nota lançada: o banco acerta estoque, custo e vínculo. */

@@ -5007,6 +5007,7 @@
     "retryable": false,
     "dbConstraints": [
       "purchase_payable_line_check",
+      "purchase_payable_kept_access_key_check",
       "purchase_payable_number_check",
       "purchase_payable_amount_check",
       "purchase_payable_status_check",
@@ -7555,6 +7556,14 @@
   "FA346": {
     "message": "Esta venda foi cancelada e não tem cupom de conferência.",
     "action": "Escolha uma venda finalizada na consulta de vendas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA347": {
+    "message": "Esta nota tem devolução ao fornecedor e a entrada não pode ser excluída.",
+    "action": "O que já voltou ao fornecedor não pode entrar e sair de novo. Para acertar a nota, fale com o fornecedor ou com o suporte.",
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,

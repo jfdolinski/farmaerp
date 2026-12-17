@@ -1,0 +1,23 @@
+/* Excluir entrada: o botão ao lado do Editar e o aviso dos títulos que ficam. */
+.deleteButton:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.warningBox {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.warningBox ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
