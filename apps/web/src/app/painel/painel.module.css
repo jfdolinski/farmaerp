@@ -318,7 +318,11 @@
 /* ---- Tabelas ---- */
 
 .tableWrap {
-  overflow-x: auto;
+  /* Rolagem própria: o cabeçalho da tabela gruda no alto da caixa (regra em globals.css). */
+  max-height: var(--table-max-height);
+  overflow: var(--table-overflow);
+  /* Linha focada ou bipada não fica escondida sob o cabeçalho grudado. */
+  scroll-padding-top: 48px;
 }
 
 .table {
@@ -345,6 +349,11 @@
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.table thead th {
+  /* A linha de baixo vem de globals.css (thead th), que continua com o cabeçalho grudado. */
+  border-bottom-color: transparent;
 }
 
 .sort {
