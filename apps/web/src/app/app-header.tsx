@@ -77,6 +77,7 @@ function menu(user: CurrentUser): NavGroup[] {
       label: "Compras",
       links: [
         purchases && { href: "/notas", label: "Entrada de mercadoria" },
+        purchases && { href: "/manutencao-notas", label: "Manutenção de notas" },
         purchases && { href: "/precos-pendentes", label: "Preços pendentes" },
         any("stock.view", "purchases.view") && { href: "/notas-importadas", label: "Notas importadas" },
         purchases && { href: "/notas-servico", label: "Notas de serviço" },

@@ -418,3 +418,114 @@ describe('alterar fracionamento da nota lançada', () => {
     });
   });
 });
+
+describe('manutenção de notas: fracionamento de vários itens de uma vez', () => {
+  const changeFractions = (client, invoiceId, items, reason = 'Caixas conferidas') =>
+    client.query('SELECT app.change_purchase_item_fractions($1, $2::jsonb, $3) AS n', [invoiceId, JSON.stringify(items), reason])
+      .then((r) => r.rows[0].n);
+  const listPosted = (client, filters = {}) =>
+    client.query('SELECT * FROM app.list_posted_purchase_invoices($1, $2, $3, $4, $5)', [
+      filters.branch ?? null, filters.from ?? null, filters.to ?? null, filters.supplier ?? null, filters.number ?? null,
+    ]).then((r) => r.rows);
+  /** Nota de dois itens, um de cada produto (fracionamento 10), já lançada. */
+  async function twoItems(client) {
+    const p1 = await product(client, { fractionQuantity: 10 });
+    const p2 = await product(client, { fractionQuantity: 10 });
+    const id = await importInvoice(client, invoice({
+      items: [item({ number: 1, barcode: p1.code }), item({ number: 2, barcode: p2.code })],
+      totals: { products: '42.00', invoice: '42.00' },
+    }));
+    await post(client, id);
+    const [i1, i2] = await itemsOf(client, id);
+    return { id, p1, p2, i1, i2 };
+  }
+
+  it('altera os itens que mudaram, acerta o estoque e o custo e ignora o que ficou igual', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, p1, p2, i1, i2 } = await twoItems(client);
+      expect(await stockOf(client, p1.id)).toBe('20.000');
+      const changed = await changeFractions(client, id, [{ itemId: i1.id, fraction: 5 }, { itemId: i2.id, fraction: 10 }]);
+      expect(changed).toBe(1);
+      expect(await stockOf(client, p1.id)).toBe('10.000');
+      expect(await stockOf(client, p2.id)).toBe('20.000');
+      expect(await averageCost(client, p1.id)).toBe('2.100000');
+      expect(await changeFractions(client, id, [{ itemId: i1.id, fraction: 6 }, { itemId: i2.id, fraction: 12.5 }])).toBe(2);
+      expect(await stockOf(client, p1.id)).toBe('12.000');
+      expect(await stockOf(client, p2.id)).toBe('25.000');
+      const audits = (await audit(client, id)).filter((entry) => entry.kind === 'fraction_changed');
+      expect(audits).toHaveLength(3);
+      expect(audits.every((entry) => entry.detail.reason === 'Caixas conferidas')).toBe(true);
+    });
+  });
+
+  it('tudo ou nada: um item que não pode mudar desfaz os outros', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, p1, p2, i1, i2 } = await twoItems(client);
+      await loss(client, p2, 15);
+      await as(client, manager);
+      // O item 2 deixaria o estoque negativo, e o Gerente não tem a permissão: nada muda, nem o item 1.
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 8 }, { itemId: i2.id, fraction: 5 }]), 'FA763');
+      expect(await stockOf(client, p1.id)).toBe('20.000');
+      expect(await stockOf(client, p2.id)).toBe('5.000');
+      const rows = await itemsOf(client, id);
+      expect(rows.map((row) => row.posted_fraction)).toEqual(['10.000', '10.000']);
+      // Valor inválido no segundo item: também nada muda.
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 8 }, { itemId: i2.id, fraction: 1.2345 }]), 'FA931');
+      expect(await stockOf(client, p1.id)).toBe('20.000');
+    });
+  });
+
+  it('exige o motivo, itens da própria nota, sem repetir, e quem pode lançar', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { id, i1, i2 } = await twoItems(client);
+      const other = await twoItems(client);
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 5 }], ''), 'FA302');
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 5 }], '   '), 'FA302');
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: other.i1.id, fraction: 5 }]), 'FA004');
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 5 }, { itemId: i1.id, fraction: 6 }]), 'FA931');
+      for (const bad of [[], {}, [{ itemId: 'x', fraction: 5 }], [{ itemId: i1.id, fraction: '5' }], [{ itemId: i1.id }], [i1.id]]) {
+        await expectCode(client, () => changeFractions(client, id, bad), 'FA931');
+      }
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 10 }, { itemId: i2.id, fraction: 10 }]), 'FA765');
+      await as(client, buyer);
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 5 }]), 'FA002');
+      await as(client, b.admin);
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: i1.id, fraction: 5 }]), 'FA006');
+    });
+  });
+
+  it('nota não lançada não muda', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client, { fractionQuantity: 10 });
+      const id = await invoiceFor(client, prod);
+      const [it] = await itemsOf(client, id);
+      await expectCode(client, () => changeFractions(client, id, [{ itemId: it.id, fraction: 5 }]), 'FA939');
+    });
+  });
+
+  it('a lista traz só as notas lançadas, com os filtros de filial, período, fornecedor e número', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client, { fractionQuantity: 10 });
+      const emitterCnpj = cnpj();
+      const posted = await invoiceFor(client, prod, {}, { emitterCnpj, issuedAt: '2026-10-05T23:30:00-03:00' });
+      await post(client, posted);
+      const pending = await invoiceFor(client, prod, {}, { emitterCnpj });
+      const { rows: [{ number }] } = await client.query('SELECT number FROM purchase_invoice WHERE id = $1', [posted]);
+      const ids = (rows) => rows.map((row) => row.id);
+      expect(ids(await listPosted(client, { supplier: emitterCnpj }))).toEqual([posted]);
+      expect(ids(await listPosted(client, { supplier: emitterCnpj }))).not.toContain(pending);
+      expect(ids(await listPosted(client, { number: number }))).toContain(posted);
+      // 23h30 de 05/10 em São Paulo é dia 05, não 06.
+      expect(ids(await listPosted(client, { supplier: emitterCnpj, from: '2026-10-05', to: '2026-10-05' }))).toEqual([posted]);
+      expect(ids(await listPosted(client, { supplier: emitterCnpj, from: '2026-10-06' }))).toEqual([]);
+      expect(ids(await listPosted(client, { supplier: emitterCnpj, branch: a.branch2.id }))).toEqual([]);
+      expect(ids(await listPosted(client, { supplier: 'DISTRIBUIDORA DO LANCAMENTO', number }))).toContain(posted);
+      const [row] = await listPosted(client, { supplier: emitterCnpj });
+      expect(row).toMatchObject({ item_count: '1', has_return: false });
+      expect(row.posted_at).not.toBeNull();
+    });
+    await asUser(b.admin.id, async (client) => {
+      expect(await listPosted(client, { supplier: 'DISTRIBUIDORA DO LANCAMENTO' })).toEqual([]);
+    });
+  });
+});
