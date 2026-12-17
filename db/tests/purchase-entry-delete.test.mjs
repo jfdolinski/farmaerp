@@ -265,6 +265,44 @@ describe('excluir a entrada da nota', () => {
     });
   });
 
+  it('contas a pagar ajustado à mão: a sugestão é a diferença; a nota descartada e importada de novo ainda recupera', async () => {
+    await asOwner(async (client) => {
+      await setUser(client, a.admin.id);
+      const prod = await createProduct(client);
+      const data = noteData(prod.barcode);
+      const id = await importNote(client, data);
+      // As duplicatas do XML eram 50 + 50, mas a confirmação foi um título só de 100, já pago em parte.
+      await client.query(
+        `INSERT INTO purchase_invoice_installment (economic_group_id, branch_id, invoice_id, line, number, due_date, amount)
+         VALUES ($1, $2, $3, 1, '001', $4, 50), ($1, $2, $3, 2, '002', $5, 50)`,
+        [a.group.id, a.branch1.id, id, dayOffset(-5), dayOffset(10)],
+      );
+      await confirm(client, id, [{ number: 'UNICO', due_date: dayOffset(-5), amount: 100 }]);
+      const [only] = await titlesOf(client, id);
+      await pay(client, only.id, { paidOn: today, principal: 30, method: 'pix' });
+      await remove(client, id);
+
+      // Importada de novo e descartada antes de lançar: o título continua esperando a nota.
+      const second = await importNote(client, data);
+      expect((await client.query('SELECT invoice_id FROM purchase_payable WHERE id = $1', [only.id])).rows[0].invoice_id).toBe(second);
+      await client.query('SELECT app.discard_purchase_invoice($1, $2)', [second, 'Importada por engano']);
+      const third = await importNote(client, data);
+      expect((await client.query('SELECT invoice_id, kept_access_key FROM purchase_payable WHERE id = $1', [only.id])).rows[0])
+        .toEqual({ invoice_id: third, kept_access_key: data.accessKey });
+      await client.query(
+        `INSERT INTO purchase_invoice_installment (economic_group_id, branch_id, invoice_id, line, number, due_date, amount)
+         VALUES ($1, $2, $3, 1, '001', $4, 50), ($1, $2, $3, 2, '002', $5, 50)`,
+        [a.group.id, a.branch1.id, third, dayOffset(-5), dayOffset(10)],
+      );
+      // Nenhuma duplicata bate com o título recuperado, e elas somariam o dobro: nada a sugerir.
+      expect((await payableScreen(client, third)).suggestion).toEqual([]);
+      await confirm(client, third);
+      expect((await titlesOf(client, third)).map((t) => [t.id, t.amount])).toEqual([[only.id, '100.00']]);
+      const { rows: items } = await client.query('SELECT cost_adjustment FROM purchase_invoice_item WHERE invoice_id = $1', [third]);
+      expect(items.map((it) => it.cost_adjustment)).toEqual(['0.00']);
+    });
+  });
+
   it('agendamento de preço é cancelado; preço aplicado fica com a decisão', async () => {
     await asUser(a.admin.id, async (client) => {
       const prod = await createProduct(client);

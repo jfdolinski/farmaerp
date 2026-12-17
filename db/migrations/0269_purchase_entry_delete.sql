@@ -9,7 +9,9 @@
 --     parcial, fica inteiro como está, guardando a chave de acesso da nota. Quando a mesma chave chega
 --     de novo na mesma filial, por qualquer caminho, ele volta a ser da nota nova e entra no contas a
 --     pagar dela como já lançado: a sugestão e a confirmação consideram só o restante.
---   * Nota com devolução ao fornecedor não é excluída.
+--   * Pendências que a entrada criou (carta de correção não recebida, falta da conferência sem
+--     devolução) saem com ela; a nota lançada de novo cria as dela.
+--   * Nota com devolução ao fornecedor (dos itens ou da falta já emitida) não é excluída.
 --   * Quem exclui: permissão purchases.delete na filial (nenhum perfil recebe por padrão; quem recebe
 --     é configurado em /perfis). Estoque negativo continua pedindo purchases.negative_stock.
 
@@ -38,10 +40,12 @@ SET search_path = ''
 AS $$
 BEGIN
   IF OLD.kept_access_key IS NULL
-     OR NOT EXISTS (SELECT 1 FROM public.purchase_invoice i
-                     WHERE i.id = NEW.invoice_id AND i.access_key = OLD.kept_access_key AND i.branch_id = OLD.branch_id)
-     OR NOT EXISTS (SELECT 1 FROM public.purchase_payable_confirmation c
-                     WHERE c.id = NEW.confirmation_id AND c.invoice_id IN (OLD.invoice_id, NEW.invoice_id)) THEN
+     OR (NEW.invoice_id IS DISTINCT FROM OLD.invoice_id
+         AND NOT EXISTS (SELECT 1 FROM public.purchase_invoice i
+                          WHERE i.id = NEW.invoice_id AND i.access_key = OLD.kept_access_key AND i.branch_id = OLD.branch_id))
+     OR (NEW.confirmation_id IS DISTINCT FROM OLD.confirmation_id
+         AND NOT EXISTS (SELECT 1 FROM public.purchase_payable_confirmation c
+                          WHERE c.id = NEW.confirmation_id AND c.invoice_id = NEW.invoice_id)) THEN
     RAISE EXCEPTION 'Este dado não pode ser alterado depois do cadastro.'
       USING ERRCODE = 'FA104', DETAIL = pg_catalog.format('Nota do título %s.', OLD.id);
   END IF;
@@ -103,6 +107,17 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION app.recovered_payables(uuid) FROM PUBLIC;
 
+-- Nota com devolução ao fornecedor: dos itens (espelho da nota) ou da falta da conferência já emitida.
+-- O que voltou ao fornecedor não entra e sai de novo: a entrada não é excluída.
+CREATE FUNCTION app.purchase_invoice_has_return(p_invoice_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (SELECT 1 FROM public.purchase_return r WHERE r.invoice_id = p_invoice_id AND r.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM public.purchase_shortage s WHERE s.invoice_id = p_invoice_id AND s.deleted_at IS NULL AND s.status = 'issued')
+$$;
+REVOKE ALL ON FUNCTION app.purchase_invoice_has_return(uuid) FROM PUBLIC;
+
 -- Prévia da exclusão para a tela: o que sai, o que fica e se pode excluir.
 CREATE FUNCTION app.purchase_entry_delete_preview(p_invoice_id uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -119,7 +134,7 @@ BEGIN
                                   OR app.has_permission('purchases.delete', v_invoice.branch_id)) THEN
     RAISE EXCEPTION 'O recurso solicitado não foi encontrado.' USING ERRCODE = 'FA006', DETAIL = pg_catalog.format('purchase_invoice %s.', p_invoice_id);
   END IF;
-  v_has_return := EXISTS (SELECT 1 FROM public.purchase_return r WHERE r.invoice_id = v_invoice.id AND r.deleted_at IS NULL);
+  v_has_return := app.purchase_invoice_has_return(v_invoice.id);
   RETURN pg_catalog.jsonb_build_object(
     'status', v_invoice.status,
     'has_return', v_has_return,
@@ -162,13 +177,19 @@ BEGIN
     RAISE EXCEPTION 'Esta nota não está lançada.'
       USING ERRCODE = 'FA939', DETAIL = pg_catalog.format('purchase_invoice %s em %s.', target.id, target.status);
   END IF;
-  IF EXISTS (SELECT 1 FROM public.purchase_return r WHERE r.invoice_id = target.id AND r.deleted_at IS NULL) THEN
+  IF app.purchase_invoice_has_return(target.id) THEN
     RAISE EXCEPTION 'Esta nota tem devolução ao fornecedor e a entrada não pode ser excluída.'
       USING ERRCODE = 'FA347', DETAIL = pg_catalog.format('purchase_invoice %s.', target.id);
   END IF;
 
   -- Estoque, custo médio e liberações de custo, como no estorno.
   PERFORM app.unpost_purchase_invoice(target, pg_catalog.format('Entrada da nota %s excluída: %s', target.number, clean_reason));
+  -- Pendências da nota que a entrada criou: carta de correção ainda não recebida e falta da conferência
+  -- ainda sem devolução. A nota lançada de novo cria as dela.
+  UPDATE public.purchase_correction c SET deleted_at = pg_catalog.now()
+   WHERE c.invoice_id = target.id AND c.deleted_at IS NULL AND c.status IN ('open', 'requested');
+  UPDATE public.purchase_shortage s SET deleted_at = pg_catalog.now()
+   WHERE s.invoice_id = target.id AND s.deleted_at IS NULL AND s.status = 'pending';
 
   -- Contas a pagar: sem baixa sai; com baixa fica inteiro, guardando a chave para a nota voltar.
   UPDATE public.purchase_payable p SET deleted_at = pg_catalog.now()
@@ -227,7 +248,8 @@ REVOKE ALL ON FUNCTION app.recover_kept_payables() FROM PUBLIC;
 
 -- Sugestão dos títulos: as duplicatas do XML ou, sem elas, um título com o que a nota gera de
 -- financeiro. Com títulos recuperados, fica só o restante: as duplicatas que eles já cobrem (pelo
--- número ou pelo vencimento e valor) saem; sem duplicatas, o título sugerido é a diferença.
+-- número ou pelo vencimento e valor) saem. Sem duplicatas, ou se as que sobram mais os recuperados não
+-- fecham o valor (o contas a pagar tinha sido ajustado à mão), o título sugerido é a diferença.
 CREATE OR REPLACE FUNCTION app.purchase_payable_suggestion(p_invoice public.purchase_invoice)
 RETURNS TABLE (source text, titles jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -235,28 +257,36 @@ SET search_path = ''
 AS $$
   WITH recovered AS (
     SELECT r.number, r.due_date, r.amount FROM app.recovered_payables(p_invoice.id) r
+  ), marked AS (
+    SELECT x.*, EXISTS (
+             SELECT 1 FROM recovered r
+              WHERE (r.number IS NOT NULL AND x.number IS NOT NULL AND pg_catalog.lower(pg_catalog.btrim(r.number)) = pg_catalog.lower(pg_catalog.btrim(x.number)))
+                 OR (r.due_date = COALESCE(x.due_date, (p_invoice.issued_at AT TIME ZONE 'America/Sao_Paulo')::date) AND r.amount = x.amount)) AS covered
+      FROM public.purchase_invoice_installment x
+     WHERE x.invoice_id = p_invoice.id AND x.deleted_at IS NULL AND x.amount > 0
   ), xml AS (
     SELECT pg_catalog.count(*) AS total_count,
+           COALESCE(pg_catalog.sum(x.amount) FILTER (WHERE NOT x.covered), 0) AS rest_total,
            pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
              'number', x.number,
              'due_date', COALESCE(x.due_date, (p_invoice.issued_at AT TIME ZONE 'America/Sao_Paulo')::date),
-             'amount', x.amount) ORDER BY x.line)
-             FILTER (WHERE NOT EXISTS (
-               SELECT 1 FROM recovered r
-                WHERE (r.number IS NOT NULL AND x.number IS NOT NULL AND pg_catalog.lower(pg_catalog.btrim(r.number)) = pg_catalog.lower(pg_catalog.btrim(x.number)))
-                   OR (r.due_date = COALESCE(x.due_date, (p_invoice.issued_at AT TIME ZONE 'America/Sao_Paulo')::date) AND r.amount = x.amount))) AS titles
-      FROM public.purchase_invoice_installment x
-     WHERE x.invoice_id = p_invoice.id AND x.deleted_at IS NULL AND x.amount > 0
+             'amount', x.amount) ORDER BY x.line) FILTER (WHERE NOT x.covered) AS titles
+      FROM marked x
   ), rest AS (
-    SELECT app.purchase_payable_base(p_invoice) - COALESCE((SELECT pg_catalog.sum(r.amount) FROM recovered r), 0) AS amount
+    SELECT app.purchase_payable_base(p_invoice) - COALESCE((SELECT pg_catalog.sum(r.amount) FROM recovered r), 0) AS amount,
+           EXISTS (SELECT 1 FROM recovered) AS has_recovered
+  ), choice AS (
+    -- As duplicatas valem sem recuperados (como sempre) ou quando, com eles, fecham o valor.
+    SELECT xml.*, rest.amount AS rest_amount, xml.total_count > 0 AND (NOT rest.has_recovered OR xml.rest_total = rest.amount) AS use_xml
+      FROM xml CROSS JOIN rest
   )
-  SELECT CASE WHEN xml.total_count = 0 THEN 'suggested' ELSE 'xml' END,
-         CASE WHEN xml.total_count > 0 THEN COALESCE(xml.titles, '[]'::jsonb)
+  SELECT CASE WHEN c.use_xml THEN 'xml' ELSE 'suggested' END,
+         CASE WHEN c.use_xml THEN COALESCE(c.titles, '[]'::jsonb)
               -- Sem duplicatas no XML: um título com o que falta; nada a pagar, lista vazia.
-              WHEN rest.amount > 0 THEN pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-                'number', NULL, 'due_date', (p_invoice.issued_at AT TIME ZONE 'America/Sao_Paulo')::date, 'amount', rest.amount))
+              WHEN c.rest_amount > 0 THEN pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+                'number', NULL, 'due_date', (p_invoice.issued_at AT TIME ZONE 'America/Sao_Paulo')::date, 'amount', c.rest_amount))
               ELSE '[]'::jsonb END
-    FROM xml CROSS JOIN rest
+    FROM choice c
 $$;
 
 -- Confirma os títulos e lança a nota. Os títulos recuperados de uma entrada excluída entram nesta
