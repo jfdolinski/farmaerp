@@ -48,6 +48,8 @@ import 'seller_lock.dart';
 import 'return_dialog.dart';
 import 'sale_search_dialog.dart';
 import 'scan_code.dart';
+import 'split_bill.dart';
+import 'split_bill_dialog.dart';
 import 'status_bar.dart';
 
 /// Caixa: entrada, abertura do turno e venda. Tudo funciona sem internet.
@@ -1176,6 +1178,10 @@ class _SaleViewState extends State<_SaleView> {
           if (controller.cart.checkout && !controller.paying) _dialog(() => showCheckoutQuantityDialog(context, controller));
         },
         const SingleActivator(LogicalKeyboardKey.keyR, control: true): controller.resetCheckout,
+        // Dividir a conta em partes iguais (no fechamento ou já no pagamento).
+        const SingleActivator(LogicalKeyboardKey.keyD, control: true): () {
+          if (controller.canSplit && controller.cart.splitCount == null) _dialog(() => showSplitBillDialog(context, controller));
+        },
         const SingleActivator(LogicalKeyboardKey.f12): () {
           if (!controller.quoteMode && !controller.paying && !controller.cart.isEmpty && !controller.cart.locked && controller.pbmAuthorize != null) {
             _dialog(() => showPbmDialog(context, controller));
@@ -1673,6 +1679,28 @@ class _TotalsPanel extends StatelessWidget {
                   onPressed: controller.busy || cart.pbm!.confirmedSaleId != null ? null : controller.removePbm,
                 ),
               ),
+            // Dividir a conta: partes iguais, uma pessoa de cada vez no pagamento (uma venda só).
+            if (controller.canSplit && cart.splitCount == null)
+              OutlinedButton.icon(
+                key: const Key('split-open'),
+                onPressed: controller.busy ? null : () => dialog(() => showSplitBillDialog(context, controller)),
+                icon: const Icon(Icons.call_split),
+                label: const Text('Dividir conta (Ctrl+D)'),
+              ),
+            if (cart.splitCount != null)
+              ListTile(
+                key: const Key('split-active'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.call_split),
+                title: Text('Conta dividida em ${cart.splitCount} pessoas'),
+                subtitle: controller.splitTurn == null ? null : Text('Vez da pessoa ${controller.splitTurn!.person} de ${cart.splitCount}'),
+                trailing: IconButton(
+                  key: const Key('split-cancel-totals'),
+                  tooltip: 'CANCELAR A DIVISÃO',
+                  icon: const Icon(Icons.close),
+                  onPressed: controller.busy ? null : controller.cancelSplit,
+                ),
+              ),
             const SizedBox(height: 8),
             if (controller.linesNeedingStockRelease.isNotEmpty)
               OutlinedButton.icon(
@@ -1793,11 +1821,17 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   int _installments = 1;
   CreditDependent? _dependent;
 
-  @override
-  void initState() {
-    super.initState();
-    // Com o cadastro, começa na forma que a pessoa mais usa (a primeira da ordem de uso). Sem uso nos
-    // últimos 30 dias, na primeira de dinheiro (ou na primeira que vale para esta venda).
+  /// Conta dividida: a vez que está na tela (muda a pessoa, a forma e o valor voltam ao início).
+  String? _splitKey;
+
+  String? _currentSplitKey() {
+    final turn = widget.controller.splitTurn;
+    return turn == null ? null : '${turn.of}-${turn.person}';
+  }
+
+  /// Com o cadastro, começa na forma que a pessoa mais usa (a primeira da ordem de uso). Sem uso nos
+  /// últimos 30 dias, na primeira de dinheiro (ou na primeira que vale para esta venda).
+  void _pickDefaultForm() {
     final cart = widget.controller.cart;
     final forms = [
       for (final form in widget.controller.paymentForms)
@@ -1808,6 +1842,27 @@ class _PaymentPanelState extends State<_PaymentPanel> {
           ? forms.first
           : forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first));
     }
+  }
+
+  /// Conta dividida: começou, passou para a próxima pessoa ou foi cancelada. A próxima pessoa começa
+  /// na forma de sempre, com o valor da parte dela.
+  void _onController() {
+    final key = _currentSplitKey();
+    if (key == _splitKey || !mounted) return;
+    _splitKey = key;
+    setState(() {
+      _pickDefaultForm();
+      _fillRemaining();
+    });
+    _refocusAmount();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _pickDefaultForm();
+    _splitKey = _currentSplitKey();
+    widget.controller.addListener(_onController);
     _fillRemaining();
     // No crediário, as parcelas mostradas acompanham o valor digitado.
     // No Pix por QR Code, o QR acompanha o valor (no caixa e no tablet).
@@ -1861,7 +1916,10 @@ class _PaymentPanelState extends State<_PaymentPanel> {
 
   /// O que falta, já com o desconto da forma escolhida (por exemplo, PIX com desconto).
   void _fillRemaining() {
-    var remaining = widget.controller.remainingIfPaidWith(_method);
+    // Conta dividida: só a parte da pessoa da vez (a última paga o que sobrar).
+    var remaining = widget.controller.splitTurn != null
+        ? widget.controller.splitLeftIfPaidWith(_method)
+        : widget.controller.remainingIfPaidWith(_method);
     // No cashback, sugere o que dá para usar (saldo e máximo da rede).
     if (_method == PaymentMethod.cashback && widget.controller.saleCashback != null) {
       final usable = widget.controller.cashbackUsableCents;
@@ -1878,6 +1936,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onController);
     _amount.dispose();
     _creditCode.dispose();
     _coupon.dispose();
@@ -2149,10 +2208,50 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     });
   }
 
+  /// Conta dividida: de quem é a vez e quanto essa pessoa paga, em destaque, e como cancelar a divisão.
+  Widget _splitHeader(BuildContext context, PosController controller, SplitTurn turn) {
+    final scheme = Theme.of(context).colorScheme;
+    final left = controller.splitLeftIfPaidWith(_method);
+    final done = controller.cart.remainingCents == 0;
+    return Container(
+      key: const Key('split-turn'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(PdvShape.panel)),
+      child: Row(
+        children: [
+          const Icon(Icons.call_split),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  done ? 'Todas as ${turn.of} partes pagas' : 'Pessoa ${turn.person} de ${turn.of} — ${formatCents(left)}',
+                  key: const Key('split-turn-text'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: scheme.onPrimaryContainer),
+                ),
+                Text('Conta dividida em ${turn.of} partes iguais', style: TextStyle(color: scheme.onPrimaryContainer)),
+              ],
+            ),
+          ),
+          TextButton(
+            key: const Key('split-cancel'),
+            onPressed: controller.busy ? null : controller.cancelSplit,
+            child: const Text('Cancelar divisão'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final cart = controller.cart;
+    final turn = controller.splitTurn;
+    // Troco de quem acabou de pagar a parte no dinheiro (conta dividida): sai na hora.
+    final splitChange = cart.payments.lastOrNull?.splitChangeCents ?? 0;
     final card =
         _method == PaymentMethod.creditCard ||
         _method == PaymentMethod.debitCard;
@@ -2174,6 +2273,17 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               'Total ${formatCents(cart.totalCents)}',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            if (turn != null) _splitHeader(context, controller, turn),
+            if (turn == null && controller.canSplit)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('split-open-paying'),
+                  onPressed: controller.busy ? null : () => widget.dialog(() => showSplitBillDialog(context, controller)),
+                  icon: const Icon(Icons.call_split),
+                  label: const Text('Dividir conta (Ctrl+D)'),
+                ),
+              ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -2325,20 +2435,25 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               ListTile(
                 dense: true,
                 title: Text(
-                  payment.method == PaymentMethod.storeCredit
+                  // Conta dividida: de quem é o pagamento.
+                  (payment.splitPart == null ? '' : 'Parte ${payment.splitPart} de ${payment.splitOf} · ') +
+                  (payment.method == PaymentMethod.storeCredit
                       ? '${payment.label} ${payment.installments?.length ?? 1}x${payment.dependentName == null ? '' : ' · ${payment.dependentName}'}'
                       : payment.returnCode == null
                       ? payment.label
-                      : '${payment.label} ${payment.returnCode}',
+                      : '${payment.label} ${payment.returnCode}'),
                 ),
                 subtitle:
                     payment.cardBrand == null &&
-                        payment.authorizationCode == null
+                        payment.authorizationCode == null &&
+                        payment.splitChangeCents == 0
                     ? null
                     : Text(
                         [
                           payment.cardBrand,
                           payment.authorizationCode,
+                          if (payment.splitChangeCents > 0)
+                            'recebido ${formatCents(payment.receivedCents!)}, troco ${formatCents(payment.splitChangeCents)}',
                         ].whereType<String>().join(' · '),
                       ),
                 trailing: Row(
@@ -2361,6 +2476,20 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               'Falta: ${formatCents(cart.remainingCents)}',
               key: const Key('remaining'),
             ),
+            // Conta dividida: o troco de quem acabou de pagar a parte no dinheiro, em destaque.
+            if (splitChange > 0)
+              Container(
+                key: const Key('split-change-box'),
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(PdvShape.panel)),
+                child: Text(
+                  'Troco da pessoa ${cart.payments.last.splitPart ?? ''}: ${formatCents(splitChange)}',
+                  key: const Key('split-change'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700, fontFeatures: tabularFigures),
+                ),
+              ),
             if (cart.changeCents > 0)
               Text(
                 'Troco: ${formatCents(cart.changeCents)}',

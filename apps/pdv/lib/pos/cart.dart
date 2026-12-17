@@ -188,6 +188,9 @@ class Payment {
     this.reservationId,
     this.formId,
     this.formName,
+    this.receivedCents,
+    this.splitPart,
+    this.splitOf,
   });
 
   final PaymentMethod method;
@@ -218,8 +221,46 @@ class Payment {
   final String? formId;
   final String? formName;
 
+  /// Conta dividida, no dinheiro: o que a pessoa entregou quando passou da parte dela. O pagamento
+  /// fica só com a parte e o troco dela sai na hora (só aparece na tela e no comprovante).
+  final int? receivedCents;
+
+  /// Conta dividida: de quem é o pagamento ("Parte 1 de 3"). Sai do pagamento se a divisão é cancelada.
+  int? splitPart;
+  int? splitOf;
+
+  /// Conta dividida: este pagamento completou a parte da pessoa (ela fica paga mesmo se o total mudar).
+  bool splitClosed = false;
+
+  /// Troco dado na hora a quem pagou a parte dele no dinheiro (conta dividida).
+  int get splitChangeCents => receivedCents == null || receivedCents! <= amountCents ? 0 : receivedCents! - amountCents;
+
   /// Nome que o operador vê: o da forma cadastrada ou o do tipo.
   String get label => formName ?? method.label;
+
+  /// O mesmo pagamento com outro valor (conta dividida: só a parte, guardando o que foi entregue).
+  Payment withAmount(int amountCents, {int? receivedCents}) => Payment(
+    method: method,
+    amountCents: amountCents,
+    cardBrand: cardBrand,
+    authorizationCode: authorizationCode,
+    agreementId: agreementId,
+    agreementName: agreementName,
+    agreementRegistration: agreementRegistration,
+    returnId: returnId,
+    returnCode: returnCode,
+    creditBalanceCents: creditBalanceCents,
+    installments: installments,
+    dependentId: dependentId,
+    dependentName: dependentName,
+    creditRelease: creditRelease,
+    reservationId: reservationId,
+    formId: formId,
+    formName: formName,
+    receivedCents: receivedCents,
+    splitPart: splitPart,
+    splitOf: splitOf,
+  );
 }
 
 /// Cliente identificado na venda (com os convênios dele).
@@ -431,6 +472,10 @@ class Cart {
   /// Cupom de desconto digitado no caixa.
   String? coupon;
 
+  /// Conta dividida em partes iguais: quantas pessoas (null: sem divisão). Continua uma venda e uma
+  /// nota só; cada pagamento leva de quem é.
+  int? splitCount;
+
   /// Orçamento que esta venda fecha.
   String? quoteId;
   String? quoteCode;
@@ -559,6 +604,7 @@ class Cart {
   void clear() {
     lines.clear();
     payments.clear();
+    splitCount = null;
     customer = null;
     invoiceDocument = null;
     invoiceDocumentAsked = false;
@@ -655,11 +701,14 @@ SaleDraft buildSale({
     });
   }
 
-  // O troco sai do primeiro pagamento em dinheiro.
+  // O troco sai do primeiro pagamento em dinheiro. Na conta dividida, é de quem pagou por último (as
+  // outras pessoas lançaram só a parte): sai do último pagamento em dinheiro.
   var change = cart.changeCents;
+  final ordered = cart.splitCount == null ? cart.payments : cart.payments.reversed;
+  final changeAt = ordered.where((p) => p.method == PaymentMethod.cash && change > 0 && change < p.amountCents).firstOrNull;
   final payments = <Map<String, Object?>>[];
   for (final payment in cart.payments) {
-    final changeHere = payment.method == PaymentMethod.cash && change > 0 && change < payment.amountCents ? change : 0;
+    final changeHere = identical(payment, changeAt) ? change : 0;
     change -= changeHere;
     payments.add({
       'id': uuid.v7(),
@@ -673,6 +722,9 @@ SaleDraft buildSale({
       'return_id': payment.returnId,
       'reservation_id': payment.reservationId,
       if (payment.formId != null) 'payment_form_id': payment.formId,
+      // Conta dividida: de quem é o pagamento (vai junto no JSON da venda; a central ignora a chave e
+      // a nota não muda).
+      if (payment.splitPart != null) ...{'split_part': payment.splitPart, 'split_of': payment.splitOf},
       if (payment.method == PaymentMethod.storeCredit) ...{
         'installments': [for (final installment in payment.installments ?? const <ScheduledInstallment>[]) installment.toJson()],
         'dependent_id': payment.dependentId,
