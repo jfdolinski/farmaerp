@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cache, type ReactNode, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { leaveTenant, logout } from "./auth-actions";
+import { buildStamp } from "./build-stamp";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
 
@@ -190,15 +191,6 @@ function menu(user: CurrentUser): NavGroup[] {
  * Moldura das telas: menu lateral agrupado e barra de cima com o usuário. O nome ficou AppHeader
  * porque todas as telas já o chamam no começo do conteúdo.
  */
-/** dd/mm hh:mm em Brasília; vazio quando não há data. */
-function buildStamp(iso: string | null | undefined): string | null {
-  const date = iso ? new Date(iso) : null;
-  if (!date || Number.isNaN(date.getTime())) return null;
-  return date
-    .toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
-    .replace(",", "");
-}
-
 /** Versão publicada: a data em que a retaguarda e a API foram construídas. */
 function versionLabel(apiBuild: string | null | undefined): string {
   const web = buildStamp(process.env.NEXT_PUBLIC_BUILD_TIME);
@@ -210,7 +202,12 @@ export async function AppHeader({ user }: { user: CurrentUser }) {
   const favorites = await favoriteScreens();
   return (
     <>
-      <Sidebar groups={menu(user)} version={versionLabel(user.apiBuild)} favorites={favorites} />
+      <Sidebar
+        groups={menu(user)}
+        version={versionLabel(user.apiBuild)}
+        homologation={process.env.APP_ENV === "homologation"}
+        favorites={favorites}
+      />
       {user.viewing && (
         <div className={`${shell.viewing} ${user.viewing.canChange ? shell.changing : ""}`} role="status">
           <span>
