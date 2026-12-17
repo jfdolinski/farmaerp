@@ -16,6 +16,7 @@ import {
 import { DISCOUNT_KINDS, PAYMENT_METHODS, promotionDefaults } from "./format";
 import { ProductPromotions } from "./product-promotions";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, MONEY, PERCENT_4, QUANTITY } from "../shell/decimal-field";
 
 const CATEGORY_LEVEL: Record<string, number> = { department: 1, category: 2, subcategory: 3 };
 const GROUP_KIND: Record<string, string> = {
@@ -146,7 +147,7 @@ export function CreateDiscountForm({
             ) : (
               <label>
                 Desconto (%)
-                <input name="percent" inputMode="decimal" required size={6} />
+                <input name="percent" inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT_4)} required size={6} />
               </label>
             )}
             {kind === "quantity" && (
@@ -175,7 +176,7 @@ export function CreateDiscountForm({
             {kind === "cart_total" && (
               <label>
                 Compra a partir de (R$)
-                <input name="minTotal" inputMode="decimal" required size={8} />
+                <input name="minTotal" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} required size={8} />
               </label>
             )}
             {kind === "coupon" && (
@@ -256,11 +257,11 @@ export function SimulatorForm({ branches, agreements }: { branches: NamedOption[
           </label>
           <label>
             Quantidade
-            <input name={`quantity${n}`} inputMode="decimal" size={5} defaultValue="1" />
+            <input name={`quantity${n}`} inputMode="decimal" onBlur={formatDecimalOnBlur(QUANTITY)} size={5} defaultValue="1" />
           </label>
           <label>
             Preço (R$)
-            <input name={`price${n}`} inputMode="decimal" size={7} />
+            <input name={`price${n}`} inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} size={7} />
           </label>
         </div>
       ))}

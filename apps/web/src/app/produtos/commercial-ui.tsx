@@ -10,6 +10,7 @@ import {
 import { REGION_LABELS, STATUS_LABELS } from "./commercial-format";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
 
 export interface BranchRow {
   branch_id: string;
@@ -160,7 +161,7 @@ export function AddPmcForm({ productId }: { productId: string }) {
         <RegionSelect />
         <label>
           PMC
-          <input name="value" inputMode="decimal" required size={10} placeholder="0,00" />
+          <input name="value" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} required size={10} placeholder="0,00" />
         </label>
         <button type="submit" disabled={pending}>
           Adicionar PMC

@@ -340,3 +340,14 @@ export async function updateTaxInfo(_previous: ProductFormState, form: FormData)
   refresh();
   return { done: true };
 }
+
+/** "Respeita PMC" do produto, pelas telas de preço (o banco confere a permissão). */
+export async function setUsesPmc(productId: string, usesPmc: boolean, back: string): Promise<ProductFormState> {
+  const result = await apiFetch(`/admin/products/${encodeURIComponent(productId)}/uses-pmc`, {
+    method: "POST",
+    body: { usesPmc },
+  });
+  if (!result.ok) return handleFailure(result.error, back);
+  refresh();
+  return { done: true };
+}

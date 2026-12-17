@@ -6,6 +6,7 @@ import { keepValues } from "../shell/keep-values";
 import { changeRule, createRule, RuleFormState } from "./actions";
 import { dayInput, LEVELS } from "./format";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, PERCENT_4 } from "../shell/decimal-field";
 
 export interface RuleTypeOption {
   code: string;
@@ -69,6 +70,7 @@ function EditableFields({ rule }: { rule?: RuleRow }) {
         <input
           name="value"
           inputMode="decimal"
+          onBlur={formatDecimalOnBlur(PERCENT_4)}
           required
           size={8}
           defaultValue={rule ? Number(rule.value).toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : ""}

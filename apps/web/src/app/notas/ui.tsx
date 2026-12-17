@@ -25,6 +25,7 @@ import {
   searchCatalog,
   searchProducts,
 } from "./actions";
+import { formatDecimalOnBlur, formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 const MAX_FILES = 20;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -443,7 +444,7 @@ export function FractionForm({
         <input type="hidden" name="invoiceId" value={invoiceId} />
         <label>
           Unidades por {unit} (hoje {fraction.replace(".", ",").replace(/,?0+$/, "")})
-          <input name="fraction" required inputMode="decimal" size={10} value={value} onChange={(event) => setValue(event.target.value)} />
+          <input name="fraction" required inputMode="decimal" size={10} value={value} onChange={(event) => setValue(event.target.value)} onBlur={() => setValue(formatDecimalText(value, QUANTITY))} />
         </label>
         {preview !== null && (
           <p className={styles.hint} role="status">
@@ -518,7 +519,7 @@ export function BatchForm({
             </label>
             <label>
               Quantidade ({unit})
-              <input name="quantity" defaultValue={String(row.quantity)} inputMode="decimal" size={8} />
+              <input name="quantity" defaultValue={String(row.quantity)} inputMode="decimal" onBlur={formatDecimalOnBlur(QUANTITY)} size={8} />
             </label>
             <label>
               Validade

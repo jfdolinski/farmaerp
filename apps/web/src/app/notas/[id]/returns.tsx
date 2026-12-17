@@ -7,6 +7,7 @@ import { keepValues } from "../../shell/keep-values";
 import styles from "../../terminais/page.module.css";
 import { emitReturnNfe, ItemFormState, returnToSupplier } from "../actions";
 import { dateTimeText, dayText, moneyText, quantityText } from "../format";
+import { formatDecimalText, QUANTITY } from "../../shell/decimal-field";
 
 export interface ReturnBatch {
   batch_id: string | null;
@@ -306,6 +307,7 @@ export function ReturnsSection({
                                 placeholder={item.fractional ? "0,000" : "0"}
                                 value={typed[key] ?? ""}
                                 onChange={(event) => setTyped({ ...typed, [key]: event.target.value })}
+                                onBlur={() => setTyped({ ...typed, [key]: formatDecimalText(typed[key] ?? "", QUANTITY) })}
                               />{" "}
                               {item.unit}
                             </td>

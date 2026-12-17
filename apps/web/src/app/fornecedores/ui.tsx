@@ -16,6 +16,7 @@ import {
   SupplierFormState,
 } from "./actions";
 import { cnpjText, fractionText } from "./format";
+import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 export interface SupplierValues {
   cnpj?: string | null;
@@ -237,6 +238,7 @@ export function ProductSupplierForm({
           <input
             name="fractionQuantity"
             inputMode="decimal"
+            onBlur={formatDecimalOnBlur(QUANTITY)}
             size={8}
             placeholder="Do código de barras"
             defaultValue={fractionText(row.fraction_quantity)}
@@ -297,7 +299,7 @@ export function AddProductSupplierForm({ productId, suppliers }: { productId: st
         </label>
         <label>
           Fracionamento próprio
-          <input name="fractionQuantity" inputMode="decimal" size={8} placeholder="Do código de barras" />
+          <input name="fractionQuantity" inputMode="decimal" onBlur={formatDecimalOnBlur(QUANTITY)} size={8} placeholder="Do código de barras" />
         </label>
         <button type="submit" disabled={pending}>
           Ligar código

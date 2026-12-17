@@ -8,6 +8,7 @@ import { createPurchaseOrder } from "../pedidos-de-compra/actions";
 import { type Adjustments, groupBySupplier, money, orderItems, packText, quantityOf, quantityProblem, requestTags, requestText, type Suggestion, type SuggestionProduct, suggestionCsv, suggestionSteps, type SupplierGroup } from "./logic";
 import base from "../terminais/page.module.css";
 import styles from "../produtos/curva-abc/calculadora/calculator.module.css";
+import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 const number = (value: number, digits = 3) => value.toLocaleString("pt-BR", { maximumFractionDigits: digits });
 const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -361,6 +362,11 @@ function SupplierCard({ group, adjustments, branchId, canOrder, selected, onSele
                       placeholder={number(product.suggested)}
                       value={adjustments.quantities[product.id] ?? ""}
                       onChange={(event) => onQuantity(product.id, event.target.value)}
+                      onBlur={() => {
+                        const typed = adjustments.quantities[product.id] ?? "";
+                        const text = formatDecimalText(typed, QUANTITY);
+                        if (text !== typed) onQuantity(product.id, text);
+                      }}
                     />
                   </td>
                   <td className={styles.number}>{product.lastCost === null ? "—" : money(product.lastCost)}</td>

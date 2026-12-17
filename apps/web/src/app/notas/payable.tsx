@@ -5,6 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { dateText, dayText, moneyText } from "./format";
 import { confirmPayable, PayableState } from "./payable-actions";
+import { formatDecimalText, MONEY } from "../shell/decimal-field";
 
 interface Title {
   number: string | null;
@@ -195,6 +196,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                     value={row.amount}
                     aria-label={`Valor do título ${index + 1}`}
                     onChange={(e) => update(row.key, "amount", e.target.value)}
+                    onBlur={() => update(row.key, "amount", formatDecimalText(row.amount, MONEY))}
                   />
                 </td>
                 {(["discount", "surcharge", "fee"] as const).map((field) => (
@@ -207,6 +209,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                       value={row[field]}
                       aria-label={`${FIELD_LABELS[field]} do título ${index + 1}`}
                       onChange={(e) => update(row.key, field, e.target.value)}
+                      onBlur={() => update(row.key, field, formatDecimalText(row[field], MONEY))}
                     />
                   </td>
                 ))}

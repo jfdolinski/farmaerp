@@ -12,6 +12,7 @@ import {
   savePolicy,
 } from "./actions";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, MONEY, PERCENT, PLAIN } from "../shell/decimal-field";
 
 const moneyText = (value: number) => value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const numberText = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
@@ -53,7 +54,7 @@ export function OpenCreditForm({
         </label>
         <label>
           Limite (R$)
-          <input name="creditLimit" inputMode="decimal" required defaultValue={moneyText(suggested)} key={branchId} />
+          <input name="creditLimit" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} required defaultValue={moneyText(suggested)} key={branchId} />
         </label>
         <label>
           Observação
@@ -82,7 +83,7 @@ export function LimitForm({ accountId, customerId, current, suggested }: { accou
         <input type="hidden" name="back" value={`/clientes/${customerId}`} />
         <label>
           Novo limite (R$)
-          <input name="creditLimit" inputMode="decimal" required defaultValue={moneyText(current)} />
+          <input name="creditLimit" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} required defaultValue={moneyText(current)} />
         </label>
         <label>
           Motivo
@@ -222,11 +223,11 @@ export function PolicyForm({ branchId, policy, canEdit }: { branchId: string; po
       <fieldset disabled={!canEdit} className={styles.inline}>
         <label>
           Multa (%)
-          <input name="lateFeePercent" inputMode="decimal" defaultValue={numberText(policy.late_fee_percent)} />
+          <input name="lateFeePercent" inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT)} defaultValue={numberText(policy.late_fee_percent)} />
         </label>
         <label>
           Juros ao mês (%)
-          <input name="monthlyInterestPercent" inputMode="decimal" defaultValue={numberText(policy.monthly_interest_percent)} />
+          <input name="monthlyInterestPercent" inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT)} defaultValue={numberText(policy.monthly_interest_percent)} />
         </label>
         <label>
           Máximo de parcelas
@@ -238,7 +239,7 @@ export function PolicyForm({ branchId, policy, canEdit }: { branchId: string; po
         </label>
         <label>
           Fator do limite sugerido
-          <input name="limitFactor" inputMode="decimal" defaultValue={numberText(policy.limit_factor)} />
+          <input name="limitFactor" inputMode="decimal" onBlur={formatDecimalOnBlur(PLAIN)} defaultValue={numberText(policy.limit_factor)} />
         </label>
         <label>
           Vencimentos

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { applyCount, cancelCount, type CountFormState, createCount, loadFile, removeItem, setItem } from "./actions";
+import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 /** Agora no horário de Brasília, no formato do campo de data e hora. */
 function nowLocal(): string {
@@ -121,7 +122,7 @@ export function ItemForm({ id }: { id: string }) {
         </label>
         <label>
           Quantidade
-          <input name="quantity" required inputMode="decimal" size={8} />
+          <input name="quantity" required inputMode="decimal" onBlur={formatDecimalOnBlur(QUANTITY)} size={8} />
         </label>
         <label>
           Lote (se exigir)

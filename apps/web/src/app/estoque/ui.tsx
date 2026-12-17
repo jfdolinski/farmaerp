@@ -12,6 +12,7 @@ import {
 } from "./actions";
 import { BalanceRow } from "./format";
 import styles from "../terminais/page.module.css";
+import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 export interface BranchOption {
   id: string;
@@ -106,7 +107,7 @@ export function MovementForm({
         )}
         <label>
           {kind === "count" ? "Quantidade contada" : "Quantidade"}
-          <input name="quantity" inputMode="decimal" required size={8} />
+          <input name="quantity" inputMode="decimal" onBlur={formatDecimalOnBlur(QUANTITY)} required size={8} />
         </label>
       </div>
       <div className={styles.inline}>

@@ -27,6 +27,7 @@ import {
   statusAgainst,
 } from "./checkin-scan";
 import { dateText, moneyText, quantityText } from "./format";
+import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 export interface GroupItem {
   product_id: string;
@@ -86,10 +87,10 @@ function GroupFraction({ invoiceIds, item, editable }: { invoiceIds: string[]; i
   if (item.fraction === undefined) return <small>Diferente entre as notas: corrija em cada nota</small>;
   if (!editable || !item.fraction_item_id) return <>{quantityText(item.fraction)}</>;
   const itemId = item.fraction_item_id;
-  const save = () => {
-    if (value.trim() === original) return;
+  const save = (text = value) => {
+    if (text.trim() === original) return;
     startSaving(async () => {
-      const result = await setGroupFraction(invoiceIds, itemId, value);
+      const result = await setGroupFraction(invoiceIds, itemId, text);
       setError(result.error);
       if (result.error) setValue(original);
     });
@@ -103,7 +104,11 @@ function GroupFraction({ invoiceIds, item, editable }: { invoiceIds: string[]; i
         disabled={saving}
         aria-label={`Fracionamento de ${item.product_name} (unidades de estoque em 1 ${item.units[0] ?? "unidade"} da nota)`}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={save}
+        onBlur={() => {
+          const text = formatDecimalText(value, QUANTITY);
+          setValue(text);
+          save(text);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -211,6 +216,13 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
     countsRef.current = { ...countsRef.current, [productId]: value };
     setCounts(countsRef.current);
     compare(productId, value, delay);
+  };
+  // Ao sair do campo: só o texto, sem conferir de novo (o número é o mesmo).
+  const formatCount = (productId: string) => {
+    const text = formatDecimalText(countsRef.current[productId] ?? "", QUANTITY);
+    if (text === (countsRef.current[productId] ?? "")) return;
+    countsRef.current = { ...countsRef.current, [productId]: text };
+    setCounts(countsRef.current);
   };
 
   const applySuggestion = (next: Record<string, number>) => {
@@ -384,6 +396,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
                           setCount(line.product_id, event.target.value, 350);
                           setHit(line.product_id);
                         }}
+                        onBlur={() => formatCount(line.product_id)}
                       />
                       {matched && <small className={local.matchText}>Confere</small>}
                       {over && <small className={local.overText}>Passou das notas</small>}

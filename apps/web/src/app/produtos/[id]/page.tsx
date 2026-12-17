@@ -413,6 +413,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 pricing={pricing?.ok ? pricing.data : null}
                 canPrice={canPrice}
                 canStatus={can(user, "products.status")}
+                usesPmc={product.uses_pmc ?? false}
                 averageCosts={
                   canSeeSuppliers
                     ? Object.fromEntries(

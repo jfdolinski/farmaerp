@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { createProgram, PbmState, setBranchActive, setCredentials, setProgramActive, setRule } from "./actions";
+import { formatDecimalOnBlur, PERCENT } from "../shell/decimal-field";
 
 type Action = (previous: PbmState, form: FormData) => Promise<PbmState>;
 
@@ -106,7 +107,7 @@ export function RuleForm({ id }: { id: string }) {
       </label>
       <label>
         Desconto (%)
-        <input name="percent" required inputMode="decimal" size={6} pattern="[0-9]{1,3}([.,][0-9]{1,2})?" />
+        <input name="percent" required inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT)} size={6} pattern="[0-9]{1,3}([.,][0-9]{1,2})?" />
       </label>
       <button type="submit" disabled={pending}>
         {pending ? "Salvando..." : "Incluir no programa"}

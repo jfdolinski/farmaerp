@@ -385,6 +385,23 @@ export class ProductsController {
     ]);
   }
 
+  /** "Respeita PMC" do produto, pelas telas de preço (sem passar pelo cadastro inteiro). */
+  @Post('products/:id/uses-pmc')
+  @HttpCode(200)
+  setUsesPmc(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const usesPmc = optionalBoolean(body, 'usesPmc');
+    if (usesPmc === null) throw new AppError('FA005');
+    const productId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ changed: boolean }>('SELECT app.set_product_uses_pmc($1, $2) AS changed', [
+        productId,
+        usesPmc,
+      ]);
+      return { changed: rows[0].changed };
+    });
+  }
+
   @Post('products/:id/pmc')
   addPmc(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);

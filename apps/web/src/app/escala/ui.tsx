@@ -5,6 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { saveScheduleSetting, saveScheduleShift, type ScheduleState, setSchedulePerson } from "./actions";
 import { type DayHours, type Floor, PERIODS, type Period, type ScheduleConfig, type SchedulePerson, type ScheduleRole, type Shift, WEEK_ORDER, WEEKDAYS } from "./format";
+import { formatDecimalOnBlur, PLAIN } from "../shell/decimal-field";
 
 type DraftFloor = Floor & { key: number };
 
@@ -318,7 +319,7 @@ export function PersonForm({ branchId, person }: { branchId: string; person: Sch
       <input type="hidden" name="userId" value={person.user_id} />
       <label>
         Carga semanal (horas)
-        <input name="weeklyHours" inputMode="decimal" size={5} placeholder="44" defaultValue={hours} aria-label={`Carga semanal de ${person.name}, em horas`} />
+        <input name="weeklyHours" inputMode="decimal" onBlur={formatDecimalOnBlur(PLAIN)} size={5} placeholder="44" defaultValue={hours} aria-label={`Carga semanal de ${person.name}, em horas`} />
       </label>
       <label>
         Turno preferido

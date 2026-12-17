@@ -9,6 +9,7 @@ import { costText, moneyText, quantityText } from "../notas/format";
 import { saveFractions } from "./actions";
 import own from "./delete-entry.module.css";
 import { fractionChanges, fractionInput, parseFraction, stockAfter } from "./fraction-edit";
+import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 export interface MaintenanceItem {
   id: string;
@@ -234,6 +235,7 @@ export function ItemsEditor({
                         disabled={asking || pending}
                         onKeyDown={noEnter}
                         onChange={(event) => setDrafts({ ...drafts, [item.id]: event.target.value })}
+                        onBlur={() => setDrafts({ ...drafts, [item.id]: formatDecimalText(draft, QUANTITY) })}
                       />
                     ) : (
                       quantityText(item.fraction)

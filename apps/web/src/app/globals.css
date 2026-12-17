@@ -25,6 +25,8 @@
   --warning-bg: #fcf0dc;
   --danger: #b3261e;
   --danger-bg: #fbe9e7;
+  --info: #1f5fae;
+  --info-bg: #e5eefb;
 
   --radius-sm: 6px;
   --radius: 10px;
@@ -62,6 +64,8 @@
     --warning-bg: #3a2c12;
     --danger: #f28b82;
     --danger-bg: #3d1e1b;
+    --info: #8fb8f2;
+    --info-bg: #182a44;
     --shadow-1: 0 1px 2px rgb(0 0 0 / 30%);
     --shadow-2: 0 2px 6px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 40%);
   }

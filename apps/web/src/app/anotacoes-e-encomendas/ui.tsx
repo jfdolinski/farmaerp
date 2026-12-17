@@ -9,6 +9,7 @@ import {
 } from "./actions";
 import { type PurchaseRequest, requestBody, type RequestKind } from "./logic";
 import base from "../terminais/page.module.css";
+import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 
 /** Busca e escolha de um produto ou de um cliente. */
 function Picker({ label, placeholder, chosen, onChoose, search, minLength = 1 }: {
@@ -165,7 +166,7 @@ export function NewRequest({ branchId, branchName }: { branchId: string; branchN
               <div className={base.inline}>
                 <label>
                   Quantidade (un)
-                  <input inputMode="decimal" maxLength={11} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+                  <input inputMode="decimal" maxLength={11} value={quantity} onChange={(event) => setQuantity(event.target.value)} onBlur={() => setQuantity(formatDecimalText(quantity, QUANTITY))} />
                 </label>
               </div>
             </>
