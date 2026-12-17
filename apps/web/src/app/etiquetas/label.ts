@@ -148,6 +148,49 @@ export function labelPositions(sheet: LabelSheet): { left: number; top: number }
   return positions;
 }
 
+/** Produto puxado para a emissão: os valores dos campos (data) e o que a lista mostra. */
+export interface LabelProduct {
+  product_id: string;
+  code: number | string;
+  name: string;
+  barcode: string | null;
+  changed_at: string | null;
+  scheduled_for: string | null;
+  invoice_quantity: number | null;
+  current_price: number | null;
+  discount_name: string | null;
+  data: LabelData;
+}
+
+/** Limites da emissão, os mesmos do banco (app.record_label_print). */
+export const MAX_LABELS_PER_PRODUCT = 999;
+export const MAX_LABELS = 20000;
+
+/** Quantidade de etiquetas digitada: inteiro de 1 a 999; o que não for número vira 1. */
+export function labelQuantity(value: unknown): number {
+  const number = Math.floor(Number(value));
+  if (!Number.isFinite(number) || number < 1) return 1;
+  return Math.min(number, MAX_LABELS_PER_PRODUCT);
+}
+
+/**
+ * Distribui as etiquetas nas folhas: cada produto repetido pela quantidade, pulando as primeiras
+ * posições da primeira folha (startAt, a partir de 1) para aproveitar uma folha já usada.
+ * Cada folha é a lista das posições, com nulo onde não sai etiqueta.
+ */
+export function labelPages<T>(items: { data: T; quantity: number }[], perPage: number, startAt = 1): (T | null)[][] {
+  const size = Math.max(1, Math.floor(perPage));
+  const skip = Math.min(Math.max(Math.floor(startAt) - 1, 0), size - 1);
+  const cells: (T | null)[] = Array.from({ length: skip }, () => null);
+  for (const item of items) {
+    for (let i = 0; i < item.quantity; i += 1) cells.push(item.data);
+  }
+  if (cells.length === skip) return [];
+  const pages: (T | null)[][] = [];
+  for (let at = 0; at < cells.length; at += size) pages.push(cells.slice(at, at + size));
+  return pages;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Código de barras. EAN-13 e EAN-8 quando o número é um GTIN válido; senão, Code 128 (conjunto B).
 // O resultado é a sequência de módulos: "1" é barra, "0" é espaço.

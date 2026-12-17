@@ -146,4 +146,40 @@ describe('etiquetas contra o banco real', () => {
     const log = logLines.join('');
     expect(log).not.toContain('Logo da loja');
   });
+
+  it('emissão: filiais, produtos pelo filtro, registro e histórico', async () => {
+    const branches = (await call('get', '/admin/label-branches').expect(200)).body as Json[];
+    expect(branches.length).toBeGreaterThan(0);
+    const branchId = branches[0].id as string;
+    expect(Array.isArray((await call('get', `/admin/label-invoices?branchId=${branchId}`).expect(200)).body)).toBe(true);
+    expect(codeOf(await call('get', '/admin/label-invoices').expect(422))).toBe('FA005');
+
+    // Os produtos do seed têm preço lançado agora: o filtro de preços alterados os traz.
+    const pulled = (await call('post', '/admin/label-products').send({ branchId, source: 'price_changed', lixo: 1 }).expect(200)).body as Json;
+    expect(pulled.truncated).toBe(false);
+    expect((pulled.items as Json[]).length).toBeGreaterThan(0);
+    const item = (pulled.items as Json[])[0];
+    expect(item).toMatchObject({ product_id: expect.any(String), name: expect.any(String) });
+    expect(item.data).toMatchObject({ 'product.name': item.name, 'product.price': expect.any(Number) });
+    const byName = (await call('post', '/admin/label-products').send({ branchId, source: 'search', query: item.name }).expect(200)).body as Json;
+    expect((byName.items as Json[]).map((i) => i.product_id)).toContain(item.product_id);
+
+    expect(codeOf(await call('post', '/admin/label-products').send({ branchId, source: 'tudo' }).expect(422))).toBe('FA356');
+    expect(codeOf(await call('post', '/admin/label-products').send({ source: 'discount' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/label-products', OPERATOR).send({ branchId, source: 'discount' }).expect(403))).toBe('FA002');
+
+    const template = (await call('post', '/admin/label-templates').send(sheet()).expect(201)).body as Json;
+    const items = [{ productId: item.product_id, quantity: 2 }];
+    const printed = (await call('post', '/admin/label-prints').send({ branchId, templateId: template.id, items }).expect(201)).body as Json;
+    const history = (await call('get', `/admin/label-prints?branchId=${branchId}`).expect(200)).body as Json[];
+    expect(history.find((h) => h.id === printed.id)).toMatchObject({ label_count: 2, product_count: 1 });
+    // O Gerente também emite; o Operador de caixa não.
+    await call('post', '/admin/label-prints', MANAGER).send({ branchId, templateId: template.id, items }).expect(201);
+    expect(codeOf(await call('post', '/admin/label-prints', OPERATOR).send({ branchId, templateId: template.id, items }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/label-prints').send({ branchId, templateId: template.id, items: [] }).expect(422))).toBe('FA357');
+    expect(codeOf(await call('post', '/admin/label-prints').send({ branchId, templateId: template.id }).expect(422))).toBe('FA357');
+    expect(codeOf(await call('get', '/admin/label-prints', OPERATOR).expect(403))).toBe('FA002');
+    // Nada do nome dos produtos vai para o log.
+    expect(logLines.join('')).not.toContain(item.name as string);
+  });
 });

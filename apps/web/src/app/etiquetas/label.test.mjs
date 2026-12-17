@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barcode, barcodeBars, code128Values, elementText, formatField, isGtin, labelPositions, PRESETS, sheetProblem, splitMoney } from "./label.ts";
+import { barcode, barcodeBars, code128Values, elementText, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney } from "./label.ts";
 
 test("campos saem formatados: preço, percentual, quantidade e data", () => {
   assert.equal(formatField("product.price", 12.9), "12,90");
@@ -73,4 +73,23 @@ test("Code 128 para o que não é GTIN: início B, verificador e parada", () => 
 
 test("barras viram retângulos juntando os módulos vizinhos", () => {
   assert.deepEqual(barcodeBars("1100101"), [{ x: 0, width: 2 }, { x: 4, width: 1 }, { x: 6, width: 1 }]);
+});
+
+test("quantidade de etiquetas fica entre 1 e 999", () => {
+  assert.equal(labelQuantity("3"), 3);
+  assert.equal(labelQuantity(2.9), 2);
+  assert.equal(labelQuantity(""), 1);
+  assert.equal(labelQuantity("abc"), 1);
+  assert.equal(labelQuantity(-4), 1);
+  assert.equal(labelQuantity(5000), 999);
+});
+
+test("etiquetas são distribuídas nas folhas, pulando as posições já usadas da primeira", () => {
+  const items = [{ data: "A", quantity: 2 }, { data: "B", quantity: 3 }];
+  assert.deepEqual(labelPages(items, 4), [["A", "A", "B", "B"], ["B"]]);
+  assert.deepEqual(labelPages(items, 4, 3), [[null, null, "A", "A"], ["B", "B", "B"]]);
+  // Posição inicial fora da folha fica na última; rolo (1 por folha) dá uma folha por etiqueta.
+  assert.deepEqual(labelPages([{ data: "A", quantity: 1 }], 3, 99), [[null, null, "A"]]);
+  assert.deepEqual(labelPages(items, 1, 5), [["A"], ["A"], ["B"], ["B"], ["B"]]);
+  assert.deepEqual(labelPages([], 4, 2), []);
 });

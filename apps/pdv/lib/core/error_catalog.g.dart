@@ -1108,6 +1108,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Envie uma imagem JPEG, PNG ou WebP de até 1 MB.',
     retryable: false,
   ),
+  'FA356': ErrorCatalogEntry(
+    code: 'FA356',
+    message: 'O filtro das etiquetas é inválido.',
+    action: 'Confira as datas e os dados do filtro e tente de novo.',
+    retryable: false,
+  ),
+  'FA357': ErrorCatalogEntry(
+    code: 'FA357',
+    message: 'A lista de etiquetas é inválida.',
+    action: 'Confira os produtos e as quantidades (de 1 a 999 por produto) e tente de novo.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

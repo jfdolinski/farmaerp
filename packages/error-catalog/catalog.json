@@ -7666,5 +7666,25 @@
       "label_image_content_check",
       "label_image_sha256_key"
     ]
+  },
+  "FA356": {
+    "message": "O filtro das etiquetas é inválido.",
+    "action": "Confira as datas e os dados do filtro e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA357": {
+    "message": "A lista de etiquetas é inválida.",
+    "action": "Confira os produtos e as quantidades (de 1 a 999 por produto) e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "label_print_id_uuid_v7_check",
+      "label_print_label_count_check",
+      "label_print_items_check"
+    ]
   }
 }
