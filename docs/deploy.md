@@ -267,11 +267,12 @@ A central passa a guardar as versões do PDV e a entregar a atualização aos te
 
    - O conteúdo do arquivo (chave privada) vai no segredo `UPDATE_SIGNING_KEY` do GitHub: `gh secret set UPDATE_SIGNING_KEY < C:caminhoseguroarmaerp-update-key.txt`. Guarde uma cópia em local seguro e não mande por chat.
    - A chave pública, mostrada na tela, entra em `scripts/release/update-keys.json`, `apps/api/src/releases/update-keys.ts` e `apps/pdv/lib/update/update_signature.dart` (os testes conferem que são iguais). Só depois disso o CI consegue publicar.
+   - Essa é a chave de **teste e homologação** (`keys`). A produção usa **outro par**, gerado do mesmo jeito quando a produção existir: a pública entra em `production` (no `update-keys.json` e em `UPDATE_PRODUCTION_PUBLIC_KEYS` da API), a privada vai num segredo próprio do GitHub, e o instalador de produção é gerado com `-AppEnv production -UpdateKeys <pública de produção>`. A API e o PDV de produção recusam versão assinada com a chave da homologação.
 
 ### Publicar uma versão do PDV
 
 1. A versão sai sozinha: quando um pull request com mudança em `apps/pdv` é mesclado no `main`, o workflow "Versão do PDV" calcula o número seguinte ao da última tag `pdv-v*` e cria a tag nova. Não é preciso criar tag à mão. Para escolher o número (mudar de 0.2 para 0.3, por exemplo) ou republicar um commit, a tag manual continua valendo: `git tag pdv-v1.2.3` e `git push origin pdv-v1.2.3`.
-2. O workflow roda os testes do PDV, gera e assina o instalador e envia para a homologação, só para os terminais de teste. O instalador também fica nos artefatos do workflow, para a primeira instalação em uma máquina nova.
+2. O workflow tem duas etapas: a primeira (Windows) roda os testes do PDV e gera o instalador, sem acesso a nenhum segredo; a segunda (Linux) cria a tag, assina e envia para a homologação, só para os terminais de teste. O instalador também fica nos artefatos do workflow, para a primeira instalação em uma máquina nova.
 3. Confira nos terminais de teste (Terminais → versão e última atualização) e libere para a rede em `/plataforma/versoes`.
 
 Cuidados:

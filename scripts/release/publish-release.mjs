@@ -25,11 +25,14 @@ const { sha256, size } = await fileDigest(file);
 const manifest = { app, platform, version, sha256, size };
 const signature = signRelease(manifest, key);
 // A chave do segredo precisa ser uma das publicadas no código, senão o PDV recusaria a versão.
-const published = JSON.parse(readFileSync(new URL('./update-keys.json', import.meta.url), 'utf8')).keys;
+// Cada ambiente tem o seu par: RELEASE_ENV=production confere com as chaves de produção.
+const production = process.env.RELEASE_ENV === 'production';
+const keyFile = JSON.parse(readFileSync(new URL('./update-keys.json', import.meta.url), 'utf8'));
+const published = [...(production ? keyFile.production : keyFile.keys)];
 // Só nos testes locais (a API de produção ignora a chave de teste).
-if (process.env.UPDATE_TEST_PUBLIC_KEY) published.push(process.env.UPDATE_TEST_PUBLIC_KEY);
+if (!production && process.env.UPDATE_TEST_PUBLIC_KEY) published.push(process.env.UPDATE_TEST_PUBLIC_KEY);
 if (!verifyRelease(manifest, signature, published)) {
-  console.error('A chave de assinatura do segredo não está em scripts/release/update-keys.json.');
+  console.error(`A chave de assinatura do segredo não está em scripts/release/update-keys.json (${production ? 'produção' : 'homologação'}).`);
   process.exit(1);
 }
 
