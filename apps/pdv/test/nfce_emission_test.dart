@@ -248,7 +248,7 @@ void main() {
     expect(payload, containsPair('series', 1));
 
     final receipt = controller.lastSale!.lines;
-    expect(receiptTexts(receipt), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', 'CONSUMIDOR NÃO IDENTIFICADO']));
+    expect(receiptTexts(receipt), containsAll(['DANFE NFC-e - Documento Auxiliar da', 'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO', 'CONSUMIDOR NÃO IDENTIFICADO']));
     expect(receiptTexts(receipt), isNot(contains('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL')));
     expect(receipt.singleWhere((line) => line.qr).text, nfce.qrCode);
     expect(receiptTexts(receipt), contains('NFC-e nº 42 Série 1 ${_moment(nfce.emittedAt)}'));
@@ -294,7 +294,7 @@ void main() {
     expect(nfce.xml, contains('<xJust>Sem comunicacao com a Sefaz no momento da venda</xJust>'));
     expect(nfce.xml, contains('<dhCont>'));
     final receipt = controller.lastSale!.lines;
-    expect(receiptTexts(receipt), containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'EMITIDA EM CONTINGÊNCIA', 'Pendente de autorização']));
+    expect(receiptTexts(receipt), containsAll(['DANFE NFC-e - Documento Auxiliar da', 'EMITIDA EM CONTINGÊNCIA', 'Pendente de autorização']));
     expect(receipt.singleWhere((line) => line.qr).text, nfce.qrCode);
     final payload = database.nextOutboxBatch().lastWhere((item) => item.kind == 'nfce').payload;
     expect([payload['status'], payload['emission_type']], ['contingency', 9]);
@@ -547,7 +547,7 @@ void main() {
       expect(printer.printed[code]!.singleWhere((line) => line.qr).text, database.nfceOfSale(saleId)!.qrCode);
       // Segunda via completa, da nota guardada: empresa, itens em colunas, total, pagamento e o bloco fiscal.
       final again = receiptTexts(printer.printed[code]!);
-      expect(again, containsAll(['Farmácia Demonstração', '2ª via (reimpressão)', 'DANFE NFC-e - Documento Auxiliar da Nota Fiscal']));
+      expect(again, containsAll(['Farmácia Demonstração', '2ª via (reimpressão)', 'DANFE NFC-e - Documento Auxiliar da']));
       expect(again, contains(startsWith('# CÓD DESCRIÇÃO')));
       // Em homologação o primeiro item da nota leva o nome exigido pela Sefaz (a 2ª via lê o XML).
       expect(again, contains('1 1   NOTA FISCAL...        1 12,90      12,90'));
@@ -952,7 +952,7 @@ void main() {
     final sale = database.nextOutboxBatch().where((item) => item.kind == 'sale').last.payload;
     expect(sale['total'], 17.9);
     final receipt = receiptTexts(controller.lastSale!.lines);
-    expect(receipt, containsAll(['DANFE NFC-e - Documento Auxiliar da Nota Fiscal', 'Serviços (fora da nota fiscal):']));
+    expect(receipt, containsAll(['DANFE NFC-e - Documento Auxiliar da', 'Serviços (fora da nota fiscal):']));
     expect(receipt.any((text) => text.contains('Total da nota fiscal') && text.contains('12,90')), isTrue);
     expect(receipt.any((text) => text.contains('Taxa de entrega')), isTrue);
   });

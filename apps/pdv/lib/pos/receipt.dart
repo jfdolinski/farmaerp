@@ -177,10 +177,11 @@ List<String> _joinOrSplit(List<String> parts, {bool wrap = true}) {
   return joined.length <= receiptWidth ? [joined] : [for (final part in parts) ...(wrap ? _wrap(part) : [part])];
 }
 
-/// Título do DANFE NFC-e, em duas linhas de propósito (como no modelo do manual).
+/// Título do DANFE NFC-e, em duas linhas de propósito (como no modelo do manual). Cada uma cabe na
+/// fonte normal dentro da borda, também na bobina de 42 colunas (40 úteis).
 const danfeNfceTitle = [
-  ReceiptLine('DANFE NFC-e - Documento Auxiliar da Nota Fiscal', bold: true, center: true),
-  ReceiptLine('de Consumidor Eletrônica', center: true),
+  ReceiptLine('DANFE NFC-e - Documento Auxiliar da', bold: true, center: true),
+  ReceiptLine('Nota Fiscal de Consumidor Eletrônica', center: true),
 ];
 
 ReceiptItem _cartItem(CartLine line) => (

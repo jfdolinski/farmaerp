@@ -162,6 +162,8 @@ void main() {
       setReceiptWidth(columns);
       final usable = columns - 2;
       expect(receiptWidth, usable);
+      // O título do DANFE NFC-e continua na fonte normal, nas duas linhas.
+      expect(danfeNfceTitle.every((line) => !line.small), isTrue);
       final rule = '-' * receiptWidth;
       final bytes = String.fromCharCodes(encodeEscPos([
         ReceiptLine(rule),
