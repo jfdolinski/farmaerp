@@ -4,6 +4,9 @@ import 'package:farmaerp_pdv/pos/pix.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:farmaerp_pdv/pos/receipt.dart';
+import 'package:farmaerp_pdv/pos/receipt_raster.dart';
+import 'package:farmaerp_pdv/ui/qr_code.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +57,7 @@ void main() {
   group('no pagamento', () {
     late LocalDatabase database;
     late PosController controller;
+    late FakePrinter printer;
 
     setUpAll(() async {
       base.pin = await hashFor('2468');
@@ -61,6 +65,7 @@ void main() {
 
     setUp(() {
       database = base.seeded();
+      printer = FakePrinter();
       database.applyPage(
         PullPage(format: 3, until: '12', items: [
           const PullItem(type: 'payment_form', id: cash, data: {'name': 'Dinheiro', 'kind': 'cash', 'position': 10}),
@@ -75,7 +80,7 @@ void main() {
       controller = PosController(
         database: database,
         auth: PosAuth(database: database, clock: () => base.synced.add(const Duration(minutes: 5))),
-        printer: FakePrinter.new,
+        printer: () => printer,
         terminalNumber: () => 4,
         clock: () => base.synced.add(const Duration(minutes: 5)),
       );
@@ -201,6 +206,90 @@ void main() {
       // Mesmo com um Pix esquecido, fora do pagamento o tablet não mostra.
       controller.pixCharge = const PixCharge(key: 'k@x.test', receiver: 'A', city: 'B', cents: 100);
       expect(displayStateOf(controller).pixCode, isEmpty);
+    });
+
+    testWidgets('imprimir o QR Code: só no Pix com QR, o mesmo código da tela, sem lançar o pagamento', (tester) async {
+      await paying(tester);
+      // Dinheiro e Pix da maquininha: sem o botão.
+      await tester.tap(find.byKey(const Key('form-$cash')));
+      await tester.pump();
+      expect(find.byKey(const Key('pix-print')), findsNothing);
+      await tester.tap(find.byKey(const Key('form-$pixPlain')));
+      await tester.pump();
+      expect(find.byKey(const Key('pix-print')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('form-$pixQr')));
+      await tester.pump();
+      await tester.pump();
+      await amount(tester, '7,35');
+      expect(find.byKey(const Key('pix-print')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('pix-print')));
+      await tester.tap(find.byKey(const Key('pix-print')));
+      await tester.pump();
+      await tester.pump();
+
+      final lines = printer.printed['pix-qr']!;
+      final shown = tester.widget<QrCodeView>(find.byKey(const Key('pix-qr'))).text;
+      final qr = lines.singleWhere((line) => line.qr);
+      expect(qr.text, shown);
+      expect(qr.text, controller.pixCharge!.code);
+      expect(qr.text, contains('54047.35'));
+      final texts = receiptTexts(lines);
+      expect(texts, containsAll(['PAGUE COM PIX', 'R\$ 7,35', 'Recebedor: Farmacia Exemplo']));
+      // O copia e cola quebrado em pedaços que cabem na fonte B e, juntos, são o código inteiro.
+      final start = texts.indexOf('Ou use o Pix copia e cola:') + 1;
+      final pieces = texts.sublist(start, texts.indexOf('', start));
+      expect(pieces.every((piece) => piece.length <= receiptBodyWidth), isTrue);
+      expect(pieces.join(), shown);
+      // Nada lançado: continua no pagamento.
+      expect(controller.cart.payments, isEmpty);
+      expect(controller.paying, isTrue);
+      expect(controller.notice, isNull);
+
+      // Impressora com problema: aviso com o código do catálogo, e o pagamento segue.
+      printer.failure = Exception('sem papel');
+      await tester.tap(find.byKey(const Key('pix-print')));
+      await tester.pump();
+      await tester.pump();
+      expect(controller.notice?.reference, contains('FA973'));
+      expect(controller.paying, isTrue);
+    });
+  });
+
+  group('cupom do QR Code do Pix', () {
+    const charge = PixCharge(key: 'loja@exemplo.test', receiver: 'Farmacia Exemplo', city: 'Curitiba', cents: 1599, txid: 'CX4V000123');
+
+    test('loja, valor, QR, copia e cola em pedaços e o recebedor', () {
+      final lines = buildPixQrCoupon(
+        fiscal: {'company': {'trade_name': 'Farmácia Exemplo'}, 'branch': {'name': 'Centro'}},
+        code: charge.code, cents: charge.cents, receiver: charge.receiver,
+      );
+      final texts = receiptTexts(lines);
+      expect(texts.first, 'Farmácia Exemplo');
+      expect(texts, containsAll(['Centro', 'PAGUE COM PIX', 'R\$ 15,99', 'Recebedor: Farmacia Exemplo']));
+      expect(lines.where((line) => line.qr).single.text, charge.code);
+      expect(lines.firstWhere((line) => line.text == 'R\$ 15,99').large, isTrue);
+      // Sem os dados da loja, não inventa nome.
+      expect(receiptTexts(buildPixQrCoupon(fiscal: null, code: charge.code, cents: 1599, receiver: 'A')).first, '');
+    });
+
+    testWidgets('na térmica, o QR sai grande como imagem e o valor como texto', (tester) async {
+      final lines = buildPixQrCoupon(fiscal: null, code: charge.code, cents: charge.cents, receiver: charge.receiver);
+      final image = (await tester.runAsync(() => renderQrImage(charge.code)))!;
+      expect(image.width, receiptDots);
+      expect(image.height, greaterThanOrEqualTo(216));
+      expect(image.bits.length, image.width ~/ 8 * image.height);
+      final bytes = (await tester.runAsync(() => escPosWithImages(lines)))!;
+      // GS v 0 com a imagem da largura da bobina e nenhum QR nativo.
+      expect(bytes, containsAllInOrder([0x1D, 0x76, 0x30, 0x00, (receiptDots ~/ 8) & 0xFF, (receiptDots ~/ 8) >> 8]));
+      final header = [0x1D, 0x76, 0x30, 0x00, (receiptDots ~/ 8) & 0xFF, (receiptDots ~/ 8) >> 8, image.height & 0xFF, image.height >> 8];
+      final at = String.fromCharCodes(bytes).indexOf(String.fromCharCodes(header)) + header.length;
+      expect(bytes.sublist(at, at + image.bits.length), image.bits);
+      expect(image.bits.where((byte) => byte != 0).length, greaterThan(500));
+      final text = String.fromCharCodes(bytes);
+      expect(text, isNot(contains(String.fromCharCodes([0x1D, 0x28, 0x6B]))));
+      expect(text, contains('R\$ 15,99'));
+      expect(text, contains(charge.code.substring(0, receiptBodyWidth)));
     });
   });
 }

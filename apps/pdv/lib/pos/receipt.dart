@@ -784,6 +784,33 @@ List<ReceiptLine> buildClosingReceipt({
   ];
 }
 
+/// Cupom do Pix por QR Code (não é documento fiscal): a loja, "Pague com Pix", o valor, o QR Code
+/// grande para o celular ler, o "Pix copia e cola" e o recebedor, como na tela do pagamento. O copia
+/// e cola é a única linha que quebra: é um código longo, cortado em pedaços na largura da fonte B
+/// (juntos, dão o código inteiro, sem tirar nem pôr letra).
+List<ReceiptLine> buildPixQrCoupon({required Map<String, dynamic>? fiscal, required String code, required int cents, required String receiver}) {
+  final company = (fiscal?['company'] as Map?) ?? const {};
+  final branch = (fiscal?['branch'] as Map?) ?? const {};
+  final store = '${company['trade_name'] ?? company['legal_name'] ?? ''}';
+  return [
+    if (store.isNotEmpty) ReceiptLine(store, bold: true, center: true, strong: true),
+    if ('${branch['name'] ?? ''}'.isNotEmpty) ReceiptLine('${branch['name']}', center: true),
+    const ReceiptLine(''),
+    const ReceiptLine('PAGUE COM PIX', bold: true, center: true, strong: true),
+    const ReceiptLine('Não é documento fiscal', center: true),
+    const ReceiptLine(''),
+    ReceiptLine(formatCents(cents), bold: true, center: true, large: true),
+    const ReceiptLine(''),
+    ReceiptLine.qr(code),
+    const ReceiptLine(''),
+    const ReceiptLine('Ou use o Pix copia e cola:', center: true),
+    for (var start = 0; start < code.length; start += receiptBodyWidth)
+      ReceiptLine(code.substring(start, start + receiptBodyWidth < code.length ? start + receiptBodyWidth : code.length)),
+    const ReceiptLine(''),
+    ReceiptLine('Recebedor: $receiver', center: true),
+  ];
+}
+
 /// Para onde vai o comprovante.
 abstract class ReceiptPrinter {
   /// Descrição curta para a tela (nome da impressora ou a pasta do PDF).

@@ -4260,6 +4260,28 @@ class PosController extends ChangeNotifier {
     }
   }
 
+  /// Imprime o QR Code do Pix em andamento (o mesmo da tela e do tablet), para o cliente ler no papel.
+  /// Não lança o pagamento nem mexe na venda. False quando não imprimiu (o aviso diz o porquê).
+  Future<bool> printPixQr(PixCharge charge) async {
+    notice = null;
+    try {
+      final lines = buildPixQrCoupon(fiscal: database.fiscal, code: charge.code, cents: charge.cents, receiver: charge.receiver);
+      await printer().print('pix-qr', lines);
+      logger?.info('QR Code do Pix impresso');
+      return true;
+    } on SharedPrintFallback catch (fallback) {
+      logger?.warn('Servidor de impressão não imprimiu o QR Code do Pix', fields: {'error_code': fallback.code});
+      notice = ErrorDisplay.fromCode(fallback.code);
+      return true;
+    } catch (error, stack) {
+      logger?.error('Falha ao imprimir o QR Code do Pix', errorCode: 'FA973', error: error, stackTrace: stack);
+      notice = ErrorDisplay.fromCode('FA973');
+      return false;
+    } finally {
+      notifyListeners();
+    }
+  }
+
   /// A venda em andamento foi paga com uma forma que pede o cupom de conferência automático.
   /// Pagamento sem forma cadastrada (o combinado na entrega, caixa antigo) não conta.
   bool get _autoCheckCoupon {
