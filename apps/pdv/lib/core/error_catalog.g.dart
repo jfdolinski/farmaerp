@@ -1060,6 +1060,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O que já voltou ao fornecedor não pode entrar e sair de novo. Para acertar a nota, fale com o fornecedor ou com o suporte.',
     retryable: false,
   ),
+  'FA348': ErrorCatalogEntry(
+    code: 'FA348',
+    message: 'Os dados do modelo de etiqueta são inválidos.',
+    action: 'Confira o nome, as medidas da folha e da etiqueta e os elementos: todos precisam ficar dentro da etiqueta.',
+    retryable: false,
+  ),
+  'FA349': ErrorCatalogEntry(
+    code: 'FA349',
+    message: 'Já existe um modelo de etiqueta com este nome.',
+    action: 'Escolha outro nome ou altere o modelo que já existe.',
+    retryable: false,
+  ),
+  'FA350': ErrorCatalogEntry(
+    code: 'FA350',
+    message: 'As etiquetas não cabem na folha.',
+    action: 'Diminua as margens, os espaços, o número de colunas ou de linhas, ou aumente o tamanho da folha.',
+    retryable: false,
+  ),
+  'FA351': ErrorCatalogEntry(
+    code: 'FA351',
+    message: 'A imagem da etiqueta é inválida.',
+    action: 'Envie uma imagem JPEG, PNG ou WebP de até 1 MB.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
