@@ -550,7 +550,7 @@ void main() {
       expect(again, containsAll(['Farmácia Demonstração', '2ª via (reimpressão)', 'DANFE NFC-e - Documento Auxiliar da']));
       expect(again, contains(startsWith('# CÓD DESCRIÇÃO')));
       // Em homologação o primeiro item da nota leva o nome exigido pela Sefaz (a 2ª via lê o XML).
-      expect(again, contains('1 1   NOTA FISCAL...        1 12,90      12,90'));
+      expect(again, contains('1 1   NOTA FISCAL EMITIDA EM AMBIENT...   1 12,90      12,90'));
       expect(again, contains(allOf(startsWith('TOTAL'), endsWith(r'R$ 12,90'))));
       expect(again, contains(allOf(startsWith('Dinheiro'), endsWith(r'R$ 20,00'))));
       expect(again, contains(allOf(startsWith('Troco'), endsWith(r'R$ 7,10'))));
