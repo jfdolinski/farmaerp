@@ -78,6 +78,18 @@ function returnItems(body: Body): unknown[] {
   });
 }
 
+/** Itens do novo fracionamento: [{ itemId, fraction }]; o banco confere o valor e a nota. */
+function fractionItems(body: Body): { itemId: string; fraction: number }[] {
+  const value = body.items;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 500) throw new AppError('FA005');
+  return value.map((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw new AppError('FA005');
+    const item = entry as Body;
+    if (typeof item.fraction !== 'number' || !Number.isFinite(item.fraction)) throw new AppError('FA005');
+    return { itemId: requireUuid(item.itemId), fraction: item.fraction };
+  });
+}
+
 function optionalBoolean(body: Body, field: string): boolean | null {
   const value = body[field];
   if (value === undefined || value === null) return null;
@@ -551,6 +563,55 @@ export class PurchaseInvoicesController {
       client.query('SELECT app.change_purchase_item_fraction($1, $2, $3)', [itemId, fraction, reason]),
     );
     return { status: 'ok' };
+  }
+
+  /** Manutenção de notas: o fracionamento de vários itens da nota lançada de uma vez (tudo ou nada, no banco). */
+  @Post('purchase-invoices/:id/fractions')
+  @HttpCode(200)
+  async changeFractions(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const invoiceId = requireUuid(id);
+    const body = asBody(rawBody);
+    const items = fractionItems(body);
+    const reason = optionalText(body, 'reason', 500);
+    const { rows } = await this.database.withContext((client) =>
+      client.query<{ changed: number }>('SELECT app.change_purchase_item_fractions($1, $2::jsonb, $3) AS changed', [
+        invoiceId,
+        JSON.stringify(items),
+        reason,
+      ]),
+    );
+    return { changed: rows[0].changed };
+  }
+
+  /** Notas lançadas para a manutenção: filtros de filial, período (emissão), fornecedor e número. */
+  @Get('purchase-maintenance')
+  maintenanceList(
+    @Query('branch') branch?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('supplier') supplier?: string,
+    @Query('number') number?: string,
+  ) {
+    const branchId = branch ? requireUuid(branch) : null;
+    const day = (value?: string) => {
+      if (value === undefined || value === '') return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) throw new AppError('FA005');
+      return value;
+    };
+    const fromDay = day(from);
+    const toDay = day(to);
+    if (number !== undefined && number !== '' && !/^\d{1,9}$/.test(number)) throw new AppError('FA005');
+    const supplierText = supplier?.trim().slice(0, 100) || null;
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query('SELECT * FROM app.list_posted_purchase_invoices($1, $2, $3, $4, $5)', [
+        branchId,
+        fromDay,
+        toDay,
+        supplierText,
+        number ? Number(number) : null,
+      ]);
+      return rows;
+    });
   }
 
   @Post('purchase-invoice-items/:id/batches')

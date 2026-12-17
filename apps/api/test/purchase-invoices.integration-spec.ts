@@ -550,6 +550,43 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/purchase-invoices/${randomUUID()}/cancel`).send({ reason: 'x' }).expect(404))).toBe('FA006');
   });
 
+  it('manutenção de notas: lista as lançadas e altera o fracionamento de vários itens de uma vez', async () => {
+    const number = randomInt(1, 999_999_999);
+    const nfe = buildNfe({
+      destCnpj: CENTRO_CNPJ,
+      number,
+      items: [
+        { code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM MANUTENCAO 1' },
+        { code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '3.0000', value: '30.00', description: 'ITEM MANUTENCAO 2' },
+      ],
+    });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const items = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
+    for (const item of items) {
+      await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    }
+    const path = `/admin/purchase-invoices/${id}/fractions`;
+    const both = { items: [{ itemId: items[0].id, fraction: 5 }, { itemId: items[1].id, fraction: 2 }], reason: 'Caixas conferidas' };
+    // Ainda na conferência: não está lançada.
+    expect(codeOf(await call('post', path).send(both).expect(409))).toBe('FA939');
+    await checkIn(id);
+    await call('post', `/admin/purchase-invoices/${id}/payable`).send({}).expect(200);
+
+    const listed = (await call('get', `/admin/purchase-maintenance?branch=${CENTRO}&number=${number}`).expect(200)).body as Json[];
+    expect(listed.map((row) => row.id)).toContain(id);
+    expect(codeOf(await call('get', '/admin/purchase-maintenance?from=2026-13-01').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/purchase-maintenance?number=abc').expect(422))).toBe('FA005');
+
+    expect(codeOf(await call('post', path).send({ items: [], reason: 'x' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', path).send({ items: [{ itemId: items[0].id, fraction: '5' }], reason: 'x' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', path).send({ items: both.items }).expect(422))).toBe('FA302');
+    expect(codeOf(await call('post', path, OPERATOR).send(both).expect(403))).toBe('FA002');
+    expect((await call('post', path).send(both).expect(200)).body).toEqual({ changed: 2 });
+    const changed = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
+    expect(changed.items.map((item: Json) => [item.fraction, item.stock_quantity])).toEqual([['5.000', '10.000'], ['2.000', '6.000']]);
+    expect(codeOf(await call('post', path).send(both).expect(409))).toBe('FA765');
+  });
+
   it('devolve ao fornecedor como espelho da nota; depois a nota não se estorna', async () => {
     const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '4.0000', value: '40.00', description: 'ITEM PARA DEVOLVER' }] });
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
