@@ -19,7 +19,6 @@ const _menuOf = {
   'deliveries-open': 'menu-sales',
   'separation-open': 'menu-sales',
   'purchase-request-open': 'menu-sales',
-  'web-open': 'menu-system',
   'update-open': 'menu-system',
   'display-settings-open': 'menu-system',
   'customer-display-open': 'menu-system',

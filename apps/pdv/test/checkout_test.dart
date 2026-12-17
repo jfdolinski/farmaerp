@@ -258,6 +258,7 @@ void main() {
 
   testWidgets('F3: lista dos pendentes e puxa com um toque', (tester) async {
     await tester.runAsync(ready);
+    await tester.runAsync(() => controller.identifySeller('3'));
     api.openQuoteList = [
       {'id': quoteId, 'code': 'O1-000004', 'card_number': 15, 'seller_name': 'Balconista Ana', 'customer_name': null, 'total': 20, 'item_count': 3,
        'quoted_at': '2026-11-24T12:00:00Z', 'expires_at': '2026-11-25T03:00:00Z'},
@@ -929,6 +930,7 @@ void main() {
 
     testWidgets('na lista aparece como pedido do Flow, sem vendedor; o código F digitado puxa direto', (tester) async {
       await tester.runAsync(ready);
+      await tester.runAsync(() => controller.identifySeller('3'));
       api.openQuoteList = [
         {'id': flowQuote, 'code': 'F000012', 'card_number': null, 'seller_name': null, 'customer_name': 'Joana', 'total': 20, 'item_count': 1,
          'quoted_at': '2026-11-24T12:00:00Z', 'expires_at': '2026-11-25T03:00:00Z', 'source': 'flow', 'fulfillment': 'delivery', 'prepaid': true},
@@ -1133,6 +1135,7 @@ void main() {
 
     testWidgets('tela: marca dois orçamentos e junta; o que espera liberação tem o botão', (tester) async {
       await tester.runAsync(ready);
+      await tester.runAsync(() => controller.identifySeller('3'));
       api.openQuoteList = [
         {'id': quoteId, 'code': 'O1-000004', 'card_number': 15, 'seller_name': 'Balconista Ana', 'customer_name': null, 'total': 20, 'item_count': 1,
          'quoted_at': '2026-11-24T12:00:00Z', 'expires_at': '2026-11-25T03:00:00Z'},

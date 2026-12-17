@@ -110,4 +110,21 @@ describe('acesso à retaguarda pelo PDV contra o banco real', () => {
       process.env.WEB_URL = WEB;
     }
   });
+
+  it('botão Retaguarda do PDV: só o endereço, sem código; só o terminal pede', async () => {
+    const get = (bearer?: string) => {
+      const call = request(server()).get('/terminals/web-url').set('X-Forwarded-For', ip());
+      return bearer ? call.set('Authorization', `Bearer ${bearer}`) : call;
+    };
+    expect((await get(token).expect(200)).body).toEqual({ url: `${WEB}/` });
+    await get().expect(401);
+    await get(sessions.get(ADMIN)).expect(401);
+
+    delete process.env.WEB_URL;
+    try {
+      expect(codeOf(await get(token).expect(503))).toBe('FA262');
+    } finally {
+      process.env.WEB_URL = WEB;
+    }
+  });
 });

@@ -228,6 +228,8 @@ void main() {
     testWidgets('pega o pedido, confere pela leitura, muda a quantidade e conclui com a liberação', (tester) async {
       await tester.runAsync(() => controller.login('8', '2468'));
       controller.openShift(0);
+      // A tela abre pedindo o vendedor: com ele identificado, os menus ficam livres.
+      await tester.runAsync(() => controller.identifySeller('8', '2468'));
       var status = 'pending';
       Map<String, Object?>? concluded;
       api.separationReply = (path, body) {

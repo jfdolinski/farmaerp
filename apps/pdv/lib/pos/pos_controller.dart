@@ -105,7 +105,7 @@ class PosController extends ChangeNotifier {
     this.postal,
     this.deliveryFeeQuote,
     this.fetchDeliveries,
-    this.webAccess,
+    this.webUrl,
     this.fetchPurchaseRequests,
     this.deliverPurchaseRequest,
     this.openBrowser,
@@ -204,9 +204,9 @@ class PosController extends ChangeNotifier {
   final Future<Map<String, dynamic>> Function()? fetchDeliveries;
   final Future<Map<String, dynamic>> Function(String deliveryId, String cashSessionId)? claimDelivery;
 
-  /// Atalho para a retaguarda (com internet): a central devolve o endereço de uso único que abre a
-  /// retaguarda na conta da pessoa, e [openBrowser] o abre no navegador do computador.
-  final Future<String> Function(String userId)? webAccess;
+  /// Botão Retaguarda (com internet): a central devolve o endereço da retaguarda e [openBrowser] o
+  /// abre no navegador do computador.
+  final Future<String> Function()? webUrl;
   final Future<bool> Function(Uri url)? openBrowser;
 
   /// Anotações e encomendas (com internet): as pendentes da loja e a entrega da encomenda ao cliente.
@@ -349,15 +349,32 @@ class PosController extends ChangeNotifier {
   /// Quem responde pelos limites de desconto: no caixa, o operador; no orçamento, o vendedor.
   LocalUser? get actor => quoteMode ? cart.seller : operator;
 
-  /// Tela bloqueada (fundo preto) depois de concluir a venda ou o orçamento, até identificar o
-  /// vendedor do próximo atendimento. Terminal com vendedor padrão não bloqueia.
+  /// Tela bloqueada (fundo preto) ao abrir a tela de venda e depois de concluir a venda ou o
+  /// orçamento, até identificar o vendedor do próximo atendimento. Terminal com vendedor padrão não
+  /// bloqueia.
   bool sellerLock = false;
+
+  /// O bloqueio veio de uma venda ou orçamento concluído (a tela mostra o que foi concluído e o
+  /// troco); ao abrir a tela de venda, não.
+  bool sellerLockAfterSale = false;
 
   /// Depois de concluir: o vendedor padrão já entra; sem ele, bloqueia pedindo o vendedor.
   void _lockForNextSeller() {
     _sellerScanPending = false;
     _applyFixedSeller();
     sellerLock = cart.seller == null;
+    sellerLockAfterSale = sellerLock;
+  }
+
+  /// Ao abrir a tela de venda (caixa, orçamento ou autoatendimento): sem vendedor na venda, a tela
+  /// preta já pede o vendedor, como depois de concluir uma venda. O vendedor padrão do terminal entra
+  /// sozinho e não bloqueia; venda guardada com vendedor também não. Chamado na montagem da tela: não
+  /// avisa os ouvintes (a tela lê o estado ao se desenhar).
+  void lockForSellerOnOpen() {
+    if (sellerLock || paying || !cart.isEmpty) return;
+    _applyFixedSeller();
+    sellerLock = cart.seller == null;
+    sellerLockAfterSale = false;
   }
 
   /// Vendedor fixo do terminal (autoatendimento) entra sozinho.
@@ -1490,23 +1507,32 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  /// O atalho da retaguarda aparece quando há alguém identificado: o operador no caixa, o vendedor
+  /// O botão da retaguarda aparece quando há alguém identificado: o operador no caixa, o vendedor
   /// no orçamento.
-  bool get canOpenWeb => webAccess != null && openBrowser != null && actor != null;
+  bool get canOpenWeb => webUrl != null && openBrowser != null && actor != null;
   bool _openingWeb = false;
 
-  /// Abre a retaguarda no navegador, já na conta de quem está no caixa (Ctrl+W). Não mexe na venda
-  /// em andamento. Sem internet, FA263; pessoa sem acesso à retaguarda, FA260. O endereço tem um
-  /// código de uso único: não vai para o log nem fica guardado.
+  /// Endereço da retaguarda já recebido da central (não muda enquanto o PDV está aberto).
+  Uri? _webAddress;
+
+  /// Só abre a retaguarda no navegador (botão Retaguarda ou Ctrl+W), na tela de entrada da web: a
+  /// pessoa entra com o próprio login. Não mexe na venda em andamento. Sem internet, FA263; central
+  /// sem o endereço ou navegador que não abre, FA262.
   Future<void> openWeb() async {
     final user = actor;
-    final fetch = webAccess;
+    final fetch = webUrl;
     final open = openBrowser;
     if (user == null || fetch == null || open == null || _openingWeb) return;
     _openingWeb = true;
     try {
-      final url = Uri.tryParse(await fetch(user.id));
-      if (url == null || !const {'https', 'http'}.contains(url.scheme) || url.host.isEmpty || !await open(url)) {
+      final url = _webAddress ?? Uri.tryParse(await fetch());
+      if (url == null || !const {'https', 'http'}.contains(url.scheme) || url.host.isEmpty) {
+        logger?.warn('Central devolveu um endereço da retaguarda inválido');
+        _fail('FA262');
+        return;
+      }
+      _webAddress = url;
+      if (!await open(url)) {
         logger?.warn('Navegador não abriu a retaguarda', fields: {'user_code': user.code});
         _fail('FA262');
         return;
@@ -1518,7 +1544,8 @@ class PosController extends ChangeNotifier {
     } on TimeoutException {
       _fail('FA263');
     } on ApiException catch (error) {
-      _fail(const {'FA001', 'FA008'}.contains(error.code) ? 'FA263' : error.code);
+      // Sem internet, FA263; o resto (central antiga sem o endereço, por exemplo), FA262.
+      _fail(const {'FA001', 'FA008'}.contains(error.code) ? 'FA263' : 'FA262');
     } finally {
       _openingWeb = false;
     }

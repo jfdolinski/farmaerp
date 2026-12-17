@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Movimento do PDV: curto, suave, desligável pelo sistema e sem atrasar o operador.
 void main() {
+  // Estes testes olham as animações: liga de volta o que o flutter_test_config.dart desliga.
+  setUp(() => TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue());
   double opacityOf(WidgetTester tester, Finder appear) =>
       tester.widget<Opacity>(find.descendant(of: appear, matching: find.byType(Opacity)).first).opacity;
 

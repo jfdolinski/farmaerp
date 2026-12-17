@@ -130,9 +130,9 @@ abstract class TerminalApi {
   /// Entregas da loja (com internet): as que esperam a baixa e as do dia, e os pedidos do Flow vendidos.
   Future<Map<String, dynamic>> deliveries({required String accessToken});
 
-  /// Endereço de uso único (vale 1 minuto) que abre a retaguarda já na conta de quem está no caixa.
-  /// FA260 quando a pessoa não tem acesso à retaguarda por este terminal.
-  Future<String> webAccess({required String accessToken, required String userId});
+  /// Endereço da retaguarda (WEB_URL da central), que o botão Retaguarda abre no navegador. FA262
+  /// quando a central não tem o endereço.
+  Future<String> webUrl({required String accessToken});
 
   /// Anotações de compra e encomendas pendentes da loja (com internet), para quem lança no caixa.
   Future<Map<String, dynamic>> purchaseRequests({required String accessToken, required String userId});
@@ -782,9 +782,9 @@ class HttpTerminalApi implements TerminalApi {
   }
 
   @override
-  Future<String> webAccess({required String accessToken, required String userId}) async {
-    final json = await _post('/terminals/web-access', {'userId': userId}, accessToken: accessToken);
-    final url = json['url'];
+  Future<String> webUrl({required String accessToken}) async {
+    final json = await _request('/terminals/web-url', accessToken: accessToken);
+    final url = json is Map<String, dynamic> ? json['url'] : null;
     if (url is! String || url.isEmpty) throw const ApiException('FA000');
     return url;
   }

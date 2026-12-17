@@ -147,9 +147,12 @@ void main() {
       phase: DisplayPhase.sale, items: [item('Vitamina C', discount: 150)], subtotalCents: 2000, discountCents: 150, totalCents: 1850,
     ));
     await tester.pump();
-    for (final text in ['Vitamina C', '2 × R\$ 10,00', 'Desconto de R\$ 1,50', 'Você economiza']) {
+    for (final text in ['Vitamina C', '2 × R\$ 10,00', 'Desconto de R\$ 1,50', 'Subtotal', 'Você economizou']) {
       expect(find.text(text), findsOneWidget);
     }
+    // A economia fica em destaque, numa faixa própria, logo abaixo do Subtotal.
+    expect(tester.widget<Text>(find.byKey(const Key('sale-savings-value'))).data, 'R\$ 1,50');
+    expect(tester.getTopLeft(find.text('Subtotal')).dy, lessThan(tester.getTopLeft(find.byKey(const Key('sale-savings'))).dy));
     expect(tester.widget<Text>(find.byKey(const Key('sale-total'))).data, 'R\$ 18,50');
     expect(find.text('Falta pagar'), findsNothing);
 
@@ -158,6 +161,9 @@ void main() {
       payments: const [(label: 'Pix', cents: 500)], remainingCents: 1500,
     ));
     await tester.pump();
+    // Sem desconto, nem Subtotal nem economia.
+    expect(find.byKey(const Key('sale-savings')), findsNothing);
+    expect(find.text('Subtotal'), findsNothing);
     expect([find.text('Pix').evaluate().length, find.text('Falta pagar').evaluate().length], [1, 1]);
     expect(find.text('R\$ 15,00'), findsOneWidget);
     // Os valores ficam alinhados à direita do painel (1280 menos a margem).

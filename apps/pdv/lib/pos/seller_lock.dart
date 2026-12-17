@@ -26,7 +26,8 @@ class SellerLockScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final sale = controller.quoteMode ? null : controller.lastSale;
+        // O troco e o resumo só depois de concluir; ao abrir a tela de venda, só o pedido do vendedor.
+        final sale = controller.quoteMode || !controller.sellerLockAfterSale ? null : controller.lastSale;
         final change = sale?.changeCents ?? 0;
         final notice = controller.notice;
         final cashKeys = !controller.quoteMode && controller.operator != null && controller.session != null;

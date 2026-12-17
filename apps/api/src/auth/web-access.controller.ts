@@ -1,4 +1,4 @@
-import { Body as RequestBody, Controller, HttpCode, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
@@ -56,6 +56,22 @@ export class TerminalWebAccessController {
       ])).rows[0].result,
     );
     return { url: webAccessUrl(base, code), expiresAt: result.expiresAt };
+  }
+}
+
+/**
+ * Botão "Retaguarda" do PDV: só o endereço da retaguarda (WEB_URL), sem código de acesso. O PDV o
+ * abre no navegador e a pessoa entra com o próprio login.
+ */
+@Controller('terminals/web-url')
+@UseGuards(TerminalGuard)
+export class TerminalWebUrlController {
+  @Get()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  read() {
+    const base = signupLinkBase();
+    if (!base) throw new AppError('FA262');
+    return { url: `${base}/` };
   }
 }
 
