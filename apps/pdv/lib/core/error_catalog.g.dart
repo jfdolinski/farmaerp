@@ -1060,6 +1060,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'O que já voltou ao fornecedor não pode entrar e sair de novo. Para acertar a nota, fale com o fornecedor ou com o suporte.',
     retryable: false,
   ),
+  'FA348': ErrorCatalogEntry(
+    code: 'FA348',
+    message: 'Esta parcela do crediário não está mais em aberto.',
+    action: 'Atualize a tela e confira as parcelas: pode ter sido recebida, reparcelada ou alterada em outro caixa.',
+    retryable: false,
+  ),
+  'FA349': ErrorCatalogEntry(
+    code: 'FA349',
+    message: 'Confira o novo vencimento.',
+    action: 'Escolha uma data de hoje em diante (até 5 anos), diferente do vencimento atual.',
+    retryable: false,
+  ),
+  'FA350': ErrorCatalogEntry(
+    code: 'FA350',
+    message: 'Confira as parcelas novas do reparcelamento.',
+    action: 'De 1 a 24 parcelas, cada uma com valor e vencimento de hoje em diante, em datas crescentes.',
+    retryable: false,
+  ),
+  'FA351': ErrorCatalogEntry(
+    code: 'FA351',
+    message: 'Confira o valor do débito.',
+    action: 'Informe um valor entre R\$ 0,01 e R\$ 9.999.999,99.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

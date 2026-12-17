@@ -471,6 +471,24 @@ class FakeApi implements TerminalApi {
   ApiException? postalFailure;
   int postalLookups = 0;
 
+  /// Ações do crediário pedidas pelo caixa, o cliente que a central devolve e a falha.
+  final creditActions = <Map<String, Object?>>[];
+  Map<String, dynamic>? creditActionResult;
+  ApiException? creditActionFailure;
+
+  @override
+  Future<PullItem> creditAction({
+    required String accessToken,
+    required String customerId,
+    required String operatorId,
+    required String kind,
+    required Map<String, Object?> data,
+  }) async {
+    if (creditActionFailure != null) throw creditActionFailure!;
+    creditActions.add({'customerId': customerId, 'operatorId': operatorId, 'kind': kind, 'data': data});
+    return PullItem(type: 'customer', id: customerId, data: creditActionResult ?? customerData[customerId]);
+  }
+
   @override
   Future<PullItem> saveCustomerContact({
     required String accessToken,

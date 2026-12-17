@@ -25,10 +25,10 @@ function money(value: unknown, min: number, max: number): number {
   return value;
 }
 
-function wholeNumber(body: Body, field: string): number | null {
+function wholeNumber(body: Body, field: string, max = 1000): number | null {
   const value = body[field];
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 1000) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > max) {
     throw new AppError('FA005');
   }
   return value;
@@ -38,6 +38,29 @@ function decimal(body: Body, field: string): number | null {
   const value = body[field];
   if (value === undefined || value === null) return null;
   return money(value, 0, 1000);
+}
+
+/** Data AAAA-MM-DD (o banco confere se existe e se está no prazo). */
+export function dayText(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new AppError('FA349');
+  return value;
+}
+
+/** Reparcelamento como o banco espera: parcelas escolhidas, total mostrado, parcelas novas e motivo. */
+export function renegotiationData(body: Body) {
+  const ids = body.installmentIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 500) throw new AppError('FA005');
+  const installments = body.installments;
+  if (!Array.isArray(installments) || installments.length < 1 || installments.length > 24) throw new AppError('FA350');
+  return {
+    installment_ids: ids.map((id) => requireUuid(id)),
+    expected_total: money(body.expectedTotal, 0, 1_000_000_000),
+    installments: installments.map((item: unknown) => {
+      const row = asBody(item);
+      return { due_date: dayText(row.dueDate), amount: money(row.amount, -1_000_000_000, 1_000_000_000) };
+    }),
+    reason: optionalText(body, 'reason', 500) ?? '',
+  };
 }
 
 function reason(body: Body): string {
@@ -134,6 +157,51 @@ export class CreditController {
     return { status: 'ok' };
   }
 
+  /** Novo vencimento de uma parcela em aberto (com o motivo). */
+  @Post('installments/:id/due-date')
+  @HttpCode(200)
+  async dueDate(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const installmentId = requireUuid(id);
+    const body = asBody(rawBody);
+    const due = dayText(body.dueDate);
+    await this.database.withContext((client) =>
+      client.query('SELECT app.change_credit_due_date($1, $2, $3)', [installmentId, due, reason(body)]),
+    );
+    return { status: 'ok' };
+  }
+
+  /** Reparcelamento: junta as parcelas escolhidas e divide nas parcelas novas. */
+  @Post('accounts/:id/renegotiate')
+  async renegotiate(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const accountId = requireUuid(id);
+    const data = renegotiationData(asBody(rawBody));
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.renegotiate_credit($1, $2::jsonb) AS id', [
+        accountId,
+        JSON.stringify(data),
+      ]);
+      return { id: rows[0].id };
+    });
+  }
+
+  /** Débito avulso na conta: valor, vencimento e motivo. */
+  @Post('accounts/:id/debit')
+  async debit(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const accountId = requireUuid(id);
+    const body = asBody(rawBody);
+    const amount = money(body.amount, -1_000_000_000, 1_000_000_000);
+    const due = dayText(body.dueDate);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.add_credit_debit($1, $2, $3, $4) AS id', [
+        accountId,
+        amount,
+        due,
+        reason(body),
+      ]);
+      return { id: rows[0].id };
+    });
+  }
+
   @Post('dependents/:id')
   @HttpCode(200)
   async dependent(@Param('id') id: string, @RequestBody() rawBody: unknown) {
@@ -165,7 +233,8 @@ export class CreditController {
       monthly_interest_percent: decimal(body, 'monthlyInterestPercent'),
       max_installments: wholeNumber(body, 'maxInstallments'),
       limit_factor: decimal(body, 'limitFactor'),
-      block_after_days: wholeNumber(body, 'blockAfterDays'),
+      // 0 desliga o bloqueio por atraso; sem teto além do que o banco guarda.
+      block_after_days: wholeNumber(body, 'blockAfterDays', 32767),
       due_mode: mode,
       closing_day: wholeNumber(body, 'closingDay'),
       due_day: wholeNumber(body, 'dueDay'),

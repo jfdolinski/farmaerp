@@ -244,7 +244,8 @@ class CreditAccount {
       chargesOpenCents: charges,
       availableCents: limitCents - principal > 0 ? limitCents - principal : 0,
       overdueDays: days,
-      blockedByOverdue: days > policy.blockAfterDays,
+      // Bloqueio em 0 dias: desligado (o atraso não bloqueia).
+      blockedByOverdue: policy.blockAfterDays > 0 && days > policy.blockAfterDays,
       positions: positions,
     );
   }

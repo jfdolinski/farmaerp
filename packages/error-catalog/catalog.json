@@ -508,7 +508,8 @@
       "expense_mail_file_id_uuid_v7_check",
       "task_routine_id_uuid_v7_check",
       "task_id_uuid_v7_check",
-      "task_file_id_uuid_v7_check"
+      "task_file_id_uuid_v7_check",
+      "credit_operation_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -984,7 +985,8 @@
       "purchase_invoice_event_reason_check",
       "supervisor_release_reason_check",
       "purchase_invoice_cancel_reason_check",
-      "purchase_return_reason_check"
+      "purchase_return_reason_check",
+      "credit_operation_reason_check"
     ]
   },
   "FA303": {
@@ -3543,7 +3545,8 @@
     "retryable": false,
     "dbConstraints": [
       "credit_account_event_kind_check",
-      "credit_account_event_reason_check"
+      "credit_account_event_reason_check",
+      "credit_operation_kind_check"
     ]
   },
   "FA840": {
@@ -7568,5 +7571,43 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA348": {
+    "message": "Esta parcela do crediário não está mais em aberto.",
+    "action": "Atualize a tela e confira as parcelas: pode ter sido recebida, reparcelada ou alterada em outro caixa.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA349": {
+    "message": "Confira o novo vencimento.",
+    "action": "Escolha uma data de hoje em diante (até 5 anos), diferente do vencimento atual.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA350": {
+    "message": "Confira as parcelas novas do reparcelamento.",
+    "action": "De 1 a 24 parcelas, cada uma com valor e vencimento de hoje em diante, em datas crescentes.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "credit_installment_operation_key",
+      "credit_allocation_operation_key",
+      "credit_allocation_source_check"
+    ]
+  },
+  "FA351": {
+    "message": "Confira o valor do débito.",
+    "action": "Informe um valor entre R$ 0,01 e R$ 9.999.999,99.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "credit_operation_amount_check"
+    ]
   }
 }

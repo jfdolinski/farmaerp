@@ -135,6 +135,39 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Nome das colunas sempre à vista: o cabeçalho da tabela gruda no alto ao rolar. As tabelas ficam
+ * numa caixa com rolagem própria (.tableWrap das telas, limitada pela altura da janela), porque a
+ * rolagem lateral das tabelas largas impede o cabeçalho de grudar na página. Fundo opaco e uma linha
+ * embaixo (a borda comum some quando a célula gruda). :where() deixa as telas mudarem a cor.
+ */
+:where(thead) {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+:where(thead th) {
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+/* Tabela dentro de outra: só o cabeçalho de fora gruda. */
+:where(td thead) {
+  position: static;
+}
+
+/* Altura máxima da caixa da tabela: a janela, menos um respiro (menu e faixas fixas no alto). */
+:root {
+  --table-max-height: calc(100dvh - 64px);
+  --table-overflow: auto;
+}
+
+dialog,
+[role="dialog"] {
+  --table-max-height: 55dvh;
+}
+
 label {
   display: flex;
   flex-direction: column;
@@ -228,20 +261,20 @@ button:disabled {
   }
 }
 
-/* A etiqueta de homologação fica logo abaixo do logotipo; o menu lateral abre espaço para ela. */
-@media (min-width: 901px) {
-  body:has([data-env-banner]) [data-shell-nav] {
-    padding-top: 28px;
-  }
-}
-
 /* Impressão: sem a moldura da retaguarda, o conteúdo ocupa a folha toda. */
 @media print {
   :root {
     --sidebar-width: 0px;
+    /* Na folha a tabela sai inteira, sem caixa com rolagem; o cabeçalho se repete em cada página. */
+    --table-max-height: none;
+    --table-overflow: visible;
   }
 
   body {
     background: #fff;
+  }
+
+  :where(thead) {
+    position: static;
   }
 }
