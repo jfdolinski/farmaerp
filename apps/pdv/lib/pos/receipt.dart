@@ -31,8 +31,12 @@ const receiptSmallMarginColumns = 2;
 int get receiptWidth => _receiptWidth - 2 * receiptMarginColumns;
 
 /// Colunas úteis na letra menor (fonte B da térmica): 60 na bobina de 48 colunas, 52 na de 42.
-/// Linha maior que [receiptWidth] sai nela, inteira: o comprovante nunca quebra uma linha para caber.
+/// O corpo de todos os cupons sai nela; o destaque que não cabe em [receiptWidth] também, inteiro:
+/// o comprovante nunca quebra uma linha para caber.
 int get receiptSmallWidth => _receiptWidth * 4 ~/ 3 - 2 * receiptSmallMarginColumns;
+
+/// Colunas do corpo do cupom (fonte B, pedido de 17/12): tracejados, duas colunas, itens e textos.
+int get receiptBodyWidth => receiptSmallWidth;
 
 /// Ajusta o comprovante à largura da impressora. Valor fora de [receiptWidthChoices] vira 48.
 void setReceiptWidth(int columns) => _receiptWidth = receiptWidthChoices.contains(columns) ? columns : 48;
@@ -40,19 +44,19 @@ void setReceiptWidth(int columns) => _receiptWidth = receiptWidthChoices.contain
 /// Linha do comprovante, com destaque opcional. [barcode] imprime o texto como código de barras
 /// (Code 128), centralizado e com o texto embaixo (sem ele com [barcodeText] falso: dado pessoal).
 class ReceiptLine {
-  const ReceiptLine(this.text, {this.bold = false, this.center = false, this.large = false, this.inverse = false})
+  const ReceiptLine(this.text, {this.bold = false, this.center = false, this.large = false, this.inverse = false, this.strong = false})
       : barcode = false, barcodeText = true, qr = false, side = const [];
   const ReceiptLine.barcode(this.text, {this.barcodeText = true})
-      : bold = false, center = true, barcode = true, qr = false, side = const [], large = false, inverse = false;
+      : bold = false, center = true, barcode = true, qr = false, side = const [], large = false, inverse = false, strong = false;
 
   /// QR Code (o da consulta da NFC-e).
   const ReceiptLine.qr(this.text)
-      : bold = false, center = true, barcode = false, barcodeText = true, qr = true, side = const [], large = false, inverse = false;
+      : bold = false, center = true, barcode = false, barcodeText = true, qr = true, side = const [], large = false, inverse = false, strong = false;
 
   /// QR Code à esquerda e as linhas [side] à direita (bloco fiscal do DANFE NFC-e). Na térmica o
   /// bloco sai como imagem; cada linha do lado diminui a letra até caber.
   const ReceiptLine.qrBlock(this.text, this.side)
-      : bold = false, center = true, barcode = false, barcodeText = true, qr = true, large = false, inverse = false;
+      : bold = false, center = true, barcode = false, barcodeText = true, qr = true, large = false, inverse = false, strong = false;
 
   final String text;
   final bool bold;
@@ -72,8 +76,13 @@ class ReceiptLine {
   /// Linhas ao lado do QR Code (vazio: QR sozinho).
   final List<ReceiptLine> side;
 
-  /// Não cabe na letra normal: sai na letra menor, sem quebrar.
-  bool get small => !qr && !barcode && !large && text.length > receiptWidth;
+  /// Destaque (nome da loja, título do cupom, TOTAL, troco): fica na letra normal (fonte A, até
+  /// [receiptWidth] colunas) enquanto o corpo sai na menor.
+  final bool strong;
+
+  /// Sai na letra menor (fonte B): o corpo inteiro do cupom e o destaque que não cabe na normal,
+  /// sem quebrar.
+  bool get small => !qr && !barcode && !large && (!strong || text.length > receiptWidth);
 }
 
 /// Colunas úteis na letra grande ([ReceiptLine.large], o dobro da normal): 22 na bobina de 48
@@ -102,29 +111,27 @@ String receiptName(String name, int max) {
   return '${text.substring(0, max - 3).trimRight()}...';
 }
 
-/// Limite da descrição do item no cupom.
-const receiptNameMax = 15;
-
-/// Itens em colunas, um por linha: o cabeçalho, a linha tracejada e os itens. As colunas de código,
-/// quantidade e valores têm a largura do maior valor; a descrição fica com o que sobra (até
-/// [receiptNameMax], com "..." quando corta, e no mínimo 5). Se nem assim couber, a linha sai na
-/// letra menor, sem quebrar.
+/// Itens em colunas, um por linha, na letra do corpo (fonte B): o cabeçalho, a linha tracejada e os
+/// itens. As colunas de código, quantidade e valores têm a largura do maior valor; a descrição fica
+/// com o que sobra da linha (com "..." quando corta). Sem espaço para 5 letras de descrição, o
+/// código encurta (fica com 4 no mínimo): os valores nunca são cortados.
 List<ReceiptLine> receiptItemTable(List<ReceiptItem> items) {
   String quantity(ReceiptItem item) => formatMilli(item.quantityMilli);
   String discount(ReceiptItem item) => item.discountCents > 0 ? _plainMoney(item.discountCents) : '';
   int widest(String label, Iterable<String> values) => values.fold(label.length, (max, value) => value.length > max ? value.length : max);
   final indexWidth = widest('#', [for (var i = 1; i <= items.length; i += 1) '$i']);
-  final codeWidth = widest('CÓD', items.map((item) => item.code));
+  final fullCodeWidth = widest('CÓD', items.map((item) => item.code));
   final quantityWidth = widest('QTD', items.map(quantity));
   final unitWidth = widest('UNIT', items.map((item) => _plainMoney(item.unitPriceCents)));
   final discountWidth = widest('DESC', items.map(discount));
   final totalWidth = widest('TOTAL', items.map((item) => _plainMoney(item.totalCents)));
-  final fixed = indexWidth + codeWidth + quantityWidth + unitWidth + discountWidth + totalWidth + 6;
-  final nameWidth = receiptWidth - fixed < 5 ? 5 : receiptWidth - fixed;
-  final nameMax = nameWidth < receiptNameMax ? nameWidth : receiptNameMax;
+  // Código e descrição dividem o que os valores deixam.
+  final rest = receiptBodyWidth - (indexWidth + quantityWidth + unitWidth + discountWidth + totalWidth + 6);
+  final codeWidth = rest - fullCodeWidth >= 5 || fullCodeWidth <= 4 ? fullCodeWidth : (rest - 5).clamp(4, fullCodeWidth);
+  final nameWidth = rest - codeWidth < 1 ? 1 : rest - codeWidth;
   String row(String index, String code, String name, String qty, String unit, String disc, String total) => [
     index.padRight(indexWidth),
-    code.padRight(codeWidth),
+    (code.length > codeWidth ? code.substring(0, codeWidth) : code).padRight(codeWidth),
     name.padRight(nameWidth),
     qty.padLeft(quantityWidth),
     unit.padLeft(unitWidth),
@@ -133,12 +140,12 @@ List<ReceiptLine> receiptItemTable(List<ReceiptItem> items) {
   ].join(' ');
   return [
     ReceiptLine(row('#', 'CÓD', receiptName('DESCRIÇÃO', nameWidth).replaceAll('...', ''), 'QTD', 'UNIT', 'DESC', 'TOTAL')),
-    ReceiptLine('-' * receiptWidth),
+    ReceiptLine('-' * receiptBodyWidth),
     for (final (index, item) in items.indexed)
       ReceiptLine(row(
         '${index + 1}',
         item.code,
-        receiptName(item.name, nameMax),
+        receiptName(item.name, nameWidth),
         quantity(item),
         _plainMoney(item.unitPriceCents),
         discount(item),
@@ -151,18 +158,24 @@ String _cnpj(String? value) => value == null || value.length != 14
     ? (value ?? '')
     : '${value.substring(0, 2)}.${value.substring(2, 5)}.${value.substring(5, 8)}/${value.substring(8, 12)}-${value.substring(12)}';
 
-String _twoColumns(String left, String right) {
-  final space = receiptWidth - right.length;
+/// Texto à esquerda e valor à direita, na largura do corpo (fonte B) ou, com [strong], na da letra
+/// normal (destaque como o TOTAL): as duas terminam praticamente no mesmo ponto da bobina.
+String _twoColumns(String left, String right, {bool strong = false}) {
+  final space = (strong ? receiptWidth : receiptBodyWidth) - right.length;
   final cut = left.length > space - 1 ? left.substring(0, space - 1) : left;
   return cut.padRight(space) + right;
 }
 
+/// Destaque em duas colunas (TOTAL, troco, valor): letra normal, em negrito quando [bold].
+ReceiptLine _strongTwoColumns(String left, String right, {bool bold = true}) =>
+    ReceiptLine(_twoColumns(left, right, strong: true), bold: bold, strong: true);
+
 List<String> _wrap(String text) {
   final lines = <String>[];
   var rest = text;
-  while (rest.length > receiptWidth) {
-    var cut = rest.lastIndexOf(' ', receiptWidth);
-    if (cut <= 0) cut = receiptWidth;
+  while (rest.length > receiptBodyWidth) {
+    var cut = rest.lastIndexOf(' ', receiptBodyWidth);
+    if (cut <= 0) cut = receiptBodyWidth;
     lines.add(rest.substring(0, cut).trimRight());
     rest = rest.substring(cut).trimLeft();
   }
@@ -171,17 +184,17 @@ List<String> _wrap(String text) {
 }
 
 /// Partes numa linha só (separadas por " · ") quando cabem; senão, cada parte na sua linha (que,
-/// com [wrap] falso, não quebra: sai na letra menor se não couber).
+/// com [wrap] falso, não quebra).
 List<String> _joinOrSplit(List<String> parts, {bool wrap = true}) {
   final joined = parts.join(' · ');
-  return joined.length <= receiptWidth ? [joined] : [for (final part in parts) ...(wrap ? _wrap(part) : [part])];
+  return joined.length <= receiptBodyWidth ? [joined] : [for (final part in parts) ...(wrap ? _wrap(part) : [part])];
 }
 
 /// Título do DANFE NFC-e, em duas linhas de propósito (como no modelo do manual). Cada uma cabe na
-/// fonte normal dentro da borda, também na bobina de 42 colunas (40 úteis).
+/// fonte normal dentro da borda, também na bobina de 42 colunas (40 úteis): é destaque.
 const danfeNfceTitle = [
-  ReceiptLine('DANFE NFC-e - Documento Auxiliar da', bold: true, center: true),
-  ReceiptLine('Nota Fiscal de Consumidor Eletrônica', center: true),
+  ReceiptLine('DANFE NFC-e - Documento Auxiliar da', bold: true, center: true, strong: true),
+  ReceiptLine('Nota Fiscal de Consumidor Eletrônica', center: true, strong: true),
 ];
 
 ReceiptItem _cartItem(CartLine line) => (
@@ -227,14 +240,14 @@ List<ReceiptLine> buildReceipt({
   final table = receiptItemTable([for (final line in shown) _cartItem(line)]);
 
   return [
-    ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true),
+    ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true, strong: true),
     ReceiptLine('${branch['name'] ?? ''} · CNPJ ${_cnpj(branch['cnpj'] as String?)}', center: true),
     // Nenhuma linha quebra: a que não cabe sai na letra menor.
     if (address.isNotEmpty) ReceiptLine(address, center: true),
     // Papel curto: sem linhas em branco entre os blocos, e o que cabe numa linha vai junto.
     if (nfce != null && nfce.printable && !nfce.isNfe) ...danfeNfceTitle
     else
-      const ReceiptLine('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL', bold: true, center: true),
+      const ReceiptLine('COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL', bold: true, center: true, strong: true),
     ReceiptLine(_twoColumns('Venda $saleCode', when)),
     for (final text in _joinOrSplit([
       'Caixa $terminalNumber · Operador: $operatorName',
@@ -260,15 +273,15 @@ List<ReceiptLine> buildReceipt({
         ReceiptLine('  ${controlled.isPending ? 'Farmacêutico' : 'Responsável'}: ${controlled.pharmacistName}'),
       ],
     ],
-    ReceiptLine('-' * receiptWidth),
+    ReceiptLine('-' * receiptBodyWidth),
     if (split) ...[
       ReceiptLine(_twoColumns('Total da nota fiscal', formatCents(shown.fold(0, (sum, line) => sum + line.totalCents)))),
       const ReceiptLine('Serviços (fora da nota fiscal):'),
       ...receiptItemTable([for (final line in services) _cartItem(line)]).skip(2),
-      ReceiptLine('-' * receiptWidth),
+      ReceiptLine('-' * receiptBodyWidth),
     ],
     if (cart.discountCents > 0) ReceiptLine(_twoColumns('Descontos', '-${formatCents(cart.discountCents)}')),
-    ReceiptLine(_twoColumns('TOTAL', formatCents(cart.totalCents)), bold: true),
+    _strongTwoColumns('TOTAL', formatCents(cart.totalCents)),
     for (final payment in cart.payments) ...[
       ReceiptLine(_twoColumns(
         switch (payment.method) {
@@ -288,7 +301,7 @@ List<ReceiptLine> buildReceipt({
       if (payment.dependentName != null) ReceiptLine('  Comprado por ${payment.dependentName}'),
       if (payment.creditRelease != null) ReceiptLine('  Liberado por ${payment.creditRelease!.supervisorName}'),
     ],
-    if (cart.changeCents > 0) ReceiptLine(_twoColumns('Troco', formatCents(cart.changeCents))),
+    if (cart.changeCents > 0) _strongTwoColumns('Troco', formatCents(cart.changeCents), bold: false),
     // Comprovante do PBM: o programa, a autorização e a economia.
     if (pbm != null) ...[
       ReceiptLine('PBM ${pbm.programName}', bold: true),
@@ -297,7 +310,7 @@ List<ReceiptLine> buildReceipt({
       ReceiptLine('  Beneficiário ${pbm.beneficiary}'),
     ],
     if (cashbackEarnedCents > 0) ...[
-      ReceiptLine(_twoColumns('Cashback ganho', formatCents(cashbackEarnedCents)), bold: true),
+      _strongTwoColumns('Cashback ganho', formatCents(cashbackEarnedCents)),
       if (cashbackWaitingDays > 0) ReceiptLine('  Pode ser usado daqui a $cashbackWaitingDays dias.'),
     ],
     if (cart.payments.any((payment) => payment.method == PaymentMethod.storeCredit)) ...[
@@ -341,7 +354,7 @@ List<ReceiptLine> buildCashbackReceipt({
   final left = (receiptLargeWidth - title.length) ~/ 2;
   final release = DateTime(local.year, local.month, local.day + waitingDays);
   final expires = DateTime(release.year, release.month, release.day + validityDays);
-  final rule = '-' * receiptWidth;
+  final rule = '-' * receiptBodyWidth;
   return [
     ReceiptLine((' ' * left + title).padRight(receiptLargeWidth), bold: true, large: true, inverse: true),
     ReceiptLine(_twoColumns('Venda $saleCode', day(local))),
@@ -415,19 +428,19 @@ List<ReceiptLine> buildNfceReprint(LocalNfce nfce, {required String saleCode}) {
   final change = _xmlCents(pag, 'vTroco');
   final name = _xmlText(emit, 'xFant').isEmpty ? _xmlText(emit, 'xNome') : _xmlText(emit, 'xFant');
   return [
-    ReceiptLine(name, bold: true, center: true),
+    ReceiptLine(name, bold: true, center: true, strong: true),
     ReceiptLine('CNPJ ${_cnpj(_xmlText(emit, 'CNPJ'))}', center: true),
     if (street.isNotEmpty) ReceiptLine(street, center: true),
     ...danfeNfceTitle,
     ReceiptLine(_twoColumns('Venda $saleCode', when)),
     const ReceiptLine('2ª via (reimpressão)', center: true),
     ...receiptItemTable(items),
-    ReceiptLine('-' * receiptWidth),
+    ReceiptLine('-' * receiptBodyWidth),
     if (discount > 0) ReceiptLine(_twoColumns('Descontos', '-${formatCents(discount)}')),
-    ReceiptLine(_twoColumns('TOTAL', formatCents(_xmlCents(total, 'vNF'))), bold: true),
+    _strongTwoColumns('TOTAL', formatCents(_xmlCents(total, 'vNF'))),
     for (final payment in inf.findAllElements('detPag'))
       ReceiptLine(_twoColumns(_paymentLabel(_xmlText(payment, 'tPag'), _xmlText(payment, 'xPag')), formatCents(_xmlCents(payment, 'vPag')))),
-    if (change > 0) ReceiptLine(_twoColumns('Troco', formatCents(change))),
+    if (change > 0) _strongTwoColumns('Troco', formatCents(change), bold: false),
     ...nfceReceiptLines(nfce),
     const ReceiptLine('Obrigado pela preferência!', center: true),
   ];
@@ -487,16 +500,16 @@ List<ReceiptLine> buildSaleCheckCoupon(Map<String, dynamic> data, {String? deliv
   String two(int value) => value.toString().padLeft(2, '0');
   final when = soldAt == null ? '' : '${two(soldAt.day)}/${two(soldAt.month)}/${soldAt.year} ${two(soldAt.hour)}:${two(soldAt.minute)}';
   final terminalLabel = terminal['number'] != null ? 'Caixa ${terminal['number']}' : '${terminal['name'] ?? ''}';
-  final rule = '-' * receiptWidth;
+  final rule = '-' * receiptBodyWidth;
   final items = [
     for (final item in ((data['items'] as List?) ?? const []).cast<Map>())
       if (item['product_id'] == null || item['product_id'] != deliveryFeeProductId) item,
   ];
   return [
-    ReceiptLine('${company['trade_name'] ?? company['legal_name'] ?? ''}', bold: true, center: true),
+    ReceiptLine('${company['trade_name'] ?? company['legal_name'] ?? ''}', bold: true, center: true, strong: true),
     ReceiptLine('${branch['name'] ?? ''}', center: true),
     const ReceiptLine(''),
-    const ReceiptLine('CUPOM DE CONFERÊNCIA', bold: true, center: true),
+    const ReceiptLine('CUPOM DE CONFERÊNCIA', bold: true, center: true, strong: true),
     const ReceiptLine('Não é documento fiscal', center: true),
     const ReceiptLine(''),
     ReceiptLine(_twoColumns('Venda ${data['sale_code'] ?? ''}', when)),
@@ -534,7 +547,7 @@ List<ReceiptLine> buildSaleCheckCoupon(Map<String, dynamic> data, {String? deliv
 List<ReceiptLine> nfeReceiptLines(LocalNfce nfe) {
   final key = nfe.accessKey.replaceAllMapped(RegExp(r'(\d{4})(?=\d)'), (match) => '${match[1]} ');
   return [
-    ReceiptLine('NF-e nº ${nfe.number} Série ${nfe.series}', bold: true, center: true),
+    ReceiptLine('NF-e nº ${nfe.number} Série ${nfe.series}', bold: true, center: true, strong: true),
     ReceiptLine(key, center: true),
     if (nfe.environment == 2) const ReceiptLine('EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL', center: true),
     ReceiptLine(
@@ -617,17 +630,17 @@ List<ReceiptLine> buildQuoteReceipt({
   String day(DateTime value) => '${two(value.day)}/${two(value.month)}/${value.year}';
   final local = quotedAt.toLocal();
   return [
-    ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true),
+    ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true, strong: true),
     ReceiptLine('${branch['name'] ?? ''}', center: true),
     const ReceiptLine(''),
-    const ReceiptLine('ORÇAMENTO', bold: true, center: true),
+    const ReceiptLine('ORÇAMENTO', bold: true, center: true, strong: true),
     const ReceiptLine('NÃO É DOCUMENTO FISCAL', center: true),
     const ReceiptLine(''),
     ReceiptLine(_twoColumns('Orçamento $quoteCode', '${day(local)} ${two(local.hour)}:${two(local.minute)}')),
     if (cardNumber != null) ReceiptLine('Plaquinha $cardNumber', bold: true),
     if (cart.seller != null) ReceiptLine('Vendedor: ${cart.seller!.name}'),
     if (cart.customer != null) for (final text in _wrap('Cliente: ${cart.customer!.name}')) ReceiptLine(text),
-    ReceiptLine('-' * receiptWidth),
+    ReceiptLine('-' * receiptBodyWidth),
     for (var index = 0; index < cart.lines.length; index += 1) ...[
       for (final text in _wrap('${index + 1} ${cart.lines[index].product.code} ${cart.lines[index].product.name}')) ReceiptLine(text),
       ReceiptLine(_twoColumns(
@@ -637,8 +650,8 @@ List<ReceiptLine> buildQuoteReceipt({
       if (cart.lines[index].discountCents > 0)
         ReceiptLine(_twoColumns('  desconto', '-${formatCents(cart.lines[index].discountCents)}')),
     ],
-    ReceiptLine('-' * receiptWidth),
-    ReceiptLine(_twoColumns('TOTAL', formatCents(cart.totalCents)), bold: true),
+    ReceiptLine('-' * receiptBodyWidth),
+    _strongTwoColumns('TOTAL', formatCents(cart.totalCents)),
     const ReceiptLine(''),
     ReceiptLine('Válido até ${day(validUntil)}', center: true),
     const ReceiptLine('O preço é conferido no caixa na hora da compra.', center: true),
@@ -676,11 +689,11 @@ List<ReceiptLine> buildReturnReceipt({
     for (final text in _wrap(item.name)) ReceiptLine(text),
     ReceiptLine(_twoColumns('  ${formatMilli(item.quantityMilli)} un', formatCents(item.amountCents))),
   ],
-  ReceiptLine('-' * receiptWidth),
-  ReceiptLine(_twoColumns('TOTAL DEVOLVIDO', formatCents(totalCents)), bold: true),
+  ReceiptLine('-' * receiptBodyWidth),
+  _strongTwoColumns('TOTAL DEVOLVIDO', formatCents(totalCents)),
   if (cashbackRefundCents > 0) ...[
     ReceiptLine(_twoColumns('Volta como cashback', formatCents(cashbackRefundCents))),
-    ReceiptLine(_twoColumns('Para o destino', formatCents(totalCents - cashbackRefundCents)), bold: true),
+    _strongTwoColumns('Para o destino', formatCents(totalCents - cashbackRefundCents)),
   ],
   ReceiptLine('Destino: ${returnDestinationLabels[destination] ?? destination}'),
   for (final text in _wrap(switch (destination) {
@@ -705,12 +718,12 @@ List<ReceiptLine> _cashHeader(Map<String, dynamic>? fiscal, String title, DateTi
   final local = at.toLocal();
   String two(int value) => value.toString().padLeft(2, '0');
   return [
-    ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true),
+    ReceiptLine((company['trade_name'] ?? company['legal_name'] ?? '') as String, bold: true, center: true, strong: true),
     ReceiptLine('${branch['name'] ?? ''} · Caixa $terminalNumber', center: true),
     const ReceiptLine(''),
-    ReceiptLine(title, bold: true, center: true),
+    ReceiptLine(title, bold: true, center: true, strong: true),
     ReceiptLine('${two(local.day)}/${two(local.month)}/${local.year} ${two(local.hour)}:${two(local.minute)}', center: true),
-    ReceiptLine('-' * receiptWidth),
+    ReceiptLine('-' * receiptBodyWidth),
   ];
 }
 
@@ -726,7 +739,7 @@ List<ReceiptLine> buildCashMovementReceipt({
   required int terminalNumber,
 }) => [
   ..._cashHeader(fiscal, withdrawal ? 'SANGRIA' : 'SUPRIMENTO', at, terminalNumber),
-  ReceiptLine(_twoColumns('Valor', formatCents(amountCents)), bold: true),
+  _strongTwoColumns('Valor', formatCents(amountCents)),
   for (final text in _wrap('Motivo: $reason')) ReceiptLine(text),
   ReceiptLine('Operador: $operatorName'),
   if (releaserName != null) ReceiptLine('Liberada por: $releaserName'),
@@ -756,7 +769,7 @@ List<ReceiptLine> buildClosingReceipt({
     ..._cashHeader(fiscal, 'FECHAMENTO DE CAIXA', at, terminalNumber),
     ReceiptLine('Aberto em ${two(local.day)}/${two(local.month)} ${two(local.hour)}:${two(local.minute)}'),
     ReceiptLine('Operador: $operatorName'),
-    ReceiptLine('-' * receiptWidth),
+    ReceiptLine('-' * receiptBodyWidth),
     const ReceiptLine('Valores contados', bold: true),
     for (final entry in countedCents.entries) ReceiptLine(_twoColumns(labels[entry.key] ?? entry.key, formatCents(entry.value))),
     if (note != null && note.trim().isNotEmpty) ...[
@@ -797,10 +810,10 @@ class MonoImage {
   final Uint8List bits;
 }
 
-/// Comandos ESC/POS: inicia, escolhe a página 860, escreve as linhas e corta o papel. Linha que não
-/// cabe sai na fonte menor (fonte B), inteira. O bloco do QR com texto ao lado sai como imagem
-/// quando [images] traz a imagem dele (pelo índice da linha); sem a imagem, sai o texto centralizado
-/// e o QR embaixo.
+/// Comandos ESC/POS: inicia, escolhe a página 860, escreve as linhas e corta o papel. O corpo sai
+/// na fonte menor (fonte B); o destaque, na normal (fonte A), ou na B, inteiro, se não couber. O
+/// bloco do QR com texto ao lado sai como imagem quando [images] traz a imagem dele (pelo índice da
+/// linha); sem a imagem, sai o texto centralizado e o QR embaixo.
 Uint8List encodeEscPos(List<ReceiptLine> lines, {Map<int, MonoImage> images = const {}}) {
   final bytes = BytesBuilder();
   bytes.add([0x1B, 0x40]); // ESC @: reinicia
@@ -890,9 +903,9 @@ class PdfReceiptPrinter implements ReceiptPrinter {
     final font = pw.Font.courier();
     final bold = pw.Font.courierBold();
     document.addPage(pw.Page(
-      // Bobina de 80 mm com a altura do conteúdo (sem sobra) e a borda dos dois lados. As 46 colunas
-      // úteis cabem na largura: Courier tem 0,6 do tamanho da fonte por caractere (46 × 0,6 × 6 pt =
-      // 165,6 pt de 192,8 pt úteis).
+      // Bobina de 80 mm com a altura do conteúdo (sem sobra) e a borda dos dois lados. Courier tem
+      // 0,6 do tamanho da fonte por caractere: o corpo (60 ou 52 colunas) fica em até 6 pt, o que
+      // cabe nos 192,8 pt úteis, e o destaque na proporção da térmica (ver [_pdfSizes]).
       pageFormat: const PdfPageFormat(80 * PdfPageFormat.mm, double.infinity,
           marginTop: 3 * PdfPageFormat.mm, marginBottom: 3 * PdfPageFormat.mm, marginLeft: _pdfMargin, marginRight: _pdfMargin),
       build: (context) => pw.Column(
@@ -951,10 +964,20 @@ class PdfReceiptPrinter implements ReceiptPrinter {
 const _pdfWidth = 80 * PdfPageFormat.mm - 2 * _pdfMargin;
 const _pdfSideWidth = _pdfWidth - 27 * PdfPageFormat.mm;
 
+/// Letra do PDF como na térmica: o corpo no tamanho em que as colunas da fonte B cabem (no máximo
+/// 6 pt) e o destaque (fonte A) 4/3 dele, até as colunas da fonte A ocuparem a mesma largura.
+({double body, double strong}) _pdfSizes() {
+  double fit(int columns) => _pdfWidth / (columns * 0.6);
+  final body = fit(receiptBodyWidth) < _pdfFontSize ? fit(receiptBodyWidth) : _pdfFontSize;
+  final strong = fit(receiptWidth) < body * 4 / 3 ? fit(receiptWidth) : body * 4 / 3;
+  return (body: body, strong: strong);
+}
+
 /// Linha de texto do PDF: nunca quebra; a que não cabe diminui a letra até caber na largura
 /// (Courier tem 0,6 do tamanho da letra por caractere).
 pw.Widget _pdfLine(ReceiptLine line, pw.Font font, pw.Font bold, {double width = _pdfWidth}) {
-  final size = line.large ? _pdfFontSize * 2 : _pdfFontSize;
+  final sizes = _pdfSizes();
+  final size = line.large ? _pdfFontSize * 2 : line.small ? sizes.body : sizes.strong;
   final fits = line.text.isEmpty ? size : width / (line.text.length * 0.6);
   final text = pw.Text(
     line.text.isEmpty ? ' ' : line.text,
@@ -993,9 +1016,9 @@ List<ReceiptLine> buildCreditPaymentReceipt({
 }) => [
   ..._cashHeader(fiscal, 'RECEBIMENTO DO CREDIÁRIO', at, terminalNumber),
   ReceiptLine('Cliente: $customerCode $customerName'),
-  ReceiptLine(_twoColumns('Valor recebido', formatCents(amountCents)), bold: true),
+  _strongTwoColumns('Valor recebido', formatCents(amountCents)),
   ReceiptLine(_twoColumns('Forma', methodLabel)),
-  if (changeCents > 0) ReceiptLine(_twoColumns('Troco', formatCents(changeCents))),
+  if (changeCents > 0) _strongTwoColumns('Troco', formatCents(changeCents), bold: false),
   if (chargesCents > 0) ReceiptLine(_twoColumns('Multa e juros', formatCents(chargesCents))),
   ReceiptLine(_twoColumns('Parcelas', formatCents(principalCents))),
   ReceiptLine(_twoColumns('Fica em aberto', formatCents(remainingCents))),

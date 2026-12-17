@@ -18,6 +18,14 @@ ReceiptItem item(String code, String name, {int qty = 1000, int unit = 2384, int
   totalCents: ((unit * qty) / 1000).round() - discount,
 );
 
+/// Fonte da térmica escolhida (último ESC M) antes do texto: 'A' (normal) ou 'B' (menor).
+String fontBefore(String escPos, String text) {
+  final at = escPos.indexOf(text);
+  expect(at, greaterThanOrEqualTo(0), reason: 'sem "$text" no cupom');
+  final command = escPos.lastIndexOf(String.fromCharCodes([0x1B, 0x4D]), at);
+  return escPos.codeUnitAt(command + 2) == 1 ? 'B' : 'A';
+}
+
 void main() {
   tearDown(() => setReceiptWidth(48));
 
@@ -29,7 +37,7 @@ void main() {
     expect(receiptName('ABCDEFGHIJ', 3), 'ABC');
   });
 
-  test('itens: cabeçalho acima da linha tracejada e tudo numa linha, com o desconto na coluna DESC', () {
+  test('itens na fonte B: cabeçalho acima da linha tracejada, tudo numa linha e a descrição com o que sobra', () {
     final lines = receiptItemTable([
       item('523', 'STILGRIP CHA 5 ENV 5G'),
       item('77', 'DIPIRONA', qty: 2000, unit: 1000, discount: 300),
@@ -37,35 +45,44 @@ void main() {
     ]);
     final texts = lines.map((line) => line.text).toList();
     expect(texts, [
-      '# CÓD DESCRIÇÃO           QTD  UNIT DESC TOTAL',
-      '----------------------------------------------',
-      '1 523 STILGRIP CHA...       1 23,84      23,84',
-      '2 77  DIPIRONA              2 10,00 3,00 17,00',
-      '3 9   SORO                1,5  9,99      14,99',
+      '# CÓD DESCRIÇÃO                         QTD  UNIT DESC TOTAL',
+      '------------------------------------------------------------',
+      '1 523 STILGRIP CHA 5 ENV 5G               1 23,84      23,84',
+      '2 77  DIPIRONA                            2 10,00 3,00 17,00',
+      '3 9   SORO                              1,5  9,99      14,99',
     ]);
-    expect(lines.every((line) => !line.small), isTrue);
+    expect(lines.every((line) => line.small && line.text.length == receiptBodyWidth), isTrue);
   });
 
-  test('valores grandes encurtam a descrição; sem espaço nem para 5 letras, a linha sai na letra menor', () {
-    final tight = receiptItemTable([item('1234567', 'MEDICAMENTO DE NOME LONGO', unit: 123456, discount: 12345)]);
+  test('valores grandes encurtam a descrição; sem espaço para 5 letras, encurta o código e nunca os valores', () {
+    final tight = receiptItemTable([item('1234567', 'MEDICAMENTO DE NOME LONGO E COMPRIDO', unit: 123456, discount: 12345)]);
     final row = tight[2].text;
-    expect(row.length, receiptWidth);
-    expect(row, contains(' MEDI... '));
-    expect(tight[2].small, isFalse);
-    final huge = receiptItemTable([item('123456789012', 'MEDICAMENTO', qty: 1000000, unit: 123456789, discount: 12345678)]);
-    expect(huge[2].text.length, greaterThan(receiptWidth));
-    expect(huge[2].small, isTrue);
-    expect(huge[2].text, contains('ME...'));
+    expect(row.length, receiptBodyWidth);
+    expect(row, contains(' MEDICAMENTO DE NOM... '));
+    expect(row, endsWith(' 1.111,11'));
+    // Bobina de 42 (52 colunas na fonte B): código de 14 letras da nota, quantidade e valores grandes.
+    setReceiptWidth(42);
+    final huge = receiptItemTable([item('78912345678901', 'DIPIRONA SODICA 500MG', qty: 100000, unit: 123456, discount: 12345)]);
+    expect(huge[2].text.length, receiptBodyWidth);
+    expect(huge[2].text, startsWith('1 7891234567890 DI... '));
+    expect(huge[2].text, endsWith(' 123.332,55'));
+    expect(huge.every((line) => line.text.length == 52 && line.small), isTrue);
   });
 
-  test('ESC/POS: linha longa sai inteira na fonte B; acima de 60 colunas é cortada, nunca quebrada', () {
+  test('ESC/POS: corpo na fonte B; destaque na A e, se não couber, na B inteiro; acima de 60 é cortada', () {
     final long = 'Rua Doutor Bley Zornig, 314, Boqueirão, Curitiba, PR';
     expect(long.length, greaterThan(receiptWidth));
-    final bytes = encodeEscPos([ReceiptLine(long, center: true), const ReceiptLine('curta')]);
-    // Fonte B (ESC M 1) antes da longa, fonte A (ESC M 0) antes da curta.
+    final bytes = encodeEscPos([
+      ReceiptLine(long, center: true),
+      const ReceiptLine('curta'),
+      const ReceiptLine('TOTAL', bold: true, strong: true),
+      ReceiptLine('T' * (receiptWidth + 1), strong: true),
+    ]);
     final text = String.fromCharCodes(bytes);
-    expect(text.indexOf(String.fromCharCodes([0x1B, 0x4D, 1])), lessThan(text.indexOf('Rua Doutor')));
-    expect(text.indexOf(String.fromCharCodes([0x1B, 0x4D, 0])), greaterThan(text.indexOf('Rua Doutor')));
+    expect(fontBefore(text, 'Rua Doutor'), 'B');
+    expect(fontBefore(text, 'curta'), 'B');
+    expect(fontBefore(text, 'TOTAL'), 'A');
+    expect(fontBefore(text, 'T' * (receiptWidth + 1)), 'B');
     // Uma quebra de linha só para a linha longa.
     expect(text.substring(text.indexOf('Rua Doutor')).indexOf('\n'), long.length);
     final tooLong = 'X' * 70;
@@ -121,11 +138,12 @@ void main() {
       item('523', 'STILGRIP CHA 5 ENV 5G'),
       item('44', 'DIPIRONA 500MG', qty: 2000, discount: 300),
     ]);
-    expect(lines[1].text, '-' * 40);
-    expect(lines.every((line) => line.text.length == 40 && !line.small), isTrue);
-    // Linha de 44 letras não cabe em 40: sai na fonte B, inteira; acima de 52 é cortada.
+    expect(receiptBodyWidth, 52);
+    expect(lines[1].text, '-' * 52);
+    expect(lines.every((line) => line.text.length == 52 && line.small), isTrue);
+    // Destaque de 45 letras não cabe em 40: sai na fonte B, inteiro; acima de 52 é cortada.
     final title = 'COMPROVANTE DE VENDA - NÃO É DOCUMENTO FISCAL';
-    expect(ReceiptLine(title).small, isTrue);
+    expect(ReceiptLine(title, bold: true, strong: true).small, isTrue);
     final cut = String.fromCharCodes(encodeEscPos([ReceiptLine('X' * 70)]));
     expect(cut, contains('X' * 52));
     expect(cut, isNot(contains('X' * 53)));
@@ -162,37 +180,85 @@ void main() {
       setReceiptWidth(columns);
       final usable = columns - 2;
       expect(receiptWidth, usable);
-      // O título do DANFE NFC-e continua na fonte normal, nas duas linhas.
+      // O título do DANFE NFC-e continua na fonte normal, nas duas linhas (destaque).
       expect(danfeNfceTitle.every((line) => !line.small), isTrue);
-      final rule = '-' * receiptWidth;
+      final rule = '-' * receiptBodyWidth;
+      final total = 'T' * receiptWidth;
       final bytes = String.fromCharCodes(encodeEscPos([
         ReceiptLine(rule),
+        ReceiptLine(total, bold: true, strong: true),
         const ReceiptLine('Centralizada', center: true),
-        ReceiptLine('L' * (receiptWidth + 1)),
         const ReceiptLine('INVERTIDA', inverse: true),
       ]));
       final off = String.fromCharCodes([0x1D, 0x42, 0]);
-      // Normal: 1 espaço de borda (12 pontos); a linha útil + borda dos dois lados = a bobina.
-      expect(bytes, contains('$off $rule\n'));
-      expect(1 + rule.length + 1, columns);
+      // Corpo na fonte B: 2 espaços de borda (18 pontos de cada lado: 2 + 60 + 2 = 64; 2 + 52 + 2 = 56).
+      expect(bytes, contains('$off  $rule\n'));
+      expect(2 + rule.length + 2, columns * 4 ~/ 3);
+      // Destaque na fonte A: 1 espaço de borda (12 pontos); a linha útil + borda dos dois lados = a bobina.
+      expect(bytes, contains('$off $total\n'));
+      expect(1 + total.length + 1, columns);
+      // O destaque e o corpo terminam quase no mesmo ponto (até 6 pontos de diferença).
+      expect((12 + receiptWidth * 12) - (18 + receiptBodyWidth * 9), inInclusiveRange(0, 6));
       // Centralizada: sem espaço na frente (a impressora centraliza dentro da bobina inteira).
       expect(bytes, contains('${off}Centralizada\n'));
-      // Fonte B: 2 espaços de borda (18 pontos de cada lado cabem: 2 + 60 + 2 = 64; 2 + 52 + 2 = 56).
-      expect(bytes, contains('$off  ${'L' * (receiptWidth + 1)}\n'));
-      expect(2 + receiptSmallWidth + 2, columns * 4 ~/ 3);
       // Letra branca no fundo preto só depois da borda: a borda fica branca.
-      expect(bytes, contains('$off ${String.fromCharCodes([0x1D, 0x42, 1])}INVERTIDA\n'));
+      expect(bytes, contains('$off  ${String.fromCharCodes([0x1D, 0x42, 1])}INVERTIDA\n'));
     });
 
-    test('itens na bobina de $columns colunas continuam numa linha só, dentro da borda', () {
+    test('itens na bobina de $columns colunas continuam numa linha só, na fonte B, dentro da borda', () {
       setReceiptWidth(columns);
       final lines = receiptItemTable([
         item('523', 'STILGRIP CHA 5 ENV 5G'),
         item('7891234', 'DIPIRONA SODICA 500MG', qty: 2000, unit: 12990, discount: 300),
         item('9', 'SORO', qty: 1500, unit: 999),
       ]);
-      expect(lines.every((line) => line.text.length == receiptWidth && !line.small), isTrue);
-      expect(lines[1].text, '-' * receiptWidth);
+      expect(lines.every((line) => line.text.length == receiptBodyWidth && line.small), isTrue);
+      expect(lines[1].text, '-' * receiptBodyWidth);
+      // A descrição usa o espaço que sobrou (antes, no máximo 15 letras).
+      expect(lines[3].text, contains(columns == 48 ? ' DIPIRONA SODICA 500MG ' : ' DIPIRONA SODICA... '));
+      final bytes = String.fromCharCodes(encodeEscPos(lines));
+      for (final line in lines) {
+        expect(bytes, contains('  ${line.text.replaceAll('Ó', String.fromCharCode(0x9F)).replaceAll('Ç', String.fromCharCode(0x80)).replaceAll('Ã', String.fromCharCode(0x8E))}\n'));
+      }
+      expect(fontBefore(bytes, lines[2].text), 'B');
+    });
+
+    test('cupons de caixa na bobina de $columns colunas: corpo na fonte B, loja, título e valores na A', () {
+      setReceiptWidth(columns);
+      const fiscal = {'company': {'trade_name': 'Farmácia Teste'}, 'branch': {'name': 'Centro'}};
+      final at = DateTime(2026, 12, 17, 10, 5);
+      final credit = buildCreditPaymentReceipt(
+        fiscal: fiscal, customerName: 'Maria', customerCode: 12, amountCents: 15000, methodLabel: 'Dinheiro', changeCents: 500,
+        chargesCents: 200, principalCents: 14800, remainingCents: 30000, nextDue: [(dueDate: '2027-01-10', openCents: 10000)],
+        operatorName: 'Ana', at: at, terminalNumber: 1,
+      );
+      final returned = buildReturnReceipt(
+        fiscal: fiscal, code: 'D1-000001', saleCode: '1-000008', items: [(name: 'DIPIRONA 500MG', quantityMilli: 1000, amountCents: 1290)],
+        totalCents: 1290, destination: 'cash', reason: 'Troca', operatorName: 'Ana', at: at, terminalNumber: 1,
+      );
+      final cash = buildCashMovementReceipt(
+        fiscal: fiscal, withdrawal: true, amountCents: 5000, reason: 'Envelope', operatorName: 'Ana', at: at, terminalNumber: 1,
+      );
+      for (final lines in [credit, returned, cash]) {
+        final texts = lines.where((line) => !line.barcode).toList();
+        // Só o destaque fica na fonte A, e cabe nela; o resto é corpo, na B, dentro da largura dela.
+        expect(texts.where((line) => !line.small).every((line) => line.strong && line.text.length <= receiptWidth), isTrue);
+        expect(texts.where((line) => line.small).every((line) => line.text.length <= receiptBodyWidth), isTrue);
+        expect(texts.where((line) => line.text.startsWith('---')).every((line) => line.text.length == receiptBodyWidth), isTrue);
+        expect(texts.first.small, isFalse); // nome da loja
+      }
+      final bytes = String.fromCharCodes(encodeEscPos(credit));
+      expect(fontBefore(bytes, 'Valor recebido'), 'A');
+      expect(fontBefore(bytes, 'Troco'), 'A');
+      expect(fontBefore(bytes, 'Cliente: 12 Maria'), 'B');
+      expect(fontBefore(bytes, 'Multa e juros'), 'B');
+      // Valores em duas colunas terminam na borda da sua fonte.
+      expect(credit.firstWhere((line) => line.text.startsWith('Valor recebido')).text.length, receiptWidth);
+      expect(credit.firstWhere((line) => line.text.startsWith('Multa e juros')).text.length, receiptBodyWidth);
+      expect(fontBefore(String.fromCharCodes(encodeEscPos(returned)), 'TOTAL DEVOLVIDO'), 'A');
+      expect(fontBefore(String.fromCharCodes(encodeEscPos(returned)), 'DIPIRONA 500MG'), 'B');
+      expect(fontBefore(String.fromCharCodes(encodeEscPos(cash)), 'SANGRIA'), 'A');
+      expect(fontBefore(String.fromCharCodes(encodeEscPos(cash)), 'Motivo: Envelope'), 'B');
     });
   }
 

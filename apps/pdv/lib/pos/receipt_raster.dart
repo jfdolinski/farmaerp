@@ -15,8 +15,11 @@ const _margin = receiptMarginColumns * 12;
 const _qrDots = 200;
 const _gap = 8;
 
-/// Letra das linhas ao lado do QR: começa um ponto abaixo do tamanho da fonte A (20) e diminui até caber.
+/// Letra das linhas ao lado do QR: começa um ponto abaixo do tamanho da fonte da linha e diminui até
+/// caber. Courier tem 0,6 do tamanho por letra: a fonte A (12 pontos) é o tamanho 20 e a B (9
+/// pontos, a do corpo), o 15; o destaque começa em 19 e o corpo em 14 (uns 25% menor).
 const _maxFont = 19.0;
+const _bodyFont = 14.0;
 const _minFont = 10.0;
 
 /// Fonte de largura fixa do Windows (a mesma família do cupom).
@@ -38,7 +41,7 @@ ui.Paragraph _paragraph(ReceiptLine line, double size, double width) {
 
 /// A linha no maior tamanho de letra que cabe na largura, sem quebrar.
 ui.Paragraph _fitted(ReceiptLine line, double width) {
-  for (var size = _maxFont; size > _minFont; size -= 1) {
+  for (var size = line.small ? _bodyFont : _maxFont; size > _minFont; size -= 1) {
     final paragraph = _paragraph(line, size, width);
     if (paragraph.maxIntrinsicWidth <= width && !paragraph.didExceedMaxLines) return paragraph;
   }
