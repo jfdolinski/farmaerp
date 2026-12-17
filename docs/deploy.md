@@ -155,6 +155,13 @@ Fora de desenvolvimento, o PDV recusa um endereço que não seja HTTPS.
 - **Feche a porta `3000`.** Desmarcar **Servir no endereço IP** não basta: o painel continua abrindo em `http://<ip>:3000`. Bloqueie essa porta no firewall da Hostinger e mantenha abertas a `22`, a `80` e a `443`.
 - **Troque as credenciais usadas pelo IP.** Senha do painel, token do GitHub e senhas coladas passaram sem criptografia enquanto o acesso era por `http://`.
 
+## Trocar os segredos da API
+
+A tela **Plataforma** mostra um aviso vermelho quando `TERMINAL_TOKEN_SECRET` ou `FISCAL_ENCRYPTION_KEY` estão com o valor do `.env.example` (que é público). Para trocar, em **api > Ambiente**:
+
+- **`TERMINAL_TOKEN_SECRET`**: ponha um valor novo de 32 caracteres ou mais e publique. Os terminais se autenticam de novo sozinhos com a chave do aparelho (o token deles vale 15 minutos); nada precisa ser refeito.
+- **`FISCAL_ENCRYPTION_KEY`**: copie o valor atual para `FISCAL_ENCRYPTION_KEY_PREVIOUS`, gere a chave nova (`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`), ponha em `FISCAL_ENCRYPTION_KEY` e publique. Certificado, CSC e senhas já guardados continuam abrindo pela chave anterior; o que for gravado depois usa a nova. Mantenha a variável anterior enquanto houver algo guardado com ela: para aposentá-la, envie de novo o certificado, o CSC e as senhas (e-mail, SNGPC, PBM, Flow, Catálogo e CSRT).
+
 ## Atualizar uma homologação publicada antes do login
 
 1. Em **api > Ambiente**, apague `ADMIN_INTERNAL_SECRET` e acrescente `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD`.

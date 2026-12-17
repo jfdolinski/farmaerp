@@ -1,3 +1,4 @@
+import { isSafeApiPath } from "./api-path";
 import { getError } from "@farmaerp/error-catalog";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -40,6 +41,12 @@ export interface CurrentUser {
   viewing?: { groupName: string; endsAt: string; canChange: boolean };
 }
 
+/** Caminho recusado antes de sair daqui (ver isSafeApiPath): o mesmo erro de dado inválido da API. */
+function invalidPath(): ApiError {
+  const { code, message, action, retryable } = getError("FA005");
+  return { code, message, action, retryable, traceId: null };
+}
+
 function unavailable(): ApiError {
   const { code, message, action, retryable } = getError("FA001");
   return { code, message, action, retryable, traceId: null };
@@ -65,6 +72,7 @@ export async function apiFetch<T>(
     timeoutMs?: number;
   } = {},
 ): Promise<ApiResult<T>> {
+  if (!isSafeApiPath(path)) return { ok: false, error: invalidPath() };
   let response: Response;
   try {
     const apiUrl = process.env.API_URL ?? "http://127.0.0.1:3001";
@@ -115,6 +123,7 @@ export async function apiDownload(
   extraHeaders: Record<string, string> = {},
   timeoutMs = 10_000,
 ): Promise<Response> {
+  if (!isSafeApiPath(path)) return Response.json(invalidPath(), { status: 422 });
   const apiUrl = process.env.API_URL ?? "http://127.0.0.1:3001";
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const ip = await clientIp();
@@ -139,6 +148,7 @@ export async function apiUpload<T>(
   body: ArrayBuffer,
   contentType = "application/octet-stream",
 ): Promise<ApiResult<T>> {
+  if (!isSafeApiPath(path)) return { ok: false, error: invalidPath() };
   const apiUrl = process.env.API_URL ?? "http://127.0.0.1:3001";
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const ip = await clientIp();
@@ -182,6 +192,7 @@ export async function apiStream(
     timeoutMs?: number;
   } = {},
 ): Promise<Response> {
+  if (!isSafeApiPath(path)) return Response.json(invalidPath(), { status: 422 });
   const apiUrl = process.env.API_URL ?? "http://127.0.0.1:3001";
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const ip = await clientIp();

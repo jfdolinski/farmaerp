@@ -1,6 +1,7 @@
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import sevenZipImport, { type SevenZipModuleFactory } from '7z-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { detectArchive, extractArchive, extractedEntries } from './archive.js';
@@ -23,6 +24,20 @@ async function build(dir: string) {
   z.callMain(['a', '-tbzip2', '-bd', 'a.tar.bz2', 'a.tar']);
   z.callMain(['a', '-tgzip', '-bd', 'nota.xml.gz', '2026/nota.xml']);
   z.callMain(['a', '-tbzip2', '-bd', 'nota.xml.bz2', '2026/nota.xml']);
+}
+
+/** Comprime o conteúdo em .bz2 com o 7-Zip, numa pasta à parte. */
+async function makeBzip2(dir: string, content: Buffer): Promise<Buffer> {
+  const work = await mkdtemp(join(dir, 'bz-'));
+  await writeFile(join(work, 'zeros.bin'), content);
+  const z = await SevenZip({ print: () => undefined, printErr: () => undefined });
+  z.FS.mkdir('/work');
+  z.FS.mount(z.NODEFS, { root: work }, '/work');
+  z.FS.chdir('/work');
+  z.callMain(['a', '-tbzip2', '-bd', 'zeros.bz2', 'zeros.bin']);
+  const made = await readFile(join(work, 'zeros.bz2'));
+  await rm(work, { recursive: true, force: true });
+  return made;
 }
 
 describe('arquivos compactados da importação', () => {
@@ -68,6 +83,26 @@ describe('arquivos compactados da importação', () => {
       const [entry] = await extractedEntries(out);
       expect(await readFile(entry.file, 'utf8')).toBe(XML);
     }
+  });
+
+  it('arquivo-bomba (.gz e .bz2 de poucos bytes que abrem em dezenas de MB) para no limite e não deixa nada no disco', async () => {
+    const zeros = Buffer.alloc(40 * 1024 * 1024);
+    const bombs: [string, Buffer][] = [['bomba.gz', gzipSync(zeros)]];
+    // O .bz2 é feito com o 7-Zip (o Node não comprime bzip2).
+    bombs.push(['bomba.bz2', await makeBzip2(dir, zeros)]);
+    for (const [name, content] of bombs) {
+      expect(content.length).toBeLessThan(100 * 1024);
+      await writeFile(join(dir, name), content);
+      const out = join(dir, `${name}.d`);
+      await expect(extractArchive(join(dir, name), await detectArchive(join(dir, name)), out, 1024 * 1024)).rejects.toThrow(/grande demais/);
+      expect(await extractedEntries(out)).toEqual([]);
+    }
+    // Um .tar.gz cujo .tar de dentro passa do limite também para (o limite soma os níveis).
+    await expect(extractArchive(join(dir, 'a.tar.gz'), 'gzip', join(dir, 'limite.d'), 600)).rejects.toThrow(/grande demais/);
+    // Dentro do limite, continua abrindo.
+    await writeFile(join(dir, 'pequeno.gz'), gzipSync(Buffer.from(XML)));
+    await extractArchive(join(dir, 'pequeno.gz'), 'gzip', join(dir, 'pequeno.d'), 1024 * 1024);
+    expect((await extractedEntries(join(dir, 'pequeno.d'))).length).toBe(1);
   });
 
   it('arquivo quebrado falha com erro, sem travar', async () => {

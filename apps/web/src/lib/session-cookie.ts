@@ -1,13 +1,21 @@
 export const SESSION_COOKIE = "farmaerp_session";
 
-/** Só caminhos internos: evita redirecionar para outro site depois do login. */
+/**
+ * Só caminhos internos: evita redirecionar para outro site depois do login. O navegador ignora
+ * tabulação e quebra de linha e trata "\\" como "/", então "/<tab>/outro.site" viraria
+ * "//outro.site": esses caracteres são recusados e o caminho é conferido como o navegador o lê.
+ */
+export function isInternalPath(value: unknown): value is string {
+  if (typeof value !== "string" || !value.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(value) || value.startsWith("//")) return false;
+  try {
+    return new URL(value, "http://interno.invalid").origin === "http://interno.invalid";
+  } catch {
+    return false;
+  }
+}
+
 export function safeNextPath(value: unknown): string {
-  return typeof value === "string" &&
-    value.startsWith("/") &&
-    !value.startsWith("//") &&
-    !value.startsWith("/\\")
-    ? value
-    : "/terminais";
+  return isInternalPath(value) ? value : "/terminais";
 }
 
 /** Como o cookie da sessão é gravado: fora do alcance de scripts e, em produção, só por HTTPS. */

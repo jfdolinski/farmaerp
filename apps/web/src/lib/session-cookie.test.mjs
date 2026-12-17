@@ -22,5 +22,9 @@ test("cookie da sessão: fora do alcance de scripts e, em produção, só por HT
 
 test("depois do login, só caminhos internos", () => {
   assert.equal(safeNextPath("/vendas"), "/vendas");
-  for (const bad of ["//outro.site", "/\\outro.site", "https://outro.site", undefined]) assert.equal(safeNextPath(bad), "/terminais");
+  assert.equal(safeNextPath("/notas?aba=entrada#topo"), "/notas?aba=entrada#topo");
+  for (const bad of [
+    "//outro.site", "/\\outro.site", "https://outro.site", "/\t/outro.site", "/\n/outro.site", "/\r//outro.site", "/a\\..\\b",
+    "\t//outro.site", "javascript:alert(1)", "", undefined, null, 7,
+  ]) assert.equal(safeNextPath(bad), "/terminais", JSON.stringify(bad));
 });
