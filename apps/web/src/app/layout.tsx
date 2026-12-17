@@ -17,9 +17,16 @@ export const metadata: Metadata = {
   description: "Retaguarda do Suri",
 };
 
+const MENU_SCRIPT =
+  'try{if(localStorage.getItem("suri-menu")==="collapsed")document.documentElement.dataset.menu="collapsed"}catch(e){}';
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={brandFont.variable}>
+    // O menu recolhido é lembrado no navegador e aplicado antes de a tela aparecer (sem piscar).
+    <html lang="pt-BR" className={brandFont.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: MENU_SCRIPT }} />
+      </head>
       <body>
         <Suspense fallback={null}>
           <EnvironmentBanner />

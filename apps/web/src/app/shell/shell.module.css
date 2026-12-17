@@ -11,6 +11,130 @@
   width: var(--sidebar-width);
   border-right: 1px solid var(--border);
   background: var(--surface);
+  transition: width var(--normal) var(--ease);
+}
+
+/* Logotipo e o botão de recolher o menu, na mesma linha. */
+.brandRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding-right: 10px;
+}
+
+.collapseMenu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: transparent;
+}
+
+.collapseMenu:hover:not(:disabled) {
+  border: 0;
+  color: var(--foreground);
+  background: var(--subtle);
+}
+
+/* Seta para a esquerda (recolher); vira para a direita com o menu recolhido. */
+.collapseIcon {
+  width: 8px;
+  height: 8px;
+  border-bottom: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: translateX(2px) rotate(45deg);
+  transition: transform var(--normal) var(--ease);
+}
+
+.search {
+  flex-shrink: 0;
+  padding: 0 10px 6px;
+}
+
+.search input {
+  width: 100%;
+  min-height: 34px;
+  font-size: 0.875rem;
+}
+
+.results {
+  list-style: none;
+}
+
+.results .link[data-picked="true"] {
+  background: var(--subtle);
+}
+
+.resultGroup {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.noResults {
+  margin: 8px 10px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Faixa do menu recolhido: só aparece com o menu recolhido. */
+.rail {
+  display: none;
+}
+
+.railButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: transparent;
+}
+
+.railButton:hover:not(:disabled) {
+  border: 0;
+  color: var(--foreground);
+  background: var(--subtle);
+}
+
+/* Menu recolhido (só em tela larga; na estreita o menu é a gaveta de sempre). */
+@media (min-width: 901px) {
+  :global(html[data-menu="collapsed"]) .brandRow {
+    flex-direction: column;
+    gap: 4px;
+    padding: 0 0 8px;
+  }
+
+  :global(html[data-menu="collapsed"]) .brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  :global(html[data-menu="collapsed"]) .collapseIcon {
+    transform: translateX(-2px) rotate(-135deg);
+  }
+
+  :global(html[data-menu="collapsed"]) .rail {
+    display: flex;
+    justify-content: center;
+  }
+
+  :global(html[data-menu="collapsed"]) .brandName,
+  :global(html[data-menu="collapsed"]) .search,
+  :global(html[data-menu="collapsed"]) .groups,
+  :global(html[data-menu="collapsed"]) .sidebarFoot {
+    display: none;
+  }
 }
 
 .brand {
@@ -412,6 +536,10 @@
 
   .topbar {
     padding-left: 88px;
+  }
+
+  .collapseMenu {
+    display: none;
   }
 
   .viewing {

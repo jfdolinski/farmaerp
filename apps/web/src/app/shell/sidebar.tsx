@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import styles from "./shell.module.css";
 import { SuriIcon } from "../brand/suri-mark";
 import { saveFavoriteScreen } from "./favorite-actions";
+import { searchScreens } from "./menu-search";
 
 /** Grupo das telas marcadas com a estrela, no alto do menu. */
 const FAVORITES = "Favoritos";
@@ -36,6 +37,28 @@ function remember(update: Partial<typeof remembered>) {
   Object.assign(remembered, update);
 }
 
+/*
+ * Menu recolhido (só a faixa com os ícones): fica no <html data-menu="collapsed">, que o layout já
+ * aplica antes de a tela aparecer, e é lembrado neste navegador.
+ */
+const MENU_KEY = "suri-menu";
+const MENU_EVENT = "suri-menu";
+const readCollapsed = () => document.documentElement.dataset.menu === "collapsed";
+function subscribeCollapsed(onChange: () => void) {
+  window.addEventListener(MENU_EVENT, onChange);
+  return () => window.removeEventListener(MENU_EVENT, onChange);
+}
+function setCollapsed(collapsed: boolean) {
+  if (collapsed) document.documentElement.dataset.menu = "collapsed";
+  else delete document.documentElement.dataset.menu;
+  try {
+    localStorage.setItem(MENU_KEY, collapsed ? "collapsed" : "open");
+  } catch {
+    // Sem armazenamento (navegação privada): vale só nesta tela.
+  }
+  window.dispatchEvent(new Event(MENU_EVENT));
+}
+
 /** Menu lateral agrupado. Em tela estreita vira gaveta aberta pelo botão Menu. */
 export function Sidebar({ groups, version, favorites: saved = [] }: { groups: NavGroup[]; version?: string; favorites?: string[] }) {
   const pathname = usePathname();
@@ -44,6 +67,13 @@ export function Sidebar({ groups, version, favorites: saved = [] }: { groups: Na
   const [shownPath, setShownPath] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const nav = useRef<HTMLElement>(null);
+  const router = useRouter();
+  const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
+  const found = searchScreens(groups, query);
+  const highlighted = Math.min(picked, Math.max(found.length - 1, 0));
   // Favoritas: a estrela muda na hora; se a gravação falhar, volta ao que estava.
   const [favorites, setFavorites] = useState(saved);
   const byHref = new Map(groups.flatMap((group) => group.links).map((link) => [link.href, link]));
@@ -74,6 +104,42 @@ export function Sidebar({ groups, version, favorites: saved = [] }: { groups: Na
     element.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [pathname]);
 
+  // Ctrl+K (ou Cmd+K) em qualquer tela: abre o menu, se estiver recolhido, e vai para a pesquisa.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (readCollapsed()) setCollapsed(false);
+        setDrawer(true);
+        search.current?.focus();
+        search.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const go = (href: string) => {
+    setQuery("");
+    setDrawer(false);
+    router.push(href);
+  };
+  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (found.length > 0) setPicked((highlighted + (event.key === "ArrowDown" ? 1 : found.length - 1)) % found.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (found[highlighted]) go(found[highlighted].href);
+    } else if (event.key === "Escape") {
+      setQuery("");
+    }
+  };
+  const openSearch = () => {
+    setCollapsed(false);
+    search.current?.focus();
+  };
+
   const isOpen = (label: string) => choices[label] ?? (label === current || label === FAVORITES);
   const toggle = (label: string) => {
     const next = { ...choices, [label]: !isOpen(label) };
@@ -101,11 +167,78 @@ export function Sidebar({ groups, version, favorites: saved = [] }: { groups: Na
       </button>
       {drawer && <div className={styles.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
       <aside id="menu-principal" className={styles.sidebar} data-open={drawer} data-shell="">
-        <Link href="/terminais" className={styles.brand}>
-          <SuriIcon className={styles.brandMark} />
-          <span className={styles.brandName}>suri</span>
-        </Link>
+        <div className={styles.brandRow}>
+          <Link href="/terminais" className={styles.brand}>
+            <SuriIcon className={styles.brandMark} />
+            <span className={styles.brandName}>suri</span>
+          </Link>
+          <button
+            type="button"
+            className={styles.collapseMenu}
+            aria-expanded={!collapsed}
+            aria-controls="menu-principal"
+            aria-label={collapsed ? "Abrir o menu" : "Recolher o menu"}
+            title={collapsed ? "Abrir o menu" : "Recolher o menu"}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <span className={styles.collapseIcon} aria-hidden="true" />
+          </button>
+        </div>
+        {/* Menu recolhido: só a pesquisa, que abre o menu de novo. */}
+        <div className={styles.rail}>
+          <button type="button" className={styles.railButton} aria-label="Pesquisar tela (Ctrl+K)" title="Pesquisar tela (Ctrl+K)" onClick={openSearch}>
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M12.6 12.6 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div className={styles.search} role="search">
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            placeholder="Pesquisar tela (Ctrl+K)"
+            aria-label="Pesquisar tela"
+            aria-controls="menu-pesquisa"
+            autoComplete="off"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPicked(0);
+            }}
+            onKeyDown={onSearchKey}
+          />
+        </div>
+        {query.trim() !== "" && (
+          <div id="menu-pesquisa" className={styles.groups} role="region" aria-label="Telas encontradas">
+            {found.length === 0 ? (
+              <p className={styles.noResults}>Nenhuma tela com esse nome.</p>
+            ) : (
+              <ul className={styles.results}>
+                {found.map((link, index) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className={styles.link}
+                      data-picked={index === highlighted}
+                      aria-current={isActive(pathname, link.href) ? "page" : undefined}
+                      onClick={() => {
+                        setQuery("");
+                        setDrawer(false);
+                      }}
+                      onMouseEnter={() => setPicked(index)}
+                    >
+                      {link.label}
+                      <span className={styles.resultGroup}>{link.group}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <nav
+          hidden={query.trim() !== ""}
           aria-label="Principal"
           className={styles.groups}
           data-shell-nav=""
