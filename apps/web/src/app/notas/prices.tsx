@@ -4,6 +4,7 @@ import { type KeyboardEvent, useActionState, useState } from "react";
 import type { ApiResult } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { CompetitorResult, CompetitorTable } from "../produtos/competitor-prices";
+import { marginFromMarkup, markupFromMargin, markupFromPrice, priceFromMarkup } from "../produtos/markup";
 import styles from "../terminais/page.module.css";
 import { dateTimeText, dayText, moneyText } from "./format";
 import { cancelPriceSchedule, decidePrices, PricesState } from "./prices-actions";
@@ -177,6 +178,15 @@ export function PriceDecisions({
   const [families, setFamilies] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(open.filter((item) => item.family).map((item) => [keyOf(item), true])),
   );
+  // Markup (sobre o custo): a mesma conta da margem vista pelo custo; só a margem é gravada.
+  const [markups, setMarkups] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(margins).map(([key, text]) => {
+        const margin = parseNumber(text);
+        return [key, fieldText(margin === null ? null : markupFromMargin(margin))];
+      }),
+    ),
+  );
   const [closing, setClosing] = useState<Record<string, boolean>>({});
   const [scheduleFor, setScheduleFor] = useState("");
 
@@ -184,14 +194,28 @@ export function PriceDecisions({
     const key = keyOf(item);
     setPrices({ ...prices, [key]: value });
     const price = parseNumber(value);
-    if (price !== null && price > 0 && item.entry_cost > 0) setMargins({ ...margins, [key]: fieldText(marginFor(item.entry_cost, price)) });
+    if (price !== null && price > 0 && item.entry_cost > 0) {
+      setMargins({ ...margins, [key]: fieldText(marginFor(item.entry_cost, price)) });
+      setMarkups({ ...markups, [key]: fieldText(markupFromPrice(item.entry_cost, price)) });
+    }
     setChosen({ ...chosen, [key]: true });
   };
   const changeMargin = (item: PriceItem, value: string) => {
     const key = keyOf(item);
     setMargins({ ...margins, [key]: value });
     const margin = parseNumber(value);
+    if (margin !== null) setMarkups({ ...markups, [key]: fieldText(markupFromMargin(margin)) });
     if (margin !== null && margin < 100 && item.entry_cost > 0) setPrices({ ...prices, [key]: fieldText(priceFor(item.entry_cost, margin)) });
+    setChosen({ ...chosen, [key]: true });
+  };
+  const changeMarkup = (item: PriceItem, value: string) => {
+    const key = keyOf(item);
+    setMarkups({ ...markups, [key]: value });
+    const markup = parseNumber(value);
+    if (markup !== null) {
+      setMargins({ ...margins, [key]: fieldText(marginFromMarkup(markup)) });
+      if (item.entry_cost > 0) setPrices({ ...prices, [key]: fieldText(priceFromMarkup(item.entry_cost, markup)) });
+    }
     setChosen({ ...chosen, [key]: true });
   };
 
@@ -238,6 +262,7 @@ export function PriceDecisions({
                   <th>Custo antes</th>
                   <th>Custo da entrada</th>
                   <th>Margem (%)</th>
+                  <th>Markup (%)</th>
                   <th>Preço da rede hoje</th>
                   <th>Preço novo da rede</th>
                   <th>Preço fábrica</th>
@@ -290,6 +315,17 @@ export function PriceDecisions({
                           onChange={(e) => changeMargin(item, e.target.value)}
                         />
                         {item.margin_source && <small>{MARGIN_SOURCE[item.margin_source]}</small>}
+                      </td>
+                      <td>
+                        <input
+                          inputMode="decimal"
+                          size={6}
+                          style={{ width: "5rem" }}
+                          value={markups[key] ?? ""}
+                          disabled={!canApply}
+                          aria-label={`Markup de ${item.product_name}`}
+                          onChange={(e) => changeMarkup(item, e.target.value)}
+                        />
                       </td>
                       <td>{item.network_price === null ? "sem preço" : moneyText(item.network_price)}</td>
                       <td>
@@ -586,7 +622,8 @@ export function PricesSection({
         <>
           <p className={styles.hint}>
             Aparecem os produtos cujo custo da entrada ficou diferente do custo da filial. A sugestão é o custo da entrada com a margem
-            (preço = custo ÷ (1 − margem)): mudar a margem recalcula o preço, e mudar o preço recalcula a margem. Verde: o preço baixa;
+            (preço = custo ÷ (1 − margem), ou custo × (1 + markup)): mudar a margem ou o markup recalcula o preço, e
+            mudar o preço recalcula a margem e o markup. Verde: o preço baixa;
             vermelho: sobe. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
           </p>
           <p className={styles.hint}>
