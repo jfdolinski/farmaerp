@@ -282,16 +282,46 @@ void main() {
       addTearDown(database.close);
       final lines = receipt(database);
       expect(lines.every((line) => line.text.length <= receiptSmallWidth), isTrue);
-      expect(lines.where((line) => line.text.startsWith('---')).every((line) => line.text.length == receiptWidth), isTrue);
-      expect(lines.where((line) => line.text.length > receiptWidth).every((line) => line.small), isTrue);
+      expect(lines.where((line) => line.text.startsWith('---')).every((line) => line.text.length == receiptBodyWidth), isTrue);
+      // Corpo na fonte B; só o destaque fica na normal, e só quando cabe nela.
+      expect(lines.where((line) => !line.small).every((line) => line.strong && line.text.length <= receiptWidth), isTrue);
     });
+
+    for (final columns in receiptWidthChoices) {
+      test('bobina de $columns colunas: corpo inteiro na fonte B; loja, título, TOTAL e troco na A', () {
+        setReceiptWidth(columns);
+        addTearDown(() => setReceiptWidth(48));
+        final database = seeded();
+        addTearDown(database.close);
+        final lines = receipt(database);
+        String font(String text) {
+          final escPos = String.fromCharCodes(encodeEscPos([lines.firstWhere((line) => line.text.startsWith(text))]));
+          return escPos.codeUnitAt(escPos.indexOf(String.fromCharCodes([0x1B, 0x4D])) + 2) == 1 ? 'B' : 'A';
+        }
+
+        expect(font('Venda 1-000008'), 'B');
+        expect(font('Caixa 1'), 'B');
+        expect(font('Nota fiscal pendente'), 'B');
+        expect(font('TOTAL'), 'A');
+        expect(font('Troco'), 'A');
+        expect(lines.first.small, isFalse); // nome da loja
+        // Itens numa linha só, na largura da fonte B; o TOTAL e o troco, na da fonte A.
+        final header = lines.indexWhere((line) => line.text.startsWith('# CÓD'));
+        expect(lines[header].small, isTrue);
+        expect(lines[header].text.length, receiptBodyWidth);
+        expect(lines[header + 2].text.length, receiptBodyWidth);
+        expect(lines.firstWhere((line) => line.text.startsWith('TOTAL')).text.length, receiptWidth);
+        expect(lines.firstWhere((line) => line.text.startsWith('TOTAL')).bold, isTrue);
+        expect(lines.firstWhere((line) => line.text.startsWith('Troco')).text.length, receiptWidth);
+      });
+    }
 
     test('cabe na bobina e diz que não é fiscal', () {
       final database = seeded();
       addTearDown(database.close);
       final lines = receipt(database);
       final text = lines.map((line) => line.text).join('\n');
-      expect(lines.every((line) => line.text.length <= receiptWidth), isTrue);
+      expect(lines.every((line) => line.text.length <= (line.small ? receiptBodyWidth : receiptWidth)), isTrue);
       expect(text, contains('Farmácia Demonstração'));
       expect(text, contains('CNPJ 11.222.333/0001-81'));
       expect(text, contains('NÃO É DOCUMENTO FISCAL'));
