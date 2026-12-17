@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type KeyboardEvent } from "react";
+import { type KeyboardEvent, type ReactNode, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
@@ -15,6 +15,12 @@ export interface MaintenanceItem {
   supplier_code: string;
   barcode: string | null;
   description: string;
+  ncm: string | null;
+  cfop: string;
+  discount_value: string;
+  st_value: string;
+  ipi_value: string;
+  product_kind: string | null;
   unit: string;
   quantity: string;
   unit_price: string;
@@ -24,7 +30,7 @@ export interface MaintenanceItem {
   product_name: string | null;
   fraction: string | null;
   stock_quantity: string | null;
-  posting: { unit_cost: string | null } | null;
+  posting: { unit_cost: string | null; average_cost: string | null; new_average_cost: string | null } | null;
 }
 
 const localError = (code: string, message: string, action: string): ApiError => ({
@@ -50,9 +56,12 @@ export function ItemsEditor({
   canEdit,
   canNegative,
   lockedReason,
+  details,
 }: {
   invoiceId: string;
   items: MaintenanceItem[];
+  /** Lotes, tipo do produto e impostos do XML de cada item, montados no servidor (só consulta). */
+  details: Record<string, ReactNode>;
   canEdit: boolean;
   canNegative: boolean;
   /** Por que a nota não pode mais ter o fracionamento alterado (ex.: devolução ao fornecedor). */
@@ -113,7 +122,9 @@ export function ItemsEditor({
     startTransition(async () => {
       const result = await saveFractions(invoiceId, sent, reason);
       if (result.error) {
+        // Volta para os campos, com o que foi digitado e o motivo, para corrigir e salvar de novo.
         setError(result.error);
+        setAsking(false);
         return;
       }
       setEditing(false);
@@ -147,7 +158,8 @@ export function ItemsEditor({
           médio são refeitos, e as próximas notas deste fornecedor já vêm com o novo fracionamento.{" "}
           {canNegative
             ? "Se parte do que entrou já foi vendida ou baixada, o estoque fica negativo e o seu nome fica registrado."
-            : "Se parte do que entrou já foi vendida ou baixada, só quem pode deixar o estoque negativo consegue fazer isso."}
+            : "Se parte do que entrou já foi vendida ou baixada, só quem pode deixar o estoque negativo consegue fazer isso."}{" "}
+          Os itens alterados são salvos juntos: se um deles não puder mudar, nenhum muda.
         </p>
       )}
       <div className={styles.tableWrap}>
@@ -175,8 +187,19 @@ export function ItemsEditor({
                   <td>
                     {item.description}
                     <small className={styles.hint}>
-                      {[`Código ${item.supplier_code}`, item.barcode && `EAN ${item.barcode}`].filter(Boolean).join(" · ")}
+                      {[
+                        `Código ${item.supplier_code}`,
+                        item.barcode && `EAN ${item.barcode}`,
+                        item.ncm && `NCM ${item.ncm}`,
+                        `CFOP ${item.cfop}`,
+                        Number(item.discount_value) !== 0 && `Desconto ${moneyText(item.discount_value)}`,
+                        Number(item.ipi_value) !== 0 && `IPI ${moneyText(item.ipi_value)}`,
+                        Number(item.st_value) !== 0 && `ICMS ST ${moneyText(item.st_value)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </small>
+                    {details[item.id]}
                   </td>
                   <td>
                     {item.product_id ? (
@@ -216,7 +239,17 @@ export function ItemsEditor({
                       quantityText(item.stock_quantity)
                     )}
                   </td>
-                  <td>{item.posting?.unit_cost ? costText(item.posting.unit_cost) : ""}</td>
+                  <td>
+                    {item.posting?.unit_cost ? costText(item.posting.unit_cost) : ""}
+                    {item.posting?.new_average_cost && (
+                      <small className={styles.hint}>
+                        Custo médio{" "}
+                        {item.posting.average_cost === null
+                          ? `passou a ${costText(item.posting.new_average_cost)}`
+                          : `de ${costText(item.posting.average_cost)} para ${costText(item.posting.new_average_cost)}`}
+                      </small>
+                    )}
+                  </td>
                 </tr>
               );
             })}

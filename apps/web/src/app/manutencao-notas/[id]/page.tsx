@@ -6,7 +6,8 @@ import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { cnpjText } from "../../fornecedores/format";
 import styles from "../../terminais/page.module.css";
-import { dateTimeText, keyText, moneyText, STATUS_LABELS } from "../../notas/format";
+import { dateTimeText, dayText, keyText, moneyText, quantityText, STATUS_LABELS } from "../../notas/format";
+import { kindLabel } from "../../produtos/kinds";
 import { type Payable, PayableSection } from "../../notas/payable";
 import {
   type AuditEntry,
@@ -14,6 +15,8 @@ import {
   BatchesSection,
   type Installment,
   InstallmentsSection,
+  itemContent,
+  ItemTaxes,
   NoteDataSection,
 } from "../../notas/[id]/xml-sections";
 import { activeTab, type TabItem, Tabs } from "../../shell/tabs";
@@ -242,6 +245,30 @@ async function MaintenanceInvoiceData({
             items={invoice.items}
             canEdit={invoice.can_post}
             canNegative={invoice.can_negative_stock}
+            details={Object.fromEntries(
+              invoice.items.map((item) => [
+                item.id,
+                <>
+                  {item.product_kind && item.product_kind !== "resale" && (
+                    <small className={styles.warning}>
+                      {kindLabel(item.product_kind)}
+                      {item.product_kind === "internal_use" || item.product_kind === "gift"
+                        ? ": entra com custo, sem somar estoque"
+                        : ""}
+                    </small>
+                  )}
+                  {item.batches.length > 0 && (
+                    <small className={styles.hint}>
+                      Lotes:{" "}
+                      {item.batches
+                        .map((batch) => `${batch.number} (${quantityText(batch.quantity)}, validade ${dayText(batch.expiresOn)})`)
+                        .join(", ")}
+                    </small>
+                  )}
+                  <ItemTaxes det={itemContent(invoice.content, item.item_number)} />
+                </>,
+              ]),
+            )}
             lockedReason={
               hasReturn
                 ? "Esta nota tem devolução ao fornecedor: o fracionamento não pode mais ser alterado."
