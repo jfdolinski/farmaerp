@@ -7609,5 +7609,62 @@
     "dbConstraints": [
       "credit_operation_amount_check"
     ]
+  },
+  "FA352": {
+    "message": "Os dados do modelo de etiqueta são inválidos.",
+    "action": "Confira o nome, as medidas da folha e da etiqueta e os elementos: todos precisam ficar dentro da etiqueta.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "label_template_id_uuid_v7_check",
+      "label_template_name_check",
+      "label_template_page_width_check",
+      "label_template_page_height_check",
+      "label_template_margin_top_check",
+      "label_template_margin_left_check",
+      "label_template_columns_check",
+      "label_template_rows_check",
+      "label_template_label_width_check",
+      "label_template_label_height_check",
+      "label_template_gap_x_check",
+      "label_template_gap_y_check",
+      "label_template_elements_check"
+    ]
+  },
+  "FA353": {
+    "message": "Já existe um modelo de etiqueta com este nome.",
+    "action": "Escolha outro nome ou altere o modelo que já existe.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "label_template_name_key"
+    ]
+  },
+  "FA354": {
+    "message": "As etiquetas não cabem na folha.",
+    "action": "Diminua as margens, os espaços, o número de colunas ou de linhas, ou aumente o tamanho da folha.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "label_template_fit_check"
+    ]
+  },
+  "FA355": {
+    "message": "A imagem da etiqueta é inválida.",
+    "action": "Envie uma imagem JPEG, PNG ou WebP de até 1 MB.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "label_image_id_uuid_v7_check",
+      "label_image_name_check",
+      "label_image_mime_check",
+      "label_image_sha256_check",
+      "label_image_content_check",
+      "label_image_sha256_key"
+    ]
   }
 }

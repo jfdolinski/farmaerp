@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth/auth.controller.js';
 import { PlatformAccessController, PlatformAccessLogController, PlatformController } from './auth/platform.controller.js';
 import { LoginImageController } from './auth/login-image.controller.js';
+import { LabelsController } from './labels/labels.controller.js';
 import { SignupController } from './auth/signup.controller.js';
 import { TechnicalResponsibleController } from './fiscal/technical-responsible.controller.js';
 import { RolesController } from './auth/roles.controller.js';
@@ -165,6 +166,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     ServiceInvoicesController,
     DfeController,
     FiscalController,
+    LabelsController,
     StructureController,
     TerminalDeviceController,
     TerminalSyncController,

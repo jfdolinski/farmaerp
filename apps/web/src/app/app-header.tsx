@@ -68,6 +68,7 @@ function menu(user: CurrentUser): NavGroup[] {
       links: [
         any("products.view", "products.manage") && { href: "/produtos", label: "Produtos" },
         can(user, "products.merge") && { href: "/mesclar", label: "Mesclar cadastros" },
+        any("products.view", "labels.manage") && { href: "/etiquetas", label: "Etiquetas" },
         can(user, "stock.view") && { href: "/estoque", label: "Estoque" },
         can(user, "stock.opening") && { href: "/inventario", label: "Inventário" },
         can(user, "stock.sample_schedule") && { href: "/contagem", label: "Contagem por amostra" },
