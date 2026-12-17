@@ -7,6 +7,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { costText, moneyText, quantityText } from "../notas/format";
 import { saveFractions } from "./actions";
+import own from "./delete-entry.module.css";
 import { fractionChanges, fractionInput, parseFraction, stockAfter } from "./fraction-edit";
 
 export interface MaintenanceItem {
@@ -57,6 +58,7 @@ export function ItemsEditor({
   canNegative,
   lockedReason,
   details,
+  sideAction,
 }: {
   invoiceId: string;
   items: MaintenanceItem[];
@@ -66,6 +68,8 @@ export function ItemsEditor({
   canNegative: boolean;
   /** Por que a nota não pode mais ter o fracionamento alterado (ex.: devolução ao fornecedor). */
   lockedReason: string | null;
+  /** Ação ao lado do Editar (ex.: Excluir entrada); some durante a edição. */
+  sideAction?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -140,10 +144,15 @@ export function ItemsEditor({
     <section className={styles.card}>
       <div className={styles.header}>
         <h2>Itens</h2>
-        {canEdit && !lockedReason && !editing && (
-          <button type="button" onClick={start}>
-            Editar
-          </button>
+        {!editing && (
+          <div className={own.buttons}>
+            {canEdit && !lockedReason && (
+              <button type="button" onClick={start}>
+                Editar
+              </button>
+            )}
+            {sideAction}
+          </div>
         )}
       </div>
       {lockedReason && <p className={styles.hint}>{lockedReason}</p>}

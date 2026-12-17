@@ -587,6 +587,48 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('post', path).send(both).expect(409))).toBe('FA765');
   });
 
+  it('manutenção de notas: exclui a entrada, mantém o título com baixa e recupera quando a nota volta', async () => {
+    const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `X-${randomInt(1e9)}`, ean: testGtin(), quantity: '2.0000', value: '20.00', description: 'ITEM EXCLUSAO' }] });
+    const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const [item] = ((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json).items as Json[];
+    await call('post', `/admin/purchase-invoice-items/${item.id}/duplicate`).send({ sourceProductId: DIPIRONA }).expect(201);
+    const path = `/admin/purchase-invoices/${id}/delete`;
+    // Ainda na conferência: não está lançada.
+    expect(codeOf(await call('post', path).send({ reason: 'Filial errada' }).expect(409))).toBe('FA939');
+    await checkIn(id);
+    await call('post', `/admin/purchase-invoices/${id}/payable`)
+      .send({ titles: [{ number: 'E1', dueDate: '2026-12-01', amount: 12 }, { number: 'E2', dueDate: '2027-01-10', amount: 8 }] }).expect(200);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const rows = (((await call('get', '/admin/payables?status=all').expect(200)).body as Json).rows as Json[]).filter((r) => r.invoice_id === id);
+    const paid = rows.find((r) => r.number === 'E1') as Json;
+    await call('post', `/admin/payables/${paid.id}/payments`).send({ paidOn: today, principal: 12, method: 'pix' }).expect(201);
+
+    expect((await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body).toMatchObject({ can_delete: true });
+    expect((await call('get', `/admin/purchase-invoices/${id}`, MANAGER).expect(200)).body).toMatchObject({ can_delete: false });
+    const preview = (await call('get', `/admin/purchase-invoices/${id}/delete-preview`).expect(200)).body as Json;
+    expect(preview).toMatchObject({ can_delete: true, has_return: false, open_titles: 1, open_total: 8, kept_titles: [{ number: 'E1', paid: 12, status: 'paid' }] });
+    expect(codeOf(await call('get', '/admin/purchase-invoices/x/delete-preview').expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', path).send({}).expect(422))).toBe('FA302');
+    expect(codeOf(await call('post', path, MANAGER).send({ reason: 'Filial errada' }).expect(403))).toBe('FA002');
+    expect((await call('post', path).send({ reason: 'Filial errada' }).expect(200)).body).toEqual({ removed_titles: 1, kept_titles: 1 });
+    expect(codeOf(await call('get', `/admin/purchase-invoices/${id}`).expect(404))).toBe('FA006');
+    expect(codeOf(await call('post', path).send({ reason: 'De novo' }).expect(404))).toBe('FA006');
+
+    // O mesmo XML entra de novo: o título pago volta e a sugestão é só o restante.
+    const again = ((await send(nfe.xml).expect(201)).body as Json).id as string;
+    const payable = (await call('get', `/admin/purchase-invoices/${again}/payable`).expect(200)).body as Json;
+    expect(payable).toMatchObject({ recovered_total: 12, recovered: [{ number: 'E1', paid: 12, status: 'paid' }] });
+    const [again1] = ((await call('get', `/admin/purchase-invoices/${again}`).expect(200)).body as Json).items as Json[];
+    if (again1.product_id === null) {
+      await call('post', `/admin/purchase-invoice-items/${again1.id}/link`).send({ productId: item.product_id ?? DIPIRONA }).expect(201);
+    }
+    await checkIn(again);
+    await call('post', `/admin/purchase-invoices/${again}/payable`).send({ titles: [{ number: 'E2', dueDate: '2027-01-10', amount: 8 }] }).expect(200);
+    const confirmed = ((await call('get', `/admin/purchase-invoices/${again}/payable`).expect(200)).body as Json).confirmed as Json;
+    expect(confirmed).toMatchObject({ payable_total: 20, difference: 0 });
+    expect((confirmed.titles as Json[]).map((t) => [t.line, t.number, t.status, t.recovered])).toEqual([[1, 'E1', 'paid', true], [2, 'E2', 'open', false]]);
+  });
+
   it('devolve ao fornecedor como espelho da nota; depois a nota não se estorna', async () => {
     const nfe = buildNfe({ destCnpj: CENTRO_CNPJ, items: [{ code: `P-${randomInt(1e9)}`, ean: testGtin(), quantity: '4.0000', value: '40.00', description: 'ITEM PARA DEVOLVER' }] });
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;

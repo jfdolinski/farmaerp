@@ -27,6 +27,9 @@ export interface Payable {
   source: "xml" | "suggested";
   content_pending: boolean;
   suggestion: Title[];
+  /** Títulos com baixa de uma entrada excluída desta nota: voltam como estão e entram na confirmação. */
+  recovered?: (Title & { line: number; paid: number; status: string })[];
+  recovered_total?: number;
   items: PayableItem[];
   can_confirm: boolean;
   confirmed: null | {
@@ -36,7 +39,7 @@ export interface Payable {
     payable_total: number;
     invoice_total: number;
     difference: number;
-    titles: (Title & { line: number; status: string })[];
+    titles: (Title & { line: number; status: string; recovered?: boolean })[];
     apportionment: { item_number: number; description: string; value: number; adjustment: number }[];
   };
 }
@@ -105,8 +108,12 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
     })),
   );
   const [nextKey, setNextKey] = useState(rows.length);
-  const total = rows.reduce((sum, row) => sum + (parseAmount(row.amount) ?? 0), 0);
-  const totalDue = rows.reduce((sum, row) => sum + (dueOf(row) ?? 0), 0);
+  const recovered = payable.recovered ?? [];
+  // Os recuperados já estão lançados: somam no total comparado com a nota.
+  const recoveredTotal = payable.recovered_total ?? 0;
+  const total = rows.reduce((sum, row) => sum + (parseAmount(row.amount) ?? 0), 0) + recoveredTotal;
+  const totalDue =
+    rows.reduce((sum, row) => sum + (dueOf(row) ?? 0), 0) + recovered.reduce((sum, title) => sum + (title.amount_due ?? title.amount), 0);
   const invalid = rows.some((row) => parseAmount(row.amount) === null || parseAmount(row.amount) === 0 || !row.due || (dueOf(row) ?? 0) <= 0);
   const adjusted = rows.some((row) => [row.discount, row.surcharge, row.fee].some((value) => value.trim() !== ""));
   const difference = (cents(total) - cents(payable.invoice_total)) / 100;
@@ -118,6 +125,42 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
   return (
     <form action={action} className={styles.stack}>
       <input type="hidden" name="id" value={invoiceId} />
+      {recovered.length > 0 && (
+        <>
+          <p className={styles.warning} role="status">
+            {recovered.length === 1
+              ? "Esta nota teve a entrada excluída com um título já baixado. Ele volta como está"
+              : `Esta nota teve a entrada excluída com ${recovered.length} títulos já baixados. Eles voltam como estão`}{" "}
+            ({moneyText(recoveredTotal)}) e entram no contas a pagar da nota: informe abaixo só o restante.
+          </p>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Título</th>
+                  <th>Número</th>
+                  <th>Vencimento</th>
+                  <th>Valor</th>
+                  <th>Baixado</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recovered.map((title) => (
+                  <tr key={title.line}>
+                    <td>{title.line}</td>
+                    <td>{title.number ?? ""}</td>
+                    <td>{dayText(title.due_date)}</td>
+                    <td>{moneyText(title.amount)}</td>
+                    <td>{moneyText(title.paid)}</td>
+                    <td>{STATUS_TEXT[title.status] ?? title.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
       <div className={styles.tableWrap}>
         <table>
           <thead>
@@ -169,7 +212,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                 ))}
                 <td>{dueOf(row) === null ? "—" : moneyText(dueOf(row) ?? 0)}</td>
                 <td>
-                  {rows.length > 1 && (
+                  {(rows.length > 1 || recovered.length > 0) && (
                     <button type="button" onClick={() => setRows(rows.filter((other) => other.key !== row.key))}>
                       Tirar
                     </button>
@@ -180,7 +223,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan={3}>Total dos títulos</th>
+              <th colSpan={3}>Total dos títulos{recovered.length > 0 && " (com os já baixados)"}</th>
               <th>{moneyText(total)}</th>
               <th colSpan={3} />
               <th>{moneyText(totalDue)}</th>
@@ -249,7 +292,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
         </div>
       )}
       <div>
-        <button type="submit" disabled={pending || invalid || rows.length === 0}>
+        <button type="submit" disabled={pending || invalid || (rows.length === 0 && recovered.length === 0)}>
           {pending ? "Lançando..." : "Confirmar o contas a pagar e lançar a nota"}
         </button>
       </div>
@@ -333,7 +376,10 @@ export function PayableSection({
                     <td>{dayText(title.due_date)}</td>
                     <td>{moneyText(title.amount)}</td>
                     <td>{moneyText(title.amount_due ?? title.amount)}</td>
-                    <td>{STATUS_TEXT[title.status] ?? title.status}</td>
+                    <td>
+                      {STATUS_TEXT[title.status] ?? title.status}
+                      {title.recovered && <small className={styles.hint}>Recuperado de uma entrada excluída</small>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
