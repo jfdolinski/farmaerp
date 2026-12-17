@@ -2764,11 +2764,22 @@ class PosController extends ChangeNotifier {
     return (name: row['name']! as String, code: row['code']! as int, account: account);
   }
 
+  /// Clientes do recebimento já montados, pela marca do que muda o crediário (LocalDatabase.creditRevision).
+  final _creditInfoCache = <String, ({String revision, CreditCustomerInfo? info})>{};
+
   /// Cliente do crediário para a tela de recebimento (cadastro, crediário com o que não subiu e números).
+  /// A tela pede a cada redesenho (e a lista, para cada cliente a cada tecla): enquanto nada mudou
+  /// no cliente nem na fila, devolve o mesmo, sem ler o cadastro e a fila de novo.
   CreditCustomerInfo? creditCustomerInfo(String customerId) {
+    final revision = database.creditRevision(customerId);
+    final cached = _creditInfoCache[customerId];
+    if (cached != null && cached.revision == revision) return cached.info;
     final row = database.customerById(customerId);
     final account = row == null ? null : creditAccountOf(customerId, CreditAccount.fromJson(row['credit']));
-    return row == null || account == null ? null : CreditCustomerInfo.fromRow(row, account);
+    final info = row == null || account == null ? null : CreditCustomerInfo.fromRow(row, account);
+    if (_creditInfoCache.length > 200) _creditInfoCache.clear();
+    _creditInfoCache[customerId] = (revision: revision, info: info);
+    return info;
   }
 
   /// Clientes com crediário no terminal para a lista do recebimento, com os dados do cadastro.
@@ -2776,6 +2787,50 @@ class PosController extends ChangeNotifier {
     for (final customer in creditCustomers(query))
       ?creditCustomerInfo(customer.id),
   ];
+
+  /// Permissão de cada ação do crediário no caixa.
+  static const creditActionPermissions = {
+    'due_date': 'credit.change_due',
+    'renegotiate': 'credit.renegotiate',
+    'debit': 'credit.debit',
+  };
+
+  /// O caixa faz as ações do crediário (precisa da central)?
+  bool get canEditCredit => customers != null && screen == 'cashier';
+
+  /// Altera o vencimento ([kind] 'due_date'), reparcela ('renegotiate') ou lança débito ('debit') no
+  /// crediário do cliente, com internet. Quem está no terminal precisa da permissão, ou alguém que a
+  /// tem libera ([authorizedBy]). Devolve null quando gravou ou o código do erro (sem internet,
+  /// FA984), que também fica no aviso.
+  Future<String?> creditAction({
+    required String customerId,
+    required String kind,
+    required Map<String, Object?> data,
+    String? authorizedBy,
+  }) async {
+    final service = customers;
+    final permission = creditActionPermissions[kind];
+    final responsible = authorizedBy ?? actor?.id;
+    if (service == null || permission == null || responsible == null || busy) return 'FA000';
+    if (authorizedBy == null && !can(permission)) {
+      _fail('FA002');
+      return 'FA002';
+    }
+    busy = true;
+    notice = null;
+    notifyListeners();
+    try {
+      await service.creditAction(customerId: customerId, operatorId: responsible, kind: kind, data: data);
+      return null;
+    } on ApiException catch (error) {
+      final code = const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;
+      notice = ErrorDisplay.fromCode(code, traceId: error.traceId);
+      return code;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
 
   /// Cliente do atendimento, se tiver crediário: a tela de recebimento já abre nele.
   String? get creditReceiptCustomerId {

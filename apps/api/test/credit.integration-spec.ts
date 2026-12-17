@@ -120,4 +120,45 @@ describe('crediário contra o banco real', () => {
     const after = (await call('get', '/admin/credit/policies', ADMIN).expect(200)).body as Json[];
     expect(after.find((row) => row.branch_id === BRANCH_CENTRO)).toMatchObject({ customized: true, can_edit: true, policy: { max_installments: 4, late_fee_percent: 2 } });
   });
+
+  it('bloqueio por atraso: 0 desliga e não há teto de 1000 dias', async () => {
+    const policy = (days: unknown) => call('post', `/admin/credit/policies/${BRANCH_CENTRO}`, ADMIN).send({ blockAfterDays: days });
+    await policy(2000).expect(200);
+    await policy(0).expect(200);
+    expect(((await call('get', '/admin/credit/policies', ADMIN).expect(200)).body as Json[])
+      .find((row) => row.branch_id === BRANCH_CENTRO)).toMatchObject({ policy: { block_after_days: 0 } });
+    expect(codeOf(await policy(32768).expect(422))).toBe('FA005');
+    expect(codeOf(await policy(-1).expect(422))).toBe('FA005');
+    await policy(30).expect(200);
+  });
+
+  it('débito avulso, vencimento e reparcelamento pela retaguarda, com permissão própria', async () => {
+    const today = new Date(Date.now() - 3 * 3600000);
+    const day = (offset: number) => new Date(today.getTime() + offset * 86400000).toISOString().slice(0, 10);
+    const created = await call('post', '/admin/customers', ADMIN)
+      .send({ personType: 'individual', document: cpf(), name: `Cliente débito ${randomBytes(3).toString('hex')}` })
+      .expect(201);
+    const customerId = (created.body as Json).id as string;
+    const accountId = ((await call('post', `/admin/credit/customers/${customerId}/open`)
+      .send({ homeBranchId: BRANCH_CENTRO, creditLimit: 500 }).expect(201)).body as Json).id as string;
+    // O Gerente não recebe as permissões novas por padrão.
+    expect(codeOf(await call('post', `/admin/credit/accounts/${accountId}/debit`).send({ amount: 30, dueDate: day(10), reason: 'Taxa' }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', `/admin/credit/accounts/${accountId}/debit`, ADMIN).send({ amount: 30, dueDate: 'amanhã', reason: 'Taxa' }).expect(422))).toBe('FA349');
+    expect(codeOf(await call('post', `/admin/credit/accounts/${accountId}/debit`, ADMIN).send({ amount: 30, dueDate: day(10) }).expect(422))).toBe('FA302');
+    await call('post', `/admin/credit/accounts/${accountId}/debit`, ADMIN).send({ amount: 30, dueDate: day(10), reason: 'Taxa' }).expect(201);
+    let detail = (await call('get', `/admin/credit/customers/${customerId}`, ADMIN).expect(200)).body as Json;
+    expect(detail).toMatchObject({ can_debit: true, can_change_due: true, can_renegotiate: true, summary: { principal_open: 30 } });
+    const installmentId = (detail.installments as Json[])[0].id as string;
+    await call('post', `/admin/credit/installments/${installmentId}/due-date`, ADMIN).send({ dueDate: day(20), reason: 'Pediu' }).expect(200);
+    expect(codeOf(await call('post', `/admin/credit/installments/${installmentId}/due-date`, ADMIN).send({ dueDate: day(-2), reason: 'x' }).expect(422))).toBe('FA349');
+    const plan = { installmentIds: [installmentId], expectedTotal: 30, reason: 'Em três', installments: [
+      { dueDate: day(10), amount: 10 }, { dueDate: day(40), amount: 10 }, { dueDate: day(70), amount: 10 },
+    ] };
+    expect(codeOf(await call('post', `/admin/credit/accounts/${accountId}/renegotiate`, ADMIN).send({ ...plan, expectedTotal: 29 }).expect(409))).toBe('FA348');
+    expect(codeOf(await call('post', `/admin/credit/accounts/${accountId}/renegotiate`, ADMIN).send({ ...plan, installments: [] }).expect(422))).toBe('FA350');
+    await call('post', `/admin/credit/accounts/${accountId}/renegotiate`, ADMIN).send(plan).expect(201);
+    detail = (await call('get', `/admin/credit/customers/${customerId}`, ADMIN).expect(200)).body as Json;
+    expect((detail.events as Json[]).slice(0, 3).map((e) => e.kind)).toEqual(['renegotiation', 'due_date', 'debit']);
+    expect((detail.installments as Json[]).filter((i) => i.position).map((i) => i.amount)).toEqual([10, 10, 10]);
+  });
 });

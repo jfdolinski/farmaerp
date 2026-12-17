@@ -2,6 +2,7 @@ import { apiFetch } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { brl, dateTimeText, PAYMENT_LABELS } from "../vendas/labels";
 import { DependentToggle, LimitForm, OpenCreditForm, Policy, StatusForm, Terms, TermsForm } from "./ui";
+import { DebitForm, OpenInstallments } from "./installments";
 import styles from "../terminais/page.module.css";
 
 interface Summary {
@@ -26,6 +27,11 @@ interface CreditDetail {
   can_open?: boolean;
   suggested_limits?: { branch_id: string; branch_name: string; suggested_limit: number }[];
   can_manage?: boolean;
+  can_change_due?: boolean;
+  can_renegotiate?: boolean;
+  can_debit?: boolean;
+  /** Hoje em São Paulo (AAAA-MM-DD), como o banco conta os vencimentos. */
+  today?: string;
   policy?: Policy;
   summary?: Summary;
   suggested_limit?: number;
@@ -35,6 +41,11 @@ interface CreditDetail {
     sale_code: string;
     /** Venda do sistema anterior (importada): não tem página de venda. */
     legacy?: boolean;
+    /** Origem: venda, sistema anterior, reparcelamento ou débito avulso. */
+    source?: "sale" | "legacy" | "renegotiation" | "debit";
+    operation_reason?: string | null;
+    /** Quitada por um reparcelamento (não foi paga no caixa). */
+    renegotiated?: boolean | null;
     sold_at: string;
     branch_name: string;
     dependent_name: string | null;
@@ -63,7 +74,7 @@ interface CreditDetail {
     old_limit: number | null;
     new_limit: number | null;
     suggested_limit: number | null;
-    detail: Partial<Terms>;
+    detail: Partial<Terms> & Record<string, unknown>;
     reason: string | null;
     changed_by_name: string;
     created_at: string;
@@ -92,6 +103,12 @@ function eventText(event: NonNullable<CreditDetail["events"]>[number]) {
       return "Liberado para novas compras";
     case "terms":
       return `Vencimentos: ${event.detail.own ? termsText(event.detail as Terms) : "padrão da filial"}`;
+    case "due_date":
+      return `Vencimento da parcela ${event.detail.number} de ${dayText(String(event.detail.old_due_date))} para ${dayText(String(event.detail.new_due_date))}`;
+    case "renegotiation":
+      return `Reparcelamento: ${event.detail.old_count} ${event.detail.old_count === 1 ? "parcela" : "parcelas"} (${brl(event.detail.original_total as number)} no dia) em ${event.detail.new_count} de novo, total ${brl(event.detail.total as number)}`;
+    case "debit":
+      return `Débito avulso de ${brl(event.detail.amount as number)} com vencimento em ${dayText(String(event.detail.due_date))}`;
     default:
       return event.kind;
   }
@@ -124,7 +141,9 @@ export async function CreditSection({ customerId }: { customerId: string }) {
   const canManage = Boolean(credit.can_manage);
   const installments = credit.installments ?? [];
   const open = installments.filter((i) => i.position);
-  const paid = installments.filter((i) => !i.position);
+  const paid = installments.filter((i) => !i.position && !i.renegotiated);
+  const renegotiated = installments.filter((i) => !i.position && i.renegotiated);
+  const today = credit.today ?? new Date().toISOString().slice(0, 10);
 
   return (
     <section className={styles.card}>
@@ -161,49 +180,15 @@ export async function CreditSection({ customerId }: { customerId: string }) {
       )}
 
       <h3>Parcelas em aberto</h3>
-      {open.length === 0 ? (
-        <p className={styles.hint}>Nada em aberto.</p>
-      ) : (
-        <div className={styles.tableWrap}>
-          <table>
-            <thead>
-              <tr>
-                <th>Vencimento</th>
-                <th>Compra</th>
-                <th>Parcela</th>
-                <th>Valor</th>
-                <th>Em aberto</th>
-                <th>Multa e juros hoje</th>
-              </tr>
-            </thead>
-            <tbody>
-              {open.map((item) => (
-                <tr key={item.id}>
-                  <td>{dayText(item.due_date)}</td>
-                  <td>
-                    {item.legacy ? (
-                      <span title="Venda do sistema anterior">{item.sale_code}</span>
-                    ) : (
-                      <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
-                    )}
-                    <small className={styles.hint}>
-                      {" "}
-                      · {item.branch_name}
-                      {item.dependent_name ? ` · ${item.dependent_name}` : ""}
-                    </small>
-                  </td>
-                  <td>
-                    {item.number} de {item.count}
-                  </td>
-                  <td>{brl(item.amount)}</td>
-                  <td>{brl(item.position!.principal)}</td>
-                  <td>{item.position!.fee + item.position!.interest > 0 ? brl(item.position!.fee + item.position!.interest) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <OpenInstallments
+        accountId={account.id}
+        customerId={customerId}
+        today={today}
+        items={open.map((item) => ({ ...item, position: item.position! }))}
+        canChangeDue={Boolean(credit.can_change_due)}
+        canRenegotiate={Boolean(credit.can_renegotiate)}
+      />
+      {credit.can_debit && <DebitForm accountId={account.id} customerId={customerId} today={today} />}
 
       <details className={styles.reason}>
         <summary>Recebimentos ({credit.payments?.length ?? 0})</summary>
@@ -263,17 +248,55 @@ export async function CreditSection({ customerId }: { customerId: string }) {
                   <tr key={item.id}>
                     <td>{dayText(item.due_date)}</td>
                     <td>
-                      {item.legacy ? (
-                      <span title="Venda do sistema anterior">{item.sale_code}</span>
-                    ) : (
-                      <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
-                    )}
+                      {(item.source ?? (item.legacy ? "legacy" : "sale")) === "sale" ? (
+                        <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
+                      ) : (
+                        <span title={item.operation_reason ?? "Venda do sistema anterior"}>{item.sale_code}</span>
+                      )}
                     </td>
                     <td>
                       {item.number} de {item.count}
                     </td>
                     <td>{brl(item.amount)}</td>
                     <td>{brl(item.paid_charges)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
+      {renegotiated.length > 0 && (
+        <details className={styles.reason}>
+          <summary>Parcelas reparceladas ({renegotiated.length})</summary>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Vencimento</th>
+                  <th>Compra</th>
+                  <th>Parcela</th>
+                  <th>Valor</th>
+                  <th>Pago no caixa antes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {renegotiated.map((item) => (
+                  <tr key={item.id}>
+                    <td>{dayText(item.due_date)}</td>
+                    <td>
+                      {(item.source ?? (item.legacy ? "legacy" : "sale")) === "sale" ? (
+                        <a href={`/vendas/${item.sale_id}`}>{item.sale_code}</a>
+                      ) : (
+                        <span title={item.operation_reason ?? "Venda do sistema anterior"}>{item.sale_code}</span>
+                      )}
+                    </td>
+                    <td>
+                      {item.number} de {item.count}
+                    </td>
+                    <td>{brl(item.amount)}</td>
+                    <td>{brl(item.paid_principal)}</td>
                   </tr>
                 ))}
               </tbody>
