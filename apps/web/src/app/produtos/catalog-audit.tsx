@@ -2,7 +2,7 @@ import styles from "../terminais/page.module.css";
 
 export interface CatalogEvent {
   id: string;
-  kind: "search" | "lookup" | "linked" | "changed" | "unlinked" | "refreshed" | "blocked" | "unblocked" | "detached";
+  kind: "search" | "lookup" | "linked" | "changed" | "unlinked" | "refreshed" | "blocked" | "unblocked" | "detached" | "cloned";
   source: "manual" | "barcode" | "import" | null;
   query: string | null;
   result_count: number | null;
@@ -24,7 +24,7 @@ const when = (value: string) =>
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString("pt-BR")} ${count === 1 ? one : many}`;
 
-function describe(event: CatalogEvent): { what: string; detail: string } {
+function describe(event: CatalogEvent, clonedFrom: string | null): { what: string; detail: string } {
   const count = event.result_count ?? 0;
   switch (event.kind) {
     case "search":
@@ -59,11 +59,18 @@ function describe(event: CatalogEvent): { what: string; detail: string } {
       return { what: "Voltou a seguir o Catálogo", detail: event.catalog_name ?? "" };
     case "detached":
       return { what: "Desvinculado do Catálogo", detail: "Dados e tributação ficaram como próprios" };
+    case "cloned":
+      return {
+        what: clonedFrom ? `Cadastro clonado do produto ${clonedFrom}` : "Cadastro clonado de outro produto",
+        detail: event.previous_catalog_name
+          ? `Dados e tributação de ${event.previous_catalog_name}, como próprios (sem códigos de barras e sem MS)`
+          : "Sem códigos de barras",
+      };
   }
 }
 
 /** Auditoria do Catálogo no produto, do mais novo para o mais antigo. */
-export function CatalogAudit({ events }: { events: CatalogEvent[] }) {
+export function CatalogAudit({ events, clonedFrom = null }: { events: CatalogEvent[]; clonedFrom?: string | null }) {
   if (events.length === 0) {
     return <p className={styles.hint}>Nenhuma interação com o Catálogo registrada.</p>;
   }
@@ -79,7 +86,7 @@ export function CatalogAudit({ events }: { events: CatalogEvent[] }) {
         </thead>
         <tbody>
           {events.map((event) => {
-            const { what, detail } = describe(event);
+            const { what, detail } = describe(event, clonedFrom);
             return (
               <tr key={event.id}>
                 <td>{when(event.occurred_at)}</td>

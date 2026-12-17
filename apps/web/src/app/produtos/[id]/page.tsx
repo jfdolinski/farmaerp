@@ -35,6 +35,7 @@ import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
 import { CatalogControl, CatalogState } from "../catalog-control";
 import { CatalogDetails, CatalogDetailsList } from "../catalog-details";
+import { CloneProductButton } from "../clone";
 import { COMPETITOR_PERMISSION, CompetitorResult, CompetitorTable } from "../competitor-prices";
 
 interface AverageCostRow {
@@ -69,6 +70,9 @@ interface ProductDetail extends ProductValues {
   catalog_state: CatalogState | null;
   catalog_details: CatalogDetails | null;
   catalog_tax_type: "product" | "service" | null;
+  cloned_from_id: string | null;
+  cloned_from_code: string | null;
+  cloned_from_name: string | null;
   barcodes: BarcodeRow[];
   grid: BranchRow[];
   pmc: PmcRow[];
@@ -100,6 +104,9 @@ type SearchParams = Promise<{
   vincular?: string | string[];
   origem?: string | string[];
   aba?: string | string[];
+  clonado?: string | string[];
+  semPrecos?: string | string[];
+  semRegras?: string | string[];
 }>;
 
 export default function ProductPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
@@ -151,7 +158,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     );
   }
 
-  const { catalogo, vincular, origem, aba } = await searchParams;
+  const { catalogo, vincular, origem, aba, clonado, semPrecos, semRegras } = await searchParams;
   const canSeeSuppliers = can(user, "purchases.view") || can(user, "purchases.manage");
   const canManageSuppliers = can(user, "purchases.manage");
   const tabs: TabItem[] = [
@@ -258,8 +265,40 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
         <h1>
           {product.code} · {product.display_name}
         </h1>
-        <Link href="/produtos">Voltar para produtos</Link>
+        <div className={styles.inline}>
+          {canManage && <CloneProductButton productId={product.id} displayName={product.display_name} />}
+          <Link href="/produtos">Voltar para produtos</Link>
+        </div>
       </div>
+      {clonado && product.cloned_from_id && (
+        <div role="status" className={styles.card}>
+          <p className={styles.success}>
+            Produto clonado de {product.cloned_from_code} · {product.cloned_from_name}.
+            {clonado === "interno"
+              ? " Cadastre o código de barras na aba Códigos de barras: por enquanto ele tem só um código interno."
+              : " Confira o cadastro."}
+          </p>
+          {semPrecos && (
+            <p className={styles.warning}>
+              Os preços, o PMC e a margem não foram copiados: você não tem permissão para alterar preços em toda a rede.
+            </p>
+          )}
+          {semRegras && (
+            <p className={styles.warning}>
+              As regras e os descontos do produto não foram copiados: você não tem permissão para alterar regras em toda a
+              rede.
+            </p>
+          )}
+        </div>
+      )}
+      {!clonado && product.cloned_from_id && (
+        <p className={styles.hint}>
+          Clonado de{" "}
+          <Link href={`/produtos/${encodeURIComponent(product.cloned_from_id)}`}>
+            {product.cloned_from_code} · {product.cloned_from_name ?? "produto excluído"}
+          </Link>
+        </p>
+      )}
 
       <Tabs base={path} items={tabs} active={tab}>
         {tab === "cadastro" && (
@@ -702,7 +741,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               trocado ou desfeito.
             </p>
             {catalogHistory.ok ? (
-              <CatalogAudit events={catalogHistory.data} />
+              <CatalogAudit
+                events={catalogHistory.data}
+                clonedFrom={product.cloned_from_id ? `${product.cloned_from_code ?? ""} · ${product.cloned_from_name ?? "produto excluído"}` : null}
+              />
             ) : (
               <ErrorNotice error={catalogHistory.error} />
             )}

@@ -143,6 +143,37 @@ describe('produtos contra o banco real', () => {
       expect(product.ncm).toBe('30049099');
     });
 
+    it('clona o produto do Catálogo sem os códigos de barras e sem o MS', async () => {
+      const source = await detail(SEED_PRODUCT);
+      const displayName = name();
+      const result = (await call('post', `/admin/products/${SEED_PRODUCT}/clone`).send({ displayName }).expect(201)).body as Json;
+      expect(result).toMatchObject({ barcodeInternal: true, pricesSkipped: false, rulesSkipped: false });
+      const copy = await detail(result.id as string);
+      expect(copy).toMatchObject({
+        display_name: displayName,
+        cloned_from_id: SEED_PRODUCT,
+        cloned_from_name: source.display_name,
+        ms_registration: null,
+        ncm: source.ncm,
+        catalog_manufacturer: source.catalog_manufacturer,
+        unit: source.unit,
+      });
+      expect(String(copy.cloned_from_code)).toBe(String(source.code));
+      expect(copy.catalog_product_id).not.toBe(source.catalog_product_id);
+      expect(copy.catalog_state).toMatchObject({ mode: 'detached' });
+      expect(copy.barcodes).toEqual([expect.objectContaining({ code: String(result.barcode), is_internal: true, is_primary: true })]);
+      // Com o código de barras informado; vazio, nome grande ou outro tipo recusam antes do banco.
+      const barcode = gtin();
+      const withCode = (await call('post', `/admin/products/${SEED_PRODUCT}/clone`).send({ displayName: name(), barcode }).expect(201)).body as Json;
+      expect(withCode).toMatchObject({ barcode, barcodeInternal: false });
+      expect(codeOf(await call('post', `/admin/products/${SEED_PRODUCT}/clone`).send({}).expect(422))).toBe('FA005');
+      expect(codeOf(await call('post', `/admin/products/${SEED_PRODUCT}/clone`).send({ displayName: 'x'.repeat(201) }).expect(422))).toBe('FA005');
+      expect(codeOf(await call('post', '/admin/products/abc/clone').send({ displayName: 'X' }).expect(422))).toBe('FA005');
+      // Quem não cadastra produto não clona; quem não vê, não acha.
+      expect(codeOf(await call('post', `/admin/products/${SEED_PRODUCT}/clone`, MANAGER).send({ displayName: 'X' }).expect(403))).toBe('FA002');
+      expect(codeOf(await call('post', `/admin/products/${SEED_PRODUCT}/clone`, OPERATOR).send({ displayName: 'X' }).expect(403))).toBe('FA002');
+    });
+
     it('edita o produto', async () => {
       const { id } = await newProduct();
       const displayName = name();
