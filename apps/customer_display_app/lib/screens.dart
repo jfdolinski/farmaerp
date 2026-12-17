@@ -21,6 +21,8 @@ abstract final class Tones {
   /// Texto discreto sobre a tela escura.
   static const faint = Color(0xFF9AA5B1);
   static const cream = Color(0xFFFFF8F0);
+  /// Verde claro da economia, legível sobre a tela escura.
+  static const savings = Color(0xFF7BE0A1);
 }
 
 const _figures = [FontFeature.tabularFigures()];
@@ -446,9 +448,10 @@ class _Totals extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Com desconto: a soma sem os descontos e, logo abaixo, a economia em destaque.
             if (state.discountCents > 0) ...[
               _Line('Subtotal', state.subtotalCents),
-              _Line('Você economiza', state.discountCents),
+              _Savings(state.discountCents),
               const SizedBox(height: 12),
             ],
             const Text('Total', style: TextStyle(color: Tones.cream, fontSize: 22)),
@@ -469,6 +472,39 @@ class _Totals extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Quanto o cliente economizou nesta venda: maior e em verde, numa faixa própria.
+class _Savings extends StatelessWidget {
+  const _Savings(this.cents);
+
+  final int cents;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(color: Tones.savings, fontSize: 28, fontWeight: FontWeight.w700, fontFeatures: _figures);
+    return Container(
+      key: const Key('sale-savings'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Tones.savings.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Tones.savings.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.savings_outlined, color: Tones.savings, size: 30),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Você economizou', maxLines: 2, overflow: TextOverflow.ellipsis, style: style)),
+          const SizedBox(width: 12),
+          Flexible(
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(money(cents), key: const Key('sale-savings-value'), style: style)),
+          ),
+        ],
       ),
     );
   }

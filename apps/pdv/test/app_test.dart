@@ -519,14 +519,14 @@ class FakeApi implements TerminalApi {
       {'id': requestId, 'status': 'delivered'};
 
   ApiException? webFailure;
-  String webUrl = 'https://retaguarda.teste/entrar-pelo-pdv#codigo-de-uso-unico';
-  final webAsked = <String>[];
+  String webAddress = 'https://retaguarda.teste/';
+  var webAsked = 0;
 
   @override
-  Future<String> webAccess({required String accessToken, required String userId}) async {
-    webAsked.add(userId);
+  Future<String> webUrl({required String accessToken}) async {
+    webAsked++;
     if (webFailure != null) throw webFailure!;
-    return webUrl;
+    return webAddress;
   }
 
   @override

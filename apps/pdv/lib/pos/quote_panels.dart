@@ -11,6 +11,7 @@ import '../ui/caps.dart';
 import '../ui/pdv_motion.dart';
 import '../ui/pdv_window.dart';
 import '../ui/pdv_theme.dart';
+import 'cart_savings.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
@@ -383,7 +384,7 @@ class _QuotePanelState extends State<QuotePanel> {
               ),
             const SizedBox(height: 8),
             Text('${cart.lines.length} ${cart.lines.length == 1 ? 'item' : 'itens'}'),
-            if (cart.discountCents > 0) Text('Descontos: ${formatCents(cart.discountCents)}'),
+            CartSavings(cart: cart),
             Text('Total', style: Theme.of(context).textTheme.titleMedium),
             PdvAppear(
               key: ValueKey(cart.totalCents),

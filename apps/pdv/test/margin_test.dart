@@ -65,6 +65,9 @@ LocalDatabase seeded({num? minMargin, bool release = true}) {
 }
 
 void main() {
+  // Com as animações ligadas, como o padrão do sistema (o flutter_test_config.dart desliga): o painel da
+  // margem fica conferido do jeito que já era.
+  setUp(() => TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue());
   late LocalDatabase database;
   late PosController controller;
   final now = synced.add(const Duration(minutes: 5));

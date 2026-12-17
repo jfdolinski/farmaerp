@@ -8,6 +8,7 @@ import '../local/local_database.dart' show LocalPaymentForm, LocalUser;
 import '../face/face_service.dart';
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
+import '../ui/glow_border.dart';
 import '../ui/login_backdrop.dart';
 import '../ui/login_image.dart';
 import '../ui/pdv_motion.dart';
@@ -18,6 +19,7 @@ import '../ui/window_chrome.dart';
 import '../customers/contacts_dialog.dart';
 import '../customers/edit_dialog.dart';
 import 'cart.dart';
+import 'cart_savings.dart';
 import 'checkout_dialogs.dart';
 import 'separation_dialog.dart';
 import 'cash_dialogs.dart';
@@ -279,15 +281,6 @@ class PosScreen extends StatelessWidget {
                 icon: Icons.settings_outlined,
                 label: 'Sistema',
                 items: [
-                  // Retaguarda no navegador, na conta de quem está no caixa; sem internet fica apagada.
-                  if (controller.canOpenWeb)
-                    _MenuEntry(
-                      key: const Key('web-open'),
-                      icon: Icons.open_in_browser,
-                      label: 'Retaguarda',
-                      shortcut: 'Ctrl+W',
-                      onPressed: online ? controller.openWeb : null,
-                    ),
                   // Atualizar o PDV na hora: só com a permissão; com venda em andamento a janela explica.
                   if (controller.canUpdatePdv)
                     _MenuEntry(
@@ -334,6 +327,15 @@ class PosScreen extends StatelessWidget {
                     ),
                 ],
               ),
+              // Retaguarda fora dos menus: só abre o endereço da web no navegador (Ctrl+W); sem
+              // internet fica apagada.
+              if (controller.canOpenWeb)
+                _BarButton(
+                  key: const Key('web-open'),
+                  icon: Icons.open_in_browser,
+                  label: 'Retaguarda',
+                  onPressed: online ? controller.openWeb : null,
+                ),
               if (operator != null)
                 _BarButton(
                   key: const Key('logout'),
@@ -940,6 +942,9 @@ class _SaleViewState extends State<_SaleView> {
   @override
   void initState() {
     super.initState();
+    // Tela de venda abrindo: sem vendedor, a tela preta já pede o vendedor (desde o primeiro quadro).
+    controller.lockForSellerOnOpen();
+    if (controller.sellerLock) _lock.show();
     controller.addListener(_onControllerChange);
     FocusManager.instance.addListener(_onFocusChange);
     _target = _currentTarget();
@@ -1576,8 +1581,7 @@ class _TotalsPanel extends StatelessWidget {
             Text(
               '${cart.lines.length} ${cart.lines.length == 1 ? 'item' : 'itens'}',
             ),
-            if (cart.discountCents > 0)
-              Text('Descontos: ${formatCents(cart.discountCents)}'),
+            CartSavings(cart: cart),
             const SizedBox(height: 8),
             Text('Total', style: Theme.of(context).textTheme.titleMedium),
             PdvAppear(
@@ -1680,17 +1684,21 @@ class _TotalsPanel extends StatelessWidget {
                 icon: const Icon(Icons.fact_check_outlined),
                 label: Text('Finalizar sem conferência (${cart.checkoutPending.length})'),
               ),
-            FilledButton.icon(
-              key: const Key('pay'),
-              onPressed: cart.isEmpty
-                  ? null
-                  : controller.finishesByDelivery
-                  ? () => dialog(() => showDeliveryDialog(context, controller))
-                  : controller.startPayment,
-              icon: Icon(controller.finishesByDelivery ? Icons.local_shipping : Icons.payments),
-              label: Text(controller.finishesByDelivery
-                  ? 'Finalizar entrega (F5)'
-                  : (cart.delivery?.onDelivery ?? false) ? 'Finalizar: pagar na entrega (F10)' : 'Pagamento (F10)'),
+            // Botão principal: destacado, com o brilho discreto girando na borda enquanto está ligado.
+            GlowBorder(
+              active: !cart.isEmpty,
+              child: FilledButton.icon(
+                key: const Key('pay'),
+                onPressed: cart.isEmpty
+                    ? null
+                    : controller.finishesByDelivery
+                    ? () => dialog(() => showDeliveryDialog(context, controller))
+                    : controller.startPayment,
+                icon: Icon(controller.finishesByDelivery ? Icons.local_shipping : Icons.payments),
+                label: Text(controller.finishesByDelivery
+                    ? 'Finalizar entrega (F5)'
+                    : (cart.delivery?.onDelivery ?? false) ? 'Finalizar: pagar na entrega (F10)' : 'Pagamento (F10)'),
+              ),
             ),
             // Orçamento puxado volta para a lista, aberto como estava.
             if (controller.canReturnQuote)
@@ -2269,10 +2277,15 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               ),
             if (_form?.pixQrCode == true) _pixPanel(context),
             const SizedBox(height: 8),
-            OutlinedButton(
-              key: const Key('add-payment'),
-              onPressed: _add,
-              child: Text(_form?.pixQrCode == true ? 'Recebi o Pix, lançar' : 'Lançar pagamento'),
+            // Lançar: destacado e com o brilho na borda enquanto falta pagar; pago tudo, a vez é do
+            // Finalizar.
+            GlowBorder(
+              active: cart.remainingCents > 0,
+              child: FilledButton(
+                key: const Key('add-payment'),
+                onPressed: _add,
+                child: Text(_form?.pixQrCode == true ? 'Recebi o Pix, lançar' : 'Lançar pagamento'),
+              ),
             ),
             const SizedBox(height: 8),
             for (final payment in cart.payments)

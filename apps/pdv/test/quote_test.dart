@@ -316,6 +316,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
       expect(findText('Orçamento'), findsOneWidget);
       expect(find.byKey(const Key('login-code')), findsNothing);
+      // O orçamento também abre com a tela preta pedindo o vendedor.
+      expect(find.byKey(const Key('seller-lock')), findsOneWidget);
       expect(find.byKey(const Key('seller-panel')), findsOneWidget);
       expect(tester.widget<TextField>(find.byKey(const Key('scan-field'))).enabled, isFalse);
       expect(find.byKey(const Key('seller-pin')), findsNothing);
