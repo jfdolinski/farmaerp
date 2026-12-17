@@ -14,7 +14,7 @@ export async function EnvironmentBanner() {
   }
   const version = buildStamp(process.env.NEXT_PUBLIC_BUILD_TIME);
   return (
-    <div className={styles.banner} role="status" title="Ambiente de testes, sem dados reais">
+    <div className={styles.banner} role="status" data-env-banner="" title="Ambiente de testes, sem dados reais">
       Homologação <span className={styles.detail}>· ambiente de testes</span>
       {version && <span className={styles.version}> · versão {version}</span>}
     </div>
