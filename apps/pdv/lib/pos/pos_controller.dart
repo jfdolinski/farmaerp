@@ -3624,6 +3624,12 @@ class PosController extends ChangeNotifier {
   void removePayment(Payment payment) {
     if (payment.method == PaymentMethod.cashback) _releaseCashback([payment]);
     cart.payments.remove(payment);
+    // Conta dividida: tirou um pagamento da pessoa, ela volta a ter a parte em aberto.
+    if (payment.splitPart != null) {
+      for (final other in cart.payments) {
+        if (other.splitPart == payment.splitPart) other.splitClosed = false;
+      }
+    }
     reprice();
     notifyListeners();
   }

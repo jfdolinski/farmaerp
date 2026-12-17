@@ -174,6 +174,47 @@ void main() {
       expect([controller.splitTurn!.person, controller.splitTurn!.leftCents], [3, 1166]);
     });
 
+    test('total baixou no meio (item a menos): as partes que faltam se refazem sobre o saldo menor', () async {
+      await sale();
+      controller.startSplit(3);
+      controller.addPayment(card(668));
+      controller.backToItems();
+      controller.setQuantity(controller.cart.lines.single, 1000);
+      expect(controller.cart.totalCents, 1000);
+      controller.startPayment();
+      // Saldo de R$ 3,32 entre as 2 pessoas que faltam.
+      expect([controller.splitTurn!.person, controller.splitTurn!.leftCents], [2, 166]);
+      controller.addPayment(money(166));
+      controller.addPayment(money(166));
+      expect(controller.cart.remainingCents, 0);
+      expect(controller.splitTurn, isNull);
+    });
+
+    test('todas pagas e o total subiu depois: a diferença fica com a última pessoa', () async {
+      await sale();
+      controller.startSplit(2);
+      controller.addPayment(card(1000));
+      controller.addPayment(card(1000));
+      expect(controller.splitTurn, isNull);
+      controller.backToItems();
+      controller.scan('7890000000017');
+      controller.startPayment();
+      final turn = controller.splitTurn!;
+      expect([turn.person, turn.leftCents, turn.last], [2, 1000, isTrue]);
+      controller.addPayment(money(1000));
+      expect(controller.cart.payments.last.splitPart, 2);
+    });
+
+    test('tirar um pagamento de quem já tinha completado a parte reabre a parte dela', () async {
+      await sale();
+      controller.startSplit(3);
+      controller.addPayment(card(300));
+      controller.addPayment(money(368));
+      expect(controller.splitTurn!.person, 2);
+      controller.removePayment(controller.cart.payments.first);
+      expect([controller.splitTurn!.person, controller.splitTurn!.leftCents], [1, 300]);
+    });
+
     test('sem divisão, voltar aos itens limpa os pagamentos como sempre', () async {
       await sale();
       controller.startPayment();
@@ -255,6 +296,33 @@ void main() {
     expect(controller.lastSale, isNotNull);
     expect(controller.cart.splitCount, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  });
+
+  testWidgets('com o "CPF na nota?" ainda por perguntar: a janela da divisão fecha e a pergunta abre por cima do pagamento', (tester) async {
+    await tester.runAsync(() => controller.login('3', '2468'));
+    controller.openShift(0);
+    await tester.runAsync(() => controller.identifySeller('3'));
+    controller.scan('7890000000017');
+    controller.scan('7890000000017');
+    await tester.binding.setSurfaceSize(const Size(1500, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('split-dialog')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('split-people')), '2');
+    await tester.tap(find.byKey(const Key('split-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('split-dialog')), findsNothing);
+    expect(find.byKey(const Key('invoice-document-none')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invoice-document-none')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('invoice-document-none')), findsNothing);
+    expect(controller.paying, isTrue);
+    expect(findText('Pessoa 1 de 2 — R\$ 10,00'), findsOneWidget);
   });
 
   testWidgets('cancelar a divisão no pagamento: o valor volta a ser o que falta', (tester) async {

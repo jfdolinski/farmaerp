@@ -48,9 +48,14 @@ SplitTurn? splitTurnOf(Cart cart, {int? totalCents}) {
       break;
     }
   }
-  if (person == null) return null;
   final total = totalCents ?? cart.totalCents;
   final remaining = total - cart.paidCents > 0 ? total - cart.paidCents : 0;
+  // Todas pagas, mas o total subiu depois (item a mais): a diferença fica com a última pessoa.
+  if (person == null) {
+    if (remaining == 0) return null;
+    final paid = cart.payments.where((payment) => payment.splitPart == people).fold(0, (sum, payment) => sum + payment.amountCents);
+    return SplitTurn(person: people, of: people, dueCents: remaining + paid, paidCents: paid, last: true);
+  }
   final paid = cart.payments.where((payment) => payment.splitPart == person).fold(0, (sum, payment) => sum + payment.amountCents);
   final left = people - closed.length;
   final pool = remaining + paid;

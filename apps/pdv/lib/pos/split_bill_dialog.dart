@@ -11,9 +11,12 @@ import 'split_bill.dart';
 
 /// Dividir a conta (Ctrl+D): em quantas pessoas, com o valor de cada parte (os centavos que sobram
 /// vão na primeira). Confirmado, o pagamento segue uma pessoa de cada vez; continua uma venda só.
-Future<void> showSplitBillDialog(BuildContext context, PosController controller) {
-  if (!controller.canSplit || controller.cart.splitCount != null) return Future.value();
-  return showDialog<void>(context: context, builder: (_) => _SplitBillDialog(controller: controller));
+/// A divisão começa depois de a janela fechar (o "CPF na nota?" do pagamento abre por cima, sem
+/// disputar com esta janela).
+Future<void> showSplitBillDialog(BuildContext context, PosController controller) async {
+  if (!controller.canSplit || controller.cart.splitCount != null) return;
+  final count = await showDialog<int>(context: context, builder: (_) => _SplitBillDialog(controller: controller));
+  if (count != null) controller.startSplit(count);
 }
 
 class _SplitBillDialog extends StatefulWidget {
@@ -44,7 +47,7 @@ class _SplitBillDialogState extends State<_SplitBillDialog> {
   void _confirm() {
     final count = _count;
     if (count == null) return;
-    if (widget.controller.startSplit(count)) Navigator.of(context).pop();
+    Navigator.of(context).pop(count);
   }
 
   @override
