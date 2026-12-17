@@ -36,6 +36,7 @@ import 'pos_auth.dart';
 import 'receipt.dart';
 import 'scan_code.dart';
 import 'shared_printer.dart';
+import 'split_bill.dart';
 
 /// Venda concluída, para a tela e a reimpressão.
 class CompletedSale {
@@ -1120,7 +1121,8 @@ class PosController extends ChangeNotifier {
     }
     _checkPbm();
     applyAutoDiscounts();
-    if (cart.totalCents != before && cart.payments.isNotEmpty) {
+    // Conta dividida: o que as pessoas já pagaram fica; as partes que faltam se refazem sobre o saldo.
+    if (cart.totalCents != before && cart.payments.isNotEmpty && cart.splitCount == null) {
       _clearPayments();
       info = 'O total mudou: refaça o pagamento.';
     }
@@ -3502,6 +3504,7 @@ class PosController extends ChangeNotifier {
     }
     // Pagar na entrega: fecha com a forma combinada, sem passar pela tela de pagamento.
     if (cart.delivery?.onDelivery ?? false) {
+      cancelSplit();
       unawaited(finishOnDelivery());
       return;
     }
@@ -3513,7 +3516,50 @@ class PosController extends ChangeNotifier {
   void backToItems() {
     paying = false;
     marginPending = false;
-    _clearPayments();
+    // Conta dividida: quem já pagou continua pago (pode ter mudado um item); sem divisão, como sempre.
+    if (cart.splitCount == null) _clearPayments();
+    notifyListeners();
+  }
+
+  /// Dividir a conta: com itens, fora do orçamento e sem a entrega que fecha a venda sozinha.
+  bool get canSplit =>
+      !quoteMode && session != null && !cart.isEmpty && !finishesByDelivery && !(cart.delivery?.onDelivery ?? false);
+
+  /// A vez na conta dividida (null: sem divisão).
+  SplitTurn? get splitTurn => splitTurnOf(cart);
+
+  /// Quanto falta da pessoa da vez se ela pagar nesta forma (o desconto da forma já conta).
+  int splitLeftIfPaidWith(PaymentMethod method) {
+    final remaining = remainingIfPaidWith(method);
+    final turn = splitTurnOf(cart, totalCents: remaining + cart.paidCents);
+    if (turn == null || turn.last) return remaining;
+    return turn.leftCents < remaining ? turn.leftCents : remaining;
+  }
+
+  /// Divide a conta em [people] partes iguais e vai para o pagamento da primeira pessoa. Continua
+  /// uma venda e uma nota só.
+  bool startSplit(int people) {
+    if (!canSplit || people < splitMinPeople || people > splitMaxPeople || cart.remainingCents < people) return false;
+    cart.splitCount = people;
+    if (paying) {
+      notice = null;
+      notifyListeners();
+    } else {
+      startPayment();
+    }
+    return true;
+  }
+
+  /// Cancela a divisão: o que já foi pago fica como pagamento normal e o saldo segue como sempre.
+  void cancelSplit() {
+    if (cart.splitCount == null) return;
+    cart.splitCount = null;
+    for (final payment in cart.payments) {
+      payment
+        ..splitPart = null
+        ..splitOf = null
+        ..splitClosed = false;
+    }
     notifyListeners();
   }
 
@@ -3555,6 +3601,19 @@ class PosController extends ChangeNotifier {
       if (cart.creditInCart(returnId) + payment.amountCents > balance) return _fail('FA873');
     }
     reprice();
+    // Conta dividida: o pagamento é da pessoa da vez. No dinheiro acima da parte (menos a última),
+    // lança só a parte e o troco dela sai na hora; o que ela entregou fica para a tela e o comprovante.
+    final turn = splitTurn;
+    if (turn != null) {
+      final left = splitLeftIfPaidWith(payment.method);
+      if (!turn.last && payment.method == PaymentMethod.cash && left > 0 && payment.amountCents > left) {
+        payment = payment.withAmount(left, receivedCents: payment.amountCents);
+      }
+      payment
+        ..splitPart = turn.person
+        ..splitOf = turn.of
+        ..splitClosed = payment.amountCents >= left;
+    }
     cart.payments.add(payment);
     // Desconto pela forma de pagamento (ou pelo convênio) passa a valer com o pagamento lançado.
     applyAutoDiscounts();

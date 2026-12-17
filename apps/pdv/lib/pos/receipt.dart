@@ -284,14 +284,18 @@ List<ReceiptLine> buildReceipt({
     _strongTwoColumns('TOTAL', formatCents(cart.totalCents)),
     for (final payment in cart.payments) ...[
       ReceiptLine(_twoColumns(
-        switch (payment.method) {
+        // Conta dividida: de quem é o pagamento ("Parte 1 de 3").
+        '${payment.splitPart == null ? '' : 'Parte ${payment.splitPart} de ${payment.splitOf} · '}${switch (payment.method) {
           PaymentMethod.agreement => 'Convênio ${payment.agreementName ?? ''}',
           PaymentMethod.returnCredit => 'Crédito ${payment.returnCode ?? ''}',
           PaymentMethod.storeCredit => 'Crediário ${payment.installments?.length ?? 1}x',
           _ => payment.label,
-        },
+        }}',
         formatCents(payment.amountCents),
       )),
+      // Parte paga no dinheiro com troco na hora: o que a pessoa entregou e o troco dela.
+      if (payment.splitChangeCents > 0)
+        ReceiptLine('  Recebido ${formatCents(payment.receivedCents!)} · troco ${formatCents(payment.splitChangeCents)}'),
       if (payment.agreementRegistration != null) ReceiptLine('  Matrícula ${payment.agreementRegistration}'),
       for (final installment in payment.installments ?? const <ScheduledInstallment>[])
         ReceiptLine(_twoColumns(

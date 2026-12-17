@@ -102,8 +102,11 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
           if (payment.creditRelease case final r?)
             'credit_release': {'supervisor_id': r.supervisorId, 'supervisor_name': r.supervisorName, 'reason': r.reason},
           'reservation_id': payment.reservationId,
+          if (payment.receivedCents != null) 'received_cents': payment.receivedCents,
+          if (payment.splitPart != null) ...{'split_part': payment.splitPart, 'split_of': payment.splitOf, 'split_closed': payment.splitClosed},
         },
     ],
+    if (cart.splitCount != null) 'split_count': cart.splitCount,
   };
 }
 
@@ -227,7 +230,11 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
             reason: r['reason']! as String,
           )),
       reservationId: p['reservation_id'] as String?,
-    ));
+      receivedCents: p['received_cents'] as int?,
+      splitPart: p['split_part'] as int?,
+      splitOf: p['split_of'] as int?,
+    )..splitClosed = p['split_closed'] == true);
   }
+  cart.splitCount = json['split_count'] as int?;
   return (paying: json['paying'] == true && cart.lines.isNotEmpty, missing: missing);
 }
