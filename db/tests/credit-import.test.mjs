@@ -127,7 +127,7 @@ describe('importação do crediário', () => {
       const sales = (await client.query('SELECT app.credit_open_sales($1) AS s', [account.id])).rows[0].s;
       expect(sales.map((sale) => sale.code)).toEqual([`NF ${s.prefix}03`, `NF ${s.prefix}04`]);
       expect(sales.map((sale) => sale.sale_id).sort()).toEqual(states.map((st) => st.sale_id).sort());
-      expect(sales[0].items).toEqual([expect.objectContaining({ name: `Produto ${s.prefix}`, quantity: 3, total: 15 })]);
+      expect(sales[0].items).toEqual([expect.objectContaining({ name: `Produto ${s.prefix}`.toUpperCase(), quantity: 3, total: 15 })]);
       expect(sales[1].items[0].name).toBe(`Produto do sistema anterior (código ${s.prefix}-YY)`);
 
       // Vencida desde 2024: multa e juros da filial correm desde o vencimento original.

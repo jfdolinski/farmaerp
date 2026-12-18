@@ -208,16 +208,16 @@ describe('contagem por amostra', () => {
   it('agenda, lista com o nome da categoria e mostra as opções da tela', async () => {
     scheduleId = await save(a.admin, schedule({ startOn: (await own("SELECT (app.local_today() + 3)::text AS d"))[0].d }));
     const [listed] = await value(a.admin, 'SELECT app.sample_count_schedules() AS r');
-    expect(listed).toMatchObject({ id: scheduleId, name: 'Contagem da semana', assigneeName: 'Contadora', frequency: 'weekly', active: true });
-    expect(listed.rules.subcategories).toEqual([{ categoryId: category, quantity: 2, categoryName: 'Cabelos' }]);
+    expect(listed).toMatchObject({ id: scheduleId, name: 'CONTAGEM DA SEMANA', assigneeName: 'CONTADORA', frequency: 'weekly', active: true });
+    expect(listed.rules.subcategories).toEqual([{ categoryId: category, quantity: 2, categoryName: 'CABELOS' }]);
     expect(await value(b.admin, 'SELECT app.sample_count_schedules() AS r')).toEqual([]);
     expect(await value(a.oneBranchUser, 'SELECT app.sample_count_schedules() AS r')).toEqual([]);
 
     const options = await value(a.admin, 'SELECT app.sample_count_options() AS r');
     const branch = options.branches.find((x) => x.id === a.branch1.id);
-    expect(branch.counters.map((c) => c.name)).toContain('Contadora');
-    expect(options.branches.find((x) => x.id === a.branch2.id).counters.map((c) => c.name)).not.toContain('Contadora');
-    expect(options.categories.map((c) => c.name)).toEqual(['Perfumaria', 'Perfumaria > Cabelos', 'Perfumaria > Cabelos > Shampoo']);
+    expect(branch.counters.map((c) => c.name)).toContain('CONTADORA');
+    expect(options.branches.find((x) => x.id === a.branch2.id).counters.map((c) => c.name)).not.toContain('CONTADORA');
+    expect(options.categories.map((c) => c.name)).toEqual(['PERFUMARIA', 'PERFUMARIA > CABELOS', 'PERFUMARIA > CABELOS > SHAMPOO']);
   });
 
   it('gera a contagem com o motivo de cada produto', async () => {
@@ -225,7 +225,7 @@ describe('contagem por amostra', () => {
     countId = await value(a.admin, 'SELECT app.generate_sample_count($1) AS r', [scheduleId]);
     const view = await detail(countId);
     items = view.items;
-    expect(view).toMatchObject({ name: 'Contagem da semana', status: 'open', assigneeName: 'Contadora', dueOn: today, canAdjust: true });
+    expect(view).toMatchObject({ name: 'CONTAGEM DA SEMANA', status: 'open', assigneeName: 'CONTADORA', dueOn: today, canAdjust: true });
     const codes = (key) => item(key)?.reasons.map((r) => r.code);
 
     // Sem venda em 30 dias: os três shampoos (o 3 vendeu há 45 dias). Da categoria, dois dos três com saldo.
@@ -235,7 +235,7 @@ describe('contagem por amostra', () => {
     expect(item('s1').reasons.find((r) => r.code === 'no_sale').detail).toBeNull();
     expect(item('s3').reasons.find((r) => r.code === 'no_sale').detail).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
     const fromCategory = items.flatMap((i) => i.reasons).find((r) => r.code === 'subcategory');
-    expect(fromCategory.detail).toBe('Cabelos');
+    expect(fromCategory.detail).toBe('CABELOS');
     expect(item('empty')).toBeUndefined();
     expect(item('sold')).toBeUndefined();
 
@@ -254,10 +254,10 @@ describe('contagem por amostra', () => {
   it('o Suri Equipe recebe a lista sem o saldo, só de quem foi escolhido', async () => {
     const { counts } = await mine();
     expect(counts).toHaveLength(1);
-    expect(counts[0]).toMatchObject({ id: countId, name: 'Contagem da semana', dueOn: today });
+    expect(counts[0]).toMatchObject({ id: countId, name: 'CONTAGEM DA SEMANA', dueOn: today });
     expect(counts[0].items).toHaveLength(7);
     const first = counts[0].items.find((i) => String(i.code) === String(p.s1.code));
-    expect(first).toEqual({ id: item('s1').id, code: first.code, name: 'Shampoo 1', countedQuantity: null, barcodes: [p.s1.barcode] });
+    expect(first).toEqual({ id: item('s1').id, code: first.code, name: 'SHAMPOO 1', countedQuantity: null, barcodes: [p.s1.barcode] });
     expect(JSON.stringify(counts)).not.toMatch(/systemQuantity|system_quantity/);
     expect((await mine(a.admin)).counts).toEqual([]);
   });
@@ -320,13 +320,13 @@ describe('contagem por amostra', () => {
     const [movement] = await own(
       `SELECT m.movement_type, m.quantity, m.reason FROM sample_count_item i JOIN stock_movement m ON m.id = i.movement_id WHERE i.id = $1`, [item('s2').id]);
     expect(movement).toMatchObject({ movement_type: 'inventory', quantity: '-2.000' });
-    expect(movement.reason).toMatch(/^Contagem por amostra de \d{2}\/\d{2}\/\d{4}$/);
+    expect(movement.reason).toMatch(/^CONTAGEM POR AMOSTRA DE \d{2}\/\d{2}\/\d{4}$/);
     await fails(resolve(countId, [item('s2').id], 'keep'), 'FA578');
 
     expect(await resolve(countId, [item('canceled').id], 'keep')).toBe(1);
     expect(await balance(p.canceled.id)).toBe(2);
     items = (await detail(countId)).items;
-    expect(item('s2')).toMatchObject({ resolution: 'adjusted', resolvedByName: 'Gerente da loja' });
+    expect(item('s2')).toMatchObject({ resolution: 'adjusted', resolvedByName: 'GERENTE DA LOJA' });
     expect(item('canceled')).toMatchObject({ resolution: 'kept' });
 
     await value(a.admin, 'SELECT app.close_sample_count($1) AS r', [countId]);
@@ -350,7 +350,7 @@ describe('contagem por amostra', () => {
     const id = await save(a.admin, schedule({ name: 'Devoluções', frequency: 'once', rules: { returns: true, periodDays: 1 } }));
     // Abrir a lista no app gera a contagem do dia; a única não repete.
     const { counts } = await mine();
-    expect(counts.map((c) => c.name)).toEqual(['Devoluções']);
+    expect(counts.map((c) => c.name)).toEqual(['DEVOLUÇÕES']);
     const [listed] = (await value(a.admin, 'SELECT app.sample_count_schedules() AS r')).filter((s) => s.id === id);
     expect(listed).toMatchObject({ active: false, nextRunOn: null });
     expect((await mine()).counts).toHaveLength(1);
@@ -365,14 +365,14 @@ describe('contagem por amostra', () => {
 
   it('a contagem agendada nasce no dia e a próxima data anda', async () => {
     const id = await save(a.admin, schedule({ name: 'Diária', frequency: 'daily', rules: { subcategories: [{ categoryId: sub, quantity: 1 }] } }));
-    const before = (await value(a.admin, 'SELECT app.sample_counts() AS r')).filter((c) => c.name === 'Diária');
+    const before = (await value(a.admin, 'SELECT app.sample_counts() AS r')).filter((c) => c.name === 'DIÁRIA');
     expect(before).toHaveLength(1);
     expect(before[0]).toMatchObject({ status: 'open', items: 1, counted: 0, dueOn: today });
     const [listed] = (await value(a.admin, 'SELECT app.sample_count_schedules() AS r')).filter((s) => s.id === id);
     expect(listed.active).toBe(true);
     expect(listed.nextRunOn).toBe((await own('SELECT (app.local_today() + 1)::text AS d'))[0].d);
     // Abrir de novo não duplica.
-    expect((await value(a.admin, 'SELECT app.sample_counts() AS r')).filter((c) => c.name === 'Diária')).toHaveLength(1);
+    expect((await value(a.admin, 'SELECT app.sample_counts() AS r')).filter((c) => c.name === 'DIÁRIA')).toHaveLength(1);
 
     // Desligado não gera (a data fica parada); alterar religa e a data volta a andar.
     await fails(value(a.oneBranchUser, 'SELECT app.set_sample_count_schedule_active($1, false) AS r', [id]), 'FA002');
@@ -382,7 +382,7 @@ describe('contagem por amostra', () => {
     const stopped = (await value(a.admin, 'SELECT app.sample_count_schedules() AS r')).find((s) => s.id === id);
     expect(stopped).toMatchObject({ active: false, nextRunOn: today });
     await save(a.admin, schedule({ name: 'Diária', frequency: 'daily', rules: { subcategories: [{ categoryId: sub, quantity: 1 }] } }), id);
-    expect((await value(a.admin, 'SELECT app.sample_counts() AS r')).filter((c) => c.name === 'Diária')).toHaveLength(1);
+    expect((await value(a.admin, 'SELECT app.sample_counts() AS r')).filter((c) => c.name === 'DIÁRIA')).toHaveLength(1);
     const again = (await value(a.admin, 'SELECT app.sample_count_schedules() AS r')).find((s) => s.id === id);
     expect(again.active).toBe(true);
     expect(again.nextRunOn).not.toBe(today);
@@ -405,7 +405,7 @@ describe('contagem por amostra', () => {
     expect(accuracy.counted).toBeGreaterThanOrEqual(7);
     expect(accuracy.matched).toBeLessThan(accuracy.counted);
     expect(accuracy.branches.map((x) => x.name)).toEqual([a.branch1.name]);
-    const shampoo = accuracy.categories.find((c) => c.name === 'Shampoo');
+    const shampoo = accuracy.categories.find((c) => c.name === 'SHAMPOO');
     expect(shampoo).toMatchObject({ counted: 3, matched: 2 });
     expect(await value(b.admin, 'SELECT app.sample_count_accuracy(NULL, NULL, NULL) AS r')).toMatchObject({ counted: 0, matched: 0, branches: [] });
     expect(await value(b.admin, 'SELECT app.sample_counts() AS r')).toEqual([]);

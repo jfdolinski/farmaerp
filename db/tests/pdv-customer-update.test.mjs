@@ -50,7 +50,7 @@ beforeAll(async () => {
   const { rows: [user] } = await ownerPool.query(
     'INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`],
   );
-  const { rows: [role] } = await ownerPool.query("SELECT * FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id]);
+  const { rows: [role] } = await ownerPool.query("SELECT * FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id]);
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role.id, a.branch1.id]);
   cashier = user;
@@ -67,11 +67,11 @@ describe('cadastro do cliente corrigido no caixa', () => {
     const result = await update(a.terminal1, cashier, created.id, {
       name: '  Maria Fictícia ', document, birthDate: '1991-06-21', email: ' Maria@Exemplo.test ',
     });
-    expect(result.data).toMatchObject({ name: 'Maria Fictícia', document, birth_date: '1991-06-21', email: 'maria@exemplo.test', phone: '11988887777' });
+    expect(result.data).toMatchObject({ name: 'MARIA FICTÍCIA', document, birth_date: '1991-06-21', email: 'maria@exemplo.test', phone: '11988887777' });
     expect(result.data.addresses).toHaveLength(1);
     expect(result.consents).toEqual({ cashback: false, marketing: false, purchase_email: false });
     const row = (await ownerPool.query('SELECT updated_by, version, street FROM customer WHERE id = $1', [created.id])).rows[0];
-    expect(row).toMatchObject({ updated_by: cashier.id, street: 'Rua de Teste' });
+    expect(row).toMatchObject({ updated_by: cashier.id, street: 'RUA DE TESTE' });
     expect(Number(row.version)).toBeGreaterThan(1);
 
     // Outro terminal da rede corrige e passa a acompanhar o cliente.
@@ -86,14 +86,14 @@ describe('cadastro do cliente corrigido no caixa', () => {
     const other = await create(a.terminal1, cashier, { name: 'Outro Cliente', document: cpf() });
     const mine = await create(a.terminal1, cashier, { name: 'Cliente Meu', document: cpf() });
     const taken = (await ownerPool.query('SELECT document FROM customer WHERE id = $1', [other.id])).rows[0].document;
-    await expect(update(a.terminal1, cashier, mine.id, { name: 'Cliente Meu', document: taken })).rejects.toSatisfy(hasCode('FA901'));
-    await expect(update(a.terminal1, cashier, mine.id, { name: 'Cliente Meu', document: '12345678900' })).rejects.toSatisfy(hasCode('FA902'));
-    await expect(update(a.terminal1, cashier, mine.id, { name: 'Jo', document: mine.data.document })).rejects.toSatisfy(hasCode('FA904'));
-    await expect(update(a.terminal1, cashier, mine.id, { name: 'Cliente Meu', document: mine.data.document, birthDate: '1800-01-01' }))
+    await expect(update(a.terminal1, cashier, mine.id, { name: 'CLIENTE MEU', document: taken })).rejects.toSatisfy(hasCode('FA901'));
+    await expect(update(a.terminal1, cashier, mine.id, { name: 'CLIENTE MEU', document: '12345678900' })).rejects.toSatisfy(hasCode('FA902'));
+    await expect(update(a.terminal1, cashier, mine.id, { name: 'JO', document: mine.data.document })).rejects.toSatisfy(hasCode('FA904'));
+    await expect(update(a.terminal1, cashier, mine.id, { name: 'CLIENTE MEU', document: mine.data.document, birthDate: '1800-01-01' }))
       .rejects.toSatisfy(hasCode('FA904'));
     await expect(asTerminal(a.terminal1, 'SELECT app.pdv_update_customer($1, $2, $3::jsonb)', [cashier.id, mine.id, '[]'])).rejects.toSatisfy(hasCode('FA904'));
     expect((await ownerPool.query('SELECT name, document, version FROM customer WHERE id = $1', [mine.id])).rows[0])
-      .toMatchObject({ name: 'Cliente Meu', document: mine.data.document, version: '1' });
+      .toMatchObject({ name: 'CLIENTE MEU', document: mine.data.document, version: '1' });
   });
 
   it('só quem pode cadastrar na filial corrige; cliente de outro grupo não existe', async () => {
@@ -106,7 +106,7 @@ describe('cadastro do cliente corrigido no caixa', () => {
     await expect(consents(a.terminal2, cashier, mine.id)).rejects.toSatisfy(hasCode('FA002'));
     await expect(update(b.terminal1, b.admin, mine.id, data)).rejects.toSatisfy(hasCode('FA006'));
     await expect(consents(b.terminal1, b.admin, mine.id)).rejects.toSatisfy(hasCode('FA006'));
-    expect((await ownerPool.query('SELECT name FROM customer WHERE id = $1', [mine.id])).rows[0].name).toBe('Cliente Protegido');
+    expect((await ownerPool.query('SELECT name FROM customer WHERE id = $1', [mine.id])).rows[0].name).toBe('CLIENTE PROTEGIDO');
 
     const client = await appPool.connect();
     try {
@@ -149,7 +149,7 @@ describe('cadastro do cliente corrigido no caixa', () => {
     const result = await update(a.terminal1, cashier, company.id, {
       name: 'Empresa Corrigida Ltda', document: '11.222.333/0001-81', tradeName: 'Loja de Teste', stateRegistration: 'ISENTO', birthDate: '1990-01-01',
     });
-    expect(result.data).toMatchObject({ person_type: 'company', name: 'Empresa Corrigida Ltda', trade_name: 'Loja de Teste', birth_date: null });
-    await expect(update(a.terminal1, cashier, company.id, { name: 'Empresa Corrigida Ltda', document: cpf() })).rejects.toSatisfy(hasCode('FA902'));
+    expect(result.data).toMatchObject({ person_type: 'company', name: 'EMPRESA CORRIGIDA LTDA', trade_name: 'LOJA DE TESTE', birth_date: null });
+    await expect(update(a.terminal1, cashier, company.id, { name: 'EMPRESA CORRIGIDA LTDA', document: cpf() })).rejects.toSatisfy(hasCode('FA902'));
   });
 });

@@ -65,7 +65,7 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role.id, branch.id]);
     return user;
   };
-  cashier = await make('Operador de caixa', a.branch1);
+  cashier = await make('OPERADOR DE CAIXA', a.branch1);
   viewer = cashier;
 });
 afterAll(closePools);
@@ -74,14 +74,14 @@ describe('endereços e telefones do cliente', () => {
   it('o endereço e o telefone do cadastro viram os principais e o principal volta para o cadastro', async () => {
     const id = await newCustomer({ phone: '(41) 99999-0000', postalCode: '80010000', street: 'Rua Velha', streetNumber: '1', city: 'Curitiba', state: 'PR' });
     let c = await contacts(id);
-    expect(c.addresses).toEqual([expect.objectContaining({ label: 'home', street: 'Rua Velha', street_number: '1', city: 'Curitiba', state: 'PR', is_primary: true })]);
+    expect(c.addresses).toEqual([expect.objectContaining({ label: 'home', street: 'RUA VELHA', street_number: '1', city: 'CURITIBA', state: 'PR', is_primary: true })]);
     expect(c.phones).toEqual([expect.objectContaining({ label: 'mobile', number: '41999990000', whatsapp: true, is_primary: true })]);
 
     // Trabalho como novo principal: o cadastro passa a ter o do trabalho; a casa fica na lista.
     const work = await saveAddress(id, home({ label: 'work', street: 'Av. Sete', streetNumber: '700', isPrimary: true, reference: null }));
     c = await contacts(id);
     expect(c.addresses.map((x) => [x.label, x.is_primary])).toEqual([['work', true], ['home', false]]);
-    expect(await row(id)).toMatchObject({ street: 'Av. Sete', street_number: '700', postal_code: '80010000', state: 'PR', district: 'Centro', complement: 'ap 12' });
+    expect(await row(id)).toMatchObject({ street: 'AV. SETE', street_number: '700', postal_code: '80010000', state: 'PR', district: 'CENTRO', complement: 'AP 12' });
 
     // Telefone fixo novo, depois principal; o celular continua na lista.
     const fixed = await savePhone(id, { label: 'home', number: '(41) 3333-4444' });
@@ -104,7 +104,7 @@ describe('endereços e telefones do cliente', () => {
     // Tirar o principal: o mais antigo que sobrou vira principal e vai para o cadastro.
     await remove('address', work);
     expect((await contacts(id)).addresses.map((x) => [x.label, x.is_primary])).toEqual([['home', true]]);
-    expect((await row(id)).street).toBe('Rua Velha');
+    expect((await row(id)).street).toBe('RUA VELHA');
     await remove('phone', fixed);
     expect((await row(id)).phone).toBe('41999990000');
     // Exclusão lógica: a linha continua lá.
@@ -115,8 +115,8 @@ describe('endereços e telefones do cliente', () => {
     const id = await newCustomer();
     expect(await contacts(id)).toEqual({ addresses: [], phones: [] });
     const first = await saveAddress(id, home());
-    expect((await contacts(id)).addresses[0]).toMatchObject({ id: first, is_primary: true, street: 'Rua das Flores', state: 'PR', postal_code: '80010000', reference: 'Portão azul' });
-    expect(await row(id)).toMatchObject({ street: 'Rua das Flores', city: 'Curitiba', city_code: '4106902' });
+    expect((await contacts(id)).addresses[0]).toMatchObject({ id: first, is_primary: true, street: 'RUA DAS FLORES', state: 'PR', postal_code: '80010000', reference: 'PORTÃO AZUL' });
+    expect(await row(id)).toMatchObject({ street: 'RUA DAS FLORES', city: 'CURITIBA', city_code: '4106902' });
     await saveAddress(id, home({ streetNumber: '200' }), first);
     expect((await contacts(id)).addresses[0]).toMatchObject({ street_number: '200', is_primary: true });
     expect((await row(id)).street_number).toBe('200');
@@ -126,7 +126,7 @@ describe('endereços e telefones do cliente', () => {
     // Alterar o cadastro sem mandar endereço e telefone não apaga nada.
     const before = await row(id);
     await asUser(a.admin, 'SELECT app.update_customer($1, $2::jsonb)', [id, JSON.stringify({ personType: 'individual', name: 'Nome Novo', document: before.document })]);
-    expect(await row(id)).toMatchObject({ name: 'Nome Novo', street: 'Rua das Flores', phone: '41988887777' });
+    expect(await row(id)).toMatchObject({ name: 'NOME NOVO', street: 'RUA DAS FLORES', phone: '41988887777' });
     expect((await contacts(id)).addresses).toHaveLength(1);
     // Mandando o endereço pelo cadastro antigo, o principal muda junto.
     await asUser(a.admin, 'SELECT app.update_customer($1, $2::jsonb)', [id, JSON.stringify({
@@ -134,7 +134,7 @@ describe('endereços e telefones do cliente', () => {
     })]);
     const after = await contacts(id);
     // Só o que veio muda; o resto do endereço principal fica.
-    expect(after.addresses).toEqual([expect.objectContaining({ street: 'Rua Trocada', street_number: '200', is_primary: true })]);
+    expect(after.addresses).toEqual([expect.objectContaining({ street: 'RUA TROCADA', street_number: '200', is_primary: true })]);
     expect(after.phones.map((p) => [p.number, p.is_primary])).toEqual([['4130302020', true], ['41988887777', false]]);
     // Apagando o endereço pelo cadastro antigo, o principal sai.
     await asUser(a.admin, 'SELECT app.update_customer($1, $2::jsonb)', [id, JSON.stringify({
@@ -175,8 +175,8 @@ describe('endereços e telefones do cliente', () => {
     const id = await newCustomer();
     const data = (await asTerminal(a.terminal1, 'SELECT app.pdv_save_customer_contact($1, $2, $3, $4, $5::jsonb) AS d',
       [cashier.id, id, 'address', null, JSON.stringify(home({ label: 'other' }))]))[0].d;
-    expect(data.addresses).toEqual([expect.objectContaining({ label: 'other', street: 'Rua das Flores', is_primary: true })]);
-    expect(data.street).toBe('Rua das Flores');
+    expect(data.addresses).toEqual([expect.objectContaining({ label: 'other', street: 'RUA DAS FLORES', is_primary: true })]);
+    expect(data.street).toBe('RUA DAS FLORES');
     const withPhone = (await asTerminal(a.terminal1, 'SELECT app.pdv_save_customer_contact($1, $2, $3, $4, $5::jsonb) AS d',
       [cashier.id, id, 'phone', null, JSON.stringify({ label: 'work', number: '4130001111' })]))[0].d;
     expect(withPhone.phones).toEqual([expect.objectContaining({ label: 'work', number: '4130001111', is_primary: true })]);
@@ -202,17 +202,17 @@ describe('base de CEPs', () => {
     const id = await newCustomer();
     await saveAddress(id, home({ postalCode: code, street: 'Rua Doutor Pedrosa', district: 'Batel' }));
     expect(await asUser(a.admin, 'SELECT app.postal_code_find($1) AS p', [`${code.slice(0, 5)}-${code.slice(5)}`]).then((r) => r[0].p)).toEqual({
-      postal_code: code, street: 'Rua Doutor Pedrosa', district: 'Batel', city: 'Curitiba', city_code: '4106902', state: 'PR',
+      postal_code: code, street: 'RUA DOUTOR PEDROSA', district: 'BATEL', city: 'CURITIBA', city_code: '4106902', state: 'PR',
     });
     // O que já está na base não é trocado pelo cadastro.
     const other = await newCustomer();
     await saveAddress(other, home({ postalCode: code, street: 'Outra Rua' }));
-    expect((await asUser(a.admin, 'SELECT app.postal_code_find($1) AS p', [code]))[0].p.street).toBe('Rua Doutor Pedrosa');
+    expect((await asUser(a.admin, 'SELECT app.postal_code_find($1) AS p', [code]))[0].p.street).toBe('RUA DOUTOR PEDROSA');
     // Rua pelo nome, sem acento e por partes; precisa de 3 letras; só na cidade pedida.
     const found = (await asTerminal(a.terminal1, 'SELECT app.postal_code_search($1, $2) AS r', ['4106902', 'xyz pedr']))[0].r;
     expect(found).toEqual([]);
     const byName = (await asTerminal(a.terminal1, 'SELECT app.postal_code_search($1, $2) AS r', ['4106902', 'doutor pédro']))[0].r;
-    expect(byName.find((p) => p.postal_code === code)).toMatchObject({ street: 'Rua Doutor Pedrosa', district: 'Batel' });
+    expect(byName.find((p) => p.postal_code === code)).toMatchObject({ street: 'RUA DOUTOR PEDROSA', district: 'BATEL' });
     expect((await asTerminal(a.terminal1, 'SELECT app.postal_code_search($1, $2) AS r', ['3550308', 'doutor pedro']))[0].r.find((p) => p.postal_code === code)).toBeUndefined();
     expect((await asTerminal(a.terminal1, 'SELECT app.postal_code_search($1, $2) AS r', ['4106902', 'do']))[0].r).toEqual([]);
     expect((await asUser(a.admin, 'SELECT app.postal_code_find($1) AS p', ['00000001']))[0].p).toBeNull();

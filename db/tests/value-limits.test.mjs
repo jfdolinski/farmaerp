@@ -198,7 +198,7 @@ describe('liberação na perda e no ajuste de estoque', () => {
         ['stock.loss', '30.00', '20.00', '30.00', supervisor.id],
         ['stock.loss', '40.00', '20.00', null, a.admin.id],
       ]);
-      expect(rows[0]).toMatchObject({ reason: 'Caixa quebrada', reference_id: movementId, branch_id: a.branch1.id });
+      expect(rows[0]).toMatchObject({ reason: 'CAIXA QUEBRADA', reference_id: movementId, branch_id: a.branch1.id });
     });
   });
 

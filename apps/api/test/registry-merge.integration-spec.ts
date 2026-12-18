@@ -49,12 +49,12 @@ describe('mesclagem de cadastros contra o banco real', () => {
     expect(options.filter((o) => [keep, gone].includes(o.id as string))).toHaveLength(2);
 
     const choice = { kind: 'pricing', keep, remove: [gone] };
-    expect((await call('post', '/admin/registry-merge/preview').send(choice).expect(201)).body).toMatchObject({ kept: name, products: 0 });
-    expect((await call('post', '/admin/registry-merge').send(choice).expect(201)).body).toMatchObject({ kept: name });
+    expect((await call('post', '/admin/registry-merge/preview').send(choice).expect(201)).body).toMatchObject({ kept: name.toUpperCase(), products: 0 });
+    expect((await call('post', '/admin/registry-merge').send(choice).expect(201)).body).toMatchObject({ kept: name.toUpperCase() });
     const after = (await call('get', '/admin/registry-merge/options?tipo=pricing').expect(200)).body as Json[];
     expect(after.some((o) => o.id === gone)).toBe(false);
     const history = (await call('get', '/admin/registry-merge/history').expect(200)).body as Json[];
-    expect(history[0]).toMatchObject({ kind: 'pricing', kept_name: name });
+    expect(history[0]).toMatchObject({ kind: 'pricing', kept_name: name.toUpperCase() });
 
     for (const body of [{ ...choice, kind: 'planeta' }, { ...choice, remove: [] }, { ...choice, remove: [keep] }, { ...choice, keep: 7 }]) {
       expect(codeOf(await call('post', '/admin/registry-merge/preview').send(body).expect(422)), JSON.stringify(body)).toBe('FA300');

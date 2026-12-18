@@ -107,7 +107,7 @@ describe('produtos contra o banco real', () => {
       expect(found.map((row) => row.id)).toEqual([id]);
 
       const product = await detail(id);
-      expect(product.display_name).toBe(displayName);
+      expect(product.display_name).toBe(displayName.toUpperCase());
       expect(Number(product.fraction_quantity)).toBe(2.5);
       expect(product.unit).toBe('FR');
       const wrong = await call('post', '/admin/products').send({ displayName: name(), barcode: gtin(), unit: 'XX' }).expect(422);
@@ -138,8 +138,8 @@ describe('produtos contra o banco real', () => {
 
     it('produto do Catálogo mostra os dados do Catálogo', async () => {
       const product = await detail(SEED_PRODUCT);
-      expect(product.catalog_name).toContain('Dipirona');
-      expect(product.catalog_manufacturer).toBe('Laboratório Demonstração');
+      expect(product.catalog_name).toContain('DIPIRONA');
+      expect(product.catalog_manufacturer).toBe('LABORATÓRIO DEMONSTRAÇÃO');
       expect(product.ncm).toBe('30049099');
     });
 
@@ -150,7 +150,7 @@ describe('produtos contra o banco real', () => {
       expect(result).toMatchObject({ barcodeInternal: true, pricesSkipped: false, rulesSkipped: false });
       const copy = await detail(result.id as string);
       expect(copy).toMatchObject({
-        display_name: displayName,
+        display_name: displayName.toUpperCase(),
         cloned_from_id: SEED_PRODUCT,
         cloned_from_name: source.display_name,
         ms_registration: null,
@@ -181,9 +181,9 @@ describe('produtos contra o banco real', () => {
         .send({ displayName, usesPmc: true, ownManufacturer: 'Marca' })
         .expect(200);
       expect(await detail(id)).toMatchObject({
-        display_name: displayName,
+        display_name: displayName.toUpperCase(),
         uses_pmc: true,
-        own_manufacturer: 'Marca',
+        own_manufacturer: 'MARCA',
       });
     });
 
@@ -281,7 +281,7 @@ describe('produtos contra o banco real', () => {
   describe('Catálogo', () => {
     it('consulta e marca o que já está na loja', async () => {
       const rows = (await call('get', '/admin/catalog?q=dipirona').expect(200)).body as Json[];
-      const seeded = rows.find((row) => row.name.includes('Dipirona')) as Json;
+      const seeded = rows.find((row) => row.name.includes('DIPIRONA')) as Json;
       expect(seeded.product_id).toBe(SEED_PRODUCT);
     });
 
@@ -381,7 +381,7 @@ describe('produtos contra o banco real', () => {
       await call('patch', `/admin/product-categories/${leaf}`).send({ name: newName }).expect(200);
       const { categories, units } = (await call('get', '/admin/product-structure').expect(200)).body as { categories: Json[]; units: Json[] };
       expect(units).toContainEqual({ code: 'KG', name: 'Quilograma', fractional: true });
-      expect(categories.find((row) => row.id === leaf)).toMatchObject({ name: newName, level: 3, parent_id: category });
+      expect(categories.find((row) => row.id === leaf)).toMatchObject({ name: newName.toUpperCase(), level: 3, parent_id: category });
 
       const blocked = await call('post', `/admin/product-categories/${department}/delete`).expect(409);
       expect(codeOf(blocked)).toBe('FA105');
@@ -419,7 +419,7 @@ describe('produtos contra o banco real', () => {
 
       const { prices } = await detail(id);
       expect(prices).toHaveLength(3);
-      expect(prices[1]).toMatchObject({ reason: 'Ação local', author: 'Administrador' });
+      expect(prices[1]).toMatchObject({ reason: 'AÇÃO LOCAL', author: 'ADMINISTRADOR' });
     });
 
     it('histórico de preços numa lista só, com antes e depois e filtro de data', async () => {
@@ -430,8 +430,8 @@ describe('produtos contra o banco real', () => {
       await call('post', `/admin/products/${id}/pmc`).send({ state: 'SP', value: 15 }).expect(201);
       const rows = (await call('get', `/admin/products/${id}/price-history`).expect(200)).body as Json[];
       expect(rows.map((row) => String(row.kind)).sort((x, y) => x.localeCompare(y))).toEqual(['margin', 'pmc', 'price', 'price', 'reference_cost']);
-      expect(rows.find((row) => row.kind === 'price' && row.origin === 'Reajuste')).toMatchObject({
-        place: 'Rede', before_value: '10.00', after_value: '12.00', author: 'Administrador',
+      expect(rows.find((row) => row.kind === 'price' && row.origin === 'REAJUSTE')).toMatchObject({
+        place: 'Rede', before_value: '10.00', after_value: '12.00', author: 'ADMINISTRADOR',
       });
       expect((await call('get', `/admin/products/${id}/price-history?desde=2999-01-01`).expect(200)).body).toEqual([]);
       expect(((await call('get', `/admin/products/${id}/price-history?desde=ontem`).expect(422)).body as Json).code).toBe('FA005');
@@ -501,7 +501,7 @@ describe('produtos contra o banco real', () => {
       expect(await statusOf(id, BRANCH_SUL)).toBe('blocked');
       const { status_events: events } = await detail(id);
       expect(events).toHaveLength(2);
-      expect(events[0]).toMatchObject({ new_status: 'blocked', reason: 'Falta', author: 'Administrador' });
+      expect(events[0]).toMatchObject({ new_status: 'blocked', reason: 'Falta', author: 'ADMINISTRADOR' });
     });
 
     it('sem filial é recusado', async () => {

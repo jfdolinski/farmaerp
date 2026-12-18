@@ -208,6 +208,7 @@ function PixAccounts({
               maxLength={77}
               size={30}
               placeholder="E-mail, CPF/CNPJ, +55 e celular ou chave aleatória"
+              data-keep-case
               value={account.pix_key}
               onChange={(event) => change(index, { pix_key: event.target.value })}
             />

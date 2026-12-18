@@ -19,7 +19,7 @@ const expectCode = async (client, call, code) => {
   await expect(call()).rejects.toSatisfy(hasCode(code));
   await client.query('ROLLBACK TO s');
 };
-const typeId = (name) => types.find((t) => t.name === name).id;
+const typeId = (name) => types.find((t) => t.name === name.toUpperCase()).id;
 const create = (client, changes = {}) =>
   client.query('SELECT app.create_expense($1::jsonb) AS id', [JSON.stringify({
     branch: a.branch1.id, type: typeId('Energia'), supplier: supplier.id, competence: month, amount: 1000,
@@ -127,7 +127,7 @@ describe('créditos tributários', () => {
       expect(after.rows.map((r) => r.expense_id)).toEqual(expect.arrayContaining([first, second]));
       expect(after.rows.map((r) => r.expense_id)).not.toContain(cancelled);
       expect(after.rows.find((r) => r.expense_id === first && r.kind === 'pis')).toMatchObject({
-        month, branch_name: a.branch1.name, type_name: 'Energia', supplier_name: 'COMPANHIA DE ENERGIA DO TESTE', base: 1000, rate: 1.65,
+        month, branch_name: a.branch1.name, type_name: 'ENERGIA', supplier_name: 'COMPANHIA DE ENERGIA DO TESTE', base: 1000, rate: 1.65,
         amount: 16.5, creditable: true, source: 'manual', expense_amount: 1000 });
       const cell = after.months.find((m) => m.month === month && m.branch_id === a.branch2.id && m.kind === 'pis');
       expect(cell.credit).toBeGreaterThanOrEqual(10);

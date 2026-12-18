@@ -89,7 +89,7 @@ beforeAll(async () => {
   });
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: iso(), opening_float: 0 }]]);
@@ -147,7 +147,7 @@ describe('fila de envio para o Flow', () => {
     expect(row.out_payload).toMatchObject({
       id: d.id,
       sale: { code: code.code, total: '20.00', items: [{ description: product.name, quantity: '2' }] },
-      recipient: { name: 'Joana', phone: '41999990000' }, address: 'Rua das Flores, 10 - Centro', note: 'Portão azul',
+      recipient: { name: 'JOANA', phone: '41999990000' }, address: 'RUA DAS FLORES, 10 - CENTRO', note: 'PORTÃO AZUL',
       paid: true, amount_to_collect: '0.00',
     });
     expect(typeof row.out_payload.sale.sold_at).toBe('string');

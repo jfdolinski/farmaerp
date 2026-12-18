@@ -89,8 +89,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [user.id, role.id]);
     return user;
   };
-  operator = await person('Operador de caixa');
-  clerk = await person('Balconista');
+  operator = await person('OPERADOR DE CAIXA');
+  clerk = await person('BALCONISTA');
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: iso(), opening_float: 100 }]]);
 });
@@ -134,11 +134,11 @@ describe('pagar na entrega', () => {
     const before = await expected(session);
     const sold = sale([line(product, 10), line(fee, 5, { line: 2 })], [['cash', 10], ['credit_card', 5]]);
     expect(codes(await push([['sale', sold], ['sale_delivery', {
-      sale_id: sold.id, address: 'Rua das Flores, 10', reference: ' Portão azul ', mode: 'express', fee: '5.00', fee_source: 'flow',
+      sale_id: sold.id, address: 'RUA DAS FLORES, 10', reference: ' PORTÃO AZUL ', mode: 'express', fee: '5.00', fee_source: 'flow',
       payment_on_delivery: true, change_for: '50.00',
     }]]))).toEqual([['applied', null], ['applied', null]]);
     expect(await deliveryOf(sold.id)).toMatchObject({
-      mode: 'express', scheduled_for: null, fee: '5.00', fee_source: 'flow', payment_on_delivery: true, change_for: '50.00', reference: 'Portão azul',
+      mode: 'express', scheduled_for: null, fee: '5.00', fee_source: 'flow', payment_on_delivery: true, change_for: '50.00', reference: 'PORTÃO AZUL',
     });
     expect((await ownerPool.query('SELECT method, on_delivery FROM sale_payment WHERE sale_id = $1 ORDER BY method', [sold.id])).rows)
       .toEqual([{ method: 'cash', on_delivery: true }, { method: 'credit_card', on_delivery: true }]);
@@ -161,7 +161,7 @@ describe('pagar na entrega', () => {
     expect((await expected(session)).pix).toBe(before.pix + 10);
     // Entrega de PDV antigo (sem os campos novos): continua valendo.
     const old = sale([line(product, 10)], [['cash', 10]]);
-    expect(codes(await push([['sale', old], ['sale_delivery', { sale_id: old.id, address: 'Rua B, 2', contact_name: 'Joana', phone: '41999990000', note: null }]])))
+    expect(codes(await push([['sale', old], ['sale_delivery', { sale_id: old.id, address: 'RUA B, 2', contact_name: 'JOANA', phone: '41999990000', note: null }]])))
       .toEqual([['applied', null], ['applied', null]]);
     expect(await deliveryOf(old.id)).toMatchObject({ mode: 'normal', payment_on_delivery: false });
 

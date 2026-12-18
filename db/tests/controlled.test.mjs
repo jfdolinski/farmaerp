@@ -119,8 +119,8 @@ const alertsOf = async (payload) => (await ownerPool.query(
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  pharmacist = await person('Farmacêutico');
+  operator = await person('OPERADOR DE CAIXA');
+  pharmacist = await person('FARMACÊUTICO');
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: new Date().toISOString(), opening_float: 0 }]]);
   b1 = await product('B1');
@@ -155,7 +155,7 @@ describe('venda de controlado', () => {
     const row = (await ownerPool.query('SELECT * FROM controlled_dispensing WHERE sale_id = $1', [payload.id])).rows[0];
     expect(row).toMatchObject({
       status: 'complete', controlled_class: 'B1', batch_id: batchL1, pharmacist_id: pharmacist.id, prescription_type: 'notification_b',
-      prescription_number: 'SP-123456', prescriber_council: 'CRM', buyer_name: 'João Comprador', buyer_document_type: 'rg',
+      prescription_number: 'SP-123456', prescriber_council: 'CRM', buyer_name: 'JOÃO COMPRADOR', buyer_document_type: 'rg',
     });
     expect(Number(row.quantity)).toBe(1);
     expect(await alertsOf(payload)).toEqual([]);
@@ -262,8 +262,8 @@ describe('retaguarda e travas', () => {
   it('lista para quem vê controlados, com o documento mascarado', async () => {
     const list = await readAs(pharmacist, 'SELECT * FROM app.list_controlled_dispensings(NULL, NULL, NULL)');
     expect(list.length).toBeGreaterThan(0);
-    const first = list.find((row) => row.status === 'complete' && row.buyer_name === 'João Comprador');
-    expect(first).toMatchObject({ buyer_document_masked: '*********8-9', batch_number: 'L1', prescriber: 'Dra. Ana Prescritora · CRM 123456/SP', pharmacist_name: pharmacist.name });
+    const first = list.find((row) => row.status === 'complete' && row.buyer_name === 'JOÃO COMPRADOR');
+    expect(first).toMatchObject({ buyer_document_masked: '*********8-9', batch_number: 'L1', prescriber: 'DRA. ANA PRESCRITORA · CRM 123456/SP', pharmacist_name: pharmacist.name });
     expect((await readAs(pharmacist, "SELECT * FROM app.list_controlled_dispensings('pending', NULL, NULL)")).every((row) => row.status === 'pending')).toBe(true);
     expect(await readAs(operator, 'SELECT * FROM app.list_controlled_dispensings(NULL, NULL, NULL)')).toEqual([]);
     expect(await readAs(b.admin, 'SELECT * FROM app.list_controlled_dispensings(NULL, NULL, NULL)')).toEqual([]);

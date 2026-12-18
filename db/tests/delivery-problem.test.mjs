@@ -99,7 +99,7 @@ beforeAll(async () => {
   });
   product = { id };
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: iso(), opening_float: 0 }]]);
@@ -185,21 +185,21 @@ describe('corrigir endereço', () => {
     await expect(corrected(d.deliveryId, 'Rua A, 10, Curitiba, PR', 'x'.repeat(201))).rejects.toSatisfy(hasCode('FA012'));
     await expect(corrected(d.deliveryId, 'Rua A, 10, Curitiba, PR', null, 'talvez')).rejects.toSatisfy(hasCode('FA012'));
     await expect(corrected(d.deliveryId, 'Rua A, 10, Curitiba, PR', null, 'sent', a.admin, a.terminal2)).rejects.toSatisfy(hasCode('FA006'));
-    const address = 'Avenida Fredolin Wolf, 1234, Pilarzinho, Curitiba, PR, 82115-000';
+    const address = 'AVENIDA FREDOLIN WOLF, 1234, PILARZINHO, CURITIBA, PR, 82115-000';
     await corrected(d.deliveryId, `  ${address} `, ' Apto 12. Ref.: Portão azul ');
-    expect(await row(d.deliveryId)).toMatchObject({ address, reference: 'Apto 12. Ref.: Portão azul', problem_code: null, problem_fixed_in: null });
+    expect(await row(d.deliveryId)).toMatchObject({ address, reference: 'APTO 12. REF.: PORTÃO AZUL', problem_code: null, problem_fixed_in: null });
     const detail = await asUser(a.admin, async (c) => (await c.query('SELECT app.sale_delivery_detail($1) AS r', [d.saleId])).rows[0].r);
     expect(detail.address_changes).toEqual([{
-      old_address: 'Avenida Fredolin Wolf - Pilarzinho - Curitiba/PR', new_address: address, outcome: 'sent', by: a.admin.name, at: expect.any(String),
+      old_address: 'AVENIDA FREDOLIN WOLF - PILARZINHO - CURITIBA/PR', new_address: address, outcome: 'sent', by: a.admin.name, at: expect.any(String),
     }]);
-    expect(detail.reference).toBe('Apto 12. Ref.: Portão azul');
+    expect(detail.reference).toBe('APTO 12. REF.: PORTÃO AZUL');
     // A loja já tinha chamado o entregador: guarda o endereço e o resultado.
     await corrected(d.deliveryId, 'Rua B, 20, Curitiba, PR', null, 'already_assigned');
     expect((await row(d.deliveryId)).reference).toBeNull();
     const history = (await ownerPool.query('SELECT outcome, old_reference, new_reference FROM sale_delivery_address_change WHERE sale_delivery_id = $1 ORDER BY created_at', [d.deliveryId])).rows;
     expect(history).toEqual([
-      { outcome: 'sent', old_reference: 'Portão azul', new_reference: 'Apto 12. Ref.: Portão azul' },
-      { outcome: 'already_assigned', old_reference: 'Apto 12. Ref.: Portão azul', new_reference: null },
+      { outcome: 'sent', old_reference: 'PORTÃO AZUL', new_reference: 'APTO 12. REF.: PORTÃO AZUL' },
+      { outcome: 'already_assigned', old_reference: 'APTO 12. REF.: PORTÃO AZUL', new_reference: null },
     ]);
     // O histórico não muda; outro grupo não vê.
     await expect(ownerPool.query("UPDATE sale_delivery_address_change SET outcome = 'sent' WHERE sale_delivery_id = $1", [d.deliveryId]))

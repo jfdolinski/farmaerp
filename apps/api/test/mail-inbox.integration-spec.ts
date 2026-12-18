@@ -337,7 +337,7 @@ describe('leitura da caixa de e-mail da filial', () => {
       const now = new Date();
       for (const delta of [0, 1]) {
         const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + delta, 1)).toISOString().slice(0, 7);
-        const found = ((await call('get', `/admin/expenses?month=${month}&status=all`).expect(200)).body as Json).rows.find((row: Json) => row.description === description);
+        const found = ((await call('get', `/admin/expenses?month=${month}&status=all`).expect(200)).body as Json).rows.find((row: Json) => row.description === description.toUpperCase());
         if (found) return found as Json;
       }
       throw new Error('despesa programada não gerada');

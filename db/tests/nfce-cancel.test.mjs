@@ -97,7 +97,7 @@ beforeAll(async () => {
   const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`]);
   for (const branch of [a.branch1, a.branch2]) {
     await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, branch.id]);
-    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('Gerente'), branch.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('GERENTE'), branch.id]);
   }
   operator = user;
   product = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Produto cancelamento ${randomInt(1e6)}`, barcode: gtin() })]))[0].id;
@@ -139,7 +139,7 @@ describe('cancelamento da NFC-e com a venda', () => {
     const doc = await document(sold.id);
     expect((await push(a.terminal1, 'sale_return', {
       id: uuidV7(), number: randomInt(1, 1e6), cash_session_id: session, sale_id: sold.id, operator_id: operator.id, authorized_by: null,
-      reason: 'Troca', destination: 'cash', returned_at: new Date().toISOString(),
+      reason: 'TROCA', destination: 'cash', returned_at: new Date().toISOString(),
       items: [{ id: uuidV7(), sale_item_id: sold.itemId, quantity: 1, amount: 10 }], total: 10,
     })).status).toBe('applied');
     await expect(asUser(a.admin, "SELECT * FROM app.fiscal_action_context($1, 'cancel')", [doc.id])).rejects.toSatisfy(hasCode('FA749'));
@@ -176,7 +176,7 @@ describe('cancelamento da NFC-e com a venda', () => {
     const sale = (await ownerPool.query('SELECT * FROM sale WHERE id = $1', [id])).rows[0];
     expect(sale.canceled_at).not.toBeNull();
     expect(sale.deleted_at).not.toBeNull();
-    expect([sale.cancel_reason, sale.canceled_by, sale.fiscal_status]).toEqual(['Cliente desistiu da compra no caixa', a.admin.id, 'canceled']);
+    expect([sale.cancel_reason, sale.canceled_by, sale.fiscal_status]).toEqual(['CLIENTE DESISTIU DA COMPRA NO CAIXA', a.admin.id, 'canceled']);
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM sale_payment WHERE sale_id = $1 AND deleted_at IS NULL', [id])).rows[0].n).toBe(0);
     const event = (await ownerPool.query('SELECT * FROM fiscal_event WHERE fiscal_document_id = $1', [doc.id])).rows[0];
     expect(event).toMatchObject({ kind: 'cancellation', protocol: '135260000000888', status_code: '135', requested_by: a.admin.id, xml: EVENT_XML });
@@ -188,11 +188,11 @@ describe('cancelamento da NFC-e com a venda', () => {
     expect((await asUser(a.admin, "SELECT id FROM app.list_sales($1, NULL, NULL, 'normal')", [a.branch1.id])).map((r) => r.id)).not.toContain(id);
     expect((await asUser(a.admin, "SELECT id FROM app.list_sales($1, NULL, NULL, 'canceled')", [a.branch1.id])).map((r) => r.id)).toContain(id);
     const detail = (await asUser(a.admin, 'SELECT app.sale_detail($1) AS d', [id]))[0].d;
-    expect(detail).toMatchObject({ situation: 'canceled', cancel_reason: 'Cliente desistiu da compra no caixa', fiscal_status: 'canceled' });
+    expect(detail).toMatchObject({ situation: 'canceled', cancel_reason: 'CLIENTE DESISTIU DA COMPRA NO CAIXA', fiscal_status: 'canceled' });
     expect(detail.payments.length).toBeGreaterThan(0);
     const audit = (await asUser(a.admin, 'SELECT app.sale_audit($1) AS a', [id]))[0].a;
     expect(audit.map((e) => e.kind)).toEqual(expect.arrayContaining(['sold', 'received', 'nfce_emitted', 'nfce_authorized', 'nfce_canceled', 'canceled']));
-    expect(audit.find((e) => e.kind === 'canceled').data).toMatchObject({ reason: 'Cliente desistiu da compra no caixa', by: a.admin.name });
+    expect(audit.find((e) => e.kind === 'canceled').data).toMatchObject({ reason: 'CLIENTE DESISTIU DA COMPRA NO CAIXA', by: a.admin.name });
     const files = (await asUser(a.admin, 'SELECT app.fiscal_document_files($1) AS f', [doc.id]))[0].f;
     expect(files).toMatchObject({ status: 'canceled', xml: XML, cancellation: { protocol: '135260000000888', xml: EVENT_XML } });
     // De novo: nada muda.
@@ -477,7 +477,7 @@ describe('cancelamento pedido pelo caixa (0069)', () => {
     const doc = await document(sold.id);
     expect((await push(a.terminal1, 'sale_return', {
       id: uuidV7(), number: randomInt(1, 1e6), cash_session_id: session, sale_id: sold.id, operator_id: operator.id, authorized_by: null,
-      reason: 'Troca', destination: 'cash', returned_at: new Date().toISOString(),
+      reason: 'TROCA', destination: 'cash', returned_at: new Date().toISOString(),
       items: [{ id: uuidV7(), sale_item_id: sold.itemId, quantity: 1, amount: 10 }], total: 10,
     })).status).toBe('applied');
     await expect(asTerminal(a.terminal1, 'SELECT * FROM app.terminal_cancel_context($1, $2)', [doc.id, a.admin.id])).rejects.toSatisfy(hasCode('FA749'));

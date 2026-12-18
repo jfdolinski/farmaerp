@@ -120,7 +120,7 @@ describe('excluir a entrada da nota', () => {
   it('nenhum perfil padrão recebe a permissão', async () => {
     const { rows } = await ownerPool.query(
       `SELECT r.name FROM role_permission rp JOIN role r ON r.id = rp.role_id JOIN permission p ON p.id = rp.permission_id
-        WHERE p.code = 'purchases.delete' AND r.economic_group_id = $1 AND r.name <> 'Exclui entrada' AND rp.deleted_at IS NULL`, [a.group.id],
+        WHERE p.code = 'purchases.delete' AND r.economic_group_id = $1 AND r.name <> 'EXCLUI ENTRADA' AND rp.deleted_at IS NULL`, [a.group.id],
     );
     expect(rows).toEqual([]);
   });
@@ -156,7 +156,7 @@ describe('excluir a entrada da nota', () => {
       expect(await averageCost(client, prod.id)).toBe('5.000000');
       expect(await priceAt(client, prod.id)).toBe(19.9);
       const { rows: [gone] } = await client.query('SELECT status, deleted_at, discard_reason FROM purchase_invoice WHERE id = $1', [id]);
-      expect(gone).toMatchObject({ status: 'review', discard_reason: 'Nota lançada na filial errada' });
+      expect(gone).toMatchObject({ status: 'review', discard_reason: 'NOTA LANÇADA NA FILIAL ERRADA' });
       expect(gone.deleted_at).not.toBeNull();
       // O aberto saiu; o com baixa ficou inteiro, guardando a chave.
       expect((await client.query('SELECT deleted_at FROM purchase_payable WHERE id = $1', [second.id])).rows[0].deleted_at).not.toBeNull();

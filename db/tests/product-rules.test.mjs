@@ -87,7 +87,7 @@ beforeAll(async () => {
     await ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb)', [JSON.stringify({
       sourceKey: `fab-${tag()}`, name: `Base ${name}`, manufacturer: name, barcodes: [gtin()],
     })]);
-    return (await ownerPool.query('SELECT id, name FROM catalog_manufacturer WHERE name = $1', [name])).rows[0];
+    return (await ownerPool.query('SELECT id, name FROM catalog_manufacturer WHERE name = upper($1)', [name])).rows[0];
   };
   manufacturer = await make(`Fabricante ${tag()}`);
   otherManufacturer = await make(`Outro fabricante ${tag()}`);
@@ -392,7 +392,7 @@ describe('editar e encerrar', () => {
       expect(await valueOf(client, target.id)).toBe(7);
 
       const { rows } = await client.query('SELECT * FROM app.list_product_rules(true) WHERE id = ANY ($1)', [[old, fresh]]);
-      expect(rows.find((row) => row.id === old)).toMatchObject({ state: 'ended', value: '5.0000', reason: 'Inicial', author: a.admin.name });
+      expect(rows.find((row) => row.id === old)).toMatchObject({ state: 'ended', value: '5.0000', reason: 'INICIAL', author: a.admin.name });
       expect(rows.find((row) => row.id === fresh)).toMatchObject({ state: 'active', value: '7.0000', level: 'department' });
     });
   });

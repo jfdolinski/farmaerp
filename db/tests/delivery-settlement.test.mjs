@@ -98,7 +98,7 @@ beforeAll(async () => {
   });
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   for (const branch of [a.branch1, a.branch2]) await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, branch.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   // Segundo caixa da mesma loja.
   caixa2 = (await ownerPool.query(
@@ -161,7 +161,7 @@ describe('baixa em outro turno', () => {
     const s3 = await openSession(a.terminal1);
     await expect(claim(a.terminal1, d.id, s3)).rejects.toSatisfy(hasCode('FA685'));
     expect(codes(await settle(a.terminal1, d.id, s3, [{ method: 'cash', amount: '23.00' }]))).toEqual([['conflict', 'FA685']]);
-    expect((await list(caixa2)).deliveries.find((x) => x.id === d.id)).toMatchObject({ settle_session_id: s2, settle_terminal: 'Caixa 2', sale_session_open: false });
+    expect((await list(caixa2)).deliveries.find((x) => x.id === d.id)).toMatchObject({ settle_session_id: s2, settle_terminal: 'CAIXA 2', sale_session_open: false });
     expect(codes(await settle(caixa2, d.id, s2, [{ method: 'cash', amount: '23.00' }]))).toEqual([['applied', null]]);
     expect(await expected(s2)).toEqual({ ...start2, cash: start2.cash + 77 + 23 });
     // Baixada: não inicia de novo; outro turno não conclui.

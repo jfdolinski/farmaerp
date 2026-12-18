@@ -96,7 +96,7 @@ describe('baixa dos títulos a pagar', () => {
       const partial = await pay(client, first.id, { paidOn: dayOffset(-1), principal: 20, interest: 1.5, discount: 0.5, method: 'pix', note: ' boleto 1 ' });
       expect(await payable(client, first.id)).toMatchObject({ status: 'partial', paid_principal: '20.00', paid_at: null });
       const row = (await client.query('SELECT * FROM purchase_payable_payment WHERE id = $1', [partial])).rows[0];
-      expect(row).toMatchObject({ principal: '20.00', interest: '1.50', discount: '0.50', paid_amount: '21.00', method: 'pix', note: 'boleto 1', paid_by: a.admin.id });
+      expect(row).toMatchObject({ principal: '20.00', interest: '1.50', discount: '0.50', paid_amount: '21.00', method: 'pix', note: 'BOLETO 1', paid_by: a.admin.id });
       // Mais que o saldo não pode.
       await expectCode(client, () => pay(client, first.id, { paidOn: today, principal: 40.01, method: 'pix' }), 'FA659');
       await pay(client, first.id, { paidOn: today, principal: 40, method: 'boleto' });
@@ -111,7 +111,7 @@ describe('baixa dos títulos a pagar', () => {
       expect(await payable(client, first.id)).toMatchObject({ status: 'partial', paid_principal: '40.00', paid_at: null });
       await expectCode(client, () => client.query('SELECT app.reverse_payable_payment($1, $2)', [partial, 'De novo, por engano']), 'FA660');
       const reversed = (await client.query('SELECT reversed_by, reversal_reason FROM purchase_payable_payment WHERE id = $1', [partial])).rows[0];
-      expect(reversed).toEqual({ reversed_by: a.admin.id, reversal_reason: 'Pago em duplicidade' });
+      expect(reversed).toEqual({ reversed_by: a.admin.id, reversal_reason: 'PAGO EM DUPLICIDADE' });
     });
   });
 

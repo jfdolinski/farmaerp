@@ -108,9 +108,13 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
   const showInactive = inativos === "1";
   const kind = PRODUCT_KINDS.find((k) => k.value === tipo)?.value ?? "";
   const curve = CURVE_FILTERS.find((option) => option.value === curva)?.value ?? "";
-  const products = await apiFetch<ProductRow[]>(
-    `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}${curve ? `&curva=${curve}` : ""}`,
-  );
+  // A tela abre vazia: a lista só vem depois de uma busca (o botão Buscar ou um filtro na URL).
+  const searched = typeof q === "string" || showInactive || kind !== "" || curve !== "";
+  const products: Awaited<ReturnType<typeof apiFetch<ProductRow[]>>> = searched
+    ? await apiFetch<ProductRow[]>(
+        `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}${curve ? `&curva=${curve}` : ""}`,
+      )
+    : { ok: true, data: [] };
   if (!products.ok) redirectIfNeeded(products.error, "/produtos");
 
   return (
@@ -167,7 +171,10 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
           <button type="submit">Buscar</button>
         </form>
         {!products.ok && <ErrorNotice error={products.error} />}
-        {products.ok && products.data.length === 0 && (
+        {!searched && (
+          <p className={styles.hint}>Busque pelo nome, código ou código de barras para ver os produtos.</p>
+        )}
+        {searched && products.ok && products.data.length === 0 && (
           <p className={styles.hint}>
             {query || kind || curve ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
           </p>

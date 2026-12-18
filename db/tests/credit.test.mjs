@@ -135,8 +135,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador crediário ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente crediário ${tag()}`, 'Gerente');
+  operator = await person(`Operador crediário ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente crediário ${tag()}`, 'GERENTE');
   let base = '';
   for (let i = 0; i < 12; i += 1) base += String(randomInt(10));
   const check = [...base].reverse().reduce((sum, c, i) => sum + Number(c) * (i % 2 === 0 ? 3 : 1), 0);
@@ -232,7 +232,7 @@ describe('crediário na retaguarda', () => {
     await expect(call(manager, 'SELECT app.set_dependent_credit($1, true)', [dependentId])).rejects.toSatisfy(hasCode('FA834'));
     await openAccount(customerId);
     await call(manager, 'SELECT app.set_dependent_credit($1, true)', [dependentId]);
-    expect((await detail(customerId)).dependents).toEqual([{ id: dependentId, name: 'Filha', relationship: 'child', credit_allowed: true }]);
+    expect((await detail(customerId)).dependents).toEqual([{ id: dependentId, name: 'FILHA', relationship: 'child', credit_allowed: true }]);
   });
 
   it('parâmetros da filial: só quem define o crediário; dentro dos limites da lei', async () => {
@@ -487,7 +487,7 @@ describe('venda e recebimento vindos do PDV', () => {
     const released = await sell(100, { supervisor_id: manager.id, reason: 'Cliente conhecido' });
     expect(await releaseAlert(released.payload.id)).toEqual([]);
     const row = (await ownerPool.query('SELECT * FROM supervisor_release WHERE reference_id = $1', [released.payload.payments[0].id])).rows[0];
-    expect(row).toMatchObject({ action: 'sales.store_credit', requested_by: operator.id, released_by: manager.id, reason: 'Cliente conhecido' });
+    expect(row).toMatchObject({ action: 'sales.store_credit', requested_by: operator.id, released_by: manager.id, reason: 'CLIENTE CONHECIDO' });
     const tooMuch = await sell(600, { supervisor_id: manager.id });
     expect(await releaseAlert(tooMuch.payload.id)).toEqual([{ amount: 600, operator_limit: 0, released_by: manager.id, releaser_limit: 500 }]);
     const self = await sell(50, { supervisor_id: operator.id });
@@ -635,7 +635,7 @@ describe('painel: crediário e cashback', () => {
     )).rows[0].s;
     expect(money(after.weeks.reduce((sum, w) => sum + w.amount, 0) - before.weeks.reduce((sum, w) => sum + w.amount, 0))).toBe(money(inWindow - 10));
     const row = after.late.find((r) => r.customer_id === late);
-    expect(row).toMatchObject({ overdue: 30, installments: 1, oldest_due: due, name: expect.stringContaining('Cliente crediário') });
+    expect(row).toMatchObject({ overdue: 30, installments: 1, oldest_due: due, name: expect.stringContaining('CLIENTE CREDIÁRIO') });
     expect(row.document).toMatch(/^\d{3}\.\*{3}\.\*{3}-\d{2}$/);
 
     // Cashback: lote ganho hoje (R$ 5) e uso confirmado (R$ 2) do cliente em dia.

@@ -82,7 +82,7 @@ describe('plataforma contra o banco real', () => {
     expect(created).toMatchObject({ groupId: expect.any(String), branchId: expect.any(String), temporaryPassword: expect.any(String) });
     expect((await call('post', '/platform/tenants', sessions.get(ADMIN)!).send(body).expect(409)).body).toMatchObject({ code: 'FA213' });
     const tenants = (await call('get', '/platform/tenants', sessions.get(ADMIN)!).expect(200)).body as Json[];
-    expect(tenants.find((t) => t.group_id === created.groupId)).toMatchObject({ name: body.groupName, branch_count: 1, user_count: 1, admin_email: email });
+    expect(tenants.find((t) => t.group_id === created.groupId)).toMatchObject({ name: body.groupName.toUpperCase(), branch_count: 1, user_count: 1, admin_email: email });
 
     // O administrador novo entra com a senha temporária, troca e só vê o que é dele.
     const first = await login(email, created.temporaryPassword as string);
@@ -112,7 +112,7 @@ describe('plataforma contra o banco real', () => {
     await call('post', `/platform/access/${created.groupId}`, admin).expect(200);
 
     const me = (await call('get', '/auth/me', admin).expect(200)).body as Json;
-    expect(me).toMatchObject({ userId: created.adminId, name: own.name, platformAdmin: false, viewing: { groupName: expect.stringContaining('Vista') } });
+    expect(me).toMatchObject({ userId: created.adminId, name: own.name, platformAdmin: false, viewing: { groupName: expect.stringContaining('VISTA') } });
     // As telas mostram só o cliente; a Plataforma fica fora até sair.
     expect(((await call('get', '/admin/structure', admin).expect(200)).body.branches as Json[]).map((b) => b.id)).toEqual([created.branchId]);
     expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.email)).toEqual([email]);
@@ -143,9 +143,9 @@ describe('plataforma contra o banco real', () => {
     await call('post', `/platform/access/${created.groupId}`, admin).send({ change: true, reason: 'Configuração inicial' }).expect(200);
     const acting = (await call('get', '/auth/me', admin).expect(200)).body as Json;
     expect(acting).toMatchObject({ platformAdmin: false, viewing: { canChange: true } });
-    await call('post', '/admin/users', admin).send({ name: 'Balconista' }).expect(201);
+    await call('post', '/admin/users', admin).send({ name: 'BALCONISTA' }).expect(201);
     // O usuário da plataforma não aparece na lista do cliente.
-    expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.name).sort()).toEqual(['Balconista', 'Dono']);
+    expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.name).sort()).toEqual(['BALCONISTA', 'DONO']);
     const blocked = async (path: string) => (await call('post', path, admin).send({}).expect(403)).body.code as string;
     for (const path of ['purchase-returns/x/nfe', 'stock-transfers/x/nfe', 'central-nfe/x/cancel', 'fiscal-documents/voids', 'fiscal-documents/x/consult',
       'fiscal-documents/x/resend', 'fiscal-documents/x/cancel', 'fiscal-documents/x/dismiss', 'nfe-corrections/sale/x', 'purchase-summaries/x/awareness',

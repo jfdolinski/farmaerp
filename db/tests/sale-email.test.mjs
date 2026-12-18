@@ -119,7 +119,7 @@ beforeAll(async () => {
   const roleOf = async (name) => (await ownerPool.query('SELECT id FROM role WHERE economic_group_id = $1 AND name = $2', [a.group.id, name])).rows[0].id;
   const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`]);
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
-  await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('Operador de caixa'), a.branch1.id]);
+  await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('OPERADOR DE CAIXA'), a.branch1.id]);
   operator = user;
   product = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Produto e-mail ${randomInt(1e6)}`, barcode: gtin() })]))[0].id;
   await asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 10, NULL)', [product]);
@@ -222,7 +222,7 @@ describe('rotina de envio', () => {
       from_address: 'loja@farmacia.test', smtp_host: 'smtp.farmacia.test', smtp_port: 587, encrypted_password: Buffer.alloc(40, 4),
     });
     expect(mine.subject).toMatch(/^Sua compra na .+ - NFC-e nº \d+$/);
-    expect(mine.body).toMatch(/^Olá, Maria\./);
+    expect(mine.body).toMatch(/^Olá, MARIA\./);
     expect(mine.body).toContain(`Chave de acesso: ${doc.access_key}`);
     expect(mine.body).toContain('Para não receber mais, é só pedir na loja.');
     // Pego: não sai de novo antes da hora.

@@ -107,9 +107,9 @@ describe('clientes contra o banco real', () => {
     expect(again).toEqual({ id: null, changed: false });
 
     const detail = (await call('get', `/admin/customers/${id}`).expect(200)).body as Json;
-    expect(detail).toMatchObject({ name: 'Cliente Editado', email: 'a@b.com', state: 'SP' });
-    expect(detail.dependents[0]).toMatchObject({ name: 'Filha', relationship: 'child', birth_date: '2015-01-01' });
-    expect(detail.consents.find((row: Json) => row.purpose === 'cashback')).toMatchObject({ granted: true, author: 'Administrador' });
+    expect(detail).toMatchObject({ name: 'CLIENTE EDITADO', email: 'a@b.com', state: 'SP' });
+    expect(detail.dependents[0]).toMatchObject({ name: 'FILHA', relationship: 'child', birth_date: '2015-01-01' });
+    expect(detail.consents.find((row: Json) => row.purpose === 'cashback')).toMatchObject({ granted: true, author: 'ADMINISTRADOR' });
     expect(detail.consent_history).toHaveLength(1);
   });
 
@@ -161,7 +161,7 @@ describe('clientes contra o banco real', () => {
         .expect(201);
       const detail = (await call('get', `/admin/customers/${id}`).expect(200)).body as Json;
       expect(detail.agreements).toEqual([
-        expect.objectContaining({ agreement_name: name, registration: 'M-77', credit_limit: '350.50' }),
+        expect.objectContaining({ agreement_name: name.toUpperCase(), registration: 'M-77', credit_limit: '350.50' }),
       ]);
       const list = (await call('get', '/admin/agreements').expect(200)).body as Json[];
       expect(list.find((row) => row.id === agreement.id)).toMatchObject({ customers: 1 });

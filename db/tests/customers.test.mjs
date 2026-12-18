@@ -92,7 +92,7 @@ describe('cadastro', () => {
       const { rows: [row] } = await client.query('SELECT * FROM v_customer WHERE id = $1', [id]);
       expect(Number(row.code)).toBeGreaterThan(0);
       expect(row).toMatchObject({
-        document, name: 'Maria', phone: '11987654321', email: 'maria@exemplo.com',
+        document, name: 'MARIA', phone: '11987654321', email: 'maria@exemplo.com',
         postal_code: '01310100', state: 'SP', person_type: 'individual', updated_by: a.admin.id,
       });
     });
@@ -144,7 +144,7 @@ describe('cadastro', () => {
       const fixed = cpf();
       await client.query('SELECT app.update_customer($1, $2::jsonb)', [id, JSON.stringify({ document: fixed, name: 'Corrigido' })]);
       const { rows } = await client.query('SELECT document, name, version FROM customer WHERE id = $1', [id]);
-      expect(rows[0]).toMatchObject({ document: fixed, name: 'Corrigido', version: '2' });
+      expect(rows[0]).toMatchObject({ document: fixed, name: 'CORRIGIDO', version: '2' });
       await expect(client.query(`UPDATE customer SET person_type = 'company' WHERE id = $1`, [id])).rejects.toSatisfy(hasCode('FA104'));
     });
   });
@@ -169,7 +169,7 @@ describe('dependentes', () => {
       await client.query('SELECT app.remove_customer_dependent($1)', [id]);
       expect((await client.query('SELECT 1 FROM v_customer_dependent WHERE customer_id = $1', [customer])).rows).toEqual([]);
       const { rows } = await client.query('SELECT name, deleted_at IS NOT NULL AS gone FROM customer_dependent WHERE id = $1', [id]);
-      expect(rows).toEqual([{ name: 'Filho Corrigido', gone: true }]);
+      expect(rows).toEqual([{ name: 'FILHO CORRIGIDO', gone: true }]);
     });
   });
 
@@ -204,7 +204,7 @@ describe('dependentes', () => {
   ])('recusa %s', async (_label, data, code) => {
     await asUser(a.admin.id, async (client) => {
       const customer = await create(client);
-      await expect(client.query('SELECT app.add_customer_dependent($1, $2::jsonb)', [customer, JSON.stringify({ name: 'Dep', relationship: 'child', ...data })])).rejects.toSatisfy(hasCode(code));
+      await expect(client.query('SELECT app.add_customer_dependent($1, $2::jsonb)', [customer, JSON.stringify({ name: 'DEP', relationship: 'child', ...data })])).rejects.toSatisfy(hasCode(code));
     });
   });
 
@@ -222,7 +222,7 @@ describe('dependentes', () => {
       }
     })();
     await asUser(a.admin.id, async (client) => {
-      await expect(client.query('SELECT app.add_customer_dependent($1, $2::jsonb)', [other, JSON.stringify({ name: 'Dep', relationship: 'child' })])).rejects.toSatisfy(hasCode('FA004'));
+      await expect(client.query('SELECT app.add_customer_dependent($1, $2::jsonb)', [other, JSON.stringify({ name: 'DEP', relationship: 'child' })])).rejects.toSatisfy(hasCode('FA004'));
     });
   });
 });

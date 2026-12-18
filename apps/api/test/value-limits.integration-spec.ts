@@ -97,7 +97,7 @@ describe('limites e liberação de supervisor contra o banco real', () => {
   it('a auditoria mostra quem pediu, quem liberou, o valor e o motivo', async () => {
     const rows = (await call('get', '/admin/supervisor-releases?action=stock.loss', MANAGER).expect(200)).body as Json[];
     expect(rows[0]).toMatchObject({
-      action: 'stock.loss', value: '31.50', requester_limit: '20.00', releaser_limit: null, reason: 'Caixa amassada', branch_name: 'Loja Centro',
+      action: 'stock.loss', value: '31.50', requester_limit: '20.00', releaser_limit: null, reason: 'CAIXA AMASSADA', branch_name: 'LOJA CENTRO',
     });
     expect(rows[0].released_by_name).toBeTruthy();
     expect(rows[0].requested_by_name).not.toBe(rows[0].released_by_name);

@@ -197,8 +197,8 @@ describe('entregas para o Flow contra o banco real', () => {
     expect(sent).toMatchObject({
       method: 'POST', path: '/api/erp/v1/deliveries', auth: `Bearer ${KEY}`,
       body: {
-        id: deliveryId, sale: { total: '25.80', items: [{ quantity: '2' }] }, recipient: { name: 'Cliente Teste', phone: '41999990000' },
-        address: 'Rua Exemplo, 100 - Centro', note: 'Tocar a campainha', paid: true, amount_to_collect: '0.00',
+        id: deliveryId, sale: { total: '25.80', items: [{ quantity: '2' }] }, recipient: { name: 'CLIENTE TESTE', phone: '41999990000' },
+        address: 'RUA EXEMPLO, 100 - CENTRO', note: 'TOCAR A CAMPAINHA', paid: true, amount_to_collect: '0.00',
         mode: 'normal', fee: '0.00', payment: { on_delivery: false, methods: [], change_out: '0.00' },
       },
     });
@@ -455,7 +455,7 @@ describe('entregas para o Flow contra o banco real', () => {
     const call = received.slice(before).find((r) => r.path.endsWith('/address'))!;
     expect(call).toMatchObject({ method: 'POST', path: `/api/erp/v1/deliveries/${flowId}/address`, auth: `Bearer ${KEY}`, cnpj: '11222333000181', body: { address } });
     const shown = await detail(saleId);
-    expect(shown).toMatchObject({ address, reference: 'Apto 12. Ref.: Portão azul', problem: null });
+    expect(shown).toMatchObject({ address: address.toUpperCase(), reference: 'APTO 12. REF.: PORTÃO AZUL', problem: null });
     expect((shown.address_changes as Json[]).map((c) => c.outcome)).toEqual(['sent']);
     // Sem problema a corrigir: recusa sem chamar o Flow.
     expect(codeOf(await terminal({ address }).expect(409))).toBe('FA011');
@@ -552,7 +552,7 @@ describe('entregas para o Flow contra o banco real', () => {
     await service.sendDue();
     // Vai com o pagamento combinado e o troco que o entregador leva.
     expect(received.slice(before).find((r) => r.body?.id === deliveryId)!.body).toMatchObject({
-      paid: false, amount_to_collect: '30.00', mode: 'express', reference: 'Casa azul',
+      paid: false, amount_to_collect: '30.00', mode: 'express', reference: 'CASA AZUL',
       payment: { on_delivery: true, change_for: '50.00', change_out: '30.00', methods: [{ method: 'cash', amount: '20.00' }, { method: 'debit_card', amount: '10.00' }] },
     });
     // Sem nota autorizada, nada a avisar.
@@ -591,9 +591,9 @@ describe('entregas para o Flow contra o banco real', () => {
     const at = new Date().toISOString();
     expect((await hook({ event: 'delivery.status', delivery_id: deliveryId, status: 'assigned', at, route: { code: ' R-7 ', driver: 'Carlos' } }).expect(200)).body)
       .toEqual({ status: 'ok' });
-    expect(await detail(saleId)).toMatchObject({ flow_status: 'assigned', route_code: 'R-7', driver_name: 'Carlos' });
+    expect(await detail(saleId)).toMatchObject({ flow_status: 'assigned', route_code: 'R-7', driver_name: 'CARLOS' });
     const list = (await request(server()).get('/terminals/deliveries').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`).expect(200)).body as Json;
-    expect((list.deliveries as Json[]).find((d) => d.id === deliveryId)).toMatchObject({ route_code: 'R-7', driver_name: 'Carlos' });
+    expect((list.deliveries as Json[]).find((d) => d.id === deliveryId)).toMatchObject({ route_code: 'R-7', driver_name: 'CARLOS' });
     for (const route of [['R-7'], 'R-7', { code: 7 }, { driver: 'x'.repeat(121) }, { code: 'R'.repeat(41) }]) {
       expect(codeOf(await hook({ event: 'delivery.status', delivery_id: deliveryId, status: 'assigned', at, route }).expect(400))).toBe('FA675');
     }
@@ -697,8 +697,8 @@ describe('entregas para o Flow contra o banco real', () => {
     it('updated_since: só o que mudou a partir da hora, com updated_at e previous_price, em páginas', async () => {
       const all = ((await products().expect(200)).body as Json).products as Json[];
       // Os três criados acima só têm o preço da rede; o primeiro e o segundo mudam depois da hora.
-      const own = all.filter((p) => (p.name as string).startsWith('Produto Flow '));
-      const untouched = all.filter((p) => !(p.name as string).startsWith('Produto Flow '));
+      const own = all.filter((p) => (p.name as string).startsWith('PRODUTO FLOW '));
+      const untouched = all.filter((p) => !(p.name as string).startsWith('PRODUTO FLOW '));
       expect(own).toHaveLength(3);
       expect(untouched.length).toBeGreaterThan(0);
       const [{ t: cutoff }] = await asMigrator<{ t: string }>(`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS t`, []);
@@ -765,9 +765,9 @@ describe('entregas para o Flow contra o banco real', () => {
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.body).toEqual({
         customer: {
-          code: customer.code, name: 'Cliente Flow', email: 'cliente@flow.test',
+          code: customer.code, name: 'CLIENTE FLOW', email: 'cliente@flow.test',
           phones: [{ number: '43999990000', label: 'mobile', whatsapp: true }],
-          addresses: [{ label: 'home', postal_code: '86160000', street: 'Rua A', number: '50', complement: null, district: 'Centro', city: 'Porecatu', state: 'PR', reference: null }],
+          addresses: [{ label: 'home', postal_code: '86160000', street: 'RUA A', number: '50', complement: null, district: 'CENTRO', city: 'PORECATU', state: 'PR', reference: null }],
         },
       });
       expect((await lookup({ document: cpf() }).expect(200)).body).toEqual({ customer: null });

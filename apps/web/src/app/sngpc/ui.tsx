@@ -466,7 +466,7 @@ export function CredentialForm({ branchId, registeredAt }: { branchId: string; r
         <input type="hidden" name="branchId" value={branchId} />
         <label>
           Usuário do SNGPC
-          <input name="username" required maxLength={100} autoComplete="off" />
+          <input data-keep-case name="username" required maxLength={100} autoComplete="off" />
         </label>
         <label>
           Senha do SNGPC

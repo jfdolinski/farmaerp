@@ -50,7 +50,7 @@ describe('profissionais da saúde contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/health-professionals').send([]).expect(422))).toBe('FA005');
 
     const found = (await call('get', `/admin/health-professionals?busca=${number}`).expect(200)).body as Json[];
-    expect(found).toEqual([expect.objectContaining({ id, name: data.name, state: 'SP', active: true, can_manage: true })]);
+    expect(found).toEqual([expect.objectContaining({ id, name: data.name.toUpperCase(), state: 'SP', active: true, can_manage: true })]);
 
     await call('put', `/admin/health-professionals/${id}`).send({ ...data, active: false }).expect(200);
     expect((await call('get', `/admin/health-professionals?busca=${number}`).expect(200)).body).toEqual([]);

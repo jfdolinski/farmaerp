@@ -130,9 +130,9 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(roleName), a.branch1.id]);
     return user;
   };
-  operator = await person('Gerente');
-  pharmacist = await person('Farmacêutico');
-  clerk = await person('Balconista');
+  operator = await person('GERENTE');
+  pharmacist = await person('FARMACÊUTICO');
+  clerk = await person('BALCONISTA');
   const barcode = gtin();
   product = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Produto efeitos ${tag()}`, barcode })]))[0].id;
   await asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 10, NULL)', [product]);

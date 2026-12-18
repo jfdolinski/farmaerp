@@ -68,7 +68,7 @@ const adjust = (client, id, data) => client.query('SELECT app.set_payable_adjust
 const list = (client, filters = {}) => client.query('SELECT app.payables($1::jsonb) AS x', [JSON.stringify(filters)]).then((r) => r.rows[0].x);
 const typeId = (name) => types.find((t) => t.name === name).id;
 const createExpense = (client, changes = {}) => client.query('SELECT app.create_expense($1::jsonb) AS id', [JSON.stringify({
-  branch: a.branch1.id, type: typeId('Energia'), supplier: supplier.id, competence: today.slice(0, 7), amount: 300,
+  branch: a.branch1.id, type: typeId('ENERGIA'), supplier: supplier.id, competence: today.slice(0, 7), amount: 300,
   installments: [{ dueDate: dayOffset(5), amount: 300 }], ...changes,
 })]).then((r) => r.rows[0].id);
 // Roda agora as conferências do fim da transação (os testes desfazem tudo, sem COMMIT).
@@ -206,12 +206,12 @@ describe('ajuste depois do lançamento', () => {
       await adjust(client, title.id, { surcharge: '1.20' });
       const history = (await client.query('SELECT * FROM purchase_payable_adjustment WHERE payable_id = $1 ORDER BY created_at, id', [title.id])).rows;
       expect(history.map((h) => [h.previous_discount, h.previous_surcharge, h.previous_bank_fee, h.discount, h.surcharge, h.bank_fee, h.reason, h.user_id])).toEqual([
-        ['0.00', '0.00', '0.00', '3.00', '0.00', '2.50', 'boleto com taxa', a.admin.id],
+        ['0.00', '0.00', '0.00', '3.00', '0.00', '2.50', 'BOLETO COM TAXA', a.admin.id],
         ['3.00', '0.00', '2.50', '0.00', '1.20', '0.00', null, a.admin.id],
       ]);
       const row = (await list(client, { status: 'all' })).rows.find((r) => r.id === title.id);
       expect(row).toMatchObject({ amount_due: 101.2, balance: 101.2 });
-      expect(row.adjustments.map((h) => [h.discount, h.surcharge, h.bank_fee, h.reason])).toEqual([[3, 0, 2.5, 'boleto com taxa'], [0, 1.2, 0, null]]);
+      expect(row.adjustments.map((h) => [h.discount, h.surcharge, h.bank_fee, h.reason])).toEqual([[3, 0, 2.5, 'BOLETO COM TAXA'], [0, 1.2, 0, null]]);
       expect(row.adjustments[0].user_name).toBe(a.admin.name);
     });
   });

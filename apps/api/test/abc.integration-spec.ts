@@ -47,7 +47,7 @@ describe('curva ABC contra o banco real', () => {
 
   it('parâmetros com os padrões; quem cadastra clientes troca; valores errados recusam', async () => {
     const before = ((await call('get', '/admin/abc/settings').expect(200)).body as Json[]).find((row) => row.branch_id === BRANCH_CENTRO);
-    expect(before).toMatchObject({ branch_name: 'Loja Centro', can_manage: true });
+    expect(before).toMatchObject({ branch_name: 'LOJA CENTRO', can_manage: true });
     const data = { periodDays: 180, aMinSales: 12, bMinSales: 4, aIntervalDays: 7, bIntervalDays: 15, cIntervalDays: 30 };
     expect(codeOf(await call('put', `/admin/abc/settings/${BRANCH_CENTRO}`).send({ ...data, aMinSales: '12' }).expect(422))).toBe('FA005');
     expect(codeOf(await call('put', `/admin/abc/settings/${BRANCH_CENTRO}`).send({ ...data, bMinSales: 20 }).expect(422))).toBe('FA761');

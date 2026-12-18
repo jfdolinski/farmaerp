@@ -205,6 +205,7 @@ export function Composer({ enabled, hint, text, onText, onSendText, onSendFile, 
       <label className={look.field}>
         <span className={look.srOnly}>Resposta (Enter envia, Shift+Enter quebra a linha)</span>
         <textarea
+          data-keep-case
           ref={area}
           rows={2}
           value={text}

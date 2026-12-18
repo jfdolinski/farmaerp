@@ -121,8 +121,8 @@ const saveGroup = (actor, id, name) => committed(actor, (client) => client.query
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  manager = await person('Gerente');
+  operator = await person('OPERADOR DE CAIXA');
+  manager = await person('GERENTE');
 });
 afterAll(closePools);
 
@@ -351,7 +351,7 @@ describe('venda com desconto automático (conferência na central)', () => {
     const used = (await ownerPool.query('SELECT discount_rule_id, amount::float FROM sale_item_discount WHERE sale_item_id = $1', [right.items[0].id])).rows;
     expect(used).toEqual([{ discount_rule_id: tenPercent, amount: 2 }]);
     const detail = (await readAs(a.admin, 'SELECT app.sale_detail($1) AS d', [right.id]))[0].d;
-    expect(detail.items[0]).toMatchObject({ auto_discount: 2, discount_rules: [{ rule_id: tenPercent, name: 'Produto 10%', amount: 2 }] });
+    expect(detail.items[0]).toMatchObject({ auto_discount: 2, discount_rules: [{ rule_id: tenPercent, name: 'PRODUTO 10%', amount: 2 }] });
 
     // PIX 5% só com a venda toda em PIX: em dinheiro, o PDV não podia ter dado.
     const wrong = sale([{ product: item, quantity: 2, auto: 3, rules: [{ rule_id: tenPercent, amount: 2 }, { rule_id: pix, amount: 1 }] }]);
@@ -452,7 +452,7 @@ describe('importação de promoções por planilha', () => {
     const [saved] = await promos(item.id);
     expect(saved).toMatchObject({ kind: 'promotion', level: 'product', branch_id: null, stacking: 'exclusive', percent: null });
     expect(Number(saved.promo_price)).toBe(7.5);
-    expect(saved.name).toMatch(/^Promoção Produto /);
+    expect(saved.name).toMatch(/^PROMOÇÃO PRODUTO /);
     const brt = (value) => new Date(new Date(value).getTime() - 3 * 3600_000).toISOString();
     expect(brt(saved.valid_from)).toBe(`${day(0)}T00:00:00.000Z`);
     expect(brt(saved.valid_to)).toBe(`${day(11)}T00:00:00.000Z`);
@@ -566,13 +566,13 @@ describe('novo desconto por produto em lote (retaguarda)', () => {
     ]);
     expect(result).toEqual({ created: 2, errors: [] });
     const [one] = await rulesOf(first.id);
-    expect(one).toMatchObject({ name: 'Promoção de dezembro', kind: 'promotion', level: 'product', branch_id: null, stacking: 'exclusive', promo_price: null, reason: null });
+    expect(one).toMatchObject({ name: 'PROMOÇÃO DE DEZEMBRO', kind: 'promotion', level: 'product', branch_id: null, stacking: 'exclusive', promo_price: null, reason: null });
     expect(Number(one.percent)).toBe(15);
     const brt = (value) => new Date(new Date(value).getTime() - 3 * 3600_000).toISOString();
     expect(brt(one.valid_from)).toBe(`${day(0)}T00:00:00.000Z`);
     expect(brt(one.valid_to)).toBe(`${day(11)}T00:00:00.000Z`);
     const [two] = await rulesOf(second.id);
-    expect(two).toMatchObject({ branch_id: a.branch1.id, stacking: 'cumulative', percent: null, reason: 'Ponta de gôndola' });
+    expect(two).toMatchObject({ branch_id: a.branch1.id, stacking: 'cumulative', percent: null, reason: 'PONTA DE GÔNDOLA' });
     expect(Number(two.promo_price)).toBe(7.5);
   });
 
@@ -614,7 +614,7 @@ describe('grade de descontos (retaguarda)', () => {
     const item = await product();
     const mark = tag();
     const level = async (n, parent, name) => (await ownerPool.query('INSERT INTO product_category (economic_group_id, level, parent_id, name) VALUES ($1, $2, $3, $4) RETURNING id', [a.group.id, n, parent, name])).rows[0].id;
-    const sub = { department: `Depto ${mark}`, category: `Categoria ${mark}`, name: `Subcategoria ${mark}` };
+    const sub = { department: `DEPTO ${mark.toUpperCase()}`, category: `CATEGORIA ${mark.toUpperCase()}`, name: `SUBCATEGORIA ${mark.toUpperCase()}` };
     sub.id = await level(3, await level(2, await level(1, null, sub.department), sub.category), sub.name);
     await ownerPool.query('UPDATE product SET catalog_product_id = NULL, own_ncm = $2, own_manufacturer = $3, category_id = $4 WHERE id = $1',
       [item.id, '30049099', `Laboratório Ácme ${mark}`, sub.id]);
@@ -628,7 +628,7 @@ describe('grade de descontos (retaguarda)', () => {
     expect(all).toMatchObject({ total: 3, page: 1, page_size: 50 });
     expect(all.rows.find((r) => r.id === onProduct)).toMatchObject({
       status: 'active', product_id: item.id, product_code: Number(item.code), barcode: item.barcode, ncm: '30049099',
-      manufacturer: `Laboratório Ácme ${mark}`, department: sub.department, category: sub.category, subcategory: sub.name,
+      manufacturer: `Laboratório Ácme ${mark}`.toUpperCase(), department: sub.department, category: sub.category, subcategory: sub.name,
       target_name: expect.any(String), branch_id: a.branch1.id, stacking: 'exclusive',
     });
     expect(all.rows.find((r) => r.id === network)).toMatchObject({ status: 'scheduled', product_id: null, product_code: null, barcode: null, ncm: null, target_name: null });

@@ -18,12 +18,12 @@ export function CloneProductButton({ productId, displayName }: { productId: stri
         <input type="hidden" name="id" value={productId} />
         <label>
           Descrição do produto novo
-          <input name="displayName" required maxLength={200} defaultValue={`${displayName} (cópia)`.slice(0, 200)} />
+          <input name="displayName" required maxLength={200} defaultValue={`${displayName} (CÓPIA)`.slice(0, 200)} />
         </label>
         <div className={styles.inline}>
           <label>
             Código de barras (opcional)
-            <input name="barcode" maxLength={30} inputMode="numeric" />
+            <input name="barcode" maxLength={13} inputMode="numeric" pattern="[0-9]{1,13}" title="Só números, até 13 dígitos" />
           </label>
           <label className={styles.check}>
             <input type="checkbox" name="barcodeIsInternal" />

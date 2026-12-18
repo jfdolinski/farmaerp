@@ -137,7 +137,7 @@ describe('rotina do Catálogo', () => {
     expect(result).toEqual({ changed: 1, failures: [] });
     const saved = await row(k);
     expect(saved).toMatchObject({
-      name: 'Dorflex  C/10 Comp', manufacturer: 'Sanofi', active_ingredient: 'dipirona 300 mg + orfenadrina 35 mg', ms_registration: '1030000850011',
+      name: 'DORFLEX  C/10 COMP', manufacturer: 'SANOFI', active_ingredient: 'DIPIRONA 300 MG + ORFENADRINA 35 MG', ms_registration: '1030000850011',
       controlled_class: 'antimicrobial', ncm: '30049099', cest: '1300100', external_pending: false, external_removed_at: null, external_hash: fingerprint,
       external_image_urls: ['https://catalogo.test/files/a.webp', 'https://catalogo.test/files/b.webp'],
     });
@@ -155,9 +155,9 @@ describe('rotina do Catálogo', () => {
     const code = gtin();
     const brand = `Marca Teste ${randomInt(1e9)}`;
     await apply([{ sourceKey: k, name: 'Produto com marca', manufacturer: 'Fabricante Teste', brand: `  ${brand} `, department: ' Perfumaria ', barcodes: [code], hash: hash() }]);
-    expect(await row(k)).toMatchObject({ manufacturer: 'Fabricante Teste', brand, department: 'Perfumaria' });
+    expect(await row(k)).toMatchObject({ manufacturer: 'FABRICANTE TESTE', brand: brand.toUpperCase(), department: 'PERFUMARIA' });
     const found = await asUser(a.admin, 'SELECT name, manufacturer, brand, department FROM app.search_catalog($1)', [brand]);
-    expect(found).toEqual([{ name: 'Produto com marca', manufacturer: 'Fabricante Teste', brand, department: 'Perfumaria' }]);
+    expect(found).toEqual([{ name: 'PRODUTO COM MARCA', manufacturer: 'FABRICANTE TESTE', brand: brand.toUpperCase(), department: 'PERFUMARIA' }]);
     // Sem marca e sem departamento lá, ficam vazios aqui.
     await apply([{ sourceKey: k, name: 'Produto com marca', barcodes: [code], hash: hash() }]);
     expect(await row(k)).toMatchObject({ brand: null, department: null });
@@ -298,8 +298,8 @@ describe('rotina do Catálogo', () => {
       JSON.stringify({ displayName: `Produto de outro grupo ${randomInt(1e6)}`, barcode: gtin(), catalogProductId: (await row(first)).id }),
     ]);
     const rows = await asUser(a.admin, 'SELECT * FROM app.catalog_items($1)', [[first, 'catalogo:0', out, second]]);
-    expect(rows.map((r) => r.name)).toEqual(['Zeta primeiro', 'Alfa segundo']);
-    expect(rows[0]).toMatchObject({ brand: 'Marca Z', product_id: null, pending: false });
+    expect(rows.map((r) => r.name)).toEqual(['ZETA PRIMEIRO', 'ALFA SEGUNDO']);
+    expect(rows[0]).toMatchObject({ brand: 'MARCA Z', product_id: null, pending: false });
     expect(rows[1].product_id).toBe(linkedId);
   });
 
@@ -333,7 +333,7 @@ describe('rotina do Catálogo', () => {
     ]);
     await ownerPool.query('UPDATE catalog_product SET external_removed_at = now() WHERE source_key = $1', [gone]);
     const results = await asUser(a.admin, 'SELECT name, pending FROM app.search_catalog($1)', [name]);
-    expect(results).toEqual([{ name: `${name} pronto`, pending: false }, { name: `${name} provisorio`, pending: true }]);
+    expect(results).toEqual([{ name: `${name} pronto`.toUpperCase(), pending: false }, { name: `${name} provisorio`.toUpperCase(), pending: true }]);
 
     await expect(newProduct((await row(pending)).id)).rejects.toSatisfy(hasCode('FA226'));
     const removedId = (await row(gone)).id;

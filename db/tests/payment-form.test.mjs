@@ -93,7 +93,7 @@ beforeAll(async () => {
   ({ a, b } = await createFixtures());
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   session = uuidV7();
   const [opened] = await push(a.terminal1, [['cash_session_open', { id: session, operator_id: operator.id, opened_at: new Date().toISOString(), opening_float: 100 }]]);
@@ -106,10 +106,10 @@ afterAll(closePools);
 describe('formas padrão', () => {
   it('todo grupo começa com uma forma de cada tipo, na ordem do caixa', async () => {
     const expected = [
-      { name: 'Dinheiro', kind: 'cash', position: 10 }, { name: 'Cartão de crédito', kind: 'credit_card', position: 20 },
-      { name: 'Cartão de débito', kind: 'debit_card', position: 30 }, { name: 'PIX', kind: 'pix', position: 40 },
-      { name: 'Convênio', kind: 'agreement', position: 50 }, { name: 'Crédito de devolução', kind: 'return_credit', position: 60 },
-      { name: 'Crediário', kind: 'store_credit', position: 70 }, { name: 'Cashback', kind: 'cashback', position: 80 },
+      { name: 'DINHEIRO', kind: 'cash', position: 10 }, { name: 'CARTÃO DE CRÉDITO', kind: 'credit_card', position: 20 },
+      { name: 'CARTÃO DE DÉBITO', kind: 'debit_card', position: 30 }, { name: 'PIX', kind: 'pix', position: 40 },
+      { name: 'CONVÊNIO', kind: 'agreement', position: 50 }, { name: 'CRÉDITO DE DEVOLUÇÃO', kind: 'return_credit', position: 60 },
+      { name: 'CREDIÁRIO', kind: 'store_credit', position: 70 }, { name: 'CASHBACK', kind: 'cashback', position: 80 },
     ];
     expect(await defaults(a.group.id)).toEqual(expected);
     expect(await defaults(b.group.id)).toEqual(expected);
@@ -126,7 +126,7 @@ describe('cadastro na retaguarda', () => {
     await expect(save(a.oneBranchUser, data)).rejects.toSatisfy(hasCode('FA002'));
     const id = await save(a.admin, data);
     expect(await row(id)).toMatchObject({
-      name, kind: 'credit_card', card_brand: 'Visa', asks_authorization: true, fee_percent: '3.50', settlement_days: 30, position: 21, active: true,
+      name: name.toUpperCase(), kind: 'credit_card', card_brand: 'Visa', asks_authorization: true, fee_percent: '3.50', settlement_days: 30, position: 21, active: true,
     });
     // Mesmo nome (sem diferença de maiúsculas) no grupo: repetido. Outro grupo pode.
     await expect(save(a.admin, { ...data, name: name.toUpperCase() })).rejects.toSatisfy(hasCode('FA016'));
@@ -154,7 +154,7 @@ describe('cadastro na retaguarda', () => {
     await save(a.admin, { ...data, name, active: true }, id);
     const events = await history(a.admin, id);
     expect(events.map((e) => e.kind)).toEqual(['activated', 'changed', 'deactivated', 'changed', 'created']);
-    expect(events[4]).toMatchObject({ user_name: a.admin.name, data: expect.objectContaining({ name, card_brand: 'Visa', fee_percent: 3.5 }) });
+    expect(events[4]).toMatchObject({ user_name: a.admin.name, data: expect.objectContaining({ name: name.toUpperCase(), card_brand: 'Visa', fee_percent: 3.5 }) });
     await expect(save(b.admin, data, id)).rejects.toSatisfy(hasCode('FA006'));
     await expect(history(a.oneBranchUser, id)).rejects.toSatisfy(hasCode('FA002'));
     expect(await history(b.admin, id)).toEqual([]);
@@ -188,9 +188,9 @@ describe('caixa', () => {
   it('desce para os caixas do grupo; mudança e inativação descem de novo', async () => {
     const id = await save(a.admin, { name: `Débito Elo ${tag()}`, kind: 'debit_card', card_brand: 'Elo', position: 31 });
     const first = await pull(a.terminal1);
-    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('Débito Elo'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false });
+    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('DÉBITO ELO'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false });
     // As 8 padrão descem na carga inicial.
-    const standard = ['Dinheiro', 'Cartão de crédito', 'Cartão de débito', 'PIX', 'Convênio', 'Crédito de devolução', 'Crediário', 'Cashback'];
+    const standard = ['DINHEIRO', 'CARTÃO DE CRÉDITO', 'CARTÃO DE DÉBITO', 'PIX', 'CONVÊNIO', 'CRÉDITO DE DEVOLUÇÃO', 'CREDIÁRIO', 'CASHBACK'];
     expect([...formsIn(first).values()].filter((f) => standard.includes(f.name)).map((f) => f.name).sort()).toEqual([...standard].sort());
     expect(formsIn(await pull(b.terminal1)).has(id)).toBe(false);
 
@@ -257,13 +257,13 @@ describe('Pix por QR Code, por filial', () => {
   it('guarda a conta padrão e as das filiais, limpas; lista e histórico trazem as contas com a filial', async () => {
     const id = await save(a.admin, pix([account(), account({ branch_id: a.branch2.id, pix_key: '+55 (41) 99999-0000', pix_name: 'Filial Dois', pix_city: 'Sao Jose' })]));
     expect(await accountsOf(id)).toEqual([
-      { branch_id: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba', removed: false },
-      { branch_id: a.branch2.id, pix_key: '+5541999990000', pix_name: 'Filial Dois', pix_city: 'Sao Jose', removed: false },
+      { branch_id: null, pix_key: 'loja@exemplo.test', pix_name: 'FARMACIA SAO JOAO', pix_city: 'CURITIBA', removed: false },
+      { branch_id: a.branch2.id, pix_key: '+5541999990000', pix_name: 'FILIAL DOIS', pix_city: 'SAO JOSE', removed: false },
     ]);
     const listed = (await list(a.admin)).find((f) => f.id === id).pix;
     expect(listed).toEqual([
-      { branch_id: null, branch_name: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' },
-      { branch_id: a.branch2.id, branch_name: a.branch2.name, pix_key: '+5541999990000', pix_name: 'Filial Dois', pix_city: 'Sao Jose' },
+      { branch_id: null, branch_name: null, pix_key: 'loja@exemplo.test', pix_name: 'FARMACIA SAO JOAO', pix_city: 'CURITIBA' },
+      { branch_id: a.branch2.id, branch_name: a.branch2.name, pix_key: '+5541999990000', pix_name: 'FILIAL DOIS', pix_city: 'SAO JOSE' },
     ]);
     expect((await history(a.admin, id))[0].data.pix).toEqual(listed);
 
@@ -281,7 +281,7 @@ describe('Pix por QR Code, por filial', () => {
     const name = (await row(id)).name;
     await save(a.admin, pix([account({ pix_city: 'Londrina' }), account({ branch_id: a.branch2.id, pix_key: ' ' })], { name }), id);
     const after = await accountsOf(id);
-    expect(after.filter((x) => !x.removed)).toEqual([{ branch_id: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Londrina', removed: false }]);
+    expect(after.filter((x) => !x.removed)).toEqual([{ branch_id: null, pix_key: 'loja@exemplo.test', pix_name: 'FARMACIA SAO JOAO', pix_city: 'LONDRINA', removed: false }]);
     expect(after.filter((x) => x.removed).map((x) => x.branch_id)).toEqual([a.branch2.id]);
     // A filial pode voltar a ter conta.
     await save(a.admin, pix([account(), account({ branch_id: a.branch2.id })], { name }), id);
@@ -323,8 +323,8 @@ describe('Pix por QR Code, por filial', () => {
     const id = await save(a.admin, pix([account(), account({ branch_id: a.branch2.id, pix_name: 'Filial Dois' })]));
     const first1 = await pull(a.terminal1);
     const first2 = await pull(a.terminal2);
-    expect(formsIn(first1).get(id)).toMatchObject({ kind: 'pix', pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Sao Joao', pix_city: 'Curitiba' });
-    expect(formsIn(first2).get(id)).toMatchObject({ pix_name: 'Filial Dois' });
+    expect(formsIn(first1).get(id)).toMatchObject({ kind: 'pix', pix_key: 'loja@exemplo.test', pix_name: 'FARMACIA SAO JOAO', pix_city: 'CURITIBA' });
+    expect(formsIn(first2).get(id)).toMatchObject({ pix_name: 'FILIAL DOIS' });
 
     // Só a conta da filial 2: a filial 1 fica sem QR (a mudança desce para os dois).
     const name = (await row(id)).name;
@@ -332,7 +332,7 @@ describe('Pix por QR Code, por filial', () => {
     const step1 = formsIn(await pull(a.terminal1, first1.until));
     expect(step1.has(id)).toBe(true);
     expect(step1.get(id)).not.toHaveProperty('pix_key');
-    expect(formsIn(await pull(a.terminal2, first2.until)).get(id)).toMatchObject({ pix_name: 'Filial Dois' });
+    expect(formsIn(await pull(a.terminal2, first2.until)).get(id)).toMatchObject({ pix_name: 'FILIAL DOIS' });
 
     const without = await save(a.admin, { name: `Pix sem QR ${tag()}`, kind: 'pix' });
     expect(formsIn(await pull(a.terminal1)).get(without)).not.toHaveProperty('pix_key');
@@ -401,7 +401,7 @@ describe('cupom de conferência automático', () => {
 
   it('só aceita verdadeiro ou falso', async () => {
     for (const value of ['sim', 1, null]) {
-      await expect(save(a.admin, { name: `Inválida ${tag()}`, kind: 'cash', auto_print_check_coupon: value }), String(value))
+      await expect(save(a.admin, { name: `INVÁLIDA ${tag()}`, kind: 'cash', auto_print_check_coupon: value }), String(value))
         .rejects.toSatisfy(hasCode('FA017'));
     }
   });

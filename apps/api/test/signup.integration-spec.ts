@@ -83,7 +83,7 @@ describe('Cadastro da tela de entrada contra o banco real', () => {
   it('CNPJ de cliente: sai o e-mail com o link pela conta da filial; o link confirma o cadastro', async () => {
     const data = person();
     expect((await anonymous('/public/signup').send(data).expect(202)).body).toEqual({ ok: true });
-    expect(await listed(data.email)).toMatchObject({ status: 'pending', cnpj: CENTRO_CNPJ, name: 'Maria de Souza', whatsapp: '41999990000', branch_name: 'Loja Centro' });
+    expect(await listed(data.email)).toMatchObject({ status: 'pending', cnpj: CENTRO_CNPJ, name: 'Maria de Souza', whatsapp: '41999990000', branch_name: 'LOJA CENTRO' });
 
     const result = await app.get(SignupMailService).tick();
     expect(result).toMatchObject({ failed: 0 });

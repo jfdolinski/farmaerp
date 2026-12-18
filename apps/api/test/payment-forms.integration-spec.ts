@@ -52,7 +52,7 @@ describe('formas de pagamento contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/payment-forms').send([]).expect(422))).toBe('FA005');
 
     const forms = (await call('get', '/admin/payment-forms').expect(200)).body as Json[];
-    expect(forms.find((f) => f.id === id)).toMatchObject({ name, kind: 'credit_card', card_brand: 'Visa', used: false, can_manage: true });
+    expect(forms.find((f) => f.id === id)).toMatchObject({ name: name.toUpperCase(), kind: 'credit_card', card_brand: 'Visa', used: false, can_manage: true });
     expect(forms.map((f) => f.kind)).toEqual(expect.arrayContaining(['cash', 'pix', 'cashback']));
 
     await call('put', `/admin/payment-forms/${id}`).send({ ...data, active: false }).expect(200);
@@ -82,7 +82,7 @@ describe('formas de pagamento contra o banco real', () => {
     const { id } = (await call('post', '/admin/payment-forms').send(data).expect(201)).body as { id: string };
     const forms = (await call('get', '/admin/payment-forms').expect(200)).body as Json[];
     expect(forms.find((f) => f.id === id)?.pix).toEqual([
-      { branch_id: null, branch_name: null, pix_key: 'loja@exemplo.test', pix_name: 'Farmacia Exemplo', pix_city: 'Curitiba' },
+      { branch_id: null, branch_name: null, pix_key: 'loja@exemplo.test', pix_name: 'FARMACIA EXEMPLO', pix_city: 'CURITIBA' },
     ]);
     for (const pix of [[{ ...account, pix_key: 'sem-arroba' }], [{ ...account, pix_key: 7 }], ['texto'], 'texto']) {
       expect(codeOf(await call('put', `/admin/payment-forms/${id}`).send({ ...data, pix }).expect(422)), JSON.stringify(pix)).toBe('FA017');

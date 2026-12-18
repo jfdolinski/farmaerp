@@ -61,7 +61,7 @@ describe('auditoria do Catálogo no cadastro do produto', () => {
       ]);
       const rows = await history(client, id);
       expect(rows.map((r) => r.kind)).toEqual(['linked', 'lookup']);
-      expect(rows[0]).toMatchObject({ catalog_name: item.name, user_name: a.admin.name });
+      expect(rows[0]).toMatchObject({ catalog_name: item.name.toUpperCase(), user_name: a.admin.name });
     });
   });
 
@@ -105,7 +105,7 @@ describe('auditoria do Catálogo no cadastro do produto', () => {
         ['unlinked', 'manual', null, second.id],
       ]);
       const rows = await history(client, id);
-      expect(rows[1]).toMatchObject({ kind: 'changed', catalog_name: second.name, previous_catalog_name: first.name });
+      expect(rows[1]).toMatchObject({ kind: 'changed', catalog_name: second.name.toUpperCase(), previous_catalog_name: first.name.toUpperCase() });
     });
   });
 

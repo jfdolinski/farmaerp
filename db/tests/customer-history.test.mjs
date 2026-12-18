@@ -105,13 +105,13 @@ beforeAll(async () => {
   const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`]);
   for (const branch of [a.branch1, a.branch2]) {
     await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, branch.id]);
-    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('Operador de caixa'), branch.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('OPERADOR DE CAIXA'), branch.id]);
   }
   operator = user;
   // Quem vê clientes só na filial 1.
   const { rows: [seller] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Gerente ${randomInt(1e6)}`]);
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [seller.id, a.branch1.id]);
-  await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [seller.id, await roleOf('Gerente'), a.branch1.id]);
+  await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [seller.id, await roleOf('GERENTE'), a.branch1.id]);
   viewer = seller;
 
   const newCustomer = async () => (await asUser(a.admin, 'SELECT app.create_customer($1::jsonb) AS id', [JSON.stringify({
@@ -146,7 +146,7 @@ describe('histórico de compras do cliente', () => {
     expect(r.last_30_days[0].products.map((item) => [item.product_id, Number(item.quantity), Number(item.unit_price), Number(item.total)])).toEqual([
       [dipirona, 1, 10, 10], [losartana, 2, 30, 60],
     ]);
-    expect(r.last_30_days[0].products[0].name).toMatch(/^Dipirona/);
+    expect(r.last_30_days[0].products[0].name).toMatch(/^DIPIRONA/);
     // Losartana em 2 compras e dipirona em 2 (a de 400 dias fica fora).
     expect(r.recurring.map((p) => [p.product_id, p.purchases, Number(p.quantity)])).toEqual(expect.arrayContaining([
       [losartana, 3, 5], [dipirona, 2, 3],

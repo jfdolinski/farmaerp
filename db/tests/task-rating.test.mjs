@@ -57,9 +57,9 @@ async function userWith(name, branch, { role = null, codes = [] } = {}) {
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   counterRole = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Balcão ${tag()}`])).rows[0].id;
-  clerk = await userWith('Balconista', a.branch1, { role: counterRole });
+  clerk = await userWith('BALCONISTA', a.branch1, { role: counterRole });
   colleague = await userWith('Colega', a.branch1, { role: counterRole });
-  reviewer = await userWith('Gerente', a.branch1, { codes: ['tasks.review'] });
+  reviewer = await userWith('GERENTE', a.branch1, { codes: ['tasks.review'] });
   both = await userWith('Gerente do balcão', a.branch1, { codes: ['tasks.review'] });
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [both.id, counterRole, a.branch1.id]);
 });
@@ -84,7 +84,7 @@ describe('avaliação', () => {
       await asPerson(client, reviewer);
       for (const rating of [0, 6, null]) await expectCode(client, () => rate(client, task.id, rating), 'FA290');
       await expectCode(client, () => rate(client, task.id, 4, 'x'.repeat(1001)), 'FA290');
-      expect(await rate(client, task.id, 4, '  Faltou o canto.  ')).toMatchObject({ rating: 4, rating_comment: 'Faltou o canto.', rated_by_name: reviewer.name, score: 8 });
+      expect(await rate(client, task.id, 4, '  Faltou o canto.  ')).toMatchObject({ rating: 4, rating_comment: 'FALTOU O CANTO.', rated_by_name: reviewer.name, score: 8 });
       expect(await rate(client, task.id, 5)).toMatchObject({ rating: 5, rating_comment: null, score: 10 });
       // A pessoa vê a nota e os pontos nas suas tarefas.
       await asPerson(client, clerk);

@@ -156,7 +156,7 @@ describe('devolução ao fornecedor', () => {
       expect(await averageCost(client, prod.id)).toBe('1.400000');
       const { rows: [ret] } = await client.query('SELECT * FROM purchase_return WHERE id = $1', [returnId]);
       expect(ret).toMatchObject({
-        number: 1, reason: 'Embalagem avariada', user_id: a.admin.id, products_value: '10.00', discount_value: '1.00',
+        number: 1, reason: 'EMBALAGEM AVARIADA', user_id: a.admin.id, products_value: '10.00', discount_value: '1.00',
         freight_value: '0.50', ipi_value: '0.30', st_value: '0.20', total_value: '10.00',
       });
       const { rows: [line] } = await client.query('SELECT * FROM purchase_return_item WHERE return_id = $1', [returnId]);
@@ -166,8 +166,8 @@ describe('devolução ao fornecedor', () => {
       });
       const { rows: [movement] } = await client.query('SELECT * FROM v_stock_movement WHERE purchase_return_item_id = $1', [line.id]);
       expect(movement).toMatchObject({ movement_type: 'supplier_return', quantity: '-10.000', negative_allowed_by: null });
-      expect(movement.reason).toMatch(/^Devolução 1 ao fornecedor da nota \d+: Embalagem avariada$/);
-      expect((await audit(client, id))[0]).toMatchObject({ kind: 'returned', detail: { number: 1, items: 1, total: 10, reason: 'Embalagem avariada' } });
+      expect(movement.reason).toMatch(/^DEVOLUÇÃO 1 AO FORNECEDOR DA NOTA \d+: EMBALAGEM AVARIADA$/);
+      expect((await audit(client, id))[0]).toMatchObject({ kind: 'returned', detail: { number: 1, items: 1, total: 10, reason: 'EMBALAGEM AVARIADA' } });
       // A situação do item continua mostrando a entrada (não a linha de custo da devolução).
       expect((await posting(client, id))[0]).toMatchObject({ unit_cost: '1.000000', stock_quantity: '40.000' });
     });
@@ -306,7 +306,7 @@ describe('devolução ao fornecedor', () => {
   it('devolver não vem dado a nenhum perfil padrão; a API não escreve direto nas tabelas', async () => {
     const { rows } = await ownerPool.query(
       `SELECT r.name FROM role_permission rp JOIN role r ON r.id = rp.role_id JOIN permission p ON p.id = rp.permission_id
-        WHERE p.code = 'purchases.return' AND r.economic_group_id = $1 AND r.system_key IS NULL AND r.name <> 'Cancela nota'
+        WHERE p.code = 'purchases.return' AND r.economic_group_id = $1 AND r.system_key IS NULL AND r.name <> 'CANCELA NOTA'
           AND rp.deleted_at IS NULL`,
       [a.group.id],
     );

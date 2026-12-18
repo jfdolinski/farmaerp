@@ -75,7 +75,7 @@ describe('fatura do convênio contra o banco real', () => {
     expect(list.find((row) => row.id === agreement.id)).toMatchObject({ closing_day: 10 });
 
     const preview = (await call('get', `/admin/agreements/${agreement.id}/invoice-preview`, ADMIN).expect(200)).body as Json;
-    expect(preview).toMatchObject({ agreement_name: name, closing_day: 10, items: [], total: 0 });
+    expect(preview).toMatchObject({ agreement_name: name.toUpperCase(), closing_day: 10, items: [], total: 0 });
     expect(codeOf(await call('get', `/admin/agreements/${agreement.id}/invoice-preview?until=2026-13-01`, ADMIN).expect(422))).toBe('FA005');
 
     expect(codeOf(await call('post', `/admin/agreements/${agreement.id}/invoices`, ADMIN).send({}).expect(422))).toBe('FA005');

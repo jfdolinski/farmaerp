@@ -59,7 +59,7 @@ describe('modelos de etiqueta', () => {
       const id = await save(client, null, data);
       const stored = find(await list(client), id);
       expect(stored).toMatchObject({
-        name: 'Gôndola padrão', page_width: 210, page_height: 297, margin_top: 8.8, margin_left: 7.2, columns: 3, rows: 11,
+        name: 'GÔNDOLA PADRÃO', page_width: 210, page_height: 297, margin_top: 8.8, margin_left: 7.2, columns: 3, rows: 11,
         label_width: 63.5, label_height: 25.4, gap_x: 2.5, gap_y: 0, is_active: true,
       });
       expect(stored.elements).toEqual([
@@ -134,9 +134,9 @@ describe('modelos de etiqueta', () => {
     await asUser(a.admin.id, async (client) => {
       const content = png();
       const first = await saveImage(client, '  Logo   da loja ', 'image/png', content);
-      expect(first).toMatchObject({ name: 'Logo da loja', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      expect(first).toMatchObject({ name: 'LOGO DA LOJA', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
       expect((await saveImage(client, 'Outro nome', 'image/png', content)).id).toBe(first.id);
-      expect((await saveImage(client, null, 'image/png', png())).name).toBe('Imagem');
+      expect((await saveImage(client, null, 'image/png', png())).name).toBe('IMAGEM');
       await expectCode(client, () => saveImage(client, 'x', 'image/gif', content), 'FA355');
       await expectCode(client, () => saveImage(client, 'x', 'image/png', Buffer.alloc(10, 1)), 'FA355');
       await expectCode(client, () => saveImage(client, 'x', 'image/png', Buffer.alloc(1_048_577, 1)), 'FA355');
@@ -145,7 +145,7 @@ describe('modelos de etiqueta', () => {
       const stored = (await client.query('SELECT * FROM app.label_image_content($1)', [first.id])).rows[0];
       expect(stored).toMatchObject({ mime: 'image/png', sha256: first.sha256 });
       expect(Buffer.compare(stored.content, content)).toBe(0);
-      expect((await list(client)).images.find((image) => image.id === first.id)).toMatchObject({ name: 'Logo da loja' });
+      expect((await list(client)).images.find((image) => image.id === first.id)).toMatchObject({ name: 'LOGO DA LOJA' });
       const id = await save(client, null, sheet({ elements: [{ type: 'image', imageId: first.id, x: 1, y: 1, w: 15, h: 15 }] }));
       expect(find(await list(client), id).elements).toEqual([{ type: 'image', imageId: first.id, x: 1, y: 1, w: 15, h: 15 }]);
     });

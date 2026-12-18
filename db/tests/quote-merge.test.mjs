@@ -95,9 +95,9 @@ const alerts = async (saleId) => (await ownerPool.query(
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  clerk = await person('Balconista');
-  manager = await person('Gerente');
+  operator = await person('OPERADOR DE CAIXA');
+  clerk = await person('BALCONISTA');
+  manager = await person('GERENTE');
   const client = await appPool.connect();
   try {
     await client.query('BEGIN');

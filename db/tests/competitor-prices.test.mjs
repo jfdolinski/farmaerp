@@ -102,7 +102,7 @@ describe('preços da concorrência', () => {
     await setKey(a.branch1);
     const viewer = await userAt(['products.competitor_prices'], a.branch1);
     const [row] = await lookup(viewer, [linked, product, other.branch1.id]);
-    expect(row).toMatchObject({ key_branch_id: a.branch1.id, city: 'Curitiba', state: 'PR' });
+    expect(row).toMatchObject({ key_branch_id: a.branch1.id, city: 'CURITIBA', state: 'PR' });
     expect(Buffer.isBuffer(row.encrypted_key)).toBe(true);
     const barcodes = (await ownerPool.query(
       'SELECT code FROM product_barcode WHERE product_id = $1 AND NOT is_internal ORDER BY is_primary DESC, created_at, id', [product],
@@ -114,9 +114,9 @@ describe('preços da concorrência', () => {
   });
 
   it('a cidade é a da filial pedida, se o usuário trabalha nela', async () => {
-    expect((await lookup(a.admin, [product], a.branch2.id))[0]).toMatchObject({ key_branch_id: a.branch1.id, city: 'Londrina' });
+    expect((await lookup(a.admin, [product], a.branch2.id))[0]).toMatchObject({ key_branch_id: a.branch1.id, city: 'LONDRINA' });
     const viewer = await userAt(['products.competitor_prices'], a.branch1);
-    expect((await lookup(viewer, [product], a.branch2.id))[0].city).toBe('Curitiba');
+    expect((await lookup(viewer, [product], a.branch2.id))[0].city).toBe('CURITIBA');
   });
 
   it('produto de outro grupo não aparece; lista vazia ou grande é recusada', async () => {
@@ -135,7 +135,7 @@ describe('preços da concorrência', () => {
     expect(await pdvLookup(a.terminal2, viewer, product)).toEqual([]);
     await setKey(a.branch2);
     const [row] = await pdvLookup(a.terminal2, viewer, product);
-    expect(row).toMatchObject({ key_branch_id: a.branch2.id, city: 'Londrina', state: 'PR' });
+    expect(row).toMatchObject({ key_branch_id: a.branch2.id, city: 'LONDRINA', state: 'PR' });
     expect(row.items).toHaveLength(1);
   });
 });

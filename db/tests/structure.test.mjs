@@ -77,7 +77,7 @@ describe('empresa', () => {
       const cnpj = branchCnpj(randomRoot(), 1);
       const result = await newCompany(client, cnpj, { name: 'Matriz', state: 'SP', postalCode: '01310-100' });
       const { rows } = await client.query('SELECT company_id, cnpj, name, state, postal_code FROM v_branch WHERE id = $1', [result.branchId]);
-      expect(rows[0]).toEqual({ company_id: result.id, cnpj, name: 'Matriz', state: 'SP', postal_code: '01310100' });
+      expect(rows[0]).toEqual({ company_id: result.id, cnpj, name: 'MATRIZ', state: 'SP', postal_code: '01310100' });
     });
   });
 
@@ -108,7 +108,7 @@ describe('empresa', () => {
       const { id } = await newCompany(client);
       await client.query('SELECT app.update_company($1, $2, $3)', [id, 'Razão Editada', 'Fantasia Editada']);
       const { rows } = await client.query('SELECT legal_name, trade_name FROM v_company WHERE id = $1', [id]);
-      expect(rows[0]).toEqual({ legal_name: 'Razão Editada', trade_name: 'Fantasia Editada' });
+      expect(rows[0]).toEqual({ legal_name: 'RAZÃO EDITADA', trade_name: 'FANTASIA EDITADA' });
     });
   });
 
@@ -175,7 +175,7 @@ describe('filial', () => {
         'SELECT name, state, pmc_region, postal_code, street, complement, city_code, phone FROM v_branch WHERE id = $1', [id],
       );
       expect(rows[0]).toEqual({
-        name: 'Depois', state: 'RJ', pmc_region: null, postal_code: '20040020', street: 'Rua A', complement: null, city_code: '3304557', phone: '2133334444',
+        name: 'DEPOIS', state: 'RJ', pmc_region: null, postal_code: '20040020', street: 'RUA A', complement: null, city_code: '3304557', phone: '2133334444',
       });
     });
   });

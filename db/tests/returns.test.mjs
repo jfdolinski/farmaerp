@@ -143,8 +143,8 @@ const alerts = async (saleId) => (await ownerPool.query(
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  manager = await person('Gerente');
+  operator = await person('OPERADOR DE CAIXA');
+  manager = await person('GERENTE');
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: iso(), opening_float: 500 }]]);
   withBatch = await product();
@@ -183,7 +183,7 @@ describe('devolução', () => {
     const terminalNumber = (await ownerPool.query('SELECT number FROM terminal WHERE id = $1', [a.terminal1.id])).rows[0].number;
     expect(await returnRow(first.id)).toMatchObject({
       code: `D${terminalNumber}-${String(first.number).padStart(6, '0')}`, destination: 'cash', sale_id: sold.id,
-      operator_id: manager.id, paid_movement_id: null, reason: 'Cliente desistiu',
+      operator_id: manager.id, paid_movement_id: null, reason: 'CLIENTE DESISTIU',
     });
     // Último do item: o que falta do total (29,99 - 20,00 = 9,99); a mais, não.
     expect(codes(await push([['sale_return', refund(sold, [[0, 1, 10]])]]))).toEqual([['conflict', 'FA894']]);
@@ -219,7 +219,7 @@ describe('devolução', () => {
     ]);
 
     // Liberação de quem não tem a permissão não vale.
-    const colleague = await person('Operador de caixa');
+    const colleague = await person('OPERADOR DE CAIXA');
     const weak = refund(sold, [[0, 1, 10]], { operator_id: operator.id, authorized_by: colleague.id });
     await push([['sale_return', weak]]);
     expect((await alerts(sold.id)).map((a) => a.return_code)).toContain((await returnRow(weak.id)).code);
@@ -437,7 +437,7 @@ describe('crédito da devolução na nova compra', () => {
   });
 
   it('crédito de outro grupo: conflito', async () => {
-    const outsider = await person('Gerente', b);
+    const outsider = await person('GERENTE', b);
     const outsiderProduct = await product(null, b.admin);
     const outsiderSession = uuidV7();
     await push([['cash_session_open', { id: outsiderSession, operator_id: outsider.id, opened_at: iso(), opening_float: 0 }]], b.terminal1);

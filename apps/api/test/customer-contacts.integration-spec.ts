@@ -80,7 +80,7 @@ describe('endereços, telefones e CEP contra o banco real', () => {
     }).expect(201)).body as Json;
     const id = created.id as string;
     let contacts = (await call('get', `/admin/customers/${id}/contacts`).expect(200)).body as Json;
-    expect(contacts.addresses).toEqual([expect.objectContaining({ street: 'Rua A', is_primary: true, label: 'home' })]);
+    expect(contacts.addresses).toEqual([expect.objectContaining({ street: 'RUA A', is_primary: true, label: 'home' })]);
     expect(contacts.phones).toEqual([expect.objectContaining({ number: '41999990000', label: 'mobile', whatsapp: true })]);
 
     const work = ((await call('post', `/admin/customers/${id}/addresses`).send({
@@ -94,17 +94,17 @@ describe('endereços, telefones e CEP contra o banco real', () => {
     contacts = (await call('get', `/admin/customers/${id}/contacts`).expect(200)).body as Json;
     expect(contacts.addresses.map((a: Json) => [a.label, a.street_number, a.is_primary])).toEqual([['work', '20', true], ['home', null, false]]);
     expect(contacts.phones.map((p: Json) => [p.number, p.is_primary])).toEqual([['41999990000', true], ['4130304040', false]]);
-    expect(((await call('get', `/admin/customers/${id}`).expect(200)).body as Json).street).toBe('Av. B');
+    expect(((await call('get', `/admin/customers/${id}`).expect(200)).body as Json).street).toBe('AV. B');
 
     // Alterar a ficha sem endereço e telefone não apaga nada.
     const detail = (await call('get', `/admin/customers/${id}`).expect(200)).body as Json;
     await call('patch', `/admin/customers/${id}`).send({ personType: 'individual', document: detail.document, name: 'Outro Nome' }).expect(200);
-    expect((await call('get', `/admin/customers/${id}`).expect(200)).body).toMatchObject({ name: 'Outro Nome', street: 'Av. B', phone: '41999990000' });
+    expect((await call('get', `/admin/customers/${id}`).expect(200)).body).toMatchObject({ name: 'OUTRO NOME', street: 'AV. B', phone: '41999990000' });
 
     await call('delete', `/admin/customers/${id}/addresses/${work}`).expect(200);
     await call('delete', `/admin/customers/${id}/phones/${phone}`).expect(200);
     contacts = (await call('get', `/admin/customers/${id}/contacts`).expect(200)).body as Json;
-    expect(contacts.addresses.map((a: Json) => [a.street, a.is_primary])).toEqual([['Rua A', true]]);
+    expect(contacts.addresses.map((a: Json) => [a.street, a.is_primary])).toEqual([['RUA A', true]]);
     expect(contacts.phones).toHaveLength(1);
 
     // Tipo desconhecido, telefone inválido, sem permissão e id que não existe.

@@ -92,7 +92,7 @@ const company = (overrides = {}) => ({
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0].id;
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0].id;
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role, a.branch1.id]);
   operator = user;
@@ -155,9 +155,9 @@ describe('pessoa jurídica cadastrada no caixa', () => {
     const data = company({ ieIndicator: '1' });
     const result = await createAtPdv(data);
     expect(result.data).toMatchObject({
-      person_type: 'company', name: 'Farmácia Fictícia Ltda', trade_name: 'Fictícia', document: data.document,
-      state_registration: SP_IE, ie_indicator: 1, email: 'compras@exemplo.test', postal_code: '01001000', street: 'Praça da Sé',
-      street_number: '100', district: 'Sé', city: 'São Paulo', city_code: SP_CITY, state: 'SP',
+      person_type: 'company', name: 'FARMÁCIA FICTÍCIA LTDA', trade_name: 'FICTÍCIA', document: data.document,
+      state_registration: SP_IE, ie_indicator: 1, email: 'compras@exemplo.test', postal_code: '01001000', street: 'PRAÇA DA SÉ',
+      street_number: '100', district: 'SÉ', city: 'SÃO PAULO', city_code: SP_CITY, state: 'SP',
     });
     const isento = await createAtPdv(company({ stateRegistration: 'Isento' }));
     expect(isento.data).toMatchObject({ state_registration: 'ISENTO', ie_indicator: 2 });

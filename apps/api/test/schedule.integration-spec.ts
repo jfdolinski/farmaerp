@@ -70,7 +70,7 @@ describe('cadastros da escala contra o banco real', () => {
     const name = `Manhã ${randomBytes(3).toString('hex')}`;
     const shift = { roleId: role.id, name, period: 'morning', startTime: '07:55', endTime: '14:00', breakMinutes: 15, breakStart: '10:30' };
     const { id } = (await call('post', `/admin/schedule/shifts?branch=${CENTRO}`).send(shift).expect(201)).body as Json;
-    expect(((await config()).shifts as Json[]).find((item) => item.id === id)).toMatchObject({ name, start_time: '07:55', break_start: '10:30', is_active: true });
+    expect(((await config()).shifts as Json[]).find((item) => item.id === id)).toMatchObject({ name: name.toUpperCase(), start_time: '07:55', break_start: '10:30', is_active: true });
     await call('post', `/admin/schedule/shifts/${id}?branch=${CENTRO}`).send({ ...shift, isActive: false }).expect(200);
     expect(((await config()).shifts as Json[]).find((item) => item.id === id)).toMatchObject({ is_active: false });
     expect(codeOf(await call('post', `/admin/schedule/shifts?branch=${CENTRO}`).send({ ...shift, endTime: '07:00' }).expect(422))).toBe('FA313');
@@ -104,7 +104,7 @@ describe('cadastros da escala contra o banco real', () => {
     await call('put', `/admin/schedule/days/${day(2)}?branch=${CENTRO}`).send({ closed: true, note: 'Feriado' }).expect(200);
     const week = await grid(day(0));
     expect(week.days).toHaveLength(7);
-    expect(week.days[2]).toMatchObject({ date: day(2), closed: true, note: 'Feriado', special: true });
+    expect(week.days[2]).toMatchObject({ date: day(2), closed: true, note: 'FERIADO', special: true });
     expect((week.entries as Json[]).filter((item) => item.user_id === person.user_id)).toMatchObject([
       { date: day(0), kind: 'work', start_time: '09:00', break_start: '12:00', worked_minutes: 300 },
       { date: day(1), kind: 'off' },

@@ -551,7 +551,7 @@ describe('auditoria da nota', () => {
         user_id: a.admin.id,
         detail: { item_number: 1, entry_cost: 20, average_cost: 10, tolerance: 5, reason: 'Reajuste do fornecedor' },
       });
-      expect(rows[1]).toEqual({ kind: 'discarded', user_id: a.admin.id, detail: { reason: 'Nota em duplicidade' } });
+      expect(rows[1]).toEqual({ kind: 'discarded', user_id: a.admin.id, detail: { reason: 'NOTA EM DUPLICIDADE' } });
     });
   });
 

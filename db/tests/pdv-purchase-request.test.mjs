@@ -91,7 +91,7 @@ async function person(roleName, fixture = a) {
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  clerk = await person('Balconista');
+  clerk = await person('BALCONISTA');
   // Perfil sem purchases.request.
   outsider = a.oneBranchUser;
   dipirona = await asUser(a.admin, async (client) =>
@@ -108,7 +108,7 @@ describe('anotação e encomenda pelo PDV', () => {
 
     expect(await row(noted.id)).toMatchObject({
       kind: 'note', status: 'open', branch_id: a.branch1.id, product_id: dipirona, quantity: null, customer_id: null,
-      note: 'cliente pediu a de 1 g', requested_by: clerk.id, terminal_id: a.terminal1.id,
+      note: 'CLIENTE PEDIU A DE 1 G', requested_by: clerk.id, terminal_id: a.terminal1.id,
     });
     expect(await row(ordered.id)).toMatchObject({
       kind: 'customer_order', status: 'open', quantity: '2.500', customer_id: customerId, note: null, requested_by: clerk.id, terminal_id: a.terminal1.id,
@@ -173,10 +173,10 @@ describe('anotação e encomenda pelo PDV', () => {
     expect(shownOrder).toMatchObject({
       kind: 'customer_order', status: 'open', productId: dipirona, quantity: 3, requestedBy: clerk.name, canDeliver: true, stock: 0, orderNumber: null,
     });
-    expect(shownOrder.customerName).toMatch(/^Maria Encomenda/);
+    expect(shownOrder.customerName).toMatch(/^MARIA ENCOMENDA/);
     // Telefone e documento do cliente não vão para o caixa.
     expect(JSON.stringify(list)).not.toContain('11988887777');
-    expect(list.requests.find((r) => r.id === noted.id)).toMatchObject({ kind: 'note', note: 'acabou na prateleira', canDeliver: false, customerName: null });
+    expect(list.requests.find((r) => r.id === noted.id)).toMatchObject({ kind: 'note', note: 'ACABOU NA PRATELEIRA', canDeliver: false, customerName: null });
     // Das mais novas para as mais antigas.
     expect(list.requests.findIndex((r) => r.id === ordered.id)).toBeLessThan(list.requests.findIndex((r) => r.id === noted.id));
 

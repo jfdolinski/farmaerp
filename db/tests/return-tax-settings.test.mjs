@@ -127,7 +127,7 @@ describe('padrões fiscais da devolução ao fornecedor', () => {
       const op = (await client.query("SELECT id FROM v_fiscal_operation WHERE kind = 'transfer' AND direction = 'exit'")).rows[0];
       await saveOperation(client, op.id, { name: 'Transferência entre lojas', kind: 'transfer' });
       expect((await list(client)).find((r) => r.branch_id === a.branch1.id)).toMatchObject({
-        return_operation: 'DEVOLUCAO DE COMPRA', return_registered: true, transfer_operation: 'Transferência entre lojas', transfer_registered: true });
+        return_operation: 'DEVOLUCAO DE COMPRA', return_registered: true, transfer_operation: 'TRANSFERÊNCIA ENTRE LOJAS', transfer_registered: true });
     });
   });
 

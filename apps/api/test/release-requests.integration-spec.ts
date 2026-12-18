@@ -126,7 +126,7 @@ describe('liberação à distância contra o banco real', () => {
     expect(codeOf(await answer(asked.id, { approve: false, password: PASSWORD }).expect(422))).toBe('FA302');
     await answer(asked.id, { approve: false, password: PASSWORD, reason: 'Desconto alto demais' }).expect(200);
     expect((await asTerminal('get', `/terminals/release-requests/${asked.id}`).expect(200)).body)
-      .toMatchObject({ status: 'denied', reason: 'Desconto alto demais' });
+      .toMatchObject({ status: 'denied', reason: 'DESCONTO ALTO DEMAIS' });
 
     const other = (await ask().expect(200)).body as Json;
     await asTerminal('post', `/terminals/release-requests/${other.id}/cancel`).expect(200);

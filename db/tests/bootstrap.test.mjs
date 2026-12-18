@@ -174,7 +174,7 @@ describe('primeiro administrador', () => {
   it('cria o grupo e o admin, com troca obrigatória de senha', async () => {
     expect(await bootstrapAdmin(owner(), values)).toBe('created');
     const { groups, users } = await state();
-    expect(groups).toEqual([{ name: 'Rede Teste' }]);
+    expect(groups).toEqual([{ name: 'REDE TESTE' }]);
     expect(users).toHaveLength(1);
     expect(users[0]).toMatchObject({
       email: 'dono@exemplo.com.br', system_key: 'administrator', must_change_password: true,
@@ -230,7 +230,7 @@ describe('seed sobre dados existentes', () => {
       );
       await client.query(
         `INSERT INTO user_account (id, economic_group_id, name)
-         VALUES ('019a0000-0000-7000-8000-000000000008', '019a0000-0000-7000-8000-000000000001', 'Administrador')`,
+         VALUES ('019a0000-0000-7000-8000-000000000008', '019a0000-0000-7000-8000-000000000001', 'ADMINISTRADOR')`,
       );
       await client.query(
         `INSERT INTO user_role (user_id, role_id)

@@ -102,7 +102,7 @@ describe('descontos automáticos contra o banco real', () => {
       paymentMethods: ['pix'],
     }).expect(200)).body as Json[];
     // 3 unidades: leve 3 pague 2 (exclusiva, R$ 10) passa dos 10% (R$ 3); 1 unidade: só os 10%.
-    expect(simulated[0]).toMatchObject({ line: 1, total_cents: 1000, applied: [{ rule_id: buyPay, name: 'Leve 3 pague 2' }] });
+    expect(simulated[0]).toMatchObject({ line: 1, total_cents: 1000, applied: [{ rule_id: buyPay, name: 'LEVE 3 PAGUE 2' }] });
     expect(simulated[1].applied.map((a: Json) => a.rule_id)).toContain(product);
     // Na Loja Sul as regras do Centro não valem.
     const south = (await call('post', '/admin/discount-rules/simulate').send({ branchId: BRANCH_SUL, lines: [{ product: barcode, quantity: 3, unitPrice: 10 }] }).expect(200)).body as Json[];
@@ -113,7 +113,7 @@ describe('descontos automáticos contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/discount-rules').send({ name: 'x', kind: 'product', level: 'store_default', percent: 5.12345, stacking: 'cumulative' }).expect(422))).toBe('FA005');
     expect(codeOf(await call('post', '/admin/discount-rules/simulate').send({ branchId: BRANCH_CENTRO, lines: [] }).expect(422))).toBe('FA005');
     expect(codeOf(await call('post', '/admin/discount-rules/simulate').send({ branchId: BRANCH_CENTRO, lines: [{ product: '0000000000000', quantity: 1, unitPrice: 1 }] }).expect(404))).toBe('FA006');
-    expect(codeOf(await call('post', '/admin/discount-rules', MANAGER).send({ name: 'Gerente', kind: 'product', level: 'store_default', percent: 5, stacking: 'cumulative' }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/discount-rules', MANAGER).send({ name: 'GERENTE', kind: 'product', level: 'store_default', percent: 5, stacking: 'cumulative' }).expect(403))).toBe('FA002');
 
     await call('post', `/admin/discount-rules/${product}/end`).expect(200);
     await call('post', `/admin/discount-rules/${buyPay}/end`).expect(200);

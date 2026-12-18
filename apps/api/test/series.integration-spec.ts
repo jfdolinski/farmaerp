@@ -57,8 +57,8 @@ describe('séries por terminal contra o banco real', () => {
   it('o caixa do seed tem NFC-e e NF-e', async () => {
     const nfce = await seriesOf('65');
     const nfe = await seriesOf('55');
-    expect(nfce).toMatchObject({ terminal_name: 'Caixa 1', initial_number: '1', last_used_number: null, can_manage: true });
-    expect(nfe).toMatchObject({ terminal_name: 'Caixa 1', initial_number: '1', last_used_number: null, can_manage: true });
+    expect(nfce).toMatchObject({ terminal_name: 'CAIXA 1', initial_number: '1', last_used_number: null, can_manage: true });
+    expect(nfe).toMatchObject({ terminal_name: 'CAIXA 1', initial_number: '1', last_used_number: null, can_manage: true });
   });
 
   it('o administrador ajusta série e número inicial', async () => {

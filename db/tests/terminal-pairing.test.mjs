@@ -238,7 +238,7 @@ describe('aprovação', () => {
       const { id } = await pendingTerminal(client, a.branch1.id);
       await approve(client, id, '  Caixa 9  ', 'self_service');
       expect(await terminalRow(client, id)).toMatchObject({
-        status: 'active', name: 'Caixa 9', profile: 'self_service',
+        status: 'active', name: 'CAIXA 9', profile: 'self_service',
       });
     });
   });

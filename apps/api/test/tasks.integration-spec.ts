@@ -62,7 +62,7 @@ describe('tarefas contra o banco real', () => {
     await request(app.getHttpServer()).get('/admin/task-routines').expect(401);
     await request(app.getHttpServer()).get('/tasks/mine').expect(401);
     const form = (await call('get', '/admin/task-routines').expect(200)).body as Json;
-    const role = (form.roles as Json[]).find((entry) => entry.name === 'Administrador') as Json;
+    const role = (form.roles as Json[]).find((entry) => entry.name === 'ADMINISTRADOR') as Json;
     expect((form.branches as Json[]).some((entry) => entry.id === CENTRO)).toBe(true);
     routine = {
       title, description: 'Anotar a temperatura e fotografar o termômetro.', roles: [role.id], branches: [CENTRO],
@@ -75,7 +75,7 @@ describe('tarefas contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/task-routines').send({ ...routine, roles: 'todos' }).expect(422))).toBe('FA277');
     routineId = ((await call('post', '/admin/task-routines').send(routine).expect(201)).body as Json).id as string;
     const saved = (((await call('get', '/admin/task-routines').expect(200)).body as Json).routines as Json[]).find((entry) => entry.id === routineId) as Json;
-    expect(saved).toMatchObject({ title, points: 10, photo_required: true, is_active: true, can_edit: true });
+    expect(saved).toMatchObject({ title: title.toUpperCase(), points: 10, photo_required: true, is_active: true, can_edit: true });
     expect(saved.items).toHaveLength(3);
     routine.items = saved.items;
     await call('post', `/admin/task-routines/${routineId}`).send({ ...routine, points: 20 }).expect(200);
@@ -89,7 +89,7 @@ describe('tarefas contra o banco real', () => {
     let task: Json | undefined;
     while (!task && Date.now() < limit) {
       await service.tick();
-      task = ((await mine()).open as Json[]).find((entry) => entry.title === title);
+      task = ((await mine()).open as Json[]).find((entry) => entry.title === title.toUpperCase());
       if (!task) await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     expect(task).toMatchObject({ status: 'pending', situation: 'pending', percent: 0, points: 20, branch_id: CENTRO });
@@ -98,7 +98,7 @@ describe('tarefas contra o banco real', () => {
     expect(((await mine(MANAGER)).open as Json[]).some((entry) => entry.id === taskId)).toBe(false);
     expect(codeOf(await call('post', `/tasks/${taskId}/start`, MANAGER).expect(403))).toBe('FA002');
     const board = (await call('get', `/admin/tasks?branch=${CENTRO}&status=open`, MANAGER).expect(200)).body as Json;
-    expect((board.rows as Json[]).find((entry) => entry.id === taskId)).toMatchObject({ title, can_review: true });
+    expect((board.rows as Json[]).find((entry) => entry.id === taskId)).toMatchObject({ title: title.toUpperCase(), can_review: true });
     expect(board.summary.pending).toBeGreaterThan(0);
     expect(codeOf(await call('get', '/admin/tasks?from=ontem').expect(422))).toBe('FA005');
     expect(codeOf(await call('get', '/admin/tasks?status=x').expect(422))).toBe('FA005');
@@ -156,13 +156,13 @@ describe('tarefas contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/tasks/${taskId}/rate`, MANAGER).send({ rating: 9 }).expect(422))).toBe('FA290');
     const rated = (await call('post', `/admin/tasks/${taskId}/rate`, MANAGER).send({ rating: 4, comment: 'Faltou anotar o recado.' }).expect(200)).body as Json;
     // 20 pontos, no prazo, nota 4 de 5.
-    expect(rated).toMatchObject({ rating: 4, rating_comment: 'Faltou anotar o recado.', score: 16 });
+    expect(rated).toMatchObject({ rating: 4, rating_comment: 'FALTOU ANOTAR O RECADO.', score: 16 });
     const own = await mine();
     expect((own.done as Json[]).find((entry) => entry.id === taskId)).toMatchObject({ rating: 4, score: 16 });
     expect(Number(own.month.points)).toBeGreaterThanOrEqual(16);
 
     const ranking = (await call('get', `/tasks/ranking?branch=${CENTRO}`, MANAGER).expect(200)).body as Json;
-    const row = (ranking.rows as Json[]).find((entry) => entry.name === 'Administrador') as Json;
+    const row = (ranking.rows as Json[]).find((entry) => entry.name === 'ADMINISTRADOR') as Json;
     expect(row.done).toBeGreaterThanOrEqual(1);
     expect(Number(row.points)).toBeGreaterThanOrEqual(16);
     expect(ranking.month).toMatch(/^\d{4}-\d{2}$/);
@@ -172,7 +172,7 @@ describe('tarefas contra o banco real', () => {
     // A equipe vê o ranking da filial, sem os atrasos e as notas dos colegas.
     const team = (await call('get', '/tasks/ranking', OPERATOR).expect(200)).body as Json;
     expect(team.detailed).toBe(false);
-    const teamRow = (team.rows as Json[]).find((entry) => entry.name === 'Administrador') as Json;
+    const teamRow = (team.rows as Json[]).find((entry) => entry.name === 'ADMINISTRADOR') as Json;
     for (const hidden of ['on_time', 'late', 'rated', 'average_rating']) expect(teamRow).not.toHaveProperty(hidden);
     expect(teamRow.done).toBeGreaterThanOrEqual(1);
   });
@@ -185,7 +185,7 @@ describe('tarefas contra o banco real', () => {
     let next: Json | undefined;
     while (!next && Date.now() < limit) {
       await service.tick();
-      next = ((await mine()).open as Json[]).find((entry) => entry.title === title && entry.id !== taskId);
+      next = ((await mine()).open as Json[]).find((entry) => entry.title === title.toUpperCase() && entry.id !== taskId);
       if (!next) await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     expect(next).toBeTruthy();
@@ -195,6 +195,6 @@ describe('tarefas contra o banco real', () => {
     await call('post', `/admin/tasks/${nextId}/cancel`, MANAGER).send({ reason: 'Loja fechada para inventário.' }).expect(200);
     expect(((await mine()).open as Json[]).some((entry) => entry.id === nextId)).toBe(false);
     const board = (await call('get', `/admin/tasks?branch=${CENTRO}&status=cancelled`, MANAGER).expect(200)).body as Json;
-    expect((board.rows as Json[]).find((entry) => entry.id === nextId)).toMatchObject({ status: 'cancelled', cancel_reason: 'Loja fechada para inventário.' });
+    expect((board.rows as Json[]).find((entry) => entry.id === nextId)).toMatchObject({ status: 'cancelled', cancel_reason: 'LOJA FECHADA PARA INVENTÁRIO.' });
   }, 90_000);
 });

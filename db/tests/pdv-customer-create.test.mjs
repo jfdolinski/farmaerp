@@ -44,7 +44,7 @@ beforeAll(async () => {
   const { rows: [user] } = await ownerPool.query(
     'INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`],
   );
-  const { rows: [role] } = await ownerPool.query("SELECT * FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id]);
+  const { rows: [role] } = await ownerPool.query("SELECT * FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id]);
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, role.id, a.branch1.id]);
   cashier = user;
@@ -58,7 +58,7 @@ describe('cliente cadastrado no caixa', () => {
       name: '  Maria  Fictícia ', document: `${document.slice(0, 3)}.${document.slice(3, 6)}.${document.slice(6, 9)}-${document.slice(9)}`,
       phone: '(11) 98888-7777', birthDate: '1990-05-20', consents: { cashback: true, marketing: false },
     });
-    expect(result.data).toMatchObject({ name: 'Maria  Fictícia', document });
+    expect(result.data).toMatchObject({ name: 'MARIA  FICTÍCIA', document });
     const row = (await ownerPool.query('SELECT * FROM customer WHERE id = $1', [result.id])).rows[0];
     expect(row).toMatchObject({ economic_group_id: a.group.id, person_type: 'individual', document, phone: '11988887777' });
     expect((await ownerPool.query('SELECT purpose, granted, channel FROM customer_consent_event WHERE customer_id = $1', [result.id])).rows)

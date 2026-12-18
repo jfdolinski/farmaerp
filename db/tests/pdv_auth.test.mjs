@@ -95,8 +95,8 @@ const modeEvents = async (userId) => (await ownerPool.query(
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  manager = await person('Gerente');
+  operator = await person('OPERADOR DE CAIXA');
+  manager = await person('GERENTE');
   // A câmera é aceita neste caixa (o padrão é só PIN).
   await ownerPool.query("UPDATE terminal SET auth_methods = '{pin,face,fingerprint}' WHERE id = $1", [a.terminal1.id]);
 });
@@ -104,7 +104,7 @@ afterAll(closePools);
 
 describe('forma de entrar no PDV', () => {
   it('padrão PIN; quem pode gerar senha muda, desce para o PDV e fica registrado; inválida ou sem permissão, não', async () => {
-    const someone = await person('Operador de caixa');
+    const someone = await person('OPERADOR DE CAIXA');
     expect(await modeOf(someone.id)).toBe('pin');
     const mark = async () => (await ownerPool.query("SELECT max(xid::text::bigint) AS x FROM sync_change WHERE entity = 'user' AND entity_id = $1", [someone.id])).rows[0].x;
     const before = await mark();
@@ -144,9 +144,9 @@ describe('forma de entrar no PDV', () => {
 
 describe('autenticação vinda do PDV', () => {
   it('entrada, falha, bloqueio e liberação ficam registrados; fora da forma ou liberada sem permissão vira alerta', async () => {
-    const faceUser = await person('Operador de caixa');
+    const faceUser = await person('OPERADOR DE CAIXA');
     await setMode(a.admin, faceUser.id, 'face');
-    const anyUser = await person('Operador de caixa');
+    const anyUser = await person('OPERADOR DE CAIXA');
     await setMode(a.admin, anyUser.id, 'any');
     const ok = auth();
     const failure = auth({ event: 'failure', purpose: 'approval' });
@@ -185,7 +185,7 @@ describe('autenticação vinda do PDV', () => {
   });
 
   it('fora do formato, de outro grupo ou repetida: conflito', async () => {
-    const outsider = await person('Gerente', b);
+    const outsider = await person('GERENTE', b);
     const bad = [
       auth({ event: 'ok' }), auth({ purpose: 'x' }), auth({ method: 'senha' }), auth({ authorized_by: manager.id }),
       auth({ method: 'manager_release' }), auth({ method: 'manager_release', authorized_by: manager.id, event: 'failure' }),
@@ -206,7 +206,7 @@ describe('autenticação vinda do PDV', () => {
 
 describe('formas de entrar do caixa', () => {
   it('forma que o caixa não aceita: entrada e vendedor ficam marcados; liberação e erro, não', async () => {
-    const anyUser = await person('Operador de caixa');
+    const anyUser = await person('OPERADOR DE CAIXA');
     await setMode(a.admin, anyUser.id, 'any');
     await ownerPool.query("UPDATE terminal SET auth_methods = '{pin}' WHERE id = $1", [a.terminal1.id]);
     const face = auth({ user_id: anyUser.id, method: 'face' });

@@ -54,12 +54,12 @@ describe('cadastro de operações', () => {
     await asUser(a.admin.id, async (client) => {
       const id = await save(client, null, { name: '  Amostra   recebida ', direction: 'entry', kind: 'bonus', cfops: ['1917', '2917', '1917'] });
       expect(find(await list(client), id)).toMatchObject({
-        name: 'Amostra recebida', direction: 'entry', kind: 'bonus', moves_stock: true, generates_finance: false,
+        name: 'AMOSTRA RECEBIDA', direction: 'entry', kind: 'bonus', moves_stock: true, generates_finance: false,
         updates_cost: false, purpose: 1, requires_reference: false, is_active: true, cfops: ['1917', '2917'] });
       // Sem cfops no pedido, a lista fica como está; com cfops, o que não vier sai.
       await save(client, id, { name: 'Amostra', kind: 'bonus', updatesCost: true, movesStock: false, isActive: false });
       expect(find(await list(client), id)).toMatchObject({
-        name: 'Amostra', updates_cost: true, moves_stock: false, is_active: false, cfops: ['1917', '2917'] });
+        name: 'AMOSTRA', updates_cost: true, moves_stock: false, is_active: false, cfops: ['1917', '2917'] });
       await save(client, id, { name: 'Amostra', kind: 'bonus', cfops: ['2917', '1918'] });
       expect(find(await list(client), id).cfops).toEqual(['1918', '2917']);
       const lines = (await client.query('SELECT cfop, deleted_at IS NULL AS live FROM fiscal_operation_cfop WHERE operation_id = $1 ORDER BY cfop', [id])).rows;

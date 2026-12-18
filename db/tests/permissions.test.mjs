@@ -57,21 +57,21 @@ describe('catálogo e perfis iniciais', () => {
         [group.id],
       );
       expect(rows).toEqual([
-        { name: 'Administrador', system_key: 'administrator' },
-        { name: 'Balconista', system_key: null },
-        { name: 'Farmacêutico', system_key: null },
-        { name: 'Gerente', system_key: null },
-        { name: 'Operador de caixa', system_key: null },
+        { name: 'ADMINISTRADOR', system_key: 'administrator' },
+        { name: 'BALCONISTA', system_key: null },
+        { name: 'FARMACÊUTICO', system_key: null },
+        { name: 'GERENTE', system_key: null },
+        { name: 'OPERADOR DE CAIXA', system_key: null },
       ]);
     });
   });
 
   it.each([
-    ['Administrador', ALL],
-    ['Gerente', MANAGER],
-    ['Farmacêutico', ['controlled.dispense', 'controlled.view', 'health_professionals.manage', 'pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'pdv.sale_cancel', 'pdv.self_service_cancel', 'purchases.request', 'sales.quote', 'sales.sell', 'sngpc.manage']],
-    ['Operador de caixa', ['pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'purchases.request', 'sales.quote', 'sales.sell']],
-    ['Balconista', ['pdv.customer_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'purchases.request', 'sales.quote']],
+    ['ADMINISTRADOR', ALL],
+    ['GERENTE', MANAGER],
+    ['FARMACÊUTICO', ['controlled.dispense', 'controlled.view', 'health_professionals.manage', 'pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'pdv.sale_cancel', 'pdv.self_service_cancel', 'purchases.request', 'sales.quote', 'sales.sell', 'sngpc.manage']],
+    ['OPERADOR DE CAIXA', ['pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'purchases.request', 'sales.quote', 'sales.sell']],
+    ['BALCONISTA', ['pdv.customer_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'purchases.request', 'sales.quote']],
   ])('%s tem as permissões da tabela', async (name, expected) => {
     await asOwner(async (client) => {
       const role = await roleNamed(client, a.group, name);
@@ -169,7 +169,7 @@ describe('perfil por filial', () => {
     await link(ownerPool, g.noBranchUser, g.branch1);
     await link(ownerPool, g.noBranchUser, g.branch2);
     await give(ownerPool, g.noBranchUser, g.managerRole, g.branch1);
-    await give(ownerPool, g.noBranchUser, await roleNamed(ownerPool, g.group, 'Operador de caixa'), g.branch2);
+    await give(ownerPool, g.noBranchUser, await roleNamed(ownerPool, g.group, 'OPERADOR DE CAIXA'), g.branch2);
     await asUser(g.noBranchUser.id, async (client) => {
       const { rows } = await client.query('SELECT id FROM v_terminal_monitor');
       expect(rows.map((row) => row.id)).toEqual([g.terminal1.id]);
@@ -436,7 +436,7 @@ describe('gestão de perfis', () => {
       await client.query(`SELECT app.update_role($1, 'Caixa líder', NULL, ARRAY['terminals.block'])`, [created.id]);
 
       const { rows: role } = await client.query('SELECT name, description FROM role WHERE id = $1', [created.id]);
-      expect(role[0]).toEqual({ name: 'Caixa líder', description: null });
+      expect(role[0]).toEqual({ name: 'CAIXA LÍDER', description: null });
 
       const { rows: history } = await client.query(
         `SELECT p.code, rp.deleted_at IS NOT NULL AS removed, rp.updated_by
@@ -464,7 +464,7 @@ describe('gestão de perfis', () => {
   it('nome repetido e permissão desconhecida dão erros claros', async () => {
     await asUser(a.admin.id, async (client) => {
       await client.query('SAVEPOINT s');
-      await expect(client.query(`SELECT app.create_role('Gerente', NULL, '{}')`)).rejects.toSatisfy(hasCode('FA501'));
+      await expect(client.query(`SELECT app.create_role('GERENTE', NULL, '{}')`)).rejects.toSatisfy(hasCode('FA501'));
       await client.query('ROLLBACK TO SAVEPOINT s');
       await expect(client.query(`SELECT app.create_role('Novo', NULL, ARRAY['nao.existe'])`)).rejects.toSatisfy(hasCode('FA508'));
     });
