@@ -19,6 +19,7 @@ export interface CatalogSyncRun {
   failed: number | null;
   removed: number | null;
   pruned: number | null;
+  linked: number | null;
   message: string | null;
 }
 
@@ -63,7 +64,9 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
           <p className={styles.hint}>
             A busca do cadastro vai direto ao Catálogo, com a chave da filial de quem cadastra. Todo dia são
             atualizados só os produtos vinculados com estoque e os serviços. Nota de compra importada e produto que volta a
-            ter estoque são atualizados na hora. &quot;Atualizar agora&quot; atualiza todos, com ou sem estoque.{" "}
+            ter estoque são atualizados na hora. &quot;Atualizar agora&quot; atualiza todos, com ou sem estoque. A
+            atualização vale para todos os clientes (a filial da lista é só a dona da chave usada) e vincula sozinha
+            os produtos sem Catálogo, pelo código de barras principal, nos clientes com chave.{" "}
             {lastGood ? `Última atualização boa: ${when(lastGood.startedAt)}.` : "Ainda não houve atualização."}
           </p>
         )}
@@ -117,11 +120,12 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
               <thead>
                 <tr>
                   <th>Início</th>
-                  <th>Filial</th>
+                  <th>Chave usada</th>
                   <th>Origem</th>
                   <th>Situação</th>
                   <th>Mudaram lá</th>
                   <th>Gravados</th>
+                  <th>Vinculados</th>
                   <th>Recusados</th>
                   <th>Saíram</th>
                   <th>Sem vínculo, retirados</th>
@@ -139,6 +143,7 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
                     </td>
                     <td>{run.status === "updated" ? number(run.items) : "—"}</td>
                     <td>{run.status === "updated" ? number(run.changed) : "—"}</td>
+                    <td>{run.linked === null || run.status === "failed" ? "—" : number(run.linked)}</td>
                     <td>{run.status === "updated" ? number(run.failed) : "—"}</td>
                     <td>{run.status === "updated" ? number(run.removed) : "—"}</td>
                     <td>{run.status === "updated" || run.status === "unchanged" ? number(run.pruned) : "—"}</td>

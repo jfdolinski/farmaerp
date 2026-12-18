@@ -511,6 +511,30 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     }
   });
 
+  it('vínculo automático: produto sem Catálogo é vinculado pelo código de barras principal, mesmo com a lista igual lá', async () => {
+    // Item que nunca foi buscado aqui, com o código do produto novo e mais um que não conta.
+    const [main, extra] = [gtin(), gtin()];
+    items = [...items, { id: run + 60, name: `Vinculado sozinho ${run}`, manufacturer: 'Teuto', barcodes: [{ code: main }], images: [], pending: false, active: true },
+      { id: run + 61, name: `Só pelo segundo código ${run}`, barcodes: [{ code: extra }], images: [], pending: false, active: true }];
+    version += 1;
+    expect(await service.sync('manual')).toBe('updated');
+    // Lista igual lá, mas o produto é novo aqui: a lista vem inteira de novo.
+    const productId = ((await admin('post', '/admin/products').send({ displayName: `Sem catálogo ${run}`, barcode: main }).expect(201)).body as Json).id as string;
+    const other = ((await admin('post', '/admin/products').send({ displayName: `Segundo código ${run}`, barcode: gtin() }).expect(201)).body as Json).id as string;
+    await admin('post', `/admin/products/${other}/barcodes`).send({ code: extra }).expect(201);
+    const before = requests.length;
+    expect(await service.sync('manual')).toBe('updated');
+    expect(requests.slice(before).find((r) => r.path === '/api/v1/catalog.json')?.etag).toBeUndefined();
+    const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
+    expect(status.runs[0].linked).toBeGreaterThanOrEqual(1);
+    expect((await admin('get', `/admin/products/${productId}`).expect(200)).body).toMatchObject({ catalog_name: `VINCULADO SOZINHO ${run}` });
+    // O segundo código de barras não vincula.
+    expect(((await admin('get', `/admin/products/${other}`).expect(200)).body as Json).catalog_product_id).toBeNull();
+    // Na auditoria do produto, o vínculo aparece pelo código de barras, sem usuário.
+    const history = (await admin('get', `/admin/products/${productId}/catalog-history`).expect(200)).body as Json[];
+    expect(history.find((event) => event.kind === 'linked')).toMatchObject({ source: 'barcode', user_name: null });
+  });
+
   it('"Atualizar agora" começa a verificação e responde na hora', async () => {
     version += 1;
     expect((await admin('post', '/platform/catalog-sync/run').expect(202)).body).toEqual({ started: true });
