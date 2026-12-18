@@ -60,6 +60,13 @@ const keyContext = (branchId: string) => `catalog:${branchId}`;
  * * As imagens e a tributação dos itens vinculados vêm aos poucos.
  * Sem CATALOG_URL, fica desligada; CATALOG_WORKER=off desliga só a rotina.
  */
+/** O código de barras como o cadastro guarda (13 dígitos): igual a app.normalize_barcode do banco. */
+const normalizeBarcode = (code: string): string => {
+  const value = code.trim();
+  if (!/^\d+$/.test(value)) return value;
+  return value.length > 13 ? value.slice(-13) : value.padStart(13, '0');
+};
+
 @Injectable()
 export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestroy {
   private timers: NodeJS.Timeout[] = [];
@@ -175,7 +182,10 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   /**
-   * Atualização do dia: uma chamada só, com a chave de uma filial (a lista é a mesma para todas). Se
+   * Atualização do dia e a manual: vinculam também os produtos sem Catálogo de todos os clientes, pelo
+   * código de barras principal (app.catalog_auto_link).
+   *
+   * Uma chamada só, com a chave de uma filial (a lista é a mesma para todas). Se
    * a chave falhar, tenta a da filial seguinte.
    */
   async sync(trigger: 'schedule' | 'manual'): Promise<SyncResult> {
@@ -215,8 +225,22 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
         throw new CatalogUnavailable('A chave desta filial não abre. Cadastre a chave de novo em Fiscal, na aba Catálogo.');
       }
       const client = this.client(key);
-      const response = await client.catalog(start.etag);
+      // Produtos sem Catálogo esperando o vínculo automático (código de barras principal). Com algum
+      // que ainda não foi procurado em nenhuma lista, ela vem inteira mesmo sem mudança lá.
+      const pending = await this.database.withContext(
+        async (db) => (await db.query<{ code: string; fresh: boolean }>('SELECT code, fresh FROM app.catalog_link_codes()')).rows,
+        WORKER,
+      );
+      const linkCodes = new Set(pending.map((row) => row.code));
+      const autoLink = () =>
+        this.database.withContext(
+          async (db) => (await db.query<{ n: number }>('SELECT app.catalog_auto_link($1) AS n', [start.runId])).rows[0].n,
+          WORKER,
+        );
+      const response = await client.catalog(pending.some((row) => row.fresh) ? null : start.etag);
       if (response.unchanged) {
+        // Lista igual: o que já está guardado aqui ainda pode servir a um produto.
+        await autoLink();
         await finish({ status: 'unchanged', etag: start.etag, items: 0, changed: 0, failed: 0 }, null);
         return 'unchanged';
       }
@@ -225,8 +249,22 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
         .map((item) => mapItem(item, client.baseUrl))
         .filter((item): item is MappedItem => item !== null);
       // Só os itens guardados aqui (vinculados ou achados na busca); o resto da lista é descartado.
-      const changedItems = mapped.filter((item) => item.sourceKey in start.hashes && start.hashes[item.sourceKey] !== item.hash);
+      // E os itens que algum produto sem Catálogo espera: o código de barras principal dele em um item
+      // só, que não esteja pendente. O banco decide o vínculo depois de o item estar guardado.
+      const wanted = new Map<string, Set<string>>();
+      if (linkCodes.size > 0) {
+        for (const item of mapped) {
+          for (const code of item.barcodes.map(normalizeBarcode)) {
+            if (linkCodes.has(code)) wanted.set(code, (wanted.get(code) ?? new Set()).add(item.sourceKey));
+          }
+        }
+      }
+      const toLink = new Set([...wanted.values()].filter((keys) => keys.size === 1).flatMap((keys) => [...keys]));
+      const changedItems = mapped.filter((item) =>
+        item.sourceKey in start.hashes ? start.hashes[item.sourceKey] !== item.hash : toLink.has(item.sourceKey) && !item.pending,
+      );
       const { changed, failures } = await this.apply(changedItems);
+      const linked = await autoLink();
       const message = failures.length
         ? `${failures.length} item(ns) recusado(s). ${failures.slice(0, 3).map((f) => `${f.sourceKey}: ${f.reason}`).join('; ')}`
         : null;
@@ -234,7 +272,9 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       const refused = new Set(failures.map((f) => f.sourceKey));
       const seen = mapped.map((item) => item.sourceKey).filter((key) => !refused.has(key) || start.hashes[key] !== undefined);
       await finish({ status: 'updated', etag: response.etag, items: changedItems.length, changed, failed: failures.length, message }, seen);
-      this.logger.pino.info({ context: 'CatalogSyncService', branchId, items: mapped.length, changed, failed: failures.length }, 'Cópia do Catálogo concluída');
+      this.logger.pino.info({ context: 'CatalogSyncService', branchId, items: mapped.length, changed, failed: failures.length, linked }, 'Cópia do Catálogo concluída');
+      // Produto recém-vinculado na rodada do dia: as imagens vêm já (a manual busca em seguida).
+      if (linked > 0 && trigger === 'schedule') await this.syncImages().catch(() => undefined);
       return 'updated';
     } catch (error) {
       const message = error instanceof CatalogUnavailable ? error.message : 'Erro ao gravar a cópia do Catálogo.';
