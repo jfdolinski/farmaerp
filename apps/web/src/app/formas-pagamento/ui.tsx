@@ -5,7 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { type PaymentFormState, savePaymentForm } from "./actions";
-import { PAYMENT_KINDS, isCard, percentText } from "./kinds";
+import { PAYMENT_KINDS, RECEIPT_PRINT_OPTIONS, isCard, percentText } from "./kinds";
 import { formatDecimalOnBlur, PERCENT } from "../shell/decimal-field";
 
 export interface PaymentFormRow {
@@ -23,6 +23,7 @@ export interface PaymentFormRow {
   can_manage: boolean;
   pix: PixAccount[];
   auto_print_check_coupon: boolean;
+  receipt_print: string;
 }
 
 /** Conta que recebe o Pix por QR Code. Sem filial: a conta padrão de todas as filiais. */
@@ -102,6 +103,20 @@ export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow
           </label>
         )}
       </div>
+      <label>
+        Impressão do cupom ao finalizar a venda
+        <select name="receipt_print" defaultValue={row?.receipt_print ?? "automatic"}>
+          {RECEIPT_PRINT_OPTIONS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <small>
+          A nota é emitida do mesmo jeito; muda só a impressão. Com mais de uma forma na venda, vale a que imprime: automática,
+          depois perguntar. O cupom pode ser reimpresso na consulta de vendas do caixa.
+        </small>
+      </label>
       <label className={styles.check}>
         <input type="checkbox" name="auto_print_check_coupon" defaultChecked={row?.auto_print_check_coupon ?? false} />
         Imprimir o cupom de conferência automaticamente (o caixa imprime o cupom de conferência ao finalizar a venda paga com

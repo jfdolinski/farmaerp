@@ -1018,6 +1018,9 @@ class _SaleViewState extends State<_SaleView> {
   /// A pergunta "CPF na nota?" está aberta.
   bool _askingDocument = false;
 
+  /// A pergunta "Imprimir o cupom?" está aberta.
+  bool _askingReceipt = false;
+
   void _onControllerChange() {
     if (controller.sellerLock != _lock.isShowing) _syncLock();
     // Indo para o pagamento sem documento na nota: o PDV pergunta uma vez (o tablet também).
@@ -1033,6 +1036,44 @@ class _SaleViewState extends State<_SaleView> {
           // Fechou sem responder (venda voltou aos itens): não pergunta de novo na mesma ida.
           controller.skipInvoiceDocument();
         }));
+      });
+    }
+    // Forma de pagamento com a impressão "perguntar": a venda já foi concluída, falta a resposta.
+    if (controller.asksReceiptPrint && !_askingReceipt) {
+      _askingReceipt = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !controller.asksReceiptPrint) {
+          _askingReceipt = false;
+          return;
+        }
+        _dialog(() async {
+          final code = controller.receiptAskSaleCode;
+          final print = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (dialogContext) => AlertDialog(
+              key: const Key('receipt-print-ask'),
+              title: const Text('Imprimir o cupom?'),
+              content: Text('Venda ${code ?? ''} concluída.'),
+              actions: [
+                TextButton(
+                  key: const Key('receipt-print-no'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Não'),
+                ),
+                FilledButton(
+                  key: const Key('receipt-print-yes'),
+                  autofocus: true,
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('Sim'),
+                ),
+              ],
+            ),
+          );
+          _askingReceipt = false;
+          // Fechou sem responder (Esc): não imprime; a reimpressão fica na última venda.
+          await controller.answerReceiptPrint(print ?? false);
+        });
       });
     }
     final target = _currentTarget();

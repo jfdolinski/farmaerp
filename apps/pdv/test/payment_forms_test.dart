@@ -23,12 +23,22 @@ const pixPos = '019a0000-0000-7000-8000-0000000000a3';
 const storeCredit = '019a0000-0000-7000-8000-0000000000a4';
 const unknown = '019a0000-0000-7000-8000-0000000000a5';
 
-PullItem form(String id, String name, String kind, int position, {String? brand, bool asks = false, bool checkCoupon = false}) => PullItem(
+PullItem form(
+  String id,
+  String name,
+  String kind,
+  int position, {
+  String? brand,
+  bool asks = false,
+  bool checkCoupon = false,
+  String? receiptPrint,
+}) => PullItem(
   type: 'payment_form',
   id: id,
   data: {
     'name': name, 'kind': kind, 'card_brand': brand, 'asks_authorization': asks, 'position': position,
     if (checkCoupon) 'auto_print_check_coupon': true,
+    'receipt_print': ?receiptPrint,
   },
 );
 
@@ -274,6 +284,148 @@ void main() {
       controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents, formId: cash, formName: 'Dinheiro'));
       await controller.finish();
       expect(printer.printed.keys, [controller.lastSale!.code]);
+    });
+  });
+
+  // Impressão do cupom pela forma de pagamento: automática (o padrão), perguntar ou não imprimir.
+  // Com mais de uma forma na venda vale a mais forte: automática, depois perguntar.
+  group('impressão do cupom pela forma', () {
+    const ask = '019a0000-0000-7000-8000-0000000000b1';
+    const silent = '019a0000-0000-7000-8000-0000000000b2';
+    late LocalDatabase database;
+    late PosController controller;
+    late FakePrinter printer;
+
+    setUp(() {
+      database = base.seeded();
+      database.applyPage(
+        PullPage(format: 3, until: '12', items: [
+          form(cash, 'Dinheiro', 'cash', 10),
+          form(ask, 'Débito pergunta', 'debit_card', 20, receiptPrint: 'ask'),
+          form(silent, 'Crédito sem cupom', 'credit_card', 30, receiptPrint: 'none', checkCoupon: true),
+          form(pixPos, 'PIX', 'pix', 40, receiptPrint: 'outra'),
+        ]),
+        now: base.synced,
+      );
+      printer = FakePrinter();
+      controller = PosController(
+        database: database,
+        auth: PosAuth(database: database, clock: () => base.synced.add(const Duration(minutes: 5))),
+        printer: () => printer,
+        terminalNumber: () => 1,
+        clock: () => base.synced.add(const Duration(minutes: 5)),
+      );
+    });
+    tearDown(() => database.close());
+
+    Future<void> sale() async {
+      await controller.login('3', '2468');
+      controller.openShift(0);
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      controller.scan('7890000000017');
+      controller.skipInvoiceDocument();
+    }
+
+    Payment pay(String formId, PaymentMethod method, int cents) => Payment(method: method, amountCents: cents, formId: formId, formName: 'Forma');
+
+    test('a cópia local guarda a opção; sem o campo ou com valor desconhecido é automática', () {
+      expect({for (final f in database.paymentForms) f.name: f.receiptPrint}, {
+        'Dinheiro': ReceiptPrintMode.automatic,
+        'Débito pergunta': ReceiptPrintMode.ask,
+        'Crédito sem cupom': ReceiptPrintMode.none,
+        'PIX': ReceiptPrintMode.automatic,
+      });
+    });
+
+    test('não imprimir: a venda conclui sem cupom nenhum; a reimpressão continua valendo', () async {
+      await sale();
+      controller.addPayment(pay(silent, PaymentMethod.creditCard, controller.cart.totalCents));
+      await controller.finish();
+      final code = controller.lastSale!.code;
+      expect(printer.printed, isEmpty);
+      expect(controller.asksReceiptPrint, isFalse);
+      await controller.reprint();
+      expect(printer.printed.keys, [code]);
+    });
+
+    test('perguntar: nada sai até a resposta; "sim" imprime, "não" segue sem imprimir', () async {
+      await sale();
+      controller.addPayment(pay(ask, PaymentMethod.debitCard, controller.cart.totalCents));
+      await controller.finish();
+      final code = controller.lastSale!.code;
+      expect(printer.printed, isEmpty);
+      expect([controller.asksReceiptPrint, controller.receiptAskSaleCode], [isTrue, code]);
+      await controller.answerReceiptPrint(true);
+      expect(printer.printed.keys, [code]);
+      expect(controller.asksReceiptPrint, isFalse);
+      // Responder de novo não repete a impressão.
+      printer.printed.clear();
+      await controller.answerReceiptPrint(true);
+      expect(printer.printed, isEmpty);
+
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      controller.skipInvoiceDocument();
+      controller.addPayment(pay(ask, PaymentMethod.debitCard, controller.cart.totalCents));
+      await controller.finish();
+      expect(controller.asksReceiptPrint, isTrue);
+      await controller.answerReceiptPrint(false);
+      expect(printer.printed, isEmpty);
+      expect(controller.asksReceiptPrint, isFalse);
+    });
+
+    test('mais de uma forma: com uma automática imprime; perguntar passa na frente de não imprimir', () async {
+      await sale();
+      final total = controller.cart.totalCents;
+      controller.addPayment(pay(silent, PaymentMethod.creditCard, 100));
+      controller.addPayment(pay(ask, PaymentMethod.debitCard, 100));
+      controller.addPayment(pay(cash, PaymentMethod.cash, total - 200));
+      await controller.finish();
+      expect(controller.asksReceiptPrint, isFalse);
+      // A forma "sem cupom" pede o de conferência: ele acompanha o cupom da venda.
+      final code = controller.lastSale!.code;
+      expect(printer.printed.keys, containsAll([code, '$code-conferencia']));
+
+      printer.printed.clear();
+      await controller.identifySeller('3');
+      controller.scan('7890000000017');
+      controller.skipInvoiceDocument();
+      controller.addPayment(pay(silent, PaymentMethod.creditCard, 100));
+      controller.addPayment(pay(ask, PaymentMethod.debitCard, controller.cart.totalCents - 100));
+      await controller.finish();
+      expect(printer.printed, isEmpty);
+      expect(controller.asksReceiptPrint, isTrue);
+    });
+
+    test('pagamento sem forma cadastrada imprime, como sempre', () async {
+      await sale();
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents));
+      await controller.finish();
+      expect(printer.printed.keys, [controller.lastSale!.code]);
+    });
+
+    testWidgets('perguntar: a tela abre "Imprimir o cupom?" e o Sim imprime', (tester) async {
+      await tester.runAsync(sale);
+      await tester.binding.setSurfaceSize(const Size(1500, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pump();
+      controller.addPayment(pay(ask, PaymentMethod.debitCard, controller.cart.totalCents));
+      await tester.runAsync(controller.finish);
+      for (var i = 0; i < 5 && find.byKey(const Key('receipt-print-ask')).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const Key('receipt-print-ask')), findsOneWidget);
+      expect(printer.printed, isEmpty);
+      await tester.tap(find.byKey(const Key('receipt-print-yes')));
+      for (var i = 0; i < 5 && printer.printed.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(find.byKey(const Key('receipt-print-ask')), findsNothing);
+      expect(printer.printed.keys, [controller.lastSale!.code]);
+      expect(controller.asksReceiptPrint, isFalse);
     });
   });
 }

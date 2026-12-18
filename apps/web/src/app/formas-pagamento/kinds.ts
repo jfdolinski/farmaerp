@@ -20,3 +20,13 @@ export const isCard = (kind: string) => kind === "credit_card" || kind === "debi
  */
 export const percentText = (value: string | number) =>
   Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+/** Impressão do cupom ao finalizar a venda, pela forma de pagamento. */
+export const RECEIPT_PRINT_OPTIONS: [string, string][] = [
+  ["automatic", "Automática"],
+  ["ask", "Perguntar"],
+  ["none", "Não imprimir"],
+];
+
+export const receiptPrintLabel = (value: string | undefined) =>
+  RECEIPT_PRINT_OPTIONS.find(([code]) => code === value)?.[1] ?? "Automática";

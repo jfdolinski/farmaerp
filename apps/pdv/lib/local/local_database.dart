@@ -943,6 +943,21 @@ class LocalNfce {
   };
 }
 
+/// Impressão do cupom ao finalizar a venda, definida na forma de pagamento. A ordem é a força de
+/// cada opção: numa venda com mais de uma forma vale a mais forte (a de menor índice).
+enum ReceiptPrintMode {
+  automatic,
+  ask,
+  none;
+
+  /// Central antiga (sem o campo) ou valor desconhecido: imprime, como sempre foi.
+  static ReceiptPrintMode fromCode(Object? code) => switch (code) {
+    'ask' => ReceiptPrintMode.ask,
+    'none' => ReceiptPrintMode.none,
+    _ => ReceiptPrintMode.automatic,
+  };
+}
+
 /// Forma de pagamento cadastrada na retaguarda: o nome no caixa, o tipo base (código do pagamento),
 /// a bandeira fixa do cartão, se pede a autorização e a ordem.
 class LocalPaymentForm {
@@ -957,6 +972,7 @@ class LocalPaymentForm {
     this.pixName,
     this.pixCity,
     this.autoPrintCheckCoupon = false,
+    this.receiptPrint = ReceiptPrintMode.automatic,
   });
 
   factory LocalPaymentForm.fromJson(String id, Map<String, dynamic> data) => LocalPaymentForm(
@@ -970,6 +986,7 @@ class LocalPaymentForm {
     pixName: data['pix_name'] as String?,
     pixCity: data['pix_city'] as String?,
     autoPrintCheckCoupon: data['auto_print_check_coupon'] == true,
+    receiptPrint: ReceiptPrintMode.fromCode(data['receipt_print']),
   );
 
   final String id;
@@ -986,6 +1003,9 @@ class LocalPaymentForm {
 
   /// A venda paga com esta forma imprime também o cupom de conferência, sozinha, ao finalizar.
   final bool autoPrintCheckCoupon;
+
+  /// Impressão do cupom ao finalizar a venda paga com esta forma.
+  final ReceiptPrintMode receiptPrint;
 
   bool get pixQrCode => kind == 'pix' && pixKey != null && pixName != null && pixCity != null;
 }

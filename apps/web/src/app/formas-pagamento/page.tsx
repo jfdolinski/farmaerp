@@ -5,7 +5,7 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { kindLabel, kindNfce, PAYMENT_KINDS, percentText } from "./kinds";
+import { kindLabel, kindNfce, PAYMENT_KINDS, percentText, receiptPrintLabel } from "./kinds";
 import { type BranchOption, PaymentFormEditor, type PaymentFormRow } from "./ui";
 import { NewEntry } from "../shell/new-entry";
 
@@ -15,7 +15,7 @@ type SearchParams = Promise<{ inativas?: string; historico?: string }>;
 
 interface HistoryRow {
   kind: "created" | "changed" | "activated" | "deactivated";
-  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[]; auto_print_check_coupon?: boolean };
+  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[]; auto_print_check_coupon?: boolean; receipt_print?: string };
   user_name: string | null;
   at: string;
 }
@@ -126,6 +126,9 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                           ? ` · QR Code Pix: ${event.data.pix.map((p) => `${p.branch_name ?? "todas as filiais"} (${p.pix_name})`).join(", ")}`
                           : ""}
                         {event.data.auto_print_check_coupon ? " · imprime o cupom de conferência" : ""}
+                        {event.data.receipt_print && event.data.receipt_print !== "automatic"
+                          ? ` · cupom: ${receiptPrintLabel(event.data.receipt_print).toLowerCase()}`
+                          : ""}
                       </td>
                     </tr>
                   ))}
@@ -159,6 +162,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                   <th>NFC-e</th>
                   <th>Bandeira</th>
                   <th>Autorização</th>
+                  <th>Impressão do cupom</th>
                   <th>Cupom de conferência</th>
                   <th>Taxa</th>
                   <th>Dias para receber</th>
@@ -181,6 +185,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                     <td>{kindNfce(row.kind)}</td>
                     <td>{row.card_brand ?? "—"}</td>
                     <td>{row.asks_authorization ? "Pede" : "—"}</td>
+                    <td>{receiptPrintLabel(row.receipt_print)}</td>
                     <td>{row.auto_print_check_coupon ? "Imprime" : "—"}</td>
                     <td>{percentText(row.fee_percent)}%</td>
                     <td>{row.settlement_days}</td>
