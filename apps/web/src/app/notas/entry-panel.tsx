@@ -293,6 +293,8 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
   const pickProblem = (code: string) => setProblem(problem === code ? null : code);
 
   // Conferência em grupo: notas marcadas na lista ou lidas pela chave.
+  // Fica oculta até o usuário pedir; com nota no grupo, continua à vista.
+  const [groupOpen, setGroupOpen] = useState(false);
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [groupKey, setGroupKey] = useState("");
   const [groupNote, setGroupNote] = useState<{ kind: "ok" | "warning"; text: string } | null>(null);
@@ -300,6 +302,7 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
     () => groupIds.map((id) => panel.rows.find((row) => row.id === id)).filter((row): row is PanelRow => row !== undefined),
     [groupIds, panel.rows],
   );
+  const groupShown = groupOpen || group.length > 0;
   const addToGroup = (row: PanelRow) => {
     const reason = groupProblem(group, row);
     if (reason) {
@@ -327,24 +330,30 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
     }
     addToGroup(row);
   };
+  const groupColumn = useMemo<DataTableColumn<PanelRow>>(
+    () => ({
+      id: "group",
+      label: "Grupo",
+      sort: (row) => (groupIds.includes(row.id) ? 0 : 1),
+      text: (row) => (groupIds.includes(row.id) ? "No grupo" : ""),
+      render: (row) =>
+        row.for_entry && row.checkin_status !== "done" && row.checkin_status !== "accepted" ? (
+          <input
+            type="checkbox"
+            checked={groupIds.includes(row.id)}
+            aria-label={`Conferir a nota ${row.number} em grupo`}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => (groupIds.includes(row.id) ? removeFromGroup(row.id) : addToGroup(row))}
+          />
+        ) : null,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as funções de grupo são recriadas a cada desenho; os dados delas estão aqui
+    [groupIds, panel.rows],
+  );
   const columns = useMemo<DataTableColumn<PanelRow>[]>(
     () => [
-      {
-        id: "group",
-        label: "Grupo",
-        sort: (row) => (groupIds.includes(row.id) ? 0 : 1),
-        text: (row) => (groupIds.includes(row.id) ? "No grupo" : ""),
-        render: (row) =>
-          row.for_entry && row.checkin_status !== "done" && row.checkin_status !== "accepted" ? (
-            <input
-              type="checkbox"
-              checked={groupIds.includes(row.id)}
-              aria-label={`Conferir a nota ${row.number} em grupo`}
-              onClick={(event) => event.stopPropagation()}
-              onChange={() => (groupIds.includes(row.id) ? removeFromGroup(row.id) : addToGroup(row))}
-            />
-          ) : null,
-      },
+      // A coluna de marcar as notas só aparece com a conferência em grupo aberta.
+      ...(groupShown ? [groupColumn] : []),
       ...(canManage
         ? [
             {
@@ -373,7 +382,7 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
       ...COLUMNS,
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as funções mudam junto com o grupo
-    [groupIds, panel.rows, canManage],
+    [groupColumn, groupShown, panel.rows, canManage],
   );
   const authorizationFoot =
     panel.cards.awaiting_summaries > 0
@@ -465,7 +474,23 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
         </>
       )}
 
-      <div className={styles.groupBar}>
+      <div>
+        <button
+          type="button"
+          className={styles.groupToggle}
+          aria-expanded={groupShown}
+          aria-controls="conferencia-em-grupo"
+          disabled={group.length > 0}
+          title={group.length > 0 ? "Tire as notas do grupo para fechar" : undefined}
+          onClick={() => {
+            setGroupOpen(!groupShown);
+            setGroupNote(null);
+          }}
+        >
+          {groupShown ? "Fechar a conferência em grupo" : "Conferência em grupo"}
+        </button>
+      </div>
+      <div className={styles.groupBar} id="conferencia-em-grupo" hidden={!groupShown}>
         <label>
           Conferência em grupo: marque as notas na lista ou leia a chave de cada uma
           <input

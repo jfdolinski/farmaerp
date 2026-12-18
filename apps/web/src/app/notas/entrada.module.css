@@ -264,3 +264,12 @@ button.discardConfirm[type="submit"]:hover:not(:disabled) {
   color: #ffffff;
   background: color-mix(in srgb, var(--danger) 85%, #000000);
 }
+
+/* Abre e fecha a conferência em grupo. */
+.groupToggle {
+  width: fit-content;
+}
+
+.groupBar[hidden] {
+  display: none;
+}

@@ -523,6 +523,13 @@ describe('manutenção de notas: fracionamento de vários itens de uma vez', () 
       const [row] = await listPosted(client, { supplier: emitterCnpj });
       expect(row).toMatchObject({ item_count: '1', has_return: false });
       expect(row.posted_at).not.toBeNull();
+      // Os dados do cabeçalho da nota vêm todos na lista.
+      const { rows: [header] } = await client.query(
+        `SELECT access_key, protocol_number, authorized_at, purpose, emitter_name, products_total, discount_total, freight_total,
+                insurance_total, other_total, ipi_total, st_total, source
+           FROM purchase_invoice WHERE id = $1`, [posted]);
+      expect(row).toMatchObject(header);
+      expect(row.access_key).toMatch(/^\d{44}$/);
     });
     await asUser(b.admin.id, async (client) => {
       expect(await listPosted(client, { supplier: 'DISTRIBUIDORA DO LANCAMENTO' })).toEqual([]);
