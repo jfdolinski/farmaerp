@@ -60,7 +60,7 @@ async function prepare(client) {
 beforeAll(async () => {
   ({ a } = await createFixtures());
   counterRole = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Balcão ${tag()}`])).rows[0].id;
-  manager = await userWith('Gerente', a.branch1, { codes: ['schedule.manage'] });
+  manager = await userWith('GERENTE', a.branch1, { codes: ['schedule.manage'] });
   ana = await userWith('Ana', a.branch1, { role: counterRole });
   bia = await userWith('Bia', a.branch1, { role: counterRole });
 });
@@ -85,10 +85,10 @@ describe('publicação da escala', () => {
       expect(seen.published_at).not.toBeNull();
       expect(seen.days).toHaveLength(2);
       expect(seen.days[0]).toMatchObject({
-        date: MONDAY, branch_id: a.branch1.id, branch_name: a.branch1.name, kind: 'work', shift_name: 'Manhã',
+        date: MONDAY, branch_id: a.branch1.id, branch_name: a.branch1.name, kind: 'work', shift_name: 'MANHÃ',
         start_time: '08:00', end_time: '14:00', break_minutes: 60, break_start: '11:00',
       });
-      expect(seen.days[0].role_name).toMatch(/^Balcão/);
+      expect(seen.days[0].role_name).toMatch(/^BALCÃO/);
       expect(seen.days[1]).toMatchObject({ date: addDays(MONDAY, 1), kind: 'off', start_time: null, shift_name: null });
       const after = (await grid(client)).publication;
       expect(after.pending).toBe(0);

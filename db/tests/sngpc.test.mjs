@@ -117,8 +117,8 @@ let inventory;
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  pharmacist = await person('Farmacêutico');
+  operator = await person('OPERADOR DE CAIXA');
+  pharmacist = await person('FARMACÊUTICO');
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: new Date().toISOString(), opening_float: 0 }]]);
   b1 = await product('B1');
@@ -182,7 +182,7 @@ describe('SNGPC', () => {
     const rows = await movements();
     expect(rows.map((r) => [r.kind, Number(r.quantity), r.dispensing_status])).toEqual([['sale', 3, 'complete'], ['sale', 2, 'complete']]);
     expect(rows[0].counterpart).toMatch(/^Venda /);
-    expect(rows[0].buyer).toBe('João Comprador · *********8-9');
+    expect(rows[0].buyer).toBe('JOÃO COMPRADOR · *********8-9');
     expect(rows[0].prescription).toBe(`notification_b SP-123456 de ${day(-2).split('-').reverse().join('/')}`);
     const [early, late] = rows.map((r) => r.id);
     expect(await problems([late])).toEqual(['earlier_pending']);
@@ -206,7 +206,7 @@ describe('SNGPC', () => {
     })]);
     const rows = await movements();
     const loss = rows.find((r) => r.kind === 'loss');
-    expect(loss).toMatchObject({ counterpart: 'Quebrou', batch_id: batchL2, origin_batch: true });
+    expect(loss).toMatchObject({ counterpart: 'QUEBROU', batch_id: batchL2, origin_batch: true });
     await expect(call(pharmacist, 'SELECT app.sngpc_disregard($1, $2)', [loss.id, 'Não'])).rejects.toSatisfy(hasCode('FA868'));
     await expect(call(pharmacist, 'SELECT app.sngpc_update_movement($1, $2::jsonb)', [loss.id, JSON.stringify({ lossReason: 'sumiu' })])).rejects.toSatisfy(hasCode('FA865'));
     await expect(call(pharmacist, 'SELECT app.sngpc_update_movement($1, $2::jsonb)', [loss.id, JSON.stringify({ batchId: batchL1 })])).rejects.toSatisfy(hasCode('FA865'));
@@ -266,7 +266,7 @@ describe('SNGPC', () => {
     await call(pharmacist, 'SELECT app.sngpc_complete_sale($1, $2::jsonb)', [row.id, JSON.stringify({ ...data, prescriptionDate: day(-1) })]);
     await call(pharmacist, 'SELECT app.sngpc_complete_sale($1, $2::jsonb)', [row.id, JSON.stringify({ ...data, prescriptionDate: day(-1), buyerName: 'Maria Correta' })]);
     const after = (await movements()).find((r) => r.id === row.id);
-    expect(after).toMatchObject({ dispensing_status: 'complemented', batch_id: batchE1, buyer: 'Maria Correta · *********7-6' });
+    expect(after).toMatchObject({ dispensing_status: 'complemented', batch_id: batchE1, buyer: 'MARIA CORRETA · *********7-6' });
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM sngpc_dispensing_complement WHERE deleted_at IS NULL AND dispensing_id = (SELECT dispensing_id FROM sngpc_movement WHERE id = $1)', [row.id])).rows[0].n).toBe(1);
     expect((await ownerPool.query('SELECT status, batch_id FROM controlled_dispensing WHERE sale_id = $1', [pending.id])).rows[0]).toEqual({ status: 'pending', batch_id: null });
     expect(await problems([row.id])).not.toContain('missing_prescription');

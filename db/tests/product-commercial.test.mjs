@@ -143,8 +143,8 @@ describe('preço', () => {
         [id, a.branch1.id],
       );
       expect(rows).toEqual([
-        { price: '8.00', reason: 'Concorrência', updated_by: a.admin.id },
-        { price: null, reason: 'Fim da ação', updated_by: a.admin.id },
+        { price: '8.00', reason: 'CONCORRÊNCIA', updated_by: a.admin.id },
+        { price: null, reason: 'FIM DA AÇÃO', updated_by: a.admin.id },
       ]);
     });
   });

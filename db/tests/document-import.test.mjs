@@ -144,14 +144,15 @@ describe('NFC-e importada', () => {
       state_registration: 'ISENTO', city_code: '3550308',
     });
     const customer = (await ownerPool.query('SELECT * FROM customer WHERE id = $1', [sale.customer_id])).rows[0];
-    expect([customer.document, customer.name]).toEqual([buyer, `Cliente CPF ***.***.***-${buyer.slice(-2)}`]);
+    expect([customer.document, customer.name]).toEqual([buyer, `CLIENTE CPF ***.***.***-${buyer.slice(-2)}`]);
 
     const products = (await ownerPool.query('SELECT * FROM product WHERE economic_group_id = $1 AND legacy_code = ANY ($2) ORDER BY legacy_code', [a.group.id, [legacyA, legacyB]])).rows;
-    expect(products.map((p) => [p.legacy_code, p.display_name, p.own_ncm])).toEqual([[legacyA, 'Dipirona 500 mg', '30049099'], [legacyB, 'Produto sem GTIN', '33049910']]);
+    expect(products.map((p) => [p.legacy_code, p.display_name, p.own_ncm])).toEqual([[legacyA, 'DIPIRONA 500 MG', '30049099'], [legacyB, 'PRODUTO SEM GTIN', '33049910']]);
     const barcodes = (await ownerPool.query('SELECT p.legacy_code, pb.code, pb.is_internal FROM product_barcode pb JOIN product p ON p.id = pb.product_id WHERE pb.product_id = ANY ($1) ORDER BY p.legacy_code', [products.map((p) => p.id)])).rows;
     expect(barcodes).toEqual([
       { legacy_code: legacyA, code: gtinA, is_internal: false },
-      { legacy_code: legacyB, code: legacyB.replace('-', ''), is_internal: true },
+      // Código interno: só os números do código anterior, com zeros à esquerda até 13.
+      { legacy_code: legacyB, code: legacyB.replace(/\D/g, '').padStart(13, '0'), is_internal: true },
     ]);
     expect(Number((await ownerPool.query('SELECT price FROM product_price WHERE product_id = $1 AND branch_id IS NULL', [products[0].id])).rows[0].price)).toBe(12.5);
     const rule = (await ownerPool.query('SELECT * FROM product_tax_rule WHERE product_id = $1', [products[0].id])).rows[0];
@@ -268,7 +269,7 @@ describe('NFC-e importada', () => {
     ];
     expect(await importNote(note({ items, payments: [] }))).toMatchObject({ result: 'imported' });
     const barcode = (await ownerPool.query('SELECT pb.code, pb.is_internal FROM product_barcode pb JOIN product p ON p.id = pb.product_id WHERE p.legacy_code = $1', [legacyC])).rows[0];
-    expect(barcode).toEqual({ code: legacyC, is_internal: true });
+    expect(barcode).toEqual({ code: legacyC.replace(/\D/g, '').padStart(13, '0'), is_internal: true });
     expect(await balanceOf(controlled)).toBe(-2);
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM sngpc_movement WHERE product_id = $1', [controlled])).rows[0].n).toBe(0);
   });
@@ -307,13 +308,13 @@ describe('preço pelas NFC-e importadas', () => {
     const product = await productC();
     const branch = await branchOf(issuerCnpj);
     // Produto criado com o preço da nota na rede; a filial que vendeu segue a rede.
-    expect(await history(product, null)).toEqual([[10, 'Importado da nota', false]]);
+    expect(await history(product, null)).toEqual([[10, 'IMPORTADO DA NOTA', false]]);
     expect(await history(product, branch)).toEqual([]);
 
     const newer = priceNote('2026-05-01T10:00:00-03:00', 12);
     expect(await importNote(newer)).toMatchObject({ result: 'imported' });
     const reason = `NFC-e ${await numberOf(newer)} série 1 de 01/05/2026 10:00 (era R$ 10,00)`;
-    expect((await history(product, null))[1]).toEqual([12, reason, true]);
+    expect((await history(product, null))[1]).toEqual([12, reason.toUpperCase(), true]);
     expect(await effective(product, branch)).toBe(12);
 
     // Mais antiga que a última usada: não muda. Mesmo preço: não grava. Mesma data da última: também não.
@@ -328,7 +329,7 @@ describe('preço pelas NFC-e importadas', () => {
     // Preço de tabela (vUnCom), não o valor pago com desconto.
     expect(await importNote(priceNote('2026-07-01T10:00:00-03:00', 14, { discount: 2, total: 12 }))).toMatchObject({ result: 'imported' });
     expect(await effective(product, branch)).toBe(14);
-    expect((await history(product, null))[2][1]).toMatch(/\(era R\$ 12,00\)$/);
+    expect((await history(product, null))[2][1]).toMatch(/\(ERA R\$ 12,00\)$/);
     expect(await history(product, branch)).toEqual([]);
   });
 
@@ -367,7 +368,7 @@ describe('preço pelas NFC-e importadas', () => {
 
   it('limpeza: preço de filial criado por importação ou por entrada de nota é encerrado; o cadastrado à mão fica', async () => {
     const create = async (label) => (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({
-      displayName: `Limpeza ${label} ${randomInt(1e9)}`, barcode: `LP${randomInt(1e9)}`, barcodeIsInternal: true,
+      displayName: `Limpeza ${label} ${randomInt(1e9)}`, barcode: String(randomInt(1e11, 1e12)), barcodeIsInternal: true,
     })]))[0].id;
     const add = (product, branchId, price, reason, sale = null, at = 'now()') => ownerPool.query(
       `INSERT INTO product_price (economic_group_id, product_id, branch_id, price, reason, imported_sale_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, ${at})`,
@@ -397,8 +398,8 @@ describe('preço pelas NFC-e importadas', () => {
     expect(await both(older)).toEqual([25, 25]);
     expect(await both(manual)).toEqual([38, 40]);
     expect(await both(alone)).toEqual([12, 12]);
-    expect((await history(imported, a.branch1.id)).at(-1)).toEqual([null, 'Preço da rede: preço da filial encerrado', false]);
-    expect((await history(entered, null)).at(-1)).toEqual([22, 'Preço da rede: era o preço da filial', false]);
+    expect((await history(imported, a.branch1.id)).at(-1)).toEqual([null, 'PREÇO DA REDE: PREÇO DA FILIAL ENCERRADO', false]);
+    expect((await history(entered, null)).at(-1)).toEqual([22, 'PREÇO DA REDE: ERA O PREÇO DA FILIAL', false]);
     // Rodar de novo não muda mais nada.
     expect((await ownerPool.query('SELECT app.close_automatic_branch_prices() AS n')).rows[0].n).toBe(0);
     await expect(asUser(a.admin, 'SELECT app.close_automatic_branch_prices()')).rejects.toThrow();

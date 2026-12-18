@@ -89,6 +89,7 @@ export function AccountForm({
           <label>
             Envio (SMTP)
             <input
+              data-keep-case
               name="smtpHost"
               required
               maxLength={253}
@@ -114,6 +115,7 @@ export function AccountForm({
           <label>
             Leitura (IMAP)
             <input
+              data-keep-case
               name="imapHost"
               required
               maxLength={253}

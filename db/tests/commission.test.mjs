@@ -118,10 +118,10 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador comissão ${tag()}`, 'Operador de caixa');
-  seller = await person(`Vendedora comissão ${tag()}`, 'Operador de caixa');
-  other = await person(`Vendedor comissão ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente comissão ${tag()}`, 'Gerente');
+  operator = await person(`Operador comissão ${tag()}`, 'OPERADOR DE CAIXA');
+  seller = await person(`Vendedora comissão ${tag()}`, 'OPERADOR DE CAIXA');
+  other = await person(`Vendedor comissão ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente comissão ${tag()}`, 'GERENTE');
 
   const product = async (extra = {}) => {
     const code = barcode();

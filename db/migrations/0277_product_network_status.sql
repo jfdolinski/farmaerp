@@ -157,7 +157,7 @@ BEGIN
     END IF;
     IF NOT p_reactivating AND network_row.status = 'inactive' AND p_status <> 'inactive' THEN
       RAISE EXCEPTION 'Este produto está inativo na rede.'
-        USING ERRCODE = 'FA358', DETAIL = pg_catalog.format('Produto %s.', target.id);
+        USING ERRCODE = 'FA359', DETAIL = pg_catalog.format('Produto %s.', target.id);
     END IF;
 
     IF network_row.status <> p_status THEN

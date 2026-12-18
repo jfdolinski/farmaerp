@@ -96,7 +96,7 @@ describe('busca de cliente pelo PDV', () => {
 
     const byName = await search(a.terminal1, marker.toLowerCase());
     expect(byName.map((row) => row.id)).toEqual([one.id, two.id]);
-    expect(byName[0]).toMatchObject({ code: Number(one.code), name: one.name, person_type: 'individual', city: 'São Paulo', state: 'SP' });
+    expect(byName[0]).toMatchObject({ code: Number(one.code), name: one.name, person_type: 'individual', city: 'SÃO PAULO', state: 'SP' });
     expect(byName[0].document_masked).not.toContain(one.document.slice(3, 9));
     expect(JSON.stringify(byName)).not.toContain(one.document);
     expect(Object.keys(byName[0]).sort()).toEqual(['city', 'code', 'document_masked', 'id', 'name', 'person_type', 'state', 'trade_name']);
@@ -130,13 +130,13 @@ describe('busca de cliente pelo PDV', () => {
   });
 
   it('o cliente escolhido desce inteiro e fica registrado para este terminal', async () => {
-    const customer = await newCustomer(a, { email: 'cliente@exemplo.test', postalCode: '01001000', street: 'Praça da Sé' });
+    const customer = await newCustomer(a, { email: 'cliente@exemplo.test', postalCode: '01001000', street: 'PRAÇA DA SÉ' });
     const fetched = await fetchCustomer(a.terminal1, customer.id);
     expect(fetched).toMatchObject({
       id: customer.id,
       data: {
         code: Number(customer.code), document: customer.document, name: customer.name, phone: '11988887777',
-        email: 'cliente@exemplo.test', postal_code: '01001000', street: 'Praça da Sé', state: 'SP',
+        email: 'cliente@exemplo.test', postal_code: '01001000', street: 'PRAÇA DA SÉ', state: 'SP',
       },
     });
     await fetchCustomer(a.terminal1, customer.id);
@@ -165,7 +165,7 @@ describe('cliente guardado na descida', () => {
     ]));
     const step = await pullAll(a.terminal1, full.until);
     expect(step.items.map((item) => item.type)).toEqual(['customer']);
-    expect(step.byKey.get(`customer:${customer.id}`)).toMatchObject({ name: 'Nome Atualizado Sync' });
+    expect(step.byKey.get(`customer:${customer.id}`)).toMatchObject({ name: 'NOME ATUALIZADO SYNC' });
     expect((await pullAll(a.terminal2, other)).items).toEqual([]);
 
     await ownerPool.query('UPDATE customer SET deleted_at = now() WHERE id = $1', [customer.id]);

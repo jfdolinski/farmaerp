@@ -95,8 +95,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador margem ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente margem ${tag()}`, 'Gerente');
+  operator = await person(`Operador margem ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente margem ${tag()}`, 'GERENTE');
   const product = async (name) => {
     let base = '';
     for (let i = 0; i < 12; i += 1) base += String(randomInt(10));

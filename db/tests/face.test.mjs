@@ -98,14 +98,14 @@ const revoke = (actor, userId) => committed(actor, (client) => client.query('SEL
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  manager = await person('Gerente');
+  operator = await person('OPERADOR DE CAIXA');
+  manager = await person('GERENTE');
 });
 afterAll(closePools);
 
 describe('rosto do funcionário', () => {
   it('cadastro vindo do PDV: consentimento, só o código do rosto, desce para o PDV; o novo substitui o antigo', async () => {
-    const someone = await person('Operador de caixa');
+    const someone = await person('OPERADOR DE CAIXA');
     const first = enrollment(someone.id);
     expect(codes(await push([['face_enrollment', first]]))).toEqual([['applied', null]]);
     const [stored] = await templates(someone.id);
@@ -133,8 +133,8 @@ describe('rosto do funcionário', () => {
   });
 
   it('sem a permissão, de outro grupo, inativo, fora do formato ou repetido: conflito', async () => {
-    const someone = await person('Operador de caixa');
-    const outsider = await person('Gerente', b);
+    const someone = await person('OPERADOR DE CAIXA');
+    const outsider = await person('GERENTE', b);
     expect(codes(await push([['face_enrollment', enrollment(someone.id, { enrolled_by: operator.id })]]))).toEqual([['conflict', 'FA822']]);
     expect(codes(await push([
       ['face_enrollment', enrollment(outsider.id)],
@@ -164,7 +164,7 @@ describe('rosto do funcionário', () => {
   });
 
   it('cadastro atrasado não substitui um rosto mais novo nem volta depois da revogação', async () => {
-    const someone = await person('Operador de caixa');
+    const someone = await person('OPERADOR DE CAIXA');
     const newer = enrollment(someone.id, { enrolled_at: iso(-60000) });
     const older = enrollment(someone.id, { enrolled_at: iso(-120000), template: fakeTemplate(3) });
     expect(codes(await push([['face_enrollment', newer], ['face_enrollment', older]]))).toEqual([['applied', null], ['conflict', 'FA833']]);
@@ -172,7 +172,7 @@ describe('rosto do funcionário', () => {
     expect((await consents(someone.id)).map((c) => c.id)).toEqual([newer.consent.id]);
 
     // Revogou depois do cadastro que ainda não tinha chegado: o cadastro não volta.
-    const other = await person('Operador de caixa');
+    const other = await person('OPERADOR DE CAIXA');
     await push([['face_enrollment', enrollment(other.id, { enrolled_at: iso(-600000) })]]);
     await revoke(a.admin, other.id);
     const late = enrollment(other.id, { enrolled_at: iso(-300000) });
@@ -184,7 +184,7 @@ describe('rosto do funcionário', () => {
   });
 
   it('revogar apaga o rosto e o tira do PDV: a própria pessoa ou quem pode definir o PIN dela', async () => {
-    const someone = await person('Operador de caixa');
+    const someone = await person('OPERADOR DE CAIXA');
     await push([['face_enrollment', enrollment(someone.id)]]);
     await expect(revoke(operator, someone.id)).rejects.toSatisfy(hasCode('FA002'));
     await expect(revoke(b.admin, someone.id)).rejects.toSatisfy(hasCode('FA002'));
@@ -202,7 +202,7 @@ describe('rosto do funcionário', () => {
   });
 
   it('situação do rosto para a retaguarda, sem o código', async () => {
-    const someone = await person('Operador de caixa');
+    const someone = await person('OPERADOR DE CAIXA');
     const done = enrollment(someone.id);
     await push([['face_enrollment', done]]);
     const rows = await readAs(a.admin, 'SELECT * FROM app.face_enrollments()');
@@ -211,7 +211,7 @@ describe('rosto do funcionário', () => {
     expect(Object.keys(row).sort()).toEqual(['enrolled_at', 'enrolled_by_name', 'term_version', 'user_id']);
     expect(await readAs(b.admin, 'SELECT * FROM app.face_enrollments()')).toEqual([]);
     // Quem não vê usuários vê só o próprio.
-    const cashier = await person('Operador de caixa');
+    const cashier = await person('OPERADOR DE CAIXA');
     await push([['face_enrollment', enrollment(cashier.id)]]);
     const own = await readAs(cashier, 'SELECT * FROM app.face_enrollments()');
     expect(own.map((r) => r.user_id)).toEqual([cashier.id]);

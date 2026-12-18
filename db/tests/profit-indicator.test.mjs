@@ -87,9 +87,9 @@ describe('permissão de ver a cor', () => {
                  WHERE rp.role_id = r.id AND rp.deleted_at IS NULL AND p.code = 'pdv.profit_indicator') AS has
          FROM role r WHERE r.economic_group_id = $1 AND r.deleted_at IS NULL AND r.system_key IS NULL ORDER BY r.name`, [a.group.id],
     );
-    expect(rows.map((row) => row.name)).toEqual(expect.arrayContaining(['Balconista', 'Farmacêutico', 'Gerente', 'Operador de caixa']));
+    expect(rows.map((row) => row.name)).toEqual(expect.arrayContaining(['BALCONISTA', 'FARMACÊUTICO', 'GERENTE', 'OPERADOR DE CAIXA']));
     // Os perfis padrão do grupo (o grupo do teste nasce pela mesma função dos grupos novos).
-    const standard = ['Balconista', 'Farmacêutico', 'Gerente', 'Operador de caixa'];
+    const standard = ['BALCONISTA', 'FARMACÊUTICO', 'GERENTE', 'OPERADOR DE CAIXA'];
     expect(rows.filter((row) => standard.includes(row.name) && !row.has)).toEqual([]);
     // O Administrador pode tudo.
     expect((await ownerPool.query("SELECT app.user_has_permission($1, 'pdv.profit_indicator', $2) AS ok", [a.admin.id, a.branch1.id])).rows[0].ok).toBe(true);

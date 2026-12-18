@@ -80,7 +80,7 @@ beforeAll(async () => {
   for (const branch of [a.branch1, a.branch2]) {
     await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, branch.id]);
   }
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   session = uuidV7();
   session2 = uuidV7();
@@ -95,16 +95,16 @@ describe('venda do balcão com entrega', () => {
     expect(codes(await push([['sale', sold], ['sale_delivery', delivery(sold.id)]]))).toEqual([['applied', null], ['applied', null]]);
     const [saved] = await deliveryOf(sold.id);
     expect(saved).toMatchObject({
-      economic_group_id: a.group.id, branch_id: a.branch1.id, address: 'Rua das Flores, 10 - Centro', contact_name: 'Joana',
-      phone: '41999990000', note: 'Portão azul', status: 'pending', external_id: null, attempts: 0, sent_at: null,
+      economic_group_id: a.group.id, branch_id: a.branch1.id, address: 'RUA DAS FLORES, 10 - CENTRO', contact_name: 'JOANA',
+      phone: '41999990000', note: 'PORTÃO AZUL', status: 'pending', external_id: null, attempts: 0, sent_at: null,
     });
     // Mandada de novo (outro registro do mesmo envio): fica a primeira.
     expect(codes(await push([['sale_delivery', delivery(sold.id, { address: 'Outra rua, 99' })]]))).toEqual([['applied', null]]);
-    expect((await deliveryOf(sold.id)).map((d) => d.address)).toEqual(['Rua das Flores, 10 - Centro']);
+    expect((await deliveryOf(sold.id)).map((d) => d.address)).toEqual(['RUA DAS FLORES, 10 - CENTRO']);
     // Sem telefone, contato e observação: só o endereço.
     const plain = sale();
     await push([['sale', plain], ['sale_delivery', { sale_id: plain.id, address: 'Av. Brasil, 500', phone: null }]]);
-    expect((await deliveryOf(plain.id))[0]).toMatchObject({ address: 'Av. Brasil, 500', phone: null, contact_name: null, note: null });
+    expect((await deliveryOf(plain.id))[0]).toMatchObject({ address: 'AV. BRASIL, 500', phone: null, contact_name: null, note: null });
   });
 
   it('entrega fora do formato, de venda de outro terminal ou inexistente vira conflito', async () => {
@@ -138,7 +138,7 @@ describe('venda do balcão com entrega', () => {
     expect((await deliveryOf(sold.id)).map((d) => d.status)).toEqual(['channel']);
     // No controle de entregas do caixa: entre as entregas, e não no bloco de pedidos do Flow.
     const list = await run((c) => setTerminal(c, a.terminal1.id), async (c) => (await c.query('SELECT app.pdv_deliveries() AS r')).rows[0].r);
-    expect(list.deliveries.find((d) => d.sale_id === sold.id)).toMatchObject({ status: 'channel', address: 'Rua das Flores, 10 - Centro' });
+    expect(list.deliveries.find((d) => d.sale_id === sold.id)).toMatchObject({ status: 'channel', address: 'RUA DAS FLORES, 10 - CENTRO' });
     expect(list.flow_orders.map((o) => o.sale_id)).not.toContain(sold.id);
     // Fora da fila do Flow.
     const queued = await run(
@@ -219,7 +219,7 @@ describe('venda do balcão com entrega', () => {
     const sold = sale();
     await push([['sale', sold], ['sale_delivery', delivery(sold.id)]]);
     const detail = await asUser(a.admin, async (c) => (await c.query('SELECT app.sale_delivery_detail($1) AS d', [sold.id])).rows[0].d);
-    expect(detail).toMatchObject({ address: 'Rua das Flores, 10 - Centro', phone: '41999990000', status: 'pending', contact_name: 'Joana', note: 'Portão azul' });
+    expect(detail).toMatchObject({ address: 'RUA DAS FLORES, 10 - CENTRO', phone: '41999990000', status: 'pending', contact_name: 'JOANA', note: 'PORTÃO AZUL' });
     expect(await asUser(b.admin, async (c) => (await c.query('SELECT app.sale_delivery_detail($1) AS d', [sold.id])).rows[0].d)).toBeNull();
     expect(await asUser(operator, async (c) => (await c.query('SELECT app.sale_delivery_detail($1) AS d', [sold.id])).rows[0].d)).toBeNull();
     expect(await asUser(b.admin, async (c) => (await c.query('SELECT count(*)::int AS n FROM v_sale_delivery WHERE sale_id = $1', [sold.id])).rows[0].n)).toBe(0);

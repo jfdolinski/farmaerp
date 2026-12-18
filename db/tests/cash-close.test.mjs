@@ -157,9 +157,9 @@ describe('sangria em três níveis', () => {
     expect(await alerts(session)).toEqual([]);
     const rows = (await ownerPool.query('SELECT kind, amount::float, reason, branch_id FROM cash_movement WHERE cash_session_id = $1 ORDER BY kind', [session])).rows;
     expect(rows.sort((x, y) => x.kind.localeCompare(y.kind) || x.amount - y.amount)).toEqual([
-      { kind: 'supply', amount: 30, reason: 'Troco do cofre', branch_id: a.branch1.id },
-      { kind: 'supply', amount: 5000, reason: 'Troco do banco', branch_id: a.branch1.id },
-      { kind: 'withdrawal', amount: 100, reason: 'Sangria de rotina', branch_id: a.branch1.id },
+      { kind: 'supply', amount: 30, reason: 'TROCO DO COFRE', branch_id: a.branch1.id },
+      { kind: 'supply', amount: 5000, reason: 'TROCO DO BANCO', branch_id: a.branch1.id },
+      { kind: 'withdrawal', amount: 100, reason: 'SANGRIA DE ROTINA', branch_id: a.branch1.id },
     ]);
   });
 
@@ -235,7 +235,7 @@ describe('fechamento com conferência cega', () => {
       ['sale', sale(session, [{ method: 'cash', amount: 50, change: 10 }])], // 40 em dinheiro
       ['sale', sale(session, [{ method: 'pix', amount: 20 }, { method: 'credit_card', amount: 40 }])],
       ['sale', sale(session, [{ method: 'debit_card', amount: 20 }])],
-      ['cash_movement', movement(session, { kind: 'supply', amount: 50, reason: 'Troco' })],
+      ['cash_movement', movement(session, { kind: 'supply', amount: 50, reason: 'TROCO' })],
       ['cash_movement', movement(session, { amount: 60 })],
     ])).map(([status]) => status)).toEqual(['applied', 'applied', 'applied', 'applied', 'applied']);
 
@@ -249,7 +249,7 @@ describe('fechamento com conferência cega', () => {
     const result = await push([['cash_session_close', close(session, { cash: 125, credit_card: 40, debit_card: 20, pix: 20 }, { note: ' Faltou troco ' })]]);
     expect(codes(result)).toEqual([['applied', null]]);
     const row = (await ownerPool.query('SELECT status, closed_by, closing_note FROM cash_session WHERE id = $1', [session])).rows[0];
-    expect(row).toEqual({ status: 'closed', closed_by: operator.id, closing_note: 'Faltou troco' });
+    expect(row).toEqual({ status: 'closed', closed_by: operator.id, closing_note: 'FALTOU TROCO' });
     const counts = (await ownerPool.query(
       'SELECT method, counted::float, expected::float, difference::float FROM cash_session_count WHERE cash_session_id = $1 ORDER BY method', [session],
     )).rows;

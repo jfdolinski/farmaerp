@@ -126,8 +126,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador cashback ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente cashback ${tag()}`, 'Gerente');
+  operator = await person(`Operador cashback ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente cashback ${tag()}`, 'GERENTE');
   let base = '';
   for (let i = 0; i < 12; i += 1) base += String(randomInt(10));
   const check = [...base].reverse().reduce((sum, c, i) => sum + Number(c) * (i % 2 === 0 ? 3 : 1), 0);

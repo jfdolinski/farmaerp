@@ -96,7 +96,7 @@ describe('bloquear a atualização', () => {
     expect(byName.map((r) => r.id)).toEqual([it1.itemId]);
     // O Catálogo mudou o item: a cópia fica como estava.
     await asWorker('SELECT app.catalog_sync_apply($1::jsonb)', [JSON.stringify([{ sourceKey: it1.sourceKey, name: 'Nome novo lá', barcodes: [], hash: hash(), origin: '0' }])]);
-    expect((await productItem(it1.productId)).name).toBe(`Item controlado ${it1.sourceKey}`);
+    expect((await productItem(it1.productId)).name).toBe(`Item controlado ${it1.sourceKey}`.toUpperCase());
     // Bloqueado de novo, ou sem vínculo: FA232.
     await expect(asUser(a.admin, 'SELECT app.product_catalog_block($1)', [it1.productId])).rejects.toSatisfy(hasCode('FA232'));
     const loose = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: 'Sem vínculo', barcode: gtin() })]))[0].id;
@@ -137,7 +137,7 @@ describe('atualizar pelo Catálogo', () => {
     await asWorker('SELECT app.catalog_sync_apply($1::jsonb)', [JSON.stringify([{ sourceKey: it4.sourceKey, name: 'Nome atualizado', barcodes: [], hash: newHash, origin: '2', ncm: '30049039', brand: 'Marca nova' }])]);
     const result = (await asUser(a.admin, 'SELECT app.product_catalog_refreshed($1, $2) AS r', [it4.productId, it4.itemId]))[0].r;
     expect(result).toEqual({ item_id: copy.id, external_id: it4.sourceKey.slice(9), tax_type: null, cities: [], targets: [{ state: 'SP', branch_id: a.branch1.id }] });
-    expect(await productItem(it4.productId)).toMatchObject({ id: copy.id, name: 'Nome atualizado', ncm: '30049039', tax_origin: 2, brand: 'Marca nova', external_hash: newHash, copy_kind: 'blocked' });
+    expect(await productItem(it4.productId)).toMatchObject({ id: copy.id, name: 'NOME ATUALIZADO', ncm: '30049039', tax_origin: 2, brand: 'MARCA NOVA', external_hash: newHash, copy_kind: 'blocked' });
     expect((await events(it4.productId)).at(-1)).toMatchObject({ kind: 'refreshed', catalog_product_id: copy.id });
     // A tributação da cópia é gravada pela rotina, como a do item.
     expect(await asWorker('SELECT app.catalog_tax_apply($1, $2, $3, $4, $5::jsonb) AS s', [copy.id, 'SP', a.branch1.id, newHash, JSON.stringify({ status: 'ok', values: { ...VALUES, cfop: '5102', cst_icms: '00', icms_rate: '18' } })]).then((r) => r[0].s)).toBe('ok');
@@ -243,7 +243,7 @@ describe('voltar a seguir e desvincular', () => {
     await asUser(a.admin, 'SELECT app.product_catalog_detach($1)', [it10.productId]);
     const history = await asUser(a.admin, 'SELECT kind, catalog_name, user_name FROM app.product_catalog_history($1)', [it10.productId]);
     expect(history.map((h) => h.kind)).toEqual(['detached', 'blocked', 'linked']);
-    expect(history[0].catalog_name).toContain('Auditado');
+    expect(history[0].catalog_name).toContain('AUDITADO');
     expect(history[0].user_name).toBeTruthy();
   });
 });

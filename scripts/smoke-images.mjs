@@ -112,7 +112,7 @@ async function homologation() {
 
   const terminals = await (await api('/admin/terminals', { token: first.token })).json();
   check('seed de demonstração aplicado', terminals.length === 1 && terminals[0].number === 1);
-  check('consultas com RLS funcionam com o papel da API', terminals[0].branch_name === 'Loja Centro');
+  check('consultas com RLS funcionam com o papel da API', terminals[0].branch_name === 'LOJA CENTRO');
 
   const seedLogin = await post('/auth/login', { email: 'admin@farmaerp.test', password: 'farmaerp-dev-123' });
   check('a senha de exemplo do seed não vale em homologação', seedLogin.status === 401);
@@ -127,7 +127,7 @@ async function homologation() {
 
   const cookie = `farmaerp_session=${first.token}`;
   const page = await (await fetch(`${WEB}/terminais`, { headers: { Cookie: cookie } })).text();
-  check('com sessão, a retaguarda mostra os terminais', page.includes('Caixa 1'));
+  check('com sessão, a retaguarda mostra os terminais', page.includes('CAIXA 1'));
   const users = await (await fetch(`${WEB}/usuarios`, { headers: { Cookie: cookie } })).text();
   check('com sessão, a retaguarda mostra os usuários', users.includes(OWNER.email));
 

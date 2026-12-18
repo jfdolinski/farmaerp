@@ -76,7 +76,7 @@ describe('notas de compra contra o banco real', () => {
     });
     const id = ((await send(nfe.xml).expect(201)).body as Json).id as string;
     const list = (await call('get', '/admin/purchase-invoices?status=review').expect(200)).body as Json[];
-    expect(list.find((row) => row.id === id)).toMatchObject({ access_key: nfe.key, branch_name: 'Loja Centro', item_count: '1', pending_count: '1' });
+    expect(list.find((row) => row.id === id)).toMatchObject({ access_key: nfe.key, branch_name: 'LOJA CENTRO', item_count: '1', pending_count: '1' });
     const detail = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
     expect(detail).toMatchObject({ access_key: nfe.key, status: 'review', emitter_cnpj: nfe.emitterCnpj, can_manage: true, invoice_total: '30.00' });
     expect(detail.items[0]).toMatchObject({ supplier_code: 'A1', quantity: '3.0000', product_id: null, anvisa_code: '1000000000001', pmc: '19.90' });
@@ -91,7 +91,7 @@ describe('notas de compra contra o banco real', () => {
     expect(panel.cards.for_entry).toBeGreaterThanOrEqual(1);
     expect(Object.keys(panel.problems).sort()).toEqual(['checkin_divergent', 'entry_error', 'issuer_cancelled', 'mismatch', 'not_postable', 'unconfirmed', 'unlinked']);
     expect((panel.rows as Json[]).find((row) => row.id === id)).toMatchObject({
-      access_key: nfe.key, branch_name: 'Loja Centro', for_entry: true, source: 'manual', item_count: 1, emitter_cnpj: nfe.emitterCnpj,
+      access_key: nfe.key, branch_name: 'LOJA CENTRO', for_entry: true, source: 'manual', item_count: 1, emitter_cnpj: nfe.emitterCnpj,
     });
     expect(codeOf(await call('get', '/admin/purchase-entry-panel?branch=filial').expect(422))).toBe('FA005');
     await request(app.getHttpServer()).get('/admin/purchase-entry-panel').set('X-Forwarded-For', newIp()).expect(401);
@@ -208,7 +208,7 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 22 }] }).expect(422))).toBe('FA637');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices/discard`).send({ productIds: [linked] }).expect(422))).toBe('FA637');
     const pricing = (await call('get', `/admin/products/${linked}/pricing`).expect(200)).body as Json;
-    expect((pricing.branches as Json[]).find((row) => row.branch_name === 'Loja Centro')).toMatchObject({ own: true, reference_cost: 10 });
+    expect((pricing.branches as Json[]).find((row) => row.branch_name === 'LOJA CENTRO')).toMatchObject({ own: true, reference_cost: 10 });
   });
 
   it('fracionamento na conferência pela API: grava no vínculo; valor inválido e sem permissão não', async () => {
@@ -398,7 +398,7 @@ describe('notas de compra contra o banco real', () => {
     expect(after.items[0].posting).toMatchObject({ cost_status: 'posted', new_average_cost: '10.000000' });
     expect(after.events).toEqual([expect.objectContaining({ kind: 'posted', reason: null, user_name: expect.any(String) })]);
     const costs = (await call('get', `/admin/products/${productId}/average-costs`).expect(200)).body as Json[];
-    expect(costs).toEqual([expect.objectContaining({ branch_name: 'Loja Centro', average_cost: '10.000000', stock_quantity: '4.000' })]);
+    expect(costs).toEqual([expect.objectContaining({ branch_name: 'LOJA CENTRO', average_cost: '10.000000', stock_quantity: '4.000' })]);
     expect((await call('get', `/admin/products/${productId}/average-costs`, OPERATOR).expect(200)).body).toEqual([]);
 
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/discard`).send({ reason: 'x' }).expect(409))).toBe('FA940');
@@ -544,7 +544,7 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/cancel`).send({}).expect(422))).toBe('FA302');
     await call('post', `/admin/purchase-invoices/${id}/cancel`).send({ reason: 'Mercadoria não veio' }).expect(200);
     const cancelled = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
-    expect(cancelled).toMatchObject({ status: 'cancelled', cancel_reason: 'Mercadoria não veio', cancelled_by_name: expect.any(String), cancelled_at: null });
+    expect(cancelled).toMatchObject({ status: 'cancelled', cancel_reason: 'MERCADORIA NÃO VEIO', cancelled_by_name: expect.any(String), cancelled_at: null });
     expect(cancelled.events.map((event: Json) => event.kind)).toEqual(['posted', 'cancelled']);
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/cancel`).send({ reason: 'de novo' }).expect(409))).toBe('FA764');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${randomUUID()}/cancel`).send({ reason: 'x' }).expect(404))).toBe('FA006');
@@ -651,7 +651,7 @@ describe('notas de compra contra o banco real', () => {
 
     const after = (await call('get', `/admin/purchase-invoices/${id}`).expect(200)).body as Json;
     expect(after.returns.items[0]).toMatchObject({ returned: 1, available: 3 });
-    expect(after.returns.returns[0]).toMatchObject({ number: 1, reason: 'Avaria na entrega', total_value: 10, user_name: expect.any(String) });
+    expect(after.returns.returns[0]).toMatchObject({ number: 1, reason: 'AVARIA NA ENTREGA', total_value: 10, user_name: expect.any(String) });
     expect(after.audit[0]).toMatchObject({ kind: 'returned' });
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/reverse`).send({ reason: 'Errada' }).expect(409))).toBe('FA767');
   });

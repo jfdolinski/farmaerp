@@ -39,8 +39,8 @@ async function userWith(name, branch, { role = null, codes = [] } = {}) {
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   counterRole = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Balcão ${tag()}`])).rows[0].id;
-  manager = await userWith('Gerente', a.branch1, { codes: ['schedule.manage'] });
-  clerk = await userWith('Balconista', a.branch1, { role: counterRole });
+  manager = await userWith('GERENTE', a.branch1, { codes: ['schedule.manage'] });
+  clerk = await userWith('BALCONISTA', a.branch1, { role: counterRole });
 });
 
 afterAll(closePools);
@@ -102,12 +102,12 @@ describe('turnos', () => {
       await asPerson(client, manager);
       const id = await saveShift(client, null, a.branch1, shift());
       let row = (await config(client, a.branch1)).shifts.find((item) => item.id === id);
-      expect(row).toMatchObject({ role_id: counterRole, name: 'Manhã', period: 'morning', start_time: '07:55', end_time: '14:00', break_minutes: 15, break_start: '10:30', is_active: true });
+      expect(row).toMatchObject({ role_id: counterRole, name: 'MANHÃ', period: 'morning', start_time: '07:55', end_time: '14:00', break_minutes: 15, break_start: '10:30', is_active: true });
 
       // O perfil não muda depois de criado; sem intervalo, o horário dele some.
-      await saveShift(client, id, a.branch1, shift({ roleId: null, name: 'Manhã curta', endTime: '12:00', breakMinutes: 0, isActive: false }));
+      await saveShift(client, id, a.branch1, shift({ roleId: null, name: 'MANHÃ CURTA', endTime: '12:00', breakMinutes: 0, isActive: false }));
       row = (await config(client, a.branch1)).shifts.find((item) => item.id === id);
-      expect(row).toMatchObject({ role_id: counterRole, name: 'Manhã curta', end_time: '12:00', break_minutes: 0, break_start: null, is_active: false });
+      expect(row).toMatchObject({ role_id: counterRole, name: 'MANHÃ CURTA', end_time: '12:00', break_minutes: 0, break_start: null, is_active: false });
 
       const bad = [
         shift({ name: ' ' }), shift({ name: 'x'.repeat(41) }), shift({ period: 'madrugada' }), shift({ endTime: '07:00' }), shift({ startTime: '25:00' }),

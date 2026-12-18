@@ -116,7 +116,7 @@ beforeAll(async () => {
   const { rows: [user] } = await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${randomInt(1e6)}`]);
   for (const branch of [a.branch1, a.branch2]) {
     await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, branch.id]);
-    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('Operador de caixa'), branch.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf('OPERADOR DE CAIXA'), branch.id]);
   }
   operator = user;
   product = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Produto consulta ${randomInt(1e6)}`, barcode: gtin() })]))[0].id;
@@ -181,10 +181,10 @@ describe('consulta de vendas no PDV', () => {
     expect(ids).toContain(sameBranch.id);
     const row = (id) => result.rows.find((r) => r.id === id);
     expect(row(authorized.id)).toMatchObject({
-      kind: 'sale', type: 'nfce', status: 'authorized', total: 20, mine: true, terminal: 'Caixa 1', payments: ['cash'],
+      kind: 'sale', type: 'nfce', status: 'authorized', total: 20, mine: true, terminal: 'CAIXA 1', payments: ['cash'],
       series: 999, number: authorizedDoc.number, document_status: 'authorized', simulated: true, operator_name: operator.name,
     });
-    expect(row(sameBranch.id)).toMatchObject({ mine: false, terminal: 'Caixa 1B' });
+    expect(row(sameBranch.id)).toMatchObject({ mine: false, terminal: 'CAIXA 1B' });
     expect(row(pending.id)).toMatchObject({ status: 'pending', series: null, simulated: false });
     expect(row(canceled.id)).toMatchObject({ status: 'canceled', document_status: 'canceled' });
     expect(row(returned.id)).toMatchObject({ status: 'returned' });
@@ -421,7 +421,7 @@ describe('consulta de vendas: todas as lojas, reimpressão e cupom de conferênc
     const result = await coupon(sale.id);
     expect(result).toMatchObject({
       sale_id: sale.id, sale_code: expect.any(String),
-      company: { trade_name: expect.any(String) }, branch: { name: a.branch1.name }, terminal: { name: 'Caixa 1' },
+      company: { trade_name: expect.any(String) }, branch: { name: a.branch1.name }, terminal: { name: 'CAIXA 1' },
       document: { model: '65', series: 999, number: doc.number, status: 'authorized' },
       seller: { code: Number(seller.code), name: operator.name },
       invoice_document: '11144477735',

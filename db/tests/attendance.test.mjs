@@ -46,9 +46,9 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), branch.id]);
     return user;
   };
-  worker = await person(`Balconista presença ${tag()}`, 'Balconista');
-  manager = await person(`Gerente presença ${tag()}`, 'Gerente');
-  outsider = await person(`Balconista de outra loja ${tag()}`, 'Balconista', a.branch2);
+  worker = await person(`Balconista presença ${tag()}`, 'BALCONISTA');
+  manager = await person(`Gerente presença ${tag()}`, 'GERENTE');
+  outsider = await person(`Balconista de outra loja ${tag()}`, 'BALCONISTA', a.branch2);
 });
 
 afterAll(closePools);
@@ -178,7 +178,7 @@ describe('consulta do comparecimento', () => {
   it('o Gerente dos grupos novos e dos que já existiam tem attendance.view', async () => {
     const { rows } = await ownerPool.query(
       `SELECT count(*)::int AS n FROM role r JOIN role_permission rp ON rp.role_id = r.id AND rp.deleted_at IS NULL
-         JOIN permission p ON p.id = rp.permission_id WHERE r.economic_group_id = $1 AND r.name = 'Gerente' AND p.code = 'attendance.view'`,
+         JOIN permission p ON p.id = rp.permission_id WHERE r.economic_group_id = $1 AND r.name = 'GERENTE' AND p.code = 'attendance.view'`,
       [a.group.id],
     );
     expect(rows[0].n).toBe(1);

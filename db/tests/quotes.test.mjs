@@ -99,8 +99,8 @@ const spDate = (value) => new Date(value).toLocaleDateString('sv-SE', { timeZone
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  clerk = await person('Balconista');
+  operator = await person('OPERADOR DE CAIXA');
+  clerk = await person('BALCONISTA');
   outsider = await person(null);
   const catalogId = (await ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb) AS id', [JSON.stringify({
     sourceKey: `orc-${tag()}`, name: 'Produto do orçamento',
@@ -134,7 +134,7 @@ describe('orçamento vindo do PDV', () => {
     expect(spDate(saved.expires_at)).not.toBe(spDate(payload.quoted_at));
     const items = (await ownerPool.query('SELECT line, quantity::float, released_by, release_reason FROM quote_item WHERE quote_id = $1 ORDER BY line', [payload.id])).rows;
     expect(items).toEqual([
-      { line: 1, quantity: 2, released_by: operator.id, release_reason: 'Cliente fiel' },
+      { line: 1, quantity: 2, released_by: operator.id, release_reason: 'CLIENTE FIEL' },
       { line: 2, quantity: 0.5, released_by: null, release_reason: null },
     ]);
   });
@@ -264,7 +264,7 @@ describe('retaguarda e parâmetros', () => {
 describe('perfil do terminal', () => {
   it('quem aprova terminais troca o perfil; inválido ou terminal pendente, não', async () => {
     // O Gerente vê os terminais, mas quem troca o perfil é quem aprova.
-    const manager = await person('Gerente');
+    const manager = await person('GERENTE');
     for (const user of [operator, manager]) {
       await expect(committed(user, (client) => client.query("SELECT app.set_terminal_profile($1, 'quote')", [a.terminal1.id])))
         .rejects.toSatisfy(hasCode('FA002'));
@@ -360,7 +360,7 @@ describe('orçamento no caixa', () => {
 
     const byCard = await lookup('300');
     expect(byCard).toMatchObject({ id: open.id, card_number: 300, seller_id: clerk.id, customer_id: null });
-    expect(byCard.items).toEqual([{ line: 1, product_id: product.id, quantity: 2, unit_price: 10, discount: 2, total: 18, release: { supervisor_id: operator.id, reason: 'Fiel' }, zero_stock_release: null, batch_id: null, controlled: null }]);
+    expect(byCard.items).toEqual([{ line: 1, product_id: product.id, quantity: 2, unit_price: 10, discount: 2, total: 18, release: { supervisor_id: operator.id, reason: 'FIEL' }, zero_stock_release: null, batch_id: null, controlled: null }]);
     expect((await lookup(` ${(await codeOf(open.id)).toLowerCase()} `)).id).toBe(open.id);
     // A plaquinha 302 aponta para o orçamento novo; o código do antigo diz que foi substituído.
     expect((await lookup('302')).id).toBe(replacedSecond.id);

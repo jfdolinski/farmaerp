@@ -134,7 +134,7 @@ async function userWith(name, codes) {
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   // Balconista: só lança. Consulta: só vê a sugestão.
-  clerk = await userWith('Balconista', ['purchases.request']);
+  clerk = await userWith('BALCONISTA', ['purchases.request']);
   viewer = await userWith('Consulta', ['purchases.suggest']);
   customer = await run(a.admin, async (client) => (await client.query('SELECT app.create_customer($1::jsonb) AS id', [
     JSON.stringify({ personType: 'individual', document: cpf(), name: 'Maria Encomenda' })])).rows[0].id);
@@ -159,11 +159,11 @@ describe('anotação de compra e encomenda', () => {
     const list = await requests(a.admin);
     expect(list).toMatchObject({ canRequest: true, canManage: true, seesCustomers: true });
     expect(list.requests.find((entry) => entry.id === note)).toMatchObject({
-      kind: 'note', status: 'open', productId: prod.id, quantity: null, customerName: null, note: 'Três clientes pediram hoje',
+      kind: 'note', status: 'open', productId: prod.id, quantity: null, customerName: null, note: 'TRÊS CLIENTES PEDIRAM HOJE',
       requestedBy: clerk.name, orderId: null, canDeliver: false, canDismiss: true, stock: 0,
     });
     expect(list.requests.find((entry) => entry.id === order)).toMatchObject({
-      kind: 'customer_order', status: 'open', quantity: 2, customerId: customer, customerName: 'Maria Encomenda', canDeliver: true,
+      kind: 'customer_order', status: 'open', quantity: 2, customerId: customer, customerName: 'MARIA ENCOMENDA', canDeliver: true,
     });
     expect(await events(note)).toEqual(['created']);
 
@@ -199,7 +199,7 @@ describe('anotação de compra e encomenda', () => {
       minimum: null, maximum: null, stock: 0, baseNeeded: 0, requested: 5, customerOrders: 2, notes: 0, needed: 5, suggested: 5, supplierId: null,
     });
     expect(row(ordered).requests).toMatchObject([
-      { kind: 'customer_order', quantity: 3, customerName: 'Maria Encomenda', note: 'Retira sexta', requestedBy: clerk.name },
+      { kind: 'customer_order', quantity: 3, customerName: 'MARIA ENCOMENDA', note: 'RETIRA SEXTA', requestedBy: clerk.name },
       { kind: 'customer_order', quantity: 2 },
     ]);
     expect(row(both)).toMatchObject({ minimum: 5, maximum: 10, baseNeeded: 10, requested: 4, notes: 1, needed: 14, suggested: 14 });
@@ -209,7 +209,7 @@ describe('anotação de compra e encomenda', () => {
     // Só anotado: não entra na conta, vem em "noted" com a quantidade zerada.
     expect(row(noted)).toBeUndefined();
     expect(result.noted.find((entry) => entry.id === noted.id)).toMatchObject({ needed: 0, suggested: 0, notes: 1, requested: 0 });
-    expect(result.noted.find((entry) => entry.id === noted.id).requests).toMatchObject([{ kind: 'note', note: 'Acabou ontem', customerName: null }]);
+    expect(result.noted.find((entry) => entry.id === noted.id).requests).toMatchObject([{ kind: 'note', note: 'ACABOU ONTEM', customerName: null }]);
     expect(result.customerOrders).toBeGreaterThanOrEqual(4);
     expect(result.notes).toBeGreaterThanOrEqual(2);
     expect(result.total).toBe(result.products.length);
@@ -308,7 +308,7 @@ describe('anotação de compra e encomenda', () => {
     const find = (user, query, branch = a.branch1.id) => run(user, async (client) =>
       (await client.query('SELECT * FROM app.search_request_customers($1, $2)', [branch, query])).rows);
     const found = await find(clerk, 'maria enc');
-    expect(found).toEqual([{ id: customer, name: 'Maria Encomenda', document_masked: expect.stringMatching(/\*/) }]);
+    expect(found).toEqual([{ id: customer, name: 'MARIA ENCOMENDA', document_masked: expect.stringMatching(/\*/) }]);
     expect(await find(clerk, 'ninguém com este nome')).toEqual([]);
     // Não lista o cadastro inteiro, nem para quem não lança, nem em outra filial ou grupo.
     await expect(find(clerk, 'ma')).rejects.toSatisfy(hasCode('FA258'));
@@ -320,7 +320,7 @@ describe('anotação de compra e encomenda', () => {
     const prod = await product('Do balconista');
     const id = await ask(clerk, 'customer_order', prod, { quantity: 1, customer });
     expect(await requests(clerk)).toMatchObject({ seesCustomers: true });
-    expect(await one(id, clerk)).toMatchObject({ customerId: customer, customerName: 'Maria Encomenda' });
+    expect(await one(id, clerk)).toMatchObject({ customerId: customer, customerName: 'MARIA ENCOMENDA' });
   });
 
   it('filtra a lista e respeita as permissões', async () => {

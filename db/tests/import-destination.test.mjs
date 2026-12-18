@@ -157,7 +157,7 @@ describe('empresa nova espera a plataforma', () => {
     const branch = (await ownerPool.query(
       'SELECT b.*, c.economic_group_id, c.legal_name, c.trade_name, c.tax_regime FROM branch b JOIN company c ON c.id = b.company_id WHERE b.cnpj = $1', [cnpj],
     )).rows[0];
-    expect(branch).toMatchObject({ id: decided.branch_id, economic_group_id: a.group.id, legal_name: 'DROGARIA NOVA COMERCIO LTDA', trade_name: 'Nova Centro', tax_regime: 3, state: 'SP' });
+    expect(branch).toMatchObject({ id: decided.branch_id, economic_group_id: a.group.id, legal_name: 'DROGARIA NOVA COMERCIO LTDA', trade_name: 'NOVA CENTRO', tax_regime: 3, state: 'SP' });
     expect(await pendingOf(cnpj)).toMatchObject({ status: 'created', branch_id: branch.id, decided_by: platform.id });
     await expect(resolve(pending.id, 'refuse')).rejects.toSatisfy(hasCode('FA758'));
     expect((await pendingList()).some((p) => p.cnpj === cnpj)).toBe(false);

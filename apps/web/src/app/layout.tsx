@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Suspense } from "react";
 import { EnvironmentBanner } from "./environment-banner";
+import { UppercaseTyping } from "./uppercase-typing";
 import "./globals.css";
 
 // Outfit (títulos e logotipo), servida pelo próprio site: nada é baixado de fora.
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <EnvironmentBanner />
         </Suspense>
+        <UppercaseTyping />
         {children}
       </body>
     </html>

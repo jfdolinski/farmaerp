@@ -151,7 +151,7 @@ describe('dias de cobertura', () => {
     let list = await rules();
     expect(list).toMatchObject({ canManageGroup: true, canManageBranch: true });
     const main = list.rules.find((item) => item.categoryId === subMain);
-    expect(main.path).toMatch(/^Departamento .* › Categoria .* › Com dias /);
+    expect(main.path).toMatch(/^DEPARTAMENTO .* › CATEGORIA .* › COM DIAS /);
     expect(main).toMatchObject({ group: DAYS, branch: null });
     expect(list.rules.find((item) => item.categoryId === subEmpty)).toMatchObject({ group: null, branch: null });
     // Exceção da filial e troca dos dias (o mesmo registro muda; nada é apagado).
@@ -207,7 +207,7 @@ describe('mínimo e máximo', () => {
     expect(result).toMatchObject({ periodDays: 30, workingDays: 30 });
     // A: 90 ÷ 30 = 3 por dia; 3 × 5 = 15 e 3 × 10 = 30. Estoque 12: abaixo do mínimo.
     expect(row(result, pA)).toMatchObject({ curve: 'A', average: 90, daysSource: 'group', minDays: 5, maxDays: 10, minimum: 15, maximum: 30, stock: 12, status: 'below' });
-    expect(row(result, pA).path).toMatch(/› Com dias /);
+    expect(row(result, pA).path).toMatch(/› COM DIAS /);
     // D: 7 ÷ 30 × 18 = 4,2 → 5; 7 ÷ 30 × 35 = 8,17 → 9. Estoque 20: acima do máximo.
     expect(row(result, pD)).toMatchObject({ curve: 'D', average: 7, minDays: 18, maxDays: 35, minimum: 5, maximum: 9, stock: 20, status: 'above' });
     // Vende 1 no mês: 1 ÷ 30 × 10 = 0,33 → 1; × 20 = 0,67 → 1. Vendeu sem ter entrada (saldo −1): abaixo.

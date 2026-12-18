@@ -165,7 +165,7 @@ describe('Catálogo', () => {
     const payload = { ...item, name: 'Nome novo', id: undefined };
     await ownerPool.query('SELECT app.upsert_catalog_product($1::jsonb)', [JSON.stringify(payload)]);
     const { rows } = await ownerPool.query('SELECT name, version FROM catalog_product WHERE id = $1', [item.id]);
-    expect(rows[0]).toEqual({ name: 'Nome novo', version: '2' });
+    expect(rows[0]).toEqual({ name: 'NOME NOVO', version: '2' });
   });
 
   it('código que saiu do arquivo é excluído logicamente, e o novo entra', async () => {
@@ -208,7 +208,7 @@ describe('Catálogo', () => {
     const key = sourceKey();
     await expect(importCatalog(ownerConfig(), [{ sourceKey: key, name: 'Item', barcodes: [gtin()] }])).resolves.toBe(1);
     const { rows } = await ownerPool.query('SELECT name FROM catalog_product WHERE source_key = $1', [key]);
-    expect(rows).toEqual([{ name: 'Item' }]);
+    expect(rows).toEqual([{ name: 'ITEM' }]);
   });
 
   it('recusa arquivo que não é lista', async () => {
@@ -284,12 +284,19 @@ describe('criar produto', () => {
   it('código de loja só passa sem dígito válido se marcado como interno', async () => {
     await asUser(a.admin.id, async (client) => {
       await client.query('SAVEPOINT s');
-      await expect(create(client, { barcode: 'LOJA-1' })).rejects.toSatisfy(hasCode('FA602'));
+      // Só números: letra ou traço é recusado, mesmo como código interno.
+      await expect(create(client, { barcode: 'LOJA-1' })).rejects.toSatisfy(hasCode('FA358'));
+      await client.query('ROLLBACK TO s');
+      await expect(create(client, { barcode: 'LOJA1', barcodeIsInternal: true })).rejects.toSatisfy(hasCode('FA358'));
       await client.query('ROLLBACK TO s');
       await expect(create(client, { barcode: '12345' })).rejects.toSatisfy(hasCode('FA602'));
       await client.query('ROLLBACK TO s');
-      const id = await create(client, { barcode: 'LOJA1', barcodeIsInternal: true });
+      const internalCode = String(randomInt(1e5, 1e6));
+      const id = await create(client, { barcode: internalCode, barcodeIsInternal: true });
       expect(id).toBeTruthy();
+      // Menos de 13 dígitos: completado com zeros à esquerda.
+      const { rows } = await client.query('SELECT code, is_internal FROM product_barcode WHERE product_id = $1', [id]);
+      expect(rows).toEqual([{ code: internalCode.padStart(13, '0'), is_internal: true }]);
     });
   });
 
@@ -372,7 +379,7 @@ describe('produto com Catálogo', () => {
         JSON.stringify({ displayName: 'Vinculado', catalogProductId: item.id, ownManufacturer: 'Fabricante próprio' }),
       ]);
       const { rows } = await client.query('SELECT catalog_product_id, own_manufacturer, display_name FROM v_product WHERE id = $1', [id]);
-      expect(rows[0]).toEqual({ catalog_product_id: item.id, own_manufacturer: null, display_name: 'Vinculado' });
+      expect(rows[0]).toEqual({ catalog_product_id: item.id, own_manufacturer: null, display_name: 'VINCULADO' });
     });
   });
 });
@@ -707,8 +714,8 @@ describe('busca de produtos', () => {
         expect((await search(client, query)).map((row) => row.id), query).toEqual([id]);
       }
       const [row] = await search(client, tag);
-      expect(row.manufacturer).toBe(`Fábrica${tag}`);
-      expect(row.active_ingredient).toBe(`Princípio${tag}`);
+      expect(row.manufacturer).toBe(`Fábrica${tag}`.toUpperCase());
+      expect(row.active_ingredient).toBe(`Princípio${tag}`.toUpperCase());
       expect(row.primary_barcode).toBe(item.barcodes[0]);
     });
   });
@@ -739,7 +746,7 @@ describe('busca de produtos', () => {
       await create(client, { displayName: `Conveniência ${tag}`, ownManufacturer: 'Marca própria' });
       const [row] = await search(client, tag);
       expect(row.catalog_product_id).toBeNull();
-      expect(row.manufacturer).toBe('Marca própria');
+      expect(row.manufacturer).toBe('MARCA PRÓPRIA');
     });
   });
 
@@ -797,10 +804,10 @@ describe('perfis iniciais', () => {
            JOIN role_permission rp ON rp.role_id = r.id AND rp.deleted_at IS NULL
            JOIN permission p ON p.id = rp.permission_id
           WHERE r.economic_group_id = $1 AND p.code = 'products.view'
-            AND r.name IN ('Gerente', 'Farmacêutico', 'Operador de caixa')`,
+            AND r.name IN ('GERENTE', 'FARMACÊUTICO', 'OPERADOR DE CAIXA')`,
         [a.group.id],
       );
-      expect(rows.map((row) => row.name)).toEqual(['Gerente']);
+      expect(rows.map((row) => row.name)).toEqual(['GERENTE']);
     });
   });
 });

@@ -68,10 +68,10 @@ async function userWith(name, branch, { role = null, codes = [] } = {}) {
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   counterRole = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Balcão ${tag()}`])).rows[0].id;
-  clerk = await userWith('Balconista', a.branch1, { role: counterRole });
+  clerk = await userWith('BALCONISTA', a.branch1, { role: counterRole });
   colleague = await userWith('Colega', a.branch1, { role: counterRole });
   other = await userWith('Outra loja', a.branch2, { role: counterRole });
-  reviewer = await userWith('Gerente', a.branch1, { codes: ['tasks.review', 'tasks.configure'] });
+  reviewer = await userWith('GERENTE', a.branch1, { codes: ['tasks.review', 'tasks.configure'] });
 });
 afterAll(closePools);
 
@@ -82,7 +82,7 @@ describe('rotina', () => {
       const id = await save(client, { items: [{ label: ' Chão limpo ', kind: 'check' }] });
       let list = (await client.query('SELECT app.task_routines() AS x')).rows[0].x;
       let row = list.routines.find((r) => r.id === id);
-      expect(row).toMatchObject({ title: 'Conferir a geladeira', frequency_unit: 'day', frequency_interval: 1, start_time: '08:00', end_time: null,
+      expect(row).toMatchObject({ title: 'CONFERIR A GELADEIRA', frequency_unit: 'day', frequency_interval: 1, start_time: '08:00', end_time: null,
         start_tolerance_minutes: 30, duration_minutes: 20, points: 10, is_active: true, can_edit: true, weekdays: [] });
       expect(row.items).toMatchObject([{ label: 'Chão limpo', kind: 'check', required: false }]);
       expect(row.items[0].id).toMatch(/^[0-9a-f-]{36}$/);
@@ -92,7 +92,7 @@ describe('rotina', () => {
       await save(client, { title: 'Conferir o freezer', isActive: false, weekdays: [1, 3, 1], items: row.items }, id);
       list = (await client.query('SELECT app.task_routines() AS x')).rows[0].x;
       row = list.routines.find((r) => r.id === id);
-      expect(row).toMatchObject({ title: 'Conferir o freezer', is_active: false, weekdays: [1, 3] });
+      expect(row).toMatchObject({ title: 'CONFERIR O FREEZER', is_active: false, weekdays: [1, 3] });
 
       // Quem cadastra só na filial 1 vê a rotina das duas, mas não altera nem cria nas duas.
       await asPerson(client, reviewer);
@@ -177,7 +177,7 @@ describe('geração', () => {
       expect(await generate(client, id, a.admin)).toBe(2);
       const tasks = (await client.query('SELECT * FROM task WHERE routine_id = $1 ORDER BY branch_id', [id])).rows;
       expect(tasks.map((t) => t.branch_id).sort()).toEqual([a.branch1.id, a.branch2.id].sort());
-      expect(tasks[0]).toMatchObject({ status: 'pending', title: 'Conferir a geladeira', points: 10, duration_minutes: 20, role_ids: [counterRole] });
+      expect(tasks[0]).toMatchObject({ status: 'pending', title: 'CONFERIR A GELADEIRA', points: 10, duration_minutes: 20, role_ids: [counterRole] });
       expect(tasks[0].start_limit_at.getTime() - tasks[0].scheduled_at.getTime()).toBe(30 * 60_000);
       const after = (await client.query('SELECT next_run_at > now() AS future FROM task_routine WHERE id = $1', [id])).rows[0];
       expect(after.future).toBe(true);
@@ -189,7 +189,7 @@ describe('geração', () => {
       // A tarefa guarda a cópia: mudar a rotina não muda a que já nasceu.
       await asPerson(client, a.admin);
       await save(client, { title: 'Outro nome', points: 99 }, id);
-      expect((await client.query('SELECT title, points FROM task WHERE id = $1', [tasks[0].id])).rows[0]).toEqual({ title: 'Conferir a geladeira', points: 10 });
+      expect((await client.query('SELECT title, points FROM task WHERE id = $1', [tasks[0].id])).rows[0]).toEqual({ title: 'CONFERIR A GELADEIRA', points: 10 });
     });
   });
 
@@ -284,7 +284,7 @@ describe('execução', () => {
 
       await asPerson(client, clerk);
       const done = await call(client, 'finish_task', task.id, { answers: { [ITEM_CHECK]: true, [ITEM_NUMBER]: 4.5, [ITEM_TEXT]: 'Ana' }, note: 'Tudo certo' });
-      expect(done).toMatchObject({ status: 'done', situation: 'done', percent: 100, finished_late: false, note: 'Tudo certo',
+      expect(done).toMatchObject({ status: 'done', situation: 'done', percent: 100, finished_late: false, note: 'TUDO CERTO',
         answers: { [ITEM_CHECK]: true, [ITEM_NUMBER]: 4.5, [ITEM_TEXT]: 'Ana' } });
       expect(done.files).toHaveLength(10);
       await expectCode(client, () => call(client, 'save_task', task.id, { answers: {} }), 'FA278');
@@ -339,7 +339,7 @@ describe('acompanhamento', () => {
       await client.query('SELECT app.cancel_task($1, $2)', [task.id, 'Loja fechada para inventário']);
       await expectCode(client, () => client.query('SELECT app.cancel_task($1, $2)', [task.id, 'De novo']), 'FA278');
       const cancelled = (await client.query('SELECT app.tasks($1::jsonb) AS x', [JSON.stringify({ status: 'cancelled' })])).rows[0].x.rows.find((t) => t.id === task.id);
-      expect(cancelled).toMatchObject({ status: 'cancelled', cancel_reason: 'Loja fechada para inventário', cancelled_by_name: reviewer.name });
+      expect(cancelled).toMatchObject({ status: 'cancelled', cancel_reason: 'LOJA FECHADA PARA INVENTÁRIO', cancelled_by_name: reviewer.name });
       // Quem estava fazendo não continua; quem não acompanha não vê o quadro nem cancela.
       await asPerson(client, clerk);
       await expectCode(client, () => call(client, 'finish_task', task.id, {}), 'FA278');

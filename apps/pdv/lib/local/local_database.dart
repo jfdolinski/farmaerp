@@ -28,6 +28,14 @@ int? toCents(Object? value) =>
 int? toMilli(Object? value) =>
     value == null ? null : ((value as num) * 1000).round();
 
+/// Código de barras como a central grava: só números viram 13 dígitos (zeros à esquerda se
+/// faltar, corte à esquerda se sobrar). Outro texto fica como veio.
+String normalizeBarcode(String code) {
+  final text = code.trim();
+  if (!RegExp(r'^[0-9]+$').hasMatch(text)) return text;
+  return text.length > 13 ? text.substring(text.length - 13) : text.padLeft(13, '0');
+}
+
 /// Situação da descida, gravada junto com os dados.
 class SyncState {
   const SyncState({
@@ -2372,8 +2380,8 @@ class LocalDatabase {
     final byBarcode = _db.select(
       'SELECT p.*, COALESCE(s.quantity_milli, 0) AS stock_milli, b.id AS barcode_id, b.fraction_milli AS barcode_fraction '
       'FROM product_barcode b JOIN product p ON p.id = b.product_id LEFT JOIN stock s ON s.product_id = p.id '
-      'WHERE b.code = ? LIMIT 1',
-      [code],
+      'WHERE b.code IN (?, ?) LIMIT 1',
+      [normalizeBarcode(code), code],
     );
     if (byBarcode.isNotEmpty) return _saleProduct(byBarcode.first);
     // Código do lote: o produto entra com aquele lote.
@@ -3399,8 +3407,8 @@ class LocalDatabase {
     final rows = _db.select(
       'SELECT p.id, p.code, p.name, p.status, p.price_cents, COALESCE(s.quantity_milli, 0) AS stock_milli '
       'FROM product_barcode b JOIN product p ON p.id = b.product_id '
-      'LEFT JOIN stock s ON s.product_id = p.id WHERE b.code = ? LIMIT 1',
-      [code],
+      'LEFT JOIN stock s ON s.product_id = p.id WHERE b.code IN (?, ?) LIMIT 1',
+      [normalizeBarcode(code), code],
     );
     if (rows.isEmpty) return null;
     final row = rows.first;

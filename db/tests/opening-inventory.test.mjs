@@ -36,7 +36,7 @@ async function product(name, { legacy = null, tracksBatches = false } = {}) {
     const id = (await client.query(
       'INSERT INTO product (economic_group_id, display_name, legacy_code) VALUES ($1, $2, $3) RETURNING id', [a.group.id, name, legacy],
     )).rows[0].id;
-    const barcode = `INV${randomInt(1e9)}`;
+    const barcode = String(7000000000000 + randomInt(1e9));
     await client.query('SELECT app.insert_product_barcode($1, $2, $3, true, true, true, true, NULL, NULL)', [a.group.id, id, barcode]);
     if (tracksBatches) {
       await client.query('UPDATE product_branch_status SET tracks_batches = true WHERE product_id = $1 AND branch_id = $2', [id, a.branch1.id]);
@@ -192,7 +192,7 @@ describe('conferência e aplicação', () => {
     expect(movements.every((m) => m.movement_type === 'inventory' && m.occurred_at.toISOString() === '2026-10-01T21:00:00.000Z')).toBe(true);
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM sngpc_movement WHERE product_id = ANY ($1)', [[p1.id, p4.id]])).rows[0].n).toBe(0);
     const [listed] = await asUser(a.admin, 'SELECT * FROM app.list_stock_counts($1)', [a.branch1.id]);
-    expect(listed).toMatchObject({ id: countId, status: 'applied', note: 'Abertura da loja', item_count: 5, can_change: false });
+    expect(listed).toMatchObject({ id: countId, status: 'applied', note: 'ABERTURA DA LOJA', item_count: 5, can_change: false });
     expect(listed.applied_at).not.toBeNull();
   });
 

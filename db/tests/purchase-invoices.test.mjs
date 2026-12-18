@@ -150,9 +150,9 @@ describe('importação', () => {
       const id = await importInvoice(client, data);
       await expectCode(client, () => importInvoice(client, data), 'FA929');
       await expectCode(client, () => client.query('SELECT app.discard_purchase_invoice($1, $2)', [id, ' ']), 'FA302');
-      await client.query('SELECT app.discard_purchase_invoice($1, $2)', [id, 'Importada na filial errada']);
+      await client.query('SELECT app.discard_purchase_invoice($1, $2)', [id, 'IMPORTADA NA FILIAL ERRADA']);
       expect((await client.query('SELECT 1 FROM v_purchase_invoice WHERE id = $1', [id])).rows).toEqual([]);
-      expect((await client.query('SELECT discard_reason FROM purchase_invoice WHERE id = $1', [id])).rows[0].discard_reason).toBe('Importada na filial errada');
+      expect((await client.query('SELECT discard_reason FROM purchase_invoice WHERE id = $1', [id])).rows[0].discard_reason).toBe('IMPORTADA NA FILIAL ERRADA');
       await expect(importInvoice(client, data)).resolves.not.toBe(id);
       await expectCode(client, () => client.query('SELECT app.discard_purchase_invoice($1, $2)', [id, 'de novo']), 'FA006');
     });
@@ -299,7 +299,7 @@ describe('ligação automática', () => {
 
   it('código interno da loja e código de barras de outro grupo não ligam', async () => {
     await asUser(a.admin.id, async (client) => {
-      const internal = `INT${randomInt(1e8)}`;
+      const internal = String(randomInt(1000000, 9999999));
       await createProduct(client, { barcode: internal, barcodeIsInternal: true });
       await setUser(client, b.admin.id);
       const foreign = await createProduct(client);
@@ -471,7 +471,7 @@ describe('conferência', () => {
       await expect(client.query('SELECT app.duplicate_product_for_item($1, $2, $3::jsonb)', [pending.id, source, '{}'])).rejects.toBeTruthy();
       await client.query('ROLLBACK TO s');
       const { rows: [{ id: created }] } = await client.query('SELECT app.duplicate_product_for_item($1, $2, $3::jsonb) AS id', [
-        pending.id, source, JSON.stringify({ barcode: `INT${randomInt(1e6)}`, barcodeIsInternal: true }),
+        pending.id, source, JSON.stringify({ barcode: String(randomInt(1000000, 9999999)), barcodeIsInternal: true }),
       ]);
       expect(created).toBeTruthy();
     });

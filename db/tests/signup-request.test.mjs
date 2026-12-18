@@ -177,7 +177,7 @@ describe('fila de e-mail', () => {
     await signup(data);
     const mine = (await claim()).find((mail) => mail.to_address === data.email);
     expect(mine).toMatchObject({
-      branch_id: a.branch1.id, person_name: 'Maria de Souza', company_name: 'Empresa A',
+      branch_id: a.branch1.id, person_name: 'Maria de Souza', company_name: 'EMPRESA A',
       from_address: 'loja@farmacia.test', smtp_host: 'smtp.farmacia.test', smtp_port: 587,
     });
     expect(mine.token).toMatch(/^[0-9a-f]{64}$/);
@@ -288,7 +288,7 @@ describe('quem lê os cadastros', () => {
     const list = await asUser(platform, 'SELECT * FROM app.list_signup_requests(1000)');
     expect(list.find((row) => row.email === address)).toMatchObject({
       cnpj: a.branch1.cnpj, name: 'Maria de Souza', whatsapp: '41999990000', status: 'sent',
-      client_name: 'Grupo A', branch_name: 'Filial A 1',
+      client_name: 'GRUPO A', branch_name: 'FILIAL A 1',
     });
     expect(list.find((row) => row.email === unknown.email)).toMatchObject({ status: 'unknown_cnpj', client_name: null, branch_name: null });
     // Do mais novo para o mais antigo, sem o resumo do link.
@@ -462,7 +462,7 @@ describe('aviso por e-mail ao administrador da plataforma', () => {
     const notices = await noticeClaim();
     const mine = notices.find((notice) => notice.branch_id === a.branch1.id);
     expect(mine).toMatchObject({
-      company_name: 'Empresa A', branch_name: 'Filial A 1', cnpj: a.branch1.cnpj,
+      company_name: 'EMPRESA A', branch_name: 'FILIAL A 1', cnpj: a.branch1.cnpj,
       from_address: 'loja@farmacia.test', smtp_host: 'smtp.farmacia.test', smtp_port: 587,
     });
     expect(mine.recipients).toContain(address);

@@ -124,7 +124,7 @@ beforeAll(async () => {
   await asUser(a.admin, (c) => c.query("SELECT app.set_branch_location($1, 'SP', NULL)", [a.branch1.id]));
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   session = uuidV7();
   const [opened] = await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: new Date().toISOString(), opening_float: 100 }]]);
@@ -257,7 +257,7 @@ describe('tipo do produto', () => {
     expect(gifts.every((r) => r.kind === 'gift')).toBe(true);
     expect((await search(null)).find((r) => r.id === resale.id).kind).toBe('resale');
     const flow = (await asFlow(async (c) => (await c.query('SELECT name FROM app.flow_products($1, NULL, 1001)', [a.branch1.id])).rows)).map((r) => r.name);
-    expect(flow.some((n) => n.startsWith('Produto gift'))).toBe(false);
-    expect(flow.some((n) => n.startsWith('Produto padrão'))).toBe(true);
+    expect(flow.some((n) => n.startsWith('PRODUTO GIFT'))).toBe(false);
+    expect(flow.some((n) => n.startsWith('PRODUTO PADRÃO'))).toBe(true);
   });
 });

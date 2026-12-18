@@ -73,7 +73,7 @@ export function CredentialsForm({ id, branchId }: { id: string; branchId: string
         <input type="hidden" name="branchId" value={branchId} />
         <label>
           Usuário
-          <input name="usuario" maxLength={500} autoComplete="off" />
+          <input data-keep-case name="usuario" maxLength={500} autoComplete="off" />
         </label>
         <label>
           Senha

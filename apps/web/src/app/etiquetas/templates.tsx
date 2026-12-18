@@ -87,7 +87,7 @@ export function Templates({ templates, images, canManage }: { templates: LabelTe
                         <button
                           type="button"
                           className="secondary"
-                          onClick={() => { setSaved(false); setEditing({ ...template, id: "", name: `${template.name} (cópia)`.slice(0, 60), is_active: true }); }}
+                          onClick={() => { setSaved(false); setEditing({ ...template, id: "", name: `${template.name} (CÓPIA)`.slice(0, 60), is_active: true }); }}
                         >
                           Duplicar
                         </button>

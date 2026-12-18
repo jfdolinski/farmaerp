@@ -276,12 +276,12 @@ describe('lote escolhido à mão', () => {
       const user = await userWith(client, ['stock.transfer', 'stock.batch_override'], { branches: [a.branch1, a.branch2], scope: a.branch2 });
       await client.query(
         `INSERT INTO user_role (user_id, role_id)
-         SELECT $1, id FROM role WHERE economic_group_id = $2 AND name = 'Gerente'`,
+         SELECT $1, id FROM role WHERE economic_group_id = $2 AND name = 'GERENTE'`,
         [user.id, a.group.id],
       );
       await client.query(
         `UPDATE role_permission SET deleted_at = now()
-          WHERE role_id = (SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Gerente')
+          WHERE role_id = (SELECT id FROM role WHERE economic_group_id = $1 AND name = 'GERENTE')
             AND permission_id = (SELECT id FROM permission WHERE code = 'stock.batch_override')`,
         [a.group.id],
       );

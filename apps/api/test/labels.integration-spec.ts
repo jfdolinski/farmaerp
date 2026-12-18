@@ -87,7 +87,7 @@ describe('etiquetas contra o banco real', () => {
     });
     const created = (await call('post', '/admin/label-templates').send(data).expect(201)).body as Json;
     const find = async (email = ADMIN) => ((await list(email)).templates as Json[]).find((t) => t.id === created.id);
-    expect(await find()).toMatchObject({ name: data.name, columns: 3, rows: 11, label_width: 63.5, is_active: true });
+    expect(await find()).toMatchObject({ name: data.name.toUpperCase(), columns: 3, rows: 11, label_width: 63.5, is_active: true });
     expect((await find())?.elements).toHaveLength(2);
 
     await call('put', `/admin/label-templates/${created.id as string}`).send({ ...data, isActive: false, elements: [] }).expect(200);
@@ -110,7 +110,7 @@ describe('etiquetas contra o banco real', () => {
   it('imagens: envia em binário, devolve com ETag e usa na etiqueta', async () => {
     const content = png();
     const image = (await sendImage(content).expect(200)).body as Json;
-    expect(image).toMatchObject({ id: expect.any(String), name: 'Logo da loja', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(image).toMatchObject({ id: expect.any(String), name: 'LOGO DA LOJA', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     // A mesma imagem de novo é a mesma linha.
     expect(((await sendImage(content, 'image/png', ADMIN, 'Outro').expect(200)).body as Json).id).toBe(image.id);
 

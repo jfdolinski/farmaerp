@@ -192,14 +192,14 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     const before = requests.length;
     const byName = await find(`dorflex ${run}`);
     expect(byName).toHaveLength(1);
-    expect(byName[0]).toMatchObject({ name: `Dorflex C/10 Comp ${run}`, manufacturer: 'Sanofi', brand: 'Dorflex', department: 'Medicamento', active_ingredient: 'dipirona 300 mg', ncm: '30049099', pending: false });
+    expect(byName[0]).toMatchObject({ name: `DORFLEX C/10 COMP ${run}`, manufacturer: 'SANOFI', brand: 'DORFLEX', department: 'MEDICAMENTO', active_ingredient: 'DIPIRONA 300 MG', ncm: '30049099', pending: false });
     const search = requests.slice(before).find((r) => r.path.startsWith('/api/v1/products?'));
     expect(search?.path).toContain('limit=20');
     expect([KEY_CENTRO, KEY_SUL]).toContain(search?.key);
     // A lista inteira não é baixada na busca.
     expect(requests.slice(before).some((r) => r.path === '/api/v1/catalog.json')).toBe(false);
     const byCode = await find(codes.rivotril);
-    expect(byCode[0]).toMatchObject({ controlled_class: 'B1', manufacturer: 'Roche' });
+    expect(byCode[0]).toMatchObject({ controlled_class: 'B1', manufacturer: 'ROCHE' });
     expect(requests.at(-1)?.path).toBe(`/api/v1/barcodes/${codes.rivotril}`);
     // A mesma busca vai de novo ao Catálogo (é sempre direta); uma letra só não sai.
     const again = requests.length;
@@ -218,7 +218,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
 
   it('Catálogo fora do ar na busca: procura no que já está guardado aqui', async () => {
     await offline(async () => {
-      expect((await find(codes.rivotril))[0]).toMatchObject({ manufacturer: 'Roche' });
+      expect((await find(codes.rivotril))[0]).toMatchObject({ manufacturer: 'ROCHE' });
       expect(await find(codes.novo)).toEqual([]);
     });
   });
@@ -236,7 +236,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     await offline(async () => {
       expect(await find(codes.rivotril)).toHaveLength(1);
       expect(await find(codes.novo)).toEqual([]);
-      expect((await find(`dorflex ${run}`))[0].name).toBe(`Dorflex C/30 Comp ${run}`);
+      expect((await find(`dorflex ${run}`))[0].name).toBe(`DORFLEX C/30 COMP ${run}`);
     });
     // Lista igual: 304, nada muda.
     expect(await service.sync('manual')).toBe('unchanged');
@@ -274,7 +274,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(await service.sync('manual')).toBe('no_key');
     expect(requests.length).toBe(before);
     const status = (await admin('get', '/platform/catalog-sync').expect(200)).body as Json;
-    expect(status.withoutKey).toEqual(expect.arrayContaining([expect.stringContaining('Loja Centro')]));
+    expect(status.withoutKey).toEqual(expect.arrayContaining([expect.stringContaining('LOJA CENTRO')]));
     await admin('put', `/admin/catalog-keys/${CENTRO}`).send({ key: KEY_CENTRO }).expect(200);
     await admin('put', `/admin/catalog-keys/${SUL}`).send({ key: KEY_SUL }).expect(200);
   });
@@ -285,7 +285,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(await service.syncImages()).toBe(1);
     // O cadastro do produto mostra o fabricante, a marca e o departamento do Catálogo.
     expect((await admin('get', `/admin/products/${linkedProduct}`).expect(200)).body).toMatchObject({
-      catalog_manufacturer: 'Sanofi', catalog_brand: 'Dorflex', catalog_department: 'Medicamento',
+      catalog_manufacturer: 'SANOFI', catalog_brand: 'DORFLEX', catalog_department: 'MEDICAMENTO',
     });
     expect(requests.some((r) => r.path === '/files/dorflex.png' && r.key === undefined)).toBe(true);
     const again = ((await admin('get', `/admin/catalog?q=${codes.dorflex}`).expect(200)).body as Json[])[0];
@@ -363,7 +363,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     // Atualizar a pedido: a cópia recebe o nome novo; a tributação continua pelo NCM.
     before = requests.length;
     expect((await admin('post', `/admin/products/${productId}/catalog/refresh`).expect(200)).body).toEqual({ status: 'ok', mode: 'blocked' });
-    expect((await detail()).catalog_name).toBe(`Controle Novo Nome ${run}`);
+    expect((await detail()).catalog_name).toBe(`CONTROLE NOVO NOME ${run}`);
     expect(requests.slice(before).some((r) => r.path.includes('/tax'))).toBe(false);
     expect(((await admin('get', `/admin/products/${productId}/tax`).expect(200)).body as Json[]).find((r) => r.branch_id === CENTRO)).toMatchObject({ status: 'ok', cfop: '5405' });
 
@@ -468,7 +468,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
       await pool.query('UPDATE catalog_refresh_request SET next_attempt_at = now() WHERE product_id = $1', [one.id]);
       let from = requests.length;
       expect(await service.syncRequests()).toBe(1);
-      expect(await nameOf(one.id)).toBe(`Mudou ${run}`);
+      expect(await nameOf(one.id)).toBe(`MUDOU ${run}`);
       let paths = requests.slice(from).map((r) => r.path);
       expect(paths).toContain(`/api/v1/products/${one.external.id}`);
       expect(paths).not.toContain('/api/v1/catalog.json');
@@ -487,7 +487,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
       paths = requests.slice(from).map((r) => r.path);
       expect(paths.filter((path) => path === '/api/v1/catalog.json')).toHaveLength(1);
       expect(paths.some((path) => /^\/api\/v1\/products\/\d+$/.test(path))).toBe(false);
-      expect(await nameOf(many[4].id)).toBe(`Mudou em lote ${run}`);
+      expect(await nameOf(many[4].id)).toBe(`MUDOU EM LOTE ${run}`);
       expect((await pool.query('SELECT status FROM catalog_refresh_request WHERE product_id = $1', [many[5].id])).rows).toEqual([{ status: 'not_found' }]);
       items = before;
     } finally {

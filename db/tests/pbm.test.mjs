@@ -64,7 +64,7 @@ describe('programas na retaguarda', () => {
       await expectCode(client, () => client.query('SELECT app.set_pbm_test_rule($1, $2, 0)', [id, product]), 'FA798');
       await expectCode(client, () => client.query('SELECT app.set_pbm_test_rule($1, $2, 101)', [id, product]), 'FA798');
       const listed = (await programs(client)).find((p) => p.id === id);
-      expect(listed).toMatchObject({ name, connector: 'test', active: true, can_edit: true, rules: [{ product_id: product, discount_percent: 30 }] });
+      expect(listed).toMatchObject({ name: name.toUpperCase(), connector: 'test', active: true, can_edit: true, rules: [{ product_id: product, discount_percent: 30 }] });
       const byBranch = Object.fromEntries(listed.branches.map((row) => [row.branch_id, row]));
       expect(byBranch[a.branch1.id]).toMatchObject({ active: true, credentials_set_at: null });
       // Dados de acesso gravados deixam a filial desligada até alguém ligar.

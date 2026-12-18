@@ -69,10 +69,10 @@ describe('metas por quantidade, produto e fabricante contra o banco real', () =>
     const list = (await call('get', `/admin/sales-targets?month=${month}&branch=${CENTRO}`).expect(200)).body as Json;
     expect(list).toMatchObject({ month: `${month}-01`, branches: [{ branch_id: CENTRO, can_manage: true }], sellers: expect.any(Array) });
     expect((list.targets as Json[]).find((t) => t.id === id)).toMatchObject({
-      kind: 'manufacturer', measure: 'revenue', amount: 2000, achieved: 0, pct: 0, manufacturer: maker, seller_id: null, can_manage: true,
+      kind: 'manufacturer', measure: 'revenue', amount: 2000, achieved: 0, pct: 0, manufacturer: maker.toUpperCase(), seller_id: null, can_manage: true,
     });
     expect((list.targets as Json[]).find((t) => t.id === byProduct)).toMatchObject({
-      kind: 'product', measure: 'quantity', amount: 12, product_name: `Produto meta ${tag}`, seller_id: users.get(OPERATOR),
+      kind: 'product', measure: 'quantity', amount: 12, product_name: `Produto meta ${tag}`.toUpperCase(), seller_id: users.get(OPERATOR),
     });
 
     // O operador não lança, mas vê a própria meta.
@@ -82,7 +82,7 @@ describe('metas por quantidade, produto e fabricante contra o banco real', () =>
     expect(codeOf(await call('post', '/admin/sales-targets', OPERATOR).send(body).expect(403))).toBe('FA002');
     expect(codeOf(await call('delete', `/admin/sales-targets/${id}`, OPERATOR).expect(403))).toBe('FA002');
 
-    expect((await call('get', `/admin/sales-targets/manufacturers?q=${encodeURIComponent(`api ${tag}`)}`).expect(200)).body).toEqual([maker]);
+    expect((await call('get', `/admin/sales-targets/manufacturers?q=${encodeURIComponent(`api ${tag}`)}`).expect(200)).body).toEqual([maker.toUpperCase()]);
 
     await call('delete', `/admin/sales-targets/${id}`).expect(200);
     await call('delete', `/admin/sales-targets/${byProduct}`).expect(200);

@@ -96,7 +96,7 @@ describe('anotação e encomenda pelo PDV contra o banco real', () => {
 
     const list = (await pending().expect(200)).body as Json;
     const requests = list.requests as Json[];
-    expect(requests.find((r) => r.id === note.id)).toMatchObject({ kind: 'note', status: 'open', note: 'acabou na prateleira', canDeliver: false });
+    expect(requests.find((r) => r.id === note.id)).toMatchObject({ kind: 'note', status: 'open', note: 'ACABOU NA PRATELEIRA', canDeliver: false });
     const shown = requests.find((r) => r.id === order.id) as Json;
     expect(shown).toMatchObject({ kind: 'customer_order', status: 'open', productId: DIPIRONA, quantity: 2, canDeliver: true });
     expect(typeof shown.customerName).toBe('string');

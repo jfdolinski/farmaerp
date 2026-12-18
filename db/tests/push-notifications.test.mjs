@@ -84,11 +84,11 @@ beforeAll(async () => {
     return user;
   };
   // Nome próprio: a fila do suporte é da plataforma inteira, e outros testes a consultam pelo nome.
-  ana = await person(`Ana aviso ${tag()}`, 'Operador de caixa', a.branch1);
+  ana = await person(`Ana aviso ${tag()}`, 'OPERADOR DE CAIXA', a.branch1);
   await ownerPool.query('INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)', [ana.id, role.id]);
-  operator = await person(`Operador aviso ${tag()}`, 'Operador de caixa', a.branch1);
-  manager = await person(`Gerente aviso ${tag()}`, 'Gerente', a.branch1);
-  managerElsewhere = await person(`Gerente de outra filial ${tag()}`, 'Gerente', a.branch2);
+  operator = await person(`Operador aviso ${tag()}`, 'OPERADOR DE CAIXA', a.branch1);
+  manager = await person(`Gerente aviso ${tag()}`, 'GERENTE', a.branch1);
+  managerElsewhere = await person(`Gerente de outra filial ${tag()}`, 'GERENTE', a.branch2);
 
   await say(ana, 'Bom dia, preciso de ajuda.');
   await as(agent, 'SELECT app.take_support_conversation($1) AS r', [(await conversationOf(ana)).id]);
@@ -216,12 +216,12 @@ describe('aviso de mensagem do suporte', () => {
     // Perdeu a permissão entre o aviso entrar na fila e a rotina passar.
     await register(ana, await session(ana), address());
     await reply('Sem permissão na hora do envio.');
-    await ownerPool.query(`UPDATE user_role SET deleted_at = now() WHERE user_id = $1 AND role_id IN (SELECT id FROM role WHERE name = 'Fala com o suporte')`, [ana.id]);
+    await ownerPool.query(`UPDATE user_role SET deleted_at = now() WHERE user_id = $1 AND role_id IN (SELECT id FROM role WHERE name = 'FALA COM O SUPORTE')`, [ana.id]);
     try {
       expect(await claim()).toEqual([]);
       expect((await noticesOf(ana, 'support_message')).at(-1).status).toBe('skipped');
     } finally {
-      await ownerPool.query(`UPDATE user_role SET deleted_at = NULL WHERE user_id = $1 AND role_id IN (SELECT id FROM role WHERE name = 'Fala com o suporte')`, [ana.id]);
+      await ownerPool.query(`UPDATE user_role SET deleted_at = NULL WHERE user_id = $1 AND role_id IN (SELECT id FROM role WHERE name = 'FALA COM O SUPORTE')`, [ana.id]);
     }
   });
 });
@@ -295,7 +295,7 @@ describe('rotina dos avisos', () => {
 describe('aviso de nova tarefa', () => {
   it('avisa quem tem o perfil da tarefa na filial; iniciada por alguém, o aviso que sobrou é dispensado', async () => {
     await clear();
-    const managerRole = (await ownerPool.query(`SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Gerente'`, [a.group.id])).rows[0].id;
+    const managerRole = (await ownerPool.query(`SELECT id FROM role WHERE economic_group_id = $1 AND name = 'GERENTE'`, [a.group.id])).rows[0].id;
     const colleague = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Gerente colega ${tag()}`])).rows[0];
     await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [colleague.id, a.branch1.id]);
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [colleague.id, managerRole, a.branch1.id]);

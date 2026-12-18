@@ -134,7 +134,7 @@ describe('lista de produtos do Flow: alterados desde', () => {
 
   it('nome, unidade e código de barras novos', async () => {
     const rows = await page(a.branch1, cutoff);
-    expect(byCode(rows, p.renamed).name).toMatch(/^Renomeado /);
+    expect(byCode(rows, p.renamed).name).toMatch(/^RENOMEADO /);
     expect(byCode(rows, p.unit).unit).toBe('CX');
     expect(byCode(rows, p.barcode).barcode).toBe(p.barcode.newCode);
   });

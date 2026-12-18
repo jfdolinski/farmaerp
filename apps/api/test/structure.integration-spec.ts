@@ -76,7 +76,7 @@ describe('empresas e filiais contra o banco real', () => {
     const data = await overview();
     expect(data.canManage).toBe(true);
     expect(data.companies.map((row: Json) => row.id)).toContain(COMPANY);
-    expect(data.branches.find((row: Json) => row.id === CENTRO)).toMatchObject({ company_id: COMPANY, name: 'Loja Centro', state: 'SP' });
+    expect(data.branches.find((row: Json) => row.id === CENTRO)).toMatchObject({ company_id: COMPANY, name: 'LOJA CENTRO', state: 'SP' });
   });
 
   it('sem permissão de estrutura, não vê nem altera', async () => {
@@ -104,8 +104,8 @@ describe('empresas e filiais contra o banco real', () => {
     expect(updated).toEqual({ certificateEnded: false });
 
     const data = await overview();
-    expect(data.companies.find((row: Json) => row.id === created.id)).toMatchObject({ legal_name: 'Razão Nova', cnpj_root: first.slice(0, 8) });
-    expect(data.branches.find((row: Json) => row.id === created.branchId)).toMatchObject({ name: 'Matriz Editada', phone: '2133334444', cnpj: first });
+    expect(data.companies.find((row: Json) => row.id === created.id)).toMatchObject({ legal_name: 'RAZÃO NOVA', cnpj_root: first.slice(0, 8) });
+    expect(data.branches.find((row: Json) => row.id === created.branchId)).toMatchObject({ name: 'MATRIZ EDITADA', phone: '2133334444', cnpj: first });
 
     const { body: other } = await company().expect(201);
     expect(codeOf(await call('post', `/admin/structure/companies/${created.id}/delete`).expect(409))).toBe('FA105');

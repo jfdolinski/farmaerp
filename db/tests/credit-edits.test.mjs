@@ -109,8 +109,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, roleId, a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador ${tag()}`, await roleOf('Operador de caixa'));
-  manager = await person(`Gerente ${tag()}`, await roleOf('Gerente'));
+  operator = await person(`Operador ${tag()}`, await roleOf('OPERADOR DE CAIXA'));
+  manager = await person(`Gerente ${tag()}`, await roleOf('GERENTE'));
   // Perfil com as permissões novas (nenhum perfil padrão recebe).
   const role = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Crediário ${tag()}`])).rows[0].id;
   await ownerPool.query(
@@ -251,7 +251,7 @@ describe('reparcelar', () => {
     const after = await detail(customerId);
     expect(after.installments.filter((i) => i.renegotiated).map((i) => i.id).sort()).toEqual([i1.id, i2.id].sort());
     expect(after.installments.find((i) => i.sale_id === operationId)).toMatchObject({
-      source: 'renegotiation', sale_code: 'Reparcelamento', count: 2, operation_reason: 'Acordo com o cliente', paid_principal: 0,
+      source: 'renegotiation', sale_code: 'Reparcelamento', count: 2, operation_reason: 'ACORDO COM O CLIENTE', paid_principal: 0,
     });
     expect(after.events[0]).toMatchObject({
       kind: 'renegotiation', reason: 'Acordo com o cliente', detail: { operation_id: operationId, old_count: 2, new_count: 2, total: 210, original_total: expectedTotal },
@@ -260,7 +260,7 @@ describe('reparcelar', () => {
     // PDV: as parcelas novas com o reparcelamento no lugar da venda.
     const data = (await ownerPool.query('SELECT data FROM app.pdv_customer_data($1, ARRAY[$2]::uuid[])', [a.terminal1.id, customerId])).rows[0].data;
     expect(data.credit.sales.find((s) => s.sale_id === operationId)).toMatchObject({
-      code: 'Reparcelamento', installment_count: 2, items: [{ line: 1, name: 'Acordo com o cliente', quantity: 1, total: 210 }],
+      code: 'Reparcelamento', installment_count: 2, items: [{ line: 1, name: 'ACORDO COM O CLIENTE', quantity: 1, total: 210 }],
     });
     // A venda reparcelada não pode mais ser cancelada (como a venda com parcela paga).
     expect((await ownerPool.query('SELECT app.sale_cancel_blocker(s) AS b FROM sale s WHERE id = $1', [saleId])).rows[0].b).toBe('FA752');
@@ -304,7 +304,7 @@ describe('débito avulso', () => {
     expect(await summary(accountId)).toMatchObject({ principal_open: 50, available: 250 });
     expect((await ownerPool.query('SELECT app.credit_has_debt($1) AS d', [customerId])).rows[0].d).toBe(true);
     const info = await detail(customerId);
-    expect(info.installments[0]).toMatchObject({ source: 'debit', sale_code: 'Débito avulso', count: 1, operation_reason: 'Taxa de entrega' });
+    expect(info.installments[0]).toMatchObject({ source: 'debit', sale_code: 'Débito avulso', count: 1, operation_reason: 'TAXA DE ENTREGA' });
     expect(info.events[0]).toMatchObject({ kind: 'debit', reason: 'Taxa de entrega', detail: { operation_id: id, amount: 50, due_date: day(10) } });
     // O débito é recebido no caixa como qualquer parcela.
     await push([['credit_payment', receive(customerId, 50, { installment_ids: [(await states(accountId))[0].id] })]]);

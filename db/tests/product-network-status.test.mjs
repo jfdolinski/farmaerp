@@ -232,7 +232,7 @@ describe('inativo na rede', () => {
       const id = await create(client);
       await setStatus(client, id, true, [], 'inactive');
       expect((await rowOf(client, id, a.branch2)).status).toBe('inactive');
-      await fails(client, () => setStatus(client, id, true, [], 'active'), 'FA358');
+      await fails(client, () => setStatus(client, id, true, [], 'active'), 'FA359');
     });
   });
 
