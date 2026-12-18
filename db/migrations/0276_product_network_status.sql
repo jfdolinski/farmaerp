@@ -193,6 +193,10 @@ BEGIN
         USING ERRCODE = 'FA002', DETAIL = pg_catalog.format('%s na filial %s.', p_code, requested);
     END IF;
 
+    -- Rede marcada na mesma ação: quem segue a rede já mudou junto com ela e continua seguindo
+    -- (marcar a rede e todas as filiais não prende o status de cada uma).
+    CONTINUE WHEN COALESCE(p_network, false) AND current_row.follows_network;
+
     new_status := COALESCE(p_status, network_row.status);
     IF p_reactivating AND current_row.status <> 'inactive' THEN
       RAISE EXCEPTION 'Só produto inativo pode ser reativado.'

@@ -168,9 +168,10 @@ describe('status da rede', () => {
       await setUser(client, a.admin.id);
       expect(await networkOf(client, id)).toBe('active');
       expect((await rowOf(client, id, a.branch1)).status).toBe('active');
+      // Marcar a rede e uma filial que segue a rede: a filial muda junto e continua seguindo.
       await setStatus(client, id, true, [a.branch1], 'on_order');
       expect(await networkOf(client, id)).toBe('on_order');
-      expect(await rowOf(client, id, a.branch1)).toMatchObject({ status: 'on_order', follows_network: false });
+      expect(await rowOf(client, id, a.branch1)).toMatchObject({ status: 'on_order', follows_network: true });
     });
   });
 
@@ -245,6 +246,19 @@ describe('inativo na rede', () => {
       expect((await rowOf(client, id, a.branch2)).status).toBe('on_order');
       // A exceção inativa continua inativa.
       expect(await rowOf(client, id, a.branch1)).toMatchObject({ status: 'inactive', follows_network: false });
+    });
+  });
+
+  it('reativar a rede marcando também as filiais que seguem a rede e uma exceção', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const id = await create(client);
+      await setStatus(client, id, false, [a.branch1], 'inactive');
+      await setStatus(client, id, true, [], 'inactive');
+      await reactivate(client, id, true, [a.branch1, a.branch2, a.branchFree], 'active', 'Voltou em todas');
+      expect(await networkOf(client, id)).toBe('active');
+      expect(await rowOf(client, id, a.branch2)).toMatchObject({ status: 'active', follows_network: true });
+      expect(await rowOf(client, id, a.branchFree)).toMatchObject({ status: 'active', follows_network: true });
+      expect(await rowOf(client, id, a.branch1)).toMatchObject({ status: 'active', follows_network: false });
     });
   });
 
