@@ -150,6 +150,8 @@ export function ItemActions({ item, invoiceId }: { item: ItemRow; invoiceId: str
   const [catalog, setCatalog] = useState<CatalogRow[]>();
   const [searchError, setSearchError] = useState<ApiError>();
   const [searching, startSearch] = useTransition();
+  // O Catálogo só libera depois de buscar na loja: busca sem resultado ou resultados recusados.
+  const [catalogAllowed, setCatalogAllowed] = useState(false);
   const [state, action, pending] = useActionState<ItemFormState, FormData>(itemAction, {});
 
   const search = (target: "product" | "catalog") =>
@@ -159,6 +161,7 @@ export function ItemActions({ item, invoiceId }: { item: ItemRow; invoiceId: str
         const result = await searchProducts(query);
         setProducts(result.rows);
         setSearchError(result.error);
+        if (!result.error && result.rows?.length === 0) setCatalogAllowed(true);
       } else {
         const result = await searchCatalog(query);
         setCatalog(result.rows);
@@ -173,7 +176,12 @@ export function ItemActions({ item, invoiceId }: { item: ItemRow; invoiceId: str
           {item.product_id ? "Trocar produto" : "Ligar a um produto"}
         </button>
         {!item.product_id && (
-          <button type="button" onClick={() => setMode(mode === "catalog" ? null : "catalog")}>
+          <button
+            type="button"
+            onClick={() => setMode(mode === "catalog" ? null : "catalog")}
+            disabled={!catalogAllowed}
+            title={catalogAllowed ? undefined : "Busque antes na loja"}
+          >
             Cadastrar pelo Catálogo
           </button>
         )}
@@ -202,7 +210,11 @@ export function ItemActions({ item, invoiceId }: { item: ItemRow; invoiceId: str
             </button>
           </div>
           <ErrorNotice error={searchError} />
-          {mode === "product" && products?.length === 0 && <p className={styles.hint}>Nenhum produto encontrado.</p>}
+          {mode === "product" && products?.length === 0 && (
+            <p className={styles.hint}>
+              Nenhum produto encontrado.{!item.product_id && " Agora você pode cadastrar pelo Catálogo."}
+            </p>
+          )}
           {mode === "product" &&
             products?.map((product) => (
               <form key={product.id} action={action} onSubmit={keepValues(action)} className={styles.stack}>
@@ -236,6 +248,19 @@ export function ItemActions({ item, invoiceId }: { item: ItemRow; invoiceId: str
                 </div>
               </form>
             ))}
+          {mode === "product" && !item.product_id && products && products.length > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCatalogAllowed(true);
+                  setMode("catalog");
+                }}
+              >
+                Nenhum destes serve
+              </button>
+            </div>
+          )}
           {mode === "catalog" && catalog?.length === 0 && <p className={styles.hint}>Nenhum item encontrado no Catálogo.</p>}
           {mode === "catalog" &&
             catalog?.map((row) => (
