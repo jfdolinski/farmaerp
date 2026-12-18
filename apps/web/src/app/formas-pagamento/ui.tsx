@@ -119,8 +119,8 @@ export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow
       </label>
       <label className={styles.check}>
         <input type="checkbox" name="auto_print_check_coupon" defaultChecked={row?.auto_print_check_coupon ?? false} />
-        Imprimir o cupom de conferência automaticamente (o caixa imprime o cupom de conferência ao finalizar a venda paga com
-        esta forma, além do comprovante)
+        Imprimir o cupom de conferência automaticamente (sai sempre que a venda for paga com esta forma, mesmo com a opção
+        acima em perguntar ou não imprimir)
       </label>
       {kind === "pix" && (
         <label className={styles.check}>
