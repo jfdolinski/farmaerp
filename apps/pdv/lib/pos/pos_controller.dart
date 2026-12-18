@@ -3869,6 +3869,8 @@ class PosController extends ChangeNotifier {
         checkCouponLines: checkCouponLines,
       );
       lastSaleCanceled = false;
+      // Decidido antes de limpar a venda: depende das formas de pagamento usadas.
+      final receiptPrint = _receiptPrintMode;
       logger?.info('Venda concluída', fields: {'sale_code': draft.code, 'items': cart.lines.length});
       final emailTo = cart.customer?.purchaseEmailTo;
       cart.clear();
@@ -3882,8 +3884,18 @@ class PosController extends ChangeNotifier {
       if (emailTo != null && document != null) info = '$info A nota vai por e-mail para $emailTo.';
       if (noticeCode != null) notice = ErrorDisplay.fromCode(noticeCode);
       onSaleSaved?.call();
-      await _print(lastSale!);
-      if (document != null && document.isNfe && document.authorized) await printDanfe(document);
+      final danfe = document != null && document.isNfe && document.authorized ? document : null;
+      _receiptAsk = null;
+      switch (receiptPrint) {
+        case ReceiptPrintMode.automatic:
+          await _print(lastSale!);
+          if (danfe != null) await printDanfe(danfe);
+        case ReceiptPrintMode.ask:
+          // A tela pergunta ao operador e responde por answerReceiptPrint.
+          _receiptAsk = (sale: lastSale!, danfe: danfe);
+        case ReceiptPrintMode.none:
+          logger?.info('Cupom não impresso: a forma de pagamento não imprime', fields: {'sale_code': draft.code});
+      }
     } on PosException catch (error) {
       notice = ErrorDisplay.fromCode(error.code);
     } finally {
@@ -4342,6 +4354,50 @@ class PosController extends ChangeNotifier {
       logger?.error('Falha ao imprimir o QR Code do Pix', errorCode: 'FA973', error: error, stackTrace: stack);
       notice = ErrorDisplay.fromCode('FA973');
       return false;
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Como imprimir o cupom da venda em andamento, pelas formas de pagamento usadas: vale a opção
+  /// mais forte (automática, depois perguntar, depois não imprimir). Pagamento sem forma cadastrada
+  /// (o combinado na entrega, caixa antigo) imprime, como sempre.
+  ReceiptPrintMode get _receiptPrintMode {
+    var mode = ReceiptPrintMode.none;
+    if (cart.payments.isEmpty) return ReceiptPrintMode.automatic;
+    for (final payment in cart.payments) {
+      var current = ReceiptPrintMode.automatic;
+      for (final form in database.paymentForms) {
+        if (form.id == payment.formId) current = form.receiptPrint;
+      }
+      if (current.index < mode.index) mode = current;
+    }
+    return mode;
+  }
+
+  /// Venda concluída à espera da resposta do operador: "Imprimir o cupom?".
+  ({CompletedSale sale, LocalNfce? danfe})? _receiptAsk;
+
+  /// A tela deve perguntar se imprime o cupom da venda que acabou de ser concluída.
+  bool get asksReceiptPrint => _receiptAsk != null;
+
+  /// Código da venda da pergunta, para o texto da janela.
+  String? get receiptAskSaleCode => _receiptAsk?.sale.code;
+
+  /// Resposta do operador à pergunta do cupom: imprime (com o que acompanha) ou segue sem imprimir.
+  /// A reimpressão continua disponível na última venda e na consulta de vendas.
+  Future<void> answerReceiptPrint(bool print) async {
+    final pending = _receiptAsk;
+    if (pending == null) return;
+    _receiptAsk = null;
+    if (!print) {
+      logger?.info('Cupom não impresso: o operador não quis', fields: {'sale_code': pending.sale.code});
+      notifyListeners();
+      return;
+    }
+    try {
+      await _print(pending.sale);
+      if (pending.danfe case final danfe?) await printDanfe(danfe);
     } finally {
       notifyListeners();
     }

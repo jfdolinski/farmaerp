@@ -188,7 +188,7 @@ describe('caixa', () => {
   it('desce para os caixas do grupo; mudança e inativação descem de novo', async () => {
     const id = await save(a.admin, { name: `Débito Elo ${tag()}`, kind: 'debit_card', card_brand: 'Elo', position: 31 });
     const first = await pull(a.terminal1);
-    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('DÉBITO ELO'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false });
+    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('DÉBITO ELO'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false, receipt_print: 'automatic' });
     // As 8 padrão descem na carga inicial.
     const standard = ['DINHEIRO', 'CARTÃO DE CRÉDITO', 'CARTÃO DE DÉBITO', 'PIX', 'CONVÊNIO', 'CRÉDITO DE DEVOLUÇÃO', 'CREDIÁRIO', 'CASHBACK'];
     expect([...formsIn(first).values()].filter((f) => standard.includes(f.name)).map((f) => f.name).sort()).toEqual([...standard].sort());
@@ -404,5 +404,39 @@ describe('cupom de conferência automático', () => {
       await expect(save(a.admin, { name: `INVÁLIDA ${tag()}`, kind: 'cash', auto_print_check_coupon: value }), String(value))
         .rejects.toSatisfy(hasCode('FA017'));
     }
+  });
+});
+
+describe('impressão do cupom pela forma de pagamento', () => {
+  it('automática por padrão; perguntar e não imprimir ficam na forma, no histórico, na lista e descem para o caixa', async () => {
+    const id = await save(a.admin, { name: `Impressão ${tag()}`, kind: 'debit_card', position: 24 });
+    expect(await row(id)).toMatchObject({ receipt_print: 'automatic' });
+    const first = await pull(a.terminal1);
+    expect(formsIn(first).get(id)).toMatchObject({ receipt_print: 'automatic' });
+
+    const name = (await row(id)).name;
+    let until = first.until;
+    for (const mode of ['ask', 'none', 'automatic']) {
+      await save(a.admin, { name, kind: 'debit_card', position: 24, receipt_print: mode }, id);
+      expect(await row(id)).toMatchObject({ receipt_print: mode });
+      expect((await list(a.admin)).find((f) => f.id === id)).toMatchObject({ receipt_print: mode });
+      expect((await history(a.admin, id))[0].data).toMatchObject({ receipt_print: mode });
+      const next = await pull(a.terminal1, until);
+      expect(formsIn(next).get(id)).toMatchObject({ receipt_print: mode });
+      until = next.until;
+    }
+
+    // Quem grava sem o campo não muda a opção.
+    await save(a.admin, { name, kind: 'debit_card', position: 24, receipt_print: 'none' }, id);
+    await save(a.admin, { name, kind: 'debit_card', position: 25 }, id);
+    expect(await row(id)).toMatchObject({ receipt_print: 'none', position: 25 });
+  });
+
+  it('só aceita as três opções', async () => {
+    for (const value of ['sempre', 'AUTOMATIC', '', 1, true, null]) {
+      await expect(save(a.admin, { name: `INVÁLIDA ${tag()}`, kind: 'cash', receipt_print: value }), String(value))
+        .rejects.toSatisfy(hasCode('FA017'));
+    }
+    await expect(ownerPool.query(`UPDATE payment_form SET receipt_print = 'talvez'`)).rejects.toThrow(/payment_form_receipt_print_check/);
   });
 });

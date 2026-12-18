@@ -17,6 +17,7 @@ import { AppError } from '../observability/app-error.js';
 const TEXT_FIELDS = ['name', 'kind', 'card_brand'] as const;
 const PIX_FIELDS = ['branch_id', 'pix_key', 'pix_name', 'pix_city'] as const;
 const NUMBER_FIELDS = ['fee_percent', 'settlement_days', 'position'] as const;
+const RECEIPT_PRINT = ['automatic', 'ask', 'none'];
 const BOOLEAN_FIELDS = ['asks_authorization', 'active', 'auto_print_check_coupon'] as const;
 
 /** Só os campos conhecidos, com tamanho e tipo conferidos. As regras ficam no banco (FA016 a FA019). */
@@ -40,6 +41,12 @@ export function paymentFormData(rawBody: unknown): Record<string, unknown> {
     if (value === undefined) continue;
     if (typeof value !== 'boolean') throw new AppError('FA017');
     data[field] = value;
+  }
+  // Impressão do cupom ao finalizar a venda: automática, perguntar ou não imprimir.
+  const receiptPrint = body.receipt_print;
+  if (receiptPrint !== undefined) {
+    if (typeof receiptPrint !== 'string' || !RECEIPT_PRINT.includes(receiptPrint)) throw new AppError('FA017');
+    data.receipt_print = receiptPrint;
   }
   // Contas Pix por filial: lista curta, só texto (ou nulo). O banco limpa e confere.
   const pix = body.pix;
