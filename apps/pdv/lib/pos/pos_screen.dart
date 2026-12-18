@@ -1051,10 +1051,12 @@ class _SaleViewState extends State<_SaleView> {
           final print = await showDialog<bool>(
             context: context,
             barrierDismissible: false,
-            builder: (dialogContext) => AlertDialog(
+            builder: (dialogContext) => PdvWindow(
               key: const Key('receipt-print-ask'),
-              title: const Text('Imprimir o cupom?'),
+              size: PdvWindowSize.compact,
+              title: 'Imprimir o cupom?',
               content: Text('Venda ${code ?? ''} concluída.'),
+              onClose: () => Navigator.of(dialogContext).pop(false),
               actions: [
                 TextButton(
                   key: const Key('receipt-print-no'),

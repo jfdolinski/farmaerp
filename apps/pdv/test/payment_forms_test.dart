@@ -423,6 +423,8 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump();
       }
+      // A janela termina de fechar.
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const Key('receipt-print-ask')), findsNothing);
       expect(printer.printed.keys, [controller.lastSale!.code]);
       expect(controller.asksReceiptPrint, isFalse);
