@@ -41,6 +41,7 @@ import 'terminal/terminal_screen.dart';
 import 'ui/fit_screen.dart';
 import 'ui/table_layout.dart';
 import 'ui/caps.dart';
+import 'ui/exit_confirmation.dart';
 import 'ui/login_image.dart';
 import 'update/update_api.dart';
 import 'update/update_service.dart';
@@ -466,19 +467,22 @@ class FarmaErpPdvApp extends StatelessWidget {
         final content = FitScreen(child: banner);
         return settings == null ? content : settings.apply(context, content);
       },
-      home: pos == null || database == null
-          ? TerminalScreen(controller: controller)
-          : PdvHome(
-              terminal: controller,
-              pos: pos!,
-              database: database!,
-              display: settings,
-              appVersion: appVersion,
-              face: face,
-              loginImage: loginImage,
-              customerDisplay: customerDisplay,
-              secrets: secrets,
-            ),
+      // O X da janela pergunta antes de fechar o PDV.
+      home: ExitConfirmation(
+        child: pos == null || database == null
+            ? TerminalScreen(controller: controller)
+            : PdvHome(
+                terminal: controller,
+                pos: pos!,
+                database: database!,
+                display: settings,
+                appVersion: appVersion,
+                face: face,
+                loginImage: loginImage,
+                customerDisplay: customerDisplay,
+                secrets: secrets,
+              ),
+      ),
     );
     return settings == null ? app(context) : ListenableBuilder(listenable: settings, builder: (context, _) => app(context));
   }

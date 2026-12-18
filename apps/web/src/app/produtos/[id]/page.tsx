@@ -287,8 +287,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
           )}
           {semRegras && (
             <p className={styles.warning}>
-              As regras e os descontos do produto não foram copiados: você não tem permissão para alterar regras em toda a
-              rede.
+              As regras do produto não foram copiadas: você não tem permissão para alterar regras em toda a rede.
             </p>
           )}
         </div>
