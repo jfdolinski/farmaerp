@@ -280,6 +280,18 @@ void main() {
       expect(printer.printed.keys, [code]);
     });
 
+    test('comprovante com falha na impressora: o cupom de conferência sai assim mesmo, com o aviso', () async {
+      controller.addPayment(Payment(method: PaymentMethod.debitCard, amountCents: controller.cart.totalCents, formId: debit, formName: 'Débito conferido'));
+      printer
+        ..failure = StateError('sem papel')
+        ..failOnly = '1-000001';
+      await controller.finish();
+      final code = controller.lastSale!.code;
+      expect(code, printer.failOnly);
+      expect(printer.printed.keys, ['$code-conferencia']);
+      expect(controller.notice?.reference, contains('FA973'));
+    });
+
     test('paga com outra forma (ou sem forma cadastrada): só o comprovante', () async {
       controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.totalCents, formId: cash, formName: 'Dinheiro'));
       await controller.finish();
@@ -338,13 +350,14 @@ void main() {
       });
     });
 
-    test('não imprimir: a venda conclui sem cupom nenhum; a reimpressão continua valendo', () async {
+    test('não imprimir: só o cupom de conferência da forma marcada sai; a reimpressão continua valendo', () async {
       await sale();
       controller.addPayment(pay(silent, PaymentMethod.creditCard, controller.cart.totalCents));
       await controller.finish();
       final code = controller.lastSale!.code;
-      expect(printer.printed, isEmpty);
+      expect(printer.printed.keys, ['$code-conferencia']);
       expect(controller.asksReceiptPrint, isFalse);
+      printer.printed.clear();
       await controller.reprint();
       expect(printer.printed.keys, [code]);
     });
@@ -394,8 +407,13 @@ void main() {
       controller.addPayment(pay(silent, PaymentMethod.creditCard, 100));
       controller.addPayment(pay(ask, PaymentMethod.debitCard, controller.cart.totalCents - 100));
       await controller.finish();
-      expect(printer.printed, isEmpty);
+      // O de conferência sai sem esperar a resposta, e o "sim" não o repete.
+      final asked = controller.lastSale!.code;
+      expect(printer.printed.keys, ['$asked-conferencia']);
       expect(controller.asksReceiptPrint, isTrue);
+      printer.printed.clear();
+      await controller.answerReceiptPrint(true);
+      expect(printer.printed.keys, [asked]);
     });
 
     test('pagamento sem forma cadastrada imprime, como sempre', () async {

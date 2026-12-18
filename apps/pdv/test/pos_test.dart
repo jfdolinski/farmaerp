@@ -98,12 +98,15 @@ class FakePrinter implements ReceiptPrinter {
   final printed = <String, List<ReceiptLine>>{};
   Object? failure;
 
+  /// Só o documento com este nome falha (vazio: todos, quando há [failure]).
+  String? failOnly;
+
   @override
   String get description => 'teste';
 
   @override
   Future<void> print(String saleCode, List<ReceiptLine> lines) async {
-    if (failure != null) throw failure!;
+    if (failure != null && (failOnly == null || failOnly == saleCode)) throw failure!;
     printed[saleCode] = lines;
   }
 }

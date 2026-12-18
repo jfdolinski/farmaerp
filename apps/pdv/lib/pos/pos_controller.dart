@@ -3891,10 +3891,13 @@ class PosController extends ChangeNotifier {
           await _print(lastSale!);
           if (danfe != null) await printDanfe(danfe);
         case ReceiptPrintMode.ask:
+          // O cupom de conferência não depende da resposta: a forma marcada imprime sempre.
+          await _print(lastSale!, receipt: false);
           // A tela pergunta ao operador e responde por answerReceiptPrint.
           _receiptAsk = (sale: lastSale!, danfe: danfe);
         case ReceiptPrintMode.none:
           logger?.info('Cupom não impresso: a forma de pagamento não imprime', fields: {'sale_code': draft.code});
+          await _print(lastSale!, receipt: false);
       }
     } on PosException catch (error) {
       notice = ErrorDisplay.fromCode(error.code);
@@ -4385,6 +4388,7 @@ class PosController extends ChangeNotifier {
   String? get receiptAskSaleCode => _receiptAsk?.sale.code;
 
   /// Resposta do operador à pergunta do cupom: imprime (com o que acompanha) ou segue sem imprimir.
+  /// O cupom de conferência já saiu ao concluir a venda.
   /// A reimpressão continua disponível na última venda e na consulta de vendas.
   Future<void> answerReceiptPrint(bool print) async {
     final pending = _receiptAsk;
@@ -4396,7 +4400,7 @@ class PosController extends ChangeNotifier {
       return;
     }
     try {
-      await _print(pending.sale);
+      await _print(pending.sale, checkCoupon: false);
       if (pending.danfe case final danfe?) await printDanfe(danfe);
     } finally {
       notifyListeners();
@@ -4591,11 +4595,19 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  Future<void> _print(CompletedSale sale, {bool checkCoupon = true}) async {
+  /// Imprime o comprovante com o cashback ([receipt]) e o cupom de conferência ([checkCoupon]). Cada
+  /// um sai por si: a falha de um não impede os outros.
+  Future<void> _print(CompletedSale sale, {bool receipt = true, bool checkCoupon = true}) async {
+    if (receipt) {
+      await _printPiece(sale, sale.code, sale.lines);
+      if (sale.cashbackLines case final cashback?) await _printPiece(sale, '${sale.code}-cashback', cashback);
+    }
+    if (sale.checkCouponLines case final check? when checkCoupon) await _printPiece(sale, '${sale.code}-conferencia', check);
+  }
+
+  Future<void> _printPiece(CompletedSale sale, String name, List<ReceiptLine> lines) async {
     try {
-      await printer().print(sale.code, sale.lines);
-      if (sale.cashbackLines case final cashback?) await printer().print('${sale.code}-cashback', cashback);
-      if (sale.checkCouponLines case final check? when checkCoupon) await printer().print('${sale.code}-conferencia', check);
+      await printer().print(name, lines);
     } on SharedPrintFallback catch (fallback) {
       // Servidor de impressão da loja fora: o comprovante ficou em PDF.
       logger?.warn('Servidor de impressão não imprimiu o comprovante', fields: {'error_code': fallback.code, 'sale_code': sale.code, 'err': '${fallback.cause}'});
