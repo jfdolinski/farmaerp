@@ -152,7 +152,7 @@ describe('preços da concorrência contra o banco real', () => {
     expect(asked.at(-1)).toMatchObject({ path: '/api/v1/competitor-prices', key: KEY });
     expect(asked.at(-1)?.body?.items[0]).toMatchObject({ key: product.id });
     expect(asked.at(-1)?.body?.items[0].barcodes).toContain(product.code);
-    expect(body.city).toBe(city);
+    expect(body.city).toBe(city.toUpperCase());
     const [item] = body.items as Json[];
     expect(item.product_id).toBe(product.id);
     expect(item.prices.map((p: Json) => [p.store_name, p.price, p.same_city])).toEqual([
@@ -184,7 +184,7 @@ describe('preços da concorrência contra o banco real', () => {
   it('PDV: só o operador com a permissão, pelo terminal; a cidade é a da filial do terminal', async () => {
     expect(codeOf(await asTerminal('/terminals/competitor-prices').send({ operatorId, productId: product.id }).expect(403))).toBe('FA002');
     const body = (await asTerminal('/terminals/competitor-prices').send({ operatorId: adminId, productId: product.id }).expect(200)).body as Json;
-    expect(body.city).toBe(city);
+    expect(body.city).toBe(city.toUpperCase());
     expect(body.items[0].prices[0]).toMatchObject({ store_name: 'Farmácia Perto', same_city: true });
     // Sem terminal: não entra.
     await request(server()).post('/terminals/competitor-prices').set('X-Forwarded-For', ip).send({ operatorId: adminId, productId: product.id }).expect(401);

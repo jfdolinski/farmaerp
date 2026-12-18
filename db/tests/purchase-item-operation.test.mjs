@@ -243,7 +243,7 @@ describe('operação dos itens da nota', () => {
       expect((await operations(client, id)).items[0]).toMatchObject({ operation_name: 'COMPRA DE MERCADORIA', manual: false, moves_stock: true });
       await setOperation(client, it.id, consumption);
       const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'item_operation_changed' ORDER BY id", [id])).rows;
-      expect(audit.map((r) => r.detail.operation)).toEqual(['Uso e consumo', null, 'Uso e consumo']);
+      expect(audit.map((r) => r.detail.operation)).toEqual(['USO E CONSUMO', null, 'USO E CONSUMO']);
       expect(audit[0].detail).toMatchObject({ item_id: it.id, item_number: 1 });
 
       await post(client, id);

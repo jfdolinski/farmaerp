@@ -85,7 +85,7 @@ beforeAll(async () => {
     'INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Farmacêutica ${randomInt(1e6)}`],
   );
   const { rows: [role] } = await ownerPool.query(
-    "SELECT * FROM role WHERE economic_group_id = $1 AND name = 'Farmacêutico'", [a.group.id],
+    "SELECT * FROM role WHERE economic_group_id = $1 AND name = 'FARMACÊUTICO'", [a.group.id],
   );
   await ownerPool.query('INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)', [user.id, role.id]);
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
@@ -100,7 +100,7 @@ describe('cadastro na retaguarda', () => {
     await expect(save(a.oneBranchUser, data)).rejects.toSatisfy(hasCode('FA002'));
     const id = await save(pharmacist, data);
     expect((await ownerPool.query('SELECT name, state, specialty, active FROM health_professional WHERE id = $1', [id])).rows[0])
-      .toEqual({ name: 'Dra. Ana Prescritora', state: 'SP', specialty: 'Pediatria', active: true });
+      .toEqual({ name: 'DRA. ANA PRESCRITORA', state: 'SP', specialty: 'PEDIATRIA', active: true });
     // Mesmo conselho, número (com zero à esquerda ou letra minúscula) e UF: repetido.
     await expect(save(a.admin, { ...data, registration: `00${number}` })).rejects.toSatisfy(hasCode('FA733'));
     // Outra UF ou outro conselho é outro registro; outro grupo também.
@@ -147,7 +147,7 @@ describe('caixa', () => {
     const data = { name: 'Dra. Carla Descida', council: 'CRM', registration: registration(), state: 'PR' };
     const id = await save(a.admin, data);
     const first = await pull(a.terminal1);
-    expect(professionalsIn(first).get(id)).toMatchObject({ name: 'Dra. Carla Descida', council: 'CRM', state: 'PR', specialty: null });
+    expect(professionalsIn(first).get(id)).toMatchObject({ name: 'DRA. CARLA DESCIDA', council: 'CRM', state: 'PR', specialty: null });
     expect(professionalsIn(await pull(b.terminal1)).has(id)).toBe(false);
 
     await save(a.admin, { ...data, active: false }, id);
@@ -181,7 +181,7 @@ describe('caixa', () => {
       expect(await push(a.terminal1, bad)).toMatchObject({ status: 'conflict', code: 'FA734' });
     }
     // O do caixa desce para os outros caixas do grupo.
-    expect(professionalsIn(await pull(a.terminal2)).get(id)).toMatchObject({ name: 'Dr. Davi Caixa' });
+    expect(professionalsIn(await pull(a.terminal2)).get(id)).toMatchObject({ name: 'DR. DAVI CAIXA' });
   });
 
   it('a API não grava direto na tabela', async () => {

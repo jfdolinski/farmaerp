@@ -205,7 +205,7 @@ describe('NF-e de devolução emitida pela central', () => {
       });
       expect(input.recipient).toMatchObject({
         cnpj: expect.stringMatching(/^\d{14}$/), name: 'DISTRIBUIDORA DO LANCAMENTO LTDA', ieIndicator: 1, stateRegistration: '110042490114',
-        street: 'Avenida Paulista', number: '1000', cityCode: '3550308', uf: 'SP', postalCode: '01310100', email: 'fiscal@fornecedor.test',
+        street: 'AVENIDA PAULISTA', number: '1000', cityCode: '3550308', uf: 'SP', postalCode: '01310100', email: 'fiscal@fornecedor.test',
       });
       expect(input.items).toHaveLength(1);
       // Metade do item: 2 de 4 CX (a nota é na unidade da nota de compra).
@@ -216,7 +216,7 @@ describe('NF-e de devolução emitida pela central', () => {
       // Com ST na compra: CFOP 5411 e, no Simples, CSOSN 500 (padrões a confirmar com o contador).
       expect(input.items[0].tax).toMatchObject({ cfop: '5411', icms_csosn: '500', pis_cst: '49', cofins_cst: '49' });
       expect(input.additionalInfo).toContain(`Devolução 1 da NF-e ${r.invoiceNumber} série 1 de `);
-      expect(input.additionalInfo).toContain('Motivo: Embalagem avariada');
+      expect(input.additionalInfo).toContain('Motivo: EMBALAGEM AVARIADA');
     });
   });
 
@@ -234,10 +234,10 @@ describe('NF-e de devolução emitida pela central', () => {
       await client.query('SELECT app.update_supplier($1, $2::jsonb)', [r.supplierId, JSON.stringify(supplierAddress)]);
       const save = (id, data) => client.query('SELECT app.save_fiscal_operation($1, $2::jsonb)', [id, JSON.stringify(data)]);
       const op = (await client.query("SELECT id FROM v_fiscal_operation WHERE kind = 'purchase_return' AND direction = 'exit'")).rows[0];
-      await save(op.id, { name: 'Devolução ao fornecedor', kind: 'purchase_return' });
-      expect((await prepare(client, r.returnId)).input).toMatchObject({ operation: 'Devolução ao fornecedor', purpose: 4 });
+      await save(op.id, { name: 'DEVOLUÇÃO AO FORNECEDOR', kind: 'purchase_return' });
+      expect((await prepare(client, r.returnId)).input).toMatchObject({ operation: 'DEVOLUÇÃO AO FORNECEDOR', purpose: 4 });
       // O CFOP passa para uma operação de outro tipo: a nota de devolução não usa o nome dela.
-      await save(op.id, { name: 'Devolução ao fornecedor', kind: 'other' });
+      await save(op.id, { name: 'DEVOLUÇÃO AO FORNECEDOR', kind: 'other' });
       expect((await prepare(client, r.returnId)).input).toMatchObject({ operation: 'DEVOLUCAO DE COMPRA', purpose: 4 });
     });
   });

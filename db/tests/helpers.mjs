@@ -200,7 +200,7 @@ async function createGroupStructure(client, label) {
     [group.id],
   )).rows[0];
   const managerRole = (await client.query(
-    `SELECT * FROM role WHERE economic_group_id = $1 AND name = 'Gerente'`,
+    `SELECT * FROM role WHERE economic_group_id = $1 AND name = 'GERENTE'`,
     [group.id],
   )).rows[0];
   const newUser = async (name, role = null) => {

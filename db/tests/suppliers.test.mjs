@@ -71,7 +71,7 @@ describe('cadastro do fornecedor', () => {
       });
       const { rows: [row] } = await client.query('SELECT * FROM v_supplier WHERE id = $1', [id]);
       expect(row).toMatchObject({
-        cnpj: raw, legal_name: 'Distribuidora Ação Ltda', state: 'SP', state_registration: '110042490114',
+        cnpj: raw, legal_name: 'DISTRIBUIDORA AÇÃO LTDA', state: 'SP', state_registration: '110042490114',
         phone: '1133334444', email: 'compras@exemplo.test', postal_code: '01001000',
       });
     });
@@ -127,7 +127,7 @@ describe('cadastro do fornecedor', () => {
       const id = await createSupplier(client, { cnpj: original });
       await client.query('SELECT app.update_supplier($1, $2::jsonb)', [id, JSON.stringify({ cnpj: cnpj(), legalName: 'Novo nome' })]);
       const { rows: [row] } = await client.query('SELECT cnpj, legal_name FROM v_supplier WHERE id = $1', [id]);
-      expect(row).toEqual({ cnpj: original, legal_name: 'Novo nome' });
+      expect(row).toEqual({ cnpj: original, legal_name: 'NOVO NOME' });
       await expectCode(client, () => client.query('SELECT app.update_supplier($1, $2::jsonb)', [id, '{"legalName": ""}']), 'FA924');
     });
     const { rows: [{ id }] } = await ownerPool.query(

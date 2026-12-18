@@ -53,7 +53,7 @@ describe('curva ABC de produtos contra o banco real', () => {
 
   it('parâmetros: quem configura troca; valores errados e quem não pode são recusados', async () => {
     const before = ((await call('get', '/admin/product-abc/settings').expect(200)).body as Json[]).find((row) => row.branch_id === BRANCH_CENTRO);
-    expect(before).toMatchObject({ branch_name: 'Loja Centro', can_manage: true });
+    expect(before).toMatchObject({ branch_name: 'LOJA CENTRO', can_manage: true });
     expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, aMin: '10' }).expect(422))).toBe('FA584');
     expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, bMin: 20 }).expect(422))).toBe('FA584');
     expect(codeOf(await call('put', `/admin/product-abc/settings/${BRANCH_CENTRO}`).send({ ...DATA, periodDays: 3 }).expect(422))).toBe('FA584');
@@ -86,7 +86,7 @@ describe('curva ABC de produtos contra o banco real', () => {
     if (!existing?.is_national) {
       const created = (await call('post', '/admin/product-abc/holidays').send({ branchId: BRANCH_CENTRO, day, name: ' Aniversário da cidade ' }).expect(200)).body as Json;
       const mine = ((await call('get', `/admin/product-abc/holidays?year=${year + 1}`).expect(200)).body as Json[]).find((row) => row.id === created.id);
-      expect(mine).toMatchObject({ holiday_on: day, name: 'Aniversário da cidade', branch_id: BRANCH_CENTRO, is_national: false, can_manage: true });
+      expect(mine).toMatchObject({ holiday_on: day, name: 'ANIVERSÁRIO DA CIDADE', branch_id: BRANCH_CENTRO, is_national: false, can_manage: true });
       expect(codeOf(await call('delete', `/admin/product-abc/holidays/${created.id as string}`, OPERATOR).expect(403))).toBe('FA002');
       await call('delete', `/admin/product-abc/holidays/${created.id as string}`).expect(200);
     }

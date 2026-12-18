@@ -131,13 +131,13 @@ describe('linha da atualização de preços', () => {
 
       const id = await enter(client, prod, { value: 12 });
       const [row] = (await screen(client, id)).items;
-      expect(row.promotions.map((p) => p.name).sort()).toEqual(['Família na loja 1', 'Leve 3', 'Oferta em lote', 'Promoção da semana']);
-      expect(row.promotions.find((p) => p.name === 'Oferta em lote')).toMatchObject({ kind: 'promotion', promo_price: 25, percent: null });
-      expect(row.promotions.find((p) => p.name === 'Promoção da semana')).toMatchObject({
+      expect(row.promotions.map((p) => p.name).sort()).toEqual(['FAMÍLIA NA LOJA 1', 'LEVE 3', 'OFERTA EM LOTE', 'PROMOÇÃO DA SEMANA']);
+      expect(row.promotions.find((p) => p.name === 'OFERTA EM LOTE')).toMatchObject({ kind: 'promotion', promo_price: 25, percent: null });
+      expect(row.promotions.find((p) => p.name === 'PROMOÇÃO DA SEMANA')).toMatchObject({
         kind: 'promotion', percent: 15, branch_only: false,
       });
-      expect(new Date(row.promotions.find((p) => p.name === 'Promoção da semana').valid_to).toISOString()).toBe('2100-01-01T02:59:59.000Z');
-      expect(row.promotions.find((p) => p.name === 'Família na loja 1')).toMatchObject({ percent: 5, branch_only: true, valid_to: null });
+      expect(new Date(row.promotions.find((p) => p.name === 'PROMOÇÃO DA SEMANA').valid_to).toISOString()).toBe('2100-01-01T02:59:59.000Z');
+      expect(row.promotions.find((p) => p.name === 'FAMÍLIA NA LOJA 1')).toMatchObject({ percent: 5, branch_only: true, valid_to: null });
     });
   });
 
@@ -151,7 +151,7 @@ describe('linha da atualização de preços', () => {
         'SELECT app.product_promotions_at($1, $2, $3) AS p', [prod.id, a.branch1.id, when],
       )).rows[0].p.map((p) => p.name);
       const { rows: [{ now }] } = await client.query('SELECT now()');
-      expect(await at(new Date(now.getTime() - 3_600_000))).toEqual(['Encerrada']);
+      expect(await at(new Date(now.getTime() - 3_600_000))).toEqual(['ENCERRADA']);
       expect((await client.query('SELECT app.product_promotions_at($1, $2, clock_timestamp()) AS p', [prod.id, a.branch1.id])).rows[0].p).toEqual([]);
       // Grupo de outra rede não enxerga a regra pela filial dele.
       expect((await client.query('SELECT app.product_promotions_at($1, $2, now()) AS p', [prod.id, b.branch1.id])).rows[0].p).toEqual([]);

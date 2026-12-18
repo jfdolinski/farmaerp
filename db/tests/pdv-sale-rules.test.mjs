@@ -100,8 +100,8 @@ const newProduct = (fixture = a) => committed(fixture.admin, async (client) => {
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  manager = await person('Gerente');
-  operator = await person('Operador de caixa');
+  manager = await person('GERENTE');
+  operator = await person('OPERADOR DE CAIXA');
 });
 afterAll(closePools);
 

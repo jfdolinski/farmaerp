@@ -39,7 +39,7 @@ describe('importação de promoções contra o banco real', () => {
   const get = (path: string) =>
     request(app.getHttpServer()).get(path).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(ADMIN)}`);
   const promotionsOf = async (name: string) =>
-    ((await get('/admin/discount-rules').expect(200)).body as Json[]).filter((row) => row.target_name === name);
+    ((await get('/admin/discount-rules').expect(200)).body as Json[]).filter((row) => row.target_name === name.toUpperCase());
 
   beforeAll(async () => {
     const destination = new Writable({ write(_chunk: Buffer, _encoding, callback) { callback(); } });

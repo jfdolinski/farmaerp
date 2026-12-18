@@ -100,8 +100,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador convênio ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente convênio ${tag()}`, 'Gerente');
+  operator = await person(`Operador convênio ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente convênio ${tag()}`, 'GERENTE');
   let base = '';
   for (let i = 0; i < 12; i += 1) base += String(randomInt(10));
   const check = [...base].reverse().reduce((sum, c, i) => sum + Number(c) * (i % 2 === 0 ? 3 : 1), 0);
@@ -196,7 +196,7 @@ describe('fatura do convênio', () => {
     expect((await push([['sale', sold]]))[0].status).toBe('applied');
     expect((await push([['sale_return', {
       id: uuidV7(), number: 600, cash_session_id: session, sale_id: sold.id, operator_id: manager.id, authorized_by: null,
-      reason: 'Troca', destination: 'agreement', returned_at: new Date().toISOString(),
+      reason: 'TROCA', destination: 'agreement', returned_at: new Date().toISOString(),
       items: [{ id: uuidV7(), sale_item_id: sold.items[0].id, quantity: 0.5, amount: 25 }], total: 25,
     }]]))[0].status).toBe('applied');
     const preview = (await call(a.admin, 'SELECT app.agreement_invoice_preview($1, $2) AS p', [agreementId, await today()]))[0].p;
@@ -218,7 +218,7 @@ describe('fatura do convênio', () => {
     const again = (await call(a.admin, 'SELECT app.close_agreement_invoice($1, $2) AS id', [agreementId, now]))[0].id;
     expect((await call(a.admin, 'SELECT app.agreement_invoice_detail($1) AS d', [again]))[0].d.total).toBe(15);
     expect((await call(a.admin, 'SELECT app.agreement_invoice_detail($1) AS d', [second]))[0].d).toMatchObject({
-      status: 'cancelled', cancel_reason: 'Valor conferido errado', items: [{ amount: 15 }],
+      status: 'cancelled', cancel_reason: 'VALOR CONFERIDO ERRADO', items: [{ amount: 15 }],
     });
     await expect(call(a.admin, 'SELECT app.close_agreement_invoice($1, $2)', [agreementId, now])).rejects.toSatisfy(hasCode('FA857'));
   });

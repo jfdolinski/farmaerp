@@ -101,15 +101,15 @@ describe('categorias', () => {
 
     expect(await preview(a.admin, 'department', keep, [gone])).toMatchObject({ products: 3, rules: 1, discounts: 1, children: 5 });
     const done = await merge(a.admin, 'department', keep, [gone]);
-    expect(done).toMatchObject({ kept: expect.stringMatching(/^Fica/), products: 3, rules: 1, discounts: 1, children: 5 });
+    expect(done).toMatchObject({ kept: expect.stringMatching(/^FICA/), products: 3, rules: 1, discounts: 1, children: 5 });
 
     // Analgésicos › Comprimidos se juntou ao do que fica; Gotas e a categoria que só existia no que sai
     // foram recriadas lá.
     expect((await row('product', p1)).category_id).toBe(keepPainTab);
     const drops = await row('product_category', (await row('product', p3)).category_id);
-    expect(drops).toMatchObject({ name: 'Gotas', parent_id: keepPain, deleted_at: null });
+    expect(drops).toMatchObject({ name: 'GOTAS', parent_id: keepPain, deleted_at: null });
     const moved = await row('product_category', (await row('product', p2)).category_id);
-    expect(moved).toMatchObject({ name: 'Comprimidos', level: 3, deleted_at: null });
+    expect(moved).toMatchObject({ name: 'COMPRIMIDOS', level: 3, deleted_at: null });
     expect((await row('product_category', moved.parent_id)).parent_id).toBe(keep);
     for (const id of [gone, gonePain, gonePainTab, gonePainDrop, goneOnly, goneOnlySub]) expect((await row('product_category', id)).deleted_at).not.toBeNull();
 
@@ -122,7 +122,7 @@ describe('categorias', () => {
     const oldDiscount = await row('discount_rule', discountId);
     expect(oldDiscount.deleted_at).not.toBeNull();
     const newDiscount = (await ownerPool.query('SELECT * FROM discount_rule WHERE category_id = $1 AND deleted_at IS NULL', [keep])).rows;
-    expect(newDiscount.map((d) => [d.name, d.coupon])).toEqual([['Desconto do que sai', oldDiscount.coupon]]);
+    expect(newDiscount.map((d) => [d.name, d.coupon])).toEqual([['DESCONTO DO QUE SAI', oldDiscount.coupon]]);
     // Cobertura: o que fica não tinha, então foi a do que sai.
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM stock_coverage_rule WHERE category_id = $1 AND deleted_at IS NULL', [keep])).rows[0].n).toBe(1);
 
@@ -173,7 +173,7 @@ describe('fabricante próprio', () => {
     const options = await one(a.admin, "SELECT app.registry_merge_options('manufacturer')");
     expect(options.filter((o) => o.name.toLowerCase() === name.toLowerCase())).toEqual([expect.objectContaining({ uses: 2 })]);
     expect(await merge(a.admin, 'manufacturer', kept, [name])).toMatchObject({ products: 2 });
-    for (const id of [p1, p2]) expect((await row('product', id)).own_manufacturer).toBe(kept);
+    for (const id of [p1, p2]) expect((await row('product', id)).own_manufacturer).toBe(kept.toUpperCase());
   });
 });
 

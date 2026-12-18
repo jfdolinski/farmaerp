@@ -137,7 +137,7 @@ describe('pedido de compra', () => {
     const id = await create(a.admin, [{ productId: pBox.id, quantity: 20 }, { productId: plain.id, quantity: 5 }]);
     const order = await detail(a.admin, id);
     expect(order).toMatchObject({
-      number: 1, status: 'draft', branchId: a.branch1.id, supplierId: supplierOneId, supplierName: supplierOne.name,
+      number: 1, status: 'draft', branchId: a.branch1.id, supplierId: supplierOneId, supplierName: supplierOne.name.toUpperCase(),
       sentAt: null, finishedAt: null, canManage: true, total: 210, invoices: [],
     });
     expect(item(order, pBox)).toMatchObject({
@@ -294,7 +294,7 @@ describe('pedido de compra', () => {
     expect(closed.orders.every((order) => order.status === 'closed')).toBe(true);
     const two = await list(a.admin, { supplier: supplierTwoId });
     expect(two.orders).toHaveLength(1);
-    expect(two.orders[0]).toMatchObject({ supplierName: supplierTwo.name, status: 'sent', products: 1, pending: 1 });
+    expect(two.orders[0]).toMatchObject({ supplierName: supplierTwo.name.toUpperCase(), status: 'sent', products: 1, pending: 1 });
     await expect(list(a.admin, { status: 'nada' })).rejects.toSatisfy(hasCode('FA256'));
   });
 

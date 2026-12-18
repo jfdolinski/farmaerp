@@ -76,7 +76,7 @@ const stored = async (id) => (await ownerPool.query('SELECT * FROM pdv_cart_disc
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  for (const [key, role] of [['manager', 'Gerente'], ['pharmacist', 'Farmacêutico'], ['cashier', 'Operador de caixa'], ['clerk', 'Balconista']]) {
+  for (const [key, role] of [['manager', 'GERENTE'], ['pharmacist', 'FARMACÊUTICO'], ['cashier', 'OPERADOR DE CAIXA'], ['clerk', 'BALCONISTA']]) {
     people[key] = await personWith(role);
   }
 });
@@ -94,10 +94,10 @@ describe('perfis padrão', () => {
     const byRole = Object.fromEntries(rows.map((row) => [row.name, row.codes]));
     const all = ['pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear', 'pdv.sale_cancel', 'pdv.self_service_cancel'];
     expect(byRole).toEqual({
-      Gerente: all,
-      Farmacêutico: all,
-      'Operador de caixa': ['pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear'],
-      Balconista: ['pdv.customer_create', 'pdv.profit_indicator', 'pdv.quote_clear'],
+      GERENTE: all,
+      FARMACÊUTICO: all,
+      'OPERADOR DE CAIXA': ['pdv.customer_create', 'pdv.prescriber_create', 'pdv.profit_indicator', 'pdv.quote_clear'],
+      BALCONISTA: ['pdv.customer_create', 'pdv.profit_indicator', 'pdv.quote_clear'],
     });
     const has = async (user, code) => (await ownerPool.query('SELECT app.user_has_permission($1, $2, $3) AS ok', [user.id, code, a.branch1.id])).rows[0].ok;
     for (const code of all) expect(await has(a.admin, code)).toBe(true);

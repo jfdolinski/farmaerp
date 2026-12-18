@@ -204,7 +204,7 @@ describe('dias úteis', () => {
     const listed = await asUser(manager, 'SELECT * FROM app.holidays(2026)');
     expect(listed.filter((row) => row.is_national)).toHaveLength(10);
     expect(listed.filter((row) => !row.is_national).map((row) => [row.name, row.can_manage])).toEqual([
-      ['Revolução Constitucionalista', false], ['Aniversário da cidade', true],
+      ['REVOLUÇÃO CONSTITUCIONALISTA', false], ['ANIVERSÁRIO DA CIDADE', true],
     ]);
     // Tirar é exclusão lógica; o gerente da filial não tira o do grupo.
     await expect(asUser(manager, 'SELECT app.remove_holiday($1)', [state])).rejects.toSatisfy(hasCode('FA002'));

@@ -24,6 +24,7 @@ export function CorrectionForm({ kind, id, last }: { kind: "sale" | "central"; i
       <label>
         Correção (vai para a Sefaz como está escrita)
         <textarea
+          data-keep-case
           name="text"
           required
           minLength={15}

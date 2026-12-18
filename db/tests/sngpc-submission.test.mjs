@@ -140,8 +140,8 @@ let inventory;
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
-  operator = await person('Operador de caixa');
-  pharmacist = await person('Farmacêutico');
+  operator = await person('OPERADOR DE CAIXA');
+  pharmacist = await person('FARMACÊUTICO');
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: new Date().toISOString(), opening_float: 0 }]]);
   b1 = await product('B1');
@@ -208,7 +208,7 @@ describe('envio do SNGPC', () => {
     expect(second).toMatchObject({ kind: 'movements' });
     expect(second.movements).toEqual([expect.objectContaining({
       kind: 'sale', batch_number: 'L1', quantity: 2,
-      prescription: expect.objectContaining({ type: 'notification_b', number: 'SP-123456', buyer_name: 'João Comprador' }),
+      prescription: expect.objectContaining({ type: 'notification_b', number: 'SP-123456', buyer_name: 'JOÃO COMPRADOR' }),
     })]);
     const file = (await call(pharmacist, 'SELECT app.sngpc_submission_file($1) AS f', [first.id]))[0].f;
     expect(file.payload).toBe('<inventario/>');

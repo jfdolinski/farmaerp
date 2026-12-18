@@ -18,7 +18,7 @@ const expectCode = async (client, call, code) => {
   await expect(call()).rejects.toSatisfy(hasCode(code));
   await client.query('ROLLBACK TO s');
 };
-const typeId = (name) => types.find((t) => t.name === name).id;
+const typeId = (name) => types.find((t) => t.name === name.toUpperCase()).id;
 const shift = (ym, delta) => {
   const index = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + delta;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
@@ -74,7 +74,7 @@ describe('programação', () => {
     await asUser(a.admin.id, async (client) => {
       const id = await save(client, { allocations: [{ branch: a.branch1.id, percent: '70' }, { branch: a.branch2.id, percent: 30 }], endsOn: shift(month, 11) });
       let [row] = (await client.query('SELECT app.expense_schedules() AS x')).rows[0].x;
-      expect(row).toMatchObject({ id, type_name: 'Aluguel', branch_id: a.branch1.id, supplier_name: 'IMOBILIARIA PROGRAMADA LTDA', due_day: 10,
+      expect(row).toMatchObject({ id, type_name: 'ALUGUEL', branch_id: a.branch1.id, supplier_name: 'IMOBILIARIA PROGRAMADA LTDA', due_day: 10,
         amount: 3000, amount_kind: 'fixed', starts_on: month, ends_on: shift(month, 11), is_active: true, last_competence: null });
       expect(row.allocations).toEqual([
         { branch_id: a.branch1.id, branch_name: a.branch1.name, percent: 70 }, { branch_id: a.branch2.id, branch_name: a.branch2.name, percent: 30 }]);

@@ -99,7 +99,7 @@ describe('app.permitted_branch_ids', () => {
 
   it('casos conhecidos: perfil preso a uma filial, perfil da rede, acesso por filial e outro grupo', async () => {
     const permitted = async (user, code) => (await asUser(user.id, 'SELECT app.permitted_branch_ids($1) AS ids', [code]))[0].ids.sort();
-    const named = (name) => users.find((user) => user.name === name);
+    const named = (name) => users.find((user) => user.name === name.toUpperCase());
     const sorted = (...list) => list.map((branch) => branch.id).sort();
     // Administrador: todas as filiais do grupo dele, nenhuma do outro.
     expect(await permitted(a.admin, 'sales.view')).toEqual(sorted(a.branch1, a.branch2, a.branchFree));

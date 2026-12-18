@@ -192,6 +192,21 @@ button {
     box-shadow var(--fast) var(--ease);
 }
 
+/* Texto digitado aparece em maiúscula, como é gravado (ver uppercase-typing.tsx). */
+input:not([type]),
+input[type="text"],
+textarea {
+  text-transform: uppercase;
+}
+
+[data-keep-case],
+[data-keep-case] input,
+[data-keep-case] textarea,
+input::placeholder,
+textarea::placeholder {
+  text-transform: none;
+}
+
 input:hover,
 select:hover,
 textarea:hover {

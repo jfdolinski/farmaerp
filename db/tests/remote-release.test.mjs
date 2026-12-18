@@ -49,9 +49,9 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador liberação ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente liberação ${tag()}`, 'Gerente');
-  managerTwo = await person(`Gerente dois liberação ${tag()}`, 'Gerente');
+  operator = await person(`Operador liberação ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente liberação ${tag()}`, 'GERENTE');
+  managerTwo = await person(`Gerente dois liberação ${tag()}`, 'GERENTE');
 });
 
 afterAll(closePools);
@@ -85,7 +85,7 @@ describe('liberação à distância', () => {
     const asked = await request();
     await expect(answer(manager, asked.id, false, '  ')).rejects.toSatisfy(hasCode('FA302'));
     await answer(manager, asked.id, false, 'Desconto alto demais');
-    expect(await status(asked.id)).toMatchObject({ status: 'denied', reason: 'Desconto alto demais', releasedBy: null });
+    expect(await status(asked.id)).toMatchObject({ status: 'denied', reason: 'DESCONTO ALTO DEMAIS', releasedBy: null });
     await expect(consume(asked.id)).rejects.toSatisfy(hasCode('FA537'));
   });
 

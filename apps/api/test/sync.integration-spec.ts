@@ -205,7 +205,7 @@ describe('descida para o PDV contra o banco real', () => {
     const document = base.join('');
     const created = (await auth(request(server()).post('/terminals/customers'))
       .send({ operatorId, name: 'Cliente Do Caixa', document, phone: '11977776666', consents: { marketing: true } }).expect(201)).body as Json;
-    expect(created).toMatchObject({ id: expect.any(String), data: { name: 'Cliente Do Caixa', document } });
+    expect(created).toMatchObject({ id: expect.any(String), data: { name: 'CLIENTE DO CAIXA', document } });
     expect((await auth(request(server()).post('/terminals/customers')).send({ operatorId, name: 'Outro Nome', document }).expect(409)).body)
       .toMatchObject({ code: 'FA901' });
     expect((await auth(request(server()).post('/terminals/customers')).send({ name: 'Sem Operador', document }).expect(422)).body)
@@ -230,7 +230,7 @@ describe('descida para o PDV contra o banco real', () => {
     const edited = (await edit({ operatorId, name: 'Cliente Corrigido', document, email: 'Cliente@Exemplo.test', birthDate: '1990-05-20', consents: { marketing: false, purchaseEmail: true } })
       .expect(200)).body as Json;
     expect(edited).toMatchObject({
-      data: { name: 'Cliente Corrigido', document, email: 'cliente@exemplo.test', birth_date: '1990-05-20', phone: '11977776666' },
+      data: { name: 'CLIENTE CORRIGIDO', document, email: 'cliente@exemplo.test', birth_date: '1990-05-20', phone: '11977776666' },
       consents: { cashback: false, marketing: false, purchase_email: true },
     });
     expect((await edit({ name: 'Sem Operador', document }).expect(422)).body).toMatchObject({ code: 'FA005' });
@@ -274,7 +274,7 @@ describe('descida para o PDV contra o banco real', () => {
       .toMatchObject({ code: 'FA964' });
     const created = (await auth(request(server()).post('/terminals/customers')).send(company).expect(201)).body as Json;
     expect(created.data).toMatchObject({
-      person_type: 'company', document: cnpj, trade_name: 'Fictícia', state_registration: '110042490114', ie_indicator: 1, city_code: '3550308',
+      person_type: 'company', document: cnpj, trade_name: 'FICTÍCIA', state_registration: '110042490114', ie_indicator: 1, city_code: '3550308',
     });
 
     // Consulta do CNPJ: número errado e operador sem permissão param aqui, sem chamar os serviços de fora.
@@ -291,7 +291,7 @@ describe('descida para o PDV contra o banco real', () => {
     const auth = (call: request.Test) => call.set('X-Forwarded-For', ip).set('Authorization', `Bearer ${token}`);
     const found = (await auth(request(server()).post('/terminals/customers/search')).send({ query: 'demonstra' }).expect(200)).body as Json[];
     const demo = found.find((row) => row.id === DEMO_CUSTOMER);
-    expect(demo).toMatchObject({ name: 'Cliente Demonstração', city: 'São Paulo' });
+    expect(demo).toMatchObject({ name: 'CLIENTE DEMONSTRAÇÃO', city: 'SÃO PAULO' });
     expect(JSON.stringify(found)).not.toContain('11144477735');
     expect(((await auth(request(server()).post('/terminals/customers/search')).send({ query: '111.444.777-35' }).expect(200)).body as Json[])
       .map((row) => row.id)).toEqual([DEMO_CUSTOMER]);
@@ -424,8 +424,8 @@ describe('descida para o PDV contra o banco real', () => {
     const all = (await asManager('/controlled').expect(200)).body as Json[];
     const row = all.find((item) => item.sale_id === sold.id);
     expect(row).toMatchObject({
-      status: 'complete', batch_number: 'CLZ01', prescriber: 'Dra. Fictícia · CRM 123456/SP', buyer_document_masked: '******789',
-      controlled_class: 'B1', pharmacist_name: 'Administrador',
+      status: 'complete', batch_number: 'CLZ01', prescriber: 'DRA. FICTÍCIA · CRM 123456/SP', buyer_document_masked: '******789',
+      controlled_class: 'B1', pharmacist_name: 'ADMINISTRADOR',
     });
     expect(JSON.stringify(all)).not.toContain('123456789');
     const onlyPending = (await asManager(`/controlled?status=pending&from=${today}&to=${today}`).expect(200)).body as Json[];
@@ -465,9 +465,9 @@ describe('descida para o PDV contra o banco real', () => {
     expect(Number(listed!.difference_total)).toBe(-5);
     const detail = (await asManager(`/cash-sessions/${sessionId}`).expect(200)).body as Json;
     expect(detail.counts[0]).toMatchObject({ method: 'cash', counted: 35, expected: 40, difference: -5 });
-    expect(detail.movements.map((m: Json) => [m.kind, m.released_by_name]).sort()).toEqual([['supply', null], ['withdrawal', 'Gerente Centro']]);
+    expect(detail.movements.map((m: Json) => [m.kind, m.released_by_name]).sort()).toEqual([['supply', null], ['withdrawal', 'GERENTE CENTRO']]);
     const releases = (await asManager('/supervisor-releases?action=cash.withdrawal').expect(200)).body as Json[];
-    expect(releases.some((row) => row.reason === 'Envelope do cofre')).toBe(true);
+    expect(releases.some((row) => row.reason === 'ENVELOPE DO COFRE')).toBe(true);
     for (const query of ['?status=nada', '?from=ontem', '?branch=x']) {
       expect((await asManager(`/cash-sessions${query}`).expect(422)).body).toMatchObject({ code: 'FA005' });
     }
@@ -500,10 +500,10 @@ describe('descida para o PDV contra o banco real', () => {
       const results = (await push([{ kind: 'auth_event', payload: outside }, { kind: 'auth_event', payload: released }]).expect(200)).body.results as Json[];
       expect(results.map((r) => [r.status, r.code])).toEqual([['applied', null], ['applied', null]]);
       const marked = (await asManager('get', `/pdv-auth-events?alerts=1&branch=${BRANCH_CENTRO}`).expect(200)).body as Json[];
-      expect(marked.find((row) => row.id === outside.id)).toMatchObject({ alert: 'outside_mode', user_name: 'Operador Centro', method: 'pin' });
+      expect(marked.find((row) => row.id === outside.id)).toMatchObject({ alert: 'outside_mode', user_name: 'OPERADOR CENTRO', method: 'pin' });
       expect(marked.some((row) => row.id === released.id)).toBe(false);
       const all = (await asManager('get', '/pdv-auth-events').expect(200)).body as Json[];
-      expect(all.find((row) => row.id === released.id)).toMatchObject({ alert: null, authorized_by_name: 'Gerente Centro' });
+      expect(all.find((row) => row.id === released.id)).toMatchObject({ alert: null, authorized_by_name: 'GERENTE CENTRO' });
       for (const query of ['?alerts=sim', '?from=ontem', '?branch=x']) {
         expect((await asManager('get', `/pdv-auth-events${query}`).expect(422)).body).toMatchObject({ code: 'FA005' });
       }
@@ -529,7 +529,7 @@ describe('descida para o PDV contra o banco real', () => {
     expect(results.map((r) => [r.status, r.code])).toEqual([['applied', null]]);
     const users = (await admin('get', '/users').expect(200)).body as Json[];
     const row = users.find((u) => u.id === operatorId)!;
-    expect(row).toMatchObject({ face_enrolled_by_name: 'Gerente Centro' });
+    expect(row).toMatchObject({ face_enrolled_by_name: 'GERENTE CENTRO' });
     expect(row.face_enrolled_at).toBeTruthy();
     expect(JSON.stringify(users)).not.toContain(template.slice(0, 40));
     const asOperator = request(server()).post(`/admin/users/${managerId}/revoke-face`).set('X-Forwarded-For', ip)
@@ -579,7 +579,7 @@ describe('descida para o PDV contra o banco real', () => {
     const asManager = (path: string) => request(server()).get(`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(MANAGER_EMAIL)}`);
     const listed = (await asManager('/quotes?status=all').expect(200)).body as Json[];
     expect(listed.find((row) => row.id === first.id)).toMatchObject({ status: 'replaced', card_number: 15 });
-    expect(listed.find((row) => row.id === second.id)).toMatchObject({ status: 'open', customer_name: 'Cliente Demonstração', item_count: 1 });
+    expect(listed.find((row) => row.id === second.id)).toMatchObject({ status: 'open', customer_name: 'CLIENTE DEMONSTRAÇÃO', item_count: 1 });
     expect(((await asManager('/quotes?status=open').expect(200)).body as Json[]).map((row) => row.id)).toContain(second.id);
     const detail = (await asManager(`/quotes/${first.id}`).expect(200)).body as Json;
     expect(detail).toMatchObject({ status: 'replaced', replaced_by_code: listed.find((row) => row.id === second.id)!.code, items: [{ quantity: 3, total: 38 }] });
@@ -613,7 +613,7 @@ describe('descida para o PDV contra o banco real', () => {
     expect((await asTerminal('/15').expect(404)).body).toMatchObject({ code: 'FA885' });
     expect((await asTerminal(`/${secondCode}`).expect(422)).body).toMatchObject({ code: 'FA886' });
     expect((await asManager(`/quotes/${second.id}`).expect(200)).body).toMatchObject({ status: 'converted', sale_id: fromQuote.id });
-    expect((await asManager(`/sales/${fromQuote.id}`).expect(200)).body).toMatchObject({ quote_code: secondCode, seller_name: 'Operador Centro' });
+    expect((await asManager(`/sales/${fromQuote.id}`).expect(200)).body).toMatchObject({ quote_code: secondCode, seller_name: 'OPERADOR CENTRO' });
 
     // Parâmetros da filial: quem mexe na estrutura; descem nos dados fiscais.
     const post = (body: Json, email = ADMIN_EMAIL) =>
@@ -682,7 +682,7 @@ describe('descida para o PDV contra o banco real', () => {
     expect((await push([{ kind: 'cash_movement', payload: payout }]).expect(200)).body.results[0]).toMatchObject({ status: 'applied' });
     expect((await asTerminal(`/returns/${listed.code}`).expect(404)).body).toMatchObject({ code: 'FA896' });
     const detail = (await asManagerGet(`/returns/${refund.id}`)).body as Json;
-    expect(detail).toMatchObject({ code: listed.code, paid_by_name: 'Operador Centro', items: [{ quantity: 1, amount: 12.9 }] });
+    expect(detail).toMatchObject({ code: listed.code, paid_by_name: 'OPERADOR CENTRO', items: [{ quantity: 1, amount: 12.9 }] });
     expect(((await asManagerGet(`/sales/${sold.id}`)).body as Json).returns).toEqual([expect.objectContaining({ code: listed.code, paid: true })]);
     expect((await request(server()).get('/admin/returns?from=ontem').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(MANAGER_EMAIL)}`).expect(422)).body)
       .toMatchObject({ code: 'FA005' });

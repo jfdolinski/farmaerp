@@ -114,7 +114,7 @@ describe('movimentação e saldo', () => {
       await adjust(client, product, a.branch1, 10, { reason: 'Carga inicial' });
       const { rows } = await client.query('SELECT * FROM app.list_stock_movements($1)', [product.id]);
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ movement_type: 'adjustment', quantity: '10.000', reason: 'Carga inicial', author: a.admin.name });
+      expect(rows[0]).toMatchObject({ movement_type: 'adjustment', quantity: '10.000', reason: 'CARGA INICIAL', author: a.admin.name });
     });
   });
 

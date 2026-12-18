@@ -157,7 +157,7 @@ describe('clonar o produto', () => {
     expect(String(result.code)).toBe(String(copy.code));
     expect(copy.code).not.toBe(source.code);
     expect(copy).toMatchObject({
-      display_name: 'Clone completo', uses_pmc: true, online_sale_blocked: true, unit: 'CX', kind: 'resale',
+      display_name: 'CLONE COMPLETO', uses_pmc: true, online_sale_blocked: true, unit: 'CX', kind: 'resale',
       own_nbs: '123456789', tax_origin: 2, legacy_code: null, cloned_from_id: src.productId,
       category_id: source.category_id, own_manufacturer: null,
     });
@@ -176,14 +176,14 @@ describe('clonar o produto', () => {
 
     // Um código só: o interno, principal, com o código do produto novo.
     const barcodes = await all('SELECT code, is_internal, is_primary FROM product_barcode WHERE product_id = $1 AND deleted_at IS NULL', [result.id]);
-    expect(barcodes).toEqual([{ code: String(copy.code), is_internal: true, is_primary: true }]);
-    expect(result.barcode).toBe(String(copy.code));
+    expect(barcodes).toEqual([{ code: String(copy.code).padStart(13, '0'), is_internal: true, is_primary: true }]);
+    expect(result.barcode).toBe(String(copy.code).padStart(13, '0'));
 
     // Preços: o vigente da rede e da filial 2; a exceção encerrada da filial 1 não vem. PMC e margem.
     const prices = await all('SELECT branch_id, price, reason FROM product_price WHERE product_id = $1 ORDER BY branch_id NULLS FIRST', [result.id]);
     expect(prices).toEqual([
-      { branch_id: null, price: '12.50', reason: `Clonado do produto ${source.code}` },
-      { branch_id: a.branch2.id, price: '11.00', reason: `Clonado do produto ${source.code}` },
+      { branch_id: null, price: '12.50', reason: `CLONADO DO PRODUTO ${source.code}` },
+      { branch_id: a.branch2.id, price: '11.00', reason: `CLONADO DO PRODUTO ${source.code}` },
     ]);
     expect(await all('SELECT state, pmc_region, value FROM product_pmc WHERE product_id = $1', [result.id]))
       .toEqual([{ state: 'SP', pmc_region: null, value: '18.50' }]);
@@ -193,7 +193,7 @@ describe('clonar o produto', () => {
     // Regras: só a em vigor; desconto do produto sim, cupom não.
     expect(await all('SELECT value FROM product_rule WHERE product_id = $1', [result.id])).toEqual([{ value: '15.0000' }]);
     expect(await all('SELECT name, kind FROM discount_rule WHERE product_id = $1', [result.id]))
-      .toEqual([{ name: 'Desconto do produto', kind: 'product' }]);
+      .toEqual([{ name: 'DESCONTO DO PRODUTO', kind: 'product' }]);
 
     // Tributação própria e lote por filial.
     expect((await one('SELECT count(*)::int AS n FROM product_tax_rule WHERE product_id = $1', [result.id])).n).toBe(1);
@@ -245,7 +245,7 @@ describe('clonar o produto', () => {
     const result = await clone(a.admin, productId, { displayName: 'Sem catálogo (cópia)', barcode: code });
     expect(result).toMatchObject({ barcode: code, barcodeInternal: false, pricesSkipped: false, rulesSkipped: false });
     expect(await one('SELECT catalog_product_id, own_manufacturer, own_ncm, own_cest, kind FROM product WHERE id = $1', [result.id]))
-      .toEqual({ catalog_product_id: null, own_manufacturer: 'Fábrica própria', own_ncm: '30049099', own_cest: '1300100', kind: 'service' });
+      .toEqual({ catalog_product_id: null, own_manufacturer: 'FÁBRICA PRÓPRIA', own_ncm: '30049099', own_cest: '1300100', kind: 'service' });
     expect(await all('SELECT kind, catalog_product_id FROM product_catalog_event WHERE product_id = $1', [result.id]))
       .toEqual([{ kind: 'cloned', catalog_product_id: null }]);
     // O código já usado por outro produto é recusado como no cadastro.
@@ -259,7 +259,7 @@ describe('clonar o produto', () => {
     await asUser(a.admin, 'SELECT app.add_barcode($1, $2::jsonb)', [productId, JSON.stringify({ code: String(next), isInternal: true })]);
     const result = await clone(a.admin, productId, { displayName: 'Base 2' });
     expect(String(result.code)).toBe(String(next));
-    expect(result).toMatchObject({ barcode: `${next}01`, barcodeInternal: true });
+    expect(result).toMatchObject({ barcode: `${next}01`.padStart(13, '0'), barcodeInternal: true });
   });
 
   it('sem permissão de preço ou de regras, clona sem eles e avisa', async () => {

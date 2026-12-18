@@ -132,7 +132,7 @@ describe('estoque contra o banco real', () => {
     await call('post', `/admin/stock/movements/${entry.id}/reverse`).send({ reason: 'Errado' }).expect(201);
     const movements = (await call('get', '/admin/stock/movements').expect(200)).body as Json[];
     expect(movements.find((row) => row.id === entry.id)).toMatchObject({
-      reason: 'Carga do histórico', author: 'Administrador', reversed: true, movement_type: 'adjustment',
+      reason: 'CARGA DO HISTÓRICO', author: 'ADMINISTRADOR', reversed: true, movement_type: 'adjustment',
     });
   });
 
@@ -219,7 +219,7 @@ describe('estoque contra o banco real', () => {
       await transfer(product.barcode, { batchNumber: 'TARDE', quantity: 1 }, MANAGER).expect(201);
       const movements = (await call('get', '/admin/stock/movements').expect(200)).body as Json[];
       const out = movements.find((row) => row.product_code && row.batch_number === 'TARDE' && row.movement_type === 'transfer' && Number(row.quantity) < 0) as Json;
-      expect(out).toMatchObject({ fefo_override: true, author: 'Gerente Centro' });
+      expect(out).toMatchObject({ fefo_override: true, author: 'GERENTE CENTRO' });
     });
 
     it.each<[string, object, number, string]>([

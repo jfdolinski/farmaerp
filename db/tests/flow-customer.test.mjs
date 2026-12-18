@@ -104,29 +104,29 @@ describe('busca do cliente pelo CPF', () => {
     );
     const found = await lookup(document);
     expect(found).toEqual({
-      code: String(customer.code), name: 'Maria da Loja', email: 'maria@loja.com',
+      code: String(customer.code), name: 'MARIA DA LOJA', email: 'maria@loja.com',
       phones: [
         { number: '43999990000', label: 'mobile', whatsapp: true },
         { number: '4333334444', label: 'work', whatsapp: false },
       ],
       addresses: [
-        { label: 'home', postal_code: '86160000', street: 'Rua da Loja', number: '10', complement: null, district: 'Centro', city: 'Porecatu', state: 'PR', reference: null },
-        { label: 'work', postal_code: null, street: 'Av. Trabalho', number: null, complement: null, district: null, city: 'Londrina', state: 'PR', reference: 'Portão azul' },
+        { label: 'home', postal_code: '86160000', street: 'RUA DA LOJA', number: '10', complement: null, district: 'CENTRO', city: 'PORECATU', state: 'PR', reference: null },
+        { label: 'work', postal_code: null, street: 'AV. TRABALHO', number: null, complement: null, district: null, city: 'LONDRINA', state: 'PR', reference: 'PORTÃO AZUL' },
       ],
     });
     expect(JSON.stringify(found)).not.toContain('primary');
     // Telefone e endereço apagados não saem.
     await ownerPool.query("UPDATE customer_phone SET deleted_at = now() WHERE customer_id = $1 AND number = '4333334444'", [customer.id]);
     await ownerPool.query("UPDATE customer_address SET deleted_at = now() WHERE customer_id = $1 AND label = 'work'", [customer.id]);
-    expect(await lookup(document)).toMatchObject({ phones: [{ number: '43999990000' }], addresses: [{ street: 'Rua da Loja' }] });
+    expect(await lookup(document)).toMatchObject({ phones: [{ number: '43999990000' }], addresses: [{ street: 'RUA DA LOJA' }] });
   });
 
   it('sem telefone nem endereço: listas vazias', async () => {
     const document = cpf();
     const { rows } = await ownerPool.query(
-      "INSERT INTO customer (economic_group_id, person_type, document, name) VALUES ($1, 'individual', $2, 'Só nome') RETURNING code", [a.group.id, document],
+      "INSERT INTO customer (economic_group_id, person_type, document, name) VALUES ($1, 'individual', $2, 'SÓ NOME') RETURNING code", [a.group.id, document],
     );
-    expect(await lookup(document)).toEqual({ code: String(rows[0].code), name: 'Só nome', email: null, phones: [], addresses: [] });
+    expect(await lookup(document)).toEqual({ code: String(rows[0].code), name: 'SÓ NOME', email: null, phones: [], addresses: [] });
   });
 
   it('não achou: inexistente, apagado, de outro grupo ou CPF com dígito errado', async () => {
@@ -138,7 +138,7 @@ describe('busca do cliente pelo CPF', () => {
     const foreign = cpf();
     await storeCustomer(foreign, b.group.id);
     expect(await lookup(foreign)).toBeNull();
-    expect(await lookup(foreign, b.branch1.id)).toMatchObject({ name: 'Maria da Loja' });
+    expect(await lookup(foreign, b.branch1.id)).toMatchObject({ name: 'MARIA DA LOJA' });
     expect(await lookup('12345678900')).toBeNull();
   });
 
@@ -166,14 +166,14 @@ describe('cliente na importação do pedido', () => {
     expect(await apply(data)).toMatchObject({ result: 'created' });
     const [customer] = await byDocument(document);
     expect(customer).toMatchObject({
-      person_type: 'individual', name: 'Maria Souza', email: 'maria@exemplo.com',
+      person_type: 'individual', name: 'MARIA SOUZA', email: 'maria@exemplo.com',
       phone: null, street: null, city: null, postal_code: null,
     });
     expect(await quoteCustomer(data.id)).toBe(customer.id);
     expect(await phones(customer.id)).toEqual([{ number: '43999998888', label: 'mobile', whatsapp: true, is_primary: false }]);
     expect(await addresses(customer.id)).toEqual([{
-      label: 'home', postal_code: postal, street: 'Rua Nova', street_number: '50', complement: null, district: 'Centro',
-      city: 'Porecatu', city_code: '4120002', state: 'PR', is_primary: false,
+      label: 'home', postal_code: postal, street: 'RUA NOVA', street_number: '50', complement: null, district: 'CENTRO',
+      city: 'PORECATU', city_code: '4120002', state: 'PR', is_primary: false,
     }]);
     // O mesmo pedido de novo (antes do ack) e outro pedido igual: nem cliente, nem telefone, nem endereço repetidos.
     expect(await apply(data)).toMatchObject({ result: 'created' });
@@ -184,7 +184,7 @@ describe('cliente na importação do pedido', () => {
     expect(await phones(customer.id)).toHaveLength(1);
     expect(await addresses(customer.id)).toHaveLength(1);
     // O cadastro existente não muda de nome nem de e-mail.
-    expect((await byDocument(document))[0]).toMatchObject({ name: 'Maria Souza', email: 'maria@exemplo.com' });
+    expect((await byDocument(document))[0]).toMatchObject({ name: 'MARIA SOUZA', email: 'maria@exemplo.com' });
   });
 
   it('found true: liga ao cliente da loja; telefone e endereço novos entram na lista, os principais ficam', async () => {
@@ -196,13 +196,13 @@ describe('cliente na importação do pedido', () => {
     await apply(data);
     expect(await quoteCustomer(data.id)).toBe(customer.id);
     expect((await byDocument(document))[0]).toMatchObject({
-      name: 'Maria da Loja', email: 'maria@loja.com', phone: '43999990000', street: 'Rua da Loja',
+      name: 'MARIA DA LOJA', email: 'maria@loja.com', phone: '43999990000', street: 'RUA DA LOJA',
     });
     expect(await phones(customer.id)).toEqual([
       { number: '43999990000', label: 'mobile', whatsapp: true, is_primary: true },
       { number: '43988887777', label: 'mobile', whatsapp: true, is_primary: false },
     ]);
-    expect((await addresses(customer.id)).map((x) => [x.street, x.is_primary])).toEqual([['Rua da Loja', true], ['Rua Nova', false]]);
+    expect((await addresses(customer.id)).map((x) => [x.street, x.is_primary])).toEqual([['RUA DA LOJA', true], ['RUA NOVA', false]]);
     // Telefone e endereço que o cliente já tem (o principal, com outra grafia): nada repete.
     const same = order({
       ...data.customer, phone: '43 99999-0000',
@@ -213,7 +213,7 @@ describe('cliente na importação do pedido', () => {
     expect(await addresses(customer.id)).toHaveLength(2);
     // Outro número na mesma rua (o cliente mudou no Flow): entra como outro endereço.
     await apply(order({ ...data.customer, address: { ...flowAddress, number: '52' } }));
-    expect((await addresses(customer.id)).map((x) => [x.street, x.street_number])).toEqual([['Rua da Loja', '10'], ['Rua Nova', '50'], ['Rua Nova', '52']]);
+    expect((await addresses(customer.id)).map((x) => [x.street, x.street_number])).toEqual([['RUA DA LOJA', '10'], ['RUA NOVA', '50'], ['RUA NOVA', '52']]);
   });
 
   it('found true com código de outro cliente ou inexistente: vale o CPF', async () => {
@@ -228,7 +228,7 @@ describe('cliente na importação do pedido', () => {
     const missing = order({ name: 'Cliente Novo', document: fresh, code: String(someone.code), found: true });
     await apply(missing);
     const [created] = await byDocument(fresh);
-    expect(created).toMatchObject({ name: 'Cliente Novo' });
+    expect(created).toMatchObject({ name: 'CLIENTE NOVO' });
     expect(await quoteCustomer(missing.id)).toBe(created.id);
   });
 
@@ -251,7 +251,7 @@ describe('cliente na importação do pedido', () => {
     const unknown = order({ name: 'Cliente Sem Busca', document: fresh, phone: '4333332222', found: null });
     await apply(unknown);
     const [created] = await byDocument(fresh);
-    expect(created).toMatchObject({ name: 'Cliente Sem Busca', phone: null });
+    expect(created).toMatchObject({ name: 'CLIENTE SEM BUSCA', phone: null });
     expect(await phones(created.id)).toEqual([{ number: '4333332222', label: 'home', whatsapp: false, is_primary: false }]);
     expect(await quoteCustomer(unknown.id)).toBe(created.id);
   });
@@ -303,7 +303,7 @@ describe('cliente na importação do pedido', () => {
     });
     expect(await apply(data)).toMatchObject({ result: 'created' });
     const [customer] = await byDocument(document);
-    expect(customer).toMatchObject({ name: 'Dados Ruins', email: null });
+    expect(customer).toMatchObject({ name: 'DADOS RUINS', email: null });
     expect(await quoteCustomer(data.id)).toBe(customer.id);
     expect(await phones(customer.id)).toEqual([]);
     expect(await addresses(customer.id)).toEqual([]);
@@ -313,7 +313,7 @@ describe('cliente na importação do pedido', () => {
     expect(await addresses(customer.id)).toEqual([]);
     const badPostal = order({ ...data.customer, address: { ...flowAddress, postal_code: '1234' } });
     await apply(badPostal);
-    expect(await addresses(customer.id)).toMatchObject([{ street: 'Rua Nova', postal_code: null, city_code: null }]);
+    expect(await addresses(customer.id)).toMatchObject([{ street: 'RUA NOVA', postal_code: null, city_code: null }]);
     // Sem rua, cidade ou UF: não há endereço. Endereço que não é objeto: ignorado.
     for (const address of [{ ...flowAddress, street: null }, { ...flowAddress, city: ' ' }, { ...flowAddress, state: null }, 'Rua A, 1', [flowAddress]]) {
       await apply(order({ ...data.customer, address, phone: null }));

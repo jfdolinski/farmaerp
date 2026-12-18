@@ -59,7 +59,7 @@ SELECT seed.id, seed.user_id, r.id, seed.branch_id
     ('019a0000-0000-7000-8000-000000000011'::uuid, '019a0000-0000-7000-8000-000000000009'::uuid, 'Operador de caixa', NULL::uuid)
   ) AS seed (id, user_id, role_name, branch_id)
   JOIN role r
-    ON r.economic_group_id = '019a0000-0000-7000-8000-000000000001' AND r.name = seed.role_name AND r.deleted_at IS NULL
+    ON r.economic_group_id = '019a0000-0000-7000-8000-000000000001' AND r.name = upper(seed.role_name) AND r.deleted_at IS NULL
  WHERE NOT EXISTS (
    -- Confere pelo vínculo: a migração pode já ter dado este perfil ao usuário.
    SELECT 1 FROM user_role ur

@@ -301,7 +301,7 @@ describe('login e usuários contra o banco real', () => {
 
       const list = await as(token).get('/admin/users').expect(200);
       const row = (list.body as Json[]).find((user) => user.id === (created.body as Json).id);
-      expect(row).toMatchObject({ name: 'Caixa da loja', email: null, has_access: false, branch_ids: [] });
+      expect(row).toMatchObject({ name: 'CAIXA DA LOJA', email: null, has_access: false, branch_ids: [] });
     });
 
     it('a lista nunca traz dados de senha', async () => {

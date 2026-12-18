@@ -67,7 +67,7 @@ describe('contagem por amostra contra o banco real', () => {
 
     // Abrir o app gera a contagem do dia; a lista vem sem o saldo.
     const mine = (await as(MANAGER, 'get', '/staff-app/sample-counts').expect(200)).body as Json;
-    const count = (mine.counts as Json[]).find((c) => c.name === 'Comprimidos da semana') as Json;
+    const count = (mine.counts as Json[]).find((c) => c.name === 'COMPRIMIDOS DA SEMANA') as Json;
     expect(count.items).toHaveLength(2);
     expect(JSON.stringify(mine)).not.toMatch(/systemQuantity/);
     expect(((await as(OPERATOR, 'get', '/staff-app/sample-counts').expect(200)).body as Json).counts).toEqual([]);
@@ -88,7 +88,7 @@ describe('contagem por amostra contra o banco real', () => {
     detail = (await as(MANAGER, 'get', `/admin/sample-counts/${count.id}`).expect(200)).body as Json;
     expect(detail).toMatchObject({ status: 'counted', canAdjust: true });
     const wrong = (detail.items as Json[])[0];
-    expect(wrong).toMatchObject({ id: first.id, countedQuantity: 100000, reasons: [{ code: 'subcategory', detail: 'Comprimidos' }] });
+    expect(wrong).toMatchObject({ id: first.id, countedQuantity: 100000, reasons: [{ code: 'subcategory', detail: 'COMPRIMIDOS' }] });
     const resolve = (payload: Json, email = MANAGER) => as(email, 'post', `/admin/sample-counts/${count.id}/resolve`).send(payload);
     expect(codeOf(await as(MANAGER, 'post', `/admin/sample-counts/${count.id}/close`).expect(422))).toBe('FA580');
     expect(codeOf(await resolve({ action: 'adjust', itemIds: [first.id] }).expect(422))).toBe('FA005');

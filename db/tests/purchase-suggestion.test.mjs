@@ -93,7 +93,7 @@ beforeAll(async () => {
   manager = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Gerente ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2), ($1, $3)', [manager.id, a.branch1.id, a.branch2.id]);
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [manager.id, a.managerRole.id, a.branch1.id]);
-  supplierOne = { cnpj: branchCnpj(randomRoot(), 1), name: `DISTRIBUIDORA UM ${tag()} LTDA` };
+  supplierOne = { cnpj: branchCnpj(randomRoot(), 1), name: `DISTRIBUIDORA UM ${tag()} LTDA`.toUpperCase() };
   supplierTwo = { cnpj: branchCnpj(randomRoot(), 1), name: `DISTRIBUIDORA DOIS ${tag()} LTDA` };
   [pLow, pOk, pAtMin, pCovered, pOldInvoice, pBlocked] = await Promise.all(
     ['Abaixo', 'Dentro', 'No mínimo', 'Coberto', 'Nota antiga', 'Bloqueado'].map((name) => product(name)));

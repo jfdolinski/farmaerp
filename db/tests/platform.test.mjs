@@ -39,7 +39,7 @@ async function asUser(user, fn, { commit = false } = {}) {
 
 const tenantData = (overrides = {}) => ({
   groupName: `Farmácia ${tag()}`, cnpj: cnpj(), legalName: 'Farmácia Teste Ltda', tradeName: 'Farmácia Teste',
-  branch: { name: 'Matriz', state: 'SP', city: 'São Paulo' },
+  branch: { name: 'MATRIZ', state: 'SP', city: 'São Paulo' },
   admin: { name: 'Dona da Farmácia', email: `dona-${tag()}@farmacia.test` },
   ...overrides,
 });
@@ -62,15 +62,15 @@ describe('plataforma', () => {
     const data = tenantData();
     const created = await createTenant(platform, data);
     const group = (await ownerPool.query('SELECT * FROM economic_group WHERE id = $1', [created.groupId])).rows[0];
-    expect(group.name).toBe(data.groupName);
+    expect(group.name).toBe(data.groupName.toUpperCase());
     const roles = (await ownerPool.query('SELECT name FROM role WHERE economic_group_id = $1 ORDER BY name', [created.groupId])).rows.map((r) => r.name);
-    expect(roles).toEqual(['Administrador', 'Balconista', 'Farmacêutico', 'Gerente', 'Operador de caixa']);
+    expect(roles).toEqual(['ADMINISTRADOR', 'BALCONISTA', 'FARMACÊUTICO', 'GERENTE', 'OPERADOR DE CAIXA']);
     const company = (await ownerPool.query('SELECT * FROM company WHERE id = $1', [created.companyId])).rows[0];
-    expect(company).toMatchObject({ economic_group_id: created.groupId, cnpj_root: data.cnpj.slice(0, 8), trade_name: 'Farmácia Teste' });
+    expect(company).toMatchObject({ economic_group_id: created.groupId, cnpj_root: data.cnpj.slice(0, 8), trade_name: 'FARMÁCIA TESTE' });
     const branch = (await ownerPool.query('SELECT * FROM branch WHERE id = $1', [created.branchId])).rows[0];
-    expect(branch).toMatchObject({ company_id: created.companyId, cnpj: data.cnpj, name: 'Matriz', state: 'SP' });
+    expect(branch).toMatchObject({ company_id: created.companyId, cnpj: data.cnpj, name: 'MATRIZ', state: 'SP' });
     const admin = (await ownerPool.query('SELECT * FROM user_account WHERE id = $1', [created.adminId])).rows[0];
-    expect(admin).toMatchObject({ economic_group_id: created.groupId, email: data.admin.email, name: 'Dona da Farmácia' });
+    expect(admin).toMatchObject({ economic_group_id: created.groupId, email: data.admin.email, name: 'DONA DA FARMÁCIA' });
     expect((await ownerPool.query('SELECT must_change_password, password_hash FROM user_credential WHERE user_id = $1', [created.adminId])).rows[0])
       .toEqual({ must_change_password: true, password_hash: 'hash-de-teste' });
     const permissions = (await ownerPool.query('SELECT app.user_permission_codes($1) AS p', [created.adminId])).rows[0].p;
@@ -93,7 +93,7 @@ describe('plataforma', () => {
     await expect(createTenant(platform, tenantData({ admin: { name: 'Outra', email: first.admin.email.toUpperCase() } })))
       .rejects.toSatisfy(hasCode('FA406'));
     // Nada fica pela metade: o grupo da tentativa recusada não existe.
-    const groups = (await ownerPool.query('SELECT count(*)::int AS n FROM economic_group WHERE name = $1', [first.groupName])).rows[0].n;
+    const groups = (await ownerPool.query('SELECT count(*)::int AS n FROM economic_group WHERE name = upper($1)', [first.groupName])).rows[0].n;
     expect(groups).toBe(1);
   });
 
@@ -103,8 +103,8 @@ describe('plataforma', () => {
     const rows = await asUser(platform, (client) => client.query('SELECT * FROM app.list_tenants()').then((r) => r.rows));
     const row = rows.find((r) => r.group_id === created.groupId);
     expect(row).toMatchObject({
-      name: data.groupName, branch_count: 1, user_count: 1, admin_email: data.admin.email,
-      companies: [{ legal_name: 'Farmácia Teste Ltda', trade_name: 'Farmácia Teste', cnpj_root: data.cnpj.slice(0, 8) }],
+      name: data.groupName.toUpperCase(), branch_count: 1, user_count: 1, admin_email: data.admin.email,
+      companies: [{ legal_name: 'FARMÁCIA TESTE LTDA', trade_name: 'FARMÁCIA TESTE', cnpj_root: data.cnpj.slice(0, 8) }],
     });
     expect(Object.keys(row).sort()).toEqual(['admin_email', 'branch_count', 'companies', 'created_at', 'group_id', 'name', 'user_count']);
   });
@@ -261,11 +261,11 @@ describe('administrador da plataforma vendo um cliente', () => {
     expect((await log({ id: created.adminId }))[0]).toMatchObject({ can_change: true, reason: 'Configuração inicial' });
 
     // Altera de verdade, com o usuário dele.
-    await asUser(support, (c) => c.query("UPDATE branch SET name = 'Matriz nova' WHERE id = $1", [created.branchId]), { commit: true });
+    await asUser(support, (c) => c.query("UPDATE branch SET name = 'MATRIZ NOVA' WHERE id = $1", [created.branchId]), { commit: true });
     const branch = (await ownerPool.query('SELECT name, updated_by FROM branch WHERE id = $1', [created.branchId])).rows[0];
-    expect(branch).toEqual({ name: 'Matriz nova', updated_by: support.id });
+    expect(branch).toEqual({ name: 'MATRIZ NOVA', updated_by: support.id });
     const name = await asUser({ id: created.adminId }, (c) => c.query('SELECT name FROM v_user_account WHERE id = $1', [support.id]).then((r) => r.rows[0].name));
-    expect(name).toBe(`${me.name} (Suri)`);
+    expect(name).toBe(`${me.name} (SURI)`);
     // Só daquele cliente.
     expect(await asUser(support, (c) => c.query('SELECT count(*)::int AS n FROM branch WHERE id <> $1', [created.branchId]).then((r) => r.rows[0].n))).toBe(0);
 
@@ -319,7 +319,7 @@ describe('administrador da plataforma vendo um cliente', () => {
     await expect(direct(support, 'UPDATE user_role SET deleted_at = now() WHERE user_id = $1', [client.id])).rejects.toSatisfy(hasCode('FA528'));
     // Outro usuário do cliente, sim.
     const other = await asUser(support, (c) => c.query(
-      "INSERT INTO user_account (economic_group_id, name, email) VALUES ($1, 'Balconista', $2) RETURNING id", [created.groupId, `b-${tag()}@x.test`]), { commit: true });
+      "INSERT INTO user_account (economic_group_id, name, email) VALUES ($1, 'BALCONISTA', $2) RETURNING id", [created.groupId, `b-${tag()}@x.test`]), { commit: true });
     await run(support, 'SELECT app.set_temporary_password($1, $2, $3)', [other.rows[0].id, 'x', '']);
 
     for (const table of ['central_nfe', 'fiscal_document', 'fiscal_event', 'fiscal_number_void', 'nfe_correction', 'nfce_resend_request']) {

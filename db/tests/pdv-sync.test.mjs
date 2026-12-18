@@ -240,9 +240,9 @@ describe('descida incremental', () => {
     const product = await newProduct(a);
     const cursor = (await pullAll(a.terminal1)).until;
     await committed(a.admin, (client) => client.query('SELECT app.update_product($1, $2::jsonb)', [
-      product.id, JSON.stringify({ displayName: 'Nome novo da descida' }),
+      product.id, JSON.stringify({ displayName: 'NOME NOVO DA DESCIDA' }),
     ]));
-    expect((await pullAll(a.terminal1, cursor)).get('product', product.id)).toMatchObject({ name: 'Nome novo da descida' });
+    expect((await pullAll(a.terminal1, cursor)).get('product', product.id)).toMatchObject({ name: 'NOME NOVO DA DESCIDA' });
   });
 
   it('a janela não leva mudança feita depois do fim dela', async () => {
@@ -313,9 +313,9 @@ describe('descida incremental', () => {
     expect((await pullAll(a.terminal2)).get('product', product.id).taxes).toEqual([]);
     cursor = step.until;
 
-    await ownerPool.query('UPDATE catalog_manufacturer SET name = $1 WHERE name = $2', [`${manufacturer} novo`, manufacturer]);
+    await ownerPool.query('UPDATE catalog_manufacturer SET name = $1 WHERE name = upper($2)', [`${manufacturer} novo`, manufacturer]);
     step = await pullAll(a.terminal1, cursor);
-    expect(step.get('product', product.id)).toMatchObject({ manufacturer: `${manufacturer} novo` });
+    expect(step.get('product', product.id)).toMatchObject({ manufacturer: `${manufacturer} novo`.toUpperCase() });
     cursor = step.until;
 
     // Regime da empresa muda a tributação de todos os produtos da filial: desce tudo de novo.

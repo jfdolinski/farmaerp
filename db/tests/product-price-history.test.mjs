@@ -206,21 +206,21 @@ describe("histórico de preços do produto", () => {
           place: branch,
           before: "11.00",
           after: null,
-          origin: "Exceção encerrada: Fim da promoção",
+          origin: "Exceção encerrada: FIM DA PROMOÇÃO",
         },
         { place: branch, before: null, after: "11.00", origin: null },
-        { place: "Rede", before: "10.00", after: "12.00", origin: "Reajuste" },
+        { place: "Rede", before: "10.00", after: "12.00", origin: "REAJUSTE" },
         {
           place: "Rede",
           before: null,
           after: "10.00",
-          origin: "Primeiro preço",
+          origin: "PRIMEIRO PREÇO",
         },
       ]);
       // O custo de referência não mudou na segunda vez: só a margem aparece.
       expect(of("margin").map((r) => [r.before, r.after, r.origin])).toEqual([
-        ["30.00", "35.00", "Mais margem"],
-        [null, "30.00", "Margem inicial"],
+        ["30.00", "35.00", "MAIS MARGEM"],
+        [null, "30.00", "MARGEM INICIAL"],
       ]);
       expect(of("reference_cost").map((r) => [r.before, r.after])).toEqual([
         [null, "5.000000"],

@@ -69,9 +69,9 @@ describe('inventário de abertura contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/stock-counts/${id}/file`).set('Content-Type', 'text/csv').send('   ').expect(422))).toBe('FA005');
 
     let detail = (await call('get', `/admin/stock-counts/${id}`).expect(200)).body as Json;
-    expect(detail).toMatchObject({ status: 'counting', note: 'Teste', can_change: true });
+    expect(detail).toMatchObject({ status: 'counting', note: 'TESTE', can_change: true });
     expect(detail.items.map((i: Json) => [i.quantity, i.source])).toEqual([['3.500', 'file']]);
-    expect(detail.review.find((r: Json) => r.product_name.startsWith('Inventário'))).toMatchObject({ counted: '3.500', was_counted: true });
+    expect(detail.review.find((r: Json) => r.product_name.startsWith('INVENTÁRIO'))).toMatchObject({ counted: '3.500', was_counted: true });
 
     await call('put', `/admin/stock-counts/${id}/items`).send({ lookup: barcode, quantity: 4 }).expect(200);
     expect(codeOf(await call('put', `/admin/stock-counts/${id}/items`).send({ lookup: barcode, quantity: '4' }).expect(422))).toBe('FA005');

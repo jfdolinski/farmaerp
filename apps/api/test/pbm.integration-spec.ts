@@ -97,7 +97,7 @@ describe('PBM contra o banco real', () => {
     await admin('post', `/pbm/programs/${id}/rules`).send({ productId: OTHER, percent: null }).expect(200);
     expect(codeOf(await admin('post', `/pbm/programs/${id}/rules`).send({ productId: DIPIRONA, percent: 150 }).expect(422))).toBe('FA798');
     const listed = ((await admin('get', '/pbm/programs').expect(200)).body as Json[]).find((program) => program.id === id)!;
-    expect(listed).toMatchObject({ name, connector: 'test', active: true, rules: [{ product_id: DIPIRONA, discount_percent: 40 }] });
+    expect(listed).toMatchObject({ name: name.toUpperCase(), connector: 'test', active: true, rules: [{ product_id: DIPIRONA, discount_percent: 40 }] });
     expect((listed.branches as Json[]).find((row) => row.branch_id === CENTRO)).toMatchObject({ active: true, credentials_set_at: expect.any(String) });
     expect(JSON.stringify(listed)).not.toContain('segredo-de-teste');
     await admin('patch', `/pbm/programs/${id}`).send({ active: false }).expect(200);
@@ -138,7 +138,7 @@ describe('PBM contra o banco real', () => {
 
     const report = (await admin('get', `/pbm/authorizations?branch=${CENTRO}`).expect(200)).body as Json[];
     expect(report.find((row) => row.id === done.id)).toMatchObject({ status: 'confirmed', beneficiary: '********725', benefit: 10.32, missing_sale: true });
-    expect(report.find((row) => row.id === dropped.id)).toMatchObject({ status: 'undone', undo_reason: 'Cliente desistiu' });
+    expect(report.find((row) => row.id === dropped.id)).toMatchObject({ status: 'undone', undo_reason: 'CLIENTE DESISTIU' });
     expect(JSON.stringify(report)).not.toContain('52998224725');
     expect(codeOf(await admin('get', '/pbm/authorizations?from=ontem').expect(422))).toBe('FA005');
   });
@@ -171,7 +171,7 @@ describe('PBM contra o banco real', () => {
     const report = (await admin('get', `/pbm/authorizations?branch=${CENTRO}`).expect(200)).body as Json[];
     expect(report.find((row) => row.id === old.id)).toMatchObject({ status: 'expired' });
     expect(report.find((row) => row.id === done.id)).toMatchObject({
-      status: 'undone', undo_reason: 'Venda cancelada: estorno no programa', reversals: [{ kind: 'cancel', status: 'done', attempts: 1 }],
+      status: 'undone', undo_reason: 'VENDA CANCELADA: ESTORNO NO PROGRAMA', reversals: [{ kind: 'cancel', status: 'done', attempts: 1 }],
     });
   });
 });

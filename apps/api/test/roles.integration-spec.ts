@@ -38,7 +38,7 @@ describe('perfis e permissões contra o banco real', () => {
   const rolesOf = async (email = ADMIN) =>
     (await call('get', '/admin/roles', email).expect(200)).body as Json[];
   const roleNamed = async (name: string) =>
-    (await rolesOf()).find((role) => role.name === name) as Json;
+    (await rolesOf()).find((role) => role.name === name.toUpperCase()) as Json;
 
   beforeAll(async () => {
     const destination = new Writable({
@@ -125,14 +125,14 @@ describe('perfis e permissões contra o banco real', () => {
       const list = (await call('get', '/admin/users', ADMIN).expect(200)).body as Json[];
       const manager = list.find((user) => user.id === MANAGER_ID)!;
       expect(manager.roles).toEqual([
-        expect.objectContaining({ name: 'Gerente', branch_id: BRANCH_CENTRO }),
+        expect.objectContaining({ name: 'GERENTE', branch_id: BRANCH_CENTRO }),
       ]);
     });
   });
 
   describe('gerente', () => {
     it('não atribui nem gerencia perfis', async () => {
-      const gerente = await roleNamed('Gerente');
+      const gerente = await roleNamed('GERENTE');
       const response = await call('post', `/admin/users/${OPERATOR_ID}/roles`, MANAGER)
         .send({ roleId: gerente.id })
         .expect(403);
@@ -181,7 +181,7 @@ describe('perfis e permissões contra o banco real', () => {
         .send({ currentPassword: password, newPassword: 'minha-senha-nova' })
         .expect(200);
 
-      const gerente = await roleNamed('Gerente');
+      const gerente = await roleNamed('GERENTE');
       const assigned = await call('post', `/admin/users/${id}/roles`, ADMIN).send({ roleId: gerente.id }).expect(201);
       expect(((await as('get', '/auth/me').expect(200)).body as Json).permissions).toContain('users.view');
 
@@ -191,7 +191,7 @@ describe('perfis e permissões contra o banco real', () => {
 
     it('perfil por filial exige o vínculo', async () => {
       const id = await newUser();
-      const gerente = await roleNamed('Gerente');
+      const gerente = await roleNamed('GERENTE');
       const refused = await call('post', `/admin/users/${id}/roles`, ADMIN)
         .send({ roleId: gerente.id, branchId: BRANCH_SUL })
         .expect(422);
@@ -205,7 +205,7 @@ describe('perfis e permissões contra o banco real', () => {
 
     it('repetir o perfil dá erro claro', async () => {
       const id = await newUser();
-      const gerente = await roleNamed('Gerente');
+      const gerente = await roleNamed('GERENTE');
       await call('post', `/admin/users/${id}/roles`, ADMIN).send({ roleId: gerente.id }).expect(201);
       expect(codeOf(await call('post', `/admin/users/${id}/roles`, ADMIN).send({ roleId: gerente.id }).expect(409))).toBe('FA507');
     });
@@ -229,13 +229,13 @@ describe('perfis e permissões contra o banco real', () => {
     });
 
     it('o Administrador não pode ser alterado', async () => {
-      const admin = await roleNamed('Administrador');
+      const admin = await roleNamed('ADMINISTRADOR');
       expect(codeOf(await call('patch', `/admin/roles/${admin.id}`, ADMIN).send({ name: 'X', permissions: [] }).expect(409))).toBe('FA502');
       expect(codeOf(await call('post', `/admin/roles/${admin.id}/delete`, ADMIN).expect(409))).toBe('FA502');
     });
 
     it('perfil em uso não é excluído', async () => {
-      const gerente = await roleNamed('Gerente');
+      const gerente = await roleNamed('GERENTE');
       expect(codeOf(await call('post', `/admin/roles/${gerente.id}/delete`, ADMIN).expect(409))).toBe('FA503');
     });
 

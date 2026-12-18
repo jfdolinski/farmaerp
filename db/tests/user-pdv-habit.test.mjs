@@ -52,7 +52,7 @@ function gtin() {
 async function cashier(terminal) {
   const user = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [user.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [user.id, role.id]);
   const session = uuidV7();
   const [opened] = await push(terminal, [['cash_session_open', { id: session, operator_id: user.id, opened_at: new Date().toISOString(), opening_float: 100 }]]);
@@ -92,7 +92,7 @@ async function sellDiscounts(who, lines) {
 }
 const forms = async () => Object.fromEntries((await ownerPool.query(
   'SELECT id, kind, name, position FROM payment_form WHERE economic_group_id = $1 AND deleted_at IS NULL', [a.group.id],
-)).rows.map((f) => [f.kind === 'credit_card' && f.name !== 'Cartão de crédito' ? f.name : f.kind, f]));
+)).rows.map((f) => [f.kind === 'credit_card' && f.name !== 'CARTÃO DE CRÉDITO' ? f.name : f.kind, f]));
 const compute = async (offsetDays = 0) =>
   (await ownerPool.query("SELECT app.compute_user_pdv_habits(now() + make_interval(days => $1)) AS n", [offsetDays])).rows[0].n;
 const habitOf = async (userId) => (await ownerPool.query('SELECT * FROM user_pdv_habit WHERE user_id = $1 AND deleted_at IS NULL', [userId])).rows[0];

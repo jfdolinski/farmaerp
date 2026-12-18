@@ -147,7 +147,7 @@ beforeAll(async () => {
   // Venda do sistema há 8 dias, com a NFC-e dela; a mesma nota importada não conta de novo.
   const operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   const push = (entries) => committed((c) => setTerminal(c, a.terminal1.id), async (c) => (await c.query('SELECT app.pdv_push($1::jsonb) AS r', [
     JSON.stringify(entries.map(([kind, payload], i) => ({ id: uuidV7(), sequence: Date.now() * 1000 + i, kind, payload }))),

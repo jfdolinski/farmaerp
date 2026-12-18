@@ -435,7 +435,7 @@ describe('terminais contra o banco real', () => {
     it('lista as filiais para a escolha', async () => {
       const response = await admin('get', '/branches').expect(200);
       expect((response.body as Json[]).map((branch) => branch.name)).toEqual(
-        expect.arrayContaining(['Loja Centro', 'Loja Sul']),
+        expect.arrayContaining(['LOJA CENTRO', 'LOJA SUL']),
       );
     });
 

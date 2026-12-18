@@ -63,7 +63,7 @@ async function prepare(client) {
 beforeAll(async () => {
   ({ a } = await createFixtures());
   counterRole = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `Balcão ${tag()}`])).rows[0].id;
-  manager = await userWith('Gerente', a.branch1, { codes: ['schedule.manage'] });
+  manager = await userWith('GERENTE', a.branch1, { codes: ['schedule.manage'] });
   ana = await userWith('Ana', a.branch1, { role: counterRole });
   bia = await userWith('Bia', a.branch1, { role: counterRole });
   caio = await userWith('Caio', a.branch1, { role: counterRole });
@@ -171,7 +171,7 @@ describe('conferências da grade', () => {
       await setDay(client, thursday, { closed: true, note: ' Feriado ' });
       await setEntry(client, ana, thursday, { kind: 'work', shiftId: morning });
       let data = await grid(client, MONDAY);
-      expect(data.days[3]).toMatchObject({ date: thursday, closed: true, open: null, close: null, note: 'Feriado', special: true });
+      expect(data.days[3]).toMatchObject({ date: thursday, closed: true, open: null, close: null, note: 'FERIADO', special: true });
       expect(warningsOf(data, 'outside')).toEqual([{ type: 'outside', date: thursday, user_id: ana.id, closed: true }]);
       expect(warningsOf(data, 'coverage', thursday)).toEqual([]);
 

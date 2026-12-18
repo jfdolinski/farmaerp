@@ -152,8 +152,8 @@ describe('importação das notas contra o banco real', () => {
       totals: { entries: 6, imported: 4, canceled: 1, ignored: 1, failed: 0, models: { '65': 2, '55': 2 } },
       problems: [],
       last_numbers: expect.arrayContaining([
-        expect.objectContaining({ branch_name: 'Loja Centro', model: '65', series: 1 }),
-        expect.objectContaining({ branch_name: 'Loja Centro', model: '55', series: 1 }),
+        expect.objectContaining({ branch_name: 'LOJA CENTRO', model: '65', series: 1 }),
+        expect.objectContaining({ branch_name: 'LOJA CENTRO', model: '55', series: 1 }),
       ]),
     });
     expect(((await call('get', '/admin/imports').expect(200)).body as Json[]).map((row) => row.id)).toContain(id);

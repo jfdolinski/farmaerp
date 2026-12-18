@@ -129,7 +129,7 @@ describe('lançamento', () => {
       const { rows: movements } = await client.query('SELECT * FROM v_stock_movement WHERE purchase_invoice_item_id = $1', [it.id]);
       expect(movements).toHaveLength(1);
       expect(movements[0]).toMatchObject({ movement_type: 'invoice', quantity: '20.000', batch_id: null });
-      expect(movements[0].reason).toMatch(/^Nota \d+ série 1 de DISTRIBUIDORA DO LANCAMENTO LTDA$/);
+      expect(movements[0].reason).toMatch(/^NOTA \d+ SÉRIE 1 DE DISTRIBUIDORA DO LANCAMENTO LTDA$/);
       const { rows: events } = await client.query('SELECT kind, user_id, reason FROM v_purchase_invoice_event WHERE invoice_id = $1', [id]);
       expect(events).toEqual([{ kind: 'posted', user_id: a.admin.id, reason: null }]);
 
@@ -539,8 +539,8 @@ describe('estorno', () => {
         'SELECT quantity, reason, reversal_of IS NOT NULL AS reversal FROM v_stock_movement WHERE purchase_invoice_item_id = $1 ORDER BY id', [it.id],
       );
       expect(movements).toEqual([
-        { quantity: '30.000', reason: expect.stringMatching(/^Nota /), reversal: false },
-        { quantity: '-30.000', reason: 'Produto ligado errado', reversal: true },
+        { quantity: '30.000', reason: expect.stringMatching(/^NOTA /), reversal: false },
+        { quantity: '-30.000', reason: 'PRODUTO LIGADO ERRADO', reversal: true },
       ]);
       const { rows: events } = await client.query('SELECT kind, reason FROM v_purchase_invoice_event WHERE invoice_id = $1 ORDER BY id', [id]);
       expect(events).toEqual([{ kind: 'posted', reason: null }, { kind: 'reversed', reason: 'Produto ligado errado' }]);
@@ -914,7 +914,7 @@ describe('conferência cega (check-in)', () => {
       await expectCode(client, () => accept(client, id, null), 'FA632');
       await accept(client, id);
       const accepted = await checkin(client, id);
-      expect(accepted).toMatchObject({ status: 'accepted', accepted_by: a.admin.name, accept_reason: 'Faltou na entrega; fornecedor avisado' });
+      expect(accepted).toMatchObject({ status: 'accepted', accepted_by: a.admin.name, accept_reason: 'FALTOU NA ENTREGA; FORNECEDOR AVISADO' });
       expect(accepted.items[0]).toMatchObject({ invoice_quantity: 2, counted_quantity: 1, divergent: true });
       expect(await panelRow()).toMatchObject({ checkin_status: 'accepted', problems: expect.arrayContaining(['entry_error']) });
       expect((await panelRow()).problems).not.toContain('checkin_divergent');
@@ -1197,8 +1197,8 @@ describe('atualização de preços depois da entrada', () => {
       // O preço da nota é o da rede: nenhuma filial ganha preço específico.
       expect((await client.query('SELECT count(*)::int AS n FROM product_price WHERE product_id = ANY ($1) AND branch_id IS NOT NULL', [[prodA.id, sibling.id, prodD.id]])).rows[0].n).toBe(0);
       expect(Number((await client.query('SELECT app.effective_price_at($1, $2, now()) AS p', [prodA.id, a.branch2.id])).rows[0].p)).toBe(24);
-      const reasons = (await client.query("SELECT reason FROM product_price WHERE product_id = ANY ($1) AND branch_id IS NULL AND reason LIKE 'Entrada%' ORDER BY created_at, id", [[prodA.id, sibling.id]])).rows;
-      expect(reasons.map((r) => r.reason)).toEqual([expect.stringMatching(/^Entrada NF-e \d+ série 1$/), expect.stringMatching(/^Entrada NF-e \d+ série 1 \(família de preço\)$/)]);
+      const reasons = (await client.query("SELECT reason FROM product_price WHERE product_id = ANY ($1) AND branch_id IS NULL AND reason LIKE 'ENTRADA%' ORDER BY created_at, id", [[prodA.id, sibling.id]])).rows;
+      expect(reasons.map((r) => r.reason)).toEqual([expect.stringMatching(/^ENTRADA NF-E \d+ SÉRIE 1$/), expect.stringMatching(/^ENTRADA NF-E \d+ SÉRIE 1 \(FAMÍLIA DE PREÇO\)$/)]);
       // Só os enviados foram gravados: o de PMC continua pendente; os aplicados não voltam.
       expect(await screen(client, id)).toMatchObject({ can_apply: true, done: null, applied: 2, discarded: 0 });
       expect((await screen(client, id)).items.map((row) => row.product_id)).toEqual([withPmc.id]);
@@ -1223,7 +1223,7 @@ describe('atualização de preços depois da entrada', () => {
       expect(overview).toMatchObject({ can_edit: true, network: { margin_percent: 30, reference_cost: 4 } });
       expect(overview.branches.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ margin_percent: 20, reference_cost: null, own: true });
       expect(overview.branches.find((row) => row.branch_id === a.branch2.id)).toMatchObject({ margin_percent: 30, reference_cost: 4, own: false });
-      expect(overview.history.map((row) => row.reason)).toEqual(['Filial mais barata', null]);
+      expect(overview.history.map((row) => row.reason)).toEqual(['FILIAL MAIS BARATA', null]);
       const id = await enter(client, prod, 1, 8);
       expect((await screen(client, id)).items[0]).toMatchObject({ margin_percent: 20, suggested_price: 10 });
       const family = (await client.query("SELECT app.create_product_group('price_family', $1) AS id", [`Família ${randomInt(1e9)}`])).rows[0].id;
@@ -1285,7 +1285,7 @@ describe('atualização de preços: preço específico de filial', () => {
       }
       expect((await client.query('SELECT app.price_exceptions($1) AS e', [close.id])).rows[0].e).toEqual([]);
       const closed = (await client.query('SELECT reason FROM product_price WHERE product_id = $1 AND branch_id = $2 AND price IS NULL', [close.id, a.branch1.id])).rows;
-      expect(closed).toEqual([{ reason: expect.stringMatching(/^Entrada NF-e \d+ série 1: preço específico encerrado$/) }]);
+      expect(closed).toEqual([{ reason: expect.stringMatching(/^ENTRADA NF-E \d+ SÉRIE 1: PREÇO ESPECÍFICO ENCERRADO$/) }]);
     });
   });
 });
@@ -1752,8 +1752,8 @@ describe('pesquisa de produto com agrupamento e estoque', () => {
       const { rows } = await client.query('SELECT * FROM app.search_products($1)', [name]);
       const found = rows.find((row) => row.id === prod.id);
       expect(found).toMatchObject({
-        department: `Dep ${name}`, category: `Cat ${name}`, subcategory: `Sub ${name}`,
-        price_family: `Família ${name}`, pricing_group: `Preço ${name}`, commission_group: `Comissão ${name}`, stock: '2.000',
+        department: `Dep ${name}`.toUpperCase(), category: `Cat ${name}`.toUpperCase(), subcategory: `Sub ${name}`.toUpperCase(),
+        price_family: `Família ${name}`.toUpperCase(), pricing_group: `Preço ${name}`.toUpperCase(), commission_group: `Comissão ${name}`.toUpperCase(), stock: '2.000',
       });
 
       // Quem vê produtos mas não vê estoque: a coluna vem vazia.
@@ -1816,7 +1816,7 @@ describe('conferência pela quantidade da nota e em grupo', () => {
       const result = await byInvoice(client, [id]);
       expect(result).toMatchObject({ group: null, invoices: [{ id, status: 'done', divergent: 0 }] });
       expect(await lastCounts(client, id)).toEqual([{ item_number: 1, counted: 24, expected: 24 }]);
-      expect(await checkin(client, id)).toMatchObject({ status: 'done', by_invoice: true, grouped: false, counted_by: 'Gerente lançamento' });
+      expect(await checkin(client, id)).toMatchObject({ status: 'done', by_invoice: true, grouped: false, counted_by: 'GERENTE LANÇAMENTO' });
       const audit = (await client.query("SELECT detail FROM purchase_invoice_audit WHERE invoice_id = $1 AND kind = 'checkin_counted'", [id])).rows;
       expect(audit).toEqual([{ detail: { attempt: 1, status: 'done', divergent_items: 0, by_invoice: true } }]);
       // Conferência terminada não muda; nota com produto sem ligação não entra.
@@ -1860,7 +1860,7 @@ describe('conferência pela quantidade da nota e em grupo', () => {
       expect(await checkin(client, id)).toMatchObject({ status: 'divergent', by_invoice: true });
       expect(await finish(client, [id], [{ item_id: it.id, stock_quantity: 24 }])).toMatchObject({ status: 'done', attempt: 2 });
       expect(await lastCounts(client, id)).toEqual([{ item_number: 1, counted: 24, expected: 24 }]);
-      expect(await checkin(client, id)).toMatchObject({ status: 'done', by_invoice: true, counted_by: 'Gerente lançamento' });
+      expect(await checkin(client, id)).toMatchObject({ status: 'done', by_invoice: true, counted_by: 'GERENTE LANÇAMENTO' });
       // Terminada: nem sugere nem finaliza de novo.
       await expectCode(client, () => suggest(client, [id]), 'FA630');
       await expectCode(client, () => finish(client, [id], [{ item_id: it.id, stock_quantity: 24 }]), 'FA630');

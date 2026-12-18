@@ -211,7 +211,7 @@ describe('configuração fiscal contra o banco real', () => {
       .expect(201);
     const id = (created.body as Json).id as string;
     expect(((await list()).operations as Json[]).find((o) => o.id === id)).toMatchObject({
-      name, direction: 'exit', kind: 'other', generates_finance: true, moves_stock: true, cfops: ['5949'] });
+      name: name.toUpperCase(), direction: 'exit', kind: 'other', generates_finance: true, moves_stock: true, cfops: ['5949'] });
 
     expect(codeOf(await call('put', `/admin/fiscal/operations/${id}`).send({ name, kind: 'other', cfops: ['1949'] }).expect(422))).toBe('FA325');
     expect(codeOf(await call('put', `/admin/fiscal/operations/${id}`).send({ name, kind: 'other', cfops: ['5102'] }).expect(409))).toBe('FA326');

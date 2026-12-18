@@ -135,8 +135,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador venda ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente venda ${tag()}`, 'Gerente');
+  operator = await person(`Operador venda ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente venda ${tag()}`, 'GERENTE');
   session = uuidV7();
   const opened = await push(a.terminal1, [['cash_session_open', {
     id: session, operator_id: operator.id, opened_at: new Date().toISOString(), opening_float: 150,
@@ -250,7 +250,7 @@ describe('turno e venda', () => {
     expect(await alertsOf(released.id)).toEqual([]);
     const item = (await ownerPool.query('SELECT id FROM sale_item WHERE sale_id = $1', [released.id])).rows[0];
     const release = (await ownerPool.query('SELECT * FROM supervisor_release WHERE reference_id = $1', [item.id])).rows[0];
-    expect(release).toMatchObject({ action: 'sales.discount', requested_by: operator.id, released_by: manager.id, reason: 'Cliente fiel' });
+    expect(release).toMatchObject({ action: 'sales.discount', requested_by: operator.id, released_by: manager.id, reason: 'CLIENTE FIEL' });
     expect([Number(release.value), Number(release.requester_limit), Number(release.releaser_limit)]).toEqual([8, 0, 10]);
 
     // Acima do limite do Gerente, ou liberado pelo próprio operador: alerta.
@@ -639,7 +639,7 @@ describe('venda com PBM', () => {
     const again = await asWorker(async (client) => (await client.query('SELECT * FROM app.pbm_claim_reversals(100)')).rows);
     expect(again.map((row) => row.id)).not.toContain(mine.id);
     expect(await asWorker(async (client) => (await client.query('SELECT app.pbm_reversal_result($1, true, NULL) AS s', [mine.id])).rows[0].s)).toBe('done');
-    expect(await statusOf(id)).toEqual({ status: 'undone', undo_reason: 'Venda cancelada: estorno no programa' });
+    expect(await statusOf(id)).toEqual({ status: 'undone', undo_reason: 'VENDA CANCELADA: ESTORNO NO PROGRAMA' });
     // Repetido: já está feito; feito não volta.
     expect(await asWorker(async (client) => (await client.query('SELECT app.pbm_reversal_result($1, false, $2) AS s', [mine.id, 'x'])).rows[0].s)).toBe('done');
     await expect(ownerPool.query("UPDATE pbm_reversal SET status = 'pending', done_at = NULL WHERE id = $1", [mine.id])).rejects.toSatisfy(hasCode('FA816'));

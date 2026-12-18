@@ -331,7 +331,7 @@ export function TemplateEditor({
                 {current.type === "text" && (
                   <label className={look.wide}>
                     Texto
-                    <input value={current.text ?? ""} maxLength={200} onChange={(event) => change(selected, { text: event.target.value })} />
+                    <input data-keep-case value={current.text ?? ""} maxLength={200} onChange={(event) => change(selected, { text: event.target.value })} />
                   </label>
                 )}
                 {current.type === "field" && (
@@ -346,11 +346,11 @@ export function TemplateEditor({
                     </label>
                     <label>
                       Texto antes
-                      <input value={current.prefix ?? ""} maxLength={30} onChange={(event) => change(selected, { prefix: event.target.value })} />
+                      <input data-keep-case value={current.prefix ?? ""} maxLength={30} onChange={(event) => change(selected, { prefix: event.target.value })} />
                     </label>
                     <label>
                       Texto depois
-                      <input value={current.suffix ?? ""} maxLength={30} onChange={(event) => change(selected, { suffix: event.target.value })} />
+                      <input data-keep-case value={current.suffix ?? ""} maxLength={30} onChange={(event) => change(selected, { suffix: event.target.value })} />
                     </label>
                   </>
                 )}

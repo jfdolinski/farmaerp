@@ -96,13 +96,13 @@ describe('motor de regras contra o banco real', () => {
   describe('simulador', () => {
     it('mostra o seed: comissão pela subcategoria e cashback pela família', async () => {
       const { product, rules } = await simulate(SEED_BARCODE);
-      expect(product.display_name).toContain('Dipirona');
+      expect(product.display_name).toContain('DIPIRONA');
       expect(rules.map((row) => row.type_code)).toHaveLength(4);
       expect(rules.map((row) => row.type_code)).toEqual(
         expect.arrayContaining(['cashback', 'commission', 'cost_tolerance', 'max_discount']),
       );
-      expect(rules.find((row) => row.type_code === 'commission')).toMatchObject({ level: 'subcategory', target_name: 'Comprimidos', value: '3.0000' });
-      expect(rules.find((row) => row.type_code === 'cashback')).toMatchObject({ level: 'price_family', target_name: 'Dipironas' });
+      expect(rules.find((row) => row.type_code === 'commission')).toMatchObject({ level: 'subcategory', target_name: 'COMPRIMIDOS', value: '3.0000' });
+      expect(rules.find((row) => row.type_code === 'cashback')).toMatchObject({ level: 'price_family', target_name: 'DIPIRONAS' });
     });
 
     it('produto novo, sem regra própria, cai no padrão da loja', async () => {
@@ -146,7 +146,7 @@ describe('motor de regras contra o banco real', () => {
       expect(active.map((row) => row.id)).toContain(fresh);
       expect(active.map((row) => row.id)).not.toContain(old);
       const history = (await call('get', '/admin/rules?historico=1').expect(200)).body as Json[];
-      expect(history.find((row) => row.id === old)).toMatchObject({ state: 'ended', reason: 'Inicial', author: 'Administrador' });
+      expect(history.find((row) => row.id === old)).toMatchObject({ state: 'ended', reason: 'INICIAL', author: 'ADMINISTRADOR' });
     });
 
     it('encerrar tira a regra da resolução', async () => {
@@ -182,7 +182,7 @@ describe('motor de regras contra o banco real', () => {
     it('opções trazem os tipos e os fabricantes usados na rede', async () => {
       const options = (await call('get', '/admin/rule-options').expect(200)).body as { types: Json[]; manufacturers: Json[] };
       expect(options.types).toHaveLength(4);
-      expect(options.manufacturers.map((row) => row.name)).toContain('Laboratório Demonstração');
+      expect(options.manufacturers.map((row) => row.name)).toContain('LABORATÓRIO DEMONSTRAÇÃO');
     });
   });
 

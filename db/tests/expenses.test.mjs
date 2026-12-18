@@ -28,7 +28,7 @@ const expectCode = async (client, call, code) => {
 };
 const typeId = (name) => types.find((t) => t.name === name).id;
 const data = (changes = {}) => ({
-  branch: a.branch1.id, type: typeId('Aluguel'), supplier: supplier.id, description: 'Aluguel da loja', document: 'REC-10',
+  branch: a.branch1.id, type: typeId('ALUGUEL'), supplier: supplier.id, description: 'Aluguel da loja', document: 'REC-10',
   competence: month, amount: 3000, installments: [{ dueDate: dayOffset(10), amount: 3000 }], ...changes,
 });
 const create = (client, changes) =>
@@ -71,8 +71,8 @@ afterAll(closePools);
 describe('tipos de despesa', () => {
   it('o grupo nasce com a lista inicial e o Gerente com as permissões', async () => {
     expect(types.map((t) => t.name).sort((x, y) => x.localeCompare(y, 'pt'))).toEqual([
-      'Água', 'Aluguel', 'Contador', 'Energia', 'Frete', 'Impostos e taxas', 'Internet e telefone', 'Manutenção', 'Marketing',
-      'Material de uso', 'Outras', 'Salários e encargos']);
+      'ÁGUA', 'ALUGUEL', 'CONTADOR', 'ENERGIA', 'FRETE', 'IMPOSTOS E TAXAS', 'INTERNET E TELEFONE', 'MANUTENÇÃO', 'MARKETING',
+      'MATERIAL DE USO', 'OUTRAS', 'SALÁRIOS E ENCARGOS']);
     const { rows } = await ownerPool.query(
       `SELECT p.code FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
         WHERE rp.role_id = $1 AND rp.deleted_at IS NULL AND p.code LIKE 'expenses.%' ORDER BY p.code`, [a.managerRole.id]);
@@ -83,19 +83,19 @@ describe('tipos de despesa', () => {
     await asUser(a.admin.id, async (client) => {
       const save = (id, d) => client.query('SELECT app.save_expense_type($1, $2::jsonb) AS id', [id, JSON.stringify(d)]).then((r) => r.rows[0].id);
       const id = await save(null, { name: '  Seguro   da loja ' });
-      expect((await client.query('SELECT name, is_active FROM expense_type WHERE id = $1', [id])).rows[0]).toEqual({ name: 'Seguro da loja', is_active: true });
+      expect((await client.query('SELECT name, is_active FROM expense_type WHERE id = $1', [id])).rows[0]).toEqual({ name: 'SEGURO DA LOJA', is_active: true });
       await expectCode(client, () => save(null, { name: 'ALUGUEL' }), 'FA270');
       await expectCode(client, () => save(id, { name: 'energia' }), 'FA270');
       await expectCode(client, () => save(null, { name: '' }), 'FA271');
       await expectCode(client, () => save(null, { name: 'x'.repeat(61) }), 'FA271');
       await expectCode(client, () => save(id, { name: 'Seguro', isActive: 'não' }), 'FA271');
       await save(id, { name: 'Seguro', isActive: false });
-      expect((await client.query('SELECT name, is_active FROM expense_type WHERE id = $1', [id])).rows[0]).toEqual({ name: 'Seguro', is_active: false });
+      expect((await client.query('SELECT name, is_active FROM expense_type WHERE id = $1', [id])).rows[0]).toEqual({ name: 'SEGURO', is_active: false });
       // Tipo desativado não recebe despesa nova.
       await expectCode(client, () => create(client, { type: id }), 'FA265');
       const options = (await client.query('SELECT app.expense_options() AS x')).rows[0].x;
       expect(options.can_configure).toBe(true);
-      expect(options.types.find((t) => t.id === id)).toMatchObject({ name: 'Seguro', is_active: false, expenses: 0 });
+      expect(options.types.find((t) => t.id === id)).toMatchObject({ name: 'SEGURO', is_active: false, expenses: 0 });
       expect(options.suppliers.map((s) => s.id)).toEqual([supplier.id]);
       expect(options.branches.map((x) => x.id).sort()).toEqual([a.branch1.id, a.branch2.id, a.branchFree.id].sort());
     });
@@ -108,7 +108,7 @@ describe('tipos de despesa', () => {
     });
     // Tipo de outro grupo não é alterado.
     await asUser(b.admin.id, async (client) => {
-      await expectCode(client, () => client.query('SELECT app.save_expense_type($1, $2::jsonb)', [typeId('Aluguel'), JSON.stringify({ name: 'Outro' })]), 'FA006');
+      await expectCode(client, () => client.query('SELECT app.save_expense_type($1, $2::jsonb)', [typeId('ALUGUEL'), JSON.stringify({ name: 'Outro' })]), 'FA006');
     });
     await asUser(a.noBranchUser.id, async (client) => {
       await expectCode(client, () => client.query('SELECT app.expense_options()'), 'FA002');
@@ -130,13 +130,13 @@ describe('lançamento', () => {
       const result = await list(client);
       expect(result.month).toBe(month);
       const row = result.rows.find((r) => r.id === id);
-      expect(row).toMatchObject({ type_name: 'Aluguel', supplier_name: 'IMOBILIARIA DO TESTE LTDA', amount: 3000, paid: 0, balance: 3000,
+      expect(row).toMatchObject({ type_name: 'ALUGUEL', supplier_name: 'IMOBILIARIA DO TESTE LTDA', amount: 3000, paid: 0, balance: 3000,
         status: 'open', next_due: dayOffset(10), overdue: false, can_manage: true, document_number: 'REC-10', competence: `${month}-01` });
       expect(row.titles).toHaveLength(1);
       expect(row.allocations).toEqual([{ branch_id: a.branch1.id, branch_name: a.branch1.name, percent: 100, amount: 3000 }]);
       // No contas a pagar, com a origem.
       const payable = (await payables(client)).rows.find((r) => r.id === title.id);
-      expect(payable).toMatchObject({ expense_id: id, expense_type: 'Aluguel', expense_description: 'Aluguel da loja', invoice_id: null,
+      expect(payable).toMatchObject({ expense_id: id, expense_type: 'ALUGUEL', expense_description: 'ALUGUEL DA LOJA', invoice_id: null,
         invoice_number: null, supplier_name: 'IMOBILIARIA DO TESTE LTDA', amount: 3000, balance: 3000, can_pay: false });
     });
   });
@@ -197,7 +197,7 @@ describe('rateio', () => {
   it('o resumo por filial usa o rateio e respeita as filiais que a pessoa vê', async () => {
     await asUser(a.admin.id, async (client) => {
       const base = await list(client);
-      const shared = await create(client, { type: typeId('Energia'), amount: 1000, installments: [{ dueDate: dayOffset(5), amount: 1000 }],
+      const shared = await create(client, { type: typeId('ENERGIA'), amount: 1000, installments: [{ dueDate: dayOffset(5), amount: 1000 }],
         allocations: [{ branch: a.branch1.id, percent: 70 }, { branch: a.branch2.id, percent: 30 }] });
       const own = await create(client, { amount: 500, installments: [{ dueDate: dayOffset(5), amount: 500 }] });
       const all = await list(client);
@@ -206,16 +206,16 @@ describe('rateio', () => {
       const typeAmount = (result, name) => result.by_type.find((x) => x.name === name)?.amount ?? 0;
       expect(branchAmount(all, a.branch1) - branchAmount(base, a.branch1)).toBe(1200);
       expect(branchAmount(all, a.branch2) - branchAmount(base, a.branch2)).toBe(300);
-      expect(typeAmount(all, 'Energia') - typeAmount(base, 'Energia')).toBe(1000);
-      expect(typeAmount(all, 'Aluguel') - typeAmount(base, 'Aluguel')).toBe(500);
+      expect(typeAmount(all, 'ENERGIA') - typeAmount(base, 'ENERGIA')).toBe(1000);
+      expect(typeAmount(all, 'ALUGUEL') - typeAmount(base, 'ALUGUEL')).toBe(500);
       // Filtro pela filial 2: só a despesa rateada, com a parte dela.
       const second = await list(client, { branch: a.branch2.id });
       expect(second.rows.map((r) => r.id)).toContain(shared);
       expect(second.rows.map((r) => r.id)).not.toContain(own);
       expect(second.by_branch.map((x) => x.branch_id)).toEqual([a.branch2.id]);
-      expect(typeAmount(second, 'Energia') - typeAmount(await list(client, { branch: a.branch2.id, type: typeId('Aluguel') }), 'Energia')).toBeGreaterThanOrEqual(300);
-      expect((await list(client, { type: typeId('Energia') })).rows.map((r) => r.id)).toContain(shared);
-      expect((await list(client, { type: typeId('Energia') })).rows.map((r) => r.id)).not.toContain(own);
+      expect(typeAmount(second, 'ENERGIA') - typeAmount(await list(client, { branch: a.branch2.id, type: typeId('ALUGUEL') }), 'ENERGIA')).toBeGreaterThanOrEqual(300);
+      expect((await list(client, { type: typeId('ENERGIA') })).rows.map((r) => r.id)).toContain(shared);
+      expect((await list(client, { type: typeId('ENERGIA') })).rows.map((r) => r.id)).not.toContain(own);
       expect((await list(client, { supplier: a.branch1.id })).rows).toEqual([]);
       expect((await list(client, { month: '2020-01' })).rows).toEqual([]);
       await expectCode(client, () => list(client, { month: '2020-1' }), 'FA005');
@@ -238,7 +238,7 @@ describe('rateio', () => {
       await client.query('BEGIN');
       const id = (await client.query(
         `INSERT INTO expense (economic_group_id, branch_id, type_id, supplier_id, competence, amount)
-         VALUES ($1, $2, $3, $4, $5, 100) RETURNING id`, [a.group.id, a.branch1.id, typeId('Outras'), supplier.id, `${month}-01`])).rows[0].id;
+         VALUES ($1, $2, $3, $4, $5, 100) RETURNING id`, [a.group.id, a.branch1.id, typeId('OUTRAS'), supplier.id, `${month}-01`])).rows[0].id;
       await client.query('INSERT INTO expense_allocation (economic_group_id, expense_id, branch_id, percent, amount) VALUES ($1, $2, $3, 90, 90)', [a.group.id, id, a.branch1.id]);
       await client.query('SAVEPOINT s');
       await expect(client.query('SET CONSTRAINTS ALL IMMEDIATE')).rejects.toSatisfy(hasCode('FA266'));
@@ -300,14 +300,14 @@ describe('cancelamento', () => {
       await cancel('Lançada em duplicidade');
       await immediate(client);
       expect((await client.query('SELECT status, cancel_reason, cancelled_by FROM expense WHERE id = $1', [id])).rows[0])
-        .toEqual({ status: 'cancelled', cancel_reason: 'Lançada em duplicidade', cancelled_by: clerk.id });
+        .toEqual({ status: 'cancelled', cancel_reason: 'LANÇADA EM DUPLICIDADE', cancelled_by: clerk.id });
       expect((await titles(client, id))[0].deleted_at).not.toBeNull();
       expect((await payables(client, { status: 'all' })).rows.map((r) => r.id)).not.toContain(title.id);
       expect(await ownerQueryKinds(client, id)).toEqual(['created', 'cancelled']);
       // Sai da lista padrão e dos totais; aparece em "canceladas".
       expect((await list(client)).rows.map((r) => r.id)).not.toContain(id);
       const cancelled = await list(client, { status: 'cancelled' });
-      expect(cancelled.rows.find((r) => r.id === id)).toMatchObject({ status: 'cancelled', balance: 0, cancel_reason: 'Lançada em duplicidade' });
+      expect(cancelled.rows.find((r) => r.id === id)).toMatchObject({ status: 'cancelled', balance: 0, cancel_reason: 'LANÇADA EM DUPLICIDADE' });
       expect(cancelled.total).toBe(0);
       await expectCode(client, () => cancel('De novo, por engano'), 'FA269');
     });

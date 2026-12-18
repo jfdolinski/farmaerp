@@ -72,7 +72,7 @@ describe('fornecedores contra o banco real', () => {
     const masked = `${raw.slice(0, 2)}.${raw.slice(2, 5)}.${raw.slice(5, 8)}/${raw.slice(8, 12)}-${raw.slice(12)}`;
     const id = await create({ cnpj: masked, legalName: 'Medicamentos Integração Ltda', state: 'SP', stateRegistration: '110.042.490.114' });
     const detail = (await call('get', `/admin/suppliers/${id}`).expect(200)).body as Json;
-    expect(detail).toMatchObject({ cnpj: raw, legal_name: 'Medicamentos Integração Ltda', state: 'SP', state_registration: '110042490114', products: [] });
+    expect(detail).toMatchObject({ cnpj: raw, legal_name: 'MEDICAMENTOS INTEGRAÇÃO LTDA', state: 'SP', state_registration: '110042490114', products: [] });
     const found = (await call('get', `/admin/suppliers?q=${raw.slice(0, 8)}`).expect(200)).body as Json[];
     expect(found.map((row) => row.id)).toContain(id);
   });
@@ -150,7 +150,7 @@ describe('fornecedores contra o banco real', () => {
     const note = ((await call('post', '/admin/purchase-requests').send({ branchId: BRANCH, kind: 'note', productId: DIPIRONA, note: 'Acabou no balcão' }).expect(201)).body as Json).id as string;
     let list = (await call('get', `/admin/purchase-requests?branch=${BRANCH}&kind=note&status=open`).expect(200)).body as Json;
     expect(list).toMatchObject({ canRequest: true, canManage: true });
-    expect((list.requests as Json[]).find((row) => row.id === note)).toMatchObject({ kind: 'note', status: 'open', productId: DIPIRONA, note: 'Acabou no balcão' });
+    expect((list.requests as Json[]).find((row) => row.id === note)).toMatchObject({ kind: 'note', status: 'open', productId: DIPIRONA, note: 'ACABOU NO BALCÃO' });
     const suggestion = (await call('get', `/admin/purchase-suggestion?branch=${BRANCH}`).expect(200)).body as Json;
     const flagged = [...(suggestion.products as Json[]), ...(suggestion.noted as Json[])].find((row) => row.id === DIPIRONA) as Json;
     expect(flagged.notes).toBeGreaterThanOrEqual(1);
@@ -191,7 +191,7 @@ describe('fornecedores contra o banco real', () => {
     expect(onProduct).toMatchObject({ supplier_id: id, supplier_code: code });
     expect(Number(onProduct.effective_fraction)).toBe(20);
     const onSupplier = ((await call('get', `/admin/suppliers/${id}`).expect(200)).body as Json).products as Json[];
-    expect(onSupplier).toEqual([expect.objectContaining({ id: relation, product_id: DIPIRONA, product_name: expect.stringContaining('Dipirona') })]);
+    expect(onSupplier).toEqual([expect.objectContaining({ id: relation, product_id: DIPIRONA, product_name: expect.stringContaining('DIPIRONA') })]);
     expect(codeOf(await call('post', `/admin/products/${DIPIRONA}/suppliers`).send({ supplierId: id, supplierCode: code }).expect(409))).toBe('FA925');
 
     await call('patch', `/admin/product-suppliers/${relation}`).send({ fractionQuantity: null }).expect(200);

@@ -85,10 +85,10 @@ afterAll(closePools);
 describe('produtos para a etiqueta', () => {
   it('busca avulsa devolve os campos da etiqueta com o preço da filial', async () => {
     await asUser(a.admin.id, async (client) => {
-      const name = `Dipirona etiqueta ${tag()}`;
+      const name = `Dipirona etiqueta ${tag()}`.toUpperCase();
       const p = await product(client, name, 10);
       await client.query('SELECT app.set_product_price($1, $2, 12.5, NULL)', [p.id, a.branch2.id]);
-      const byName = await pull(client, a.branch1.id, { source: 'search', query: name.toUpperCase() });
+      const byName = await pull(client, a.branch1.id, { source: 'search', query: name });
       expect(byName.truncated).toBe(false);
       expect(byName.items).toHaveLength(1);
       expect(byName.items[0]).toMatchObject({ product_id: p.id, name, barcode: p.barcode, discount_name: null });
@@ -113,14 +113,14 @@ describe('produtos para a etiqueta', () => {
   it('escolhe o desconto de menor preço final e informa quantidade mínima e validade', async () => {
     await asUser(a.admin.id, async (client) => {
       const p = await product(client, `Desconto etiqueta ${tag()}`, 20);
-      await rule(client, { name: 'Dez por cento', productLookup: p.code, percent: 10 });
+      await rule(client, { name: 'DEZ POR CENTO', productLookup: p.code, percent: 10 });
       let item = (await pull(client, a.branch1.id, { source: 'ids', ids: [p.id] })).items[0];
-      expect(item.discount_name).toBe('Dez por cento');
+      expect(item.discount_name).toBe('DEZ POR CENTO');
       expect(item.data).toMatchObject({ 'product.price': 20, 'discount.price': 18, 'discount.percent': 10, 'discount.min_quantity': 1, 'discount.valid_until': null });
       // Leve 3 pague 2 dá 13,33 por unidade: ganha dos 10%.
-      await rule(client, { name: 'Leve 3 pague 2', kind: 'buy_x_pay_y', productLookup: p.code, percent: undefined, buyQuantity: 3, payQuantity: 2 });
+      await rule(client, { name: 'LEVE 3 PAGUE 2', kind: 'buy_x_pay_y', productLookup: p.code, percent: undefined, buyQuantity: 3, payQuantity: 2 });
       item = (await pull(client, a.branch1.id, { source: 'ids', ids: [p.id] })).items[0];
-      expect(item.discount_name).toBe('Leve 3 pague 2');
+      expect(item.discount_name).toBe('LEVE 3 PAGUE 2');
       expect(item.data).toMatchObject({ 'discount.price': 13.33, 'discount.percent': 33.35, 'discount.min_quantity': 3 });
       // Promoção com preço fixo menor ainda, com validade: a etiqueta mostra o último dia.
       const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
@@ -129,7 +129,7 @@ describe('produtos para a etiqueta', () => {
       ])])).rows[0].r;
       expect(created).toEqual({ created: 1, errors: [] });
       item = (await pull(client, a.branch1.id, { source: 'ids', ids: [p.id] })).items[0];
-      expect(item.discount_name).toBe('Oferta da semana');
+      expect(item.discount_name).toBe('OFERTA DA SEMANA');
       expect(item.data).toMatchObject({ 'discount.price': 9.9, 'discount.percent': 50.5, 'discount.min_quantity': 1, 'discount.valid_until': '2099-03-10' });
       // Desconto só de outra filial não entra.
       const q = await product(client, `Só filial ${tag()}`, 10);

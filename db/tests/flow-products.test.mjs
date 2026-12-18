@@ -123,12 +123,12 @@ describe('lista de produtos para o Flow', () => {
     const [full, branchPrice] = rows;
     expect(full).toEqual({
       code: p.full.code, barcode: p.full.barcode, name: p.full.name, price: '12.90', list_price: '15.00', unit: 'CX',
-      category: p.departmentName, stock: '50', manufacturer: expect.stringMatching(/^Fabricante /), active_ingredient: 'Dipirona monoidratada',
+      category: p.departmentName, stock: '50', manufacturer: expect.stringMatching(/^FABRICANTE /), active_ingredient: 'DIPIRONA MONOIDRATADA',
       updated_at: expect.any(Date), previous_price: null,
     });
     expect(branchPrice).toEqual({
       code: p.branchPrice.code, barcode: p.branchPrice.barcode, name: p.branchPrice.name, price: '8.50', list_price: null, unit: 'UN',
-      category: null, stock: '0', manufacturer: 'Fabricante próprio', active_ingredient: null,
+      category: null, stock: '0', manufacturer: 'FABRICANTE PRÓPRIO', active_ingredient: null,
       // Exceção da filial 1 (8,50) depois do preço da rede (10,00).
       updated_at: expect.any(Date), previous_price: '10.00',
     });

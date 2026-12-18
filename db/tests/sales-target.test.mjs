@@ -117,10 +117,10 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [user.id, await roleOf(role), a.branch1.id]);
     return user;
   };
-  operator = await person(`Operador meta ${tag()}`, 'Operador de caixa');
-  seller = await person(`Vendedora meta ${tag()}`, 'Operador de caixa');
-  other = await person(`Vendedor meta ${tag()}`, 'Operador de caixa');
-  manager = await person(`Gerente meta ${tag()}`, 'Gerente');
+  operator = await person(`Operador meta ${tag()}`, 'OPERADOR DE CAIXA');
+  seller = await person(`Vendedora meta ${tag()}`, 'OPERADOR DE CAIXA');
+  other = await person(`Vendedor meta ${tag()}`, 'OPERADOR DE CAIXA');
+  manager = await person(`Gerente meta ${tag()}`, 'GERENTE');
 
   maker = `Fabricante Meta ${tag()}`;
   const product = async (extra = {}) => {
@@ -299,7 +299,7 @@ describe('meta de cupons', () => {
     const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
     const noon = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(yesterday)}T12:30:00-03:00`);
     await applied([['sale', sale([[plain.id, 100]], seller.id, noon)]]);
-    const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0].id;
+    const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0].id;
     const weekHours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, closed: false, open: '08:00', close: '22:00' }));
     await call(a.admin, 'SELECT app.save_schedule_setting($1, $2::jsonb)', [a.branch1.id, JSON.stringify({ weekHours, couponCapacity: [{ roleId: role, perHour: 10 }] })]);
     await setTarget(a.admin, { kind: 'coupons', m: month(), amount: 600 });

@@ -45,7 +45,7 @@ describe('vendedor padrão do terminal', () => {
     await asUser(a.admin.id, async (client) => {
       await set(client, a.terminal1.id, seller.id);
       expect(await fixedOf(client, a.terminal1.id)).toEqual({
-        fixed_seller_id: seller.id, fixed_seller_name: `${seller.code} · Balconista Fictícia`,
+        fixed_seller_id: seller.id, fixed_seller_name: `${seller.code} · BALCONISTA FICTÍCIA`,
       });
       await set(client, a.terminal1.id, manager.id);
       expect((await fixedOf(client, a.terminal1.id)).fixed_seller_id).toBe(manager.id);
@@ -120,7 +120,7 @@ describe('vendedor padrão do terminal', () => {
       expect(at(a.branch1.id)).not.toContain(a.oneBranchUser.id);
       expect(at(a.branch2.id)).not.toContain(seller.id);
       expect(o.find((row) => row.user_id === seller.id)).toEqual({
-        branch_id: a.branch1.id, user_id: seller.id, code: Number(seller.code), name: 'Balconista Fictícia',
+        branch_id: a.branch1.id, user_id: seller.id, code: Number(seller.code), name: 'BALCONISTA FICTÍCIA',
       });
       expect(o.some((row) => row.branch_id === b.branch1.id)).toBe(false);
     });

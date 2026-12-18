@@ -69,7 +69,7 @@ async function deliverySale(payments, delivery = {}) {
     items: [{ id: uuidV7(), line: 1, product_id: product.id, quantity: 1, unit_price: total, discount: 0, total }],
     payments: payments.map(([method, amount]) => ({ id: uuidV7(), method, amount })), subtotal: total, discount_total: 0, total,
   };
-  expect(codes(await push(a.terminal1, [['sale', sale], ['sale_delivery', { sale_id: sale.id, address: 'Rua das Flores, 10', ...delivery }]])))
+  expect(codes(await push(a.terminal1, [['sale', sale], ['sale_delivery', { sale_id: sale.id, address: 'RUA DAS FLORES, 10', ...delivery }]])))
     .toEqual([['applied', null], ['applied', null]]);
   return { saleId: sale.id, id: (await ownerPool.query('SELECT id FROM sale_delivery WHERE sale_id = $1', [sale.id])).rows[0].id };
 }
@@ -104,7 +104,7 @@ beforeAll(async () => {
   });
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [operator.id, role.id]);
   session = uuidV7();
   expect(codes(await push(a.terminal1, [['cash_session_open', { id: session, operator_id: operator.id, opened_at: iso(), opening_float: 200 }]])))
@@ -120,7 +120,7 @@ describe('envio com o pagamento completo', () => {
     });
     const [claimed] = (await asWorker(async (c) => (await c.query('SELECT * FROM app.flow_delivery_claim(100)')).rows)).filter((r) => r.out_id === d.id);
     expect(claimed.out_payload).toMatchObject({
-      paid: false, amount_to_collect: '30.00', mode: 'express', fee: '6.50', reference: 'Portão azul',
+      paid: false, amount_to_collect: '30.00', mode: 'express', fee: '6.50', reference: 'PORTÃO AZUL',
       payment: {
         on_delivery: true, change_for: '50.00', change_out: '30.00',
         methods: [{ method: 'cash', amount: '20.00' }, { method: 'credit_card', amount: '10.00' }],
@@ -316,27 +316,27 @@ describe('romaneio e entregador', () => {
     await markSent(d.id);
     const t0 = new Date(Date.now() - 10 * 60_000);
     expect(await status(d.id, 'assigned', t0, { code: '  R-12 ', driver: 'Carlos Lima ' })).toBe(true);
-    expect(await row(d.id)).toMatchObject({ flow_status: 'assigned', route_code: 'R-12', driver_name: 'Carlos Lima' });
+    expect(await row(d.id)).toMatchObject({ flow_status: 'assigned', route_code: 'R-12', driver_name: 'CARLOS LIMA' });
     const t1 = new Date(t0.getTime() + 60_000);
     expect(await status(d.id, 'out_for_delivery', t1)).toBe(true);
-    expect(await row(d.id)).toMatchObject({ flow_status: 'out_for_delivery', route_code: 'R-12', driver_name: 'Carlos Lima' });
+    expect(await row(d.id)).toMatchObject({ flow_status: 'out_for_delivery', route_code: 'R-12', driver_name: 'CARLOS LIMA' });
     // Só o entregador trocou.
     expect(await status(d.id, 'out_for_delivery', new Date(t1.getTime() + 1000), { driver: 'Ana' })).toBe(true);
-    expect(await row(d.id)).toMatchObject({ route_code: 'R-12', driver_name: 'Ana' });
+    expect(await row(d.id)).toMatchObject({ route_code: 'R-12', driver_name: 'ANA' });
     // Aviso mais antigo: nada muda, nem o romaneio.
     expect(await status(d.id, 'assigned', t0, { code: 'R-99', driver: 'Zé' })).toBe(true);
-    expect(await row(d.id)).toMatchObject({ flow_status: 'out_for_delivery', route_code: 'R-12', driver_name: 'Ana' });
+    expect(await row(d.id)).toMatchObject({ flow_status: 'out_for_delivery', route_code: 'R-12', driver_name: 'ANA' });
     // Em branco vale como não informado.
     expect(await status(d.id, 'delivered', new Date(), { code: '   ', driver: null })).toBe(true);
-    expect(await row(d.id)).toMatchObject({ flow_status: 'delivered', route_code: 'R-12', driver_name: 'Ana' });
+    expect(await row(d.id)).toMatchObject({ flow_status: 'delivered', route_code: 'R-12', driver_name: 'ANA' });
 
     // O caixa e a retaguarda mostram.
     const listed = (await asTerminal(a.terminal1, async (c) => (await c.query('SELECT app.pdv_deliveries() AS r')).rows[0].r)).deliveries
       .find((x) => x.id === d.id);
-    expect(listed).toMatchObject({ route_code: 'R-12', driver_name: 'Ana', flow_status: 'delivered' });
+    expect(listed).toMatchObject({ route_code: 'R-12', driver_name: 'ANA', flow_status: 'delivered' });
     await ownerPool.query("UPDATE sale_delivery SET notice_error = 'HTTP 503' WHERE id = $1", [d.id]);
     const detail = await asUser(a.admin, async (c) => (await c.query('SELECT app.sale_delivery_detail($1) AS r', [d.saleId])).rows[0].r);
-    expect(detail).toMatchObject({ route_code: 'R-12', driver_name: 'Ana', accepted_sent_at: null, finished_sent_at: null, notice_error: 'HTTP 503' });
+    expect(detail).toMatchObject({ route_code: 'R-12', driver_name: 'ANA', accepted_sent_at: null, finished_sent_at: null, notice_error: 'HTTP 503' });
   });
 
   it('romaneio fora do formato é recusado; entrega de outra filial ou fora do Flow não é achada', async () => {

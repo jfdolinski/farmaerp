@@ -7686,5 +7686,13 @@
       "label_print_label_count_check",
       "label_print_items_check"
     ]
+  },
+  "FA358": {
+    "message": "O código de barras precisa ter só números, com até 13 dígitos.",
+    "action": "Digite só os números do código de barras (até 13). Códigos menores são completados com zeros à esquerda.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

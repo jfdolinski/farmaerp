@@ -63,13 +63,13 @@ describe('importação de produtos por planilha', () => {
     expect(result).toEqual({ applied: true, total: 1, created: 1, updated: 0, unchanged: 0, failed: 0, errors: [] });
     const product = await productOf(legacy);
     expect(product).toMatchObject({
-      display_name: 'Sabonete Teste 90 g', own_manufacturer: 'Fábrica Fictícia', department, barcodes: [code], internal: false,
+      display_name: 'SABONETE TESTE 90 G', own_manufacturer: 'FÁBRICA FICTÍCIA', department: department.toUpperCase(), barcodes: [code], internal: false,
       price: 5, pricing: { margin: 50, cost: 2.5 },
     });
     // O código do Suri é o da sequência, não o da planilha.
     expect(String(product.code)).not.toBe(legacy);
     // O departamento novo vem com a categoria e a subcategoria "Geral".
-    expect(await count('product_category', `name = 'Geral'`)).toBe(2);
+    expect(await count('product_category', `name = 'GERAL'`)).toBe(2);
   });
 
   it('a mesma planilha de novo não muda nada; a corrigida atualiza só o que veio preenchido', async () => {
@@ -89,20 +89,21 @@ describe('importação de produtos por planilha', () => {
       .toMatchObject({ created: 0, updated: 1, unchanged: 0 });
     const after = await productOf(legacy);
     expect(after).toMatchObject({
-      id: before.id, code: before.code, display_name: 'Xampu Teste', own_manufacturer: 'Marca Um', department: 'Higiene',
+      id: before.id, code: before.code, display_name: 'XAMPU TESTE', own_manufacturer: 'MARCA UM', department: 'HIGIENE',
       price: 18.9, pricing: { margin: 33.33, cost: 10 },
     });
     expect([...after.barcodes].sort()).toEqual([code, second].sort());
     // Muda a descrição e o departamento; no mesmo departamento a subcategoria não muda.
     await run(a.admin, [{ legacy_code: legacy, name: 'Xampu Teste 200 ml', department: 'Perfumes finos' }]);
-    expect(await productOf(legacy)).toMatchObject({ display_name: 'Xampu Teste 200 ml', department: 'Perfumes finos' });
+    expect(await productOf(legacy)).toMatchObject({ display_name: 'XAMPU TESTE 200 ML', department: 'PERFUMES FINOS' });
     expect(await run(a.admin, [{ legacy_code: legacy, department: 'PERFUMES FINOS' }])).toMatchObject({ unchanged: 1 });
   });
 
-  it('sem código de barras entra com o código anterior como código interno; preço sai do custo e do markup', async () => {
+  it('sem código de barras entra com o código do produto como código interno; preço sai do custo e do markup', async () => {
     const legacy = `C${tag()}`;
     await run(a.admin, [{ legacy_code: legacy, name: 'Serviço de aplicação', cost: '8', markup: '25' }]);
-    expect(await productOf(legacy)).toMatchObject({ barcodes: [legacy], internal: true, price: 10, pricing: { margin: 20, cost: 8 }, department: null });
+    const created = await productOf(legacy);
+    expect(created).toMatchObject({ barcodes: [String(created.code).padStart(13, '0')], internal: true, price: 10, pricing: { margin: 20, cost: 8 }, department: null });
     // Sem markup, a margem sai do custo e do preço.
     const other = `C${tag()}`;
     await run(a.admin, [{ legacy_code: other, name: 'Outro serviço', cost: '6', price: '8' }]);
@@ -151,10 +152,10 @@ describe('importação de produtos por planilha', () => {
     const legacy = `F${tag()}`;
     await expect(run(a.viewer, [{ legacy_code: legacy, name: 'Sem permissão' }])).rejects.toSatisfy(hasCode('FA002'));
     await expect(run(a.admin, [])).rejects.toSatisfy(hasCode('FA005'));
-    await run(a.admin, [{ legacy_code: legacy, name: 'Do grupo A' }]);
-    expect(await run(b.admin, [{ legacy_code: legacy, name: 'Do grupo B' }])).toMatchObject({ created: 1 });
-    expect((await productOf(legacy)).display_name).toBe('Do grupo A');
-    expect((await productOf(legacy, b.group.id)).display_name).toBe('Do grupo B');
+    await run(a.admin, [{ legacy_code: legacy, name: 'DO GRUPO A' }]);
+    expect(await run(b.admin, [{ legacy_code: legacy, name: 'DO GRUPO B' }])).toMatchObject({ created: 1 });
+    expect((await productOf(legacy)).display_name).toBe('DO GRUPO A');
+    expect((await productOf(legacy, b.group.id)).display_name).toBe('DO GRUPO B');
   });
 
   it('planilha de outro sistema: código de barras próprio vira código interno e markup negativo é aceito', async () => {
@@ -179,7 +180,7 @@ describe('importação de produtos por planilha', () => {
     ]);
     const product = await productOf(`N${t}1`);
     expect(product).toMatchObject({ internal: true, price: 7.99, pricing: { margin: 0, cost: 10.65 } });
-    expect([...product.barcodes].sort()).toEqual([own, second].sort());
+    expect([...product.barcodes].sort()).toEqual([own.padStart(13, '0'), second].sort());
     // De novo: nada muda.
     expect(await run(a.admin, [
       { legacy_code: `N${t}1`, barcode: own, name: `Produto código próprio ${t}`, cost: '10.65', markup: '-24.98', price: '7.99' },

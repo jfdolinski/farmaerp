@@ -344,7 +344,7 @@ export function CreateProductForm({
           <>
             <label>
               Código de barras principal
-              <input name="barcode" required maxLength={30} defaultValue={barcode} />
+              <input name="barcode" required maxLength={13} inputMode="numeric" pattern="[0-9]{1,13}" title="Só números, até 13 dígitos" defaultValue={barcode} />
             </label>
             <label className={styles.check}>
               <input type="checkbox" name="barcodeIsInternal" />
@@ -572,7 +572,7 @@ function AddBarcodeRow({ productId, channels }: { productId: string; channels: C
   return (
     <tr>
       <td>
-        <input form={form} name="code" required maxLength={30} size={16} placeholder="Novo código" aria-label="Novo código de barras" />
+        <input form={form} name="code" required maxLength={13} inputMode="numeric" pattern="[0-9]{1,13}" title="Só números, até 13 dígitos" size={16} placeholder="Novo código" aria-label="Novo código de barras" />
       </td>
       <td>—</td>
       <td>

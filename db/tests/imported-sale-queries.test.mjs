@@ -112,7 +112,7 @@ describe('vendas importadas na retaguarda', () => {
     const all = await asUser(a.admin, 'SELECT number, customer_id FROM app.list_imported_sales($1)', [branchId]);
     expect(all.map((r) => r.number)).toEqual([canceled, anonymous, first, second].map((n) => String(n.number)));
     expect(all[1].customer_id).toBeNull();
-    expect(rows[1]).toMatchObject({ customer_name: 'Maria Teste', model: '65', series: 2, item_count: 1 });
+    expect(rows[1]).toMatchObject({ customer_name: 'MARIA TESTE', model: '65', series: 2, item_count: 1 });
     const day = (iso) => new Date(new Date(iso).getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
     const window = await asUser(a.admin, 'SELECT number FROM app.list_imported_sales(NULL, $1::date, $2::date, $3)', [day(first.emitted_at), day(first.emitted_at), customerId]);
     expect(window.map((r) => r.number)).toEqual([String(first.number)]);
@@ -123,9 +123,9 @@ describe('vendas importadas na retaguarda', () => {
   it('detalhe com itens (código do sistema anterior) e pagamentos; XML só para quem vê a venda', async () => {
     const detail = (await asUser(a.admin, 'SELECT app.imported_sale_detail($1) AS d', [saleId]))[0].d;
     expect(detail).toMatchObject({
-      access_key: first.access_key, number: first.number, series: 2, model: '65', total: 20, customer_name: 'Maria Teste',
+      access_key: first.access_key, number: first.number, series: 2, model: '65', total: 20, customer_name: 'MARIA TESTE',
       file_name: 'vendas.zip', canceled_at: null,
-      items: [{ line: 1, legacy_code: legacy, product_name: 'Vitamina C', quantity: 1, total: 20, cfop: '5102' }],
+      items: [{ line: 1, legacy_code: legacy, product_name: 'VITAMINA C', quantity: 1, total: 20, cfop: '5102' }],
       payments: [{ method: '17', amount: 20 }],
     });
     expect(detail).not.toHaveProperty('xml');
@@ -143,6 +143,6 @@ describe('histórico do cliente', () => {
       expect.objectContaining({ sale_id: saleId, code: `NFC-e 2/${first.number}`, imported: true, total: 20, items: 1, branch_name: expect.any(String) }),
       expect.objectContaining({ code: `NFC-e 2/${second.number}`, imported: true, total: 40 }),
     ]);
-    expect(history.recurring).toEqual([expect.objectContaining({ name: 'Vitamina C', purchases: 2, quantity: 3 })]);
+    expect(history.recurring).toEqual([expect.objectContaining({ name: 'VITAMINA C', purchases: 2, quantity: 3 })]);
   });
 });

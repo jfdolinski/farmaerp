@@ -139,7 +139,7 @@ describe('NF-e de transferência entre filiais', () => {
         gtin: prod.code, ncm: '30049099', unit: 'UN', quantityMilli: 3000, unitPriceCents: 1000, grossCents: 3000,
         tax: expect.objectContaining({ cfop: '5152', icms_csosn: '102', pis_cst: '49', cofins_cst: '49' }),
       })]);
-      expect(prepared.input.additionalInfo).toContain('Reposição da loja');
+      expect(prepared.input.additionalInfo).toContain('REPOSIÇÃO DA LOJA');
     });
   });
 
@@ -162,10 +162,10 @@ describe('NF-e de transferência entre filiais', () => {
       const changed = await prepare(client, await transfer(client, other, { quantity: 1 }));
       expect(changed.input.items[0].tax.cfop).toBe('5151');
       // A natureza da operação e a finalidade vêm da operação do cadastro que tem o CFOP.
-      await saveOperation(client, op.id, { name: 'Transferência entre lojas', kind: 'transfer', purpose: 3 });
-      expect((await prepare(client, await transfer(client, other, { quantity: 1 }))).input).toMatchObject({ operation: 'Transferência entre lojas', purpose: 3 });
+      await saveOperation(client, op.id, { name: 'TRANSFERÊNCIA ENTRE LOJAS', kind: 'transfer', purpose: 3 });
+      expect((await prepare(client, await transfer(client, other, { quantity: 1 }))).input).toMatchObject({ operation: 'TRANSFERÊNCIA ENTRE LOJAS', purpose: 3 });
       // Operação inativa: valem os padrões de sempre.
-      await saveOperation(client, op.id, { name: 'Transferência entre lojas', kind: 'transfer', isActive: false });
+      await saveOperation(client, op.id, { name: 'TRANSFERÊNCIA ENTRE LOJAS', kind: 'transfer', isActive: false });
       expect((await prepare(client, await transfer(client, other, { quantity: 1 }))).input).toMatchObject({ operation: 'TRANSFERENCIA DE MERCADORIA', purpose: 1 });
     });
   });

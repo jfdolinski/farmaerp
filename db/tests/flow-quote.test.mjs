@@ -107,7 +107,7 @@ beforeAll(async () => {
   otherGroupBarcode = (await newProduct(b.group, b.admin, 10)).barcode;
   operator = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Operador ${tag()}`])).rows[0];
   await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [operator.id, a.branch1.id]);
-  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'Operador de caixa'", [a.group.id])).rows[0];
+  const role = (await ownerPool.query("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'OPERADOR DE CAIXA'", [a.group.id])).rows[0];
   await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [operator.id, role.id, a.branch1.id]);
 });
 afterAll(closePools);
@@ -124,8 +124,8 @@ describe('pedido do Flow vira orçamento', () => {
     const saved = await row(result.id);
     expect(saved).toMatchObject({
       source: 'flow', external_id: data.id, terminal_id: null, seller_id: null, card_number: null, status: 'open',
-      branch_id: a.branch1.id, fulfillment: 'delivery', delivery_address: 'Rua das Flores, 10 - Centro', prepaid: true,
-      customer_note: 'Portão azul', contact_name: 'Cliente do Flow', contact_phone: '41999990000', code: result.code,
+      branch_id: a.branch1.id, fulfillment: 'delivery', delivery_address: 'RUA DAS FLORES, 10 - CENTRO', prepaid: true,
+      customer_note: 'PORTÃO AZUL', contact_name: 'CLIENTE DO FLOW', contact_phone: '41999990000', code: result.code,
     });
     expect([saved.subtotal, saved.discount_total, saved.total].map(Number)).toEqual([24.5, 2, 22.5]);
     expect(Number(saved.number)).toBe(Number(result.code.slice(1)));
@@ -140,7 +140,7 @@ describe('pedido do Flow vira orçamento', () => {
     expect(sp(saved.expires_at)).not.toBe(sp(saved.quoted_at));
     const customer = (await ownerPool.query('SELECT * FROM customer WHERE id = $1', [saved.customer_id])).rows[0];
     expect(customer).toMatchObject({
-      economic_group_id: a.group.id, person_type: 'individual', document: data.customer.document, name: 'Cliente do Flow',
+      economic_group_id: a.group.id, person_type: 'individual', document: data.customer.document, name: 'CLIENTE DO FLOW',
       phone: null, email: 'cliente@exemplo.com',
     });
     // O telefone do pedido entra na lista do cliente, sem virar principal (o campo da ficha fica vazio).
@@ -166,7 +166,7 @@ describe('pedido do Flow vira orçamento', () => {
 
   it('documento inválido ou sem nome: fica só o contato; CNPJ vira empresa', async () => {
     const invalid = await create(order({ customer: { document: '12345678900', name: 'Sem cadastro', phone: '4133334444' } }));
-    expect(await row(invalid.id)).toMatchObject({ customer_id: null, contact_name: 'Sem cadastro', contact_phone: '4133334444' });
+    expect(await row(invalid.id)).toMatchObject({ customer_id: null, contact_name: 'SEM CADASTRO', contact_phone: '4133334444' });
     const nameless = await create(order({ customer: { document: cpf() } }));
     expect(await row(nameless.id)).toMatchObject({ customer_id: null, contact_name: null });
     const noCustomer = await create(order({ customer: undefined }));
@@ -285,20 +285,20 @@ describe('pedido do Flow no caixa', () => {
     const found = await lookup(` ${created.code.toLowerCase()} `);
     expect(found).toMatchObject({
       id: created.id, code: created.code, seller_id: null, card_number: null, source: 'flow', fulfillment: 'delivery',
-      delivery_address: 'Rua A, 1', prepaid: true, customer_note: 'Troco para 50', contact_name: 'Cliente do Flow',
+      delivery_address: 'RUA A, 1', prepaid: true, customer_note: 'TROCO PARA 50', contact_name: 'CLIENTE DO FLOW',
       contact_phone: '41999990000',
     });
     expect(found.items).toEqual([{ line: 1, product_id: product.id, quantity: 2, unit_price: 10, discount: 2, total: 18, release: null, zero_stock_release: null }]);
     await expect(lookup(created.code, a.terminal2)).rejects.toSatisfy(hasCode('FA885'));
     const list = (await asTerminal(async (c) => (await c.query('SELECT app.pdv_open_quotes() AS l')).rows[0].l));
     expect(list.find((q) => q.id === created.id)).toMatchObject({
-      code: created.code, seller_name: null, customer_name: 'Cliente do Flow', source: 'flow', fulfillment: 'delivery', prepaid: true, item_count: 1,
+      code: created.code, seller_name: null, customer_name: 'CLIENTE DO FLOW', source: 'flow', fulfillment: 'delivery', prepaid: true, item_count: 1,
     });
     const nameless = await create(order({ customer: { name: 'Só contato', document: '1' } }));
     expect(list.find((q) => q.id === nameless.id)).toBeUndefined();
     await separate(nameless.id);
     const relisted = (await asTerminal(async (c) => (await c.query('SELECT app.pdv_open_quotes() AS l')).rows[0].l));
-    expect(relisted.find((q) => q.id === nameless.id)).toMatchObject({ customer_name: 'Só contato', source: 'flow' });
+    expect(relisted.find((q) => q.id === nameless.id)).toMatchObject({ customer_name: 'SÓ CONTATO', source: 'flow' });
     // Do PDV continua com a origem pdv.
     const pdvQuote = relisted.find((q) => q.source === 'pdv');
     if (pdvQuote) expect(pdvQuote.code).toMatch(/^O/);
@@ -348,11 +348,11 @@ describe('pedido do Flow no caixa', () => {
     const created = await create(order({ fulfillment: 'delivery', delivery_address: 'Rua B, 2' }));
     const listed = await asUser(a.admin, async (c) => (await c.query('SELECT * FROM app.list_quotes($1, NULL, NULL, NULL)', [a.branch1.id])).rows);
     expect(listed.find((r) => r.id === created.id)).toMatchObject({
-      code: created.code, terminal_name: null, seller_name: null, customer_name: 'Cliente do Flow', source: 'flow', fulfillment: 'delivery', status: 'open',
+      code: created.code, terminal_name: null, seller_name: null, customer_name: 'CLIENTE DO FLOW', source: 'flow', fulfillment: 'delivery', status: 'open',
     });
     const detail = await asUser(a.admin, async (c) => (await c.query('SELECT app.quote_detail($1) AS d', [created.id])).rows[0].d);
     expect(detail).toMatchObject({
-      source: 'flow', external_id: (await row(created.id)).external_id, fulfillment: 'delivery', delivery_address: 'Rua B, 2',
+      source: 'flow', external_id: (await row(created.id)).external_id, fulfillment: 'delivery', delivery_address: 'RUA B, 2',
       prepaid: false, contact_phone: '41999990000', terminal_name: null, seller_name: null,
       items: [expect.objectContaining({ product_id: product.id, quantity: 2 })],
     });

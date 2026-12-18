@@ -103,8 +103,8 @@ beforeAll(async () => {
     await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, NULL)', [user.id, role.id]);
     return user;
   };
-  operator = await person('Operador de caixa');
-  clerk = await person('Balconista');
+  operator = await person('OPERADOR DE CAIXA');
+  clerk = await person('BALCONISTA');
   session = uuidV7();
   await push([['cash_session_open', { id: session, operator_id: operator.id, opened_at: iso(), opening_float: 100 }]]);
 });

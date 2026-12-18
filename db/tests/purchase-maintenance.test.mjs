@@ -151,7 +151,7 @@ describe('cancelar nota', () => {
       const { rows: [row] } = await client.query(
         'SELECT status, cancelled_by, cancel_reason, cancelled_at FROM purchase_invoice WHERE id = $1', [id],
       );
-      expect(row).toEqual({ status: 'cancelled', cancelled_by: a.admin.id, cancel_reason: 'Mercadoria não chegou', cancelled_at: null });
+      expect(row).toEqual({ status: 'cancelled', cancelled_by: a.admin.id, cancel_reason: 'MERCADORIA NÃO CHEGOU', cancelled_at: null });
       const { rows: events } = await client.query(
         'SELECT kind, reason FROM v_purchase_invoice_event WHERE invoice_id = $1 ORDER BY created_at, id', [id],
       );
@@ -162,7 +162,7 @@ describe('cancelar nota', () => {
         'SELECT quantity, reason FROM v_stock_movement WHERE purchase_invoice_item_id = $1 ORDER BY id', [it.id],
       );
       expect(movements.map((m) => m.quantity)).toEqual(['20.000', '-20.000']);
-      expect(movements[1].reason).toMatch(/^Nota \d+ cancelada: Mercadoria não chegou$/);
+      expect(movements[1].reason).toMatch(/^NOTA \d+ CANCELADA: MERCADORIA NÃO CHEGOU$/);
 
       // Cancelada não se cancela, não se lança, não se estorna, não se descarta, não se altera e não entra de novo.
       await expectCode(client, () => cancel(client, id), 'FA764');
@@ -291,7 +291,7 @@ describe('alterar fracionamento da nota lançada', () => {
         'SELECT quantity, reason FROM v_stock_movement WHERE purchase_invoice_item_id = $1 ORDER BY id', [it.id],
       );
       expect(movements.map((m) => m.quantity)).toEqual(['20.000', '-10.000']);
-      expect(movements[1].reason).toMatch(/fracionamento de 10\.000 para 5 \(Caixa com 5 unidades\)$/);
+      expect(movements[1].reason).toMatch(/FRACIONAMENTO DE 10\.000 PARA 5 \(CAIXA COM 5 UNIDADES\)$/);
       expect((await audit(client, id))[0]).toMatchObject({
         kind: 'fraction_changed',
         detail: { item_number: 1, from: 10, to: 5, stock_from: 20, stock_to: 10, cost_from: 1.5, cost_to: 3, reason: 'Caixa com 5 unidades' },
