@@ -504,6 +504,27 @@ describe('produtos contra o banco real', () => {
       expect(events[0]).toMatchObject({ new_status: 'blocked', reason: 'Falta', author: 'Administrador' });
     });
 
+    it('a rede muda quem segue a rede, e "network" faz a filial voltar a seguir', async () => {
+      const { id } = await newProduct();
+      await call('post', `/admin/products/${id}/status`)
+        .send({ branchIds: [BRANCH_CENTRO], status: 'on_order', reason: 'Só por encomenda' })
+        .expect(200);
+      await call('post', `/admin/products/${id}/status`)
+        .send({ network: true, status: 'blocked', reason: 'Falta na rede' })
+        .expect(200);
+      const product = await detail(id);
+      expect(product.network_status).toBe('blocked');
+      const rowOf = (branch: string) => (product.grid as Json[]).find((row) => row.branch_id === branch) as Json;
+      expect(rowOf(BRANCH_CENTRO)).toMatchObject({ status: 'on_order', follows_network: false });
+      expect(rowOf(BRANCH_SUL)).toMatchObject({ status: 'blocked', follows_network: true });
+      expect((product.status_events as Json[])[0]).toMatchObject({ network: true, branch_name: null, new_status: 'blocked' });
+
+      await call('post', `/admin/products/${id}/status`)
+        .send({ branchIds: [BRANCH_CENTRO], status: 'network', reason: 'Volta ao padrão' })
+        .expect(200);
+      expect(await statusOf(id, BRANCH_CENTRO)).toBe('blocked');
+    });
+
     it('sem filial é recusado', async () => {
       const { id } = await newProduct();
       const response = await call('post', `/admin/products/${id}/status`)

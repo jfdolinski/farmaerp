@@ -1120,6 +1120,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira os produtos e as quantidades (de 1 a 999 por produto) e tente de novo.',
     retryable: false,
   ),
+  'FA358': ErrorCatalogEntry(
+    code: 'FA358',
+    message: 'Este produto está inativo na rede.',
+    action: 'Use a opção de reativar, que pede sua senha.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

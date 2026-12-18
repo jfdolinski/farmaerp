@@ -198,6 +198,8 @@ export async function setStatus(
   const result = await apiFetch(`/admin/products/${id}/status`, {
     method: "POST",
     body: {
+      // Linha da rede marcada: muda o status padrão (e as filiais que seguem a rede).
+      network: form.get("network") === "true",
       branchIds: form.getAll("branchIds").map(String),
       status: text(form, "status"),
       reason: optional(form, "reason"),
@@ -216,6 +218,7 @@ export async function reactivateProduct(
   const result = await apiFetch(`/admin/products/${id}/reactivate`, {
     method: "POST",
     body: {
+      network: form.get("network") === "true",
       branchIds: form.getAll("branchIds").map(String),
       status: text(form, "status"),
       reason: optional(form, "reason"),
