@@ -25,6 +25,8 @@ void main() {
     await open(tester);
     final answer = await requestExit(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    // A janela termina de fechar.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(await answer, AppExitResponse.cancel);
     expect(find.byKey(const Key('exit-ask')), findsNothing);
@@ -42,6 +44,8 @@ void main() {
     await open(tester);
     final answer = await requestExit(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    // A janela termina de fechar.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(await answer, AppExitResponse.cancel);
     expect(find.byKey(const Key('exit-ask')), findsNothing);
