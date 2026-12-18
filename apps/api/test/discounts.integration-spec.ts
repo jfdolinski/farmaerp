@@ -126,6 +126,18 @@ describe('descontos automáticos contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/customer-groups/${group}/delete`).expect(404))).toBe('FA006');
   });
 
+  it('consulta de preços: acha o produto pelo código de barras e recusa pedido incompleto', async () => {
+    const barcode = await newProduct();
+    const lookup = async (branch: string, code: string) => (await call('get', `/admin/price-lookup?branch=${branch}&code=${code}`).expect(200)).body as Json;
+    const before = await lookup(BRANCH_CENTRO, barcode);
+    expect(before).toMatchObject({ found: true, barcode });
+    expect(await lookup(BRANCH_CENTRO, '0000000000000')).toEqual({ found: false });
+    expect(codeOf(await call('get', `/admin/price-lookup?branch=${BRANCH_CENTRO}`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', `/admin/price-lookup?code=${barcode}`).expect(422))).toBeTruthy();
+    // O produto novo ainda não tem preço: o cálculo com desconto é testado no banco.
+    expect(before.price).toBeNull();
+  });
+
   it('novo desconto por produto: acha pelo código de barras e grava a lista de uma vez, com o erro na linha', async () => {
     const barcode = await newProduct();
     const found = (await call('get', `/admin/discount-rules/product?codigo=${barcode}`).expect(200)).body as Json;
