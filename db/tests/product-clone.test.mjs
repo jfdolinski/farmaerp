@@ -190,10 +190,12 @@ describe('clonar o produto', () => {
     expect(await all('SELECT branch_id, margin_percent, reference_cost FROM product_pricing WHERE product_id = $1', [result.id]))
       .toEqual([{ branch_id: null, margin_percent: '30.00', reference_cost: null }]);
 
-    // Regras: só a em vigor; desconto do produto sim, cupom não.
+    // Regras: só a em vigor. Desconto nenhum vem (nem o do produto, nem o cupom).
     expect(await all('SELECT value FROM product_rule WHERE product_id = $1', [result.id])).toEqual([{ value: '15.0000' }]);
-    expect(await all('SELECT name, kind FROM discount_rule WHERE product_id = $1', [result.id]))
-      .toEqual([{ name: 'DESCONTO DO PRODUTO', kind: 'product' }]);
+    expect(await all('SELECT name, kind FROM discount_rule WHERE product_id = $1', [result.id])).toEqual([]);
+    // O desconto continua no produto de origem.
+    expect((await one('SELECT count(*)::int AS n FROM discount_rule WHERE product_id = $1 AND deleted_at IS NULL', [source.id])).n)
+      .toBeGreaterThan(0);
 
     // Tributação própria e lote por filial.
     expect((await one('SELECT count(*)::int AS n FROM product_tax_rule WHERE product_id = $1', [result.id])).n).toBe(1);

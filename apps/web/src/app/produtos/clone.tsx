@@ -59,8 +59,8 @@ function CloneForm({
         </label>
       </div>
       <p className={styles.hint}>
-        Copia todo o cadastro, a tributação, os preços e as regras do produto. Não copia os códigos de barras, os
-        códigos de fornecedor, o número do MS, o estoque nem o histórico. Sem código de barras, o produto novo
+        Copia todo o cadastro, a tributação, os preços e as regras do produto. Não copia os descontos, os códigos
+        de barras, os códigos de fornecedor, o número do MS, o estoque nem o histórico. Sem código de barras, o produto novo
         recebe um código interno.
       </p>
       <div className={styles.inline}>
