@@ -108,6 +108,14 @@ describe('importação de produtos por planilha', () => {
     const other = `C${tag()}`;
     await run(a.admin, [{ legacy_code: other, name: 'Outro serviço', cost: '6', price: '8' }]);
     expect((await productOf(other)).pricing).toEqual({ margin: 25, cost: 6 });
+    // Markup que não bate com o preço: vale o preço (custo 10, preço 20 dá 50%, e não os 30% do markup).
+    const mismatch = `C${tag()}`;
+    await run(a.admin, [{ legacy_code: mismatch, name: 'Markup diferente', cost: '10', markup: '42.86', price: '20' }]);
+    expect((await productOf(mismatch)).pricing).toEqual({ margin: 50, cost: 10 });
+    // Venda abaixo do custo: margem zero.
+    const below = `C${tag()}`;
+    await run(a.admin, [{ legacy_code: below, name: 'Abaixo do custo', cost: '10', markup: '-20', price: '8' }]);
+    expect((await productOf(below)).pricing).toEqual({ margin: 0, cost: 10 });
   });
 
   it('linha com erro fica de fora com o motivo, e as outras entram', async () => {
@@ -174,7 +182,7 @@ describe('importação de produtos por planilha', () => {
     ]);
     expect(result).toMatchObject({ created: 3, updated: 1, failed: 3 });
     expect(await productOf(`N${t}5`)).toMatchObject({ price: null });
-    expect(await productOf(`N${t}6`)).toMatchObject({ price: 92.74, pricing: { margin: 0, cost: 69.04 } });
+    expect(await productOf(`N${t}6`)).toMatchObject({ price: 92.74, pricing: { margin: 25.56, cost: 69.04 } });
     expect(result.errors.map((e) => [e.line, e.sqlstate, e.detail])).toEqual([
       [4, 'FA532', 'Preço de custo'], [5, 'FA532', 'Preço de venda'], [6, 'FA532', 'Margem de lucro (markup)'],
     ]);
