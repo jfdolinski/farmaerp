@@ -82,6 +82,13 @@
   background: var(--subtle);
 }
 
+/* Item da nota sem produto ligado: realce em vermelho até ser resolvido. */
+.deviceUnlinked {
+  border: 1px solid var(--danger);
+  border-left-width: 4px;
+  background: var(--danger-bg);
+}
+
 .codeInput {
   width: 16ch;
   font-size: 1.125rem;

@@ -448,7 +448,10 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
           <section className={styles.card}>
             <h2>Itens</h2>
             {invoice.items.map((item) => (
-              <div key={item.id} className={styles.device}>
+              <div
+                key={item.id}
+                className={item.product_id ? styles.device : `${styles.device} ${styles.deviceUnlinked}`}
+              >
                 <div className={styles.inline}>
                   <strong>
                     {item.item_number}. {item.description}
