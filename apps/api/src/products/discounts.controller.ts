@@ -245,6 +245,21 @@ export class DiscountsController {
     });
   }
 
+  /**
+   * Consulta de preços: o preço vigente do produto lido, para uma venda à vista e sem cliente na filial.
+   * O banco confere a permissão e calcula com as mesmas regras de desconto da venda.
+   */
+  @Get('price-lookup')
+  async priceLookup(@Query('branch') branch?: string, @Query('code') code?: string) {
+    const branchId = requireUuid(branch);
+    const text = typeof code === 'string' ? code.trim() : '';
+    if (text === '' || text.length > 60) throw new AppError('FA005');
+    const { rows } = await this.database.withContext((client) =>
+      client.query<{ result: unknown }>('SELECT app.price_lookup($1, $2) AS result', [branchId, text]),
+    );
+    return rows[0].result;
+  }
+
   @Get('customer-groups')
   groups() {
     return this.database.withContext(

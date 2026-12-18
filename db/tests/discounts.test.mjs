@@ -695,3 +695,55 @@ describe('grade de descontos (retaguarda)', () => {
     expect((await ownerPool.query('SELECT deleted_at FROM discount_rule WHERE id = $1', [foreign])).rows[0].deleted_at).toBeNull();
   });
 });
+
+describe('consulta de preços (à vista, sem cliente)', () => {
+  const lookup = (user, branch, code) =>
+    readAs(user, 'SELECT app.price_lookup($1, $2) AS r', [branch.id, code]).then((rows) => rows[0].r);
+
+  it('traz o preço da filial com os descontos que valem para dinheiro e sem cliente', async () => {
+    await ownerPool.query('UPDATE discount_rule SET deleted_at = now() WHERE economic_group_id = $1 AND deleted_at IS NULL', [a.group.id]);
+    const item = await product();
+    // Sem desconto: o preço de tabela, achado pelo código de barras com ou sem os zeros à esquerda.
+    expect(await lookup(a.admin, a.branch1, item.barcode)).toMatchObject({
+      found: true, barcode: item.barcode, price: 10, list_price: 10,
+    });
+    expect((await lookup(a.admin, a.branch1, `  ${item.barcode.replace(/^0+/, '')} `)).found).toBe(true);
+    expect(await lookup(a.admin, a.branch1, '0000000000000')).toEqual({ found: false });
+
+    await rule(a.admin, { level: 'product', productLookup: String(item.code), percent: 10, branchId: a.branch1.id });
+    await rule(a.admin, { kind: 'payment_method', paymentMethod: 'cash', percent: 5 });
+    // Não entram: outra forma de pagamento, grupo de cliente e cupom.
+    await rule(a.admin, { kind: 'payment_method', paymentMethod: 'pix', percent: 40 });
+    const group = await saveGroup(a.admin, null, `Consulta ${tag()}`);
+    await rule(a.admin, { kind: 'customer_group', customerGroupId: group, percent: 40 });
+    await rule(a.admin, { kind: 'coupon', coupon: `C${tag().toUpperCase()}`, percent: 40 });
+    // Leve 3 pague 2 não vale para uma unidade.
+    await rule(a.admin, { kind: 'buy_x_pay_y', level: 'product', productLookup: String(item.code), buyQuantity: 3, payQuantity: 2, stacking: 'exclusive', percent: null });
+
+    expect(await lookup(a.admin, a.branch1, item.barcode)).toMatchObject({ price: 8.5, list_price: 10 });
+    // Na outra filial a regra do produto não vale; o preço próprio da filial passa na frente do da rede.
+    expect(await lookup(a.admin, a.branch2, item.barcode)).toMatchObject({ price: 9.5, list_price: 10 });
+    await committed(a.admin, (client) => client.query('SELECT app.set_product_price($1, $2, 20, NULL)', [item.id, a.branch2.id]));
+    expect(await lookup(a.admin, a.branch2, item.barcode)).toMatchObject({ price: 19, list_price: 20 });
+  });
+
+  it('produto sem preço vem sem valor; sem permissão ou de outro grupo é recusado', async () => {
+    const noPrice = await committed(a.admin, async (client) => {
+      const { rows } = await client.query('SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Sem preço ${tag()}`, barcode: gtin() })]);
+      return (await client.query('SELECT code FROM product_barcode WHERE product_id = $1', [rows[0].id])).rows[0].code;
+    });
+    expect(await lookup(a.admin, a.branch1, noPrice)).toMatchObject({ found: true, price: null, list_price: null });
+    // Quem vende consulta na própria filial; fora dela, não.
+    expect((await lookup(operator, a.branch1, noPrice)).found).toBe(true);
+    await expect(lookup(operator, a.branch2, noPrice)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(lookup(a.noBranchUser, a.branch1, noPrice)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(lookup(b.admin, a.branch1, noPrice)).rejects.toSatisfy(hasCode('FA002'));
+    // A permissão própria basta, sem ver produtos nem vender.
+    const kiosk = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, `Consulta ${tag()}`])).rows[0];
+    await ownerPool.query('INSERT INTO user_branch (user_id, branch_id) VALUES ($1, $2)', [kiosk.id, a.branch1.id]);
+    const role = (await ownerPool.query('INSERT INTO role (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `CONSULTA ${tag()}`])).rows[0];
+    await ownerPool.query(`INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'prices.lookup'`, [role.id]);
+    await ownerPool.query('INSERT INTO user_role (user_id, role_id, branch_id) VALUES ($1, $2, $3)', [kiosk.id, role.id, a.branch1.id]);
+    expect((await lookup(kiosk, a.branch1, noPrice)).found).toBe(true);
+  });
+});
