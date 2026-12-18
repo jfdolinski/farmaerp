@@ -1,10 +1,11 @@
 -- Up Migration
 
 -- Margens gravadas erradas pela importação de produtos: quando a planilha trazia o markup do sistema
--- anterior, a margem saía do markup e não do preço de venda, e as duas coisas nem sempre batiam (o
--- preço da importação das NFC-e também muda o preço sem mexer na margem). A partir daqui:
+-- anterior, a margem saía do markup e não do preço de venda, e as duas coisas nem sempre batiam (e a
+-- importação das NFC-e mudava o preço sem mexer na margem). A partir daqui:
 --   * a importação grava a margem pelo preço de venda e o custo; o markup só calcula o preço quando a
 --     linha vem sem preço;
+--   * a importação das NFC-e, quando muda o preço da rede, recalcula a margem junto;
 --   * as margens em vigor (rede e filiais) são recalculadas uma vez pelo preço atual e o custo de
 --     referência. Margem é histórico: o recálculo grava uma linha nova, nada é apagado.
 -- O markup da tela sai da margem, então fica certo junto.
@@ -155,29 +156,101 @@ BEGIN
 END;
 $function$;
 
--- Recálculo: a última margem de cada produto na rede e em cada filial. Preço da filial é o preço
--- próprio dela, se tiver; senão, o da rede. Sem custo de referência ou sem preço, fica como está.
--- Venda abaixo do custo fica com margem zero (o cadastro não guarda margem negativa).
-INSERT INTO public.product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason, user_id)
-SELECT cur.economic_group_id, cur.product_id, cur.branch_id, calc.margin, cur.reference_cost,
-       'Recálculo da margem pelo preço atual', NULL
-  FROM (
-    SELECT DISTINCT ON (pp.product_id, pp.branch_id) pp.*
-      FROM public.product_pricing pp
-     WHERE pp.deleted_at IS NULL
-     ORDER BY pp.product_id, pp.branch_id, pp.created_at DESC, pp.id DESC
-  ) cur
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(
-             CASE WHEN cur.branch_id IS NOT NULL THEN (
-               SELECT pr.price FROM public.product_price pr
-                WHERE pr.product_id = cur.product_id AND pr.branch_id = cur.branch_id AND pr.deleted_at IS NULL
-                ORDER BY pr.created_at DESC, pr.id DESC LIMIT 1) END,
-             app.network_price(cur.product_id)) AS price
-  ) price
-  CROSS JOIN LATERAL (
-    SELECT LEAST(GREATEST(pg_catalog.round((price.price - cur.reference_cost) / price.price * 100, 2), 0), 99.99) AS margin
-  ) calc
- WHERE cur.reference_cost > 0
-   AND price.price > 0
-   AND cur.margin_percent IS DISTINCT FROM calc.margin;
+-- Recalcula a margem em vigor pelo preço atual: a última margem do produto na rede e em cada filial.
+-- Preço da filial é o preço próprio dela, se tiver; senão, o da rede. Sem custo de referência ou sem
+-- preço, fica como está. Venda abaixo do custo fica com margem zero (o cadastro não guarda margem
+-- negativa). Grava linha nova no histórico só onde a margem muda. Produto vazio: todos.
+CREATE FUNCTION app.refresh_product_margins(p_product_id uuid, p_reason text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  INSERT INTO public.product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason, user_id)
+  SELECT cur.economic_group_id, cur.product_id, cur.branch_id, calc.margin, cur.reference_cost, p_reason, NULL
+    FROM (
+      SELECT DISTINCT ON (pp.product_id, pp.branch_id) pp.*
+        FROM public.product_pricing pp
+       WHERE pp.deleted_at IS NULL AND (p_product_id IS NULL OR pp.product_id = p_product_id)
+       ORDER BY pp.product_id, pp.branch_id, pp.created_at DESC, pp.id DESC
+    ) cur
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(
+               CASE WHEN cur.branch_id IS NOT NULL THEN (
+                 SELECT pr.price FROM public.product_price pr
+                  WHERE pr.product_id = cur.product_id AND pr.branch_id = cur.branch_id AND pr.deleted_at IS NULL
+                  ORDER BY pr.created_at DESC, pr.id DESC LIMIT 1) END,
+               app.network_price(cur.product_id)) AS price
+    ) price
+    CROSS JOIN LATERAL (
+      SELECT LEAST(GREATEST(pg_catalog.round((price.price - cur.reference_cost) / price.price * 100, 2), 0), 99.99) AS margin
+    ) calc
+   WHERE cur.reference_cost > 0
+     AND price.price > 0
+     AND cur.margin_percent IS DISTINCT FROM calc.margin;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.refresh_product_margins(uuid, text) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION app.import_price_from_sale_item()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_sale public.imported_sale;
+  v_mark public.product_import_price_mark;
+  v_price numeric := pg_catalog.round(NEW.unit_price, 2);
+  v_current numeric;
+BEGIN
+  SELECT * INTO v_sale FROM public.imported_sale s WHERE s.id = NEW.imported_sale_id;
+  IF v_sale.model <> '65' OR v_price IS NULL OR v_price <= 0 THEN
+    RETURN NULL;
+  END IF;
+  SELECT * INTO v_mark FROM public.product_import_price_mark m
+   WHERE m.product_id = NEW.product_id AND m.branch_id IS NULL AND m.deleted_at IS NULL
+   FOR UPDATE;
+  IF v_mark.id IS NOT NULL AND v_mark.last_emitted_at >= v_sale.emitted_at THEN
+    RETURN NULL;
+  END IF;
+  IF v_mark.id IS NULL THEN
+    INSERT INTO public.product_import_price_mark (economic_group_id, product_id, branch_id, last_emitted_at, last_sale_id)
+    VALUES (v_sale.economic_group_id, NEW.product_id, NULL, v_sale.emitted_at, v_sale.id);
+  ELSE
+    UPDATE public.product_import_price_mark m SET last_emitted_at = v_sale.emitted_at, last_sale_id = v_sale.id WHERE m.id = v_mark.id;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.product_price pp
+     WHERE pp.product_id = NEW.product_id AND pp.branch_id IS NULL
+       AND pp.deleted_at IS NULL AND pp.imported_sale_id IS NULL
+       AND pg_catalog.upper(pp.reason) IS DISTINCT FROM 'IMPORTADO DA NOTA'
+       AND pp.created_at > v_sale.emitted_at
+  ) THEN
+    RETURN NULL;
+  END IF;
+  v_current := app.network_price(NEW.product_id);
+  IF v_current = v_price THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.product_price (economic_group_id, product_id, branch_id, price, reason, imported_sale_id)
+  VALUES (
+    v_sale.economic_group_id, NEW.product_id, NULL, v_price,
+    pg_catalog.format('NFC-e %s série %s de %s (%s)', v_sale.number, v_sale.series,
+      pg_catalog.to_char(v_sale.emitted_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'),
+      COALESCE('era R$ ' || pg_catalog.replace(pg_catalog.to_char(v_current, 'FM999999990.00'), '.', ','), 'sem preço')),
+    v_sale.id
+  );
+  -- A margem acompanha o preço novo (rede e filiais que usam o preço da rede).
+  PERFORM app.refresh_product_margins(NEW.product_id, 'Margem pelo preço da NFC-e importada');
+  RETURN NULL;
+END;
+$function$;
+
+
+-- Recálculo de todas as margens em vigor, uma vez.
+SELECT app.refresh_product_margins(NULL, 'Recálculo da margem pelo preço atual');

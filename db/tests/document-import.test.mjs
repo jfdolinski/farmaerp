@@ -333,6 +333,23 @@ describe('preço pelas NFC-e importadas', () => {
     expect(await history(product, branch)).toEqual([]);
   });
 
+  it('o preço da nota recalcula a margem da rede pelo custo de referência', async () => {
+    const legacy = `M${randomInt(1e6)}`;
+    expect(await importNote(priceNote('2026-03-01T10:00:00-03:00', 10, { code: legacy }))).toMatchObject({ result: 'imported' });
+    const product = (await ownerPool.query('SELECT id FROM product WHERE economic_group_id = $1 AND legacy_code = $2', [a.group.id, legacy])).rows[0].id;
+    await ownerPool.query(
+      "INSERT INTO product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason) VALUES ($1, $2, NULL, 40, 6, 'Cadastro')",
+      [a.group.id, product],
+    );
+    expect(await importNote(priceNote('2026-05-01T10:00:00-03:00', 15, { code: legacy }))).toMatchObject({ result: 'imported' });
+    const last = (await ownerPool.query(
+      `SELECT margin_percent, reference_cost, reason FROM product_pricing
+        WHERE product_id = $1 AND branch_id IS NULL AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`, [product],
+    )).rows[0];
+    // Custo 6 e preço 15: margem de 60%.
+    expect([Number(last.margin_percent), Number(last.reference_cost), last.reason]).toEqual([60, 6, 'MARGEM PELO PREÇO DA NFC-E IMPORTADA']);
+  });
+
   it('a rede segue a nota mais recente de qualquer filial; o preço específico da filial e o da rede mudado à mão ficam', async () => {
     const product = await productC();
     const branch = await branchOf(issuerCnpj);
