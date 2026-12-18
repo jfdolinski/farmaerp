@@ -95,7 +95,8 @@
       "purchase_invoice_summary_key",
       "service_invoice_access_key",
       "limit_type_code_key",
-      "role_limit_active_key"
+      "role_limit_active_key",
+      "product_network_status_product_active_key"
     ]
   },
   "FA009": {
@@ -509,7 +510,8 @@
       "task_routine_id_uuid_v7_check",
       "task_id_uuid_v7_check",
       "task_file_id_uuid_v7_check",
-      "credit_operation_id_uuid_v7_check"
+      "credit_operation_id_uuid_v7_check",
+      "product_network_status_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -1426,7 +1428,9 @@
     "dbConstraints": [
       "product_branch_status_status_check",
       "product_status_event_old_status_check",
-      "product_status_event_new_status_check"
+      "product_status_event_new_status_check",
+      "product_network_status_status_check",
+      "product_status_event_target_check"
     ]
   },
   "FA616": {
@@ -7408,8 +7412,7 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
-  }
-,
+  },
   "FA331": {
     "message": "O servidor de impressão da loja não imprimiu o comprovante.",
     "action": "A venda foi salva e o comprovante ficou em PDF. Confira se o computador das impressoras está ligado com o Suri Impressão aberto e use Reimprimir.",
@@ -7457,8 +7460,7 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
-  }
-,
+  },
   "FA337": {
     "message": "O Suri Impressão ainda não está disponível para baixar.",
     "action": "Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.",
@@ -7691,6 +7693,14 @@
     "message": "O código de barras precisa ter só números, com até 13 dígitos.",
     "action": "Digite só os números do código de barras (até 13). Códigos menores são completados com zeros à esquerda.",
     "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA359": {
+    "message": "Este produto está inativo na rede.",
+    "action": "Use a opção de reativar, que pede sua senha.",
+    "httpStatus": 409,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []

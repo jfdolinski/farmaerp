@@ -75,6 +75,8 @@ interface ProductDetail extends ProductValues {
   cloned_from_name: string | null;
   barcodes: BarcodeRow[];
   grid: BranchRow[];
+  /** Status padrão da rede (as filiais sem status próprio seguem este). */
+  network_status: string | null;
   pmc: PmcRow[];
   prices: PriceEvent[];
   status_events: StatusEvent[];
@@ -452,6 +454,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 pricing={pricing?.ok ? pricing.data : null}
                 canPrice={canPrice}
                 canStatus={can(user, "products.status")}
+                networkStatus={product.network_status}
                 usesPmc={product.uses_pmc ?? false}
                 averageCosts={
                   canSeeSuppliers
@@ -461,9 +464,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                     : null
                 }
               />
-              {can(user, "products.reactivate") && product.grid.some((row) => row.status === "inactive") && (
-                <ReactivateForm productId={product.id} grid={product.grid} />
-              )}
+              {can(user, "products.reactivate") &&
+                (product.network_status === "inactive" || product.grid.some((row) => row.status === "inactive")) && (
+                  <ReactivateForm productId={product.id} grid={product.grid} networkStatus={product.network_status} />
+                )}
               {priceHistory && !priceHistory.ok && <ErrorNotice error={priceHistory.error} />}
               {priceHistory?.ok && (
                 <PriceHistory rows={priceHistory.data} />
@@ -485,9 +489,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                       {product.status_events.map((event, index) => (
                         <tr key={index}>
                           <td>{dateText(event.created_at)}</td>
-                          <td>{event.branch_name}</td>
+                          <td>{event.network ? <strong>Rede</strong> : event.branch_name}</td>
                           <td>
                             {statusLabel(event.old_status)} → {statusLabel(event.new_status)}
+                            {event.follows_network && <small>Voltou a seguir a rede</small>}
                           </td>
                           <td>{event.reason}</td>
                           <td>{event.author}</td>

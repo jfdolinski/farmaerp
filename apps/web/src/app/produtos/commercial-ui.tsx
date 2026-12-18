@@ -26,6 +26,8 @@ export interface BranchRow {
   factory_price: string | null;
   sellable: boolean | null;
   notice: string | null;
+  /** Sem status próprio: a filial segue o status da rede. */
+  follows_network: boolean;
 }
 
 export interface PmcRow {
@@ -48,6 +50,10 @@ export interface PriceEvent {
 
 export interface StatusEvent {
   branch_name: string | null;
+  /** Mudança do status da rede (sem filial). */
+  network: boolean;
+  /** A filial passou a seguir o status da rede. */
+  follows_network: boolean;
   old_status: string;
   new_status: string;
   reason: string;
@@ -101,7 +107,16 @@ function useResetOnDone(done?: boolean, state?: unknown) {
   return form;
 }
 
-export function ReactivateForm({ productId, grid }: { productId: string; grid: BranchRow[] }) {
+export function ReactivateForm({
+  productId,
+  grid,
+  networkStatus,
+}: {
+  productId: string;
+  grid: BranchRow[];
+  /** Status padrão da rede: inativo, a rede aparece para reativar. */
+  networkStatus: string | null;
+}) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(reactivateProduct, {});
   const form = useResetOnDone(state.done, state);
 
@@ -110,6 +125,12 @@ export function ReactivateForm({ productId, grid }: { productId: string; grid: B
       <h3>Reativar</h3>
       <input type="hidden" name="productId" value={productId} />
       <div className={styles.inline}>
+        {networkStatus === "inactive" && (
+          <label className={styles.check}>
+            <input type="checkbox" name="network" value="true" />
+            Rede (as filiais que seguem a rede voltam junto)
+          </label>
+        )}
         {grid
           .filter((row) => row.status === "inactive")
           .map((row) => (
@@ -130,6 +151,8 @@ export function ReactivateForm({ productId, grid }: { productId: string; grid: B
                   {label}
                 </option>
               ))}
+            {/* Só para filiais: voltam a seguir a rede (que não pode estar inativa). */}
+            <option value="network">Seguir a rede</option>
           </select>
         </label>
         <label>

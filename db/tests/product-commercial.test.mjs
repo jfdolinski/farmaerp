@@ -434,15 +434,16 @@ describe('status por filial', () => {
     });
   });
 
-  it('o mesmo status não gera registro', async () => {
+  it('o mesmo status (já próprio da filial) não gera registro', async () => {
     await asUser(a.admin.id, async (client) => {
       const id = await create(client);
-      await setStatus(client, id, [a.branch1], 'active');
+      await setStatus(client, id, [a.branch1], 'blocked');
+      await setStatus(client, id, [a.branch1], 'blocked');
       const { rows } = await client.query(
         `SELECT 1 FROM v_product_status_event e JOIN v_product_branch_status s ON s.id = e.product_branch_status_id WHERE s.product_id = $1`,
         [id],
       );
-      expect(rows).toEqual([]);
+      expect(rows).toHaveLength(1);
     });
   });
 

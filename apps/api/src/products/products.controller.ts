@@ -80,12 +80,18 @@ function money(value: unknown): number {
   return value;
 }
 
-function branchList(body: Body): string[] {
-  const list = uuidList(body, 'branchIds');
-  if (list.length === 0) {
+/**
+ * Alvos da mudança de status: a rede (network: true) e/ou as filiais marcadas. Status "network" nas
+ * filiais = voltar a seguir o status da rede (vai ao banco como vazio). O banco confere o resto.
+ */
+function statusTargets(body: Body): { network: boolean; branchIds: string[]; status: string | null } {
+  const network = optionalBoolean(body, 'network') ?? false;
+  const branchIds = uuidList(body, 'branchIds');
+  if (!network && branchIds.length === 0) {
     throw new AppError('FA005');
   }
-  return list;
+  const status = requireText(body, 'status', 20);
+  return { network, branchIds, status: status === 'network' ? null : status };
 }
 
 /** Origem do vínculo com o Catálogo informada pela tela: busca automática pelo código de barras ou à mão. */
@@ -266,19 +272,27 @@ export class ProductsController {
         [productId],
       );
       const events = await client.query(
-        `SELECT b.name AS branch_name, e.old_status, e.new_status, e.reason, e.created_at, u.name AS author
+        `SELECT b.name AS branch_name, e.branch_id IS NULL AS network, e.follows_network,
+                e.old_status, e.new_status, e.reason, e.created_at, u.name AS author
            FROM v_product_status_event e
-           JOIN v_product_branch_status s ON s.id = e.product_branch_status_id
+           LEFT JOIN v_product_branch_status s ON s.id = e.product_branch_status_id
+           LEFT JOIN v_product_network_status n ON n.id = e.product_network_status_id
            LEFT JOIN v_branch b ON b.id = e.branch_id
            LEFT JOIN v_user_account u ON u.id = e.updated_by
-          WHERE s.product_id = $1
+          WHERE COALESCE(s.product_id, n.product_id) = $1
           ORDER BY e.created_at DESC, e.id DESC
           LIMIT 50`,
+        [productId],
+      );
+      // Status padrão da rede: as filiais sem status próprio seguem este.
+      const network = await client.query<{ status: string }>(
+        'SELECT status FROM v_product_network_status WHERE product_id = $1',
         [productId],
       );
       const images = await catalogImages(client, [rows[0].catalog_product_id as string | null]);
       return {
         ...rows[0],
+        network_status: network.rows[0]?.status ?? null,
         images: images.map(({ id: imageId, is_main: isMain, width, height }) => ({ id: imageId, is_main: isMain, width, height })),
         barcodes: barcodes.rows,
         grid: grid.rows,
@@ -415,14 +429,17 @@ export class ProductsController {
     ]);
   }
 
+  /** Status da rede e/ou das filiais marcadas, de uma vez; "network" faz as filiais seguirem a rede. */
   @Post('products/:id/status')
   @HttpCode(200)
   setStatus(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
-    return this.call('SELECT app.set_product_status($1, $2, $3, $4)', [
+    const targets = statusTargets(body);
+    return this.call('SELECT app.set_product_status($1, $2, $3, $4, $5)', [
       requireUuid(id),
-      branchList(body),
-      requireText(body, 'status', 20),
+      targets.network,
+      targets.branchIds,
+      targets.status,
       optionalText(body, 'reason', 500),
     ]);
   }
@@ -434,8 +451,7 @@ export class ProductsController {
   async reactivate(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
     const productId = requireUuid(id);
-    const branchIds = branchList(body);
-    const status = requireText(body, 'status', 20);
+    const targets = statusTargets(body);
     const reason = optionalText(body, 'reason', 500);
     const password = requireText(body, 'password', 200);
 
@@ -448,10 +464,11 @@ export class ProductsController {
     if (!currentHash || !(await verifyPassword(currentHash, password))) {
       throw new AppError('FA409');
     }
-    return this.call('SELECT app.reactivate_product($1, $2, $3, $4)', [
+    return this.call('SELECT app.reactivate_product($1, $2, $3, $4, $5)', [
       productId,
-      branchIds,
-      status,
+      targets.network,
+      targets.branchIds,
+      targets.status,
       reason,
     ]);
   }

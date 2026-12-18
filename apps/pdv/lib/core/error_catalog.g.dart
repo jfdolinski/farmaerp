@@ -1126,6 +1126,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Digite só os números do código de barras (até 13). Códigos menores são completados com zeros à esquerda.',
     retryable: false,
   ),
+  'FA359': ErrorCatalogEntry(
+    code: 'FA359',
+    message: 'Este produto está inativo na rede.',
+    action: 'Use a opção de reativar, que pede sua senha.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

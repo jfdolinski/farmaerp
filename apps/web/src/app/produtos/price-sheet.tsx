@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useActionState, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { COST, formatDecimalOnBlur, MONEY, PERCENT } from "../shell/decimal-field";
 import { keepValues } from "../shell/keep-values";
@@ -125,8 +125,9 @@ function networkAverage(averageCosts: Record<string, string | null> | null): num
 
 /**
  * Preços do produto em planilha, no modelo dos códigos de barras: a rede na primeira linha, com
- * custo, margem, preço e PMC; embaixo só as lojas com preço, margem ou custo próprios (as outras entram
- * pelo "Adicionar preço filial"). O status de cada loja fica no quadro "Status nas filiais".
+ * custo, margem, preço, PMC e status padrão; embaixo só as lojas com preço, margem, custo ou status
+ * próprios (as outras entram pelo "Adicionar filial"). A coluna Status mostra o status de cada linha;
+ * a filial sem status próprio segue o da rede. A ação de status vale para as linhas marcadas.
  * Cada linha é um formulário próprio (os campos apontam para ele pelo atributo form). Os campos
  * levam como key o valor gravado: quando ele muda no servidor, o campo é refeito com o valor novo.
  */
@@ -137,6 +138,7 @@ export function PriceSheet({
   pricing,
   canPrice,
   canStatus,
+  networkStatus,
   averageCosts,
   usesPmc,
 }: {
@@ -146,6 +148,8 @@ export function PriceSheet({
   pricing: Pricing | null;
   canPrice: boolean;
   canStatus: boolean;
+  /** Status padrão da rede: a filial sem status próprio segue este. */
+  networkStatus: string | null;
   /** Custo médio atual de cada filial (pelo id); vazio esconde a coluna (quem não vê compras). */
   averageCosts: Record<string, string | null> | null;
   /** "Respeita PMC" do produto: ligado, o preço acima do PMC é recusado ao salvar. */
@@ -158,17 +162,23 @@ export function PriceSheet({
   }, [status]);
   const statusFormId = `status-${productId}`;
   const showAverageCost = averageCosts !== null;
-  const columns = 7 + (showAverageCost ? 1 : 0) + (canPrice ? 2 : 0);
+  const columns = 8 + (showAverageCost ? 1 : 0) + (canPrice ? 2 : 0);
   const branchPricing = (branchId: string) => pricing?.branches.find((item) => item.branch_id === branchId) ?? null;
-  // Filial que segue a rede (sem preço, margem ou custo próprios) não aparece na planilha: entra
-  // pelo "Adicionar preço filial" e sai de novo se a pessoa cancelar ou voltar a seguir a rede.
+  // Filial que segue a rede (sem preço, margem, custo nem status próprios) não aparece na planilha:
+  // entra pelo "Adicionar filial" e sai de novo se a pessoa cancelar ou voltar a seguir a rede.
   const [added, setAdded] = useState<string[]>([]);
   const [picked, setPicked] = useState("");
   const filled = (row: BranchRow) => row.exception_price !== null || (branchPricing(row.branch_id)?.own ?? false);
-  const shown = grid.filter((row) => filled(row) || added.includes(row.branch_id));
-  const addable = canPrice
-    ? grid.filter((row) => !shown.includes(row) && (branchPricing(row.branch_id)?.can_edit ?? true))
-    : [];
+  // Status próprio, ou (por segurança) diferente do da rede, também deixa a filial na planilha.
+  const ownStatus = (row: BranchRow) => !row.follows_network || (networkStatus !== null && row.status !== networkStatus);
+  const shown = grid.filter((row) => filled(row) || ownStatus(row) || added.includes(row.branch_id));
+  // Quem só muda status também adiciona a filial, para marcá-la; quem muda preço, só onde pode editar.
+  const addable =
+    canPrice || canStatus
+      ? grid.filter(
+          (row) => !shown.includes(row) && (canStatus || (branchPricing(row.branch_id)?.can_edit ?? true)),
+        )
+      : [];
   const drop = (branchId: string) => setAdded((list) => list.filter((id) => id !== branchId));
 
   return (
@@ -185,6 +195,7 @@ export function PriceSheet({
           <thead>
             <tr>
               <th>Onde</th>
+              <th>Status</th>
               {showAverageCost && <th>Custo médio atual</th>}
               <th>Custo de referência</th>
               <th>Margem (%)</th>
@@ -205,6 +216,17 @@ export function PriceSheet({
               canPrice={canPrice}
               showAverageCost={showAverageCost}
               averageCost={networkAverage(averageCosts)}
+              status={
+                <StatusCell
+                  status={networkStatus}
+                  label="Rede"
+                  canStatus={canStatus}
+                  formId={statusFormId}
+                  name="network"
+                  value="true"
+                  origin="Padrão da rede"
+                />
+              }
             />
             {shown.map((row) => (
               <BranchPriceRow
@@ -216,8 +238,21 @@ export function PriceSheet({
                 averageCost={averageCosts?.[row.branch_id] ?? null}
                 showAverageCost={showAverageCost}
                 canPrice={canPrice}
-                filled={filled(row)}
+                filled={filled(row) || ownStatus(row)}
                 onLeave={() => drop(row.branch_id)}
+                status={
+                  <StatusCell
+                    status={row.status}
+                    label={row.branch_name}
+                    canStatus={canStatus}
+                    formId={statusFormId}
+                    name="branchIds"
+                    value={row.branch_id}
+                    origin={row.follows_network ? "Segue a rede" : "Status próprio da loja"}
+                    sellable={row.sellable}
+                    notice={row.notice}
+                  />
+                }
               />
             ))}
             {grid.length === 0 && (
@@ -249,64 +284,10 @@ export function PriceSheet({
               setPicked("");
             }}
           >
-            Adicionar preço filial
+            Adicionar filial
           </button>
         </div>
       )}
-      <p className={styles.hint}>
-        O preço da rede vale para todas as lojas. Importações e entradas de nota atualizam só o preço da rede. A
-        margem é sobre o preço (preço = custo ÷ (1 − margem)) e o markup é sobre o custo (preço = custo × (1 +
-        markup)): mudar a margem, o markup ou o custo recalcula o preço de venda, e mudar o preço de venda
-        recalcula a margem e o markup. Só a margem é gravada; o markup é a mesma conta vista pelo custo. O preço
-        fábrica e o PMC vêm do Catálogo, pelo estado de cada filial.
-      </p>
-      <h3>Status nas filiais</h3>
-      <div className={styles.tableWrap}>
-        <table>
-          <thead>
-            <tr>
-              {canStatus && <th>Marcar</th>}
-              <th>Filial</th>
-              <th>Status</th>
-              <th>Na venda</th>
-            </tr>
-          </thead>
-          <tbody>
-            {grid.map((row) => (
-              <tr key={row.branch_id}>
-                {canStatus && (
-                  <td>
-                    <input
-                      type="checkbox"
-                      form={statusFormId}
-                      name="branchIds"
-                      value={row.branch_id}
-                      aria-label={`Marcar ${row.branch_name}`}
-                      disabled={row.status === "inactive"}
-                    />
-                  </td>
-                )}
-                <td style={{ whiteSpace: "nowrap" }}>
-                  {row.branch_name}
-                  <small>{row.state ?? "Estado não informado"}</small>
-                </td>
-                <td>
-                  <span className={`${styles.badge} ${STATUS_STYLES[row.status] ?? ""}`}>{statusLabel(row.status)}</span>
-                </td>
-                <td>
-                  {row.sellable ? "Vende" : "Não vende"}
-                  {row.notice && <small className={styles.warning}>{noticeText(row.notice)}</small>}
-                </td>
-              </tr>
-            ))}
-            {grid.length === 0 && (
-              <tr>
-                <td colSpan={canStatus ? 4 : 3}>Nenhuma filial que você vê.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
       {canStatus && (
         <form
           id={statusFormId}
@@ -325,6 +306,7 @@ export function PriceSheet({
                     {label}
                   </option>
                 ))}
+                <option value="network">Seguir a rede (só filiais)</option>
               </select>
             </label>
             <label>
@@ -332,7 +314,7 @@ export function PriceSheet({
               <input name="reason" required maxLength={500} size={40} />
             </label>
             <button type="submit" disabled={statusPending}>
-              Aplicar às filiais marcadas
+              Aplicar às linhas marcadas
             </button>
           </div>
           <ErrorNotice error={status.error} />
@@ -343,7 +325,65 @@ export function PriceSheet({
           )}
         </form>
       )}
+      <p className={styles.hint}>
+        O preço da rede vale para todas as lojas. Importações e entradas de nota atualizam só o preço da rede. A
+        margem é sobre o preço (preço = custo ÷ (1 − margem)) e o markup é sobre o custo (preço = custo × (1 +
+        markup)): mudar a margem, o markup ou o custo recalcula o preço de venda, e mudar o preço de venda
+        recalcula a margem e o markup. Só a margem é gravada; o markup é a mesma conta vista pelo custo. O preço
+        fábrica e o PMC vêm do Catálogo, pelo estado de cada filial. O status da rede vale para as lojas que
+        seguem a rede; a loja com status próprio não muda com ele (“Seguir a rede” desfaz o status próprio).
+      </p>
     </div>
+  );
+}
+
+/**
+ * Coluna Status da planilha: a marcação para a ação de status, o status em vigor, de onde ele vem e,
+ * nas filiais, se o produto vende ali (com o aviso, quando há).
+ */
+function StatusCell({
+  status,
+  label,
+  canStatus,
+  formId,
+  name,
+  value,
+  origin,
+  sellable,
+  notice,
+}: {
+  status: string | null;
+  label: string;
+  canStatus: boolean;
+  formId: string;
+  name: "network" | "branchIds";
+  value: string;
+  origin: string;
+  sellable?: boolean | null;
+  notice?: string | null;
+}) {
+  return (
+    <td style={{ whiteSpace: "nowrap" }}>
+      {canStatus && (
+        <input
+          type="checkbox"
+          form={formId}
+          name={name}
+          value={value}
+          aria-label={`Marcar ${label}`}
+          // Inativo só sai pela reativação, que pede a senha.
+          disabled={status === "inactive"}
+        />
+      )}{" "}
+      {status === null ? (
+        "—"
+      ) : (
+        <span className={`${styles.badge} ${STATUS_STYLES[status] ?? ""}`}>{statusLabel(status)}</span>
+      )}
+      <small>{origin}</small>
+      {sellable !== undefined && <small>{sellable ? "Vende" : "Não vende"}</small>}
+      {notice && <small className={styles.warning}>{noticeText(notice)}</small>}
+    </td>
   );
 }
 
@@ -364,6 +404,7 @@ function NetworkRow({
   canPrice,
   showAverageCost,
   averageCost,
+  status,
 }: {
   productId: string;
   price: string | null;
@@ -372,6 +413,8 @@ function NetworkRow({
   canPrice: boolean;
   showAverageCost: boolean;
   averageCost: number | null;
+  /** Célula da coluna Status (a marcação aponta para o formulário de status). */
+  status: ReactNode;
 }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(savePriceRow, {});
   const form = `price-network-${productId}`;
@@ -384,6 +427,7 @@ function NetworkRow({
         <strong>Rede</strong>
         <small>Todas as lojas</small>
       </td>
+      {status}
       {/* Custo médio da rede: média das filiais. */}
       {showAverageCost && <td>{costText(averageCost)}</td>}
       <td>
@@ -544,6 +588,7 @@ function BranchPriceRow({
   canPrice,
   filled,
   onLeave,
+  status,
 }: {
   productId: string;
   row: BranchRow;
@@ -556,6 +601,7 @@ function BranchPriceRow({
   filled: boolean;
   /** Sai da planilha: cancelou o acréscimo ou voltou a seguir a rede. */
   onLeave: () => void;
+  status: ReactNode;
 }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(savePriceRow, {});
   const form = `price-${row.branch_id}`;
@@ -591,6 +637,7 @@ function BranchPriceRow({
         {row.branch_name}
         <small>{row.state ?? "Estado não informado"}</small>
       </td>
+      {status}
       {showAverageCost && <td>{averageCost === null ? "—" : costText(Number(averageCost))}</td>}
       <td>
         {editable ? (
