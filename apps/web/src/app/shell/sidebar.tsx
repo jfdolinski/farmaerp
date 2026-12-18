@@ -179,7 +179,7 @@ export function Sidebar({
       {drawer && <div className={styles.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
       <aside id="menu-principal" className={styles.sidebar} data-open={drawer} data-shell="">
         <div className={styles.brandRow}>
-          <Link href="/terminais" className={styles.brand}>
+          <Link href="/" className={styles.brand} aria-label="Suri: ir para o painel">
             <SuriIcon className={styles.brandMark} />
             <span className={styles.brandName}>suri</span>
           </Link>
