@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
-import { brl, dateText } from "../contas-a-pagar/format";
+import { brl } from "../contas-a-pagar/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { type ExpenseList, type ExpenseMailList, type ExpenseOptions, mailNote, monthText, shiftMonth, STATUS_LABELS, TAX_LABELS } from "./format";
-import { MailFiles } from "./mail-files";
-import { CancelExpenseForm, ConfirmAmountForm, ExpenseForm, TaxesForm } from "./ui";
+import { type ExpenseList, type ExpenseMailList, type ExpenseOptions, monthText, shiftMonth } from "./format";
+import { ExpenseTable } from "./list";
+import { ExpenseForm } from "./ui";
 
 export const metadata: Metadata = { title: "Despesas · Suri" };
 
@@ -222,133 +222,8 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
             )}
           </section>
 
-          <section className={styles.card}>
-            <p>
-              {data.rows.length} {data.rows.length === 1 ? "despesa" : "despesas"}
-              {data.rows.length === 500 && <span className={styles.hint}> (mostrando as 500 primeiras: filtre para ver o resto)</span>}
-            </p>
-            {data.rows.length === 0 && <p className={styles.hint}>Nenhuma despesa neste mês com estes filtros.</p>}
-            {data.rows.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Tipo</th>
-                      <th>Fornecedor</th>
-                      <th>Valor</th>
-                      <th>Saldo</th>
-                      <th>Próximo vencimento</th>
-                      <th>Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <tr key={row.id}>
-                        <td>
-                          {row.type_name}
-                          {row.description && <small className={styles.hint}> {row.description}</small>}
-                        </td>
-                        <td>
-                          {row.supplier_name}
-                          <small className={styles.hint}>
-                            {" "}
-                            {row.branch_name}
-                            {row.document_number && ` · doc. ${row.document_number}`}
-                          </small>
-                        </td>
-                        <td>{brl(row.amount)}</td>
-                        <td>{brl(row.balance)}</td>
-                        <td>
-                          {row.next_due && row.status !== "cancelled" ? dateText(row.next_due) : "—"}
-                          {row.overdue && <small className={styles.warning}> vencida</small>}
-                        </td>
-                        <td>
-                          <span
-                            className={`${styles.badge} ${row.status === "paid" ? styles.active : row.status === "cancelled" || row.overdue ? styles.revoked : styles.pending}`}
-                          >
-                            {STATUS_LABELS[row.status]}
-                          </span>
-                          {row.amount_pending && <small className={styles.warning}> valor a confirmar</small>}
-                          {row.mails.some((mail) => !mail.resolved) && <small className={styles.warning}> fatura por e-mail a conferir</small>}
-                          <details>
-                            <summary>Detalhes</summary>
-                            <ul className={styles.bullets}>
-                              {row.titles.map((title) => (
-                                <li key={title.id}>
-                                  Parcela {title.line}: {brl(title.amount)} para {dateText(title.due_date)}
-                                  {title.amount_due !== title.amount &&
-                                    ` (a pagar ${brl(title.amount_due)}: ${[
-                                      title.discount > 0 && `desconto ${brl(title.discount)}`,
-                                      title.surcharge > 0 && `acréscimo ${brl(title.surcharge)}`,
-                                      title.bank_fee > 0 && `taxa de boleto ${brl(title.bank_fee)}`,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(", ")})`}
-                                  {row.status !== "cancelled" &&
-                                    (title.status === "paid"
-                                      ? ` — paga${title.paid_at ? ` em ${dateText(title.paid_at)}` : ""}`
-                                      : title.paid > 0
-                                        ? ` — pago ${brl(title.paid)}`
-                                        : title.overdue
-                                          ? " — vencida"
-                                          : " — em aberto")}
-                                </li>
-                              ))}
-                            </ul>
-                            {row.allocations.length > 1 && (
-                              <p className={styles.hint}>
-                                Rateio:{" "}
-                                {row.allocations
-                                  .map((item) => `${item.branch_name} ${item.percent.toLocaleString("pt-BR")}% (${brl(item.amount)})`)
-                                  .join(", ")}
-                              </p>
-                            )}
-                            {row.taxes.length > 0 && (
-                              <p className={styles.hint}>
-                                Impostos:{" "}
-                                {row.taxes.map((tax) => `${TAX_LABELS[tax.kind]} ${brl(tax.amount)}${tax.creditable ? " (crédito)" : ""}`).join(", ")}
-                              </p>
-                            )}
-                            {row.mails.map((mail) => (
-                              <p key={mail.id} className={mail.resolved ? styles.hint : styles.warning}>
-                                Fatura por e-mail em {dateText(mail.received_at.slice(0, 10))}: {mailNote(mail)} <MailFiles files={mail.files} />
-                              </p>
-                            ))}
-                            <p className={styles.hint}>
-                              {row.scheduled ? "Gerada pela programação em" : "Lançada em"} {dateText(row.created_at.slice(0, 10))}
-                              {row.created_by_name && ` por ${row.created_by_name}`}.
-                              {row.amount_pending && " O valor é uma estimativa: confirme quando a fatura chegar."}
-                            </p>
-                            {row.status === "cancelled" && (
-                              <p className={styles.warning}>
-                                Cancelada{row.cancelled_by_name && ` por ${row.cancelled_by_name}`}: {row.cancel_reason}
-                              </p>
-                            )}
-                            {row.status !== "cancelled" && row.balance > 0 && (
-                              <p>
-                                <Link href={`/contas-a-pagar?fornecedor=${row.supplier_id}&situacao=all`}>Dar baixa no contas a pagar</Link>
-                              </p>
-                            )}
-                            {row.can_manage && row.status !== "cancelled" && (
-                              <details>
-                                <summary>{row.taxes.length > 0 ? "Corrigir impostos" : "Informar impostos"}</summary>
-                                <TaxesForm row={row} />
-                              </details>
-                            )}
-                            {row.can_manage && row.can_adjust && <ConfirmAmountForm row={row} />}
-                            {row.can_manage && row.status === "open" && <CancelExpenseForm row={row} />}
-                            {row.can_manage && (row.status === "partial" || row.status === "paid") && (
-                              <p className={styles.hint}>Para cancelar, estorne antes as baixas no contas a pagar.</p>
-                            )}
-                          </details>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          {data.rows.length === 500 && <p className={styles.hint}>Mostrando as 500 primeiras despesas: filtre para ver o resto.</p>}
+          <ExpenseTable rows={data.rows} userId={user.userId} resetKey={query.toString()} />
         </>
       )}
     </>

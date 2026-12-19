@@ -3,20 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
-import { dateText } from "../contas-a-pagar/format";
-import { type ExpenseMailList, type ExpenseMailRow, mailNote, monthText } from "../despesas/format";
-import { MailFiles } from "../despesas/mail-files";
+import type { ExpenseMailList } from "../despesas/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { LinkMailForm, ResolveMailForm } from "./ui";
+import { MailTable } from "./list";
 
 export const metadata: Metadata = { title: "Faturas por e-mail · Suri" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-const OUTCOME_LABELS: Record<ExpenseMailRow["outcome"], string> = {
-  updated: "Despesa atualizada", unchanged: "Confere", diverged: "Valor diferente", unread: "Não lida", unlinked: "Sem despesa",
-};
 
 export default function ExpenseMailsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -73,57 +67,7 @@ async function ExpenseMailsData({ searchParams, user }: { searchParams: SearchPa
           <p className={styles.hint}>{all ? "Nenhuma fatura chegou por e-mail ainda." : "Nada pendente: as faturas que chegaram já estão nas despesas."}</p>
         </section>
       )}
-      {data && data.rows.length > 0 && (
-        <section className={styles.card}>
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Chegou em</th>
-                  <th>Filial e remetente</th>
-                  <th>Situação</th>
-                  <th>Fatura</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((mail) => (
-                  <tr key={mail.id}>
-                    <td>{dateText(mail.received_at.slice(0, 10))}</td>
-                    <td>
-                      {mail.branch_name}
-                      <small className={styles.hint}> {mail.sender_email}</small>
-                    </td>
-                    <td>
-                      {OUTCOME_LABELS[mail.outcome]}
-                      {mail.resolved && mail.resolved_by_name && <small className={styles.hint}> conferida por {mail.resolved_by_name}</small>}
-                    </td>
-                    <td>
-                      <p className={mail.resolved ? undefined : styles.warning}>{mailNote(mail)}</p>
-                      {mail.document_number && <p className={styles.hint}>Documento {mail.document_number}</p>}
-                      {mail.expense && (
-                        <p>
-                          <Link href={`/despesas?mes=${mail.expense.month}`}>
-                            {mail.expense.type_name}: {mail.expense.supplier_name} · {monthText(mail.expense.month)}
-                          </Link>
-                        </p>
-                      )}
-                      <p>
-                        <MailFiles files={mail.files} />
-                      </p>
-                      {!mail.resolved && mail.can_manage && (
-                        <>
-                          {mail.outcome === "unlinked" && <LinkMailForm mail={mail} expenses={data.expenses} />}
-                          <ResolveMailForm mail={mail} />
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      {data && data.rows.length > 0 && <MailTable data={data} userId={user.userId} resetKey={all ? "all" : "pending"} />}
     </>
   );
 }
