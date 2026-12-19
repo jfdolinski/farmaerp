@@ -230,6 +230,21 @@ describe('WhatsApp das filiais contra o banco real', () => {
     expect(codeOf(await call('put', `/admin/whatsapp/${branchId}`).send({ ...limits, hourlyLimit: 500 }).expect(422))).toBe('FA369');
   });
 
+  it('mensagens automáticas: a filial liga cada tipo, ajusta o texto e os dias; a rotina diária roda', async () => {
+    const list = (await call('get', `/admin/whatsapp/${branchId}/notices`).expect(200)).body as Json[];
+    expect(list.map((n) => [n.kind, n.enabled, n.days])).toEqual([['sale_invoice', false, []], ['credit_due', false, [3]], ['credit_overdue', false, [1, 7]]]);
+    await call('put', `/admin/whatsapp/${branchId}/notices/credit_due`).send({ enabled: true, template: 'Oi {cliente}, vence {vencimento}.', days: [5, 1] }).expect(200);
+    const saved = ((await call('get', `/admin/whatsapp/${branchId}/notices`).expect(200)).body as Json[])[1];
+    expect(saved).toMatchObject({ enabled: true, template: 'Oi {cliente}, vence {vencimento}.', days: [1, 5] });
+    expect(codeOf(await call('put', `/admin/whatsapp/${branchId}/notices/credit_due`).send({ enabled: true, days: [45] }).expect(422))).toBe('FA376');
+    expect(codeOf(await call('put', `/admin/whatsapp/${branchId}/notices/outro`).send({ enabled: true }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('put', `/admin/whatsapp/${branchId}/notices/sale_invoice`).send({ enabled: true, template: 'x'.repeat(1001) }).expect(422))).toBe('FA368');
+    expect(codeOf(await call('get', `/admin/whatsapp/${branchId}/notices`, OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('put', `/admin/whatsapp/${branchId}/notices/sale_invoice`, OPERATOR).send({ enabled: true }).expect(403))).toBe('FA002');
+    // Ninguém com crediário vencendo nesses dias no banco de teste: a rotina confere e não põe nada na fila.
+    expect(await service.creditNotices()).toMatchObject({ changed: 0 });
+  });
+
   it('conexão caída no envio: a mensagem espera e a filial aparece desconectada; desligar pela tela', async () => {
     const { id } = (await call('post', `/admin/whatsapp/${branchId}/messages`).send({ phone: '41988880004', text: 'Aviso' }).expect(201)).body as Json;
     evolution.nextSend = 'closed';

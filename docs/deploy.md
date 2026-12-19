@@ -371,6 +371,8 @@ As filiais enviam mensagens pelo WhatsApp por meio da Evolution API, um serviço
 
 Como funciona: cada mensagem é uma linha na fila do banco; a rotina `whatsapp` (aparece em `/plataforma/rotinas`) envia uma por número de cada vez, respeitando o intervalo, os limites por hora e por dia e o horário de envio de cada filial (padrão: 30 por hora, 200 por dia, 30 segundos entre uma e outra, das 08:00 às 20:00). Cinco falhas seguidas pausam o número por uma hora. O celular da filial precisa continuar com o WhatsApp instalado e abrir o aplicativo de tempos em tempos (o WhatsApp desconecta aparelhos vinculados depois de cerca de 14 dias com o celular parado). O banco do serviço guarda as mensagens enviadas (é o que permite o aviso de entrega): entra no backup e no cuidado com dados pessoais como o banco do Suri.
 
+Mensagens automáticas: na aba **Mensagens automáticas** da mesma tela, cada filial liga o que quer enviar (nota da venda, crediário a vencer, crediário vencido) e ajusta o texto e os dias; tudo nasce desligado. Só recebe o cliente com o consentimento "Receber mensagens pelo WhatsApp" marcado no cadastro (aba de consentimentos do cliente) e telefone preenchido. Os avisos do crediário entram na fila pela rotina `whatsapp_notices`, de madrugada, e saem a partir do horário de envio da filial.
+
 Sem as três variáveis, o WhatsApp fica desligado: a tela avisa e as mensagens esperam na fila. Trocar a `AUTHENTICATION_API_KEY` exige trocar a `EVOLUTION_API_KEY` junto; os números continuam conectados, e basta abrir a tela e clicar em conectar para os avisos voltarem a valer com a chave nova. `WHATSAPP_WORKER=off` desliga só a rotina de envio.
 
 ## Antes de publicar a produção

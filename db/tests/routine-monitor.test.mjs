@@ -174,7 +174,7 @@ describe('tela das rotinas', () => {
     expect(of('catalog_images')).toMatchObject({ kind: 'daily', run_at: '02:20' });
     expect(of('sale_mail')).toMatchObject({ kind: 'continuous' });
     expect(b.routines.filter((r) => r.kind === 'daily' && !r.code.startsWith('t_')).map((r) => r.code)).toEqual([
-      'catalog_products', 'catalog_images', 'catalog_fiscal_tables', 'customer_abc', 'pdv_habits', 'scheduled_expenses', 'support_files', 'signup_purge',
+      'catalog_products', 'catalog_images', 'catalog_fiscal_tables', 'customer_abc', 'pdv_habits', 'scheduled_expenses', 'support_files', 'signup_purge', 'whatsapp_notices',
     ]);
   });
 

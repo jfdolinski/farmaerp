@@ -61,7 +61,42 @@ export const MESSAGE_STATUS = {
   canceled: "Cancelada",
 } as const;
 
-export const MESSAGE_KIND: Record<string, string> = { test: "Teste" };
+export const MESSAGE_KIND: Record<string, string> = {
+  test: "Teste",
+  sale_invoice: "Nota da venda",
+  credit_due: "Crediário a vencer",
+  credit_overdue: "Crediário vencido",
+};
+
+/** O que a filial envia sozinha: um tipo de mensagem automática. */
+export interface WhatsappNotice {
+  kind: "sale_invoice" | "credit_due" | "credit_overdue";
+  enabled: boolean;
+  /** Texto da filial; sem ele, vale o padrão. */
+  template: string | null;
+  default_template: string;
+  days: number[];
+}
+
+export const NOTICES: Record<WhatsappNotice["kind"], { title: string; about: string; fields: string; daysLabel?: string }> = {
+  sale_invoice: {
+    title: "Nota da venda",
+    about: "Quando a nota da venda é autorizada, o cliente recebe o valor e o endereço para consultar a nota.",
+    fields: "{cliente}, {filial}, {valor} e {nota}",
+  },
+  credit_due: {
+    title: "Crediário a vencer",
+    about: "Lembrete antes do vencimento. Parcelas do mesmo dia viram uma mensagem só, com a soma.",
+    fields: "{cliente}, {filial}, {valor} e {vencimento}",
+    daysLabel: "Dias antes do vencimento (0 avisa no dia; até 30)",
+  },
+  credit_overdue: {
+    title: "Crediário vencido",
+    about: "Aviso depois do vencimento, enquanto a parcela continua em aberto. Parcela paga não gera aviso.",
+    fields: "{cliente}, {filial}, {valor} e {vencimento}",
+    daysLabel: "Dias depois do vencimento (de 1 a 90)",
+  },
+};
 
 /** O motivo técnico guardado na fila, em palavras. */
 export function failureText(error: string | null): string {

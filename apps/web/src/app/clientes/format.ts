@@ -15,6 +15,7 @@ export const PURPOSES: Record<string, string> = {
   facial_recognition: "Reconhecimento facial",
   cashback: "Cashback",
   purchase_email: "Receber as compras por e-mail",
+  whatsapp: "Receber mensagens pelo WhatsApp (nota da compra e avisos do crediário)",
 };
 
 export const CHANNELS: Record<string, string> = {

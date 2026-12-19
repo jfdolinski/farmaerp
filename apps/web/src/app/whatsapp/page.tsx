@@ -9,9 +9,9 @@ import facts from "../plataforma/catalog-sync.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
-import { CONNECTION_STATUS, MESSAGE_STATUS, phoneText, type BlockedNumber, type WhatsappBranch, type WhatsappMessage } from "./labels";
+import { CONNECTION_STATUS, MESSAGE_STATUS, NOTICES, phoneText, type BlockedNumber, type WhatsappBranch, type WhatsappMessage, type WhatsappNotice } from "./labels";
 import { BlockedTable, BlockForm, MessageTable } from "./list";
-import { ConnectPanel, DisconnectButton, LimitsForm, ResumeButton, TestForm } from "./ui";
+import { ConnectPanel, DisconnectButton, LimitsForm, NoticeForm, ResumeButton, TestForm } from "./ui";
 
 export const metadata: Metadata = { title: "WhatsApp · Suri" };
 
@@ -25,6 +25,7 @@ interface Overview {
 
 const TABS: TabItem[] = [
   { id: "numero", label: "Número" },
+  { id: "automaticas", label: "Mensagens automáticas" },
   { id: "mensagens", label: "Mensagens" },
   { id: "bloqueados", label: "Não enviar para" },
 ];
@@ -84,6 +85,14 @@ async function WhatsappData({ searchParams, user }: { searchParams: SearchParams
     const list = await apiFetch<WhatsappMessage[]>(`/admin/whatsapp/messages?${query}`);
     if (list.ok) messages = list.data;
     else messagesError = list.error;
+  }
+
+  let notices: WhatsappNotice[] = [];
+  let noticesError = null;
+  if (tab === "automaticas" && current) {
+    const list = await apiFetch<WhatsappNotice[]>(`/admin/whatsapp/${current.branch_id}/notices`);
+    if (list.ok) notices = list.data;
+    else noticesError = list.error;
   }
 
   const shared = Boolean(current?.uses_branch_id);
@@ -209,6 +218,34 @@ async function WhatsappData({ searchParams, user }: { searchParams: SearchParams
                   <h3>Enviar um teste</h3>
                   <TestForm key={current.branch_id} branchId={current.branch_id} />
                 </section>
+              </>
+            )}
+            {tab === "automaticas" && (
+              <>
+                <section className={styles.card}>
+                  <p className={styles.hint}>
+                    Só recebe o cliente que autorizou as mensagens pelo WhatsApp (no cadastro dele, em Consentimentos) e
+                    tem telefone no cadastro. A mesma nota ou o mesmo vencimento nunca gera duas mensagens, e tudo sai no
+                    ritmo do número. Os avisos do crediário entram na fila uma vez ao dia, de madrugada, e saem a partir
+                    do horário de envio.
+                  </p>
+                  {!current.configured && (
+                    <p className={styles.warning}>
+                      Esta filial ainda não tem WhatsApp. Conecte um número na aba Número (ou escolha o de outra filial)
+                      para as mensagens saírem.
+                    </p>
+                  )}
+                  {noticesError && <ErrorNotice error={noticesError} />}
+                </section>
+                {notices.map((notice) => (
+                  <section className={styles.card} key={notice.kind}>
+                    <h3>
+                      {NOTICES[notice.kind].title}
+                      {notice.enabled ? " (ligada)" : " (desligada)"}
+                    </h3>
+                    <NoticeForm key={`${current.branch_id}.${notice.kind}`} branchId={current.branch_id} notice={notice} />
+                  </section>
+                ))}
               </>
             )}
             {tab === "mensagens" && (

@@ -1228,6 +1228,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Para ligar um número próprio, escolha primeiro "número próprio" nos limites e salve.',
     retryable: false,
   ),
+  'FA376': ErrorCatalogEntry(
+    code: 'FA376',
+    message: 'Os dias do aviso são inválidos.',
+    action: 'Informe de 1 a 5 números de dias: até 30 dias antes do vencimento, ou de 1 a 90 dias depois.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

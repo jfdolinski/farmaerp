@@ -87,3 +87,16 @@ export async function blockNumber(_previous: WhatsappState, form: FormData): Pro
 export async function unblockNumber(_previous: WhatsappState, form: FormData): Promise<WhatsappState> {
   return act(`/admin/whatsapp/blocked/${id(form, "id")}`, "DELETE");
 }
+
+/** Um tipo de mensagem automática: liga e desliga, texto e dias. Dias com letras vão como texto e a API recusa. */
+export async function saveNotice(_previous: WhatsappState, form: FormData): Promise<WhatsappState> {
+  const days = text(form, "days")
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map((value) => (/^\d{1,3}$/.test(value) ? Number(value) : value));
+  return act(`/admin/whatsapp/${id(form, "branchId")}/notices/${id(form, "kind")}`, "PUT", {
+    enabled: form.get("enabled") === "on",
+    template: String(form.get("template") ?? ""),
+    days,
+  });
+}

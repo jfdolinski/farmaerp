@@ -77,6 +77,18 @@ export class WhatsappController {
     return { status: 'ok' };
   }
 
+  /** O que a filial envia sozinha (nota da venda, avisos do crediário), com o texto e os dias. */
+  @Get(':branchId/notices')
+  notices(@Param('branchId') branchId: string) {
+    return this.one('SELECT app.whatsapp_notices($1) AS x', [requireUuid(branchId)]);
+  }
+
+  @Put(':branchId/notices/:kind')
+  async saveNotice(@Param('branchId') branchId: string, @Param('kind') kind: string, @RequestBody() rawBody: unknown) {
+    await this.one('SELECT app.whatsapp_notice_save($1, $2, $3::jsonb) AS x', [requireUuid(branchId), kind, JSON.stringify(asBody(rawBody))]);
+    return { status: 'ok' };
+  }
+
   /** Liga o número ou acompanha a leitura do QR Code (a tela repete a chamada enquanto espera). */
   @Post(':branchId/connect')
   @HttpCode(200)
