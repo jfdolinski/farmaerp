@@ -1,33 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText } from "../vendas/labels";
-import { differenceText } from "./labels";
+import { SessionTable, type SessionRow } from "./list";
 
 export const metadata: Metadata = { title: "Caixas · Suri" };
 
-interface SessionRow {
-  id: string;
-  branch_name: string;
-  terminal_name: string;
-  opened_by_name: string;
-  opened_at: string;
-  closed_by_name: string | null;
-  closed_at: string | null;
-  status: "open" | "closed";
-  opening_float: string;
-  sale_count: number;
-  sales_total: string;
-  withdrawals: string;
-  supplies: string;
-  counted_total: string | null;
-  difference_total: string | null;
-  alert_count: number;
-}
 
 const STATUS = { todos: "all", abertos: "open", fechados: "closed" } as const;
 type StatusKey = keyof typeof STATUS;
@@ -120,61 +100,7 @@ async function CashSessionsData({ searchParams, user }: { searchParams: SearchPa
         {!sessions.ok && <ErrorNotice error={sessions.error} />}
         {sessions.ok && rows.length === 0 && <p className={styles.hint}>Nenhum turno no período.</p>}
         {rows.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Abertura</th>
-                  <th>Filial e terminal</th>
-                  <th>Operador</th>
-                  <th>Vendas</th>
-                  <th>Sangrias</th>
-                  <th>Suprimentos</th>
-                  <th>Fechamento</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <Link href={`/caixas/${row.id}`}>{dateTimeText(row.opened_at)}</Link>
-                      <small className={styles.hint}>Fundo de troco {brl(row.opening_float)}</small>
-                    </td>
-                    <td>
-                      {row.branch_name}
-                      <small className={styles.hint}> · {row.terminal_name}</small>
-                    </td>
-                    <td>{row.opened_by_name}</td>
-                    <td>
-                      {brl(row.sales_total)}
-                      <small className={styles.hint}>
-                        {row.sale_count === 1 ? "1 venda" : `${row.sale_count.toLocaleString("pt-BR")} vendas`}
-                      </small>
-                    </td>
-                    <td>{Number(row.withdrawals) > 0 ? brl(row.withdrawals) : "—"}</td>
-                    <td>{Number(row.supplies) > 0 ? brl(row.supplies) : "—"}</td>
-                    <td>
-                      {row.status === "open" ? (
-                        "Aberto"
-                      ) : (
-                        <>
-                          {dateTimeText(row.closed_at!)}
-                          <small className={Number(row.difference_total) === 0 ? styles.hint : styles.warning}>
-                            {differenceText(row.difference_total)}
-                          </small>
-                        </>
-                      )}
-                      {row.alert_count > 0 && (
-                        <small className={styles.warning}>
-                          {row.alert_count === 1 ? "1 alerta" : `${row.alert_count} alertas`}
-                        </small>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SessionTable rows={rows} userId={user.userId} resetKey={query.toString()} />
         )}
         {sessions.ok && sessions.data.length >= 500 && (
           <p className={styles.warning}>A lista mostra os 500 turnos mais recentes do período. Diminua o período para ver todos.</p>

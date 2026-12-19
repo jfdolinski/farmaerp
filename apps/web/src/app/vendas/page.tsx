@@ -1,30 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "./labels";
+import { brl, SITUATION_LABELS } from "./labels";
+import { SaleTable, type SaleRow } from "./list";
 
 export const metadata: Metadata = { title: "Vendas · Suri" };
 
-interface SaleRow {
-  id: string;
-  code: string;
-  branch_name: string;
-  terminal_name: string;
-  sold_at: string;
-  operator_name: string;
-  customer_name: string | null;
-  total: string;
-  item_count: number;
-  payment_methods: string[];
-  fiscal_status: string;
-  alert_count: number;
-  /** normal, partially_returned, returned ou canceled. */
-  situation: string;
-}
 
 type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string; situacao?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -132,51 +116,7 @@ async function SalesData({ searchParams, user }: { searchParams: SearchParams; u
               <strong>{brl(total)}</strong>
               {canceled > 0 && ` (${canceled === 1 ? "1 cancelada fora do total" : `${canceled} canceladas fora do total`})`}
             </p>
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Venda</th>
-                    <th>Quando</th>
-                    <th>Filial e terminal</th>
-                    <th>Operador</th>
-                    <th>Cliente</th>
-                    <th>Pagamento</th>
-                    <th>Total</th>
-                    <th>Situação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Link href={`/vendas/${row.id}`}>{row.code}</Link>
-                      </td>
-                      <td>{dateTimeText(row.sold_at)}</td>
-                      <td>
-                        {row.branch_name}
-                        <small className={styles.hint}> · {row.terminal_name}</small>
-                      </td>
-                      <td>{row.operator_name}</td>
-                      <td>{row.customer_name ?? "Não identificado"}</td>
-                      <td>{row.payment_methods.map((method) => PAYMENT_LABELS[method] ?? method).join(", ")}</td>
-                      <td>{brl(row.total)}</td>
-                      <td>
-                        {row.situation !== "normal" && (
-                          <small className={styles.warning}>{SITUATION_LABELS[row.situation] ?? row.situation}</small>
-                        )}
-                        <small>{FISCAL_LABELS[row.fiscal_status] ?? row.fiscal_status}</small>
-                        {row.alert_count > 0 && (
-                          <small className={styles.warning}>
-                            {row.alert_count === 1 ? "1 alerta" : `${row.alert_count} alertas`}
-                          </small>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <SaleTable rows={rows} userId={user.userId} resetKey={query.toString()} />
           </>
         )}
         {sales.ok && sales.data.length >= 500 && (

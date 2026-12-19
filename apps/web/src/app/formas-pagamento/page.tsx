@@ -5,9 +5,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { kindLabel, kindNfce, PAYMENT_KINDS, percentText, receiptPrintLabel } from "./kinds";
+import { kindLabel, PAYMENT_KINDS, percentText, receiptPrintLabel } from "./kinds";
 import { type BranchOption, PaymentFormEditor, type PaymentFormRow } from "./ui";
 import { NewEntry } from "../shell/new-entry";
+import { PaymentFormTable } from "./list";
 
 export const metadata: Metadata = { title: "Formas de pagamento · Suri" };
 
@@ -152,58 +153,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
         {!result.ok && <ErrorNotice error={result.error} />}
         {result.ok && rows.length === 0 && <p className={styles.hint}>Nenhuma forma de pagamento.</p>}
         {rows.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Ordem</th>
-                  <th>Nome no caixa</th>
-                  <th>Tipo</th>
-                  <th>NFC-e</th>
-                  <th>Bandeira</th>
-                  <th>Autorização</th>
-                  <th>Impressão do cupom</th>
-                  <th>Cupom de conferência</th>
-                  <th>Taxa</th>
-                  <th>Dias para receber</th>
-                  <th>Situação</th>
-                  {canManage && <th />}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.position}</td>
-                    <td>
-                      {row.name}
-                      {row.used && <small>Já usada em vendas</small>}
-                    </td>
-                    <td>
-                      {kindLabel(row.kind)}
-                      {row.pix.length > 0 && <small>QR Code Pix</small>}
-                    </td>
-                    <td>{kindNfce(row.kind)}</td>
-                    <td>{row.card_brand ?? "—"}</td>
-                    <td>{row.asks_authorization ? "Pede" : "—"}</td>
-                    <td>{receiptPrintLabel(row.receipt_print)}</td>
-                    <td>{row.auto_print_check_coupon ? "Imprime" : "—"}</td>
-                    <td>{percentText(row.fee_percent)}%</td>
-                    <td>{row.settlement_days}</td>
-                    <td>{row.active ? "Ativa" : "Inativa"}</td>
-                    {canManage && (
-                      <td>
-                        <details>
-                          <summary>Editar</summary>
-                          <PaymentFormEditor row={row} branches={branches} />
-                        </details>
-                        <Link href={`/formas-pagamento?${keep}historico=${row.id}`}>Histórico</Link>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PaymentFormTable rows={rows} branches={branches} canManage={canManage} keep={keep} userId={user.userId} />
         )}
         <p className={styles.hint}>
           Tipos: {PAYMENT_KINDS.map((kind) => `${kind.label} (NFC-e ${kind.nfce})`).join(", ")}.
