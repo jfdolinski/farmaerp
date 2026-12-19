@@ -151,6 +151,7 @@ class _EditDialogState extends State<_EditDialog> {
             'cashback': consents['cashback'] == true,
             'marketing': consents['marketing'] == true,
             'purchaseEmail': consents['purchase_email'] == true,
+            'whatsapp': consents['whatsapp'] == true,
           },
       },
     );
@@ -235,6 +236,7 @@ class _EditDialogState extends State<_EditDialog> {
                   _consent('cashback', 'Aceita participar do cashback'),
                   _consent('marketing', 'Aceita receber ofertas'),
                   _consent('purchase_email', 'Aceita receber as compras por e-mail'),
+                  _consent('whatsapp', 'Aceita receber mensagens pelo WhatsApp (nota da compra e avisos do crediário)'),
                   const Text('Os dados ficam protegidos (LGPD) e só são usados para as compras e o que o cliente aceitou acima.'),
                 ],
                 if (_error != null) Text(_error!, key: const Key('customer-edit-error')),

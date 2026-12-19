@@ -226,12 +226,12 @@ describe('descida para o PDV contra o banco real', () => {
     // Correção do cadastro pelo caixa: os consentimentos atuais, os dados novos e os erros com o código certo.
     const edit = (body: Json) => auth(request(server()).post(`/terminals/customers/${createdId}/update`)).send(body);
     expect((await auth(request(server()).post(`/terminals/customers/${createdId}/consents`)).send({ operatorId }).expect(200)).body)
-      .toEqual({ cashback: false, marketing: true, purchase_email: false });
+      .toEqual({ cashback: false, marketing: true, purchase_email: false, whatsapp: false });
     const edited = (await edit({ operatorId, name: 'Cliente Corrigido', document, email: 'Cliente@Exemplo.test', birthDate: '1990-05-20', consents: { marketing: false, purchaseEmail: true } })
       .expect(200)).body as Json;
     expect(edited).toMatchObject({
       data: { name: 'CLIENTE CORRIGIDO', document, email: 'cliente@exemplo.test', birth_date: '1990-05-20', phone: '11977776666' },
-      consents: { cashback: false, marketing: false, purchase_email: true },
+      consents: { cashback: false, marketing: false, purchase_email: true, whatsapp: false },
     });
     expect((await edit({ name: 'Sem Operador', document }).expect(422)).body).toMatchObject({ code: 'FA005' });
     expect((await edit({ operatorId, name: 'Jo', document }).expect(422)).body).toMatchObject({ code: 'FA904' });

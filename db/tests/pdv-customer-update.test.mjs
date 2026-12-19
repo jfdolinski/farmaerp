@@ -69,7 +69,7 @@ describe('cadastro do cliente corrigido no caixa', () => {
     });
     expect(result.data).toMatchObject({ name: 'MARIA FICTÍCIA', document, birth_date: '1991-06-21', email: 'maria@exemplo.test', phone: '11988887777' });
     expect(result.data.addresses).toHaveLength(1);
-    expect(result.consents).toEqual({ cashback: false, marketing: false, purchase_email: false });
+    expect(result.consents).toEqual({ cashback: false, marketing: false, purchase_email: false, whatsapp: false });
     const row = (await ownerPool.query('SELECT updated_by, version, street FROM customer WHERE id = $1', [created.id])).rows[0];
     expect(row).toMatchObject({ updated_by: cashier.id, street: 'RUA DE TESTE' });
     expect(Number(row.version)).toBeGreaterThan(1);
@@ -122,13 +122,13 @@ describe('cadastro do cliente corrigido no caixa', () => {
   it('consentimentos: só a decisão que mudou vira evento; compra por e-mail exige o e-mail', async () => {
     const mine = await create(a.terminal1, cashier, { name: 'Cliente Consente', document: cpf(), consents: { cashback: true } });
     const base = { name: 'Cliente Consente', document: mine.data.document };
-    expect(await consents(a.terminal1, cashier, mine.id)).toEqual({ cashback: true, marketing: false, purchase_email: false });
+    expect(await consents(a.terminal1, cashier, mine.id)).toEqual({ cashback: true, marketing: false, purchase_email: false, whatsapp: false });
 
     await expect(update(a.terminal1, cashier, mine.id, { ...base, consents: { purchase_email: true } })).rejects.toSatisfy(hasCode('FA655'));
     const result = await update(a.terminal1, cashier, mine.id, {
       ...base, email: 'cliente@exemplo.test', consents: { cashback: true, marketing: true, purchase_email: true },
     });
-    expect(result.consents).toEqual({ cashback: true, marketing: true, purchase_email: true });
+    expect(result.consents).toEqual({ cashback: true, marketing: true, purchase_email: true, whatsapp: false });
     expect(await events(mine.id)).toEqual([
       { purpose: 'cashback', granted: true }, { purpose: 'marketing', granted: true }, { purpose: 'purchase_email', granted: true },
     ]);
@@ -136,9 +136,14 @@ describe('cadastro do cliente corrigido no caixa', () => {
     // Tirar o e-mail de quem recebe as compras por e-mail: recusado, a não ser que desmarque junto.
     await expect(update(a.terminal1, cashier, mine.id, base)).rejects.toSatisfy(hasCode('FA655'));
     const cleared = await update(a.terminal1, cashier, mine.id, { ...base, consents: { cashback: false, purchase_email: false } });
-    expect(cleared.consents).toEqual({ cashback: false, marketing: true, purchase_email: false });
+    expect(cleared.consents).toEqual({ cashback: false, marketing: true, purchase_email: false, whatsapp: false });
     expect(cleared.data.email).toBeNull();
     expect(await events(mine.id)).toHaveLength(5);
+    // Mensagens pelo WhatsApp: marca e desmarca como as outras finalidades.
+    expect((await update(a.terminal1, cashier, mine.id, { ...base, consents: { whatsapp: true } })).consents.whatsapp).toBe(true);
+    expect((await update(a.terminal1, cashier, mine.id, { ...base, consents: { whatsapp: true } })).consents.whatsapp).toBe(true);
+    expect((await update(a.terminal1, cashier, mine.id, { ...base, consents: { whatsapp: false } })).consents.whatsapp).toBe(false);
+    expect((await events(mine.id)).slice(5)).toEqual([{ purpose: 'whatsapp', granted: true }, { purpose: 'whatsapp', granted: false }]);
   });
 
   it('pessoa jurídica: razão social, fantasia e inscrição estadual; o tipo de pessoa não muda', async () => {

@@ -117,6 +117,10 @@ describe('compra por e-mail no cadastro do caixa', () => {
       .toEqual([{ purpose: 'purchase_email', granted: true, channel: 'store' }]);
     // A filial ainda não envia: nada de aviso.
     expect(result.data.purchase_email_to).toBeNull();
+    // Mensagens pelo WhatsApp: o cadastro rápido registra a autorização.
+    const zap = await create(a.terminal1, cashier, { name: 'Zeca Fictício', document: cpf(), phone: '41999990000', consents: { whatsapp: true } });
+    expect((await ownerPool.query('SELECT purpose, granted, channel FROM customer_consent_event WHERE customer_id = $1', [zap.id])).rows)
+      .toEqual([{ purpose: 'whatsapp', granted: true, channel: 'store' }]);
 
     // A filial liga o envio: o cliente guardado no caixa desce de novo, agora com o endereço mascarado.
     const before = await xidOf(result.id);

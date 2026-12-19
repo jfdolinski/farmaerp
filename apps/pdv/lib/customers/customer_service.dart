@@ -166,6 +166,7 @@ class CustomerService {
     bool cashbackConsent = false,
     bool marketingConsent = false,
     bool purchaseEmailConsent = false,
+    bool whatsappConsent = false,
   }) async {
     final item = await api.createCustomer(accessToken: await accessToken(), data: {
       'operatorId': operatorId,
@@ -180,7 +181,7 @@ class CustomerService {
           for (final key in const ['postalCode', 'street', 'streetNumber', 'complement', 'district', 'city', 'cityCode', 'state'])
             key: address[key],
       },
-      'consents': {'cashback': cashbackConsent, 'marketing': marketingConsent, 'purchaseEmail': purchaseEmailConsent},
+      'consents': {'cashback': cashbackConsent, 'marketing': marketingConsent, 'purchaseEmail': purchaseEmailConsent, 'whatsapp': whatsappConsent},
     });
     database.saveCustomer(item);
     // O endereço entrou como "Casa" e sem referência: o tipo e a referência escolhidos vão para ele.

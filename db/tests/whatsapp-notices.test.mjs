@@ -279,6 +279,22 @@ describe('nota da venda', () => {
     expect((await messagesOf(good.customerId))[0]).toMatchObject({ status: 'canceled', last_error: 'Passou do prazo de envio' });
   });
 
+  it('vai para o telefone marcado como WhatsApp no cadastro; sem nenhum marcado, para o principal', async () => {
+    const customerId = await customer({ phone: '4133330000' });
+    const phone = (number, whatsapp, primary) => sql(
+      "INSERT INTO customer_phone (economic_group_id, customer_id, label, number, whatsapp, is_primary) VALUES ($1, $2, 'mobile', $3, $4, $5)",
+      [a.group.id, customerId, number, whatsapp, primary]);
+    const target = async () => (await sql('SELECT app.whatsapp_customer_phone($1) AS p', [customerId]))[0].p;
+    expect(await target()).toBe('554133330000');
+    await phone('41911112222', false, false);
+    expect(await target()).toBe('554133330000');
+    await phone('41933334444', true, false);
+    expect(await target()).toBe('5541933334444');
+    const saleId = await newSale(customerId);
+    expect(await push(a.terminal1, 'nfce', nfce(saleId))).toMatchObject({ status: 'applied' });
+    expect((await messagesOf(customerId))[0].to_phone).toBe('5541933334444');
+  });
+
   it('a filial que usa o número de outra envia por ele', async () => {
     await asUser(a.admin, 'SELECT app.whatsapp_prepare($1)', [a.branch2.id]);
     await asUser(a.admin, 'SELECT app.whatsapp_save($1, $2::jsonb)', [a.branch2.id, JSON.stringify({

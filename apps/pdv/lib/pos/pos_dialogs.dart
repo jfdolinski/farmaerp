@@ -692,6 +692,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   bool _cashbackConsent = false;
   bool _marketingConsent = false;
   bool _purchaseEmailConsent = false;
+  bool _whatsappConsent = false;
   final _newEmail = TextEditingController();
   bool _tried = false;
   String? _createError;
@@ -881,6 +882,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       cashbackConsent: _cashbackConsent,
       marketingConsent: _marketingConsent,
       purchaseEmailConsent: _purchaseEmailConsent,
+      whatsappConsent: _whatsappConsent,
       authorizedBy: _authorizedBy,
     );
     if (!mounted) return;
@@ -1047,6 +1049,13 @@ class _CustomerDialogState extends State<_CustomerDialog> {
           value: _purchaseEmailConsent,
           onChanged: (value) => setState(() => _purchaseEmailConsent = value ?? false),
           title: const Text('Aceita receber as compras por e-mail'),
+        ),
+        CheckboxListTile(
+          key: const Key('customer-new-whatsapp'),
+          contentPadding: EdgeInsets.zero,
+          value: _whatsappConsent,
+          onChanged: (value) => setState(() => _whatsappConsent = value ?? false),
+          title: const Text('Aceita receber mensagens pelo WhatsApp (nota da compra e avisos do crediário)'),
         ),
         const Text('Os dados ficam protegidos (LGPD) e só são usados para as compras e o que o cliente aceitou acima.'),
         if (_createError != null)
