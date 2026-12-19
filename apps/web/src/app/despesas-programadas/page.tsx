@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
-import { brl } from "../contas-a-pagar/format";
-import { type ExpenseOptions, type ExpenseSchedule, monthText } from "../despesas/format";
+import type { ExpenseOptions, ExpenseSchedule } from "../despesas/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
+import { ScheduleTable } from "./list";
 import { ScheduleForm } from "./ui";
 
 export const metadata: Metadata = { title: "Despesas programadas · Suri" };
@@ -64,68 +64,7 @@ async function ExpenseSchedulesData({ user }: { user: CurrentUser }) {
           </details>
         </section>
       )}
-      {schedules.ok && (
-        <section className={styles.card}>
-          {schedules.data.length === 0 && <p className={styles.hint}>Nenhuma despesa programada ainda.</p>}
-          {schedules.data.length > 0 && (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tipo</th>
-                    <th>Fornecedor</th>
-                    <th>Vence no dia</th>
-                    <th>Valor</th>
-                    <th>Vigência</th>
-                    <th>Situação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {schedules.data.map((schedule) => (
-                    <tr key={schedule.id}>
-                      <td>
-                        {schedule.type_name}
-                        {schedule.description && <small className={styles.hint}> {schedule.description}</small>}
-                        {schedule.sender_email && <small className={styles.hint}> fatura por e-mail de {schedule.sender_email}</small>}
-                      </td>
-                      <td>
-                        {schedule.supplier_name}
-                        <small className={styles.hint}>
-                          {" "}
-                          {schedule.allocations.length > 0
-                            ? `paga ${schedule.branch_name}; rateio ${schedule.allocations.map((item) => `${item.branch_name} ${item.percent.toLocaleString("pt-BR")}%`).join(", ")}`
-                            : schedule.branch_name}
-                        </small>
-                      </td>
-                      <td>{schedule.due_day}</td>
-                      <td>
-                        {brl(schedule.amount)}
-                        <small className={styles.hint}> {schedule.amount_kind === "fixed" ? "fixo" : "variável"}</small>
-                      </td>
-                      <td>
-                        de {monthText(schedule.starts_on)}
-                        {schedule.ends_on ? ` até ${monthText(schedule.ends_on)}` : ", sem fim"}
-                        {schedule.last_competence && <small className={styles.hint}> última gerada: {monthText(schedule.last_competence)}</small>}
-                      </td>
-                      <td>
-                        <span className={`${styles.badge} ${schedule.is_active ? styles.active : styles.revoked}`}>
-                          {schedule.is_active ? "Ativa" : "Desativada"}
-                        </span>
-                        {options.ok && (
-                          <details>
-                            <summary>Alterar</summary>
-                            <ScheduleForm options={options.data} schedule={schedule} month={month} />
-                          </details>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
+      {schedules.ok && <ScheduleTable rows={schedules.data} options={options.ok ? options.data : null} month={month} userId={user.userId} />}
     </>
   );
 }

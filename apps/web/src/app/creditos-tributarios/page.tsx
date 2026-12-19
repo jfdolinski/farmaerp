@@ -7,6 +7,7 @@ import { brl } from "../contas-a-pagar/format";
 import { type ExpenseOptions, monthText, TAX_KINDS, TAX_LABELS, type TaxKind } from "../despesas/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
+import { TaxCreditTable, type TaxCreditRow } from "./list";
 
 export const metadata: Metadata = { title: "Créditos tributários · Suri" };
 
@@ -17,23 +18,7 @@ interface TaxCredits {
   to: string;
   totals: { kind: TaxKind; credit: number; other: number }[];
   months: { month: string; branch_id: string; branch_name: string; kind: TaxKind; credit: number; other: number }[];
-  rows: {
-    id: string;
-    expense_id: string;
-    month: string;
-    branch_name: string;
-    type_name: string;
-    supplier_name: string;
-    description: string | null;
-    document_number: string | null;
-    expense_amount: number;
-    kind: TaxKind;
-    base: number | null;
-    rate: number | null;
-    amount: number;
-    creditable: boolean;
-    source: "manual" | "xml";
-  }[];
+  rows: TaxCreditRow[];
 }
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -195,46 +180,7 @@ async function TaxCreditsData({ searchParams, user }: { searchParams: SearchPara
             <section className={styles.card}>
               <h2>Despesas de origem</h2>
               {data.rows.length === 1000 && <p className={styles.hint}>Mostrando os 1.000 primeiros: diminua o período para ver o resto.</p>}
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Mês</th>
-                      <th>Despesa</th>
-                      <th>Imposto</th>
-                      <th>Base</th>
-                      <th>Alíquota</th>
-                      <th>Valor</th>
-                      <th>Crédito</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <tr key={row.id}>
-                        <td>
-                          <Link href={`/despesas?mes=${row.month}`}>{monthText(row.month)}</Link>
-                        </td>
-                        <td>
-                          {row.type_name}: {row.supplier_name}
-                          <small className={styles.hint}>
-                            {" "}
-                            {row.branch_name} · {brl(row.expense_amount)}
-                            {row.document_number && ` · doc. ${row.document_number}`}
-                          </small>
-                        </td>
-                        <td>
-                          {TAX_LABELS[row.kind]}
-                          {row.source === "xml" && <small className={styles.hint}> do XML</small>}
-                        </td>
-                        <td>{row.base === null ? "—" : brl(row.base)}</td>
-                        <td>{row.rate === null ? "—" : `${row.rate.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`}</td>
-                        <td>{brl(row.amount)}</td>
-                        <td>{row.creditable ? "Sim" : "Não"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <TaxCreditTable rows={data.rows} userId={user.userId} resetKey={`${data.from}|${data.to}`} />
             </section>
           )}
         </>

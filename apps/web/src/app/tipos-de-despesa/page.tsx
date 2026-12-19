@@ -6,7 +6,8 @@ import { Shell } from "../app-header";
 import type { ExpenseOptions } from "../despesas/format";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { NewTypeForm, TypeActions } from "./ui";
+import { TypeTable } from "./list";
+import { NewTypeForm } from "./ui";
 
 export const metadata: Metadata = { title: "Tipos de despesa · Suri" };
 
@@ -55,36 +56,7 @@ async function ExpenseTypesData({ user }: { user: CurrentUser }) {
           <section className={styles.card}>
             <NewTypeForm />
           </section>
-          <section className={styles.card}>
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tipo</th>
-                    <th>Despesas lançadas</th>
-                    <th>Situação</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {options.data.types.map((type) => (
-                    <tr key={type.id}>
-                      <td>{type.name}</td>
-                      <td>{type.expenses}</td>
-                      <td>
-                        <span className={`${styles.badge} ${type.is_active ? styles.active : styles.revoked}`}>
-                          {type.is_active ? "Ativo" : "Desativado"}
-                        </span>
-                      </td>
-                      <td>
-                        <TypeActions type={type} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <TypeTable rows={options.data.types} userId={user.userId} />
         </>
       )}
     </>
