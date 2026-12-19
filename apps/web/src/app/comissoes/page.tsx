@@ -6,12 +6,13 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { dayText, money, periodOf } from "./shared";
+import { SellerTable, type SellerRow } from "./list";
 
 export const metadata: Metadata = { title: "Comissões · Suri" };
 
 interface Summary {
   view_all: boolean;
-  sellers: { seller_id: string; code: number | null; name: string; sold: number; returned: number; commission: number; sales: number }[];
+  sellers: SellerRow[];
   total: { sold: number; returned: number; commission: number };
 }
 
@@ -96,50 +97,15 @@ async function CommissionsData({ searchParams, user }: { searchParams: SearchPar
           </p>
         )}
         {result.ok && result.data.sellers.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Vendedor</th>
-                  <th>Vendas</th>
-                  <th>Vendido</th>
-                  <th>Devolvido ou cancelado</th>
-                  <th>Comissão</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.data.sellers.map((row) => (
-                  <tr key={row.seller_id}>
-                    <td>
-                      <Link href={`/comissoes/${row.seller_id}?${detail}`}>
-                        {row.code !== null ? `${row.code} · ` : ""}
-                        {row.name}
-                      </Link>
-                    </td>
-                    <td>{row.sales.toLocaleString("pt-BR")}</td>
-                    <td>{money(row.sold)}</td>
-                    <td>{money(row.returned)}</td>
-                    <td>
-                      <strong>{money(row.commission)}</strong>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              {result.data.sellers.length > 1 && (
-                <tfoot>
-                  <tr>
-                    <td>Total</td>
-                    <td />
-                    <td>{money(result.data.total.sold)}</td>
-                    <td>{money(result.data.total.returned)}</td>
-                    <td>
-                      <strong>{money(result.data.total.commission)}</strong>
-                    </td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
+          <>
+            <SellerTable rows={result.data.sellers} detail={detail} userId={user.userId} />
+            {result.data.sellers.length > 1 && (
+              <p>
+                Total: vendido {money(result.data.total.sold)} · devolvido ou cancelado {money(result.data.total.returned)} · comissão{" "}
+                <strong>{money(result.data.total.commission)}</strong>
+              </p>
+            )}
+          </>
         )}
       </section>
     </>

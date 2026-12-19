@@ -5,9 +5,10 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText } from "../vendas/labels";
+import { dateTimeText } from "../vendas/labels";
 import { BranchActiveButton, CreateProgramForm, CredentialsForm, ProgramActiveButton, RemoveRuleButton, RuleForm } from "./ui";
 import { NewEntry } from "../shell/new-entry";
+import { AuthorizationTable, type Authorization } from "./list";
 
 export const metadata: Metadata = { title: "PBM · Suri" };
 
@@ -23,38 +24,7 @@ interface Program {
   rules: { product_id: string; product_code: number; product_name: string; discount_percent: number }[];
 }
 
-interface Authorization {
-  id: string;
-  branch_name: string;
-  terminal_name: string;
-  program_name: string;
-  beneficiary: string;
-  external_id: string;
-  status: string;
-  list_total: number;
-  pbm_total: number;
-  benefit: number;
-  authorized_at: string;
-  confirmed_at: string | null;
-  sale_number: number | null;
-  missing_sale: boolean;
-  undo_reason: string | null;
-  reversals: {
-    kind: "cancel" | "return";
-    status: "pending" | "done" | "failed";
-    attempts: number;
-    last_error: string | null;
-    return_code: string | null;
-  }[];
-  items: { product_name: string; quantity: number; list_price: number; pbm_price: number }[];
-}
 
-const STATUS: Record<string, { label: string; style: string }> = {
-  authorized: { label: "Aguardando a venda", style: styles.pending },
-  confirmed: { label: "Confirmada", style: styles.active },
-  undone: { label: "Desfeita", style: styles.offline },
-  expired: { label: "Expirada", style: styles.offline },
-};
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -252,67 +222,7 @@ async function PbmData({ searchParams, user }: { searchParams: SearchParams; use
             )}
             {authorizations.ok && authorizations.data.length > 0 && (
               <section className={styles.card}>
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Quando</th>
-                        <th>Loja e caixa</th>
-                        <th>Programa</th>
-                        <th>Beneficiário</th>
-                        <th>Itens</th>
-                        <th>Preço normal</th>
-                        <th>Cliente pagou</th>
-                        <th>Benefício</th>
-                        <th>Situação</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {authorizations.data.map((row) => (
-                        <tr key={row.id}>
-                          <td>{dateTimeText(row.authorized_at)}</td>
-                          <td>
-                            {row.branch_name}
-                            <small className={styles.hint}> · {row.terminal_name}</small>
-                          </td>
-                          <td>
-                            {row.program_name}
-                            <small className={styles.hint}> · {row.external_id}</small>
-                          </td>
-                          <td>{row.beneficiary}</td>
-                          <td>
-                            {row.items.map((item) => (
-                              <div key={item.product_name}>
-                                {item.quantity} × {item.product_name}
-                              </div>
-                            ))}
-                          </td>
-                          <td>{brl(row.list_total)}</td>
-                          <td>{brl(row.pbm_total)}</td>
-                          <td>{brl(row.benefit)}</td>
-                          <td>
-                            <span className={`${styles.badge} ${STATUS[row.status]?.style ?? ""}`}>{STATUS[row.status]?.label ?? row.status}</span>
-                            {row.sale_number !== null && <small className={styles.hint}> · venda {row.sale_number}</small>}
-                            {row.missing_sale && <small className={styles.warning}> · a venda ainda não chegou à central</small>}
-                            {row.undo_reason && <small className={styles.hint}> · {row.undo_reason}</small>}
-                            {(row.reversals ?? []).map((reversal, index) => (
-                              <div key={index}>
-                                <small className={reversal.status === "failed" ? styles.warning : styles.hint}>
-                                  Estorno {reversal.kind === "cancel" ? "do cancelamento" : `da devolução ${reversal.return_code ?? ""}`}:{" "}
-                                  {reversal.status === "done"
-                                    ? "feito no programa"
-                                    : reversal.status === "failed"
-                                      ? `não aceito pelo programa depois de ${reversal.attempts} tentativas (${reversal.last_error ?? "sem motivo"}); acerte com o programa`
-                                      : `pendente, a central tenta de novo sozinha${reversal.attempts > 0 ? ` (${reversal.attempts} tentativa${reversal.attempts > 1 ? "s" : ""})` : ""}`}
-                                </small>
-                              </div>
-                            ))}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <AuthorizationTable rows={authorizations.data} userId={user.userId} resetKey={query.toString()} />
               </section>
             )}
           </>

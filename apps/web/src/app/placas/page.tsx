@@ -5,7 +5,8 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { CardActions, NewCardsForm, type QuoteCard } from "./ui";
+import { NewCardsForm, type QuoteCard } from "./ui";
+import { CardTable } from "./list";
 
 export const metadata: Metadata = { title: "Plaquinhas · Suri" };
 
@@ -82,36 +83,7 @@ async function QuoteCardsData({ user, search }: { user: CurrentUser; search: { f
           {cards.data.length === 0 ? (
             <p>Nenhuma plaquinha cadastrada nesta filial. O PDV aceita qualquer número de 1 a 9999 até a primeira ser cadastrada.</p>
           ) : (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Plaquinha</th>
-                    <th>Nome</th>
-                    <th>Situação</th>
-                    <th>Orçamento aberto</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cards.data.map((card) => (
-                    <tr key={card.id}>
-                      <td>{card.number}</td>
-                      <td>{card.label ?? "—"}</td>
-                      <td>
-                        <span className={`${styles.badge} ${card.active ? styles.active : styles.revoked}`}>
-                          {card.active ? "Ligada" : "Desligada"}
-                        </span>
-                      </td>
-                      <td>{card.open_quote ? `${card.open_quote.code} · ${card.open_quote.seller_name}` : "Livre"}</td>
-                      <td>
-                        <CardActions card={card} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <CardTable rows={cards.data} userId={user.userId} resetKey={branch?.id ?? ""} />
           )}
         </section>
       )}

@@ -1,35 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText } from "../vendas/labels";
-import { DESTINATION_FILTERS, DESTINATION_LABELS, payoutText, type DestinationFilter } from "./labels";
+import { brl } from "../vendas/labels";
+import { DESTINATION_FILTERS, type DestinationFilter } from "./labels";
+import { ReturnTable, type ReturnRow } from "./list";
 
 export const metadata: Metadata = { title: "Devoluções · Suri" };
 
-interface ReturnRow {
-  id: string;
-  code: string;
-  branch_name: string;
-  terminal_name: string;
-  returned_at: string;
-  sale_id: string;
-  sale_code: string;
-  operator_name: string;
-  authorized_by_name: string | null;
-  customer_name: string | null;
-  credit_used: string | null;
-  agreement_name: string | null;
-  reason: string;
-  destination: string;
-  total: string;
-  paid: boolean;
-  item_count: number;
-  alert: boolean;
-}
 
 type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; destino?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -139,56 +119,7 @@ async function ReturnsData({ searchParams, user }: { searchParams: SearchParams;
                 </span>
               )}
             </p>
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Devolução</th>
-                    <th>Venda</th>
-                    <th>Filial e terminal</th>
-                    <th>Quem fez</th>
-                    <th>Motivo</th>
-                    <th>Destino</th>
-                    <th>Valor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Link href={`/devolucoes/${row.id}`}>{row.code}</Link>
-                        <small className={styles.hint}>{dateTimeText(row.returned_at)}</small>
-                      </td>
-                      <td>
-                        <Link href={`/vendas/${row.sale_id}`}>{row.sale_code}</Link>
-                      </td>
-                      <td>
-                        {row.branch_name}
-                        <small className={styles.hint}> · {row.terminal_name}</small>
-                      </td>
-                      <td>
-                        {row.operator_name}
-                        {row.authorized_by_name && <small className={styles.hint}>Liberada por {row.authorized_by_name}</small>}
-                        {row.alert && <small className={styles.warning}>Sem a permissão</small>}
-                      </td>
-                      <td>{row.reason}</td>
-                      <td>
-                        {DESTINATION_LABELS[row.destination] ?? row.destination}
-                        {row.agreement_name && ` · ${row.agreement_name}`}
-                        <small className={row.destination === "cash" && !row.paid ? styles.warning : styles.hint}>
-                          {payoutText(row.destination, row.paid, Number(row.total), row.credit_used === null ? null : Number(row.credit_used))}
-                        </small>
-                        {row.customer_name && <small className={styles.hint}>Cliente: {row.customer_name}</small>}
-                      </td>
-                      <td>
-                        {brl(row.total)}
-                        <small className={styles.hint}>{row.item_count === 1 ? "1 item" : `${row.item_count} itens`}</small>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ReturnTable rows={rows} userId={user.userId} resetKey={query.toString()} />
           </>
         )}
       </section>

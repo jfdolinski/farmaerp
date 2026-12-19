@@ -5,25 +5,11 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText } from "../vendas/labels";
-import { NOTE_PAYMENT_LABELS, noteText } from "./labels";
+import { brl } from "../vendas/labels";
+import { ImportedSaleTable, type ImportedSaleRow } from "./list";
 
 export const metadata: Metadata = { title: "Vendas importadas · Suri" };
 
-interface ImportedSaleRow {
-  id: string;
-  branch_name: string;
-  model: string;
-  series: number;
-  number: string;
-  emitted_at: string;
-  customer_id: string | null;
-  customer_name: string | null;
-  total: string;
-  item_count: number;
-  payment_methods: string[];
-  canceled_at: string | null;
-}
 
 type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; cliente?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,43 +112,7 @@ async function ImportedSalesData({ searchParams, user }: { searchParams: SearchP
               <strong>{brl(total)}</strong>
               {rows.length > valid.length && ` · ${rows.length - valid.length} cancelada(s)`}
             </p>
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nota</th>
-                    <th>Emissão</th>
-                    <th>Filial</th>
-                    <th>Cliente</th>
-                    <th>Pagamento</th>
-                    <th>Itens</th>
-                    <th>Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Link href={`/vendas-importadas/${row.id}`}>{noteText(row.model, row.series, row.number)}</Link>
-                        {row.canceled_at && <small className={styles.warning}> Cancelada</small>}
-                      </td>
-                      <td>{dateTimeText(row.emitted_at)}</td>
-                      <td>{row.branch_name}</td>
-                      <td>
-                        {row.customer_id ? (
-                          <Link href={`/clientes/${row.customer_id}`}>{row.customer_name}</Link>
-                        ) : (
-                          "Não identificado"
-                        )}
-                      </td>
-                      <td>{row.payment_methods.map((method) => NOTE_PAYMENT_LABELS[method] ?? method).join(", ")}</td>
-                      <td>{row.item_count}</td>
-                      <td>{brl(row.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ImportedSaleTable rows={rows} userId={user.userId} resetKey={query.toString()} />
           </>
         )}
         {sales.ok && rows.length >= 500 && (
