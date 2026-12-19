@@ -8,6 +8,7 @@ export const ROUTINES: Record<string, { name: string; about: string }> = {
   scheduled_expenses: { name: "Despesas programadas", about: "Gera as despesas do mês que ainda faltam." },
   support_files: { name: "Limpeza dos anexos do suporte", about: "Tira os anexos com mais de 10 dias." },
   signup_purge: { name: "Limpeza dos cadastros da tela de entrada", about: "Apaga os dados de quem se cadastrou há mais de 90 dias." },
+  whatsapp_notices: { name: "WhatsApp: avisos do crediário", about: "Põe na fila os avisos de vencimento e de atraso do dia." },
   catalog_requests: { name: "Catálogo: produtos pedidos", about: "Atualiza o produto de nota importada ou que voltou ao estoque." },
   sale_mail: { name: "E-mail de venda", about: "Envia a nota da venda ao cliente." },
   correction_mail: { name: "E-mail de carta de correção", about: "Envia o pedido de carta de correção ao fornecedor." },

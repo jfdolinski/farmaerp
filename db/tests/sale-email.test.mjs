@@ -139,7 +139,7 @@ describe('consentimento de receber as compras por e-mail', () => {
   it('aparece entre os consentimentos e é registrado e revogado como os outros', async () => {
     const id = await customer({ consent: null });
     const consents = async () => (await asUser(a.admin, 'SELECT * FROM app.customer_consents($1)', [id])).map((row) => [row.purpose, row.granted]);
-    expect(await consents()).toEqual([['marketing', null], ['facial_recognition', null], ['cashback', null], ['purchase_email', null]]);
+    expect(await consents()).toEqual([['marketing', null], ['facial_recognition', null], ['cashback', null], ['purchase_email', null], ['whatsapp', null]]);
     await asUser(a.admin, "SELECT app.record_customer_consent($1, 'purchase_email', true, 'store')", [id]);
     expect((await consents())[3]).toEqual(['purchase_email', true]);
     await asUser(a.admin, "SELECT app.record_customer_consent($1, 'purchase_email', false, 'phone')", [id]);

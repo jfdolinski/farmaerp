@@ -517,7 +517,8 @@
       "routine_run_id_uuid_v7_check",
       "branch_whatsapp_id_uuid_v7_check",
       "whatsapp_blocked_number_id_uuid_v7_check",
-      "whatsapp_message_id_uuid_v7_check"
+      "whatsapp_message_id_uuid_v7_check",
+      "branch_whatsapp_notice_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -7849,7 +7850,11 @@
       "whatsapp_message_sent_check",
       "whatsapp_message_status_check",
       "whatsapp_message_to_name_check",
-      "whatsapp_message_to_phone_check"
+      "whatsapp_message_to_phone_check",
+      "branch_whatsapp_notice_days_check",
+      "branch_whatsapp_notice_kind_check",
+      "branch_whatsapp_notice_template_check",
+      "whatsapp_message_dedupe_key_check"
     ]
   },
   "FA373": {
@@ -7871,6 +7876,14 @@
   "FA375": {
     "message": "Esta filial usa o número de WhatsApp de outra filial.",
     "action": "Para ligar um número próprio, escolha primeiro \"número próprio\" nos limites e salve.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA376": {
+    "message": "Os dias do aviso são inválidos.",
+    "action": "Informe de 1 a 5 números de dias: até 30 dias antes do vencimento, ou de 1 a 90 dias depois.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,

@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { connectNumber, disconnectNumber, resumeNumber, saveLimits, sendTest, type ConnectState, type WhatsappState } from "./actions";
-import type { WhatsappBranch } from "./labels";
+import { connectNumber, disconnectNumber, resumeNumber, saveLimits, saveNotice, sendTest, type ConnectState, type WhatsappState } from "./actions";
+import { NOTICES, type WhatsappBranch, type WhatsappNotice } from "./labels";
 
 /** De quanto em quanto tempo a tela pergunta se o QR Code foi lido, e por quanto tempo espera. */
 const POLL_MS = 5000;
@@ -224,6 +224,57 @@ export function TestForm({ branchId }: { branchId: string }) {
       {state.done && (
         <p className={styles.success} role="status">
           Mensagem na fila. Acompanhe na aba Mensagens.
+        </p>
+      )}
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
+/** Um tipo de mensagem automática da filial: liga e desliga, dias e texto. */
+export function NoticeForm({ branchId, notice }: { branchId: string; notice: WhatsappNotice }) {
+  const [state, run, pending] = useActionState<WhatsappState, FormData>(saveNotice, {});
+  const info = NOTICES[notice.kind];
+  const [template, setTemplate] = useState(notice.template ?? notice.default_template);
+  // Campos controlados: depois de um erro, o que a pessoa digitou continua na tela.
+  const [enabled, setEnabled] = useState(notice.enabled);
+  const [days, setDays] = useState(notice.days.join(", "));
+  return (
+    <form action={run} className={styles.stack}>
+      <input type="hidden" name="branchId" value={branchId} />
+      <input type="hidden" name="kind" value={notice.kind} />
+      <p className={styles.hint}>{info.about}</p>
+      <label className={styles.check}>
+        <input type="checkbox" name="enabled" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        Enviar esta mensagem
+      </label>
+      {info.daysLabel && (
+        <label>
+          {info.daysLabel}
+          <input name="days" required maxLength={30} value={days} onChange={(event) => setDays(event.target.value)} placeholder="3" data-keep-case />
+        </label>
+      )}
+      <label>
+        Texto da mensagem
+        <textarea data-keep-case name="template" maxLength={1000} rows={4} value={template} onChange={(event) => setTemplate(event.target.value)} />
+      </label>
+      <p className={styles.hint}>
+        O sistema troca {info.fields} pelos dados de cada mensagem. Escreva esses campos exatamente assim, com as
+        chaves.
+      </p>
+      <div className={styles.inline}>
+        <button type="submit" disabled={pending}>
+          {pending ? "Gravando..." : "Gravar"}
+        </button>
+        {template !== notice.default_template && (
+          <button type="button" onClick={() => setTemplate(notice.default_template)}>
+            Voltar ao texto padrão
+          </button>
+        )}
+      </div>
+      {state.done && (
+        <p className={styles.success} role="status">
+          Gravado.
         </p>
       )}
       <ErrorNotice error={state.error} />

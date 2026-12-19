@@ -72,6 +72,22 @@ export class WhatsappService implements OnApplicationBootstrap, OnModuleDestroy 
     if (process.env.WHATSAPP_WORKER === 'off' || !this.config) return;
     this.timer = setInterval(() => void this.routines.track('whatsapp', () => this.tick(), (r) => ({ read: r.sent + r.failed, changed: r.sent, failed: r.failed })), TICK_MS);
     this.timer.unref();
+    this.routines.register('whatsapp_notices', () => this.creditNotices());
+  }
+
+  /** Rotina diária: põe na fila os avisos do crediário do dia (quem recebe e o texto são do banco). */
+  async creditNotices(): Promise<{ read: number; changed: number }> {
+    return runWithContext({ traceId: uuidv7() }, async () => {
+      try {
+        const result = await this.worker(async (db) => (await db.query<{ r: { read: number; changed: number } }>('SELECT app.whatsapp_credit_notices() AS r')).rows[0].r);
+        if (result.changed > 0) this.logger.pino.info({ context: 'WhatsappService', ...result }, 'avisos do crediário na fila do WhatsApp');
+        return result;
+      } catch (error) {
+        this.logger.pino.error({ context: 'WhatsappService', err: error }, 'falha nos avisos do crediário pelo WhatsApp');
+        failRoutine(error);
+        return { read: 0, changed: 0 };
+      }
+    });
   }
 
   onModuleDestroy(): void {
