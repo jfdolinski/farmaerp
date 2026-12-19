@@ -27,6 +27,7 @@ import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { keepUpload, receiveUpload, supportFilePath, supportFilesDir, UploadTooLarge } from './support-files.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** Maior anexo aceito (vídeo); o limite de cada tipo é o banco que confere. */
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -270,32 +271,20 @@ export class PlatformSupportController {
   }
 }
 
-/** A rotina dos anexos confere de hora em hora. */
-const TICK_MS = 60 * 60 * 1000;
-
-/** Guarda de 10 dias: tira do disco os arquivos vencidos e marca as mensagens como "anexo expirado". */
+/** Guarda de 10 dias: uma vez ao dia, de madrugada (rotina support_files), tira do disco os arquivos vencidos e marca as mensagens como "anexo expirado". */
 @Injectable()
-export class SupportFilesService implements OnApplicationBootstrap, OnModuleDestroy {
-  private timer: NodeJS.Timeout | undefined;
-  private first: NodeJS.Timeout | undefined;
+export class SupportFilesService implements OnApplicationBootstrap {
   private running = false;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.SUPPORT_WORKER === 'off') return;
-    this.first = setTimeout(() => void this.tick(), 60_000);
-    this.first.unref();
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
-    this.timer.unref();
-  }
-
-  onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
-    if (this.first) clearTimeout(this.first);
+    this.routines.register('support_files', async () => ({ changed: await this.tick() }));
   }
 
   private query<T>(sql: string, params: unknown[] = []): Promise<T> {
@@ -322,6 +311,7 @@ export class SupportFilesService implements OnApplicationBootstrap, OnModuleDest
       });
     } catch (error) {
       this.logger.pino.error({ context: 'SupportFilesService', err: error }, 'falha ao expirar os anexos do suporte');
+      failRoutine(error);
       return 0;
     } finally {
       this.running = false;

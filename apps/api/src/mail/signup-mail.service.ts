@@ -6,6 +6,7 @@ import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { mailErrorCode, openMailPassword, smtpOptions } from './mail-account.js';
 import { resolvePublicMailHost } from './mail-host.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** Quem se cadastrou espera o e-mail: a rotina olha a fila a cada minuto. */
 const TICK_MS = 60_000;
@@ -90,8 +91,6 @@ export function signupNoticeMessage(notice: Pick<ClaimedNotice, 'total' | 'compa
   };
 }
 
-/** A retenção roda de hora em hora, junto com a rotina. */
-const PURGE_MS = 60 * 60_000;
 
 /** Motivo curto para a tela da plataforma, sem endereços. */
 function failureText(error: unknown): string {
@@ -103,7 +102,7 @@ function failureText(error: unknown): string {
 /**
  * E-mails do cadastro feito na tela de entrada, sempre pela conta de e-mail da filial do CNPJ:
  * o link de finalizar para quem se cadastrou e o aviso de cadastro novo para o administrador da
- * plataforma. Também roda a retenção de 90 dias. O endereço de quem se cadastrou, o link e a senha
+ * plataforma. A retenção de 90 dias roda uma vez ao dia, de madrugada. O endereço de quem se cadastrou, o link e a senha
  * da conta não vão para o log.
  */
 @Injectable()
@@ -111,16 +110,17 @@ export class SignupMailService implements OnApplicationBootstrap, OnModuleDestro
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   private warned = false;
-  private purgedAt = 0;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.MAIL_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.routines.register('signup_purge', async () => ({ changed: await this.purge() }));
+    this.timer = setInterval(() => void this.routines.track('signup_mail', () => this.tick(), (r) => ({ changed: r.sent + r.notices, failed: r.failed })), TICK_MS);
     this.timer.unref();
   }
 
@@ -129,7 +129,7 @@ export class SignupMailService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   /**
-   * Uma rodada: a retenção (de hora em hora), os avisos ao administrador da plataforma e os links de
+   * Uma rodada: os avisos ao administrador da plataforma e os links de
    * finalizar. Nunca lança.
    */
   async tick(): Promise<{ sent: number; failed: number; notices: number }> {
@@ -144,7 +144,6 @@ export class SignupMailService implements OnApplicationBootstrap, OnModuleDestro
     const refused = new Set<string>();
     try {
       await runWithContext({ traceId: uuidv7() }, async () => {
-        await this.purge();
         notices = await this.sendNotices(base, transports, refused);
         if (!base) {
           // Sem o endereço da retaguarda não há link para mandar: os cadastros esperam na fila.
@@ -191,6 +190,7 @@ export class SignupMailService implements OnApplicationBootstrap, OnModuleDestro
       });
     } catch (error) {
       this.logger.pino.error({ context: 'SignupMailService', err: error }, 'falha na rotina dos e-mails de cadastro');
+      failRoutine(error);
     } finally {
       for (const transport of transports.values()) transport.close();
       this.running = false;
@@ -213,15 +213,16 @@ export class SignupMailService implements OnApplicationBootstrap, OnModuleDestro
     return transport;
   }
 
-  /** Retenção de 90 dias dos dados de quem se cadastrou. O banco decide o que apagar. */
-  private async purge(): Promise<void> {
-    if (Date.now() - this.purgedAt < PURGE_MS) return;
-    this.purgedAt = Date.now();
-    const purged = await this.database.withContext(
-      async (client) => (await client.query<{ n: number }>('SELECT app.signup_purge() AS n')).rows[0].n,
-      { worker: 'mail' },
+  /** Retenção de 90 dias dos dados de quem se cadastrou, uma vez ao dia (rotina signup_purge). O banco decide o que apagar. */
+  async purge(): Promise<number> {
+    const purged = await runWithContext({ traceId: uuidv7() }, () =>
+      this.database.withContext(
+        async (client) => (await client.query<{ n: number }>('SELECT app.signup_purge() AS n')).rows[0].n,
+        { worker: 'mail' },
+      ),
     );
     if (purged > 0) this.logger.pino.info({ context: 'SignupMailService', purged }, 'dados de cadastros antigos removidos');
+    return purged;
   }
 
   /** Avisos de cadastro novo ao administrador da plataforma: um e-mail por filial. Devolve quantos saíram. */

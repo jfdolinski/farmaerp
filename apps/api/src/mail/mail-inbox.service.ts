@@ -12,6 +12,7 @@ import { AttachmentTooBig, MAX_ARCHIVE_BYTES, MAX_XML_BYTES, xmlFromAttachment }
 import { imapOptions, mailErrorCode, openMailPassword } from './mail-account.js';
 import { resolvePublicMailHost } from './mail-host.js';
 import { Mailbox, MailMessage, openImapMailbox } from './mailbox.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** A rotina olha a cada minuto quais caixas estão na hora (o banco marca 15 minutos por conta). */
 const TICK_MS = 60_000;
@@ -60,11 +61,12 @@ export class MailInboxService implements OnApplicationBootstrap, OnModuleDestroy
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.MAIL_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('mail_inbox', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -89,6 +91,7 @@ export class MailInboxService implements OnApplicationBootstrap, OnModuleDestroy
       });
     } catch (error) {
       this.logger.pino.error({ context: 'MailInboxService', err: error }, 'rodada da leitura de e-mail falhou');
+      failRoutine(error);
     } finally {
       this.running = false;
     }
@@ -116,10 +119,12 @@ export class MailInboxService implements OnApplicationBootstrap, OnModuleDestroy
         if (message.from && senders.has(message.from)) await this.readExpenseMessage(account, uidValidity, mailbox, message, message.from);
         else await this.readMessage(account, uidValidity, mailbox, message);
         await this.cursor(account, uidValidity, message.uid);
+        countRoutine({ read: 1, changed: 1 });
       }
     } catch (error) {
       code = mailErrorCode(error);
       this.logger.pino.warn({ context: 'MailInboxService', branchId: account.branch_id, code }, 'leitura da caixa de e-mail falhou');
+      countRoutine({ failed: 1 });
     } finally {
       await mailbox?.close().catch(() => undefined);
       await this.worker((client) => client.query('SELECT app.mail_finish_inbox($1, $2)', [account.account_id, code])).catch(

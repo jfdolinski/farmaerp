@@ -512,7 +512,9 @@
       "task_id_uuid_v7_check",
       "task_file_id_uuid_v7_check",
       "credit_operation_id_uuid_v7_check",
-      "product_network_status_id_uuid_v7_check"
+      "product_network_status_id_uuid_v7_check",
+      "routine_id_uuid_v7_check",
+      "routine_run_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -806,7 +808,7 @@
   },
   "FA227": {
     "message": "Os dados recebidos do Catálogo são inválidos.",
-    "action": "A cópia do Catálogo tenta de novo na próxima hora. Se continuar, informe o código ao suporte.",
+    "action": "A cópia do Catálogo tenta de novo mais tarde. Se continuar, informe o código ao suporte.",
     "httpStatus": 502,
     "severity": "error",
     "retryable": true,
@@ -7733,5 +7735,25 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA363": {
+    "message": "O registro da rotina não pôde ser gravado.",
+    "action": "A rotina tenta de novo sozinha. Se continuar, informe o código ao suporte.",
+    "httpStatus": 500,
+    "severity": "error",
+    "retryable": true,
+    "dbConstraints": [
+      "routine_code_check",
+      "routine_kind_check",
+      "routine_run_at_check",
+      "routine_run_trigger_check",
+      "routine_run_status_check",
+      "routine_run_read_count_check",
+      "routine_run_changed_count_check",
+      "routine_run_failed_count_check",
+      "routine_run_error_code_check",
+      "routine_run_message_check",
+      "routine_run_finished_check"
+    ]
   }
 }

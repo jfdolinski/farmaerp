@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const TICK_MS = 5 * 60_000;
 
@@ -19,12 +20,13 @@ export class PriceScheduleService implements OnApplicationBootstrap, OnModuleDes
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.PRICE_WORKER === 'off') return;
-    setTimeout(() => void this.tick(), 50_000).unref();
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    setTimeout(() => void this.routines.track('scheduled_prices', () => this.tick(), (n) => ({ changed: n ?? 0 })), 50_000).unref();
+    this.timer = setInterval(() => void this.routines.track('scheduled_prices', () => this.tick(), (n) => ({ changed: n ?? 0 })), TICK_MS);
     this.timer.unref();
   }
 
@@ -50,6 +52,7 @@ export class PriceScheduleService implements OnApplicationBootstrap, OnModuleDes
       });
     } catch (error) {
       this.logger.pino.error({ context: 'PriceScheduleService', err: error }, 'falha na aplicação dos preços agendados');
+      failRoutine(error);
       return null;
     } finally {
       this.running = false;

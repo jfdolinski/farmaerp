@@ -13,6 +13,7 @@ import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { receiveUpload, UploadTooLarge } from '../support/support-files.js';
 import { dropTaskFile, keepTaskFile, taskFileExists, taskFilePath, taskFilesDir } from './task-files.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const STATUSES = new Set(['all', 'open', 'late', 'done', 'cancelled']);
@@ -43,11 +44,12 @@ export class TasksService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.TASK_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('tasks', () => this.tick(), (n) => ({ changed: n ?? 0 })), TICK_MS);
     this.timer.unref();
   }
 
@@ -70,6 +72,7 @@ export class TasksService implements OnApplicationBootstrap, OnModuleDestroy {
       });
     } catch (error) {
       this.logger.pino.error({ context: 'TasksService', err: error }, 'falha na geração das tarefas');
+      failRoutine(error);
       return null;
     } finally {
       this.running = false;

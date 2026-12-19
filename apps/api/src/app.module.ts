@@ -30,6 +30,8 @@ import { DfeService } from './sefaz/dfe.service.js';
 import { SngpcService } from './sngpc/sngpc.service.js';
 import { AbcController } from './customers/abc.controller.js';
 import { AbcService } from './customers/abc.service.js';
+import { RoutineLog } from './routines/routine-log.js';
+import { RoutinesController } from './routines/routines.controller.js';
 import { ProductAbcController } from './catalog/product-abc.controller.js';
 import { PurchaseOrdersController } from './purchases/purchase-orders.controller.js';
 import { PurchaseRequestsController } from './purchases/purchase-requests.controller.js';
@@ -212,6 +214,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     ReleaseRequestsController,
     TerminalReleaseRequestsController,
     CatalogSyncController,
+    RoutinesController,
     SecurityStatusController,
     CatalogKeysController,
     CompetitorPricesController,
@@ -263,6 +266,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     DatabaseService,
     DfeService,
     SngpcService,
+    RoutineLog,
     AbcService,
     ExpenseScheduleService,
     PriceScheduleService,

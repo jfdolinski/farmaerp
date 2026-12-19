@@ -217,7 +217,7 @@ describe('rotina do Catálogo', () => {
     expect((await row(leaves)).external_removed_at).toBeNull();
   });
 
-  it('uma vez ao dia: a automática não busca 23 horas depois de uma boa; a manual sempre; falha não conta', async () => {
+  it('uma vez ao dia: a automática não busca de novo no dia de uma boa; a manual sempre; falha não conta', async () => {
     // As verificações dos outros testes ficam para trás.
     await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '3 days' WHERE status <> 'running'");
     expect((await start('schedule')).runId).toEqual(expect.any(String));
@@ -225,16 +225,13 @@ describe('rotina do Catálogo', () => {
     const good = await start('manual');
     await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [good.runId, JSON.stringify({ status: 'unchanged', etag: 'W/"dia"', items: 0, changed: 0, failed: 0 })]);
     expect(await start('schedule')).toBeNull();
-    // 22 horas depois ainda não; a manual passa e a falha dela não libera a automática.
-    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '22 hours' WHERE id = $1", [good.runId]);
-    expect(await start('schedule')).toBeNull();
+    // A manual passa no mesmo dia e a falha dela não libera a automática.
     const manual = await start('manual');
     expect(manual.runId).toEqual(expect.any(String));
-    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '23 hours' WHERE id = $1", [manual.runId]);
     await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [manual.runId, JSON.stringify({ status: 'failed', message: 'Teste' })]);
     expect(await start('schedule')).toBeNull();
-    // Passadas as 23 horas da boa, a automática busca.
-    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '2 hours' WHERE id = $1", [good.runId]);
+    // No dia seguinte ao da boa (data de Brasília), a automática busca.
+    await ownerPool.query("UPDATE catalog_sync_run SET started_at = started_at - interval '1 day' WHERE id = $1", [good.runId]);
     const scheduled = await start('schedule');
     expect(scheduled.runId).toEqual(expect.any(String));
     await asWorker('SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [scheduled.runId, JSON.stringify({ status: 'failed', message: 'Teste' })]);

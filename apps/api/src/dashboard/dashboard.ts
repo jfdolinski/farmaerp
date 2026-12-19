@@ -6,6 +6,7 @@ import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** Os dados do painel se atualizam a cada 15 minutos. */
 const TICK_MS = 15 * 60 * 1000;
@@ -21,13 +22,14 @@ export class DashboardRefreshService implements OnApplicationBootstrap, OnModule
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.DASHBOARD_WORKER === 'off') return;
-    this.first = setTimeout(() => void this.tick(), 30_000);
+    this.first = setTimeout(() => void this.routines.track('dashboard', () => this.tick()), 30_000);
     this.first.unref();
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('dashboard', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -47,6 +49,7 @@ export class DashboardRefreshService implements OnApplicationBootstrap, OnModule
       return true;
     } catch (error) {
       this.logger.pino.error({ context: 'DashboardRefreshService', err: error }, 'falha ao atualizar o painel');
+      failRoutine(error);
       return false;
     } finally {
       this.running = false;

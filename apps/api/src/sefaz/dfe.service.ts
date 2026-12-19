@@ -34,6 +34,7 @@ import {
 } from './nfse.js';
 import { dfeEndpoints, dfeEnvironment, UF_CODES } from './sefaz-config.js';
 import { ClientCertificate, httpsCall, postSoap } from './soap.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const TICK_MS = 60_000;
 /** Busca pela chave que só achou o resumo: a Sefaz libera o XML completo um tempo depois da ciência. */
@@ -170,11 +171,12 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.DFE_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('dfe', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -197,6 +199,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       });
     } catch (error) {
       this.logger.pino.error({ context: 'DfeService', err: error }, 'rodada do download falhou');
+      failRoutine(error);
     } finally {
       this.running = false;
     }
@@ -255,6 +258,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
       await finish({ status: '138', message: 'Documentos localizados', ultNsu: lastNsu, waitMinutes: 1 });
     } catch (error) {
       this.logger.pino.warn({ context: 'DfeService', branchId: branch.branch_id, err: error }, 'download da filial falhou');
+      countRoutine({ failed: 1 });
       await finish({ ultNsu: lastNsu, error: codeOf(error), message: failureReason(error), waitMinutes: 15 }).catch(() => undefined);
     }
   }
@@ -265,6 +269,7 @@ export class DfeService implements OnApplicationBootstrap, OnModuleDestroy {
    */
   private async handleDocuments(branchId: string, documents: DistDocument[]): Promise<unknown> {
     let invoiceError: unknown = null;
+    countRoutine({ read: documents.length, changed: documents.length });
     for (const document of documents) {
       try {
         await this.worker(async (client) => {

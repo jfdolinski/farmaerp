@@ -7,6 +7,7 @@ import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { mailErrorCode, openMailPassword, smtpOptions } from './mail-account.js';
 import { resolvePublicMailHost } from './mail-host.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** A compra do cliente sai logo: a rotina olha a fila a cada minuto. */
 const TICK_MS = 60_000;
@@ -46,11 +47,12 @@ export class SaleMailService implements OnApplicationBootstrap, OnModuleDestroy 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.MAIL_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('sale_mail', () => this.tick(), (r) => ({ changed: r.sent, failed: r.failed })), TICK_MS);
     this.timer.unref();
   }
 
@@ -124,6 +126,7 @@ export class SaleMailService implements OnApplicationBootstrap, OnModuleDestroy 
       });
     } catch (error) {
       this.logger.pino.error({ context: 'SaleMailService', err: error }, 'falha na rotina de envio das compras');
+      failRoutine(error);
     } finally {
       for (const transport of transports.values()) transport.close();
       this.running = false;

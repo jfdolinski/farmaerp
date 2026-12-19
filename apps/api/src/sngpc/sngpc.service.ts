@@ -8,6 +8,7 @@ import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { HttpSngpcGateway, SngpcCredential, SngpcGateway, sngpcEndpoint } from './sngpc-gateway.js';
 import { buildSubmissionXml, SubmissionData } from './sngpc-xml.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const TICK_MS = 60_000;
 
@@ -44,11 +45,12 @@ export class SngpcService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.SNGPC_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('sngpc', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -74,6 +76,7 @@ export class SngpcService implements OnApplicationBootstrap, OnModuleDestroy {
             await this.handle(branch);
           } catch (error) {
             this.logger.pino.warn({ context: 'SngpcService', branchId: branch.branch_id, err: error }, 'rodada do SNGPC falhou na filial');
+            countRoutine({ failed: 1 });
           } finally {
             await this.worker((client) => client.query('SELECT app.sngpc_release_branch($1)', [branch.branch_id]));
           }
@@ -81,6 +84,7 @@ export class SngpcService implements OnApplicationBootstrap, OnModuleDestroy {
       });
     } catch (error) {
       this.logger.pino.error({ context: 'SngpcService', err: error }, 'rodada do SNGPC falhou');
+      failRoutine(error);
     } finally {
       this.running = false;
     }
@@ -111,6 +115,7 @@ export class SngpcService implements OnApplicationBootstrap, OnModuleDestroy {
           ]),
         );
         this.logger.pino.info({ context: 'SngpcService', submissionId: submission.id, state: result.state }, 'resultado do SNGPC');
+        countRoutine({ changed: 1 });
         return;
       }
       const xml = buildSubmissionXml(submission, credential.username);
@@ -118,6 +123,7 @@ export class SngpcService implements OnApplicationBootstrap, OnModuleDestroy {
       const protocol = await gateway.send(credential, branch.cnpj, xml, sha256);
       await this.worker((client) => client.query('SELECT app.sngpc_mark_sent($1, $2, $3, $4)', [submission.id, xml, sha256, protocol]));
       this.logger.pino.info({ context: 'SngpcService', submissionId: submission.id, movements: submission.movements.length }, 'remessa do SNGPC enviada');
+      countRoutine({ read: submission.movements.length, changed: 1 });
     } catch (error) {
       const code = error instanceof AppError ? error.code : 'FA721';
       const message = code === 'FA722' ? 'O SNGPC recusou a credencial da filial.' : 'Não foi possível falar com o SNGPC.';

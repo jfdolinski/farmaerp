@@ -235,7 +235,7 @@ describe('caixas recebem de novo os produtos do NCM que mudou', () => {
     const download = (await ownerPool.query("SELECT * FROM fiscal_table_download WHERE kind = 'ncm' AND deleted_at IS NULL")).rows[0];
     expect(download).toMatchObject({ status: 'ok', total: 1 });
     expect(download.changed).toBeGreaterThanOrEqual(1);
-    // A rotina diária só baixa de novo 20 horas depois; o botão baixa na hora.
+    // A rotina diária só baixa de novo no dia seguinte; o botão baixa na hora.
     expect(await asWorker("SELECT app.fiscal_download_start('ncm', 'schedule') AS ok")).toEqual([{ ok: false }]);
     expect(await asWorker("SELECT app.fiscal_download_start('ncm', 'manual') AS ok")).toEqual([{ ok: true }]);
     expect(await asWorker("SELECT app.fiscal_download_start('ncm', 'manual') AS ok")).toEqual([{ ok: false }]);

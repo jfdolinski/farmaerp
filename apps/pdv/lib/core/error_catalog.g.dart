@@ -343,7 +343,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA227': ErrorCatalogEntry(
     code: 'FA227',
     message: 'Os dados recebidos do Catálogo são inválidos.',
-    action: 'A cópia do Catálogo tenta de novo na próxima hora. Se continuar, informe o código ao suporte.',
+    action: 'A cópia do Catálogo tenta de novo mais tarde. Se continuar, informe o código ao suporte.',
     retryable: true,
   ),
   'FA228': ErrorCatalogEntry(
@@ -1149,6 +1149,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     message: 'Informe o motivo para mudar o valor do título.',
     action: 'O valor deixa de bater com a nota de compra: escreva o motivo, com pelo menos 5 letras.',
     retryable: false,
+  ),
+  'FA363': ErrorCatalogEntry(
+    code: 'FA363',
+    message: 'O registro da rotina não pôde ser gravado.',
+    action: 'A rotina tenta de novo sozinha. Se continuar, informe o código ao suporte.',
+    retryable: true,
   ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',

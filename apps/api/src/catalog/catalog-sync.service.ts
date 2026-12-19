@@ -6,18 +6,17 @@ import { AppLogger } from '../observability/app-logger.js';
 import { CATALOG_KEY, CatalogClient, CatalogUnavailable, catalogUrl, CompetitorAnswer, Fetcher, MappedItem, mapItem } from './catalog-client.js';
 import { competitorProduct, CompetitorProduct } from './competitor-prices.js';
 import { PreparedImage, prepareImage } from './catalog-images.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const WORKER = { worker: 'catalog' };
 const BATCH = 500;
-/** A rotina confere de hora em hora; o banco só libera a busca da lista uma vez ao dia. */
-const SYNC_EVERY_MS = 60 * 60_000;
-const IMAGES_EVERY_MS = 5 * 60_000;
+/** A rotina das imagens busca em lotes até acabar a fila, por no máximo este tempo. */
+const IMAGES_BUDGET_MS = 30 * 60_000;
 /** Tabelas fiscais (NCM e NBS): a parte que vai ao banco de cada vez. */
 const TABLE_BATCH = 200;
 const REQUESTS_EVERY_MS = 60_000;
 /** Acima disso, uma chamada à lista inteira sai mais barata que uma por produto. */
 const REQUESTS_ONE_BY_ONE = 30;
-const FIRST_SYNC_MS = 60_000;
 
 type SyncResult = 'busy' | 'unchanged' | 'updated' | 'failed' | 'no_key';
 type FiscalTable = 'ncm' | 'nbs';
@@ -57,7 +56,8 @@ const keyContext = (branchId: string) => `catalog:${branchId}`;
  *   estoque (e os serviços); a manual atualiza todos os guardados. O resto da lista é descartado.
  * * Produto de nota importada ou que voltou a ter estoque entra numa fila (o banco decide) e é
  *   atualizado em até um minuto.
- * * As imagens e a tributação dos itens vinculados vêm aos poucos.
+ * * As imagens dos itens vinculados vêm uma vez ao dia, de madrugada, depois da lista (e na hora em
+ *   que alguém vincula um produto).
  * Sem CATALOG_URL, fica desligada; CATALOG_WORKER=off desliga só a rotina.
  */
 /** O código de barras como o cadastro guarda (13 dígitos): igual a app.normalize_barcode do banco. */
@@ -75,8 +75,8 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   private imagesRunning = false;
 
   /**
-   * Chave salva começa a cópia na hora (e as imagens e a tributação depois), sem esperar a próxima
-   * hora. Desligada com CATALOG_WORKER=off, como a rotina; os testes ligam quando precisam.
+   * Chave salva começa a cópia na hora (e as imagens e a tributação depois), sem esperar a
+   * madrugada. Desligada com CATALOG_WORKER=off, como a rotina; os testes ligam quando precisam.
    */
   startAfterKey = process.env.CATALOG_WORKER !== 'off';
 
@@ -88,6 +88,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   /** Para os testes: outro endereço (ou nenhum) e outro cliente HTTP. */
@@ -112,13 +113,32 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       timer.unref();
       this.timers.push(timer);
     };
-    later(() => this.sync('schedule'), FIRST_SYNC_MS, false);
-    later(() => this.sync('schedule'), SYNC_EVERY_MS, true);
-    later(() => this.syncRequests().catch((error) => this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Fila do Catálogo falhou')), REQUESTS_EVERY_MS, true);
-    later(() => this.syncImages(), IMAGES_EVERY_MS, true);
-    // Tabelas fiscais: a primeira logo depois de subir (tabela vazia baixa na hora), depois de hora em hora.
-    later(() => this.syncFiscalTables('schedule'), FIRST_SYNC_MS, false);
-    later(() => this.syncFiscalTables('schedule'), SYNC_EVERY_MS, true);
+    later(
+      () =>
+        this.routines
+          .track('catalog_requests', () => this.syncRequests(), (n) => ({ changed: n }))
+          .catch((error) => this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Fila do Catálogo falhou')),
+      REQUESTS_EVERY_MS,
+      true,
+    );
+    // Uma vez ao dia, de madrugada (o banco marca a hora; a API que subiu depois roda ao subir): a lista
+    // de produtos, depois as imagens e as tabelas fiscais.
+    this.routines.register('catalog_products', async () => {
+      const result = await this.sync('schedule');
+      if (result === 'failed') failRoutine('A lista do Catálogo não veio. O motivo está em Plataforma › Catálogo.');
+    });
+    this.routines.register('catalog_images', () => this.syncAllImages());
+    this.routines.register('catalog_fiscal_tables', async () => {
+      const result = await this.syncFiscalTables('schedule');
+      if (result.ncm === 'failed' || result.nbs === 'failed') failRoutine('Tabela de NCM ou de NBS não veio. O motivo está em Fiscal › Tabelas.');
+    });
+  }
+
+  /** Imagens de todos os itens vinculados que estão na fila, em lotes. */
+  async syncAllImages(budgetMs = IMAGES_BUDGET_MS): Promise<void> {
+    const deadline = Date.now() + budgetMs;
+    // Lote sem nenhuma imagem em dia: o que sobrou na fila falhou e fica para amanhã.
+    while ((await this.syncImages()) > 0 && Date.now() < deadline);
   }
 
   onModuleDestroy(): void {
@@ -273,8 +293,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       const seen = mapped.map((item) => item.sourceKey).filter((key) => !refused.has(key) || start.hashes[key] !== undefined);
       await finish({ status: 'updated', etag: response.etag, items: changedItems.length, changed, failed: failures.length, message }, seen);
       this.logger.pino.info({ context: 'CatalogSyncService', branchId, items: mapped.length, changed, failed: failures.length, linked }, 'Cópia do Catálogo concluída');
-      // Produto recém-vinculado na rodada do dia: as imagens vêm já (a manual busca em seguida).
-      if (linked > 0 && trigger === 'schedule') await this.syncImages().catch(() => undefined);
+      countRoutine({ read: mapped.length, changed: changed + linked, failed: failures.length });
       return 'updated';
     } catch (error) {
       const message = error instanceof CatalogUnavailable ? error.message : 'Erro ao gravar a cópia do Catálogo.';
@@ -392,7 +411,9 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
             WORKER,
           );
           done += 1;
+          countRoutine({ read: 1, changed: 1 });
         } catch (error) {
+          countRoutine({ read: 1, failed: 1 });
           // Fica na fila: tenta de novo no próximo lote.
           this.logger.pino.warn({ context: 'CatalogSyncService', sourceKey: item.source_key, err: error }, 'Imagem do Catálogo não veio');
         }
@@ -406,7 +427,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   /**
    * Tabelas fiscais do Catálogo (NCM com a regra de cada estado e NBS com as alíquotas por município):
    * uma chamada a cada uma, com a chave de uma filial (as tabelas são as mesmas para todas). A rotina
-   * de hora em hora só baixa de novo 20 horas depois do último download completo (o banco decide);
+   * do dia só baixa a tabela que ainda não veio inteira hoje (o banco decide);
    * "manual" baixa na hora. O banco grava só o que mudou e manda os produtos dos NCMs que mudaram
    * de novo aos caixas.
    */
@@ -473,6 +494,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
       const digits = kind === 'ncm' ? /^\d{8}$/ : /^\d{9}$/;
       const seen = items.map((item) => String(item.code ?? '').replace(/\D/g, '')).filter((code) => digits.test(code));
       await finish('ok', seen.length, changed, null, seen);
+      countRoutine({ read: seen.length, changed });
       this.logger.pino.info({ context: 'CatalogSyncService', table: kind, items: seen.length, changed }, 'Tabela fiscal do Catálogo baixada');
       return 'updated';
     } catch (error) {
