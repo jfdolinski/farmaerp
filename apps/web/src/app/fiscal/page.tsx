@@ -155,7 +155,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
             {operations.ok && <Operations rows={operations.data.operations} map={operations.data.entry_map} canManage={operations.data.can_manage} />}
           </>
         )}
-        {tab === "ncm" && <FiscalTables params={tables} canManage={can(user, "fiscal.manage")} />}
+        {tab === "ncm" && <FiscalTables params={tables} canManage={can(user, "fiscal.manage")} userId={user.userId} />}
         {catalogKeys && (
           <>
             <p className={styles.hint}>
