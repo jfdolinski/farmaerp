@@ -4,30 +4,12 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { brl } from "../vendas/labels";
-import { dayText } from "./section";
 import { Policy, PolicyForm } from "./ui";
 import styles from "../terminais/page.module.css";
+import { AccountTable, type AccountRow } from "./list";
 
 export const metadata: Metadata = { title: "Crediário · Suri" };
 
-interface AccountRow {
-  account_id: string;
-  customer_id: string;
-  customer_code: string;
-  customer_name: string;
-  home_branch_name: string;
-  credit_limit: string;
-  status: "active" | "blocked";
-  principal_open: string;
-  charges_open: string;
-  total_open: string;
-  available: string;
-  overdue_principal: string;
-  oldest_due: string | null;
-  overdue_days: number;
-  blocked_by_overdue: boolean;
-}
 
 interface PolicyRow {
   branch_id: string;
@@ -128,50 +110,7 @@ async function CreditData({ searchParams, user }: { searchParams: SearchParams; 
         {!accounts.ok && <ErrorNotice error={accounts.error} />}
         {accounts.ok && accounts.data.length === 0 && <p className={styles.hint}>Nenhuma conta nesta lista.</p>}
         {accounts.ok && accounts.data.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Limite</th>
-                  <th>Em aberto</th>
-                  <th>Disponível</th>
-                  <th>Vencido</th>
-                  <th>Situação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.data.map((row) => (
-                  <tr key={row.account_id}>
-                    <td>
-                      <Link href={`/clientes/${row.customer_id}`}>
-                        {row.customer_code} · {row.customer_name}
-                      </Link>
-                      <small className={styles.hint}> · {row.home_branch_name}</small>
-                    </td>
-                    <td>{brl(row.credit_limit)}</td>
-                    <td>
-                      {brl(row.principal_open)}
-                      {Number(row.charges_open) > 0 && <small className={styles.hint}> + {brl(row.charges_open)} de encargos</small>}
-                    </td>
-                    <td>{brl(row.available)}</td>
-                    <td>
-                      {Number(row.overdue_principal) > 0 ? (
-                        <span className={styles.warning}>
-                          {brl(row.overdue_principal)} · {row.overdue_days} dias (desde {dayText(row.oldest_due!)})
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>
-                      {row.status === "blocked" ? "Bloqueado" : row.blocked_by_overdue ? "Bloqueado pelo atraso" : "Ativo"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <AccountTable rows={accounts.data} userId={user.userId} resetKey={query.toString()} />
         )}
         {accounts.ok && accounts.data.length >= 500 && (
           <p className={styles.warning}>A lista mostra as 500 primeiras contas. Use a busca.</p>

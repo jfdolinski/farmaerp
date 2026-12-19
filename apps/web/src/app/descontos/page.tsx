@@ -290,7 +290,7 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
                       Esta página não tem mais descontos. <Link href={pageHref(filters, 1)}>Voltar para a primeira</Link>.
                     </p>
                   ) : (
-                    <DiscountGrid rows={rules.data.rows} canManage={canManage} />
+                    <DiscountGrid rows={rules.data.rows} canManage={canManage} userId={user.userId} resetKey={apiQuery(filters, pageNumber)} />
                   )}
                   {rules.data.total > rules.data.page_size && (
                     <div className={styles.nav}>

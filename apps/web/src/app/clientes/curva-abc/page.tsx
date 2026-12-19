@@ -6,17 +6,10 @@ import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { AbcSettingRow, AbcSettingsForm, RecalculateButton } from "./ui";
 import styles from "../../terminais/page.module.css";
+import { AbcTable, type AbcCustomer } from "./list";
 
 export const metadata: Metadata = { title: "Curva ABC · Suri" };
 
-interface AbcCustomer {
-  customer_id: string;
-  code: number;
-  name: string;
-  curve: string;
-  sales_count: number;
-  calculated_at: string;
-}
 
 type Search = Promise<{ filial?: string; curva?: string; q?: string }>;
 
@@ -167,30 +160,7 @@ async function AbcData({ searchParams, user }: { searchParams: Search; user: Cur
             {customers && !customers.ok && <ErrorNotice error={customers.error} />}
             {customers?.ok && customers.data.length === 0 && <p className={styles.hint}>Nenhum cliente nesta curva.</p>}
             {customers?.ok && customers.data.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Código</th>
-                      <th>Cliente</th>
-                      <th>Vendas no período</th>
-                      <th>Calculado em</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customers.data.map((row) => (
-                      <tr key={row.customer_id}>
-                        <td>{row.code}</td>
-                        <td>
-                          <Link href={`/clientes/${row.customer_id}`}>{row.name}</Link>
-                        </td>
-                        <td>{row.sales_count}</td>
-                        <td>{when(row.calculated_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <AbcTable rows={customers.data} userId={user.userId} resetKey={`${selected.branch_id}|${curve}|${q ?? ""}`} />
             )}
             {customers?.ok && customers.data.length === 500 && <p className={styles.hint}>Mostrando os 500 com mais vendas.</p>}
           </section>

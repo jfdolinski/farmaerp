@@ -5,21 +5,12 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
+import { CustomerTable, type CustomerRow } from "./list";
 
 export const metadata: Metadata = { title: "Clientes · Suri" };
 
 const PAGE_LIMIT = 50;
 
-interface CustomerRow {
-  id: string;
-  code: string;
-  person_type: string;
-  name: string;
-  trade_name: string | null;
-  document_masked: string;
-  city: string | null;
-  state: string | null;
-}
 
 type SearchParams = Promise<{ q?: string | string[] }>;
 
@@ -92,31 +83,7 @@ async function CustomersData({ searchParams, user }: { searchParams: SearchParam
           <p className={styles.hint}>{query ? "Nenhum cliente encontrado." : "Nenhum cliente cadastrado ainda."}</p>
         )}
         {customers.ok && customers.data.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Nome</th>
-                  <th>Documento</th>
-                  <th>Cidade</th>
-                </tr>
-              </thead>
-              <tbody>
-                {customers.data.map((customer) => (
-                  <tr key={customer.id}>
-                    <td>{customer.code}</td>
-                    <td>
-                      <Link href={`/clientes/${customer.id}`}>{customer.name}</Link>
-                      {customer.trade_name && <small>{customer.trade_name}</small>}
-                    </td>
-                    <td>{customer.document_masked}</td>
-                    <td>{[customer.city, customer.state].filter(Boolean).join(" - ")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <CustomerTable rows={customers.data} userId={user.userId} resetKey={query} />
         )}
         {customers.ok && customers.data.length === PAGE_LIMIT && (
           <p className={styles.hint}>Mostrando os {PAGE_LIMIT} primeiros. Refine a busca para encontrar outros.</p>
