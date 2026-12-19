@@ -328,6 +328,51 @@ As vendas do balcão marcadas como entrega vão para o Flow, pelo contrato em [f
 
 Sem `FLOW_URL`, a ligação fica desligada e a tela avisa. Chave recusada pelo Flow (401/403) para a filial por 6 horas, até trocarem a chave. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `FLOW_WORKER=off` desliga só a rotina.
 
+## Ligar o WhatsApp (Evolution API)
+
+As filiais enviam mensagens pelo WhatsApp por meio da Evolution API, um serviço gratuito que roda ao lado da API do Suri, só na rede interna. Ele usa o WhatsApp Web (não é a API oficial da Meta): o número pode ser bloqueado pelo WhatsApp se enviar demais ou para quem não espera a mensagem. Por isso o Suri envia devagar, com limites por número.
+
+1. **Banco do serviço.** No projeto do EasyPanel, crie um serviço **Postgres** só para ele (por exemplo `evolution-db`), com senha própria e **sem** porta exposta. Não use o banco do Suri: o serviço cria as próprias tabelas.
+2. **Serviço.** Crie um serviço **App** chamado `evolution`, com origem **Imagem Docker** `evoapicloud/evolution-api:v2.3.8`. Use sempre uma versão fixa, nunca `latest`: a atualização é trocar o número aqui, depois de testar na homologação.
+3. Em **Ambiente** do `evolution`:
+
+   | Variável | Valor |
+   |---|---|
+   | `SERVER_URL` | `http://farmaerp-hom_evolution:8080` |
+   | `SERVER_PORT` | `8080` |
+   | `AUTHENTICATION_API_KEY` | Chave longa e aleatória, gerada no gerador de senhas do EasyPanel (32 caracteres ou mais). É um segredo: não vai para o repositório nem para conversas |
+   | `DATABASE_PROVIDER` | `postgresql` |
+   | `DATABASE_CONNECTION_URI` | `postgresql://USUARIO:SENHA@farmaerp-hom_evolution-db:5432/BANCO?schema=public` (os dados do passo 1) |
+   | `DATABASE_CONNECTION_CLIENT_NAME` | `suri` |
+   | `DATABASE_SAVE_DATA_INSTANCE` | `true` |
+   | `DATABASE_SAVE_DATA_NEW_MESSAGE` | `true` (sem ela, o serviço não avisa "entregue" e "lida") |
+   | `DATABASE_SAVE_MESSAGE_UPDATE` | `true` |
+   | `DATABASE_SAVE_DATA_CONTACTS` | `false` |
+   | `DATABASE_SAVE_DATA_CHATS` | `false` |
+   | `DATABASE_SAVE_DATA_LABELS` | `false` |
+   | `DATABASE_SAVE_DATA_HISTORIC` | `false` |
+   | `CACHE_REDIS_ENABLED` | `false` |
+   | `CACHE_LOCAL_ENABLED` | `true` |
+   | `TELEMETRY_ENABLED` | `false` |
+   | `CONFIG_SESSION_PHONE_CLIENT` | `Suri` (nome que aparece em "Dispositivos conectados" no celular) |
+   | `LOG_LEVEL` | `ERROR,WARN` |
+
+4. Em **Montagens**, inclua um volume em `/evolution/instances`. Em **Domínios**, **não** crie domínio: o serviço fica só na rede interna (quem tem a chave e alcança o endereço envia mensagens pelos números das filiais).
+5. Implante o `evolution` e confira no log que ele subiu sem erro de banco.
+6. No serviço `api`, em **Ambiente**, inclua e implante:
+
+   | Variável | Valor |
+   |---|---|
+   | `EVOLUTION_URL` | `http://farmaerp-hom_evolution:8080` |
+   | `EVOLUTION_API_KEY` | A mesma chave do passo 3 |
+   | `EVOLUTION_WEBHOOK_URL` | `http://farmaerp-hom_api:3001` (endereço interno da API do Suri, por onde o serviço avisa a conexão e a entrega) |
+
+7. Publique também a retaguarda. Em **Administração > WhatsApp** (quem tem a permissão "Ligar o WhatsApp da filial, definir os limites e acompanhar os envios"; de início, só o Administrador), escolha a filial, clique em **Conectar o número** e leia o QR Code com o celular da filial (WhatsApp > Dispositivos conectados > Conectar dispositivo). Faça um **envio de teste** para o seu próprio número.
+
+Como funciona: cada mensagem é uma linha na fila do banco; a rotina `whatsapp` (aparece em `/plataforma/rotinas`) envia uma por número de cada vez, respeitando o intervalo, os limites por hora e por dia e o horário de envio de cada filial (padrão: 30 por hora, 200 por dia, 30 segundos entre uma e outra, das 08:00 às 20:00). Cinco falhas seguidas pausam o número por uma hora. O celular da filial precisa continuar com o WhatsApp instalado e abrir o aplicativo de tempos em tempos (o WhatsApp desconecta aparelhos vinculados depois de cerca de 14 dias com o celular parado). O banco do serviço guarda as mensagens enviadas (é o que permite o aviso de entrega): entra no backup e no cuidado com dados pessoais como o banco do Suri.
+
+Sem as três variáveis, o WhatsApp fica desligado: a tela avisa e as mensagens esperam na fila. Trocar a `AUTHENTICATION_API_KEY` exige trocar a `EVOLUTION_API_KEY` junto; os números continuam conectados, e basta abrir a tela e clicar em conectar para os avisos voltarem a valer com a chave nova. `WHATSAPP_WORKER=off` desliga só a rotina de envio.
+
 ## Antes de publicar a produção
 
 A produção usa os mesmos passos, em um projeto próprio e com segredos próprios, mas depende destes itens:

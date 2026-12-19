@@ -161,6 +161,7 @@ function menu(user: CurrentUser): NavGroup[] {
         ) && { href: "/liberacoes/pedidos", label: "Pedidos de liberação" },
         can(user, "sync.view") && { href: "/sincronizacao", label: "Sincronização" },
         can(user, "mail.manage") && { href: "/email", label: "E-mail das filiais" },
+        can(user, "whatsapp.manage") && { href: "/whatsapp", label: "WhatsApp" },
         can(user, "flow.manage") && { href: "/flow", label: "Flow" },
         can(user, "users.view") && { href: "/entradas-pdv", label: "Entradas no PDV" },
         user.platformAdmin && {
