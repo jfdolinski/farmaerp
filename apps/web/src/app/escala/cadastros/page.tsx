@@ -4,8 +4,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
-import { periodLabel, type ScheduleConfig, shiftText } from "../format";
-import { PersonForm, SettingForm, ShiftForm } from "../ui";
+import { type ScheduleConfig } from "../format";
+import { SettingForm, ShiftForm } from "../ui";
+import { PersonTable, ShiftTable } from "./lists";
+
 
 export const metadata: Metadata = { title: "Turnos e regras da escala · Suri" };
 
@@ -46,7 +48,6 @@ async function ScheduleSettingsData({ searchParams, user }: { searchParams: Sear
   const result = await apiFetch<ScheduleConfig>(`/admin/schedule/config${branch ? `?branch=${branch}` : ""}`);
   if (!result.ok) redirectIfNeeded(result.error, "/escala/cadastros");
   const data = result.ok ? result.data : null;
-  const roleName = (id: string) => data?.roles.find((role) => role.id === id)?.name ?? "";
 
   return (
     <>
@@ -93,37 +94,7 @@ async function ScheduleSettingsData({ searchParams, user }: { searchParams: Sear
             )}
             {data.shifts.length === 0 && <p className={styles.hint}>Nenhum turno cadastrado ainda.</p>}
             {data.shifts.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Perfil</th>
-                      <th>Turno</th>
-                      <th>Período</th>
-                      <th>Horário</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.shifts.map((shift) => (
-                      <tr key={shift.id}>
-                        <td>{shift.role_name}</td>
-                        <td>
-                          {shift.name} {!shift.is_active && <span className={`${styles.badge} ${styles.revoked}`}>Fora de uso</span>}
-                        </td>
-                        <td>{periodLabel(shift.period)}</td>
-                        <td>{shiftText(shift)}</td>
-                        <td>
-                          <details className={styles.reason}>
-                            <summary>Alterar</summary>
-                            <ShiftForm branchId={data.branch.id} roles={data.roles} overlap={data.setting.overlap_minutes} shift={shift} />
-                          </details>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ShiftTable data={data} userId={user.userId} />
             )}
           </section>
 
@@ -136,28 +107,7 @@ async function ScheduleSettingsData({ searchParams, user }: { searchParams: Sear
             {data.people.length === 0 ? (
               <p className={styles.hint}>Nenhuma pessoa ativa nesta filial.</p>
             ) : (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Pessoa</th>
-                      <th>Perfis na filial</th>
-                      <th>Carga e preferência</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.people.map((person) => (
-                      <tr key={person.user_id}>
-                        <td>{person.name}</td>
-                        <td>{person.role_ids.map(roleName).filter(Boolean).join(", ") || <span className={styles.hint}>sem perfil</span>}</td>
-                        <td>
-                          <PersonForm key={`${person.user_id}-${person.weekly_minutes}-${person.preferred_period}`} branchId={data.branch.id} person={person} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <PersonTable data={data} userId={user.userId} />
             )}
           </section>
         </>

@@ -5,9 +5,9 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { TaskAnswers, TaskRating } from "./details";
 import { minutesText, type MyTasks, pointsText, SITUATION_LABELS, type Task, whenText } from "./format";
 import { AutoRefresh, StartTaskForm, TaskForm } from "./ui";
+import { DoneTaskTable } from "./lists";
 
 export const metadata: Metadata = { title: "Minhas tarefas · Suri" };
 
@@ -107,37 +107,7 @@ async function MyTasksData({ user }: { user: CurrentUser }) {
       {data && data.done.length > 0 && (
         <section className={styles.card}>
           <h2>Finalizadas nos últimos 7 dias</h2>
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Finalizada em</th>
-                  <th>Tarefa</th>
-                  <th>Preenchimento</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.done.map((task) => (
-                  <tr key={task.id}>
-                    <td>
-                      {whenText(task.finished_at)}
-                      {task.finished_late && <small className={styles.warning}> com atraso</small>}
-                    </td>
-                    <td>
-                      {task.title}
-                      <small className={styles.hint}> {task.branch_name}</small>
-                      <TaskRating task={task} />
-                      <details className={styles.reason}>
-                        <summary>Ver o que foi preenchido</summary>
-                        <TaskAnswers task={task} />
-                      </details>
-                    </td>
-                    <td>{task.percent}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DoneTaskTable rows={data.done} userId={user.userId} />
         </section>
       )}
     </>
