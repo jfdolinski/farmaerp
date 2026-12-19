@@ -6,6 +6,7 @@ import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { Fetcher, FlowClient, FlowOutcome, flowUrl } from './flow-client.js';
 import { keyContext } from './flow-delivery.service.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const WORKER = { worker: 'flow' };
 const EVERY_MS = 30_000;
@@ -105,6 +106,7 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   /** Para os testes: outro endereço (ou nenhum) e outro cliente HTTP. */
@@ -115,7 +117,7 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
 
   onApplicationBootstrap(): void {
     if (process.env.FLOW_WORKER === 'off' || !this.url) return;
-    this.timer = setInterval(() => void this.pollDue(), EVERY_MS);
+    this.timer = setInterval(() => void this.routines.track('flow_orders', () => this.pollDue()), EVERY_MS);
     this.timer.unref();
   }
 
@@ -142,6 +144,7 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
       }
     } catch (error) {
       this.logger.pino.warn({ context: 'FlowOrderService', err: error }, 'Rodada de busca de pedidos do Flow falhou');
+      failRoutine(error);
     } finally {
       this.running = false;
     }
@@ -172,9 +175,11 @@ export class FlowOrderService implements OnApplicationBootstrap, OnModuleDestroy
           } catch (error) {
             // Pedido sem número ou situação: não tem como confirmar. O corpo do pedido nunca vai para o log.
             this.logger.pino.warn({ context: 'FlowOrderService', branch_id: branchId, code: (error as { code?: string }).code }, 'Pedido do Flow não aplicado');
+            countRoutine({ read: 1, failed: 1 });
             if (outcome.outcome === 'ok') outcome = { outcome: 'retry', error: 'invalid_response' };
             continue;
           }
+          countRoutine({ read: 1, changed: 1 });
           const ack = await client.ackOrder(order.id as string, { quote_code: applied.quote_code, result: applied.result });
           if (ack.outcome === 'unauthorized') {
             outcome = ack;

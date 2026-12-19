@@ -102,6 +102,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
         <nav className={styles.inline} aria-label="Outras telas da plataforma">
           <Link href="/plataforma/suporte">Suporte</Link>
           <Link href="/plataforma/versoes">Versões do PDV</Link>
+          <Link href="/plataforma/rotinas">Rotinas</Link>
         </nav>
       </div>
       {security.ok && security.data.exampleSecrets.length > 0 && (

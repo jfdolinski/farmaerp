@@ -10,6 +10,7 @@ import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { detectArchive, extractArchive, extractedEntries } from './archive.js';
 import { parseEntry } from './nfe-parse.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const TICK_MS = 10_000;
 /** Uma nota tem poucos KB; acima disso a entrada não é lida (protege a memória). */
@@ -248,11 +249,12 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.IMPORTS_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('imports', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -274,11 +276,16 @@ export class ImportsService implements OnApplicationBootstrap, OnModuleDestroy {
         const job = await this.worker(async (client) =>
           (await client.query<{ j: { id: string } | null }>('SELECT app.claim_document_import() AS j')).rows[0].j,
         );
-        if (job) await this.process(dir, job.id);
-        await this.processReleased();
+        if (job) {
+          const totals = await this.process(dir, job.id);
+          countRoutine({ read: totals.entries, changed: Math.max(totals.imported + totals.canceled, 1), failed: totals.failed });
+        }
+        const released = await this.processReleased();
+        if (released > 0) countRoutine({ read: released, changed: released });
       });
     } catch (error) {
       this.logger.pino.error({ context: 'ImportsService', err: error }, 'falha no processamento da importação');
+      failRoutine(error);
     } finally {
       this.running = false;
     }

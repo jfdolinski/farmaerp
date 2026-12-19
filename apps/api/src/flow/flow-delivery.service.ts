@@ -4,6 +4,7 @@ import { open, seal } from '../fiscal/secret-box.js';
 import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { FLOW_KEY, FlowClient, FlowOutcome, Fetcher, flowUrl } from './flow-client.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const WORKER = { worker: 'flow' };
 const EVERY_MS = 30_000;
@@ -64,6 +65,7 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   /** Para os testes: outro endereço (ou nenhum) e outro cliente HTTP. */
@@ -78,7 +80,7 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
 
   onApplicationBootstrap(): void {
     if (process.env.FLOW_WORKER === 'off' || !this.url) return;
-    this.timer = setInterval(() => void this.sendDue(), EVERY_MS);
+    this.timer = setInterval(() => void this.routines.track('flow_delivery', () => this.sendDue(), (n) => ({ changed: n })), EVERY_MS);
     this.timer.unref();
   }
 
@@ -175,6 +177,7 @@ export class FlowDeliveryService implements OnApplicationBootstrap, OnModuleDest
       handled += await this.notifyOrdersDue();
     } catch (error) {
       this.logger.pino.warn({ context: 'FlowDeliveryService', err: error }, 'Rodada de envio ao Flow falhou');
+      failRoutine(error);
     } finally {
       this.running = false;
     }

@@ -27,6 +27,7 @@ import { sefazEndpoints, sefazEnvironment } from '../sefaz/sefaz-config.js';
 import { ClientCertificate, postSoap } from '../sefaz/soap.js';
 import { open } from './secret-box.js';
 import { appEnvironment } from '../config/environment.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** O reenvio automático roda de hora em hora (o banco limita a 30 notas por grupo por rodada). */
 const TICK_MS = 60 * 60 * 1000;
@@ -128,11 +129,12 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines?: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.FISCAL_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void (this.routines ? this.routines.track('nfce_resend', () => this.tick(), (n) => ({ changed: n })) : this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -230,6 +232,7 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
           } catch (error) {
             // Falha que não se resolve sozinha vira aviso e sai do lote; o resto tenta na próxima hora.
             this.logger.pino.warn({ context: 'NfceActionsService', documentId: id, code: codeOf(error), err: error }, 'reenvio da NFC-e não concluído');
+            countRoutine({ failed: 1 });
             await this.database
               .withContext((client) => client.query('SELECT app.fiscal_resend_result_checked($1, $2::jsonb)', [id, JSON.stringify(failureResult(error))]), { worker: 'fiscal' })
               .catch(() => undefined);
@@ -239,6 +242,7 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
       });
     } catch (error) {
       this.logger.pino.error({ context: 'NfceActionsService', err: error }, 'falha na rodada do reenvio das NFC-e');
+      failRoutine(error);
     } finally {
       this.running = false;
     }

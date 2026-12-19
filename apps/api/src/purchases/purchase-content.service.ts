@@ -5,6 +5,7 @@ import { DatabaseService } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { InvalidNfeError, readAuthorizedNfe } from './nfe-xml.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 const TICK_MS = 60_000;
 const BATCH = 20;
@@ -36,11 +37,12 @@ export class PurchaseContentService implements OnApplicationBootstrap, OnModuleD
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines?: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.PURCHASE_CONTENT_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void (this.routines ? this.routines.track('purchase_content', () => this.tick(), (r) => (r ? { changed: r.read, failed: r.failed } : null)) : this.tick()), TICK_MS);
     this.timer.unref();
   }
 
@@ -72,6 +74,7 @@ export class PurchaseContentService implements OnApplicationBootstrap, OnModuleD
       });
     } catch (error) {
       this.logger.pino.error({ context: 'PurchaseContent', err: error }, 'falha na leitura das notas de compra');
+      failRoutine(error);
       return round.read + round.failed > 0 ? round : null;
     } finally {
       this.running = false;

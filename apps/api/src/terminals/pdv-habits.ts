@@ -1,11 +1,9 @@
-import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
-
-/** A rotina olha de hora em hora; o banco calcula uma vez por dia (fuso de São Paulo). */
-const TICK_MS = 60 * 60 * 1000;
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /**
  * Hábitos de cada usuário no PDV (ordem das formas de pagamento pelo uso nos últimos 30 dias),
@@ -13,27 +11,18 @@ const TICK_MS = 60 * 60 * 1000;
  * (app.refresh_user_pdv_habits); aqui só o relógio.
  */
 @Injectable()
-export class PdvHabitsRefreshService implements OnApplicationBootstrap, OnModuleDestroy {
-  private timer: NodeJS.Timeout | undefined;
-  private first: NodeJS.Timeout | undefined;
+export class PdvHabitsRefreshService implements OnApplicationBootstrap {
   private running = false;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.HABITS_WORKER === 'off') return;
-    this.first = setTimeout(() => void this.tick(), 60_000);
-    this.first.unref();
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
-    this.timer.unref();
-  }
-
-  onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
-    if (this.first) clearTimeout(this.first);
+    this.routines.register('pdv_habits', async () => ({ changed: (await this.tick()) ?? 0 }));
   }
 
   /** Uma passada. Nunca lança; devolve as pessoas que mudaram (ou null quando o dia já foi calculado). */
@@ -52,6 +41,7 @@ export class PdvHabitsRefreshService implements OnApplicationBootstrap, OnModule
       return changed;
     } catch (error) {
       this.logger.pino.error({ context: 'PdvHabitsRefreshService', err: error }, 'falha ao calcular os hábitos do PDV');
+      failRoutine(error);
       return null;
     } finally {
       this.running = false;

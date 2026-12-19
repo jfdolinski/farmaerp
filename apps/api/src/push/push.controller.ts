@@ -6,6 +6,7 @@ import { DatabaseService } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { FcmClient, serviceAccountFrom, type PushKind, type PushOutcome } from './fcm.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /**
  * Envio dos avisos ao celular. Sem a chave do Firebase (variável FCM_SERVICE_ACCOUNT) fica desligado
@@ -69,6 +70,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(PushSender) private readonly sender: PushSender,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -80,7 +82,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
       }
       return;
     }
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('push', () => this.tick(), (n) => ({ changed: n })), TICK_MS);
     this.timer.unref();
   }
 
@@ -107,6 +109,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
       });
     } catch (error) {
       this.logger.pino.error({ context: 'PushService', err: error }, 'falha na rotina dos avisos ao celular');
+      failRoutine(error);
       return 0;
     } finally {
       this.running = false;

@@ -6,6 +6,7 @@ import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { PBM_CONNECTORS, PbmCall, PbmConnector, PbmItemRequest } from './pbm-connector.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 interface Context {
   program_id: string;
@@ -55,11 +56,12 @@ export class PbmService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.PBM_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('pbm', () => this.tick(), (r) => ({ changed: r.expired + r.reversed })), TICK_MS);
     this.timer.unref();
   }
 
@@ -101,6 +103,7 @@ export class PbmService implements OnApplicationBootstrap, OnModuleDestroy {
           } catch (cause) {
             error = cause instanceof AppError ? cause.code : 'FA797';
             this.logger.pino.warn({ context: 'PbmService', reversalId: row.id, code: error, err: cause }, 'PBM: estorno não concluído');
+            countRoutine({ failed: 1 });
           }
           await this.database.withContext(
             (client) => client.query('SELECT app.pbm_reversal_result($1, $2, $3)', [row.id, error === null, error]),
@@ -113,6 +116,7 @@ export class PbmService implements OnApplicationBootstrap, OnModuleDestroy {
       });
     } catch (error) {
       this.logger.pino.error({ context: 'PbmService', err: error }, 'falha na rotina do PBM');
+      failRoutine(error);
     } finally {
       this.running = false;
     }

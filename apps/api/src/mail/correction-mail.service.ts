@@ -7,6 +7,7 @@ import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { mailErrorCode, openMailPassword, smtpOptions } from './mail-account.js';
 import { resolvePublicMailHost } from './mail-host.js';
+import { failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /** A rotina de e-mail roda a cada 5 minutos. */
 const TICK_MS = 5 * 60 * 1000;
@@ -44,11 +45,12 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppLogger) private readonly logger: AppLogger,
+    @Inject(RoutineLog) private readonly routines: RoutineLog,
   ) {}
 
   onApplicationBootstrap(): void {
     if (process.env.MAIL_WORKER === 'off') return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer = setInterval(() => void this.routines.track('correction_mail', () => this.tick(), (r) => ({ changed: r.sent, failed: r.failed })), TICK_MS);
     this.timer.unref();
   }
 
@@ -119,6 +121,7 @@ export class CorrectionMailService implements OnApplicationBootstrap, OnModuleDe
       });
     } catch (error) {
       this.logger.pino.error({ context: 'CorrectionMailService', err: error }, 'falha na rotina de e-mail');
+      failRoutine(error);
     } finally {
       for (const transport of transports.values()) transport.close();
       this.running = false;
