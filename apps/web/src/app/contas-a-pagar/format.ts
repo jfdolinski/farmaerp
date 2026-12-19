@@ -50,8 +50,48 @@ export interface PayableRow {
   can_pay: boolean;
   /** Pode mudar desconto, acréscimo e taxa (título sem baixa). */
   can_adjust: boolean;
+  /** Pode editar na linha (permissão "Alterar títulos a pagar"). */
+  can_edit: boolean;
+  expense_type_id: string | null;
   payments: PayablePayment[];
   adjustments: PayableAdjustment[];
+  edits: PayableEdit[];
+}
+
+/** Uma mudança de vencimento, número ou valor feita na linha. */
+export interface PayableEdit {
+  id: string;
+  created_at: string;
+  user_name: string;
+  reason: string | null;
+  previous_due_date: string;
+  due_date: string;
+  previous_number: string | null;
+  number: string | null;
+  previous_amount: number;
+  amount: number;
+}
+
+/** Quantos títulos e quanto de saldo. */
+export interface PayableSum {
+  count: number;
+  amount: number;
+}
+
+/** Somas dos cards: em aberto, vencido, vence hoje e vence nesta semana (segunda a domingo). */
+export interface PayableTotals {
+  open: PayableSum;
+  overdue: PayableSum;
+  today: PayableSum;
+  week: PayableSum;
+}
+
+export interface PayableList {
+  today: string;
+  totals: PayableTotals;
+  suppliers: { id: string; name: string }[];
+  expense_types: { id: string; name: string }[];
+  rows: PayableRow[];
 }
 
 /** Uma mudança de desconto, acréscimo e taxa depois do lançamento. */

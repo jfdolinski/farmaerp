@@ -1132,6 +1132,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Use a opção de reativar, que pede sua senha.',
     retryable: false,
   ),
+  'FA360': ErrorCatalogEntry(
+    code: 'FA360',
+    message: 'O valor deste título vem da despesa.',
+    action: 'Mude o valor na própria despesa. Aqui dá para mudar o vencimento, o número, o desconto, o acréscimo e a taxa de boleto.',
+    retryable: false,
+  ),
+  'FA361': ErrorCatalogEntry(
+    code: 'FA361',
+    message: 'Os dados do título são inválidos.',
+    action: 'Confira o vencimento, o número do documento e os valores, e tente de novo.',
+    retryable: false,
+  ),
+  'FA362': ErrorCatalogEntry(
+    code: 'FA362',
+    message: 'Informe o motivo para mudar o valor do título.',
+    action: 'O valor deixa de bater com a nota de compra: escreva o motivo, com pelo menos 5 letras.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

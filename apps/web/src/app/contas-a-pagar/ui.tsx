@@ -170,3 +170,25 @@ export function AdjustmentList({ row }: { row: PayableRow }) {
     </ul>
   );
 }
+
+/** Quem mudou vencimento, número ou valor do título na planilha, quando e por quê. */
+export function EditList({ row }: { row: PayableRow }) {
+  if (row.edits.length === 0) return null;
+  return (
+    <ul className={styles.bullets}>
+      {row.edits.map((item) => {
+        const changes = [
+          item.previous_due_date !== item.due_date && `vencimento ${dateText(item.previous_due_date)} → ${dateText(item.due_date)}`,
+          item.previous_number !== item.number && `número ${item.previous_number ?? "sem número"} → ${item.number ?? "sem número"}`,
+          item.previous_amount !== item.amount && `valor ${brl(item.previous_amount)} → ${brl(item.amount)}`,
+        ].filter(Boolean);
+        return (
+          <li key={item.id}>
+            {new Date(item.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}, {item.user_name}: {changes.join("; ")}
+            {item.reason && `. ${item.reason}`}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { getError } from "@farmaerp/error-catalog";
 import { apiFetch, type ApiError } from "@/lib/api";
 
 export interface PayableState {
@@ -67,4 +68,47 @@ export async function reversePayment(_previous: PayableState, form: FormData): P
   if (!result.ok) return failure(result.error);
   refresh();
   return { done: "Baixa estornada." };
+}
+
+export interface TitlePatch {
+  dueDate?: string;
+  number?: string | null;
+  amount?: string;
+  discount?: string;
+  surcharge?: string;
+  bankFee?: string;
+  reason?: string;
+}
+
+/** Edição na linha: só o campo mudado vai (os valores já no formato da API). */
+export async function editTitle(id: string, patch: TitlePatch): Promise<PayableState> {
+  const result = await apiFetch(`/admin/payables/${encodeURIComponent(id)}`, { method: "PATCH", body: patch });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: "Título alterado." };
+}
+
+export interface BatchState extends PayableState {
+  /** Títulos recusados (nenhum foi baixado): o id e o que a pessoa lê. */
+  failed?: { id: string; code: string; message: string; action: string }[];
+}
+
+/** Baixa de vários títulos pelo saldo de cada um. Com algum recusado, nenhum é baixado. */
+export async function payTitles(ids: string[], data: { paidOn: string; method: string; note: string }): Promise<BatchState> {
+  const result = await apiFetch<{ paid: number; total: number; failed: { id: string; code: string }[] }>("/admin/payables/payments", {
+    method: "POST",
+    body: { ids, paidOn: data.paidOn, method: data.method, note: data.note.trim() || null },
+  });
+  if (!result.ok) return failure(result.error);
+  if (result.data.failed.length > 0) {
+    return {
+      failed: result.data.failed.map(({ id, code }) => {
+        const entry = getError(code);
+        return { id, code, message: entry.message, action: entry.action };
+      }),
+    };
+  }
+  refresh();
+  const total = result.data.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return { done: result.data.paid === 1 ? `1 título baixado: ${total}.` : `${result.data.paid} títulos baixados: ${total}.` };
 }

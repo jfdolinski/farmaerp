@@ -26,7 +26,7 @@ describe('despesas contra o banco real', () => {
   let month: string;
 
   const newIp = () => `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
-  const call = (method: 'get' | 'post', path: string, email = ADMIN) =>
+  const call = (method: 'get' | 'post' | 'patch', path: string, email = ADMIN) =>
     request(app.getHttpServer())
       [method](path)
       .set('X-Forwarded-For', newIp())
@@ -241,6 +241,53 @@ describe('despesas contra o banco real', () => {
     expect(codeOf(await call('get', '/admin/expenses/tax-credits', OPERATOR).expect(403))).toBe('FA002');
     expect(codeOf(await call('get', '/admin/expenses/tax-credits?from=2026').expect(422))).toBe('FA005');
     await request(app.getHttpServer()).get('/admin/expenses/tax-credits').set('X-Forwarded-For', newIp()).expect(401);
+  });
+
+  it('contas a pagar em planilha: edição na linha, filtros, somas e baixa de vários', async () => {
+    const make = async (amount: string, days: number) => {
+      const id = ((await call('post', '/admin/expenses').send(expense({ amount, installments: [{ dueDate: dayOffset(days), amount }] })).expect(201)).body as Json).id as string;
+      return ((((await list()).rows as Json[]).find((r) => r.id === id)!.titles as Json[])[0].id) as string;
+    };
+    const [first, second] = [await make('120.00', 3), await make('80.00', 4)];
+    const payables = async (query: string) => (await call('get', `/admin/payables?${query}`).expect(200)).body as Json;
+    const rowOf = async (id: string) => ((await payables(`status=all&suppliers=${supplier}`)).rows as Json[]).find((r) => r.id === id)!;
+
+    // Edição na linha: só o administrador tem a permissão nova.
+    expect(await rowOf(first)).toMatchObject({ can_edit: true, amount: 120 });
+    expect(codeOf(await call('patch', `/admin/payables/${first}`, MANAGER).send({ dueDate: dayOffset(9) }).expect(403))).toBe('FA002');
+    expect((await call('patch', `/admin/payables/${first}`).send({ dueDate: dayOffset(9), number: 'bol 9', discount: '5.00' }).expect(200)).body)
+      .toMatchObject({ due_date: dayOffset(9), number: 'BOL 9', discount: 5, amount_due: 115 });
+    expect(await rowOf(first)).toMatchObject({ due_date: dayOffset(9), number: 'BOL 9', balance: 115 });
+    expect(((await rowOf(first)).edits as Json[])).toHaveLength(1);
+    // O valor do título de despesa muda na despesa.
+    expect(codeOf(await call('patch', `/admin/payables/${first}`).send({ amount: 100, reason: 'Conta veio menor' }).expect(409))).toBe('FA360');
+    for (const body of [{}, { reason: 'só o motivo' }, { dueDate: '09/01/2027' }, { amount: '1,5' }, { number: 9 }, { discount: 'x' }]) {
+      expect(codeOf(await call('patch', `/admin/payables/${first}`).send(body).expect(422))).toBe('FA361');
+    }
+
+    // Filtros: vários fornecedores, origem e tipo de despesa; as somas seguem os filtros.
+    const filtered = await payables(`suppliers=${supplier}&origin=expense`);
+    expect((filtered.rows as Json[]).map((r) => r.id)).toEqual(expect.arrayContaining([first, second]));
+    expect(filtered.totals.open.amount).toBeGreaterThanOrEqual(195);
+    expect((filtered.suppliers as Json[]).some((s) => s.id === supplier)).toBe(true);
+    expect(((await payables(`suppliers=${supplier}&origin=invoice`)).rows as Json[]).map((r) => r.id)).not.toContain(first);
+    const typeOf = (await rowOf(first)).expense_type_id as string;
+    expect(((await payables(`expenseTypes=${typeOf}&status=all`)).rows as Json[]).map((r) => r.id)).toContain(first);
+    expect(codeOf(await call('get', '/admin/payables?origin=outra').expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/payables?suppliers=abc').expect(422))).toBe('FA005');
+
+    // Baixa de vários: um recusado, nenhum baixado; todos válidos, todos baixados pelo saldo.
+    expect(codeOf(await call('post', '/admin/payables/payments').send({ ids: [], paidOn: today, method: 'pix' }).expect(422))).toBe('FA659');
+    const missing = '019a0000-0000-7000-8000-00000000ffff';
+    expect((await call('post', '/admin/payables/payments').send({ ids: [first, missing], paidOn: today, method: 'pix' }).expect(200)).body)
+      .toEqual({ paid: 0, total: 0, failed: [{ id: missing, code: 'FA006' }] });
+    expect(await rowOf(first)).toMatchObject({ status: 'open' });
+    expect((await call('post', '/admin/payables/payments', MANAGER).send({ ids: [first], paidOn: today, method: 'pix' }).expect(200)).body)
+      .toMatchObject({ paid: 0, failed: [{ id: first, code: 'FA002' }] });
+    expect((await call('post', '/admin/payables/payments').send({ ids: [first, second], paidOn: today, method: 'transfer', note: 'Lote' }).expect(200)).body)
+      .toEqual({ paid: 2, total: 195, failed: [] });
+    expect(await rowOf(first)).toMatchObject({ status: 'paid', paid: 115 });
+    expect(await rowOf(second)).toMatchObject({ status: 'paid', paid: 80 });
   });
 
   it('recusa dados inválidos e quem não pode', async () => {
