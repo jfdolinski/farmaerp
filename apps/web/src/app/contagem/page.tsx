@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { accuracyText, dayText, FREQUENCY_LABELS, rulesText, STATUS_LABELS } from "./labels";
+import { accuracyText, dayText, FREQUENCY_LABELS, rulesText } from "./labels";
+import { SampleCountTable, type SampleCountRow } from "./list";
 import { type Options, ScheduleButtons, ScheduleForm, type ScheduleRow } from "./ui";
 
 export const metadata: Metadata = { title: "Contagem por amostra · Suri" };
@@ -19,18 +19,7 @@ interface Tally {
 interface Panel {
   options: Options;
   schedules: ScheduleRow[];
-  counts: {
-    id: string;
-    name: string;
-    branchName: string;
-    assigneeName: string;
-    dueOn: string;
-    status: string;
-    items: number;
-    counted: number;
-    matched: number;
-    pendingReview: number;
-  }[];
+  counts: SampleCountRow[];
   accuracy: { counted: number; matched: number; branches: Tally[]; categories: Tally[] };
 }
 
@@ -132,47 +121,7 @@ async function Data({ user }: { user: CurrentUser }) {
       <section className={styles.card}>
         <h2>Contagens</h2>
         {counts.length === 0 && <p className={styles.hint}>Nenhuma contagem gerada ainda.</p>}
-        {counts.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Dia</th>
-                  <th>Contagem</th>
-                  <th>Filial</th>
-                  <th>Quem conta</th>
-                  <th>Situação</th>
-                  <th>Contados</th>
-                  <th>Acuracidade</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {counts.map((count) => (
-                  <tr key={count.id}>
-                    <td>{dayText(count.dueOn)}</td>
-                    <td>{count.name}</td>
-                    <td>{count.branchName}</td>
-                    <td>{count.assigneeName}</td>
-                    <td>
-                      {STATUS_LABELS[count.status] ?? count.status}
-                      {count.status !== "closed" && count.pendingReview > 0 && (
-                        <small className={styles.hint}> · {count.pendingReview} diferença(s)</small>
-                      )}
-                    </td>
-                    <td>
-                      {count.counted} de {count.items}
-                    </td>
-                    <td>{accuracyText(count.matched, count.counted)}</td>
-                    <td>
-                      <Link href={`/contagem/${count.id}`}>{count.status === "closed" ? "Ver" : "Conferir"}</Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {counts.length > 0 && <SampleCountTable rows={counts} userId={user.userId} />}
       </section>
 
       <section className={styles.card}>

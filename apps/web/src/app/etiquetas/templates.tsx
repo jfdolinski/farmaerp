@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DataTable, type DataTableColumn } from "../shell/data-table";
 import styles from "../terminais/page.module.css";
 import { emptyTemplate, TemplateEditor } from "./editor";
 import look from "./etiquetas.module.css";
@@ -23,7 +24,7 @@ function Thumb({ template }: { template: LabelTemplate }) {
 }
 
 /** Modelos de etiqueta do grupo: a lista e, ao criar, alterar ou duplicar, o editor. */
-export function Templates({ templates, images, canManage }: { templates: LabelTemplate[]; images: LabelImage[]; canManage: boolean }) {
+export function Templates({ templates, images, canManage, userId }: { templates: LabelTemplate[]; images: LabelImage[]; canManage: boolean; userId: string }) {
   const [editing, setEditing] = useState<LabelTemplate | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -41,6 +42,58 @@ export function Templates({ templates, images, canManage }: { templates: LabelTe
     );
   }
 
+  const columns: DataTableColumn<LabelTemplate>[] = [
+    { id: "name", label: "Modelo", text: (template) => template.name, sort: (template) => template.name },
+    { id: "preview", label: "Como fica", text: () => "", sort: () => 0, render: (template) => <Thumb template={template} /> },
+    {
+      id: "label",
+      label: "Etiqueta",
+      text: (template) => `${mmText(template.label_width)} × ${mmText(template.label_height)} mm`,
+      sort: (template) => template.label_width * template.label_height,
+    },
+    {
+      id: "page",
+      label: "Folha",
+      text: (template) => `${mmText(template.page_width)} × ${mmText(template.page_height)} mm`,
+      sort: (template) => template.page_width * template.page_height,
+    },
+    {
+      id: "grid",
+      label: "Colunas × linhas",
+      text: (template) => `${template.columns} coluna(s) × ${template.rows} linha(s)`,
+      sort: (template) => template.columns * template.rows,
+    },
+    {
+      id: "status",
+      label: "Situação",
+      text: (template) => (template.is_active ? "Ativo" : "Inativo"),
+      sort: (template) => (template.is_active ? 0 : 1),
+      render: (template) => <span className={`${styles.badge} ${template.is_active ? styles.active : styles.revoked}`}>{template.is_active ? "Ativo" : "Inativo"}</span>,
+    },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            label: "Ações",
+            text: () => "",
+            sort: () => 0,
+            render: (template: LabelTemplate) => (
+              <div className={styles.inline}>
+                <button type="button" onClick={() => { setSaved(false); setEditing(template); }}>Alterar</button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => { setSaved(false); setEditing({ ...template, id: "", name: `${template.name} (CÓPIA)`.slice(0, 60), is_active: true }); }}
+                >
+                  Duplicar
+                </button>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className={styles.stack}>
       {saved && <p className={styles.success}>Modelo gravado.</p>}
@@ -54,51 +107,15 @@ export function Templates({ templates, images, canManage }: { templates: LabelTe
           Nenhum modelo de etiqueta ainda. {canManage ? "Crie o primeiro pelo botão acima." : "Peça a quem cuida do cadastro para criar um."}
         </p>
       ) : (
-        <div className={styles.tableWrap}>
-          <table>
-            <thead>
-              <tr>
-                <th>Modelo</th>
-                <th>Como fica</th>
-                <th>Etiqueta</th>
-                <th>Folha</th>
-                <th>Situação</th>
-                {canManage && <th>Ações</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {templates.map((template) => (
-                <tr key={template.id}>
-                  <td>{template.name}</td>
-                  <td><Thumb template={template} /></td>
-                  <td>{mmText(template.label_width)} × {mmText(template.label_height)} mm</td>
-                  <td>
-                    {mmText(template.page_width)} × {mmText(template.page_height)} mm · {template.columns} coluna(s) × {template.rows} linha(s)
-                  </td>
-                  <td>
-                    <span className={`${styles.badge} ${template.is_active ? styles.active : styles.revoked}`}>
-                      {template.is_active ? "Ativo" : "Inativo"}
-                    </span>
-                  </td>
-                  {canManage && (
-                    <td>
-                      <div className={styles.inline}>
-                        <button type="button" onClick={() => { setSaved(false); setEditing(template); }}>Alterar</button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => { setSaved(false); setEditing({ ...template, id: "", name: `${template.name} (CÓPIA)`.slice(0, 60), is_active: true }); }}
-                        >
-                          Duplicar
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          rows={templates}
+          columns={columns}
+          storageKey={`suri.tabela.etiquetas-modelos.${userId}`}
+          rowKey={(template) => template.id}
+          defaultSort={{ id: "name", desc: false }}
+          itemLabel={["modelo", "modelos"]}
+          emptyText="Nenhum modelo de etiqueta."
+        />
       )}
     </div>
   );

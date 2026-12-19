@@ -4,22 +4,13 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { kindLabel, MERGE_KINDS, type MergeCounts, type MergeOption } from "./kinds";
+import { kindLabel, MERGE_KINDS, type MergeOption } from "./kinds";
+import { MergeHistoryTable, type MergeHistory } from "./history";
 import { MergeForm } from "./ui";
 
 export const metadata: Metadata = { title: "Mesclar cadastros · Suri" };
 
 type Search = Promise<{ tipo?: string }>;
-
-interface MergeHistory {
-  id: string;
-  kind: string;
-  kept_name: string;
-  merged: { id: string; name: string }[];
-  counts: Omit<MergeCounts, "kept" | "merged">;
-  merged_by: string;
-  merged_at: string;
-}
 
 export default function MergePage({ searchParams }: { searchParams: Search }) {
   return (
@@ -39,9 +30,6 @@ async function MergeContent({ searchParams }: { searchParams: Search }) {
     </Shell>
   );
 }
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 async function MergeData({ user, search }: { user: CurrentUser; search: { tipo?: string } }) {
   if (!can(user, "products.merge")) {
@@ -96,32 +84,7 @@ async function MergeData({ user, search }: { user: CurrentUser; search: { tipo?:
       {history.ok && history.data.length > 0 && (
         <section className={styles.card}>
           <h2>Últimas mesclagens</h2>
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Quando</th>
-                  <th>Tipo</th>
-                  <th>Ficou</th>
-                  <th>Juntados</th>
-                  <th>Produtos</th>
-                  <th>Quem</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.data.map((item) => (
-                  <tr key={item.id}>
-                    <td>{when(item.merged_at)}</td>
-                    <td>{kindLabel(item.kind)}</td>
-                    <td>{item.kept_name}</td>
-                    <td>{item.merged.map((m) => m.name).join(", ")}</td>
-                    <td>{item.kind === "customer_group" ? `${item.counts.customers} clientes` : item.counts.products}</td>
-                    <td>{item.merged_by}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <MergeHistoryTable rows={history.data} userId={user.userId} />
         </section>
       )}
     </>
