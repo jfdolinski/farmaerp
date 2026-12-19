@@ -31,12 +31,12 @@ async function LabelsContent() {
   const user = await requireUser("/etiquetas");
   return (
     <Shell user={user} loading={<p className={styles.hint}>Carregando etiquetas...</p>}>
-      <LabelsData />
+      <LabelsData userId={user.userId} />
     </Shell>
   );
 }
 
-async function LabelsData() {
+async function LabelsData({ userId }: { userId: string }) {
   const [result, branches, prints] = await Promise.all([
     apiFetch<LabelData>("/admin/label-templates"),
     apiFetch<{ id: string; name: string }[]>("/admin/label-branches"),
@@ -55,6 +55,7 @@ async function LabelsData() {
       <section className={styles.card}>
         {result.ok ? (
           <Sections
+            userId={userId}
             templates={result.data.templates}
             images={result.data.images}
             canManage={result.data.can_manage}

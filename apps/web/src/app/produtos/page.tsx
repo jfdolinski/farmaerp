@@ -6,46 +6,12 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { CatalogThumb } from "./images";
-import { PRODUCT_KINDS, kindLabel } from "./kinds";
+import { PRODUCT_KINDS } from "./kinds";
+import { ProductTable, type ProductRow } from "./list";
 
 export const metadata: Metadata = { title: "Produtos · Suri" };
 
 const PAGE_LIMIT = 50;
-
-interface ProductRow {
-  id: string;
-  code: string;
-  display_name: string;
-  catalog_product_id: string | null;
-  active_ingredient: string | null;
-  manufacturer: string | null;
-  primary_barcode: string | null;
-  main_image_id: string | null;
-  online_sale_blocked: boolean;
-  all_inactive: boolean;
-  kind: string;
-  department: string | null;
-  category: string | null;
-  subcategory: string | null;
-  price_family: string | null;
-  pricing_group: string | null;
-  commission_group: string | null;
-  /** Saldo somado das filiais que a pessoa vê; vazio para quem não vê estoque. */
-  stock: string | null;
-  /** Curva ABC em cada filial que a pessoa vê; vazio para quem está sem curva. */
-  curves: { branch: string; curve: string }[];
-}
-
-/** Família de preço, grupo de preço e grupo de comissão que o produto tem. */
-const groupLines = (product: ProductRow) =>
-  [
-    product.price_family && `Família: ${product.price_family}`,
-    product.pricing_group && `Preço: ${product.pricing_group}`,
-    product.commission_group && `Comissão: ${product.commission_group}`,
-  ].filter((line): line is string => Boolean(line));
-
-const quantity = (value: string) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 type SearchParams = Promise<{
   q?: string | string[];
@@ -63,12 +29,6 @@ const CURVE_FILTERS = [
 ];
 
 /** Uma filial só: a letra. Várias com a mesma curva: a letra. Curvas diferentes: uma linha por filial. */
-function curveLines(curves: ProductRow["curves"]): string[] {
-  if (curves.length === 0) return [];
-  if (new Set(curves.map((row) => row.curve)).size === 1) return [curves[0].curve];
-  return curves.map((row) => `${row.branch}: ${row.curve}`);
-}
-
 export default function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className={styles.page}>
@@ -179,63 +139,7 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
             {query || kind || curve ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
           </p>
         )}
-        {products.ok && products.data.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Imagem</th>
-                  <th>Código</th>
-                  <th>Produto</th>
-                  <th>Fabricante</th>
-                  <th>Código de barras</th>
-                  <th>Agrupamento</th>
-                  <th>Grupos</th>
-                  <th>Curva ABC</th>
-                  <th style={{ textAlign: "right" }}>Estoque</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.data.map((product) => (
-                  <tr key={product.id}>
-                    <td>
-                      <CatalogThumb id={product.main_image_id} alt={product.display_name} />
-                    </td>
-                    <td>{product.code}</td>
-                    <td>
-                      <Link href={`/produtos/${product.id}`}>{product.display_name}</Link>
-                      {product.active_ingredient && <small>{product.active_ingredient}</small>}
-                      {product.kind !== "resale" && <small>{kindLabel(product.kind)}</small>}
-                      {!product.catalog_product_id && (
-                        <small className={styles.warning}>Sem Catálogo</small>
-                      )}
-                      {product.all_inactive && (
-                        <small className={styles.warning}>Inativo em todas as filiais</small>
-                      )}
-                    </td>
-                    <td>{product.manufacturer ?? "Não informado"}</td>
-                    <td>{product.primary_barcode}</td>
-                    <td>
-                      {[product.department, product.category, product.subcategory].filter(Boolean).join(" › ") || "—"}
-                    </td>
-                    <td>
-                      {groupLines(product).length === 0
-                        ? "—"
-                        : groupLines(product).map((line) => <small key={line}>{line}</small>)}
-                    </td>
-                    <td>
-                      {curveLines(product.curves).length === 0 && "—"}
-                      {curveLines(product.curves).length === 1 && curveLines(product.curves)[0]}
-                      {curveLines(product.curves).length > 1 &&
-                        curveLines(product.curves).map((line) => <small key={line}>{line}</small>)}
-                    </td>
-                    <td style={{ textAlign: "right" }}>{product.stock === null ? "—" : quantity(product.stock)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {products.ok && products.data.length > 0 && <ProductTable rows={products.data} userId={user.userId} resetKey={`${query}|${kind}|${curve}|${showInactive}`} />}
         {products.ok && products.data.length === PAGE_LIMIT && (
           <p className={styles.hint}>
             Mostrando os {PAGE_LIMIT} primeiros. Refine a busca para encontrar outros.

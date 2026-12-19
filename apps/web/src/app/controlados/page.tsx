@@ -5,46 +5,14 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { dateTimeText } from "../vendas/labels";
+import { DispensingTable, type DispensingRow } from "./list";
 
 export const metadata: Metadata = { title: "Controlados · Suri" };
 
-interface DispensingRow {
-  id: string;
-  sale_id: string;
-  sale_code: string;
-  sold_at: string;
-  branch_name: string;
-  product_code: number;
-  product_name: string;
-  controlled_class: string;
-  batch_number: string | null;
-  quantity: string;
-  status: "complete" | "pending";
-  pending_reason: string | null;
-  prescription_type: string | null;
-  prescription_number: string | null;
-  prescription_date: string | null;
-  prescriber: string | null;
-  buyer_name: string | null;
-  buyer_document_masked: string | null;
-  pharmacist_name: string;
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  notification_a: "Notificação A (amarela)",
-  notification_b: "Notificação B (azul)",
-  notification_b2: "Notificação B2",
-  notification_retinoid: "Notificação de retinoide",
-  notification_thalidomide: "Notificação de talidomida",
-  special_control: "Receita de controle especial",
-  antimicrobial: "Receita de antimicrobiano",
-};
 const STATUS = { todas: "all", pendentes: "pending", completas: "complete" } as const;
 type StatusKey = keyof typeof STATUS;
 type SearchParams = Promise<{ situacao?: string; de?: string; ate?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const dayText = (value: string) => value.split("-").reverse().join("/");
 
 export default function ControlledPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -125,69 +93,7 @@ async function ControlledData({ searchParams, user }: { searchParams: SearchPara
           </p>
         )}
         {result.ok && result.data.length === 0 && <p className={styles.hint}>Nenhuma venda de controlado no período.</p>}
-        {result.ok && result.data.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Venda</th>
-                  <th>Produto e lote</th>
-                  <th>Receita</th>
-                  <th>Comprador</th>
-                  <th>Responsável</th>
-                  <th>Situação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.data.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <Link href={`/vendas/${row.sale_id}`}>{row.sale_code}</Link>
-                      <small className={styles.hint}>
-                        {dateTimeText(row.sold_at)} · {row.branch_name}
-                      </small>
-                    </td>
-                    <td>
-                      {row.product_code} · {row.product_name}
-                      <small className={styles.hint}>
-                        Lista {row.controlled_class} · {Number(row.quantity).toLocaleString("pt-BR")} un ·{" "}
-                        {row.batch_number ? `lote ${row.batch_number}` : "sem lote"}
-                      </small>
-                    </td>
-                    <td>
-                      {row.prescription_type ? (
-                        <>
-                          {TYPE_LABELS[row.prescription_type] ?? row.prescription_type}
-                          {row.prescription_number && ` nº ${row.prescription_number}`}
-                          <small className={styles.hint}>
-                            {row.prescription_date && dayText(row.prescription_date)} · {row.prescriber}
-                          </small>
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>
-                      {row.buyer_name ?? "—"}
-                      {row.buyer_document_masked && <small className={styles.hint}>{row.buyer_document_masked}</small>}
-                    </td>
-                    <td>{row.pharmacist_name}</td>
-                    <td>
-                      {row.status === "pending" ? (
-                        <>
-                          <span className={styles.warning}>Pendente</span>
-                          <small className={styles.hint}>{row.pending_reason}</small>
-                        </>
-                      ) : (
-                        "Completa"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {result.ok && result.data.length > 0 && <DispensingTable rows={result.data} userId={user.userId} resetKey={query.toString()} />}
       </section>
     </>
   );

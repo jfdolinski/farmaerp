@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { dateTimeText } from "../vendas/labels";
-import { type CountRow, STATUS_LABELS } from "./labels";
+import { type CountRow } from "./labels";
+import { CountTable } from "./list";
 import { NewCountForm } from "./ui";
 import { NewEntry } from "../shell/new-entry";
 
@@ -71,43 +70,7 @@ async function CountsData({ user }: { user: CurrentUser }) {
         <h2>Inventários</h2>
         {!counts.ok && <ErrorNotice error={counts.error} />}
         {counts.ok && rows.length === 0 && <p className={styles.hint}>Nenhum inventário ainda.</p>}
-        {rows.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Filial</th>
-                  <th>Corte</th>
-                  <th>Situação</th>
-                  <th>Linhas contadas</th>
-                  <th>Resultado</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      {row.branch_name}
-                      {row.note && <small className={styles.hint}> · {row.note}</small>}
-                    </td>
-                    <td>{dateTimeText(row.cutoff_at)}</td>
-                    <td>{STATUS_LABELS[row.status] ?? row.status}</td>
-                    <td>{row.item_count.toLocaleString("pt-BR")}</td>
-                    <td>
-                      {row.totals
-                        ? `${row.totals.raised} acrescentado(s), ${row.totals.lowered} baixado(s), ${row.totals.zeroed} zerado(s)`
-                        : "—"}
-                    </td>
-                    <td>
-                      <Link href={`/inventario/${row.id}`}>{row.can_change ? "Continuar" : "Ver"}</Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {rows.length > 0 && <CountTable rows={rows} userId={user.userId} />}
       </section>
     </>
   );

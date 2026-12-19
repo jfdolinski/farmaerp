@@ -16,12 +16,14 @@ export function Sections({
   canManage,
   branches,
   prints,
+  userId,
 }: {
   templates: LabelTemplate[];
   images: LabelImage[];
   canManage: boolean;
   branches: { id: string; name: string }[];
   prints: LabelPrint[];
+  userId: string;
 }) {
   const [section, setSection] = useState<Section>(templates.some((template) => template.is_active) && branches.length > 0 ? "emit" : "templates");
   const tab = (value: Section, label: string) => (
@@ -40,9 +42,9 @@ export function Sections({
         <Emission templates={templates} branches={branches} />
       </div>
       <div hidden={section !== "templates"}>
-        <Templates templates={templates} images={images} canManage={canManage} />
+        <Templates templates={templates} images={images} canManage={canManage} userId={userId} />
       </div>
-      {section === "history" && <History prints={prints} />}
+      {section === "history" && <History prints={prints} userId={userId} />}
     </div>
   );
 }

@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { BalanceRow, dayText, MOVEMENT_LABELS, quantityText, REVERSIBLE } from "./format";
-import { BranchOption, EditBatchForm, MovementForm, ReverseForm } from "./ui";
-import { TransferInfo, TransferNfeCell } from "./transfer-nfe";
+import { BalanceRow } from "./format";
+import { BalanceTable, type MovementRow, MovementTable } from "./lists";
+import { BranchOption, MovementForm } from "./ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 
 export const metadata: Metadata = { title: "Estoque · Suri" };
 
-const EXPIRING_DAYS = 90;
 const OVERVIEW_LIMIT = 200;
 
 type SearchParams = Promise<{
@@ -22,30 +20,6 @@ type SearchParams = Promise<{
   aba?: string | string[];
 }>;
 
-interface MovementRow {
-  id: string;
-  branch_name: string;
-  product_code: string;
-  product_name: string;
-  batch_number: string | null;
-  movement_type: string;
-  quantity: string;
-  reason: string | null;
-  reversal_of: string | null;
-  reversed: boolean;
-  fefo_override: boolean;
-  occurred_at: string;
-  author: string | null;
-  /** Saída de transferência: a NF-e que a acompanha. */
-  transfer?: TransferInfo;
-}
-
-const moment = (value: string) =>
-  new Date(value).toLocaleString("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "America/Sao_Paulo",
-  });
 
 export default function StockPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -115,7 +89,6 @@ async function StockData({ searchParams, user }: { searchParams: SearchParams; u
     tab === "saldo" && canTransfer ? apiFetch<BranchOption[]>("/admin/stock/destinations") : null,
   ]);
   const main = balances ?? movements ?? branches;
-  const hasTransfers = Boolean(movements?.ok && movements.data.some((row) => row.transfer));
   if (!main.ok) redirectIfNeeded(main.error, "/estoque");
   const branchList = branches.ok ? branches.data : [];
 
@@ -179,53 +152,7 @@ async function StockData({ searchParams, user }: { searchParams: SearchParams; u
               </form>
               {!balances.ok && <ErrorNotice error={balances.error} />}
               {balances.ok && balances.data.length === 0 && <p className={styles.hint}>Nenhum saldo encontrado.</p>}
-              {balances.ok && balances.data.length > 0 && (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Produto</th>
-                        <th>Filial</th>
-                        <th>Lote</th>
-                        <th>Validade</th>
-                        <th>Saldo</th>
-                        {canEditBatch && <th>Ações</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {balances.data.map((row) => (
-                        <tr key={row.balance_id}>
-                          <td>
-                            <Link href={`/produtos/${row.product_id}`}>{row.product_name}</Link>
-                            <small>Código {row.product_code}</small>
-                          </td>
-                          <td>{row.branch_name}</td>
-                          <td>
-                            {row.batch_number ?? "Sem lote"}
-                            {row.batch_barcode && <small>Código {row.batch_barcode}</small>}
-                            {row.needs_batch && (
-                              <small className={styles.warning}>Este produto exige lote: regularize este saldo</small>
-                            )}
-                            {row.ms_registration && <small>MS {row.ms_registration}</small>}
-                            {row.ms_diverges && (
-                              <small className={styles.warning}>MS diferente do Catálogo ({row.base_ms})</small>
-                            )}
-                          </td>
-                          <td>
-                            {dayText(row.expires_on)}
-                            {row.is_expired && <small className={styles.warning}>Vencido: dê saída como perda</small>}
-                            {!row.is_expired && row.days_to_expire !== null && row.days_to_expire <= EXPIRING_DAYS && (
-                              <small className={styles.warning}>Vence em {row.days_to_expire} dia(s)</small>
-                            )}
-                          </td>
-                          <td>{quantityText(row.quantity)}</td>
-                          {canEditBatch && <td>{row.batch_id && <EditBatchForm key={row.batch_id} row={row} />}</td>}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {balances.ok && balances.data.length > 0 && <BalanceTable rows={balances.data} canEditBatch={canEditBatch} userId={user.userId} resetKey={filters.toString()} />}
               {balances.ok && balances.data.length === OVERVIEW_LIMIT && (
                 <p className={styles.warning} role="status">
                   Mostrando os {OVERVIEW_LIMIT} primeiros. Refine a busca para encontrar outros.
@@ -240,57 +167,7 @@ async function StockData({ searchParams, user }: { searchParams: SearchParams; u
             <h2>Últimas movimentações</h2>
             {!movements.ok && <ErrorNotice error={movements.error} />}
             {movements.ok && movements.data.length === 0 && <p className={styles.hint}>Nenhuma movimentação ainda.</p>}
-            {movements.ok && movements.data.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Quando</th>
-                      <th>Produto</th>
-                      <th>Filial</th>
-                      <th>Tipo</th>
-                      <th>Quantidade</th>
-                      <th>Motivo</th>
-                      {hasTransfers && <th>NF-e de transferência</th>}
-                      {canAdjust && <th>Ações</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {movements.data.map((row) => (
-                      <tr key={row.id}>
-                        <td>{moment(row.occurred_at)}</td>
-                        <td>
-                          {row.product_name}
-                          {row.batch_number && <small>Lote {row.batch_number}</small>}
-                        </td>
-                        <td>{row.branch_name}</td>
-                        <td>
-                          {MOVEMENT_LABELS[row.movement_type] ?? row.movement_type}
-                          {row.reversal_of && <small>Estorno</small>}
-                          {row.reversed && <small>Estornada</small>}
-                          {row.fefo_override && <small className={styles.warning}>Fora da ordem de vencimento</small>}
-                        </td>
-                        <td>{quantityText(row.quantity)}</td>
-                        <td>
-                          {row.reason}
-                          {row.author && <small>Por {row.author}</small>}
-                        </td>
-                        {hasTransfers && (
-                          <td>{row.transfer && <TransferNfeCell transfer={row.transfer} reversed={row.reversed} />}</td>
-                        )}
-                        {canAdjust && (
-                          <td>
-                            {REVERSIBLE.includes(row.movement_type) && !row.reversed && !row.reversal_of && (
-                              <ReverseForm key={row.id} id={row.id} />
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {movements.ok && movements.data.length > 0 && <MovementTable rows={movements.data} canAdjust={canAdjust} userId={user.userId} />}
           </section>
         )}
       </Tabs>
