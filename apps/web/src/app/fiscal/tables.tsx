@@ -3,6 +3,7 @@ import { apiFetch, redirectIfNeeded } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { nbsText, ncmText } from "../produtos/tax";
 import styles from "../terminais/page.module.css";
+import { CodeTable, type NbsRow, type NcmRow } from "./code-list";
 import { RefreshTablesButton } from "./tables-refresh";
 
 interface TableStatus {
@@ -18,24 +19,7 @@ interface TableStatus {
   rules: string | null;
 }
 
-interface NcmRow {
-  code: string;
-  description: string;
-  active: boolean;
-  states: string;
-  incomplete: string;
-  products: string;
-}
 
-interface NbsRow {
-  code: string;
-  description: string;
-  active: boolean;
-  lc116_item: string | null;
-  iss_rate: string | null;
-  municipalities: number;
-  products: string;
-}
 
 interface ProductRef {
   id: string;
@@ -402,7 +386,7 @@ function NbsDetailView({ detail, back }: { detail: NbsDetail; back: string }) {
   );
 }
 
-function Results({ params, ncm, nbs }: { params: TablesQuery; ncm: NcmRow[] | null; nbs: NbsRow[] | null }) {
+function Results({ params, ncm, nbs, userId }: { params: TablesQuery; ncm: NcmRow[] | null; nbs: NbsRow[] | null; userId: string }) {
   const rows = ncm ?? nbs ?? [];
   if (rows.length === 0) {
     return (
@@ -412,55 +396,15 @@ function Results({ params, ncm, nbs }: { params: TablesQuery; ncm: NcmRow[] | nu
     );
   }
   return (
-    <div className={styles.tableWrap}>
-      <table>
-        <thead>
-          <tr>
-            <th>Código</th>
-            <th>Descrição</th>
-            {ncm ? <th>Estados com regra</th> : <th>Item da LC 116 · ISS</th>}
-            <th>Produtos</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ncm?.map((row) => (
-            <tr key={row.code}>
-              <td>
-                <Link href={searchHref(params, row.code)}>{ncmText(row.code)}</Link>
-              </td>
-              <td>
-                {row.description}
-                {!row.active && <span className={styles.badge}>Fora da tabela</span>}
-              </td>
-              <td>
-                {count(row.states)}
-                {Number(row.incomplete) > 0 && <span className={styles.warning}> · {count(row.incomplete)} incompleta(s)</span>}
-              </td>
-              <td>{count(row.products)}</td>
-            </tr>
-          ))}
-          {nbs?.map((row) => (
-            <tr key={row.code}>
-              <td>
-                <Link href={searchHref(params, row.code)}>{nbsText(row.code)}</Link>
-              </td>
-              <td>
-                {row.description}
-                {!row.active && <span className={styles.badge}>Fora da tabela</span>}
-              </td>
-              <td>{join([row.lc116_item, rate(row.iss_rate)]) || "—"}</td>
-              <td>{count(row.products)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <>
+      <CodeTable ncm={ncm} nbs={nbs} detailHref={searchHref(params)} userId={userId} resetKey={searchHref(params)} />
       {rows.length === 100 && <p className={styles.hint}>Mostrando os 100 primeiros. Refine a busca.</p>}
-    </div>
+    </>
   );
 }
 
 /** Aba NCM e NBS do Fiscal: situação das tabelas, busca e o detalhe de um código. */
-export async function FiscalTables({ params, canManage }: { params: TablesQuery; canManage: boolean }) {
+export async function FiscalTables({ params, canManage, userId }: { params: TablesQuery; canManage: boolean; userId: string }) {
   const search = new URLSearchParams({ q: params.query });
   if (params.used) search.set("usados", "1");
   const detailPath = params.code ? `/admin/fiscal/${params.kind}/${encodeURIComponent(params.code)}` : null;
@@ -498,6 +442,7 @@ export async function FiscalTables({ params, canManage }: { params: TablesQuery;
           <SearchForm params={params} />
           {list.ok ? (
             <Results
+              userId={userId}
               params={params}
               ncm={params.kind === "ncm" ? (list.data as NcmRow[]) : null}
               nbs={params.kind === "nbs" ? (list.data as NbsRow[]) : null}

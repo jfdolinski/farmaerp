@@ -5,8 +5,8 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
-import { dateTimeText } from "../../vendas/labels";
 import { VoidForm } from "../ui";
+import { VoidTable, type VoidRow } from "../list";
 
 export const metadata: Metadata = { title: "Inutilização de numeração · Suri" };
 
@@ -25,17 +25,6 @@ interface Gap {
   voiding_available: boolean;
 }
 
-interface VoidRow {
-  id: string;
-  branch_name: string;
-  series: number;
-  first_number: string;
-  last_number: string;
-  reason: string;
-  protocol: string;
-  voided_at: string;
-  requested_by_name: string | null;
-}
 
 export default function VoidPage() {
   return (
@@ -142,38 +131,7 @@ async function VoidData({ user }: { user: CurrentUser }) {
         <h2>Inutilizadas</h2>
         {voids.ok && voids.data.length === 0 && <p className={styles.hint}>Nenhuma faixa inutilizada.</p>}
         {voids.ok && voids.data.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Filial</th>
-                  <th>Série</th>
-                  <th>Números</th>
-                  <th>Motivo</th>
-                  <th>Protocolo</th>
-                  <th>Quando</th>
-                </tr>
-              </thead>
-              <tbody>
-                {voids.data.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.branch_name}</td>
-                    <td>{row.series}</td>
-                    <td>
-                      {row.first_number}
-                      {row.last_number !== row.first_number && ` a ${row.last_number}`}
-                    </td>
-                    <td>{row.reason}</td>
-                    <td>{row.protocol}</td>
-                    <td>
-                      {dateTimeText(row.voided_at)}
-                      {row.requested_by_name && <small className={styles.hint}> · {row.requested_by_name}</small>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <VoidTable rows={voids.data} userId={user.userId} />
         )}
       </section>
     </>

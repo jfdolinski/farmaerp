@@ -5,44 +5,11 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText } from "../vendas/labels";
-import { CancelForm, DismissButton, DocumentActions } from "./ui";
+import { FiscalNoteTable, STATUS_LABELS, type FiscalRow } from "./list";
 
 export const metadata: Metadata = { title: "Notas fiscais · Suri" };
 
-interface FiscalRow {
-  id: string;
-  sale_id: string;
-  sale_code: string;
-  branch_name: string;
-  terminal_name: string;
-  model: string;
-  series: number;
-  number: string;
-  access_key: string;
-  environment: number;
-  emission_type: number;
-  status: string;
-  status_code: string | null;
-  reason: string | null;
-  emitted_at: string;
-  authorized_at: string | null;
-  total: string;
-  resend_attempted_at: string | null;
-  resend_status: string | null;
-  resend_message: string | null;
-  alert: boolean;
-  cancel_note: string | null;
-  cancelable_until: string | null;
-}
 
-const STATUS_LABELS: Record<string, string> = {
-  authorized: "Autorizada",
-  contingency: "Em contingência",
-  pending: "Pendente",
-  rejected: "Rejeitada",
-  canceled: "Cancelada",
-};
 
 type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; situacao?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,109 +24,6 @@ export default function FiscalDocumentsPage({ searchParams }: { searchParams: Se
         <FiscalContent searchParams={searchParams} />
       </Suspense>
     </main>
-  );
-}
-
-function Row({ row, canCancel, canResend }: { row: FiscalRow; canCancel: boolean; canResend: boolean }) {
-  return (
-    <tr>
-      <td>
-        {row.model === "55" ? "NF-e" : "NFC-e"} {row.series}/{row.number}
-        {row.environment === 2 && <small className={styles.hint}> · homologação</small>}
-        {row.model !== "55" && row.series === 999 && <small className={styles.hint}> · simulada (sem Sefaz)</small>}
-        <br />
-        <small className={styles.hint}>{row.access_key}</small>
-      </td>
-      <td>
-        {row.status === "canceled" ? row.sale_code : <Link href={`/vendas/${row.sale_id}`}>{row.sale_code}</Link>}
-        <br />
-        <small className={styles.hint}>
-          {row.branch_name} · {row.terminal_name}
-        </small>
-      </td>
-      <td>{dateTimeText(row.emitted_at)}</td>
-      <td>
-        {STATUS_LABELS[row.status] ?? row.status}
-        {row.emission_type === 9 && row.status !== "authorized" && <small className={styles.hint}> (emitida sem internet)</small>}
-        {row.status_code && row.status !== "authorized" && (
-          <small className={styles.hint}>
-            <br />
-            {row.status_code} {row.reason}
-          </small>
-        )}
-        {row.resend_status && (
-          <small className={row.resend_status === "refused" ? styles.warning : styles.hint}>
-            <br />
-            Reenvio pela central: {row.resend_status === "authorized" ? "autorizada" : row.resend_status === "refused" ? "recusada" : "sem Sefaz"}
-            {row.resend_message && ` · ${row.resend_message}`}
-          </small>
-        )}
-        {row.cancel_note && (
-          <small className={styles.warning}>
-            <br />
-            {row.cancel_note}
-          </small>
-        )}
-      </td>
-      <td>{brl(row.total)}</td>
-      <td>
-        <details>
-          <summary>Ações</summary>
-          <div className={styles.stack}>
-            <DocumentActions id={row.id} canResend={canResend && ["pending", "contingency", "rejected"].includes(row.status)} />
-            {canCancel && row.status === "authorized" && row.cancelable_until && (
-              <CancelForm id={row.id} until={row.cancelable_until} model={row.model} />
-            )}
-            <p>
-              <a href={`/notas-fiscais/${row.id}/xml`}>Baixar o XML</a>
-              {row.model === "55" && row.status === "authorized" && (
-                <>
-                  {" "}
-                  · <a href={`/notas-fiscais/${row.id}/danfe`}>DANFE (A4)</a>
-                </>
-              )}
-              {row.model === "55" && ["authorized", "canceled"].includes(row.status) && (
-                <>
-                  {" "}
-                  · <a href={`/nfe-correcao/sale/${row.id}?voltar=/notas-fiscais`}>Carta de correção</a>
-                </>
-              )}
-              {row.status === "canceled" && (
-                <>
-                  {" "}
-                  · <a href={`/notas-fiscais/${row.id}/xml?kind=cancel`}>XML do cancelamento</a>
-                </>
-              )}
-            </p>
-            {row.alert && <DismissButton id={row.id} />}
-          </div>
-        </details>
-      </td>
-    </tr>
-  );
-}
-
-function Table({ rows, canCancel, canResend }: { rows: FiscalRow[]; canCancel: boolean; canResend: boolean }) {
-  return (
-    <div className={styles.tableWrap}>
-      <table>
-        <thead>
-          <tr>
-            <th>Nota</th>
-            <th>Venda</th>
-            <th>Emissão</th>
-            <th>Situação</th>
-            <th>Total</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <Row key={row.id} row={row} canCancel={canCancel} canResend={canResend} />
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -216,7 +80,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
             Notas que a central não conseguiu resolver sozinha. Confira o motivo, corrija (por exemplo, o cadastro do produto
             ou o certificado) e reenvie; ou marque como visto.
           </p>
-          <Table rows={alerts.data} canCancel={canCancel} canResend={canResend} />
+          <FiscalNoteTable rows={alerts.data} userId={user.userId} resetKey="alertas" canCancel={canCancel} canResend={canResend} />
         </section>
       )}
 
@@ -256,7 +120,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
         </form>
         {!documents.ok && <ErrorNotice error={documents.error} />}
         {documents.ok && documents.data.length === 0 && <p className={styles.hint}>Nenhuma nota no período.</p>}
-        {documents.ok && documents.data.length > 0 && <Table rows={documents.data} canCancel={canCancel} canResend={canResend} />}
+        {documents.ok && documents.data.length > 0 && <FiscalNoteTable rows={documents.data} userId={user.userId} resetKey={query.toString()} canCancel={canCancel} canResend={canResend} />}
         {documents.ok && documents.data.length >= 500 && (
           <p className={styles.warning}>A lista mostra as 500 notas mais recentes. Diminua o período para ver todas.</p>
         )}

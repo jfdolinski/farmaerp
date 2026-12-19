@@ -6,17 +6,13 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import {
   dayText,
-  KIND,
-  LOSS_REASON,
-  prescriptionText,
-  quantityText,
   SngpcBatch,
   SngpcMovement,
-  todayText,
-} from "./format";
-import { CredentialForm, OpenSngpcForm, PendingBoard, ReopenButton } from "./ui";
+  todayText } from "./format";
+import { CredentialForm, OpenSngpcForm, PendingBoard } from "./ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
+import { MovementTable, SubmissionTable, type SubmissionRow } from "./list";
 
 export const metadata: Metadata = { title: "SNGPC · Suri" };
 
@@ -63,32 +59,7 @@ interface SendInfo {
   live: boolean;
 }
 
-interface SubmissionRow {
-  id: string;
-  kind: "inventory" | "movements";
-  status: "built" | "sent" | "accepted" | "rejected";
-  period_start: string;
-  period_end: string;
-  movement_count: number;
-  protocol: string | null;
-  sent_at: string | null;
-  result_at: string | null;
-  reject_reason: string | null;
-  attempts: number;
-  last_error: string | null;
-  created_at: string;
-}
 
-const SUBMISSION_STATUS: Record<string, string> = {
-  built: "Montada, esperando o envio",
-  sent: "Enviada, esperando a Anvisa",
-  accepted: "Aceita",
-  rejected: "Recusada",
-};
-const momentText = (value: string | null) =>
-  value
-    ? new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })
-    : "";
 type Tab = keyof typeof TABS;
 type SearchParams = Promise<{
   filial?: string;
@@ -326,92 +297,13 @@ async function SngpcData({ searchParams, user }: { searchParams: SearchParams; u
                 <p className={styles.hint}>Nenhuma remessa ainda.</p>
               )}
               {tab === "envios" && submissions.length > 0 && (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Remessa</th>
-                        <th>Situação</th>
-                        <th>Protocolo</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {submissions.map((s) => (
-                        <tr key={s.id}>
-                          <td>
-                            {s.kind === "inventory" ? "Inventário inicial" : "Movimentações"}
-                            <small>
-                              {dayText(s.period_start)} a {dayText(s.period_end)} · {s.movement_count} movimentação(ões)
-                            </small>
-                          </td>
-                          <td>
-                            {SUBMISSION_STATUS[s.status]}
-                            {s.sent_at && <small>Enviada em {momentText(s.sent_at)}</small>}
-                            {s.result_at && <small>Resposta em {momentText(s.result_at)}</small>}
-                            {s.reject_reason && <small className={styles.warning}>{s.reject_reason}</small>}
-                            {s.last_error && <small className={styles.warning}>Última tentativa: {s.last_error}</small>}
-                          </td>
-                          <td>{s.protocol ?? "-"}</td>
-                          <td>
-                            {s.status !== "built" && <a href={`/sngpc/remessas/${s.id}/xml`}>Baixar o arquivo</a>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <SubmissionTable rows={submissions} userId={user.userId} resetKey={branch.branch_id} />
               )}
               {!rowsError && tab === "pendentes" && (
                 <PendingBoard branchId={branch.branch_id} rows={rows} batches={batches} today={today} />
               )}
               {rows.length > 0 && tab !== "pendentes" && (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Data</th>
-                        <th>Movimentação</th>
-                        <th>Produto</th>
-                        <th>Lote e MS</th>
-                        <th>Quantidade</th>
-                        <th>{tab === "conferidas" || tab === "aceitas" ? "Conferência" : "Motivo"}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row) => (
-                        <tr key={row.id}>
-                          <td>{dayText(row.reported_on)}</td>
-                          <td>
-                            {KIND[row.kind] ?? row.kind}
-                            {row.counterpart && <small>{row.counterpart}</small>}
-                            {row.loss_reason && <small>{LOSS_REASON[row.loss_reason]}</small>}
-                            {row.prescription && <small>{prescriptionText(row.prescription)}</small>}
-                          </td>
-                          <td>{row.product_name}</td>
-                          <td>
-                            {row.batch_number ?? "Sem lote"}
-                            <small>{row.ms_registration ? `MS ${row.ms_registration}` : ""}</small>
-                          </td>
-                          <td>{quantityText(row.quantity)}</td>
-                          <td>
-                            {tab === "conferidas" || tab === "aceitas" ? (
-                              <>
-                                {row.confirmed_by_name}
-                                <small>envio em {dayText(row.send_on)}</small>
-                              </>
-                            ) : (
-                              <>
-                                {row.status_reason}
-                                {tab === "recusadas" && <ReopenButton movementId={row.id} />}
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <MovementTable rows={rows} userId={user.userId} resetKey={`${branch.branch_id}|${tab}`} checked={tab === "conferidas" || tab === "aceitas"} reopen={tab === "recusadas"} />
               )}
             </section>
           )}

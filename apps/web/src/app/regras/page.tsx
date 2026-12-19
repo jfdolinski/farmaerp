@@ -4,11 +4,12 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { dayText, levelLabel, STATE_LABELS, valueText } from "./format";
-import { CategoryOption, CreateRuleForm, EditRuleForm, GroupOption, NamedOption, RuleRow, RuleTypeOption } from "./ui";
+import { levelLabel, valueText } from "./format";
+import { CategoryOption, CreateRuleForm, GroupOption, NamedOption, RuleRow, RuleTypeOption } from "./ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { NewEntry } from "../shell/new-entry";
+import { RuleTable } from "./list";
 
 export const metadata: Metadata = { title: "Regras · Suri" };
 
@@ -40,12 +41,6 @@ interface Simulation {
   rules: SimulationRow[];
 }
 
-const STATE_STYLES: Record<string, string> = {
-  active: styles.active,
-  scheduled: styles.pending,
-  expired: styles.offline,
-  ended: styles.offline,
-};
 
 export default function RulesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -217,49 +212,7 @@ async function RulesData({ searchParams, user }: { searchParams: SearchParams; u
               {!rules.ok && <ErrorNotice error={rules.error} />}
               {rules.ok && rules.data.length === 0 && <p className={styles.hint}>Nenhuma regra cadastrada ainda.</p>}
               {rules.ok && rules.data.length > 0 && (
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Tipo</th>
-                        <th>Vale para</th>
-                        <th>Onde</th>
-                        <th>Valor</th>
-                        <th>Validade</th>
-                        <th>Situação</th>
-                        {canManage && <th>Ações</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rules.data.map((rule) => (
-                        <tr key={rule.id}>
-                          <td>{rule.type_name}</td>
-                          <td>
-                            {levelLabel(rule.level)}
-                            {rule.target_name && <small>{rule.target_name}</small>}
-                          </td>
-                          <td>{rule.branch_id ? rule.branch_name : "Rede inteira"}</td>
-                          <td>
-                            {valueText(rule.value, rule.unit)}
-                            {rule.priority !== null && <small>Prioridade {rule.priority}</small>}
-                          </td>
-                          <td>
-                            {dayText(rule.valid_from)}
-                            <small>{rule.valid_to ? `até ${dayText(rule.valid_to)}` : "Sem data final"}</small>
-                          </td>
-                          <td>
-                            <span className={`${styles.badge} ${STATE_STYLES[rule.state] ?? ""}`}>
-                              {STATE_LABELS[rule.state] ?? rule.state}
-                            </span>
-                            {rule.reason && <small>{rule.reason}</small>}
-                            {rule.author && <small>Por {rule.author}</small>}
-                          </td>
-                          {canManage && <td>{rule.state !== "ended" && <EditRuleForm key={rule.id} rule={rule} />}</td>}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <RuleTable rows={rules.data} userId={user.userId} resetKey={showHistory ? "historico" : ""} canManage={canManage} />
               )}
               {rules.ok && rules.data.length === RULES_LIMIT && (
                 <p className={styles.warning} role="status">
