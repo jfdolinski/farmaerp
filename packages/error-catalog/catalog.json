@@ -7706,5 +7706,32 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA360": {
+    "message": "O valor deste título vem da despesa.",
+    "action": "Mude o valor na própria despesa. Aqui dá para mudar o vencimento, o número, o desconto, o acréscimo e a taxa de boleto.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA361": {
+    "message": "Os dados do título são inválidos.",
+    "action": "Confira o vencimento, o número do documento e os valores, e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_payable_edit_reason_check",
+      "purchase_payable_edit_id_uuid_v7_check"
+    ]
+  },
+  "FA362": {
+    "message": "Informe o motivo para mudar o valor do título.",
+    "action": "O valor deixa de bater com a nota de compra: escreva o motivo, com pelo menos 5 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

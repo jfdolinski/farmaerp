@@ -221,3 +221,26 @@
   color: var(--muted);
   font-size: 0.875rem;
 }
+
+/* Coluna de seleção: a caixa e a ordem "marcadas primeiro". */
+.selectCell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.selectCell input {
+  vertical-align: middle;
+}
+
+.selectCell .sort {
+  margin-left: 4px;
+}
+
+/* Linha que pede atenção (título vencido) e linha marcada. */
+.table tbody tr[data-tone="warning"] td {
+  background: var(--danger-bg);
+}
+
+.table tbody tr[data-selected] td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--brand) 10%, transparent);
+}

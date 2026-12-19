@@ -24,6 +24,19 @@ export interface DataTableColumn<Row> extends TableColumn<Row> {
   render?: (row: Row) => ReactNode;
 }
 
+/** Seleção de linhas: a caixa em cada linha e a de marcar todas (as da pesquisa, em todas as páginas). */
+export interface DataTableSelection<Row> {
+  selected: ReadonlySet<string>;
+  onChange: (next: Set<string>) => void;
+  /** Linhas que não podem ser marcadas ficam sem a caixa. */
+  canSelect?: (row: Row) => boolean;
+  /** Nome da linha para o leitor de tela ("título 12 de ALFAMA"). */
+  label: (row: Row) => string;
+}
+
+/** Id da ordem "marcadas primeiro" (o título da coluna de seleção). */
+const SELECTED_SORT = "__selected";
+
 const STORE_EVENT = "suri-stored-value";
 
 /**
@@ -96,6 +109,8 @@ export function DataTable<Row>({
   actions,
   emptyText = "Nada aqui.",
   itemLabel = ["item", "itens"],
+  selection,
+  rowTone,
 }: {
   rows: Row[];
   columns: DataTableColumn<Row>[];
@@ -110,6 +125,9 @@ export function DataTable<Row>({
   actions?: ReactNode;
   emptyText?: string;
   itemLabel?: [string, string];
+  selection?: DataTableSelection<Row>;
+  /** Cor da linha inteira ("warning" para o que pede atenção). */
+  rowTone?: (row: Row) => "warning" | undefined;
 }) {
   const [stored, store] = useStoredValue(storageKey);
   const prefs = useMemo(() => parsePrefs(stored, columns), [stored, columns]);
@@ -141,9 +159,40 @@ export function DataTable<Row>({
 
   const visible = useMemo(() => visibleColumns(columns, prefs), [columns, prefs]);
   const found = useMemo(() => {
+    const searched = searchRows(rows, visible, query);
+    // Marcadas primeiro: a ordem do título da coluna de seleção.
+    if (sort.id === SELECTED_SORT && selection) {
+      const marked = (row: Row) => (selection.selected.has(rowKey(row)) ? 0 : 1);
+      return [...searched].sort((x, y) => (sort.desc ? marked(y) - marked(x) : marked(x) - marked(y)));
+    }
     const column = columns.find((c) => c.id === sort.id);
-    return sortRows(searchRows(rows, visible, query), column, sort.desc);
-  }, [rows, visible, query, sort, columns]);
+    return sortRows(searched, column, sort.desc);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rowKey é recriada a cada desenho; o que ela lê está em rows
+  }, [rows, visible, query, sort, columns, selection]);
+
+  const selectable = useMemo(
+    () => (selection ? found.filter((row) => selection.canSelect?.(row) ?? true) : []),
+    [found, selection],
+  );
+  const allSelected = selectable.length > 0 && selectable.every((row) => selection!.selected.has(rowKey(row)));
+  const someSelected = selectable.some((row) => selection!.selected.has(rowKey(row)));
+  const toggleAll = () => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    for (const row of selectable) {
+      if (allSelected) next.delete(rowKey(row));
+      else next.add(rowKey(row));
+    }
+    selection.onChange(next);
+  };
+  const toggleRow = (row: Row) => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    const key = rowKey(row);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    selection.onChange(next);
+  };
 
   // Pesquisa, ordem, quantidade ou filtro de fora mudou: primeira página.
   const pageKey = `${resetKey}|${query}|${sort.id}|${sort.desc}|${prefs.pageSize}`;
@@ -277,6 +326,30 @@ export function DataTable<Row>({
         <table className={styles.table}>
           <thead>
             <tr>
+              {selection && (
+                <th className={styles.selectCell} aria-sort={sort.id === SELECTED_SORT ? (sort.desc ? "descending" : "ascending") : undefined}>
+                  <input
+                    type="checkbox"
+                    aria-label="Marcar todas"
+                    checked={allSelected}
+                    disabled={selectable.length === 0}
+                    ref={(element) => {
+                      if (element) element.indeterminate = someSelected && !allSelected;
+                    }}
+                    onChange={toggleAll}
+                  />
+                  <button
+                    type="button"
+                    className={styles.sort}
+                    aria-label="Ordenar pelas marcadas"
+                    title="Marcadas primeiro"
+                    aria-pressed={sort.id === SELECTED_SORT}
+                    onClick={() => toggleSort(SELECTED_SORT)}
+                  >
+                    {sort.id === SELECTED_SORT ? (sort.desc ? "▼" : "▲") : "↕"}
+                  </button>
+                </th>
+              )}
               {visible.map((column) => (
                 <th key={column.id} data-num={column.numeric ? "" : undefined} aria-sort={sort.id === column.id ? (sort.desc ? "descending" : "ascending") : undefined}>
                   <button type="button" className={styles.sort} aria-pressed={sort.id === column.id} onClick={() => toggleSort(column.id)}>
@@ -290,11 +363,30 @@ export function DataTable<Row>({
           <tbody>
             {shown.length === 0 && (
               <tr>
-                <td colSpan={visible.length}>{query.trim() ? "Nada encontrado com essa pesquisa." : emptyText}</td>
+                <td colSpan={visible.length + (selection ? 1 : 0)}>{query.trim() ? "Nada encontrado com essa pesquisa." : emptyText}</td>
               </tr>
             )}
             {shown.map((row) => (
-              <tr key={rowKey(row)} className={onRowClick ? styles.row : undefined} onClick={onRowClick ? () => onRowClick(row) : undefined}>
+              <tr
+                key={rowKey(row)}
+                className={onRowClick ? styles.row : undefined}
+                data-tone={rowTone?.(row)}
+                data-selected={selection?.selected.has(rowKey(row)) ? "" : undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+              >
+                {selection && (
+                  <td className={styles.selectCell}>
+                    {(selection.canSelect?.(row) ?? true) && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Marcar ${selection.label(row)}`}
+                        checked={selection.selected.has(rowKey(row))}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={() => toggleRow(row)}
+                      />
+                    )}
+                  </td>
+                )}
                 {visible.map((column) => (
                   <td key={column.id} data-num={column.numeric ? "" : undefined}>
                     {column.render ? column.render(row) : column.text(row)}
