@@ -71,6 +71,25 @@ export class WhatsappController {
     return { status: 'ok' };
   }
 
+  /** Mensagem avulsa pelo cadastro: o que a tela precisa saber do cliente ou do fornecedor. */
+  @Get('recipients/:target/:id')
+  recipient(@Param('target') target: string, @Param('id') id: string) {
+    return this.one('SELECT app.whatsapp_recipient($1, $2) AS x', [target, requireUuid(id)]);
+  }
+
+  /** Uma mensagem para uma pessoa, pelo telefone do cadastro. Entra na fila da filial escolhida. */
+  @Post('recipients/:target/:id/messages')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async sendTo(@Param('target') target: string, @Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    if (typeof body.branchId !== 'string') throw new AppError('FA005');
+    return {
+      id: await this.one<string>('SELECT app.whatsapp_send($1, $2, $3, $4) AS x', [
+        requireUuid(body.branchId), target, requireUuid(id), stringOrNull(body.text, 'FA368'),
+      ]),
+    };
+  }
+
   @Put(':branchId')
   async save(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
     await this.one('SELECT app.whatsapp_save($1, $2::jsonb) AS x', [requireUuid(branchId), JSON.stringify(asBody(rawBody))]);

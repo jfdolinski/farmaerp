@@ -66,6 +66,7 @@ export const MESSAGE_KIND: Record<string, string> = {
   sale_invoice: "Nota da venda",
   credit_due: "Crediário a vencer",
   credit_overdue: "Crediário vencido",
+  manual: "Avulsa",
 };
 
 /** O que a filial envia sozinha: um tipo de mensagem automática. */
@@ -113,4 +114,24 @@ export function phoneText(phone: string | null): string {
   if (!phone) return "";
   const match = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
   return match ? `+55 ${match[1]} ${match[2]}-${match[3]}` : `+${phone}`;
+}
+
+/** O que a tela do cadastro recebe para oferecer a mensagem avulsa. */
+export interface WhatsappRecipient {
+  can_send: boolean;
+  /** Telefone do cadastro, mascarado; sem telefone válido vem vazio. */
+  phone?: string | null;
+  /** Autorização do cliente; fornecedor não tem. */
+  consent?: boolean | null;
+  blocked?: boolean;
+  branches?: { branch_id: string; branch_name: string; connected: boolean }[];
+  recent?: {
+    id: string;
+    body: string;
+    status: keyof typeof MESSAGE_STATUS;
+    last_error: string | null;
+    created_at: string;
+    requested_by: string | null;
+    branch_name: string;
+  }[];
 }

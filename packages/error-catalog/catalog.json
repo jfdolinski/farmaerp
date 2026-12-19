@@ -7847,6 +7847,7 @@
       "whatsapp_message_external_id_check",
       "whatsapp_message_kind_check",
       "whatsapp_message_last_error_check",
+      "whatsapp_message_recipient_check",
       "whatsapp_message_sent_check",
       "whatsapp_message_status_check",
       "whatsapp_message_to_name_check",
@@ -7885,6 +7886,30 @@
     "message": "Os dias do aviso são inválidos.",
     "action": "Informe de 1 a 5 números de dias: até 30 dias antes do vencimento, ou de 1 a 90 dias depois.",
     "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA377": {
+    "message": "O cadastro não tem um telefone válido para o WhatsApp.",
+    "action": "Informe o telefone com DDD no cadastro e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA378": {
+    "message": "O cliente não autorizou receber mensagens pelo WhatsApp.",
+    "action": "Marque a autorização no cadastro do cliente, na aba de consentimentos, depois de confirmar com ele.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA379": {
+    "message": "Já existe uma mensagem na fila para esta pessoa.",
+    "action": "Espere a mensagem sair ou cancele-a em Administração › WhatsApp.",
+    "httpStatus": 409,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []

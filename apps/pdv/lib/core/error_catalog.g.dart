@@ -1234,6 +1234,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe de 1 a 5 números de dias: até 30 dias antes do vencimento, ou de 1 a 90 dias depois.',
     retryable: false,
   ),
+  'FA377': ErrorCatalogEntry(
+    code: 'FA377',
+    message: 'O cadastro não tem um telefone válido para o WhatsApp.',
+    action: 'Informe o telefone com DDD no cadastro e tente de novo.',
+    retryable: false,
+  ),
+  'FA378': ErrorCatalogEntry(
+    code: 'FA378',
+    message: 'O cliente não autorizou receber mensagens pelo WhatsApp.',
+    action: 'Marque a autorização no cadastro do cliente, na aba de consentimentos, depois de confirmar com ele.',
+    retryable: false,
+  ),
+  'FA379': ErrorCatalogEntry(
+    code: 'FA379',
+    message: 'Já existe uma mensagem na fila para esta pessoa.',
+    action: 'Espere a mensagem sair ou cancele-a em Administração › WhatsApp.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
