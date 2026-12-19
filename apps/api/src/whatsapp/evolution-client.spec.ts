@@ -92,4 +92,18 @@ describe('cliente do serviço do WhatsApp', () => {
     expect(await send(() => { throw new TypeError('fetch failed'); })).toEqual({ outcome: 'retry', error: 'network' });
     expect(await send(() => { throw new DOMException('demorou', 'TimeoutError'); })).toEqual({ outcome: 'retry', error: 'timeout' });
   });
+
+  it('envio com PDF: vai como documento, com o texto na legenda', async () => {
+    const sent = clientWith(() => reply(201, { key: { id: '3EB0PDF' }, status: 'PENDING' }));
+    const pdf = Buffer.from('%PDF-1.4 teste');
+    expect(await sent.client.sendDocument(INSTANCE, '554133334444', 'Segue o pedido.', { name: 'Pedido-de-compra-7.pdf', pdf }, 1200))
+      .toEqual({ outcome: 'sent', externalId: '3EB0PDF' });
+    expect(sent.calls[0].url).toBe(`http://evolution:8080/message/sendMedia/${INSTANCE}`);
+    expect(JSON.parse(sent.calls[0].init.body as string)).toEqual({
+      number: '554133334444', mediatype: 'document', mimetype: 'application/pdf', media: pdf.toString('base64'),
+      fileName: 'Pedido-de-compra-7.pdf', caption: 'Segue o pedido.', delay: 1200,
+    });
+    const failed = clientWith(() => reply(500, { status: 500, response: { message: 'Error: Connection Closed' } }));
+    expect(await failed.client.sendDocument(INSTANCE, '554133334444', 'Oi', { name: 'a.pdf', pdf }, 0)).toEqual({ outcome: 'disconnected', error: 'HTTP 500' });
+  });
 });

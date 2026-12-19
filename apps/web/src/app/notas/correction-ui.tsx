@@ -3,13 +3,13 @@
 import { useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { CorrectionActionState, dismissCorrection, requestCorrection, setCorrectionDays } from "./correction-actions";
+import { CorrectionActionState, dismissCorrection, requestCorrection, sendCorrectionWhatsapp, setCorrectionDays } from "./correction-actions";
 
 /** Pendência de carta de correção da nota, como a API devolve. */
 export interface PurchaseCorrection {
   status: "open" | "requested" | "received" | "dismissed";
   requested_at: string | null;
-  request_channel: "manual" | "email" | null;
+  request_channel: "manual" | "email" | "whatsapp" | null;
   requested_by: string | null;
   dismissed_at: string | null;
   dismiss_reason: string | null;
@@ -56,6 +56,27 @@ export function RequestCorrectionButton({ invoiceId }: { invoiceId: string }) {
       <button type="submit" disabled={pending}>
         {pending ? "Salvando..." : "Já pedi ao fornecedor"}
       </button>
+      <ErrorNotice error={state.error} />
+    </form>
+  );
+}
+
+/** Manda o pedido (texto curto e o PDF) para o telefone do cadastro do fornecedor. */
+export function WhatsappCorrectionButton({ invoiceId }: { invoiceId: string }) {
+  const [state, action, pending] = useActionState<CorrectionActionState, FormData>(sendCorrectionWhatsapp, {});
+  return (
+    <form action={action} className={styles.stack}>
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <div>
+        <button type="submit" disabled={pending}>
+          {pending ? "Colocando na fila..." : "Enviar por WhatsApp"}
+        </button>
+      </div>
+      {state.done && !state.error && (
+        <p className={styles.success} role="status">
+          Pedido na fila do WhatsApp, com o PDF. Quando a mensagem sair, a pendência passa a pedida.
+        </p>
+      )}
       <ErrorNotice error={state.error} />
     </form>
   );

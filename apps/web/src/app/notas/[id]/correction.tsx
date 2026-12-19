@@ -1,6 +1,6 @@
 import styles from "../../terminais/page.module.css";
 import { dateTimeText } from "../format";
-import { CorrectionText, DismissCorrectionForm, PurchaseCorrection, RequestCorrectionButton } from "../correction-ui";
+import { CorrectionText, DismissCorrectionForm, PurchaseCorrection, RequestCorrectionButton, WhatsappCorrectionButton } from "../correction-ui";
 
 const STATUS: Record<PurchaseCorrection["status"], string> = {
   open: "A pedir ao fornecedor",
@@ -17,10 +17,13 @@ export function CorrectionSection({
   invoiceId,
   correction,
   emailEnabled,
+  canWhatsapp,
 }: {
   invoiceId: string;
   correction: PurchaseCorrection;
   emailEnabled: boolean;
+  /** Quem vê a tela pode enviar mensagens pelo WhatsApp. */
+  canWhatsapp: boolean;
 }) {
   const email = correction.email;
   const open = correction.status === "open" || correction.status === "requested";
@@ -37,7 +40,9 @@ export function CorrectionSection({
           {correction.status === "requested" && correction.requested_at && (
             <>
               Pedida em {dateTimeText(correction.requested_at)}
-              {correction.request_channel === "email" ? " por e-mail, pela central" : correction.requested_by ? ` por ${correction.requested_by}` : ""}
+              {correction.request_channel === "email"
+                ? " por e-mail, pela central"
+                : `${correction.request_channel === "whatsapp" ? " pelo WhatsApp" : ""}${correction.requested_by ? ` por ${correction.requested_by}` : ""}`}
               {correction.due_at && ` · cobrar a partir de ${dateTimeText(correction.due_at)}`}.
             </>
           )}
@@ -120,6 +125,7 @@ export function CorrectionSection({
         </p>
         {correction.can_manage && open && (
           <div className={styles.stack}>
+            {canWhatsapp && <WhatsappCorrectionButton invoiceId={invoiceId} />}
             {correction.status === "open" && <RequestCorrectionButton invoiceId={invoiceId} />}
             <DismissCorrectionForm invoiceId={invoiceId} />
           </div>

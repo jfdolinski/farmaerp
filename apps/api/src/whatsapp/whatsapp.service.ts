@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { buildLetterPdf } from '@farmaerp/fiscal-js';
 import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import { DatabaseService, DbClient } from '../database.service.js';
@@ -6,7 +7,7 @@ import { AppError } from '../observability/app-error.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
 import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
-import { ConnectionState, EvolutionClient, EvolutionConfig, evolutionConfig, EvolutionUnavailable, Fetcher, INSTANCE, validWebhookToken } from './evolution-client.js';
+import { ConnectionState, EvolutionClient, EvolutionConfig, evolutionConfig, EvolutionUnavailable, Fetcher, INSTANCE, SendOutcome, validWebhookToken } from './evolution-client.js';
 
 const WORKER = { worker: 'whatsapp' };
 const TICK_MS = 10_000;
@@ -18,6 +19,8 @@ interface Claimed {
   instance_name: string;
   to_phone: string;
   body: string;
+  /** Tipo do anexo em PDF (pedido de compra, pedido de carta de correção), quando há. */
+  attachment: string | null;
 }
 
 export interface ConnectResult {
@@ -195,7 +198,7 @@ export class WhatsappService implements OnApplicationBootstrap, OnModuleDestroy 
         const claimed = await this.worker(async (db) => (await db.query<Claimed>('SELECT * FROM app.whatsapp_claim($1)', [now])).rows);
         // Números diferentes saem ao mesmo tempo; cada número, uma mensagem por rodada.
         await Promise.all(claimed.map(async (message) => {
-          const result = await client.sendText(message.instance_name, message.to_phone, message.body, 1000 + randomInt(2000));
+          const result = await this.deliver(client, message);
           await this.worker((db) => db.query('SELECT app.whatsapp_result($1, $2, $3, $4)', [message.id, result.outcome, result.externalId ?? null, result.error ?? null]));
           if (result.outcome === 'sent') round.sent += 1;
           else {
@@ -212,6 +215,22 @@ export class WhatsappService implements OnApplicationBootstrap, OnModuleDestroy 
       this.running = false;
     }
     return round;
+  }
+
+  /** Envia uma mensagem da fila; a que tem anexo leva o PDF, montado agora a partir do texto do banco. */
+  private async deliver(client: EvolutionClient, message: Claimed): Promise<SendOutcome> {
+    const typingMs = 1000 + randomInt(2000);
+    if (!message.attachment) return client.sendText(message.instance_name, message.to_phone, message.body, typingMs);
+    let file: { name: string; pdf: Buffer };
+    try {
+      const source = await this.worker(async (db) =>
+        (await db.query<{ title: string; file_name: string; content: string }>('SELECT * FROM app.whatsapp_attachment($1)', [message.id])).rows[0]);
+      file = { name: source.file_name, pdf: await buildLetterPdf(source.title, source.content) };
+    } catch (error) {
+      this.logger.pino.error({ context: 'WhatsappService', messageId: message.id, err: error }, 'anexo da mensagem do WhatsApp não pôde ser montado');
+      return { outcome: 'retry', error: 'O anexo não pôde ser montado' };
+    }
+    return client.sendDocument(message.instance_name, message.to_phone, message.body, file, typingMs);
   }
 
   /** Acerta a situação das conexões que o banco conhece com a do serviço. */

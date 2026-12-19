@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import {
-  createPurchaseOrder, type ProductOption, purchaseOrderAction, savePurchaseOrderItems, searchOrderProducts, searchOrderSuppliers,
+  createPurchaseOrder, type ProductOption, purchaseOrderAction, savePurchaseOrderItems, sendPurchaseOrderWhatsapp, searchOrderProducts, searchOrderSuppliers,
   type SupplierOption,
 } from "./actions";
 import {
@@ -93,13 +93,17 @@ const toLines = (order: Order): DraftLine[] =>
     unitCost: item.unitCost, remark: itemRemark(item),
   }));
 
+/** Pedidos mandados pelo WhatsApp nesta visita: a tela é remontada quando a situação muda e o aviso precisa continuar. */
+const queuedByWhatsapp = new Set<string>();
+
 /** O pedido: rascunho editável, ou os produtos com o que chegou e o que falta; e as ações da situação. */
-export function OrderView({ order }: { order: Order }) {
+export function OrderView({ order, canWhatsapp = false }: { order: Order; canWhatsapp?: boolean }) {
   const router = useRouter();
   const editable = order.status === "draft" && order.canManage;
   const [lines, setLines] = useState<DraftLine[]>(() => toLines(order));
   const [dirty, setDirty] = useState(false);
   const [confirming, setConfirming] = useState<OrderAction | null>(null);
+  const [whatsapp, setWhatsapp] = useState<"idle" | "confirming" | "queued">(() => (queuedByWhatsapp.has(order.id) ? "queued" : "idle"));
   const [error, setError] = useState<ApiError>();
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -134,6 +138,16 @@ export function OrderView({ order }: { order: Order }) {
       setConfirming(null);
       if (result.ok) router.refresh();
     });
+  const sendWhatsapp = () =>
+    start(async () => {
+      const result = await sendPurchaseOrderWhatsapp(order.id);
+      setError(result.ok ? undefined : result.error);
+      if (result.ok) queuedByWhatsapp.add(order.id);
+      else queuedByWhatsapp.delete(order.id);
+      setWhatsapp(result.ok ? "queued" : "idle");
+      if (result.ok) router.refresh();
+    });
+  const whatsappAllowed = canWhatsapp && order.canManage && ["draft", "sent", "partial"].includes(order.status);
   const actions = order.canManage ? actionsFor(order.status) : [];
 
   return (
@@ -299,7 +313,33 @@ export function OrderView({ order }: { order: Order }) {
               {ACTION_LABEL[action]}
             </button>
           ))}
+          {whatsappAllowed && (
+            <button type="button" disabled={pending || dirty || order.items.length === 0} onClick={() => setWhatsapp("confirming")}>
+              Enviar por WhatsApp
+            </button>
+          )}
         </div>
+        {whatsapp === "confirming" && (
+          <div className={base.stack} role="alertdialog" aria-label="Enviar por WhatsApp">
+            <p>
+              O fornecedor recebe um resumo e o pedido completo em PDF, no telefone do cadastro.
+              {order.status === "draft" && " O pedido passa a enviado e conta como mercadoria a caminho."}
+            </p>
+            <div className={base.inline}>
+              <button type="button" disabled={pending} onClick={sendWhatsapp}>
+                Confirmar: enviar por WhatsApp
+              </button>
+              <button type="button" disabled={pending} onClick={() => setWhatsapp("idle")}>
+                Desistir
+              </button>
+            </div>
+          </div>
+        )}
+        {whatsapp === "queued" && (
+          <p className={base.success} role="status">
+            Pedido na fila do WhatsApp. Ele sai no ritmo e no horário de envio da filial.
+          </p>
+        )}
         {confirming && (
           <div className={base.stack} role="alertdialog" aria-label={ACTION_LABEL[confirming]}>
             <p>{actionWarning(confirming, order)}</p>

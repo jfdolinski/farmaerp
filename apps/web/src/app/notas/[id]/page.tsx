@@ -578,7 +578,9 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
           />
         )}
 
-        {tab === "correcao" && correction && <CorrectionSection invoiceId={invoice.id} correction={correction} emailEnabled={emailEnabled} />}
+        {tab === "correcao" && correction && (
+          <CorrectionSection invoiceId={invoice.id} correction={correction} emailEnabled={emailEnabled} canWhatsapp={can(user, "whatsapp.send")} />
+        )}
         {tab === "conferencia" && checkin && <CheckinSection invoiceId={invoice.id} checkin={checkin} />}
         {tab === "conferencia" && !checkinResult.ok && <ErrorNotice error={checkinResult.error} />}
         {tab === "confirmacao" && confirmation && <OperationConfirmationSection invoiceId={invoice.id} confirmation={confirmation} />}

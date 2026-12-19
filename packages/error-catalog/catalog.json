@@ -7846,6 +7846,7 @@
       "whatsapp_message_body_check",
       "whatsapp_message_external_id_check",
       "whatsapp_message_kind_check",
+      "whatsapp_message_attachment_check",
       "whatsapp_message_last_error_check",
       "whatsapp_message_recipient_check",
       "whatsapp_message_sent_check",
@@ -7907,7 +7908,7 @@
     "dbConstraints": []
   },
   "FA379": {
-    "message": "Já existe uma mensagem na fila para esta pessoa.",
+    "message": "Já existe uma mensagem como esta na fila.",
     "action": "Espere a mensagem sair ou cancele-a em Administração › WhatsApp.",
     "httpStatus": 409,
     "severity": "warning",

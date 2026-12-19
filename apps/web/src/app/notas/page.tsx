@@ -25,7 +25,7 @@ interface CorrectionRow {
   branch_name: string;
   status: "open" | "requested" | "received" | "dismissed";
   requested_at: string | null;
-  request_channel: "manual" | "email" | null;
+  request_channel: "manual" | "email" | "whatsapp" | null;
   overdue: boolean;
   created_at: string;
   lines: number;
@@ -191,7 +191,7 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
                               <small className={styles.hint}>
                                 {" "}
                                 em {dateText(row.requested_at)}
-                                {row.request_channel === "email" ? " por e-mail" : ""}
+                                {row.request_channel === "email" ? " por e-mail" : row.request_channel === "whatsapp" ? " pelo WhatsApp" : ""}
                               </small>
                             )}
                             {row.overdue && <small className={styles.warning}> · passou do prazo</small>}

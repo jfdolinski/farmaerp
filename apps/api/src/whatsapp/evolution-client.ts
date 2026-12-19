@@ -173,7 +173,18 @@ export class EvolutionClient {
   }
 
   async sendText(instance: string, phone: string, message: string, typingMs: number): Promise<SendOutcome> {
-    const response = await this.call('POST', `/message/sendText/${instance}`, { number: phone, text: message, delay: typingMs, linkPreview: false }, SEND_TIMEOUT_MS);
+    return this.send(`/message/sendText/${instance}`, { number: phone, text: message, delay: typingMs, linkPreview: false });
+  }
+
+  /** Envia um PDF como documento, com o texto da mensagem como legenda. */
+  async sendDocument(instance: string, phone: string, message: string, file: { name: string; pdf: Buffer }, typingMs: number): Promise<SendOutcome> {
+    return this.send(`/message/sendMedia/${instance}`, {
+      number: phone, mediatype: 'document', mimetype: 'application/pdf', media: file.pdf.toString('base64'), fileName: file.name, caption: message, delay: typingMs,
+    });
+  }
+
+  private async send(path: string, payload: unknown): Promise<SendOutcome> {
+    const response = await this.call('POST', path, payload, SEND_TIMEOUT_MS);
     if (typeof response === 'string') return { outcome: 'retry', error: response };
     const body = record(await response.json().catch(() => null));
     if (response.ok) {

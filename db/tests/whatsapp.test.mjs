@@ -128,7 +128,7 @@ describe('fila', () => {
     expect(mine(await claim(at('07:59')), instance1)).toHaveLength(0);
     expect(mine(await claim(at('20:00')), instance1)).toHaveLength(0);
     const one = mine(await claim(at('10:00:00')), instance1);
-    expect(one).toEqual([{ id: first, instance_name: instance1, to_phone: '5541999990003', body: 'Primeira' }]);
+    expect(one).toEqual([{ id: first, instance_name: instance1, to_phone: '5541999990003', body: 'Primeira', attachment: null }]);
     expect(await message(first)).toMatchObject({ attempts: 1, status: 'pending' });
     // Antes de 30 segundos da última tentativa, a segunda espera.
     expect(mine(await claim(at('10:00:29')), instance1)).toHaveLength(0);

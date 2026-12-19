@@ -60,7 +60,7 @@ export interface OrderItem {
 }
 
 export interface OrderEvent {
-  kind: "created" | "sent" | "reopened" | "receipt" | "receipt_reversed" | "closed" | "cancelled";
+  kind: "created" | "sent" | "reopened" | "receipt" | "receipt_reversed" | "closed" | "cancelled" | "whatsapp";
   at: string;
   userName: string | null;
   invoiceNumber: number | null;
@@ -119,6 +119,7 @@ export function eventText(event: OrderEvent): string {
     case "receipt": return `Baixa pela nota${note}`;
     case "receipt_reversed": return `Baixa desfeita: nota${note} estornada ou cancelada`;
     case "closed": return "Pedido encerrado com saldo em aberto";
+    case "whatsapp": return "Enviado ao fornecedor pelo WhatsApp";
     default: return "Pedido cancelado";
   }
 }

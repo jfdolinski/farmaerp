@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
@@ -71,6 +71,15 @@ export class PurchaseOrdersController {
   }
 
   /** Muda a situação: enviar, voltar para rascunho, encerrar ou cancelar. */
+  /** Envia o pedido ao fornecedor pelo WhatsApp (resumo no texto e o pedido em PDF); o rascunho passa a enviado. */
+  @Post(':id/whatsapp')
+  @HttpCode(200)
+  async whatsapp(@Param('id') id: string) {
+    const orderId = requireUuid(id);
+    await this.database.withContext((client) => client.query('SELECT app.whatsapp_send_purchase_order($1)', [orderId]));
+    return { status: 'queued' };
+  }
+
   @Post(':id/:action')
   async act(@Param('id') id: string, @Param('action') action: string) {
     const orderId = requireUuid(id);

@@ -55,6 +55,15 @@ export class PurchaseCorrectionController {
     return { status: 'requested' };
   }
 
+  /** Manda o pedido da carta ao fornecedor pelo WhatsApp, com o PDF; a pendência passa a pedida quando a mensagem sai. */
+  @Post('purchase-invoices/:id/correction/whatsapp')
+  @HttpCode(200)
+  async whatsapp(@Param('id') id: string) {
+    const invoiceId = requireUuid(id);
+    await this.database.withContext((client) => client.query('SELECT app.whatsapp_send_correction($1)', [invoiceId]));
+    return { status: 'queued' };
+  }
+
   @Post('purchase-invoices/:id/correction/dismiss')
   @HttpCode(200)
   async dismiss(@Param('id') id: string, @RequestBody() rawBody: unknown) {

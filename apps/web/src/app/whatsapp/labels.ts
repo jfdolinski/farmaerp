@@ -67,6 +67,8 @@ export const MESSAGE_KIND: Record<string, string> = {
   credit_due: "Crediário a vencer",
   credit_overdue: "Crediário vencido",
   manual: "Avulsa",
+  purchase_order: "Pedido de compra",
+  correction_request: "Carta de correção",
 };
 
 /** O que a filial envia sozinha: um tipo de mensagem automática. */

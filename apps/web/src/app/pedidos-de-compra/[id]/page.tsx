@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiFetch, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import { eventText, type Order, STATUS_LABEL } from "../logic";
@@ -39,7 +39,7 @@ async function Content({ params }: { params: Params }) {
   );
 }
 
-async function Data({ id, path }: { id: string; path: string; user: CurrentUser }) {
+async function Data({ id, path, user }: { id: string; path: string; user: CurrentUser }) {
   const result = await apiFetch<Order>(`/admin/purchase-orders/${encodeURIComponent(id)}`);
   if (!result.ok) {
     redirectIfNeeded(result.error, path);
@@ -71,7 +71,7 @@ async function Data({ id, path }: { id: string; path: string; user: CurrentUser 
         <Link href={`/pedidos-de-compra?filial=${order.branchId}`}>Voltar para os pedidos de compra</Link>
       </p>
 
-      <OrderView key={`${order.status}:${order.items.map((item) => `${item.productId}=${item.quantity}`).join(",")}`} order={order} />
+      <OrderView key={`${order.status}:${order.items.map((item) => `${item.productId}=${item.quantity}`).join(",")}`} order={order} canWhatsapp={can(user, "whatsapp.send")} />
 
       {order.invoices.length > 0 && (
         <section className={`${styles.card} ${print.noPrint}`}>

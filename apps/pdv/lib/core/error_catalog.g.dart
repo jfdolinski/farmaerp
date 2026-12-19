@@ -1248,7 +1248,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   ),
   'FA379': ErrorCatalogEntry(
     code: 'FA379',
-    message: 'Já existe uma mensagem na fila para esta pessoa.',
+    message: 'Já existe uma mensagem como esta na fila.',
     action: 'Espere a mensagem sair ou cancele-a em Administração › WhatsApp.',
     retryable: false,
   ),

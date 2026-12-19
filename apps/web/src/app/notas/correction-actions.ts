@@ -26,6 +26,15 @@ export async function requestCorrection(_previous: CorrectionActionState, form: 
   return { done: true };
 }
 
+/** Manda o pedido da carta ao fornecedor pelo WhatsApp, com o PDF. A pendência passa a pedida quando a mensagem sai. */
+export async function sendCorrectionWhatsapp(_previous: CorrectionActionState, form: FormData): Promise<CorrectionActionState> {
+  const id = text(form, "invoiceId");
+  const result = await apiFetch(`/admin/purchase-invoices/${encodeURIComponent(id)}/correction/whatsapp`, { method: "POST" });
+  if (!result.ok) return failure(result.error, `/notas/${id}?aba=correcao`);
+  refresh();
+  return { done: true };
+}
+
 /** Dispensa a pendência, com o motivo. */
 export async function dismissCorrection(_previous: CorrectionActionState, form: FormData): Promise<CorrectionActionState> {
   const id = text(form, "invoiceId");
