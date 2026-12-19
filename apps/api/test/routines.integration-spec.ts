@@ -57,7 +57,7 @@ describe('rotinas da plataforma contra o banco real', () => {
       ['catalog_products', '02:00'], ['catalog_images', '02:20'], ['catalog_fiscal_tables', '02:40'], ['customer_abc', '03:00'],
       ['pdv_habits', '03:10'], ['scheduled_expenses', '03:20'], ['support_files', '03:30'], ['signup_purge', '03:40'],
     ]);
-    expect((board.routines as Json[]).filter((r) => r.kind === 'continuous' && !String(r.code).startsWith('t_'))).toHaveLength(17);
+    expect((board.routines as Json[]).filter((r) => r.kind === 'continuous' && !String(r.code).startsWith('t_'))).toHaveLength(18);
     expect(codeOf(await call('get', '/platform/routines', OPERATOR).expect(403))).toBe('FA002');
     expect(codeOf(await call('post', '/platform/routines/pdv_habits/run', OPERATOR).expect(403))).toBe('FA002');
     expect(codeOf(await call('get', '/platform/routines?from=ontem').expect(422))).toBe('FA005');

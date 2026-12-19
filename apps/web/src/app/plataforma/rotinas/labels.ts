@@ -12,6 +12,7 @@ export const ROUTINES: Record<string, { name: string; about: string }> = {
   sale_mail: { name: "E-mail de venda", about: "Envia a nota da venda ao cliente." },
   correction_mail: { name: "E-mail de carta de correção", about: "Envia o pedido de carta de correção ao fornecedor." },
   signup_mail: { name: "E-mail de cadastro", about: "Envia o link de finalizar o cadastro e o aviso de cadastro novo." },
+  whatsapp: { name: "WhatsApp", about: "Envia a fila de mensagens das filiais no ritmo de cada número." },
   mail_inbox: { name: "Leitura do e-mail das filiais", about: "Lê as notas e os boletos que chegam por e-mail." },
   push: { name: "Notificações do celular", about: "Envia os avisos ao Suri Equipe." },
   tasks: { name: "Tarefas", about: "Gera as tarefas programadas." },

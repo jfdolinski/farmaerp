@@ -514,7 +514,10 @@
       "credit_operation_id_uuid_v7_check",
       "product_network_status_id_uuid_v7_check",
       "routine_id_uuid_v7_check",
-      "routine_run_id_uuid_v7_check"
+      "routine_run_id_uuid_v7_check",
+      "branch_whatsapp_id_uuid_v7_check",
+      "whatsapp_blocked_number_id_uuid_v7_check",
+      "whatsapp_message_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -7755,5 +7758,122 @@
       "routine_run_message_check",
       "routine_run_finished_check"
     ]
+  },
+  "FA364": {
+    "message": "O WhatsApp não está configurado neste servidor.",
+    "action": "Peça ao administrador da plataforma para ligar o serviço do WhatsApp (endereço e chave na API).",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA365": {
+    "message": "Esta filial ainda não tem WhatsApp ligado.",
+    "action": "Em Administração, WhatsApp, conecte o número da filial ou escolha usar o de outra filial.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA366": {
+    "message": "Este número pediu para não receber mensagens.",
+    "action": "Para voltar a enviar, tire o número da lista de quem não recebe.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA367": {
+    "message": "O número de telefone é inválido.",
+    "action": "Informe o DDD e o número, só com dígitos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA368": {
+    "message": "A mensagem está vazia ou é longa demais.",
+    "action": "Escreva um texto de até 4.096 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA369": {
+    "message": "Os limites de envio do WhatsApp são inválidos.",
+    "action": "Confira: até 200 por hora, até 2.000 por dia (não menos que o da hora), intervalo de 5 segundos a 1 hora e o horário de início antes do de fim.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA370": {
+    "message": "O serviço do WhatsApp não respondeu.",
+    "action": "Tente de novo em instantes. Se continuar, avise o administrador da plataforma.",
+    "httpStatus": 502,
+    "severity": "error",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA371": {
+    "message": "Só a mensagem que ainda está na fila pode ser cancelada.",
+    "action": "Atualize a tela para ver a situação da mensagem.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA372": {
+    "message": "Os dados do WhatsApp são inválidos.",
+    "action": "Confira os dados e tente de novo. Se continuar, informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "branch_whatsapp_consecutive_failures_check",
+      "branch_whatsapp_daily_limit_check",
+      "branch_whatsapp_hourly_limit_check",
+      "branch_whatsapp_instance_name_check",
+      "branch_whatsapp_interval_seconds_check",
+      "branch_whatsapp_phone_check",
+      "branch_whatsapp_status_check",
+      "branch_whatsapp_uses_branch_check",
+      "branch_whatsapp_window_check",
+      "whatsapp_blocked_number_phone_check",
+      "whatsapp_blocked_number_reason_check",
+      "whatsapp_message_attempts_check",
+      "whatsapp_message_body_check",
+      "whatsapp_message_external_id_check",
+      "whatsapp_message_kind_check",
+      "whatsapp_message_last_error_check",
+      "whatsapp_message_sent_check",
+      "whatsapp_message_status_check",
+      "whatsapp_message_to_name_check",
+      "whatsapp_message_to_phone_check"
+    ]
+  },
+  "FA373": {
+    "message": "A filial escolhida não tem número próprio de WhatsApp.",
+    "action": "Escolha uma filial que tenha o próprio número ligado e que não use o de outra.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA374": {
+    "message": "Desconecte o número desta filial antes de usar o de outra.",
+    "action": "Use o botão de desconectar e salve de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA375": {
+    "message": "Esta filial usa o número de WhatsApp de outra filial.",
+    "action": "Para ligar um número próprio, escolha primeiro \"número próprio\" nos limites e salve.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }
