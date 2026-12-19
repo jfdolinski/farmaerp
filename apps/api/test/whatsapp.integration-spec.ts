@@ -245,6 +245,36 @@ describe('WhatsApp das filiais contra o banco real', () => {
     expect(await service.creditNotices()).toMatchObject({ changed: 0 });
   });
 
+  it('mensagem avulsa pelo cadastro: uma pessoa, pelo telefone do cadastro; cliente só com autorização', async () => {
+    const digit = (digits: number[]) => {
+      const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+      return rest === 10 ? 0 : rest;
+    };
+    const base = Array.from({ length: 9 }, (_, i) => (i === 0 ? randomInt(1, 9) : randomInt(10)));
+    if (new Set(base).size === 1) base[1] = (base[1] + 1) % 10;
+    const cpf = [...base, digit(base), digit([...base, digit(base)])].join('');
+    const customerId = ((await call('post', '/admin/customers').send({ personType: 'individual', document: cpf, name: 'Joana Avulsa', phone: '41966660001' }).expect(201)).body as Json).id as string;
+    const path = `/admin/whatsapp/recipients/customer/${customerId}`;
+    expect((await call('get', path).expect(200)).body).toMatchObject({ can_send: true, phone: '5541*****0001', consent: false, blocked: false, recent: [] });
+    expect((((await call('get', path).expect(200)).body as Json).branches as Json[]).find((row) => row.branch_id === branchId)).toMatchObject({ connected: true });
+    expect(codeOf(await call('post', `${path}/messages`).send({ branchId, text: 'Olá, Joana.' }).expect(422))).toBe('FA378');
+    await call('post', `/admin/customers/${customerId}/consents`).send({ purpose: 'whatsapp', granted: true, channel: 'store' }).expect(201);
+    expect(codeOf(await call('post', `${path}/messages`).send({ branchId, text: '' }).expect(422))).toBe('FA368');
+    expect(codeOf(await call('post', `${path}/messages`).send({ text: 'Olá.' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', `${path}/messages`).send({ branchId: otherBranchId, text: 'Olá.' }).expect(422))).toBe('FA365');
+    expect(codeOf(await call('post', `/admin/whatsapp/recipients/outro/${customerId}/messages`).send({ branchId, text: 'Olá.' }).expect(422))).toBe('FA005');
+    const { id } = (await call('post', `${path}/messages`).send({ branchId, text: 'Olá, Joana. Seu pedido chegou.' }).expect(201)).body as Json;
+    expect(codeOf(await call('post', `${path}/messages`).send({ branchId, text: 'De novo.' }).expect(409))).toBe('FA379');
+    expect((await messages()).find((m) => m.id === id)).toMatchObject({ status: 'pending', kind: 'manual', to_phone: '5541*****0001', to_name: 'JOANA AVULSA' });
+    expect(((await call('get', path).expect(200)).body as Json).recent[0]).toMatchObject({ id, status: 'pending', body: 'Olá, Joana. Seu pedido chegou.' });
+    // O relógio deste teste está anos à frente: a rodada trata a mensagem como vencida (48 horas) e não envia.
+    expect(await tick()).toEqual({ sent: 0, failed: 0 });
+    expect((await messages()).find((m) => m.id === id)).toMatchObject({ status: 'canceled', last_error: 'Passou do prazo de envio' });
+    // Sem a permissão de enviar: a tela só sabe que não pode, e o envio recusa.
+    expect((await call('get', path, OPERATOR).expect(200)).body).toEqual({ can_send: false });
+    expect(codeOf(await call('post', `${path}/messages`, OPERATOR).send({ branchId, text: 'Olá.' }).expect(403))).toBe('FA002');
+  });
+
   it('conexão caída no envio: a mensagem espera e a filial aparece desconectada; desligar pela tela', async () => {
     const { id } = (await call('post', `/admin/whatsapp/${branchId}/messages`).send({ phone: '41988880004', text: 'Aviso' }).expect(201)).body as Json;
     evolution.nextSend = 'closed';
@@ -269,7 +299,7 @@ describe('WhatsApp das filiais contra o banco real', () => {
 
   it('o telefone e o texto das mensagens nunca vão para o log', () => {
     const all = logged.join('\n');
-    for (const secret of ['41999990000', '41988880001', '41988880003', '41977770000', '554130001000', 'Olá, teste do Suri', CONFIG.apiKey]) expect(all).not.toContain(secret);
+    for (const secret of ['41999990000', '41988880001', '41988880003', '41977770000', '41966660001', '554130001000', 'Olá, teste do Suri', 'Seu pedido chegou', CONFIG.apiKey]) expect(all).not.toContain(secret);
     expect(all).toContain('conexão do WhatsApp mudou');
   });
 });

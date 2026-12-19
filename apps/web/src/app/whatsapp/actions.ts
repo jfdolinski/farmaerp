@@ -100,3 +100,11 @@ export async function saveNotice(_previous: WhatsappState, form: FormData): Prom
     days,
   });
 }
+
+/** Mensagem avulsa pelo cadastro: uma mensagem para um cliente ou um fornecedor. */
+export async function sendToRecipient(_previous: WhatsappState, form: FormData): Promise<WhatsappState> {
+  return act(`/admin/whatsapp/recipients/${id(form, "target")}/${id(form, "recipientId")}/messages`, "POST", {
+    branchId: text(form, "branchId"),
+    text: String(form.get("text") ?? ""),
+  });
+}

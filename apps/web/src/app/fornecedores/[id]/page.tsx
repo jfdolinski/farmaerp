@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
+import { WhatsappSendSection } from "../../whatsapp/send";
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { ProductSupplierForm, SupplierForm, SupplierRow } from "../ui";
@@ -90,10 +91,15 @@ async function SupplierData({ params, searchParams, user }: { params: Params; se
       </div>
       <Tabs base={path} items={tabs} active={tab}>
         {tab === "cadastro" && (
-          <section className={styles.card}>
-            <h2>Cadastro</h2>
-            <SupplierForm supplier={supplier} canManage={canManage} />
-          </section>
+          <>
+            <section className={styles.card}>
+              <h2>Cadastro</h2>
+              <SupplierForm supplier={supplier} canManage={canManage} />
+            </section>
+            <Suspense fallback={null}>
+              <WhatsappSendSection target="supplier" id={supplier.id} />
+            </Suspense>
+          </>
         )}
         {tab === "produtos" && (
           <section className={styles.card}>

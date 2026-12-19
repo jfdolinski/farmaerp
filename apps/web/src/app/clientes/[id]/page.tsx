@@ -21,6 +21,7 @@ import {
   DependentRow,
   EditCustomerForm,
 } from "../ui";
+import { WhatsappSendSection } from "../../whatsapp/send";
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
@@ -169,6 +170,10 @@ async function CustomerData({ params, searchParams, user }: { params: Params; se
               </p>
               <EditCustomerForm values={customer} canManage={canManage} />
             </section>
+
+            <Suspense fallback={null}>
+              <WhatsappSendSection target="customer" id={customer.id} consentHref={`${path}?aba=lgpd`} />
+            </Suspense>
 
             <section className={styles.card}>
               <h2>Endereços e telefones</h2>
