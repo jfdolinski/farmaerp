@@ -4,10 +4,10 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { money, type OrderList, STATUS_LABEL } from "./logic";
+import { type OrderList, STATUS_LABEL } from "./logic";
+import { OrderTable } from "./list";
 import { NewOrder } from "./ui";
 import styles from "../terminais/page.module.css";
-import calc from "../produtos/curva-abc/calculadora/calculator.module.css";
 import { NewEntry } from "../shell/new-entry";
 
 export const metadata: Metadata = { title: "Pedidos de compra · Suri" };
@@ -24,7 +24,6 @@ const FILTERS: [string, string][] = [
   ["closed", STATUS_LABEL.closed],
   ["cancelled", STATUS_LABEL.cancelled],
 ];
-const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 export default function PurchaseOrdersPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -131,46 +130,7 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
             <h2>
               {list.data.total} {list.data.total === 1 ? "pedido" : "pedidos"} em {selected.name}
             </h2>
-            {list.data.orders.length === 0 ? (
-              <p>Nenhum pedido de compra com este filtro.</p>
-            ) : (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Pedido</th>
-                      <th>Fornecedor</th>
-                      <th>Situação</th>
-                      <th>Produtos</th>
-                      <th>Falta chegar</th>
-                      <th>Total estimado</th>
-                      <th>Gravado em</th>
-                      <th>Enviado em</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.data.orders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <Link href={`${PATH}/${order.id}`}>nº {order.number}</Link>
-                        </td>
-                        <td>{order.supplierName}</td>
-                        <td>
-                          <span className={calc.status}>{STATUS_LABEL[order.status]}</span>
-                        </td>
-                        <td className={calc.number}>{order.products}</td>
-                        <td className={calc.number}>
-                          {order.status === "sent" || order.status === "partial" ? `${order.pending} de ${order.products}` : "—"}
-                        </td>
-                        <td className={calc.number}>{money(order.total)}</td>
-                        <td>{day(order.createdAt)}</td>
-                        <td>{order.sentAt ? day(order.sentAt) : "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <OrderTable rows={list.data.orders} userId={user.userId} resetKey={params.toString()} />
             {list.data.total > list.data.orders.length && (
               <p className={styles.hint}>Mostrando os {list.data.orders.length} mais novos; filtre por situação ou fornecedor para ver os demais.</p>
             )}

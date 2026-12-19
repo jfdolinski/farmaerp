@@ -262,7 +262,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
                   {imports?.ok && importRows.length === 0 && (
                     <p className={styles.hint}>Nenhum arquivo enviado para este cliente.</p>
                   )}
-                  {importRows.length > 0 && <ImportList rows={importRows} base="/plataforma/importacao" />}
+                  {importRows.length > 0 && <ImportList rows={importRows} base="/plataforma/importacao" userId={user.userId} />}
                 </section>
               </>
             )}
