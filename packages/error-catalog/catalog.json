@@ -7908,7 +7908,7 @@
     "dbConstraints": []
   },
   "FA379": {
-    "message": "Já existe uma mensagem como esta na fila.",
+    "message": "Já existe uma mensagem na fila para esta pessoa.",
     "action": "Espere a mensagem sair ou cancele-a em Administração › WhatsApp.",
     "httpStatus": 409,
     "severity": "warning",

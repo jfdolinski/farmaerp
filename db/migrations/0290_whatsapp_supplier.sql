@@ -106,7 +106,7 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('whatsapp_send:' || p_source_id::text, 0));
   IF EXISTS (SELECT 1 FROM public.whatsapp_message m
               WHERE m.kind = p_kind AND m.source_id = p_source_id AND m.status = 'pending' AND m.deleted_at IS NULL) THEN
-    RAISE EXCEPTION 'Já existe uma mensagem como esta na fila.' USING ERRCODE = 'FA379', DETAIL = pg_catalog.format('%s %s.', p_kind, p_source_id);
+    RAISE EXCEPTION 'Já existe uma mensagem na fila para esta pessoa.' USING ERRCODE = 'FA379', DETAIL = pg_catalog.format('%s %s.', p_kind, p_source_id);
   END IF;
   INSERT INTO public.whatsapp_message (
     economic_group_id, branch_id, sender_branch_id, kind, requested_by, to_phone, to_name, body, supplier_id, source_id, attachment)
