@@ -490,7 +490,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpAndSettle();
       expect(api.createdCustomers.single, containsPair('birthDate', '1990-05-20'));
-      expect(api.createdCustomers.single['consents'], {'cashback': false, 'marketing': true, 'purchaseEmail': false});
+      expect(api.createdCustomers.single['consents'], {'cashback': false, 'marketing': true, 'purchaseEmail': false, 'whatsapp': false});
       expect(controller.cart.customer?.name, caps('Ana Fictícia'));
       expect(find.byKey(const Key('customer-new-save')), findsNothing);
     });
@@ -628,7 +628,7 @@ void main() {
         containsPair('customerId', id),
         containsPair('name', 'MARIA CORRIGIDA'),
         containsPair('email', 'maria@exemplo.test'),
-        containsPair('consents', {'cashback': true, 'marketing': true, 'purchaseEmail': false}),
+        containsPair('consents', {'cashback': true, 'marketing': true, 'purchaseEmail': false, 'whatsapp': false}),
       ));
       expect(controller.cart.customer!.name, 'MARIA CORRIGIDA');
     });

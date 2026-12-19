@@ -3180,6 +3180,7 @@ class PosController extends ChangeNotifier {
     bool cashbackConsent = false,
     bool marketingConsent = false,
     bool purchaseEmailConsent = false,
+    bool whatsappConsent = false,
     String? authorizedBy,
   }) async {
     final service = customers;
@@ -3208,6 +3209,7 @@ class PosController extends ChangeNotifier {
         cashbackConsent: cashbackConsent,
         marketingConsent: marketingConsent,
         purchaseEmailConsent: purchaseEmailConsent,
+        whatsappConsent: whatsappConsent,
       );
     } on ApiException catch (error) {
       final code = const {'FA001', 'FA008', 'FA009'}.contains(error.code) ? 'FA984' : error.code;

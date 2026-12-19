@@ -123,13 +123,13 @@ void main() {
       );
       expect(api.createdCustomers.single, {
         'operatorId': 'op-1', 'name': 'Ana Fictícia', 'document': '11144477735', 'phone': null, 'email': null, 'birthDate': '1990-05-20',
-        'consents': {'cashback': true, 'marketing': false, 'purchaseEmail': false},
+        'consents': {'cashback': true, 'marketing': false, 'purchaseEmail': false, 'whatsapp': false},
       });
       expect(database.customerById(id)?['name'], 'Ana Fictícia');
       // Com o e-mail e a autorização de receber as compras por e-mail.
       await customers.create(operatorId: 'op-1', name: 'Bia Fictícia', document: '11144477735', email: ' bia@exemplo.test ', purchaseEmailConsent: true);
       expect(api.createdCustomers.last, containsPair('email', 'bia@exemplo.test'));
-      expect(api.createdCustomers.last['consents'], {'cashback': false, 'marketing': false, 'purchaseEmail': true});
+      expect(api.createdCustomers.last['consents'], {'cashback': false, 'marketing': false, 'purchaseEmail': true, 'whatsapp': false});
       api.createFailure = const ApiException('FA901');
       await expectLater(customers.create(operatorId: 'op-1', name: 'Outra', document: '11144477735'),
           throwsA(isA<ApiException>().having((e) => e.code, 'code', 'FA901')));

@@ -60,7 +60,7 @@ export class TerminalCustomersController {
       throw new AppError('FA905');
     }
     const flags = (consents ?? {}) as Record<string, unknown>;
-    for (const value of [flags.cashback, flags.marketing, flags.purchaseEmail]) {
+    for (const value of [flags.cashback, flags.marketing, flags.purchaseEmail, flags.whatsapp]) {
       if (value !== undefined && typeof value !== 'boolean') throw new AppError('FA905');
     }
     const data = {
@@ -81,7 +81,7 @@ export class TerminalCustomersController {
       state: text('state', 2),
       stateRegistration: text('stateRegistration', 20),
       ieIndicator: text('ieIndicator', 1),
-      consents: { cashback: flags.cashback === true, marketing: flags.marketing === true, purchase_email: flags.purchaseEmail === true },
+      consents: { cashback: flags.cashback === true, marketing: flags.marketing === true, purchase_email: flags.purchaseEmail === true, whatsapp: flags.whatsapp === true },
     };
     if (data.birthDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate)) throw new AppError('FA904');
     return this.database.withContext(async (client) => {
@@ -142,7 +142,7 @@ export class TerminalCustomersController {
     const flags = (consents ?? {}) as Record<string, unknown>;
     // Só a decisão informada vai adiante: a que não veio fica como está.
     const decided: Record<string, boolean> = {};
-    for (const [key, purpose] of [['cashback', 'cashback'], ['marketing', 'marketing'], ['purchaseEmail', 'purchase_email']] as const) {
+    for (const [key, purpose] of [['cashback', 'cashback'], ['marketing', 'marketing'], ['purchaseEmail', 'purchase_email'], ['whatsapp', 'whatsapp']] as const) {
       const value = flags[key];
       if (value === undefined) continue;
       if (typeof value !== 'boolean') throw new AppError('FA905');
