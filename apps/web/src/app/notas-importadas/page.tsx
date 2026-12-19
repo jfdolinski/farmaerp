@@ -5,27 +5,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText } from "../vendas/labels";
-import { documentText, ENTRY_KINDS, KIND_LABELS } from "./labels";
+import { KIND_LABELS } from "./labels";
+import { ImportedNoteTable, type ImportedNoteRow } from "./list";
 
 export const metadata: Metadata = { title: "Notas importadas · Suri" };
-
-interface ImportedNoteRow {
-  id: string;
-  branch_id: string;
-  branch_name: string;
-  counterpart_branch_name: string | null;
-  kind: string;
-  series: number;
-  number: string;
-  emitted_at: string;
-  party_document: string | null;
-  party_name: string | null;
-  supplier_id: string | null;
-  total: string;
-  item_count: number;
-  canceled_at: string | null;
-}
 
 type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; natureza?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -121,51 +104,7 @@ async function ImportedNotesData({ searchParams, user }: { searchParams: SearchP
         </form>
         {!notes.ok && <ErrorNotice error={notes.error} />}
         {notes.ok && rows.length === 0 && <p className={styles.hint}>Nenhuma nota importada no período.</p>}
-        {rows.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Nota</th>
-                  <th>Emissão</th>
-                  <th>Natureza</th>
-                  <th>Filial</th>
-                  <th>Outra parte</th>
-                  <th>Itens</th>
-                  <th>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <Link href={`/notas-importadas/${row.id}`}>
-                        NF-e {row.series}/{row.number}
-                      </Link>
-                      {row.canceled_at && <small className={styles.warning}> Cancelada</small>}
-                    </td>
-                    <td>{dateTimeText(row.emitted_at)}</td>
-                    <td>
-                      {KIND_LABELS[row.kind] ?? row.kind}
-                      <small className={styles.hint}> · {ENTRY_KINDS.has(row.kind) ? "entrada" : "saída"}</small>
-                    </td>
-                    <td>
-                      {row.branch_name}
-                      {row.counterpart_branch_name && <small className={styles.hint}> → {row.counterpart_branch_name}</small>}
-                    </td>
-                    <td>
-                      {row.party_name ?? "—"}
-                      <br />
-                      <small className={styles.hint}>{documentText(row.party_document)}</small>
-                    </td>
-                    <td>{row.item_count}</td>
-                    <td>{brl(row.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {rows.length > 0 && <ImportedNoteTable rows={rows} userId={user.userId} resetKey={query.toString()} />}
         {notes.ok && rows.length >= 500 && (
           <p className={styles.warning}>A lista mostra as 500 notas mais recentes. Diminua o período para ver todas.</p>
         )}

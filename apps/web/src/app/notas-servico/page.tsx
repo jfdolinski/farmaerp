@@ -6,32 +6,12 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import {
-  competenceText,
   currentMonth,
-  documentText,
-  ISS_WITHHOLDING_LABELS,
   moneyText,
-  SERVICE_STATUS_LABELS,
 } from "./format";
+import { ServiceInvoiceTable, type ServiceInvoiceRow } from "./list";
 
 export const metadata: Metadata = { title: "Notas de serviço · Suri" };
-
-interface ServiceInvoiceRow {
-  id: string;
-  branch_name: string;
-  number: string;
-  issued_at: string;
-  competence: string;
-  provider_document: string | null;
-  provider_name: string;
-  description: string;
-  service_value: string;
-  iss_value: string;
-  iss_withholding: number | null;
-  total_withheld: string;
-  net_value: string;
-  status: string;
-}
 
 type SearchParams = Promise<{ de?: string; ate?: string; situacao?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -116,48 +96,7 @@ async function ServiceInvoicesData({ searchParams, user }: { searchParams: Searc
         {result.ok && rows.length === 0 && <p className={styles.hint}>Nenhuma nota de serviço neste período.</p>}
         {rows.length > 0 && (
           <>
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nota</th>
-                    <th>Prestador</th>
-                    <th>Filial</th>
-                    <th>Competência</th>
-                    <th>Serviço</th>
-                    <th>Valor líquido</th>
-                    <th>Situação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Link href={`/notas-servico/${row.id}`}>{row.number}</Link>
-                      </td>
-                      <td>
-                        {row.provider_name}
-                        <small className={styles.hint}> {documentText(row.provider_document)}</small>
-                      </td>
-                      <td>{row.branch_name}</td>
-                      <td>{competenceText(row.competence)}</td>
-                      <td>
-                        {moneyText(row.service_value)}
-                        {row.iss_withholding !== null && (
-                          <small className={styles.hint}> {ISS_WITHHOLDING_LABELS[row.iss_withholding]}</small>
-                        )}
-                      </td>
-                      <td>{moneyText(row.net_value)}</td>
-                      <td>
-                        <span className={row.status === "active" ? undefined : styles.warning}>
-                          {SERVICE_STATUS_LABELS[row.status] ?? row.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ServiceInvoiceTable rows={rows} userId={user.userId} resetKey={query.toString()} />
             <p>
               Notas válidas no período: {valid.length.toLocaleString("pt-BR")} · Serviços {moneyText(sum("service_value"))}{" "}
               · Retenções {moneyText(sum("total_withheld"))} · Líquido {moneyText(sum("net_value"))}

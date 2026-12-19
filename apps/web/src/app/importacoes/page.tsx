@@ -65,7 +65,7 @@ async function ImportsData({ user }: { user: CurrentUser }) {
         <h2>Arquivos enviados</h2>
         {!result.ok && <ErrorNotice error={result.error} />}
         {result.ok && rows.length === 0 && <p className={styles.hint}>Nenhum arquivo enviado ainda.</p>}
-        {rows.length > 0 && <ImportList rows={rows} base="/importacoes" />}
+        {rows.length > 0 && <ImportList rows={rows} base="/importacoes" userId={user.userId} />}
       </section>
     </>
   );

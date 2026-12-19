@@ -4,8 +4,9 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { customerText, KIND_LABEL, needsAttention, type RequestList, statusLabel } from "./logic";
-import { NewRequest, RequestActions } from "./ui";
+import type { RequestList } from "./logic";
+import { RequestTable } from "./list";
+import { NewRequest } from "./ui";
 import styles from "../terminais/page.module.css";
 import calc from "../produtos/curva-abc/calculadora/calculator.module.css";
 
@@ -23,8 +24,6 @@ const STATUSES: [string, string][] = [
   ["delivered", "Entregue ao cliente"],
   ["dismissed", "Dispensada"],
 ];
-const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 export default function PurchaseRequestsPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -151,72 +150,7 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
           <h2>
             {list.data.total} {list.data.total === 1 ? "lançamento" : "lançamentos"} em {selected.name}
           </h2>
-          {list.data.requests.length === 0 ? (
-            <p>Nenhuma anotação ou encomenda com este filtro.</p>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tipo</th>
-                    <th>Produto</th>
-                    <th>Quantidade</th>
-                    <th>Cliente</th>
-                    <th>Recado</th>
-                    <th>Situação</th>
-                    <th>Estoque</th>
-                    <th>Lançado por</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.data.requests.map((request) => (
-                    <tr key={request.id}>
-                      <td>
-                        <span className={request.kind === "customer_order" ? `${styles.badge} ${styles.pending}` : calc.status}>
-                          {KIND_LABEL[request.kind]}
-                        </span>
-                      </td>
-                      <td>
-                        {request.code} · <Link href={`/produtos/${request.productId}?aba=estoque`}>{request.name}</Link>
-                      </td>
-                      <td className={calc.number}>{request.quantity === null ? "—" : number(request.quantity)}</td>
-                      <td>{customerText(request)}</td>
-                      <td>
-                        {request.note ?? "—"}
-                        {request.dismissReason && (
-                          <>
-                            <br />
-                            <small>Dispensada: {request.dismissReason}</small>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        {needsAttention(request) ? <strong className={styles.warning}>{statusLabel(request)}</strong> : statusLabel(request)}
-                        {request.orderId && request.orderNumber !== null && (
-                          <>
-                            <br />
-                            <small>
-                              <Link href={`/pedidos-de-compra/${request.orderId}`}>Pedido nº {request.orderNumber}</Link>
-                            </small>
-                          </>
-                        )}
-                      </td>
-                      <td className={calc.number}>{number(request.stock)}</td>
-                      <td>
-                        {request.requestedBy ?? "—"}
-                        <br />
-                        <small>{day(request.createdAt)}</small>
-                      </td>
-                      <td>
-                        <RequestActions request={request} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <RequestTable rows={list.data.requests} userId={user.userId} resetKey={params.toString()} />
           {list.data.total > list.data.requests.length && (
             <p className={styles.hint}>Mostrando os {list.data.requests.length} mais novos; use os filtros para ver os demais.</p>
           )}
