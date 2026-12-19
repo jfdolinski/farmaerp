@@ -5,9 +5,9 @@ import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import Link from "next/link";
-import { TaskAnswers, TaskRating } from "../details";
-import { SITUATION_LABELS, type TaskBoard, whenText } from "../format";
-import { AutoRefresh, CancelTaskForm, RateTaskForm } from "../ui";
+import { type TaskBoard } from "../format";
+import { AutoRefresh } from "../ui";
+import { BoardTaskTable } from "../lists";
 
 export const metadata: Metadata = { title: "Acompanhamento das tarefas · Suri" };
 
@@ -123,62 +123,7 @@ async function TaskBoardData({ searchParams, user }: { searchParams: SearchParam
           {data.rows.length === 0 ? (
             <p className={styles.hint}>Nenhuma tarefa neste filtro.</p>
           ) : (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Marcada para</th>
-                    <th>Tarefa</th>
-                    <th>Situação</th>
-                    <th>Quem fez</th>
-                    <th>Preenchimento</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((task) => (
-                    <tr key={task.id}>
-                      <td>{whenText(task.scheduled_at)}</td>
-                      <td>
-                        {task.title}
-                        <small className={styles.hint}>
-                          {" "}
-                          {task.branch_name} · {task.role_names.join(", ")}
-                        </small>
-                        {(task.status === "done" || task.status === "in_progress") && (
-                          <details className={styles.reason}>
-                            <summary>Ver o que foi preenchido</summary>
-                            <TaskAnswers task={task} />
-                          </details>
-                        )}
-                        <TaskRating task={task} />
-                        {task.status === "done" && task.can_review && !task.mine && <RateTaskForm key={`${task.rating}-${task.rating_comment}`} task={task} />}
-                        {task.status === "cancelled" && (
-                          <p className={styles.hint}>
-                            Cancelada por {task.cancelled_by_name ?? "gerente"} em {whenText(task.cancelled_at)}: {task.cancel_reason}
-                          </p>
-                        )}
-                        {(task.status === "pending" || task.status === "in_progress") && task.can_review && <CancelTaskForm task={task} />}
-                      </td>
-                      <td>
-                        <span className={`${styles.badge} ${task.situation === "late" ? styles.blocked : task.situation === "done" ? styles.active : task.situation === "cancelled" ? styles.revoked : styles.pending}`}>
-                          {SITUATION_LABELS[task.situation]}
-                        </span>
-                        {task.finished_late && <small className={styles.warning}> finalizada com atraso</small>}
-                        {task.situation === "late" && (
-                          <small className={styles.hint}> {task.status === "pending" ? `era para começar até ${whenText(task.start_limit_at)}` : `prazo ${whenText(task.due_at)}`}</small>
-                        )}
-                      </td>
-                      <td>
-                        {task.started_by_name ?? <span className={styles.hint}>ninguém iniciou</span>}
-                        {task.started_at && <small className={styles.hint}> início {whenText(task.started_at)}</small>}
-                        {task.finished_at && <small className={styles.hint}> · fim {whenText(task.finished_at)}</small>}
-                      </td>
-                      <td>{task.percent}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <BoardTaskTable rows={data.rows} userId={user.userId} resetKey={query.toString()} />
           )}
           {data.rows.length === 500 && <p className={styles.hint}>Mostrando as 500 mais recentes: diminua o período para ver as demais.</p>}
         </section>

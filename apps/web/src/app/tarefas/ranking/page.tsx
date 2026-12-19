@@ -5,7 +5,8 @@ import { apiFetch, redirectIfNeeded, requireUser } from "@/lib/api";
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
-import { pointsText, type TaskRanking } from "../format";
+import { type TaskRanking } from "../format";
+import { RankingTable } from "../lists";
 
 export const metadata: Metadata = { title: "Ranking das tarefas · Suri" };
 
@@ -25,12 +26,12 @@ async function TaskRankingContent({ searchParams }: { searchParams: SearchParams
   const user = await requireUser("/tarefas/ranking");
   return (
     <Shell user={user} loading={<p className={styles.hint}>Carregando o ranking...</p>}>
-      <TaskRankingData searchParams={searchParams} />
+      <TaskRankingData searchParams={searchParams} userId={user.userId} />
     </Shell>
   );
 }
 
-async function TaskRankingData({ searchParams }: { searchParams: SearchParams }) {
+async function TaskRankingData({ searchParams, userId }: { searchParams: SearchParams; userId: string }) {
   const raw = await searchParams;
   const one = (name: string) => (typeof raw[name] === "string" ? (raw[name] as string) : "");
   const query = new URLSearchParams();
@@ -81,52 +82,7 @@ async function TaskRankingData({ searchParams }: { searchParams: SearchParams })
           {data.rows.length === 0 ? (
             <p className={styles.hint}>Nenhuma tarefa finalizada neste mês.</p>
           ) : (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Posição</th>
-                    <th>Pessoa</th>
-                    <th>Pontos</th>
-                    <th>Finalizadas</th>
-                    {data.detailed && (
-                      <>
-                        <th>No prazo</th>
-                        <th>Com atraso</th>
-                        <th>Nota média</th>
-                      </>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((row, index) => (
-                    <tr key={row.user_id}>
-                      <td>{index + 1}º</td>
-                      <td>
-                        {row.name}
-                        {row.user_id === data.me && <span className={styles.hint}> (você)</span>}
-                      </td>
-                      <td>
-                        <strong>{pointsText(row.points)}</strong>
-                      </td>
-                      <td>{row.done}</td>
-                      {data.detailed && (
-                        <>
-                          <td>{row.on_time}</td>
-                          <td>{row.late}</td>
-                          <td>
-                            {row.average_rating == null ? <span className={styles.hint}>sem avaliação</span> : pointsText(row.average_rating)}
-                            {(row.rated ?? 0) > 0 && (row.rated ?? 0) < row.done && (
-                              <small className={styles.hint}> ({row.rated} de {row.done} avaliadas)</small>
-                            )}
-                          </td>
-                        </>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <RankingTable data={data} userId={userId} resetKey={query.toString()} />
           )}
         </section>
       )}

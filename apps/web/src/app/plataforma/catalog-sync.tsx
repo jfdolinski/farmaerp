@@ -3,6 +3,8 @@
 import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { AutoRefresh } from "../importacoes/ui";
+import { DataTable, type DataTableColumn } from "../shell/data-table";
+import { dateColumn, numberColumn, textColumn } from "../shell/data-table-columns";
 import styles from "../terminais/page.module.css";
 import own from "./catalog-sync.module.css";
 import { type CatalogSyncState, runCatalogSync } from "./actions";
@@ -42,11 +44,36 @@ const STATUS: Record<CatalogSyncRun["status"], string> = {
   failed: "Falhou",
 };
 const number = (value: number | null) => (value ?? 0).toLocaleString("pt-BR");
+const updated = (run: CatalogSyncRun) => run.status === "updated";
+/** Número que só vale quando a atualização trouxe mudanças; fora disso a célula fica em branco. */
+const runCount = (id: string, label: string, value: (run: CatalogSyncRun) => number | null, valid: (run: CatalogSyncRun) => boolean = updated) =>
+  numberColumn<CatalogSyncRun>(id, label, (run) => (valid(run) ? (value(run) ?? 0) : null));
 const when = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
+const RUN_COLUMNS: DataTableColumn<CatalogSyncRun>[] = [
+  dateColumn("started_at", "Início", (run) => run.startedAt, when),
+  textColumn("branch", "Chave usada", (run) => run.branch),
+  textColumn("trigger", "Origem", (run) => (run.trigger === "manual" ? "Atualizar agora" : "Automática")),
+  {
+    ...textColumn<CatalogSyncRun>("status", "Situação", (run) => [STATUS[run.status], run.message].filter(Boolean).join(" ")),
+    render: (run) => (
+      <>
+        <span className={run.status === "failed" ? styles.warning : undefined}>{STATUS[run.status]}</span>
+        {run.message && <small>{run.message}</small>}
+      </>
+    ),
+  },
+  runCount("items", "Mudaram lá", (run) => run.items),
+  runCount("changed", "Gravados", (run) => run.changed),
+  runCount("linked", "Vinculados", (run) => run.linked, (run) => run.linked !== null && run.status !== "failed"),
+  runCount("failed", "Recusados", (run) => run.failed),
+  runCount("removed", "Saíram", (run) => run.removed),
+  runCount("pruned", "Sem vínculo, retirados", (run) => run.pruned, (run) => run.status === "updated" || run.status === "unchanged"),
+];
+
 /** Ligação direta com o Catálogo externo: números, últimas atualizações e "Atualizar agora". */
-export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
+export function CatalogSyncPanel({ status, userId }: { status: CatalogSyncStatus; userId: string }) {
   const [state, action, pending] = useActionState<CatalogSyncState>(runCatalogSync, {});
   const running = status.runs[0]?.status === "running";
   const lastGood = status.runs.find((run) => run.status === "updated" || run.status === "unchanged");
@@ -115,43 +142,16 @@ export function CatalogSyncPanel({ status }: { status: CatalogSyncStatus }) {
         {status.runs.length === 0 ? (
           <p className={styles.hint}>Nenhuma atualização ainda.</p>
         ) : (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Início</th>
-                  <th>Chave usada</th>
-                  <th>Origem</th>
-                  <th>Situação</th>
-                  <th>Mudaram lá</th>
-                  <th>Gravados</th>
-                  <th>Vinculados</th>
-                  <th>Recusados</th>
-                  <th>Saíram</th>
-                  <th>Sem vínculo, retirados</th>
-                </tr>
-              </thead>
-              <tbody>
-                {status.runs.map((run) => (
-                  <tr key={run.id}>
-                    <td>{when(run.startedAt)}</td>
-                    <td>{run.branch}</td>
-                    <td>{run.trigger === "manual" ? "Atualizar agora" : "Automática"}</td>
-                    <td>
-                      <span className={run.status === "failed" ? styles.warning : undefined}>{STATUS[run.status]}</span>
-                      {run.message && <small className={styles.hint}>{run.message}</small>}
-                    </td>
-                    <td>{run.status === "updated" ? number(run.items) : "—"}</td>
-                    <td>{run.status === "updated" ? number(run.changed) : "—"}</td>
-                    <td>{run.linked === null || run.status === "failed" ? "—" : number(run.linked)}</td>
-                    <td>{run.status === "updated" ? number(run.failed) : "—"}</td>
-                    <td>{run.status === "updated" ? number(run.removed) : "—"}</td>
-                    <td>{run.status === "updated" || run.status === "unchanged" ? number(run.pruned) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={status.runs}
+            columns={RUN_COLUMNS}
+            storageKey={`suri.tabela.catalogo-atualizacoes.${userId}`}
+            rowKey={(run) => run.id}
+            defaultSort={{ id: "started_at", desc: true }}
+            itemLabel={["atualização", "atualizações"]}
+            emptyText="Nenhuma atualização ainda."
+            rowTone={(run) => (run.status === "failed" ? "warning" : undefined)}
+          />
         )}
       </section>
     </>

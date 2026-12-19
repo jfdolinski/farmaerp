@@ -4,25 +4,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { dateTimeText } from "../vendas/labels";
-import { AUTH_ALERT_LABELS, AUTH_EVENT_LABELS, AUTH_METHOD_LABELS, AUTH_PURPOSE_LABELS } from "./labels";
+import { AuthEventTable, type AuthEventRow } from "./list";
 
 export const metadata: Metadata = { title: "Entradas no PDV · Suri" };
 
-interface AuthEventRow {
-  id: string;
-  occurred_at: string;
-  branch_name: string;
-  terminal_name: string;
-  user_id: string;
-  user_code: number;
-  user_name: string;
-  event: string;
-  purpose: string;
-  method: string;
-  authorized_by_name: string | null;
-  alert: string | null;
-}
 
 type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; marcadas?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -117,46 +102,7 @@ async function PdvAuthEventsData({ searchParams, user }: { searchParams: SearchP
               )}
               {rows.length === 500 && <span className={styles.hint}> · mostrando os 500 mais recentes; filtre o período</span>}
             </p>
-            <div className={styles.tableWrap}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Quando</th>
-                    <th>Filial e terminal</th>
-                    <th>Pessoa</th>
-                    <th>Para</th>
-                    <th>Forma</th>
-                    <th>Resultado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td>{dateTimeText(row.occurred_at)}</td>
-                      <td>
-                        {row.branch_name}
-                        <small className={styles.hint}> · {row.terminal_name}</small>
-                      </td>
-                      <td>
-                        {row.user_name}
-                        <small className={styles.hint}>Código {row.user_code}</small>
-                      </td>
-                      <td>{AUTH_PURPOSE_LABELS[row.purpose] ?? row.purpose}</td>
-                      <td>
-                        {AUTH_METHOD_LABELS[row.method] ?? row.method}
-                        {row.authorized_by_name && <small className={styles.hint}>Liberada por {row.authorized_by_name}</small>}
-                      </td>
-                      <td>
-                        <span className={row.event === "success" ? undefined : styles.warning}>
-                          {AUTH_EVENT_LABELS[row.event] ?? row.event}
-                        </span>
-                        {row.alert && <small className={styles.warning}>{AUTH_ALERT_LABELS[row.alert] ?? row.alert}</small>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <AuthEventTable rows={rows} userId={user.userId} resetKey={query.toString()} />
           </>
         )}
       </section>
