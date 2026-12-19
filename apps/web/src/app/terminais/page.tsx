@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
@@ -7,23 +6,16 @@ import { ErrorNotice } from "../error-notice";
 import {
   AddTerminal,
   Installer,
-  ApproveForm,
   OfflineMinutesForm,
   SaleSettingsForm,
-  AuthMethodsForm,
-  FixedSellerForm,
-  ProfileForm,
   SellerOption,
-  UpdateRingForm,
   ReturnDaysForm,
   MinMarginForm,
   ProfitBandsForm,
-  AutoRefresh,
-  ReasonAction,
-  UnblockButton,
-} from "./ui";
+  AutoRefresh } from "./ui";
 import styles from "./page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
+import { TerminalTable, type MonitorRow } from "./list";
 
 export const metadata: Metadata = { title: "Terminais · Suri" };
 
@@ -33,101 +25,7 @@ interface TerminalSeries {
   series: number;
 }
 
-interface MonitorRow {
-  id: string;
-  branch_id: string;
-  auth_methods: string[];
-  fixed_seller_id: string | null;
-  fixed_seller_name: string | null;
-  number: number | null;
-  branch_name: string;
-  name: string | null;
-  profile: string | null;
-  status: "pending" | "active" | "blocked" | "revoked";
-  platform: string | null;
-  device_name: string | null;
-  key_storage: string | null;
-  app_version: string | null;
-  last_seen_at: string | null;
-  connectivity: "online" | "offline";
-  last_sync_at: string | null;
-  outbox_pending: number | null;
-  initial_load_at: string | null;
-  last_pull_at: string | null;
-  last_push_at: string | null;
-  pending_changes: number | null;
-  open_conflicts: number;
-  offline_minutes: number | null;
-  branch_offline_minutes: number;
-  update_ring: "test" | "general";
-  last_update_status: "downloaded" | "applied" | "rolled_back" | "failed" | null;
-  last_update_version: string | null;
-  last_update_at: string | null;
-  last_update_detail: string | null;
-}
 
-const UPDATE_LABELS: Record<string, string> = {
-  downloaded: "baixada, aplica no próximo fechamento ou abertura",
-  applied: "aplicada",
-  rolled_back: "voltou à versão anterior",
-  failed: "falhou",
-};
-
-const STATUS_LABELS = {
-  pending: "Aguardando aprovação",
-  active: "Ativo",
-  blocked: "Bloqueado",
-  revoked: "Revogado",
-};
-const PROFILE_LABELS: Record<string, string> = {
-  quote: "Orçamento",
-  cashier: "Caixa",
-  self_service: "Autoatendimento",
-};
-// A central conta até 10.001 mudanças à espera, para não pesar a tela.
-const LAG_LIMIT = 10000;
-
-function lagText(count: number | null): string {
-  if (count === null) return "—";
-  if (count > LAG_LIMIT) return "mais de 10.000";
-  return count.toLocaleString("pt-BR");
-}
-
-/** Situação da sincronização do terminal, em linhas curtas. */
-function SyncSummary({ terminal }: { terminal: MonitorRow }) {
-  if (terminal.status !== "active" && !terminal.initial_load_at) return <>—</>;
-  return (
-    <>
-      {terminal.initial_load_at ? (
-        <small>Carga inicial: {formatDate(terminal.initial_load_at)}</small>
-      ) : (
-        <small className={styles.warning}>Carga inicial ainda não concluída</small>
-      )}
-      <small>Desceu: {formatDate(terminal.last_pull_at)}</small>
-      <small>Subiu: {formatDate(terminal.last_push_at)}</small>
-      <small>
-        A enviar: {terminal.outbox_pending ?? "—"} · A receber: {lagText(terminal.pending_changes)}
-      </small>
-      {terminal.open_conflicts > 0 && (
-        <small>
-          <Link href="/sincronizacao" className={styles.warning}>
-            {terminal.open_conflicts === 1 ? "1 conflito aberto" : `${terminal.open_conflicts} conflitos abertos`}
-          </Link>
-        </small>
-      )}
-    </>
-  );
-}
-
-function formatDate(value: string | null): string {
-  return value
-    ? new Date(value).toLocaleString("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        dateStyle: "short",
-        timeStyle: "short",
-      })
-    : "Nunca";
-}
 
 type SearchParams = Promise<{ aba?: string | string[] }>;
 
@@ -186,7 +84,6 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
       .filter((item) => item.terminal_id === id)
       .map((item) => `${item.model === "65" ? "NFC-e" : "NF-e"} série ${item.series}`)
       .join(" · ");
-  const sellersOf = (branchId: string) => (sellers?.ok ? sellers.data : []).filter((row) => row.branch_id === branchId);
 
   if (!terminals.ok) redirectIfNeeded(terminals.error, "/terminais");
 
@@ -285,125 +182,12 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
             {!terminals.ok && <ErrorNotice error={terminals.error} />}
             {terminals.ok && terminals.data.length === 0 && <p className={styles.hint}>Nenhum terminal cadastrado.</p>}
             {terminals.ok && terminals.data.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Filial</th>
-                      <th>Terminal</th>
-                      <th>Situação</th>
-                      <th>Conexão</th>
-                      <th>Versão</th>
-                      <th>Sincronização</th>
-                      <th>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {terminals.data.map((terminal) => (
-                      <tr key={terminal.id}>
-                        <td>{terminal.branch_name}</td>
-                        <td>
-                          <strong>
-                            {terminal.number && `${terminal.number} · `}
-                            {terminal.name ?? "Sem nome"}
-                          </strong>
-                          <small>
-                            {terminal.profile && PROFILE_LABELS[terminal.profile]}
-                            {terminal.profile && terminal.device_name && " · "}
-                            {terminal.device_name}
-                          </small>
-                          {seriesOf(terminal.id) && <small>{seriesOf(terminal.id)}</small>}
-                          {terminal.fixed_seller_id && (
-                            <small>
-                              Vendedor padrão: {terminal.fixed_seller_name ?? "usuário sem acesso para ver"}
-                            </small>
-                          )}
-                          {terminal.key_storage === "file" && (
-                            <small className={styles.warning}>Chave em arquivo (proteção menor)</small>
-                          )}
-                        </td>
-                        <td>
-                          <span className={`${styles.badge} ${styles[terminal.status]}`}>
-                            {STATUS_LABELS[terminal.status]}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`${styles.badge} ${styles[terminal.connectivity]}`}>
-                            {terminal.connectivity === "online" ? "Online" : "Offline"}
-                          </span>
-                          <small>Visto: {formatDate(terminal.last_seen_at)}</small>
-                        </td>
-                        <td>
-                          {terminal.app_version ?? "-"}
-                          {terminal.update_ring === "test" && <small>Terminal de teste</small>}
-                          {terminal.last_update_status && (
-                            <small
-                              className={
-                                terminal.last_update_status === "rolled_back" ||
-                                terminal.last_update_status === "failed"
-                                  ? styles.warning
-                                  : undefined
-                              }
-                            >
-                              {terminal.last_update_version}: {UPDATE_LABELS[terminal.last_update_status]} em{" "}
-                              {formatDate(terminal.last_update_at)}
-                              {terminal.last_update_detail ? ` (${terminal.last_update_detail})` : ""}
-                            </small>
-                          )}
-                        </td>
-                        <td>
-                          <SyncSummary terminal={terminal} />
-                        </td>
-                        <td className={styles.actions}>
-                          {terminal.status === "pending" && canApprove && (
-                            <>
-                              <ApproveForm id={terminal.id} />
-                              <ReasonAction id={terminal.id} action="revoke" label="Recusar" />
-                            </>
-                          )}
-                          {(terminal.status === "active" || terminal.status === "blocked") &&
-                            canApprove &&
-                            terminal.profile && <ProfileForm id={terminal.id} current={terminal.profile} />}
-                          {(terminal.status === "active" || terminal.status === "blocked") && canApprove && (
-                            <FixedSellerForm
-                              id={terminal.id}
-                              current={terminal.fixed_seller_id}
-                              currentName={terminal.fixed_seller_name}
-                              options={sellersOf(terminal.branch_id)}
-                            />
-                          )}
-                          {(terminal.status === "active" || terminal.status === "blocked") && canApprove && (
-                            <AuthMethodsForm id={terminal.id} current={terminal.auth_methods} />
-                          )}
-                          {(terminal.status === "active" || terminal.status === "blocked") && canApprove && (
-                            <UpdateRingForm id={terminal.id} current={terminal.update_ring} />
-                          )}
-                          {terminal.status === "active" && canApprove && (
-                            <OfflineMinutesForm
-                              scope="terminal"
-                              id={terminal.id}
-                              current={terminal.offline_minutes}
-                              inherited={terminal.branch_offline_minutes}
-                            />
-                          )}
-                          {terminal.status === "active" && (
-                            <>
-                              {canBlock && <ReasonAction id={terminal.id} action="block" />}
-                              {canRevoke && <ReasonAction id={terminal.id} action="revoke" />}
-                            </>
-                          )}
-                          {terminal.status === "blocked" && (
-                            <>
-                              {canBlock && <UnblockButton id={terminal.id} />}
-                              {canRevoke && <ReasonAction id={terminal.id} action="revoke" />}
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <TerminalTable
+                rows={terminals.data.map((terminal) => ({ ...terminal, series_text: seriesOf(terminal.id) }))}
+                userId={user.userId}
+                sellers={sellers?.ok ? sellers.data : []}
+                permissions={{ approve: canApprove, block: canBlock, revoke: canRevoke }}
+              />
             )}
           </section>
         )}

@@ -9,6 +9,7 @@ import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import styles from "../terminais/page.module.css";
 import { dateTimeText } from "../vendas/labels";
 import { AccountForm, MailAccount, PasswordForm, TestButton } from "./ui";
+import { MailMessageTable, type MailMessageRow } from "./list";
 
 export const metadata: Metadata = { title: "E-mail das filiais · Suri" };
 
@@ -17,16 +18,6 @@ type SearchParams = Promise<{
   filial?: string | string[];
 }>;
 
-interface MailMessageRow {
-  id: string;
-  received_at: string | null;
-  read_at: string;
-  outcome: "imported" | "duplicate" | "ignored" | "problem";
-  xml_count: number;
-  imported_count: number;
-  invoice_ids: string[];
-  reason_code: string | null;
-}
 
 interface BranchMail {
   branch_id: string;
@@ -54,12 +45,6 @@ const OUTCOME_TEXT: Record<MailMessageRow["outcome"], string> = {
   duplicate: "Já estava no sistema",
   ignored: "Ignorada",
   problem: "Anexo com problema",
-};
-const OUTCOME_CLASS: Record<MailMessageRow["outcome"], "active" | "pending" | "revoked"> = {
-  imported: "active",
-  duplicate: "active",
-  ignored: "pending",
-  problem: "revoked",
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -268,47 +253,15 @@ async function MailData({ searchParams, user }: { searchParams: SearchParams; us
                 )}
                 {current.messages.length === 0 && <p className={styles.hint}>Nenhuma mensagem com XML lida ainda.</p>}
                 {current.messages.length > 0 && (
-                  <div className={styles.tableWrap}>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Recebida</th>
-                          <th>Resultado</th>
-                          <th>XML</th>
-                          <th>Notas</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {current.messages.map((message) => (
-                          <tr key={message.id}>
-                            <td>
-                              {message.received_at ? dateTimeText(message.received_at) : "—"}
-                              <small className={styles.hint}> lida em {dateTimeText(message.read_at)}</small>
-                            </td>
-                            <td>
-                              <span className={`${styles.badge} ${styles[OUTCOME_CLASS[message.outcome]]}`}>
-                                {OUTCOME_TEXT[message.outcome]}
-                              </span>
-                              {message.reason_code && (
-                                <small className={styles.hint}> {getError(message.reason_code).message}</small>
-                              )}
-                            </td>
-                            <td>{message.xml_count}</td>
-                            <td>
-                              {message.invoice_ids.length === 0
-                                ? "—"
-                                : message.invoice_ids.map((id, index) => (
-                                    <span key={id}>
-                                      {index > 0 && ", "}
-                                      <Link href={`/notas/${id}`}>Nota {index + 1}</Link>
-                                    </span>
-                                  ))}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <MailMessageTable
+                    rows={current.messages.map((message) => ({
+                      ...message,
+                      outcome_text: OUTCOME_TEXT[message.outcome],
+                      reason_text: message.reason_code ? getError(message.reason_code).message : null,
+                    }))}
+                    userId={user.userId}
+                    resetKey={current.branch_id}
+                  />
                 )}
                 <p className={styles.hint}>Mostra as 30 mensagens mais recentes. Mensagem sem XML não aparece aqui.</p>
               </section>

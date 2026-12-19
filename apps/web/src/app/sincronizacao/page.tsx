@@ -6,29 +6,10 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { ResolveForm, RetryForm } from "./ui";
+import { ConflictTable, type ConflictRow } from "./list";
 
 export const metadata: Metadata = { title: "Sincronização · Suri" };
 
-interface ConflictRow {
-  id: string;
-  branch_name: string;
-  terminal_name: string;
-  kind: string;
-  error_code: string;
-  /** Motivo técnico do banco (qual conferência recusou), sem dado pessoal. */
-  detail: string | null;
-  payload: Record<string, unknown>;
-  status: "open" | "resolved";
-  created_at: string;
-  resolved_at: string | null;
-  resolved_by_name: string | null;
-  resolution_note: string | null;
-  can_resolve: boolean;
-  last_retry_at: string | null;
-  last_retry_by_name: string | null;
-  last_retry_code: string | null;
-}
 
 const KINDS: Record<string, string> = {
   log: "Registro de aviso ou erro do PDV",
@@ -47,8 +28,6 @@ const STATUS = { abertos: "open", resolvidos: "resolved", todos: "all" } as cons
 type StatusKey = keyof typeof STATUS;
 type SearchParams = Promise<{ situacao?: string }>;
 
-const dateTimeText = (value: string) =>
-  new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
 export default function SyncPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -115,72 +94,20 @@ async function SyncData({ searchParams, user }: { searchParams: SearchParams; us
           </p>
         )}
         {result.ok && result.data.length > 0 && (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Quando</th>
-                  <th>Filial e terminal</th>
-                  <th>O que chegou</th>
-                  <th>Motivo</th>
-                  <th>Situação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.data.map((row) => {
-                  const reason = getError(row.error_code);
-                  return (
-                    <tr key={row.id}>
-                      <td>{dateTimeText(row.created_at)}</td>
-                      <td>
-                        {row.branch_name}
-                        <small className={styles.hint}> · {row.terminal_name}</small>
-                      </td>
-                      <td>
-                        {KINDS[row.kind] ?? `Tipo "${row.kind}"`}
-                        <details>
-                          <summary>Ver conteúdo</summary>
-                          <pre className={styles.payload}>{JSON.stringify(row.payload, null, 2)}</pre>
-                        </details>
-                      </td>
-                      <td>
-                        {reason.message}
-                        <small className={styles.hint}>
-                          {" "}
-                          {reason.action} · Código {row.error_code}
-                        </small>
-                        {row.detail && <small className={styles.hint}> Detalhe técnico: {row.detail}</small>}
-                        {row.status === "open" && row.last_retry_at && row.last_retry_code && (
-                          <small className={styles.warning}>
-                            {" "}
-                            Reaplicado em {dateTimeText(row.last_retry_at)} por {row.last_retry_by_name}, recusado de
-                            novo: {getError(row.last_retry_code).message} (código {row.last_retry_code})
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        {row.status === "open" ? (
-                          row.can_resolve ? (
-                            <>
-                              <RetryForm id={row.id} />
-                              <ResolveForm id={row.id} />
-                            </>
-                          ) : (
-                            "Aberto"
-                          )
-                        ) : (
-                          <>
-                            Resolvido em {dateTimeText(row.resolved_at!)} por {row.resolved_by_name}
-                            <small className={styles.hint}> · {row.resolution_note}</small>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ConflictTable
+            rows={result.data.map((row) => {
+              const reason = getError(row.error_code);
+              return {
+                ...row,
+                kind_text: KINDS[row.kind] ?? `Tipo "${row.kind}"`,
+                reason_message: reason.message,
+                reason_action: reason.action,
+                retry_message: row.last_retry_code ? getError(row.last_retry_code).message : null,
+              };
+            })}
+            userId={user.userId}
+            resetKey={statusKey}
+          />
         )}
         {result.ok && result.data.length >= 200 && (
           <p className={styles.warning}>A lista mostra os 200 conflitos mais recentes.</p>

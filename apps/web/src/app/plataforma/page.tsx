@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { apiFetch, catalogError, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell, unseenSignupCount } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { CreateTenantForm, IssuerDecision, type PendingIssuer, TenantActions } from "./ui";
+import { CreateTenantForm, IssuerDecision, type PendingIssuer } from "./ui";
 import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { LoginImageForm } from "./login-image";
@@ -14,21 +14,12 @@ import { SignupList, type SignupRow } from "./cadastros";
 import { type ImportRow, RUNNING } from "../importacoes/labels";
 import { ImportList } from "../importacoes/list";
 import { AutoRefresh, ImportUploader } from "../importacoes/ui";
+import { TenantTable, type TenantRow } from "./lists";
 
 export const metadata: Metadata = { title: "Plataforma · Suri" };
 
-interface TenantRow {
-  group_id: string;
-  name: string;
-  created_at: string;
-  companies: { legal_name: string; trade_name: string; cnpj_root: string }[];
-  branch_count: number;
-  user_count: number;
-  admin_email: string | null;
-}
 
 const dateText = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-const rootText = (root: string) => `${root.slice(0, 2)}.${root.slice(2, 5)}.${root.slice(5, 8)}`;
 /** CNPJ com a pontuação; o alfanumérico tem letras nas 12 primeiras posições. */
 const formatCnpj = (value: string) => value.replace(/^([0-9A-Z]{2})([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 
@@ -132,43 +123,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
             {!result.ok && <ErrorNotice error={result.error} />}
             {result.ok && result.data.length === 0 && <p className={styles.hint}>Nenhum cliente cadastrado.</p>}
             {result.ok && result.data.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Cliente</th>
-                      <th>Empresas (raiz do CNPJ)</th>
-                      <th>Filiais</th>
-                      <th>Usuários</th>
-                      <th>Administrador</th>
-                      <th>Desde</th>
-                      <th>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.data.map((row) => (
-                      <tr key={row.group_id}>
-                        <td>{row.name}</td>
-                        <td>
-                          {row.companies.map((company) => (
-                            <div key={company.cnpj_root}>
-                              {company.trade_name || company.legal_name}
-                              <small className={styles.hint}> · {rootText(company.cnpj_root)}</small>
-                            </div>
-                          ))}
-                        </td>
-                        <td>{row.branch_count}</td>
-                        <td>{row.user_count}</td>
-                        <td>{row.admin_email ?? "—"}</td>
-                        <td>{dateText(row.created_at)}</td>
-                        <td>
-                          <TenantActions groupId={row.group_id} name={row.name} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <TenantTable rows={result.data} userId={user.userId} />
             )}
           </section>
         )}
@@ -201,7 +156,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
               ))}
           </section>
         )}
-        {tab === "cadastros" && signups && <SignupList result={signups} />}
+        {tab === "cadastros" && signups && <SignupList result={signups} userId={user.userId} />}
         {tab === "nova" && (
           <section className={styles.card}>
             <h2>Nova empresa</h2>
@@ -270,7 +225,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
         )}
         {tab === "catalogo" && catalogSync && (
           catalogSync.ok ? (
-            <CatalogSyncPanel status={catalogSync.data} />
+            <CatalogSyncPanel status={catalogSync.data} userId={user.userId} />
           ) : (
             <section className={styles.card}>
               <ErrorNotice error={catalogSync.error} />
