@@ -52,6 +52,16 @@ export async function purchaseOrderAction(orderId: string, action: OrderAction):
   return { ok: true };
 }
 
+/** Manda o pedido ao fornecedor pelo WhatsApp (resumo e PDF); o rascunho passa a enviado. */
+export async function sendPurchaseOrderWhatsapp(orderId: string): Promise<Done> {
+  const path = `/pedidos-de-compra/${orderId}`;
+  const result = await apiFetch(`/admin/purchase-orders/${encodeURIComponent(orderId)}/whatsapp`, { method: "POST" });
+  if (!result.ok) return failure(result.error, path);
+  revalidatePath(path);
+  revalidatePath("/pedidos-de-compra");
+  return { ok: true };
+}
+
 /** Fornecedores pelo nome ou CNPJ, para o pedido feito à mão. */
 export async function searchOrderSuppliers(query: string): Promise<Done<{ rows: SupplierOption[] }>> {
   const result = await apiFetch<{ id: string; legal_name: string; trade_name: string | null; cnpj: string | null }[]>(

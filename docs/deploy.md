@@ -373,6 +373,8 @@ Como funciona: cada mensagem é uma linha na fila do banco; a rotina `whatsapp` 
 
 Mensagens automáticas: na aba **Mensagens automáticas** da mesma tela, cada filial liga o que quer enviar (nota da venda, crediário a vencer, crediário vencido) e ajusta o texto e os dias; tudo nasce desligado. Só recebe o cliente com o consentimento "Receber mensagens pelo WhatsApp" marcado no cadastro (aba de consentimentos do cliente) e telefone preenchido. Os avisos do crediário entram na fila pela rotina `whatsapp_notices`, de madrugada, e saem a partir do horário de envio da filial.
 
+Mensagens enviadas por uma pessoa (permissão "Enviar mensagem de WhatsApp pelo cadastro do cliente e do fornecedor"; de início, só o Administrador; dê a quem precisa em **Perfis**): o botão **Enviar WhatsApp** no cadastro do cliente (só para quem autorizou) e do fornecedor manda um texto livre para aquela pessoa; no **pedido de compra** e na **carta de correção** da nota de compra, **Enviar por WhatsApp** manda um resumo com o PDF anexado para o telefone do cadastro do fornecedor. Tudo passa pela mesma fila e aparece na aba **Mensagens**.
+
 Sem as três variáveis, o WhatsApp fica desligado: a tela avisa e as mensagens esperam na fila. Trocar a `AUTHENTICATION_API_KEY` exige trocar a `EVOLUTION_API_KEY` junto; os números continuam conectados, e basta abrir a tela e clicar em conectar para os avisos voltarem a valer com a chave nova. `WHATSAPP_WORKER=off` desliga só a rotina de envio.
 
 ## Antes de publicar a produção
