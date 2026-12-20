@@ -121,7 +121,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
       <p className={styles.hint}>
         Títulos das notas de entrada lançadas e das despesas. Clique numa célula para alterar vencimento, número e valor; desconto,
         acréscimo e taxa de boleto são digitados direto na linha. Toda mudança fica no histórico do título. Marque os títulos na
-        primeira coluna para dar baixa ou excluir vários de uma vez.
+        primeira coluna para dar baixa, mesclar num boleto só ou excluir vários de uma vez; o botão Dividir, na linha, parte um título em vários.
       </p>
       <nav className={styles.inline} aria-label="Situação">
         {STATUS_FILTERS.map(([id, label]) => (

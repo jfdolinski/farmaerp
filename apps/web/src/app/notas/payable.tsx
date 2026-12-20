@@ -40,7 +40,13 @@ export interface Payable {
     payable_total: number;
     invoice_total: number;
     difference: number;
-    titles: (Title & { line: number; status: string; recovered?: boolean })[];
+    titles: (Title & {
+      line: number;
+      status: string;
+      recovered?: boolean;
+      /** Boleto em que o título foi mesclado com os de outras notas. */
+      merged_into?: { number: string | null; due_date: string; amount_due: number; status: string } | null;
+    })[];
     apportionment: { item_number: number; description: string; value: number; adjustment: number }[];
   };
 }
@@ -382,6 +388,12 @@ export function PayableSection({
                     <td>
                       {STATUS_TEXT[title.status] ?? title.status}
                       {title.recovered && <small className={styles.hint}>Recuperado de uma entrada excluída</small>}
+                      {title.merged_into && (
+                        <small className={styles.hint}>
+                          {" "}
+                          Mesclado no boleto {title.merged_into.number ?? ""} de {moneyText(title.merged_into.amount_due)}, vencimento {dayText(title.merged_into.due_date)}
+                        </small>
+                      )}
                     </td>
                   </tr>
                 ))}

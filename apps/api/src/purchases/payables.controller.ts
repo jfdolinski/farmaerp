@@ -30,7 +30,19 @@ function money(value: unknown, optional = false): number {
   return number;
 }
 
-/** Contas a pagar das notas de entrada e das despesas: lista, baixa, estorno e ajuste. Regras e permissões no banco. */
+/** Vencimento e número de boleto opcionais da mescla e da divisão. */
+function optionalTitleDay(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || !DAY.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) throw new AppError('FA361');
+  return value;
+}
+function optionalTitleNumber(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || value.length > 60) throw new AppError('FA361');
+  return value;
+}
+
+/** Contas a pagar das notas de entrada e das despesas: lista, baixa, estorno, ajuste, exclusão, mescla e divisão. Regras e permissões no banco. */
 @Controller('admin/payables')
 @UseGuards(SessionGuard)
 export class PayablesController {
@@ -99,6 +111,61 @@ export class PayablesController {
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.delete_payables($1::uuid[], $2) AS x', [ids, body.reason])).rows[0].x,
     );
+  }
+
+  /**
+   * Mescla títulos de nota do mesmo fornecedor e da mesma filial num boleto só (permissão payables.edit):
+   * ids (2 a 50), dueDate e number opcionais. Os títulos de origem continuam ligados às notas deles.
+   */
+  @Post('merge')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async merge(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    if (!Array.isArray(body.ids) || body.ids.length < 2 || body.ids.length > 50) throw new AppError('FA361');
+    const ids = body.ids.map((id) => requireUuid(id));
+    const data = { dueDate: optionalTitleDay(body.dueDate), number: optionalTitleNumber(body.number) };
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.merge_payables($1::uuid[], $2::jsonb) AS id', [ids, JSON.stringify(data)]);
+      return { id: rows[0].id };
+    });
+  }
+
+  /** Desfaz a mescla: o boleto mesclado sai e os títulos de origem voltam. */
+  @Post(':id/unmerge')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async unmerge(@Param('id') id: string) {
+    const payableId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ n: number }>('SELECT app.unmerge_payable($1) AS n', [payableId]);
+      return { restored: rows[0].n };
+    });
+  }
+
+  /**
+   * Divide um título em aberto em partes que somam o valor dele (permissão payables.edit): parts (2 a 24),
+   * cada uma com amount, dueDate e number opcional. As partes ficam na mesma nota ou despesa.
+   */
+  @Post(':id/split')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async split(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const payableId = requireUuid(id);
+    const body = asBody(rawBody);
+    if (!Array.isArray(body.parts) || body.parts.length < 2 || body.parts.length > 24) throw new AppError('FA361');
+    const parts = body.parts.map((raw) => {
+      const part = asBody(raw);
+      const value = part.amount;
+      const amount = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,13}(\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+      const dueDate = optionalTitleDay(part.dueDate);
+      if (!Number.isFinite(amount) || amount <= 0 || dueDate === undefined) throw new AppError('FA361');
+      return { amount, dueDate, number: optionalTitleNumber(part.number) };
+    });
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ ids: string[] }>('SELECT app.split_payable($1, $2::jsonb) AS ids', [payableId, JSON.stringify(parts)]);
+      return { ids: rows[0].ids };
+    });
   }
 
   /**
