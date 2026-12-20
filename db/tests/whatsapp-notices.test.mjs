@@ -310,6 +310,93 @@ describe('nota da venda', () => {
   });
 });
 
+describe('aviso no caixa de que a nota vai por WhatsApp', () => {
+  const pull = async (terminal, type) => {
+    const rows = await run((c) => setTerminal(c, terminal.id), 'SELECT app.pdv_pull(NULL, NULL, NULL, 500) AS r');
+    return rows[0].r.items.filter((item) => item.type === type);
+  };
+  const branchSends = async (terminal) => (await pull(terminal, 'fiscal'))[0].data.sale_whatsapp;
+  const phoneEnd = async (id) =>
+    (await sql('SELECT d.data FROM app.pdv_customer_data($1, ARRAY[$2::uuid]) d', [a.terminal1.id, id]))[0].data.whatsapp_phone_end;
+  const xidOf = async (entity, id) =>
+    (await sql('SELECT xid::text AS x FROM sync_change WHERE entity = $1 AND entity_id = $2 AND deleted_at IS NULL', [entity, id]))[0]?.x ?? null;
+  /** Roda a ação e diz se ela fez o item descer de novo. */
+  const marks = async (entity, id, action) => {
+    const before = await xidOf(entity, id);
+    await action();
+    return (await xidOf(entity, id)) !== before;
+  };
+  const cached = async (options) => {
+    const id = await customer(options);
+    await sql('INSERT INTO pdv_customer_cache (economic_group_id, terminal_id, customer_id) VALUES ($1, $2, $3)', [a.group.id, a.terminal1.id, id]);
+    return id;
+  };
+
+  it('a filial diz que envia só com a mensagem ligada e o número conectado, e desce de novo quando isso muda', async () => {
+    const changed = (action) => marks('fiscal', a.branch1.id, action);
+    await notice(a.branch1, 'sale_invoice', { enabled: false });
+    expect(await branchSends(a.terminal1)).toBe(false);
+    expect(await changed(() => notice(a.branch1, 'sale_invoice', { enabled: true }))).toBe(true);
+    expect(await branchSends(a.terminal1)).toBe(true);
+    // Só o texto mudou, outro tipo de mensagem ou a conferência da conexão: nada desce.
+    expect(await changed(() => notice(a.branch1, 'sale_invoice', { enabled: true, template: 'Nota {nota}' }))).toBe(false);
+    expect(await changed(() => notice(a.branch1, 'credit_due', { enabled: false, days: [3] }))).toBe(false);
+    expect(await changed(() => connection('open'))).toBe(false);
+    await notice(a.branch1, 'sale_invoice', { enabled: true });
+    // O número caiu: nada entra na fila, então nada de aviso.
+    expect(await changed(() => connection('close'))).toBe(true);
+    expect(await branchSends(a.terminal1)).toBe(false);
+    expect(await changed(() => connection('open'))).toBe(true);
+    expect(await branchSends(a.terminal1)).toBe(true);
+  });
+
+  it('a filial que usa o número de outra segue a conexão dela', async () => {
+    const changed = (action) => marks('fiscal', a.branch2.id, action);
+    const uses = (branchId) => asUser(a.admin, 'SELECT app.whatsapp_save($1, $2::jsonb)', [a.branch2.id, JSON.stringify({
+      usesBranchId: branchId, hourlyLimit: 30, dailyLimit: 200, intervalSeconds: 30, windowStart: '08:00', windowEnd: '20:00' })]);
+    await notice(a.branch2, 'sale_invoice', { enabled: true });
+    // Com número próprio ainda sem conectar, não envia.
+    await uses('');
+    expect(await branchSends(a.terminal2)).toBe(false);
+    expect(await changed(() => uses(a.branch1.id))).toBe(true);
+    expect(await branchSends(a.terminal2)).toBe(true);
+    expect(await changed(() => connection('close'))).toBe(true);
+    expect(await branchSends(a.terminal2)).toBe(false);
+    await connection('open');
+    await notice(a.branch2, 'sale_invoice', { enabled: false });
+  });
+
+  it('o cliente desce só com o final do telefone, se autorizou, tem telefone e aceita receber', async () => {
+    const phone = `4197${randomInt(1000000, 9999999)}`;
+    const id = await cached({ phone, granted: null });
+    const changed = (action) => marks('customer', id, action);
+    expect(await phoneEnd(id)).toBeNull();
+    expect(await changed(() => consent(id, true))).toBe(true);
+    expect(await phoneEnd(id)).toBe(phone.slice(-4));
+    expect(await phoneEnd(await cached({ phone: null }))).toBeNull();
+    // Pediu para não receber: sem aviso; saiu da lista: volta.
+    let blockedId;
+    expect(await changed(async () => {
+      blockedId = (await asUser(a.admin, 'SELECT app.whatsapp_block($1, $2) AS id', [phone, 'Pediu']))[0].id;
+    })).toBe(true);
+    expect(await phoneEnd(id)).toBeNull();
+    expect(await changed(() => asUser(a.admin, 'SELECT app.whatsapp_unblock($1)', [blockedId]))).toBe(true);
+    expect(await phoneEnd(id)).toBe(phone.slice(-4));
+    expect(await changed(() => consent(id, false))).toBe(true);
+    expect(await phoneEnd(id)).toBeNull();
+  });
+
+  it('o aviso e a fila concordam: quem recebe o aviso recebe a mensagem, e vice-versa', async () => {
+    await notice(a.branch1, 'sale_invoice', { enabled: true });
+    for (const options of [{}, { granted: false }, { phone: null }, { phone: '0000000000' }]) {
+      const { customerId } = await authorizedSale(options);
+      await sql('INSERT INTO pdv_customer_cache (economic_group_id, terminal_id, customer_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [a.group.id, a.terminal1.id, customerId]);
+      const told = (await branchSends(a.terminal1)) && (await phoneEnd(customerId)) !== null;
+      expect(told).toBe((await messagesOf(customerId)).length === 1);
+    }
+  });
+});
+
 describe('avisos do crediário', () => {
   it('avisa nos dias escolhidos, uma vez por vencimento, somando as parcelas do dia', async () => {
     await notice(a.branch1, 'credit_due', { enabled: true, days: [3] });

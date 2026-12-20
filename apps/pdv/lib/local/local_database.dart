@@ -827,6 +827,12 @@ const _migrations = <String>[
   ALTER TABLE customer ADD COLUMN prescribers TEXT NOT NULL DEFAULT '[]';
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Nota por WhatsApp: o final do telefone para o aviso ao concluir a venda (a central só manda de
+  // quem autorizou). A cópia é refeita na próxima descida para trazer o dos clientes que já estavam aqui.
+  '''
+  ALTER TABLE customer ADD COLUMN whatsapp_phone_end TEXT;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2113,7 +2119,7 @@ class LocalDatabase {
       'code', 'person_type', 'name', 'trade_name', 'document', 'birth_date', 'phone', 'email', 'postal_code',
       'street', 'street_number', 'complement', 'district', 'city', 'city_code', 'state', 'agreements',
       'customer_group_id', 'credit', 'abc_curve', 'state_registration', 'ie_indicator', 'purchase_email_to',
-      'addresses', 'phones', 'prescribers',
+      'addresses', 'phones', 'prescribers', 'whatsapp_phone_end',
     ];
     final search = normalizeSearch('${data['name'] ?? ''} ${data['trade_name'] ?? ''}');
     _db.execute(
@@ -2932,6 +2938,9 @@ class LocalDatabase {
 
   /// A filial pede o PIN do vendedor junto com o código?
   bool get sellerPinRequired => fiscal?['seller_pin_required'] == true;
+
+  /// A filial manda a nota da venda por WhatsApp? (Central antiga não diz: não.)
+  bool get saleWhatsapp => fiscal?['sale_whatsapp'] == true;
 
   /// Plaquinhas ligadas da filial (número e nome), em ordem. Nulo: a filial não cadastrou nenhuma,
   /// e o orçamento aceita qualquer número de 1 a 9999.
