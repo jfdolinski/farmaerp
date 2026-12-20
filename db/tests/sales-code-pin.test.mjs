@@ -82,7 +82,7 @@ describe('regras do PIN por perfil', () => {
   it('cada perfil tem complexidade e prazo; vale o mais forte e o mais curto; o histórico guarda os últimos PINs', async () => {
     await asUser(a.admin.id, async (client) => {
       const target = a.twoBranchesUser;
-      const policy = (userId) => client.query('SELECT * FROM app.user_pin_policy($1)', [userId]).then((r) => r.rows[0]);
+      const policy = (userId) => client.query('SELECT * FROM app.user_pin_policy_checked($1)', [userId]).then((r) => r.rows[0]);
       // Só o perfil de consulta: simples, sem prazo (o padrão).
       expect(await policy(target.id)).toEqual({ complexity: 'simple', max_age_days: null });
       await client.query("SELECT app.set_role_pin_policy($1, 'medium', 90)", [a.viewer.id]);
