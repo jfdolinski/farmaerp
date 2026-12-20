@@ -1270,6 +1270,42 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escreva o motivo, com pelo menos 5 letras. Ele fica no histórico.',
     retryable: false,
   ),
+  'FA383': ErrorCatalogEntry(
+    code: 'FA383',
+    message: 'Só título em aberto e sem baixa pode ser mesclado ou dividido.',
+    action: 'Estorne a baixa antes, se for o caso, ou desmarque o título.',
+    retryable: false,
+  ),
+  'FA384': ErrorCatalogEntry(
+    code: 'FA384',
+    message: 'Título de despesa não entra em mescla.',
+    action: 'Desmarque os títulos de despesa. Dá para mesclar só os de nota de compra.',
+    retryable: false,
+  ),
+  'FA385': ErrorCatalogEntry(
+    code: 'FA385',
+    message: 'Os títulos precisam ser do mesmo fornecedor e da mesma filial.',
+    action: 'Marque só boletos de um fornecedor cadastrado, numa filial, e tente de novo.',
+    retryable: false,
+  ),
+  'FA386': ErrorCatalogEntry(
+    code: 'FA386',
+    message: 'Este boleto é uma mescla.',
+    action: 'Desfaça a mescla antes: os boletos originais voltam e podem ser divididos, excluídos ou ter o valor alterado.',
+    retryable: false,
+  ),
+  'FA387': ErrorCatalogEntry(
+    code: 'FA387',
+    message: 'Esta nota tem boleto mesclado com outros.',
+    action: 'No contas a pagar, desfaça a mescla do boleto desta nota e tente de novo.',
+    retryable: false,
+  ),
+  'FA388': ErrorCatalogEntry(
+    code: 'FA388',
+    message: 'As partes precisam somar o valor do título.',
+    action: 'Confira os valores das partes: a soma tem de ser igual ao valor do título.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

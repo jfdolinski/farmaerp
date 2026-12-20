@@ -7,7 +7,18 @@ import { ErrorNotice } from "../error-notice";
 import cards from "../notas/entrada.module.css";
 import { DataTable, type DataTableColumn } from "../shell/data-table";
 import styles from "../terminais/page.module.css";
-import { adjustFields, type BatchState, deleteTitles, editTitle, type PayableState, payTitles, type TitlePatch } from "./actions";
+import {
+  adjustFields,
+  type BatchState,
+  deleteTitles,
+  editTitle,
+  mergeTitles,
+  type PayableState,
+  payTitles,
+  splitTitle,
+  type TitlePatch,
+  unmergeTitle,
+} from "./actions";
 import { amountText } from "./due-ranges";
 import { brl, dateText, METHOD_LABELS, type PayableRow, type PayableTotals, STATUS_LABELS } from "./format";
 import own from "./sheet.module.css";
@@ -16,8 +27,15 @@ import { AdjustmentList, EditList, PayForm, PaymentList } from "./ui";
 const money = (value: number) => value.toFixed(2).replace(".", ",");
 const titleName = (row: PayableRow) => `título ${row.number ?? row.line} de ${row.supplier_name}`;
 const canPay = (row: PayableRow) => row.can_pay && row.status !== "paid";
-/** Marca-se o que dá para baixar ou excluir. */
-const canSelect = (row: PayableRow) => canPay(row) || row.can_delete;
+/** Marca-se o que dá para baixar, excluir ou mesclar. */
+const canSelect = (row: PayableRow) => canPay(row) || row.can_delete || row.can_merge;
+const noteText = (note: { invoice_number: number | null; invoice_series: number | null }) => `${note.invoice_number}/${note.invoice_series}`;
+/** De onde o título vem, em texto: a despesa, a nota ou as notas do boleto mesclado. */
+function originText(row: PayableRow): string {
+  if (row.expense_id) return `Despesa: ${row.expense_type ?? ""} ${row.expense_description ?? ""}`.trim();
+  if (row.is_merge) return `Mescla das notas ${[...new Set(row.merged_from.filter((title) => title.invoice_id).map(noteText))].join(", ")}`;
+  return `Nota ${noteText(row)}`;
+}
 
 /**
  * Célula editável: clique (ou Enter) abre o campo; Enter ou sair do campo grava, Esc desiste. O
@@ -145,7 +163,7 @@ function AmountDialog({ row, onClose }: { row: PayableRow; onClose: () => void }
       >
         <h2 id="valor-titulo">Mudar o valor do título</h2>
         <p>
-          <strong>{titleName(row)}</strong>, nota {row.invoice_number}/{row.invoice_series}. Valor de hoje: {brl(row.amount)}.
+          <strong>{titleName(row)}</strong>, nota {noteText(row)}. Valor de hoje: {brl(row.amount)}.
         </p>
         <label>
           Valor novo
@@ -332,6 +350,266 @@ function DeleteDialog({ rows, onClose, onDone }: { rows: PayableRow[]; onClose: 
   );
 }
 
+/** Mescla dos títulos marcados num boleto só: mesmo fornecedor e mesma filial. */
+function MergeDialog({ rows, onClose, onDone }: { rows: PayableRow[]; onClose: () => void; onDone: (notice: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [pending, start] = useTransition();
+  const total = rows.reduce((sum, row) => sum + row.balance, 0);
+  const mixed = rows.some((row) => row.supplier_id !== rows[0].supplier_id || row.branch_id !== rows[0].branch_id);
+  const firstDue = rows.reduce((least, row) => (row.due_date < least ? row.due_date : least), rows[0].due_date);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={cards.dialog}
+      aria-labelledby="mesclar-varios"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialog.current) dialog.current?.close();
+      }}
+    >
+      <form
+        className={cards.dialogBody}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          start(async () => {
+            const result = await mergeTitles(
+              rows.map((row) => row.id),
+              { dueDate: String(form.get("dueDate") ?? ""), number: String(form.get("number") ?? "") },
+            );
+            if (result.done) onDone(result.done);
+            else if (result.error) setError(result.error);
+          });
+        }}
+      >
+        <h2 id="mesclar-varios">Mesclar os selecionados</h2>
+        <p>
+          <strong>{rows.length} títulos</strong> de {rows[0].supplier_name} viram um boleto só de <strong>{brl(total)}</strong> (valores, descontos, acréscimos e taxas somados).
+        </p>
+        <ul className={own.parts}>
+          {rows.map((row) => (
+            <li key={row.id}>
+              {originText(row)}, {row.number ?? `parcela ${row.line}`}, vencimento {dateText(row.due_date)}: {brl(row.balance)}
+            </li>
+          ))}
+        </ul>
+        {mixed && (
+          <p className={styles.warning} role="alert">
+            Só dá para mesclar títulos do mesmo fornecedor e da mesma filial. Desmarque os que são de outro.
+          </p>
+        )}
+        <label>
+          Vencimento do boleto
+          <input type="date" name="dueDate" defaultValue={firstDue} required />
+        </label>
+        <label>
+          Nº do boleto (opcional)
+          <input name="number" maxLength={60} autoFocus />
+        </label>
+        <p className={cards.dialogHint}>Cada título continua ligado à nota de entrada dele. A mescla pode ser desfeita enquanto o boleto não tiver baixa.</p>
+        {error && <ErrorNotice error={error} />}
+        <div className={cards.dialogActions}>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={pending || mixed}>
+            {pending ? "Mesclando..." : "Mesclar"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+/** Desfazer a mescla: o boleto sai e os títulos originais voltam. */
+function UnmergeDialog({ row, onClose, onDone }: { row: PayableRow; onClose: () => void; onDone: (notice: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [pending, start] = useTransition();
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={cards.dialog}
+      aria-labelledby="desfazer-mescla"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialog.current) dialog.current?.close();
+      }}
+    >
+      <div className={cards.dialogBody}>
+        <h2 id="desfazer-mescla">Desfazer a mescla</h2>
+        <p>
+          O boleto de <strong>{brl(row.amount)}</strong> de {row.supplier_name} sai e os {row.merged_from.length} títulos originais voltam ao contas a pagar, cada um com o
+          valor e o vencimento que tinha.
+        </p>
+        {error && <ErrorNotice error={error} />}
+        <div className={cards.dialogActions}>
+          <button type="button" autoFocus onClick={() => dialog.current?.close()}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const result = await unmergeTitle(row.id);
+                if (result.done) onDone(result.done);
+                else if (result.error) setError(result.error);
+              })
+            }
+          >
+            {pending ? "Desfazendo..." : "Desfazer a mescla"}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+interface Part {
+  amount: string;
+  dueDate: string;
+  number: string;
+}
+
+const cents = (text: string) => Math.round(Number(amountText(text)) * 100);
+
+/** O mesmo dia, meses à frente (dia 31 num mês de 30 vira o último dia do mês). */
+function monthsAfter(iso: string, months: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 1 + months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/** Partes iguais (a diferença de centavos vai na primeira), com um mês entre os vencimentos. */
+function equalParts(row: PayableRow, count: number): Part[] {
+  const total = Math.round(row.amount * 100);
+  const each = Math.floor(total / count);
+  return Array.from({ length: count }, (_, index) => ({
+    amount: money((index === 0 ? total - each * (count - 1) : each) / 100),
+    dueDate: monthsAfter(row.due_date, index),
+    number: "",
+  }));
+}
+
+/** Divisão de um título em partes que somam o valor dele. */
+function SplitDialog({ row, onClose, onDone }: { row: PayableRow; onClose: () => void; onDone: (notice: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [parts, setParts] = useState<Part[]>(() => equalParts(row, 2));
+  const [error, setError] = useState<ApiError | null>(null);
+  const [pending, start] = useTransition();
+  const sum = parts.reduce((total, part) => total + (cents(part.amount) || 0), 0);
+  const left = Math.round(row.amount * 100) - sum;
+  const invalid = left !== 0 || parts.some((part) => !(cents(part.amount) > 0) || part.dueDate === "");
+  const change = (index: number, patch: Partial<Part>) => setParts((list) => list.map((part, at) => (at === index ? { ...part, ...patch } : part)));
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={cards.dialog}
+      aria-labelledby="dividir-titulo"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialog.current) dialog.current?.close();
+      }}
+    >
+      <form
+        className={cards.dialogBody}
+        onSubmit={(event) => {
+          event.preventDefault();
+          start(async () => {
+            const result = await splitTitle(
+              row.id,
+              parts.map((part) => ({ ...part, amount: amountText(part.amount) })),
+            );
+            if (result.done) onDone(result.done);
+            else if (result.error) setError(result.error);
+          });
+        }}
+      >
+        <h2 id="dividir-titulo">Dividir o título</h2>
+        <p>
+          <strong>{titleName(row)}</strong>, {originText(row)}, vencimento {dateText(row.due_date)}: <strong>{brl(row.amount)}</strong>.
+        </p>
+        <label>
+          Em quantas partes
+          <input
+            type="number"
+            min={2}
+            max={24}
+            value={parts.length}
+            onChange={(event) => {
+              const count = Math.trunc(Number(event.target.value));
+              if (count >= 2 && count <= 24) setParts(equalParts(row, count));
+            }}
+          />
+        </label>
+        <table className={own.partTable}>
+          <thead>
+            <tr>
+              <th>Parte</th>
+              <th>Valor</th>
+              <th>Vencimento</th>
+              <th>Nº do documento</th>
+            </tr>
+          </thead>
+          <tbody>
+            {parts.map((part, index) => (
+              <tr key={index}>
+                <td>{index + 1}</td>
+                <td>
+                  <input aria-label={`Valor da parte ${index + 1}`} inputMode="decimal" value={part.amount} required onChange={(event) => change(index, { amount: event.target.value })} />
+                </td>
+                <td>
+                  <input aria-label={`Vencimento da parte ${index + 1}`} type="date" value={part.dueDate} required onChange={(event) => change(index, { dueDate: event.target.value })} />
+                </td>
+                <td>
+                  <input
+                    aria-label={`Número da parte ${index + 1}`}
+                    maxLength={60}
+                    placeholder={row.number ?? ""}
+                    value={part.number}
+                    onChange={(event) => change(index, { number: event.target.value })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className={left === 0 ? cards.dialogHint : styles.warning} aria-live="polite">
+          {left === 0
+            ? `As partes somam ${brl(row.amount)}.`
+            : left > 0
+              ? `Faltam ${brl(left / 100)} para chegar em ${brl(row.amount)}.`
+              : `As partes passam ${brl(-left / 100)} de ${brl(row.amount)}.`}
+        </p>
+        <p className={cards.dialogHint}>
+          As partes ficam {row.expense_id ? "na mesma despesa" : "na mesma nota de entrada"}. Desconto, acréscimo e taxa de boleto do título vão para a primeira parte.
+        </p>
+        {error && <ErrorNotice error={error} />}
+        <div className={cards.dialogActions}>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={pending || invalid}>
+            {pending ? "Dividindo..." : "Dividir"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 export interface SheetLinks {
   overdue: string;
   today: string;
@@ -362,6 +640,9 @@ export function PayableSheet({
   const [batch, setBatch] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [amountOf, setAmountOf] = useState<PayableRow | null>(null);
+  const [merging, setMerging] = useState(false);
+  const [splitOf, setSplitOf] = useState<PayableRow | null>(null);
+  const [unmergeOf, setUnmergeOf] = useState<PayableRow | null>(null);
   const [notice, setNotice] = useState("");
   // Só vale o que continua na lista e ainda pode ser baixado (a lista muda depois de uma baixa).
   const pickedRows = useMemo(() => rows.filter((row) => picked.has(row.id) && canSelect(row)), [rows, picked]);
@@ -369,6 +650,7 @@ export function PayableSheet({
   const pickedTotal = pickedRows.reduce((sum, row) => sum + row.balance, 0);
   const payRows = useMemo(() => pickedRows.filter(canPay), [pickedRows]);
   const deleteRows = useMemo(() => pickedRows.filter((row) => row.can_delete), [pickedRows]);
+  const mergeRows = useMemo(() => pickedRows.filter((row) => row.can_merge), [pickedRows]);
 
   const columns = useMemo<DataTableColumn<PayableRow>[]>(() => {
     const save = (row: PayableRow, patch: (value: string) => TitlePatch) => (value: string) => editTitle(row.id, patch(value));
@@ -422,9 +704,9 @@ export function PayableSheet({
       {
         id: "origin",
         label: "Origem",
-        text: (row) =>
-          row.expense_id ? `Despesa: ${row.expense_type ?? ""} ${row.expense_description ?? ""}`.trim() : `Nota ${row.invoice_number}/${row.invoice_series}`,
-        sort: (row) => (row.expense_id ? `D ${row.expense_type ?? ""}` : `N ${String(row.invoice_number ?? 0).padStart(12, "0")}`),
+        text: originText,
+        sort: (row) =>
+          row.expense_id ? `D ${row.expense_type ?? ""}` : row.is_merge ? `M ${originText(row)}` : `N ${String(row.invoice_number ?? 0).padStart(12, "0")}`,
         render: (row) =>
           row.expense_id ? (
             <>
@@ -434,10 +716,23 @@ export function PayableSheet({
               </Link>
               {row.expense_amount_pending && <small className={styles.warning}> valor a confirmar</small>}
             </>
+          ) : row.is_merge ? (
+            <details>
+              <summary>Mescla de {row.merged_from.length} títulos</summary>
+              <ul className={`${own.parts} ${own.nowrap}`}>
+                {row.merged_from.map((title) => (
+                  <li key={title.id}>
+                    {title.invoice_id ? <Link href={`/notas/${title.invoice_id}?aba=pagar`}>Nota {noteText(title)}</Link> : "Boleto mesclado"}
+                    : {title.number ?? `parcela ${title.line}`}, {dateText(title.due_date)}, {brl(title.amount)}
+                  </li>
+                ))}
+              </ul>
+            </details>
           ) : (
-            <Link href={`/notas/${row.invoice_id}?aba=pagar`}>
-              Nota {row.invoice_number}/{row.invoice_series}
-            </Link>
+            <>
+              <Link href={`/notas/${row.invoice_id}?aba=pagar`}>Nota {noteText(row)}</Link>
+              {row.split_from && <small className={styles.hint}> parte de {brl(row.split_from.amount)}</small>}
+            </>
           ),
       },
       {
@@ -465,12 +760,24 @@ export function PayableSheet({
         text: (row) => brl(row.amount),
         sort: (row) => row.amount,
         render: (row) =>
-          row.can_edit && !row.expense_id && row.paid === 0 && row.status === "open" ? (
+          row.can_edit && !row.expense_id && !row.is_merge && row.paid === 0 && row.status === "open" ? (
             <button type="button" className={own.cell} title="Clique para alterar (pede o motivo)" aria-label={`Alterar valor do ${titleName(row)}`} onClick={() => setAmountOf(row)}>
               {brl(row.amount)}
             </button>
           ) : (
-            <span title={row.can_edit && row.expense_id ? "O valor do título de despesa muda na despesa." : undefined}>{brl(row.amount)}</span>
+            <span
+              title={
+                !row.can_edit
+                  ? undefined
+                  : row.expense_id
+                    ? "O valor do título de despesa muda na despesa."
+                    : row.is_merge
+                      ? "O valor do boleto mesclado é a soma dos títulos: desfaça a mescla para mudar."
+                      : undefined
+              }
+            >
+              {brl(row.amount)}
+            </span>
           ),
       },
       {
@@ -529,6 +836,20 @@ export function PayableSheet({
                 <AdjustmentList row={row} />
               </details>
             )}
+            {(row.can_split || row.can_unmerge) && (
+              <div className={own.rowActions}>
+                {row.can_split && (
+                  <button type="button" aria-label={`Dividir o ${titleName(row)}`} onClick={() => { setNotice(""); setSplitOf(row); }}>
+                    Dividir
+                  </button>
+                )}
+                {row.can_unmerge && (
+                  <button type="button" aria-label={`Desfazer a mescla do ${titleName(row)}`} onClick={() => { setNotice(""); setUnmergeOf(row); }}>
+                    Desfazer mescla
+                  </button>
+                )}
+              </div>
+            )}
           </>
         ),
       },
@@ -578,6 +899,39 @@ export function PayableSheet({
           }}
         />
       )}
+      {merging && (
+        <MergeDialog
+          rows={mergeRows}
+          onClose={() => setMerging(false)}
+          onDone={(text) => {
+            setMerging(false);
+            setPicked(new Set());
+            setNotice(text);
+          }}
+        />
+      )}
+      {splitOf && (
+        <SplitDialog
+          key={splitOf.id}
+          row={splitOf}
+          onClose={() => setSplitOf(null)}
+          onDone={(text) => {
+            setSplitOf(null);
+            setNotice(text);
+          }}
+        />
+      )}
+      {unmergeOf && (
+        <UnmergeDialog
+          key={unmergeOf.id}
+          row={unmergeOf}
+          onClose={() => setUnmergeOf(null)}
+          onDone={(text) => {
+            setUnmergeOf(null);
+            setNotice(text);
+          }}
+        />
+      )}
       {removing && (
         <DeleteDialog
           rows={deleteRows}
@@ -614,6 +968,19 @@ export function PayableSheet({
                   }}
                 >
                   Dar baixa nos selecionados{payRows.length > 0 && ` (${payRows.length})`}
+                </button>
+              )}
+              {rows.some((row) => row.can_merge) && (
+                <button
+                  type="button"
+                  disabled={mergeRows.length < 2}
+                  title={mergeRows.length < 2 ? "Marque dois ou mais títulos em aberto, sem baixa, do mesmo fornecedor e da mesma filial." : undefined}
+                  onClick={() => {
+                    setNotice("");
+                    setMerging(true);
+                  }}
+                >
+                  Mesclar selecionados{mergeRows.length > 1 && ` (${mergeRows.length})`}
                 </button>
               )}
               {rows.some((row) => row.can_delete) && (

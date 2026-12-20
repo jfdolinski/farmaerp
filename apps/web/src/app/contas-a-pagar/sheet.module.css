@@ -70,3 +70,42 @@ button.cell:focus-visible {
   border-color: var(--brand);
   box-shadow: inset 3px 0 0 var(--brand);
 }
+
+/* Dividir e desfazer mescla, na coluna do histórico. */
+.rowActions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.rowActions button {
+  padding: 2px 8px;
+  font-size: 0.85rem;
+}
+
+/* Títulos de uma mescla e partes de uma divisão. */
+.parts {
+  margin: 4px 0;
+  padding-left: 18px;
+  white-space: normal;
+}
+
+.partTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.partTable th,
+.partTable td {
+  padding: 3px 6px 3px 0;
+  text-align: left;
+}
+
+.partTable input {
+  width: 100%;
+  min-width: 0;
+}
+
+.parts.nowrap {
+  white-space: nowrap;
+}
