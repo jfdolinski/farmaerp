@@ -72,6 +72,10 @@ export interface Dashboard {
     canceled: Pair & { current_value: number; previous_value: number };
   };
   extremes: { current: Extremes; previous: Extremes | null };
+  /** Mesmas lojas: ligado, e as filiais novas que ficaram de fora. */
+  same_stores: { on: boolean; excluded: string[] };
+  /** A diferença de faturamento repartida (vazio sem venda de um dos lados). */
+  drivers: { change: number; sales: number; items: number; price: number; discount: number } | null;
   daily: { day: string; previous_day: string | null; revenue: number; previous_revenue: number; purchases: number; previous_purchases: number }[];
   single_sales: SingleSale[] | null;
   tables: {
@@ -91,6 +95,35 @@ export interface Extremes {
   best: { day: string; revenue: number } | null;
   worst: { day: string; revenue: number } | null;
   typical: number | null;
+}
+
+/** Realizado contra o normal e o sinal: bom, atenção ou ruim. */
+export interface Signal {
+  current: number | null;
+  expected: number | null;
+  status: "good" | "warn" | "bad" | null;
+}
+
+/** Normal esperado e recordes (app.dashboard_insights). */
+export interface Insights {
+  today: string;
+  now: string;
+  normal: {
+    /** Dias do período que têm normal (mesmo dia da semana com venda nas 8 semanas anteriores). */
+    days: number;
+    revenue: Signal;
+    sales: Signal;
+    avg_ticket: Signal;
+    daily: { day: string; revenue: number; expected: number | null; status: Signal["status"] }[];
+  };
+  records: {
+    day: { day: string; revenue: number } | null;
+    hour: { day: string; hour: number; revenue: number } | null;
+    /** `week` é a segunda-feira da semana. */
+    week: { week: string; revenue: number } | null;
+    today: number;
+    this_week: number;
+  };
 }
 
 /** Ritmo do dia e projeção de fechamento (app.dashboard_pace). */
