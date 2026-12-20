@@ -19,7 +19,7 @@ export interface PayableRow {
   id: string;
   branch_id: string;
   branch_name: string;
-  /** Origem do título: a nota de compra ou a despesa (um dos dois vem preenchido). */
+  /** Origem do título: a nota de compra ou a despesa (um dos dois vem preenchido); o boleto mesclado não tem nenhum. */
   invoice_id: string | null;
   invoice_number: number | null;
   invoice_series: number | null;
@@ -54,10 +54,31 @@ export interface PayableRow {
   can_edit: boolean;
   /** Pode excluir (em aberto, sem baixa, de nota de compra, com a permissão "Excluir títulos a pagar"). */
   can_delete: boolean;
+  /** Boleto que junta títulos de várias notas (merged_from traz os originais). */
+  is_merge: boolean;
+  /** Pode entrar numa mescla, ser dividido ou ter a mescla desfeita (em aberto, sem baixa, com "Alterar títulos a pagar"). */
+  can_merge: boolean;
+  can_split: boolean;
+  can_unmerge: boolean;
+  /** Título de onde esta parte saiu, quando veio de uma divisão. */
+  split_from: { line: number; number: string | null; amount: number } | null;
+  merged_from: MergedTitle[];
   expense_type_id: string | null;
   payments: PayablePayment[];
   adjustments: PayableAdjustment[];
   edits: PayableEdit[];
+}
+
+/** Título original de um boleto mesclado, com a nota dele. */
+export interface MergedTitle {
+  id: string;
+  line: number;
+  number: string | null;
+  due_date: string;
+  amount: number;
+  invoice_id: string | null;
+  invoice_number: number | null;
+  invoice_series: number | null;
 }
 
 /** Uma mudança de vencimento, número ou valor feita na linha. */

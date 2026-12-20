@@ -250,7 +250,7 @@ describe('despesas contra o banco real', () => {
     };
     const [first, second] = [await make('120.00', 3), await make('80.00', 4)];
     const payables = async (query: string) => (await call('get', `/admin/payables?${query}`).expect(200)).body as Json;
-    const rowOf = async (id: string) => ((await payables(`status=all&suppliers=${supplier}`)).rows as Json[]).find((r) => r.id === id)!;
+    const rowOf = async (id: string) => ((await payables(`status=all&suppliers=${supplier}`)).rows as Json[]).find((r) => r.id === id) as Json;
 
     // Edição na linha: só o administrador tem a permissão nova.
     expect(await rowOf(first)).toMatchObject({ can_edit: true, amount: 120 });
@@ -283,7 +283,26 @@ describe('despesas contra o banco real', () => {
       .toEqual({ deleted: 0, total: 0, failed: [{ id: first, code: 'FA381' }] });
     expect(await rowOf(first)).toMatchObject({ status: 'open', can_delete: false });
 
-    // Baixa de vários: um recusado, nenhum baixado; todos válidos, todos baixados pelo saldo.
+    // Mescla e divisão: título de despesa não se mescla; a divisão soma o valor e fica na mesma despesa.
+    for (const body of [{}, { ids: [first] }, { ids: [first, second], dueDate: '09/01/2027' }, { ids: [first, second], number: 9 }]) {
+      expect(codeOf(await call('post', '/admin/payables/merge').send(body).expect(422))).toBe('FA361');
+    }
+    expect(codeOf(await call('post', '/admin/payables/merge').send({ ids: [first, second] }).expect(409))).toBe('FA384');
+    expect(codeOf(await call('post', `/admin/payables/${first}/unmerge`).expect(422))).toBe('FA361');
+    const third = await make('90.00', 6);
+    expect(await rowOf(third)).toMatchObject({ can_split: true, can_merge: false, can_unmerge: false, is_merge: false });
+    for (const body of [{}, { parts: [{ amount: 90, dueDate: dayOffset(6) }] }, { parts: [{ amount: '4,5', dueDate: dayOffset(6) }, { amount: 45, dueDate: dayOffset(7) }] },
+      { parts: [{ amount: 45 }, { amount: 45, dueDate: dayOffset(7) }] }]) {
+      expect(codeOf(await call('post', `/admin/payables/${third}/split`).send(body).expect(422))).toBe('FA361');
+    }
+    const halves = (amount: number) => ({ parts: [{ amount, dueDate: dayOffset(6) }, { amount: '40.00', dueDate: dayOffset(36), number: 'parte 2' }] });
+    expect(codeOf(await call('post', `/admin/payables/${third}/split`).send(halves(40)).expect(422))).toBe('FA388');
+    expect(codeOf(await call('post', `/admin/payables/${third}/split`, MANAGER).send(halves(50)).expect(403))).toBe('FA002');
+    const parts = ((await call('post', `/admin/payables/${third}/split`).send(halves(50)).expect(201)).body as Json).ids as string[];
+    expect(parts).toHaveLength(2);
+    expect(await rowOf(third)).toBeUndefined();
+    expect(await rowOf(parts[1])).toMatchObject({ amount: 40, due_date: dayOffset(36), number: 'PARTE 2', split_from: { amount: 90 } });
+
     expect(codeOf(await call('post', '/admin/payables/payments').send({ ids: [], paidOn: today, method: 'pix' }).expect(422))).toBe('FA659');
     const missing = '019a0000-0000-7000-8000-00000000ffff';
     expect((await call('post', '/admin/payables/payments').send({ ids: [first, missing], paidOn: today, method: 'pix' }).expect(200)).body)
