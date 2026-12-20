@@ -3874,7 +3874,10 @@ class PosController extends ChangeNotifier {
       // Decidido antes de limpar a venda: depende das formas de pagamento usadas.
       final receiptPrint = _receiptPrintMode;
       logger?.info('Venda concluída', fields: {'sale_code': draft.code, 'items': cart.lines.length});
-      final emailTo = cart.customer?.purchaseEmailTo;
+      // O cliente autorizou: a central manda a nota quando a Sefaz autorizar. Por WhatsApp, só se a
+      // filial envia e a nota saiu (autorizada ou em contingência); o final do telefone não vai ao log.
+      final emailTo = document == null ? null : cart.customer?.purchaseEmailTo;
+      final whatsappEnd = (document?.printable ?? false) && database.saleWhatsapp ? cart.customer?.whatsappPhoneEnd : null;
       cart.clear();
       _lockForNextSeller();
       paying = false;
@@ -3882,8 +3885,11 @@ class PosController extends ChangeNotifier {
           ? 'Venda ${draft.code} concluída. ${document!.isNfe ? 'NF-e' : 'NFC-e'} ${document.number} autorizada.'
           : 'Venda ${draft.code} concluída.';
       if (delivery != null) info = '$info Entrega a caminho do Flow.';
-      // O cliente autorizou: a central manda a nota por e-mail quando a Sefaz autorizar.
-      if (emailTo != null && document != null) info = '$info A nota vai por e-mail para $emailTo.';
+      final destinations = [
+        if (emailTo != null) 'por e-mail para $emailTo',
+        if (whatsappEnd != null) 'por WhatsApp para o final $whatsappEnd',
+      ];
+      if (destinations.isNotEmpty) info = '$info A nota vai ${destinations.join(' e ')}.';
       if (noticeCode != null) notice = ErrorDisplay.fromCode(noticeCode);
       onSaleSaved?.call();
       final danfe = document != null && document.isNfe && document.authorized ? document : null;

@@ -276,6 +276,7 @@ class SaleCustomer {
     this.credit,
     this.abcCurve,
     this.purchaseEmailTo,
+    this.whatsappPhoneEnd,
     this.phone,
     this.address,
   });
@@ -292,6 +293,7 @@ class SaleCustomer {
     credit: CreditAccount.fromJson(data['credit']),
     abcCurve: data['abc_curve'] as String?,
     purchaseEmailTo: data['purchase_email_to'] as String?,
+    whatsappPhoneEnd: data['whatsapp_phone_end'] as String?,
     phone: data['phone'] as String?,
     address: SaleCustomer.addressOf(data),
   );
@@ -329,6 +331,10 @@ class SaleCustomer {
 
   /// Para onde a nota vai por e-mail, mascarado (j***@gmail.com). Nulo: a compra não vai por e-mail.
   final String? purchaseEmailTo;
+
+  /// Final do telefone que recebe a nota por WhatsApp (só os últimos dígitos). Nulo: o cliente não
+  /// autorizou ou não tem telefone. A filial ainda precisa enviar (LocalDatabase.saleWhatsapp).
+  final String? whatsappPhoneEnd;
 
   /// Telefone e endereço do cadastro: preenchem a entrega.
   final String? phone;
