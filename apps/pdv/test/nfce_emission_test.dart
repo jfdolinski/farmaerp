@@ -84,6 +84,7 @@ Future<LocalDatabase> seeded(
   bool ibsCbs = false,
   int regime = 1,
   Map<String, dynamic>? responsible,
+  bool? saleWhatsapp,
   List<String> operatorPermissions = const ['sales.sell'],
 }) async {
   final database = LocalDatabase.inMemory();
@@ -102,6 +103,7 @@ Future<LocalDatabase> seeded(
         },
         'series': [{'id': seriesId, 'model': '65', 'series': 1, 'initial_number': 1, 'last_used_number': 41}],
         'last_sale_number': null,
+        'sale_whatsapp': ?saleWhatsapp,
         'fixed_seller_id': operatorId,
       }),
       PullItem(type: 'user', id: operatorId, data: {
@@ -152,6 +154,7 @@ void main() {
     bool ibsCbs = false,
     int regime = 1,
     Map<String, dynamic>? responsible,
+    bool? saleWhatsapp,
     bool simulate = false,
     Future<Map<String, dynamic>> Function(String documentId, String reason, String supervisorId)? cancelNfce,
     Future<void> Function()? syncNow,
@@ -169,6 +172,7 @@ void main() {
       ibsCbs: ibsCbs,
       regime: regime,
       responsible: responsible,
+      saleWhatsapp: saleWhatsapp,
       operatorPermissions: operatorPermissions,
     );
     addTearDown(database.close);
@@ -267,6 +271,61 @@ void main() {
     controller.cart.customer = const SaleCustomer(id: '019a0000-0000-7000-8000-0000000000c9', name: 'Joana Fictícia', code: 12);
     await sell('7890000000017');
     expect(controller.info, isNot(contains('e-mail')));
+  });
+
+  group('nota por WhatsApp', () {
+    const id = '019a0000-0000-7000-8000-0000000000c9';
+    const authorized = SaleCustomer(id: id, name: 'Joana Fictícia', code: 12, whatsappPhoneEnd: '4321');
+    Future<String> infoFor(SaleCustomer? customer) async {
+      controller.cart.customer = customer;
+      await sell('7890000000017');
+      return controller.info!;
+    }
+
+    test('filial envia e o cliente autorizou: o aviso diz só o final do telefone; com e-mail, uma frase só', () async {
+      await setUpPos(saleWhatsapp: true);
+      expect(await infoFor(authorized), endsWith('autorizada. A nota vai por WhatsApp para o final 4321.'));
+      expect(
+        await infoFor(const SaleCustomer(id: id, name: 'Joana Fictícia', code: 12, purchaseEmailTo: 'j***@gmail.com', whatsappPhoneEnd: '4321')),
+        endsWith('autorizada. A nota vai por e-mail para j***@gmail.com e por WhatsApp para o final 4321.'),
+      );
+    });
+
+    test('sem a autorização do cliente ou sem cliente: sem aviso', () async {
+      await setUpPos(saleWhatsapp: true);
+      expect(await infoFor(const SaleCustomer(id: id, name: 'Joana Fictícia', code: 12)), isNot(contains('A nota vai')));
+      expect(await infoFor(null), isNot(contains('A nota vai')));
+    });
+
+    test('filial desligada, ou central antiga sem o campo: sem aviso', () async {
+      await setUpPos(saleWhatsapp: false);
+      expect(await infoFor(authorized), isNot(contains('WhatsApp')));
+      await setUpPos();
+      expect(await infoFor(authorized), isNot(contains('WhatsApp')));
+    });
+
+    test('venda sem documento fiscal ou com a nota recusada: sem aviso', () async {
+      await setUpPos(saleWhatsapp: true, enabled: false);
+      expect(await infoFor(authorized), isNot(contains('WhatsApp')));
+      await setUpPos(saleWhatsapp: true);
+      sefazReply = () => response(status: '539', reason: 'Duplicidade de NF-e');
+      expect(await infoFor(authorized), isNot(contains('WhatsApp')));
+    });
+
+    test('nota em contingência: avisa (a central manda quando a Sefaz autorizar)', () async {
+      await setUpPos(saleWhatsapp: true);
+      sefazReply = () => throw const SocketException('sem rede');
+      expect(await infoFor(authorized), endsWith('A nota vai por WhatsApp para o final 4321.'));
+    });
+
+    test('o final do telefone desce com o cliente e fica guardado; central antiga não manda e fica vazio', () async {
+      await setUpPos();
+      const data = {'code': 12, 'person_type': 'individual', 'name': 'Joana Fictícia', 'document': '11144477735'};
+      database.saveCustomer(const PullItem(type: 'customer', id: id, data: {...data, 'whatsapp_phone_end': '4321'}));
+      expect(SaleCustomer.fromData(id, database.customerById(id)!).whatsappPhoneEnd, '4321');
+      database.saveCustomer(const PullItem(type: 'customer', id: id, data: data));
+      expect(SaleCustomer.fromData(id, database.customerById(id)!).whatsappPhoneEnd, isNull);
+    });
   });
 
   test('recusada: a venda conclui com a nota pendente e o aviso FA736; o comprovante não é fiscal', () async {
