@@ -18,8 +18,9 @@ import {
   points,
   presets,
 } from "./format";
+import { InsightsView, WhyView } from "./insights-view";
 import { PaceView } from "./pace-view";
-import { Dashboard, Extremes, FilterParam, FILTERS, Pace, Row, SellerRow } from "./types";
+import { Dashboard, Extremes, FilterParam, FILTERS, Insights, Pace, Row, SellerRow } from "./types";
 
 type Params = Record<string, string>;
 type Tone = "good" | "bad" | "flat";
@@ -387,7 +388,19 @@ function ExtremesCards({ current, previous }: { current: Extremes; previous: Ext
   );
 }
 
-export function DashboardView({ data, pace, params, today }: { data: Dashboard; pace: Pace | null; params: Params; today: string }) {
+export function DashboardView({
+  data,
+  pace,
+  insights,
+  params,
+  today,
+}: {
+  data: Dashboard;
+  pace: Pace | null;
+  insights: Insights | null;
+  params: Params;
+  today: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [now, setNow] = useState<number | null>(null);
@@ -488,6 +501,10 @@ export function DashboardView({ data, pace, params, today }: { data: Dashboard; 
           <input type="checkbox" checked={params.hora !== "0"} onChange={(event) => navigate({ hora: event.target.checked ? null : "0" })} />
           Até a mesma hora
         </label>
+        <label className={styles.toggle} title="Tira dos dois lados as filiais que ainda não vendiam no começo da comparação.">
+          <input type="checkbox" checked={data.same_stores.on} onChange={(event) => navigate({ lojas: event.target.checked ? "1" : null })} />
+          Mesmas lojas
+        </label>
         <label className={styles.toggle}>
           <input type="checkbox" checked={data.single} onChange={(event) => navigate({ um: event.target.checked ? "1" : null })} />
           Só vendas de 1 item
@@ -511,19 +528,20 @@ export function DashboardView({ data, pace, params, today }: { data: Dashboard; 
             </button>
           </span>
         ))}
-        {(active.length > 0 || data.single || data.origin) && (
+        {(active.length > 0 || data.single || data.origin || data.same_stores.on) && (
           <button
             type="button"
             className={styles.preset}
-            onClick={() => navigate(Object.fromEntries([...FILTERS.map(([p]) => [p, null]), ["um", null], ["origem", null]]))}
+            onClick={() => navigate(Object.fromEntries([...FILTERS.map(([p]) => [p, null]), ["um", null], ["origem", null], ["lojas", null]]))}
           >
             Limpar filtros
           </button>
         )}
       </div>
 
-      {(data.compare.mode !== data.compare.requested || data.notes.length > 0) && (
+      {(data.compare.mode !== data.compare.requested || data.notes.length > 0 || data.same_stores.excluded.length > 0) && (
         <p className={styles.hint}>
+          {data.same_stores.excluded.length > 0 && `Mesmas lojas: ${data.same_stores.excluded.join(", ")} ficou de fora por ser nova na comparação. `}
           {data.compare.mode !== data.compare.requested && "O mesmo dia útil vale para período dentro de um mês: este foi comparado pelo dia da semana. "}
           {data.notes.length > 0 &&
             `Dias fora do comum: ${data.notes
@@ -579,6 +597,8 @@ export function DashboardView({ data, pace, params, today }: { data: Dashboard; 
         )}
       </div>
 
+      {data.can_sales && data.drivers && <WhyView data={data} />}
+      {data.can_sales && insights && <InsightsView insights={insights} />}
       {data.can_sales && pace && <PaceView pace={pace} />}
       {data.can_sales && data.period.from !== data.period.to && <ExtremesCards current={data.extremes.current} previous={data.extremes.previous} />}
 

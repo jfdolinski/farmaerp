@@ -90,12 +90,14 @@ export class DashboardController {
     @Query('origin') origin?: string,
     @Query('compare') compare?: string,
     @Query('cut') cut?: string,
+    @Query('same_stores') sameStores?: string,
   ) {
     if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
       throw new AppError('FA005');
     }
     if (single !== undefined && single !== '' && single !== '1' && single !== '0') throw new AppError('FA005');
     if (cut !== undefined && cut !== '' && cut !== '1' && cut !== '0') throw new AppError('FA005');
+    if (sameStores !== undefined && sameStores !== '' && sameStores !== '1' && sameStores !== '0') throw new AppError('FA005');
     if (compare !== undefined && compare !== '' && !COMPARISONS.includes(compare)) throw new AppError('FA005');
     if ((manufacturer && !/^[co]:.{1,200}$/.test(manufacturer)) || (method && !/^[a-z_]{2,30}$/.test(method))) throw new AppError('FA005');
     const filters = {
@@ -107,6 +109,8 @@ export class DashboardController {
       // Com o que comparar (vazio: o período imediatamente anterior) e o corte "até a mesma hora".
       compare: compare || undefined,
       cut: cut === '1',
+      // Mesmas lojas: sem as filiais que ainda não vendiam no começo da comparação.
+      same_stores: sameStores === '1',
     };
     return this.database.withContext(async (client) => {
       const data = (await client.query<{ x: { tables?: { sellers?: { key: string | null; current: number }[] } } }>(
@@ -203,6 +207,34 @@ export class DashboardController {
       const { rows } = await client.query<{ id: string | null }>('SELECT app.set_sales_goal($1, $2::date, $3, $4) AS id', [branchId, `${body.month as string}-01`, sellerId, amount]);
       return { id: rows[0].id };
     });
+  }
+
+  /** Normal esperado (cada dia contra a mediana do mesmo dia da semana) e recordes das filiais. */
+  @Get('insights')
+  insights(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('branch') branch?: string,
+    @Query('seller') seller?: string,
+    @Query('category') category?: string,
+    @Query('manufacturer') manufacturer?: string,
+    @Query('product') product?: string,
+    @Query('method') method?: string,
+    @Query('single') single?: string,
+    @Query('origin') origin?: string,
+  ) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    if (single !== undefined && single !== '' && single !== '1' && single !== '0') throw new AppError('FA005');
+    if ((manufacturer && !/^[co]:.{1,200}$/.test(manufacturer)) || (method && !/^[a-z_]{2,30}$/.test(method))) throw new AppError('FA005');
+    const filters = {
+      branch: optionalUuid(branch), seller: optionalUuid(seller), category: optionalUuid(category), product: optionalUuid(product),
+      manufacturer: manufacturer || undefined, method: method || undefined, single: single === '1', origin: optionalOrigin(origin),
+    };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_insights($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
   }
 
   /** Ritmo do dia (hoje sobre a faixa dos dias iguais) e projeção de fechamento do dia e do mês. */

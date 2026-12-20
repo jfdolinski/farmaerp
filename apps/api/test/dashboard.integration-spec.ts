@@ -71,6 +71,18 @@ describe('painel contra o banco real', () => {
     expect(pace.hours).toHaveLength(24);
     expect(pace.month).toMatchObject({ projection: expect.any(Number), days_left: expect.any(Number) });
     expect(((await get('/admin/dashboard/pace?origin=todas').expect(422)).body as Json).code).toBe('FA005');
+    // Por que mudou e mesmas lojas.
+    expect(body).toHaveProperty('drivers');
+    expect(body.same_stores).toEqual({ on: false, excluded: [] });
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&same_stores=1').expect(200)).body as Json).same_stores.on).toBe(true);
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&same_stores=sim').expect(422)).body as Json).code).toBe('FA005');
+    // Normal esperado e recordes.
+    const insights = (await get('/admin/dashboard/insights?from=2026-11-01&to=2026-11-30').expect(200)).body as Json;
+    expect(insights.normal).toMatchObject({ days: expect.any(Number), revenue: expect.any(Object), sales: expect.any(Object), avg_ticket: expect.any(Object) });
+    expect(insights.normal.daily).toHaveLength(30);
+    expect(insights.records).toMatchObject({ today: expect.any(Number), this_week: expect.any(Number) });
+    expect(((await get('/admin/dashboard/insights?from=2026-11-30&to=2026-11-01').expect(422)).body as Json).code).toBe('FA620');
+    expect(((await get('/admin/dashboard/insights?from=2026-11-01').expect(422)).body as Json).code).toBe('FA005');
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
     // Cada vendedor vem com a meta do período (vazia sem meta) e o % atingido.
     for (const row of body.tables.sellers as Json[]) expect(row).toHaveProperty('goal');
