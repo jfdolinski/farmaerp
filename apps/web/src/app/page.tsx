@@ -11,7 +11,7 @@ import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, comparison, todayInBrazil } from "./painel/format";
-import { CustomersDashboard, Dashboard, FILTERS, FinanceDashboard, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
+import { CustomersDashboard, Dashboard, FILTERS, Pace, FinanceDashboard, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · Suri" };
@@ -95,9 +95,22 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
   const { compare, cut } = comparison(params);
   query.set("compare", compare);
   if (cut) query.set("cut", "1");
-  const result = await apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 });
+  // Ritmo do dia e projeção: só quando o período chega até hoje.
+  const paceQuery = new URLSearchParams();
+  for (const key of ["branch", "seller", "origin"]) {
+    const value = query.get(key);
+    if (value) paceQuery.set(key, value);
+  }
+  const [result, pace] = await Promise.all([
+    apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 }),
+    query.get("to") === today ? apiFetch<Pace>(`/admin/dashboard/pace?${paceQuery.toString()}`, { timeoutMs: 30_000 }) : null,
+  ]);
   if (!result.ok) redirectIfNeeded(result.error, "/");
-  return result.ok ? <DashboardView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
+  return result.ok ? (
+    <DashboardView data={result.data} pace={pace?.ok ? pace.data : null} params={params} today={today} />
+  ) : (
+    <ErrorNotice error={result.error} />
+  );
 }
 
 /** Estoque: só filial, categoria, fabricante e produto valem. */
