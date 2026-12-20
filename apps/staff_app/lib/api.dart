@@ -141,6 +141,10 @@ abstract class StaffApi {
   /// Minha escala: os dias publicados da pessoa nos próximos 28 dias (days) e o dia de hoje (today).
   Future<Map<String, dynamic>> mySchedule(String token);
 
+  /// Alertas de vendas abaixo do normal para o horário, dos últimos 7 dias (alerts), nas filiais em
+  /// que a pessoa vê as vendas, e o dia de hoje (today).
+  Future<Map<String, dynamic>> mySalesAlerts(String token);
+
   /// Tarefas da pessoa: as abertas dos perfis dela (open), as finalizadas nos últimos dias (done) e
   /// os pontos do mês (month).
   Future<Map<String, dynamic>> myTasks(String token);
@@ -411,6 +415,9 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<Map<String, dynamic>> mySchedule(String token) => _map('/schedule/mine?days=28', token: token);
+
+  @override
+  Future<Map<String, dynamic>> mySalesAlerts(String token) => _map('/sales-alerts/mine', token: token);
 
   @override
   Future<Map<String, dynamic>> myTasks(String token) => _map('/tasks/mine', token: token);

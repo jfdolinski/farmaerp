@@ -11,6 +11,7 @@ import 'location.dart';
 import 'media.dart';
 import 'push.dart';
 import 'releases.dart';
+import 'sales_alerts.dart';
 import 'scanner.dart';
 import 'schedule.dart';
 import 'screens.dart';
@@ -649,6 +650,7 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
       pushRelease => ReleasesScreen(controller: controller),
       pushTask => TasksScreen(controller: controller),
       pushSchedule => ScheduleScreen(controller: controller),
+      pushSalesAlert when controller.user?.can('sales.view') ?? false => SalesAlertsScreen(controller: controller),
       _ => null,
     };
     if (screen != null && controller.activeCall == null) {

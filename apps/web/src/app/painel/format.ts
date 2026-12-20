@@ -75,6 +75,7 @@ export const COMPARISONS = [
   ["semana", "weekday", "Mesmo dia da semana"],
   ["anterior", "previous", "Período anterior"],
   ["util", "business_day", "Mesmo dia útil do mês"],
+  ["dia", "month_day", "Mesmo dia do mês"],
   ["ano", "year", "Ano passado"],
 ] as const;
 

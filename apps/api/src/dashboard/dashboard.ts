@@ -46,6 +46,10 @@ export class DashboardRefreshService implements OnApplicationBootstrap, OnModule
       await runWithContext({ traceId: uuidv7() }, () =>
         this.database.withContext((client) => client.query('SELECT app.refresh_dashboard()'), { worker: 'dashboard' }),
       );
+      // Com os dados em dia: filial vendendo abaixo do normal para o horário ganha um alerta (e o aviso no celular).
+      await runWithContext({ traceId: uuidv7() }, () =>
+        this.database.withContext((client) => client.query('SELECT app.check_sales_alerts()'), { worker: 'dashboard' }),
+      );
       return true;
     } catch (error) {
       this.logger.pino.error({ context: 'DashboardRefreshService', err: error }, 'falha ao atualizar o painel');
@@ -59,8 +63,8 @@ export class DashboardRefreshService implements OnApplicationBootstrap, OnModule
 
 const optionalUuid = (value?: string) => (value ? requireUuid(value) : undefined);
 
-/** Com o que o painel compara: período anterior, mesmo dia da semana, mesmo dia útil do mês ou ano passado. */
-const COMPARISONS = ['previous', 'weekday', 'business_day', 'year'];
+/** Com o que o painel compara: período anterior, mesmo dia da semana, mesmo dia útil do mês, mesmo dia do mês ou ano passado. */
+const COMPARISONS = ['previous', 'weekday', 'business_day', 'month_day', 'year'];
 
 /** Painel da retaguarda: vendas e compras do período, com os filtros e o período anterior. Regras e permissões no banco. */
 /** Origem das vendas, compras e devoluções: do sistema ou das notas importadas (vazio: todas). */
@@ -237,6 +241,15 @@ export class DashboardController {
     );
   }
 
+  /** Calendário da farmácia: os dias do mês e os dias úteis que costumam vender mais ou menos. */
+  @Get('calendar')
+  calendar(@Query('branch') branch?: string, @Query('seller') seller?: string, @Query('origin') origin?: string) {
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller), origin: optionalOrigin(origin) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_calendar($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
   /** Ritmo do dia (hoje sobre a faixa dos dias iguais) e projeção de fechamento do dia e do mês. */
   @Get('pace')
   pace(@Query('branch') branch?: string, @Query('seller') seller?: string, @Query('origin') origin?: string) {
@@ -262,5 +275,17 @@ export class DashboardController {
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.dashboard_hours($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
     );
+  }
+}
+
+/** Alertas de vendas abaixo do normal (últimos 7 dias) nas filiais em que a pessoa vê as vendas: app da equipe e painel. */
+@Controller('sales-alerts')
+@UseGuards(SessionGuard)
+export class SalesAlertsController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get('mine')
+  mine() {
+    return this.database.withContext(async (client) => (await client.query<{ x: unknown }>('SELECT app.my_sales_alerts() AS x')).rows[0].x);
   }
 }

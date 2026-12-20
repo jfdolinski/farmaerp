@@ -9,6 +9,7 @@ import 'errors.dart';
 import 'format.dart';
 import 'receiving.dart';
 import 'releases.dart';
+import 'sales_alerts.dart';
 import 'support.dart';
 
 /// Marca no alto das telas de entrada.
@@ -482,6 +483,16 @@ class HomeScreen extends StatelessWidget {
               'Seus horários, folgas e o almoço de cada dia.',
               ScheduleScreen(controller: controller),
             ),
+            if (user.can('sales.view')) ...[
+              const SizedBox(height: 12),
+              shortcut(
+                'home-sales-alerts',
+                Icons.trending_down,
+                'Alertas de vendas',
+                'Filiais vendendo abaixo do normal para o horário.',
+                SalesAlertsScreen(controller: controller),
+              ),
+            ],
             if (user.can('purchases.receive')) ...[
               const SizedBox(height: 12),
               shortcut(

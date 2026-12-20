@@ -303,3 +303,19 @@ export interface HoursDashboard {
   cells: { weekday: number; hour: number; revenue: number; sales: number }[];
   weekdays: Record<string, number> | null;
 }
+
+/** Calendário da farmácia (app.dashboard_calendar): índice 1 é um dia comum; 1,3 vende 30% a mais. */
+export interface Calendar {
+  from: string;
+  to: string;
+  days: { day: number; index: number | null; samples: number; status: "strong" | "weak" | "normal" | null }[];
+  /** Dias com venda, numerados dentro do mês (até o décimo). */
+  business_days: { number: number; index: number; samples: number; status: "strong" | "weak" | "normal" | null }[];
+  next_strong: { date: string; day: number; index: number } | null;
+}
+
+/** Alertas de vendas abaixo do normal para o horário, dos últimos 7 dias (app.my_sales_alerts). */
+export interface SalesAlerts {
+  today: string;
+  alerts: { id: string; branch_id: string; branch: string; day: string; hour: number; so_far: number; expected: number; pct: number }[];
+}
