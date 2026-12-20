@@ -8,6 +8,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
 import { challengeMessage, pairingProofMessage } from './../src/terminals/terminal-crypto.js';
+import { integrationClient, openTransactionsDone } from './open-transactions.js';
 
 const ADMIN_EMAIL = 'admin@farmaerp.test';
 const MANAGER_EMAIL = 'gerente@farmaerp.test';
@@ -48,6 +49,7 @@ describe('descida para o PDV contra o banco real', () => {
   let terminalId: string;
   let token: string;
   let ip: string;
+  const database = integrationClient();
 
   const server = () => app.getHttpServer();
   const admin = (method: 'get' | 'post', path: string) =>
@@ -60,8 +62,9 @@ describe('descida para o PDV contra o banco real', () => {
       .set('Accept-Encoding', 'gzip')
       .send(body);
 
-  /** A janela inteira, pacote por pacote. */
+  /** A janela inteira, pacote por pacote, depois de terminar o que segura o cursor. */
   async function pullAll(cursor: string | null) {
+    await openTransactionsDone(database);
     const items: Json[] = [];
     let page = (await pull({ cursor }).expect(200)).body as Json;
     const until = page.until as string;
@@ -82,6 +85,7 @@ describe('descida para o PDV contra o banco real', () => {
     app = moduleFixture.createNestApplication();
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
     await app.init();
+    await database.connect();
     ip = `10.${randomInt(255)}.${randomInt(255)}.${randomInt(255)}`;
 
     for (const email of [ADMIN_EMAIL, MANAGER_EMAIL, OPERATOR_EMAIL]) {
@@ -110,6 +114,7 @@ describe('descida para o PDV contra o banco real', () => {
   });
 
   afterAll(async () => {
+    await database.end();
     await app.close();
   });
 
@@ -146,6 +151,33 @@ describe('descida para o PDV contra o banco real', () => {
 
     await admin('post', `/products/${DIPIRONA}/prices`).send({ branchId: BRANCH_CENTRO, price: null }).expect(201);
     expect((await pullAll(step.until)).find('product', DIPIRONA)?.data).toMatchObject({ price: 12.9 });
+  });
+
+  it('transação aberta no servidor segura o cursor: a mudança fica para a descida seguinte, sem se perder', async () => {
+    const { until } = await pullAll(null);
+    // Como um autoanalyze no meio do teste: uma transação que não tem nada com o PDV.
+    const other = integrationClient();
+    await other.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT pg_current_xact_id()');
+      await admin('post', `/products/${DIPIRONA}/prices`)
+        .send({ branchId: BRANCH_CENTRO, price: 11.4, reason: 'Teste do cursor' }).expect(201);
+      const held = (await pull({ cursor: until }).expect(200)).body as Json;
+      expect(held.items).toEqual([]);
+
+      let released = false;
+      const step = pullAll(held.until as string).then((result) => ({ ...result, released }));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      released = true;
+      await other.query('ROLLBACK');
+      const { find, released: waited } = await step;
+      expect(waited).toBe(true);
+      expect(find('product', DIPIRONA)?.data).toMatchObject({ price: 11.4 });
+    } finally {
+      await other.end();
+      await admin('post', `/products/${DIPIRONA}/prices`).send({ branchId: BRANCH_CENTRO, price: null }).expect(201);
+    }
   });
 
   it('subida: aplica, não duplica e transforma o recusado em conflito visível', async () => {
