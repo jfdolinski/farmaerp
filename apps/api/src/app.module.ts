@@ -96,7 +96,7 @@ import { SaleMailService } from './mail/sale-mail.service.js';
 import { SignupMailService } from './mail/signup-mail.service.js';
 import { MailAccountController } from './mail/mail-account.js';
 import { CommissionsController } from './commissions/commissions.controller.js';
-import { DashboardController, DashboardRefreshService } from './dashboard/dashboard.js';
+import { DashboardController, DashboardRefreshService, SalesAlertsController } from './dashboard/dashboard.js';
 import { PdvHabitsRefreshService } from './terminals/pdv-habits.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { AttendanceController, StaffAttendanceController } from './staff/attendance.controller.js';
@@ -193,6 +193,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PurchaseCorrectionController,
     CommissionsController,
     DashboardController,
+    SalesAlertsController,
     SalesTargetsController,
     AttendanceController,
     StaffAttendanceController,

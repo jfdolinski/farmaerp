@@ -24,6 +24,7 @@ test("comparação do endereço: sem escolha, mesmo dia da semana até a mesma h
   assert.deepEqual(comparison({}), { compare: "weekday", cut: true });
   assert.deepEqual(comparison({ comp: "util", hora: "0" }), { compare: "business_day", cut: false });
   assert.deepEqual(comparison({ comp: "ano" }), { compare: "year", cut: true });
+  assert.deepEqual(comparison({ comp: "dia" }), { compare: "month_day", cut: true });
   assert.deepEqual(comparison({ comp: "anterior" }), { compare: "previous", cut: true });
   assert.deepEqual(comparison({ comp: "outra" }), { compare: "weekday", cut: true });
 });

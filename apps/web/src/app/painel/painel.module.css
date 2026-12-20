@@ -591,3 +591,57 @@
   justify-content: space-between;
   gap: 12px;
 }
+
+.alertBox {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.alertBox strong {
+  color: var(--danger);
+}
+
+.alertBox ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.calendarDays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.calendarDay {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendarDay[data-tone="good"] {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+  font-weight: 600;
+}
+
+.calendarDay[data-tone="bad"] {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.calendarDay[data-tone="none"] {
+  opacity: 0.5;
+}

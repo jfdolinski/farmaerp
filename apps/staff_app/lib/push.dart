@@ -9,6 +9,7 @@ const pushRelease = 'release_request';
 const pushCall = 'support_call';
 const pushTask = 'task';
 const pushSchedule = 'schedule';
+const pushSalesAlert = 'sales_alert';
 
 /// Aviso com o app fechado. O aviso leva só o tipo (nunca o conteúdo); ao tocar, o app abre a tela.
 abstract class PushService {

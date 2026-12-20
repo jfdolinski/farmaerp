@@ -1,7 +1,7 @@
 import { createSign } from 'node:crypto';
 
-/** Tipos de aviso que o banco põe na fila: mensagem do suporte, pedido de liberação, chamada do suporte, nova tarefa e escala publicada. */
-export type PushKind = 'support_message' | 'release_request' | 'support_call' | 'task' | 'schedule';
+/** Tipos de aviso que o banco põe na fila: mensagem do suporte, pedido de liberação, chamada do suporte, nova tarefa, escala publicada e vendas abaixo do normal. */
+export type PushKind = 'support_message' | 'release_request' | 'support_call' | 'task' | 'schedule' | 'sales_alert';
 /**
  * Resultado de um envio: entregue ao serviço de mensagens; endereço que não vale mais (o aparelho
  * sai de uso); tentar depois (serviço fora, limite, credencial); ou recusado sem culpa do aparelho.
@@ -25,6 +25,7 @@ const TEXTS: Record<PushKind, { title: string; body: string }> = {
   support_call: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },
   task: { title: 'Tarefas', body: 'Nova tarefa para você.' },
   schedule: { title: 'Escala', body: 'Sua escala foi publicada. Toque para ver.' },
+  sales_alert: { title: 'Vendas', body: 'Vendas abaixo do normal para o horário. Toque para ver.' },
 };
 
 /**
