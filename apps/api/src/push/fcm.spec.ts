@@ -61,6 +61,10 @@ describe('aviso enviado', () => {
     expect(fcmMessage('endereco', 'schedule').message).toMatchObject({
       notification: { title: 'Escala', body: 'Sua escala foi publicada. Toque para ver.' }, data: { kind: 'schedule' },
     });
+    // O alerta de vendas não leva valor nem nome de filial.
+    expect(fcmMessage('endereco', 'sales_alert').message).toMatchObject({
+      notification: { title: 'Vendas', body: 'Vendas abaixo do normal para o horário. Toque para ver.' }, data: { kind: 'sales_alert' },
+    });
     expect(fcmMessage('endereco', 'support_call')).toEqual({
       message: {
         token: 'endereco', notification: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },

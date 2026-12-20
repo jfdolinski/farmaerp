@@ -424,6 +424,7 @@
       "purchase_correction_email_id_uuid_v7_check",
       "supplier_correction_id_uuid_v7_check",
       "dashboard_refresh_id_uuid_v7_check",
+      "sales_alert_id_uuid_v7_check",
       "branch_mail_account_id_uuid_v7_check",
       "branch_mail_event_id_uuid_v7_check",
       "product_import_price_mark_id_uuid_v7_check",
@@ -4882,6 +4883,9 @@
     "retryable": true,
     "dbConstraints": [
       "dashboard_refresh_duration_check",
+      "sales_alert_hour_check",
+      "sales_alert_so_far_check",
+      "sales_alert_expected_check",
       "dashboard_stock_day_manufacturer_check",
       "dashboard_stock_day_products_check",
       "dashboard_stock_day_rupture_check",

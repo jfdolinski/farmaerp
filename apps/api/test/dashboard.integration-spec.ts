@@ -83,6 +83,13 @@ describe('painel contra o banco real', () => {
     expect(insights.records).toMatchObject({ today: expect.any(Number), this_week: expect.any(Number) });
     expect(((await get('/admin/dashboard/insights?from=2026-11-30&to=2026-11-01').expect(422)).body as Json).code).toBe('FA620');
     expect(((await get('/admin/dashboard/insights?from=2026-11-01').expect(422)).body as Json).code).toBe('FA005');
+    // Mesmo dia do mês, calendário da farmácia e alertas de vendas abaixo do normal (a rotina do painel verifica a cada atualização).
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=month_day').expect(200)).body as Json).previous).toEqual({ from: '2026-10-01', to: '2026-10-30' });
+    const calendar = (await get('/admin/dashboard/calendar').expect(200)).body as Json;
+    expect(calendar.days).toHaveLength(31);
+    expect(calendar).toMatchObject({ from: expect.any(String), to: expect.any(String), business_days: expect.any(Array) });
+    expect(((await get('/admin/dashboard/calendar?branch=x').expect(422)).body as Json).code).toBe('FA005');
+    expect((await get('/sales-alerts/mine').expect(200)).body).toMatchObject({ today: expect.any(String), alerts: expect.any(Array) });
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
     // Cada vendedor vem com a meta do período (vazia sem meta) e o % atingido.
     for (const row of body.tables.sellers as Json[]) expect(row).toHaveProperty('goal');

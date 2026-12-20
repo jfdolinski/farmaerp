@@ -405,6 +405,12 @@ class FakeApi implements StaffApi {
   @override
   Future<Map<String, dynamic>> mySchedule(String token) async => scheduleError == null ? scheduleData : _fail(scheduleError!);
 
+  Map<String, dynamic> salesAlertsData = {'today': '2026-12-14', 'alerts': []};
+  Object? salesAlertsError;
+
+  @override
+  Future<Map<String, dynamic>> mySalesAlerts(String token) async => salesAlertsError == null ? salesAlertsData : _fail(salesAlertsError!);
+
   @override
   Future<Map<String, dynamic>> myTasks(String token) async => tasksError == null ? tasksData : _fail(tasksError!);
 
