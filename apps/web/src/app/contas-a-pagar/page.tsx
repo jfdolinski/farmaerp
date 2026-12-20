@@ -52,7 +52,7 @@ async function PayablesContent({ searchParams }: { searchParams: SearchParams })
 }
 
 async function PayablesData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
-  if (!can(user, "purchases.view") && !can(user, "payables.pay") && !can(user, "payables.edit") && !can(user, "expenses.view") && !can(user, "expenses.manage")) {
+  if (!can(user, "purchases.view") && !can(user, "payables.pay") && !can(user, "payables.edit") && !can(user, "payables.delete") && !can(user, "expenses.view") && !can(user, "expenses.manage")) {
     return (
       <>
         <h1>Contas a pagar</h1>
@@ -119,9 +119,9 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
     <>
       <h1>Contas a pagar</h1>
       <p className={styles.hint}>
-        Títulos das notas de entrada lançadas e das despesas. Clique numa célula para alterar (vencimento, número, valor, desconto,
-        acréscimo e taxa de boleto); toda mudança fica no histórico do título. Marque os títulos na primeira coluna para dar baixa em
-        vários de uma vez.
+        Títulos das notas de entrada lançadas e das despesas. Clique numa célula para alterar vencimento, número e valor; desconto,
+        acréscimo e taxa de boleto são digitados direto na linha. Toda mudança fica no histórico do título. Marque os títulos na
+        primeira coluna para dar baixa ou excluir vários de uma vez.
       </p>
       <nav className={styles.inline} aria-label="Situação">
         {STATUS_FILTERS.map(([id, label]) => (

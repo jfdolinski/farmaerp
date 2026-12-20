@@ -1252,6 +1252,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Espere a mensagem sair ou cancele-a em Administração › WhatsApp.',
     retryable: false,
   ),
+  'FA380': ErrorCatalogEntry(
+    code: 'FA380',
+    message: 'Este título já tem baixa e não pode ser excluído.',
+    action: 'Estorne a baixa antes, se for o caso. Título pago fica no histórico.',
+    retryable: false,
+  ),
+  'FA381': ErrorCatalogEntry(
+    code: 'FA381',
+    message: 'Título de despesa não é excluído pelo contas a pagar.',
+    action: 'As parcelas precisam somar o valor da despesa: cancele a despesa em Financeiro, Despesas.',
+    retryable: false,
+  ),
+  'FA382': ErrorCatalogEntry(
+    code: 'FA382',
+    message: 'Informe o motivo da exclusão do título.',
+    action: 'Escreva o motivo, com pelo menos 5 letras. Ele fica no histórico.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

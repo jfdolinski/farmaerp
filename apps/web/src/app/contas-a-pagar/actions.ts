@@ -42,17 +42,11 @@ export async function payTitle(_previous: PayableState, form: FormData): Promise
   return { done: "Baixa registrada." };
 }
 
-/** Desconto, acréscimo e taxa de boleto do título (só sem baixa), com o motivo opcional. */
-export async function adjustTitle(_previous: PayableState, form: FormData): Promise<PayableState> {
-  const id = String(form.get("id") ?? "");
+/** Desconto, acréscimo e taxa de boleto do título (só sem baixa), por quem dá baixa ou lança a origem: vão os três valores. */
+export async function adjustFields(id: string, values: { discount: string; surcharge: string; bankFee: string }): Promise<PayableState> {
   const result = await apiFetch(`/admin/payables/${encodeURIComponent(id)}/adjustments`, {
     method: "POST",
-    body: {
-      discount: amountOf(form.get("discount")) ?? null,
-      surcharge: amountOf(form.get("surcharge")) ?? null,
-      bankFee: amountOf(form.get("bankFee")) ?? null,
-      reason: String(form.get("reason") ?? "").trim() || null,
-    },
+    body: { discount: values.discount || null, surcharge: values.surcharge || null, bankFee: values.bankFee || null, reason: null },
   });
   if (!result.ok) return failure(result.error);
   refresh();
@@ -111,4 +105,24 @@ export async function payTitles(ids: string[], data: { paidOn: string; method: s
   refresh();
   const total = result.data.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return { done: result.data.paid === 1 ? `1 título baixado: ${total}.` : `${result.data.paid} títulos baixados: ${total}.` };
+}
+
+/** Exclusão dos títulos marcados, com o motivo. Com algum recusado, nenhum é excluído. */
+export async function deleteTitles(ids: string[], reason: string): Promise<BatchState> {
+  const result = await apiFetch<{ deleted: number; total: number; failed: { id: string; code: string }[] }>("/admin/payables/delete", {
+    method: "POST",
+    body: { ids, reason: reason.trim() },
+  });
+  if (!result.ok) return failure(result.error);
+  if (result.data.failed.length > 0) {
+    return {
+      failed: result.data.failed.map(({ id, code }) => {
+        const entry = getError(code);
+        return { id, code, message: entry.message, action: entry.action };
+      }),
+    };
+  }
+  refresh();
+  const total = result.data.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return { done: result.data.deleted === 1 ? `1 título excluído: ${total}.` : `${result.data.deleted} títulos excluídos: ${total}.` };
 }

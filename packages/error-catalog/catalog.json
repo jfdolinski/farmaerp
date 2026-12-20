@@ -7918,5 +7918,32 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA380": {
+    "message": "Este título já tem baixa e não pode ser excluído.",
+    "action": "Estorne a baixa antes, se for o caso. Título pago fica no histórico.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA381": {
+    "message": "Título de despesa não é excluído pelo contas a pagar.",
+    "action": "As parcelas precisam somar o valor da despesa: cancele a despesa em Financeiro, Despesas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA382": {
+    "message": "Informe o motivo da exclusão do título.",
+    "action": "Escreva o motivo, com pelo menos 5 letras. Ele fica no histórico.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_payable_removal_reason_check",
+      "purchase_payable_removal_check"
+    ]
   }
 }
