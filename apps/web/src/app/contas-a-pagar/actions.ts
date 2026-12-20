@@ -126,3 +126,33 @@ export async function deleteTitles(ids: string[], reason: string): Promise<Batch
   const total = result.data.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return { done: result.data.deleted === 1 ? `1 título excluído: ${total}.` : `${result.data.deleted} títulos excluídos: ${total}.` };
 }
+
+/** Mescla os títulos marcados num boleto só (mesmo fornecedor e mesma filial). */
+export async function mergeTitles(ids: string[], data: { dueDate: string; number: string }): Promise<PayableState> {
+  const result = await apiFetch<{ id: string }>("/admin/payables/merge", {
+    method: "POST",
+    body: { ids, dueDate: data.dueDate || null, number: data.number.trim() || null },
+  });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: `${ids.length} títulos mesclados em um boleto.` };
+}
+
+/** Desfaz a mescla: os títulos originais voltam. */
+export async function unmergeTitle(id: string): Promise<PayableState> {
+  const result = await apiFetch<{ restored: number }>(`/admin/payables/${encodeURIComponent(id)}/unmerge`, { method: "POST", body: {} });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: `Mescla desfeita: ${result.data.restored} títulos voltaram.` };
+}
+
+/** Divide o título em partes que somam o valor dele (os valores já no formato da API). */
+export async function splitTitle(id: string, parts: { amount: string; dueDate: string; number: string }[]): Promise<PayableState> {
+  const result = await apiFetch<{ ids: string[] }>(`/admin/payables/${encodeURIComponent(id)}/split`, {
+    method: "POST",
+    body: { parts: parts.map((part) => ({ amount: part.amount, dueDate: part.dueDate, number: part.number.trim() || null })) },
+  });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: `Título dividido em ${result.data.ids.length} partes.` };
+}
