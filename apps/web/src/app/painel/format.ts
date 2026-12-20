@@ -51,17 +51,37 @@ export function addDays(iso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Atalhos de período a partir de hoje. */
+/** Atalhos de período a partir de hoje. A semana vai de segunda a domingo. */
 export function presets(today: string): { id: string; label: string; from: string; to: string }[] {
   const first = `${today.slice(0, 8)}01`;
   const lastMonthEnd = addDays(first, -1);
+  const yesterday = addDays(today, -1);
+  // Domingo da semana passada: hoje menos o dia da semana (segunda = 1 ... domingo = 7).
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay() || 7;
+  const lastWeekEnd = addDays(today, -weekday);
   return [
     { id: "hoje", label: "Hoje", from: today, to: today },
+    { id: "ontem", label: "Ontem", from: yesterday, to: yesterday },
     { id: "7d", label: "7 dias", from: addDays(today, -6), to: today },
+    { id: "semana-passada", label: "Semana passada", from: addDays(lastWeekEnd, -6), to: lastWeekEnd },
     { id: "30d", label: "30 dias", from: addDays(today, -29), to: today },
     { id: "mes", label: "Este mês", from: first, to: today },
     { id: "mes-passado", label: "Mês passado", from: `${lastMonthEnd.slice(0, 8)}01`, to: lastMonthEnd },
   ];
+}
+
+/** Com o que o painel compara: valor do endereço (?comp=), o que a API usa e o nome na tela. */
+export const COMPARISONS = [
+  ["semana", "weekday", "Mesmo dia da semana"],
+  ["anterior", "previous", "Período anterior"],
+  ["util", "business_day", "Mesmo dia útil do mês"],
+  ["ano", "year", "Ano passado"],
+] as const;
+
+/** A comparação do endereço; sem escolha vale o mesmo dia da semana, até a mesma hora. */
+export function comparison(params: Record<string, string>): { compare: string; cut: boolean } {
+  const found = COMPARISONS.find(([param]) => param === params.comp);
+  return { compare: (found ?? COMPARISONS[0])[1], cut: params.hora !== "0" };
 }
 
 /** "há 5 minutos", "há 2 horas". */

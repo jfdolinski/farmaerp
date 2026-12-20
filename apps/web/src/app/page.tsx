@@ -10,7 +10,7 @@ import { FinanceView } from "./painel/finance-view";
 import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
-import { addDays, todayInBrazil } from "./painel/format";
+import { addDays, comparison, todayInBrazil } from "./painel/format";
 import { CustomersDashboard, Dashboard, FILTERS, FinanceDashboard, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
@@ -91,6 +91,10 @@ async function HomeData({ searchParams, user }: { searchParams: SearchParams; us
 const ORIGINS: Record<string, "system" | "import" | undefined> = { sistema: "system", importadas: "import" };
 
 async function SalesTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
+  // Com o que comparar e o corte "até a mesma hora" (só esta aba usa).
+  const { compare, cut } = comparison(params);
+  query.set("compare", compare);
+  if (cut) query.set("cut", "1");
   const result = await apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 });
   if (!result.ok) redirectIfNeeded(result.error, "/");
   return result.ok ? <DashboardView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;

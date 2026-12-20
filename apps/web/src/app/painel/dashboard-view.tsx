@@ -8,6 +8,7 @@ import {
   brl,
   change,
   compactBrl,
+  COMPARISONS,
   dayMonth,
   decimal,
   fullDate,
@@ -329,11 +330,29 @@ function SellerTable({
   );
 }
 
+/** Período escolhido à mão (de, até). */
+function DatesForm({ period, onPick }: { period: { from: string; to: string }; onPick: (from: string, to: string) => void }) {
+  const [from, setFrom] = useState(period.from);
+  const [to, setTo] = useState(period.to);
+  return (
+    <form
+      className={styles.dates}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onPick(from, to);
+      }}
+    >
+      <input type="date" aria-label="De" value={from} max={to} onChange={(event) => setFrom(event.target.value)} />
+      até
+      <input type="date" aria-label="Até" value={to} min={from} onChange={(event) => setTo(event.target.value)} />
+      <button type="submit">Ver</button>
+    </form>
+  );
+}
+
 export function DashboardView({ data, params, today }: { data: Dashboard; params: Params; today: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [from, setFrom] = useState(data.period.from);
-  const [to, setTo] = useState(data.period.to);
   const [now, setNow] = useState<number | null>(null);
   const initialSort = (params.ordem ?? "single_pct:desc").split(":");
   const [sort, setSort] = useState<{ by: SellerSort; desc: boolean }>({
@@ -401,27 +420,37 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
             </button>
           ))}
         </div>
-        <form
-          className={styles.dates}
-          onSubmit={(event) => {
-            event.preventDefault();
-            navigate({ de: from, ate: to });
-          }}
-        >
-          <input type="date" aria-label="De" value={from} max={to} onChange={(event) => setFrom(event.target.value)} />
-          até
-          <input type="date" aria-label="Até" value={to} min={from} onChange={(event) => setTo(event.target.value)} />
-          <button type="submit">Ver</button>
-        </form>
+        {/* A chave refaz os campos quando o período muda por um atalho. */}
+        <DatesForm key={`${data.period.from}:${data.period.to}`} period={data.period} onPick={(from, to) => navigate({ de: from, ate: to })} />
         <div className={styles.compare}>
-          {fullDate(data.period.from)} a {fullDate(data.period.to)}, comparado com {fullDate(data.previous.from)} a{" "}
-          {fullDate(data.previous.to)}
+          {fullDate(data.period.from)} a {fullDate(data.period.to)},{" "}
+          {data.previous.from && data.previous.to
+            ? `comparado com ${fullDate(data.previous.from)}${data.previous.to === data.previous.from ? "" : ` a ${fullDate(data.previous.to)}`}`
+            : "sem dia para comparar"}
+          {data.compare.cut && data.compare.cut_day ? ` (${dayMonth(data.compare.cut_day)} só até as ${data.compare.cut})` : ""}
           <br />
           Dados atualizados {now === null ? "" : ago(data.refreshed_at, now)} (a cada 15 minutos)
         </div>
       </div>
 
       <div className={styles.chips}>
+        <label className={styles.toggle}>
+          Comparar com
+          <select
+            value={COMPARISONS.find(([, api]) => api === data.compare.requested)?.[0] ?? COMPARISONS[0][0]}
+            onChange={(event) => navigate({ comp: event.target.value === COMPARISONS[0][0] ? null : event.target.value })}
+          >
+            {COMPARISONS.map(([param, , name]) => (
+              <option key={param} value={param}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.toggle} title="Quando o período termina hoje, o dia de comparação de hoje entra só até a hora da última atualização.">
+          <input type="checkbox" checked={params.hora !== "0"} onChange={(event) => navigate({ hora: event.target.checked ? null : "0" })} />
+          Até a mesma hora
+        </label>
         <label className={styles.toggle}>
           <input type="checkbox" checked={data.single} onChange={(event) => navigate({ um: event.target.checked ? "1" : null })} />
           Só vendas de 1 item
@@ -455,6 +484,17 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
           </button>
         )}
       </div>
+
+      {(data.compare.mode !== data.compare.requested || data.notes.length > 0) && (
+        <p className={styles.hint}>
+          {data.compare.mode !== data.compare.requested && "O mesmo dia útil vale para período dentro de um mês: este foi comparado pelo dia da semana. "}
+          {data.notes.length > 0 &&
+            `Dias fora do comum: ${data.notes
+              .slice(0, 6)
+              .map((note) => `${dayMonth(note.day)} ${note.label}${note.previous ? " (na comparação)" : ""}`)
+              .join(", ")}${data.notes.length > 6 ? ` e mais ${data.notes.length - 6}` : ""}.`}
+        </p>
+      )}
 
       <div className={styles.cards}>
         {data.can_sales && (
@@ -519,7 +559,7 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
           <section className={styles.block}>
             <div className={styles.blockHead}>
               <h2>Compras por dia</h2>
-              <p className={styles.hint}>Barra clara: o dia correspondente do período anterior.</p>
+              <p className={styles.hint}>Barra clara: o dia correspondente da comparação.</p>
             </div>
             <BarChart label="Compras por dia, período e anterior" points={daily.map((d) => ({ day: d.day, current: d.purchases, previous: d.previous_purchases }))} />
           </section>

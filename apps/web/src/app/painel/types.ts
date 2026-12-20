@@ -45,7 +45,12 @@ export interface SingleSale {
 
 export interface Dashboard {
   period: { from: string; to: string };
-  previous: { from: string; to: string };
+  /** Vazio quando nenhum dia do período tem com o que comparar. */
+  previous: { from: string | null; to: string | null };
+  /** O que foi pedido, o que valeu e, com o corte "até a mesma hora", a hora e o dia cortado. */
+  compare: { requested: string; mode: string; cut: string | null; cut_day: string | null };
+  /** Feriados e dias fechados da filial, no período e na comparação. */
+  notes: { day: string; label: string; previous: boolean }[];
   refreshed_at: string | null;
   single: boolean;
   /** Origem filtrada: do sistema, das notas importadas ou todas (null). */
@@ -66,7 +71,7 @@ export interface Dashboard {
     returns: Pair;
     canceled: Pair & { current_value: number; previous_value: number };
   };
-  daily: { day: string; previous_day: string; revenue: number; previous_revenue: number; purchases: number; previous_purchases: number }[];
+  daily: { day: string; previous_day: string | null; revenue: number; previous_revenue: number; purchases: number; previous_purchases: number }[];
   single_sales: SingleSale[] | null;
   tables: {
     products: Row[];
