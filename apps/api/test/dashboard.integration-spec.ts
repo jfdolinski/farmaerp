@@ -63,6 +63,14 @@ describe('painel contra o banco real', () => {
     expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=business_day').expect(200)).body as Json).compare.mode).toBe('business_day');
     expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=melhor').expect(422)).body as Json).code).toBe('FA005');
     expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&cut=sim').expect(422)).body as Json).code).toBe('FA005');
+    // Melhor, pior e dia típico do período e da comparação.
+    expect(body.extremes).toMatchObject({ current: { days: expect.any(Number) }, previous: { days: expect.any(Number) } });
+    // Ritmo do dia e projeção de fechamento.
+    const pace = (await get('/admin/dashboard/pace').expect(200)).body as Json;
+    expect(pace).toMatchObject({ today: expect.any(String), now: expect.stringMatching(/^\d\d:\d\d$/), samples: expect.any(Number), so_far: expect.any(Number) });
+    expect(pace.hours).toHaveLength(24);
+    expect(pace.month).toMatchObject({ projection: expect.any(Number), days_left: expect.any(Number) });
+    expect(((await get('/admin/dashboard/pace?origin=todas').expect(422)).body as Json).code).toBe('FA005');
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
     // Cada vendedor vem com a meta do período (vazia sem meta) e o % atingido.
     for (const row of body.tables.sellers as Json[]) expect(row).toHaveProperty('goal');

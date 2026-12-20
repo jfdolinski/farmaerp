@@ -71,6 +71,7 @@ export interface Dashboard {
     returns: Pair;
     canceled: Pair & { current_value: number; previous_value: number };
   };
+  extremes: { current: Extremes; previous: Extremes | null };
   daily: { day: string; previous_day: string | null; revenue: number; previous_revenue: number; purchases: number; previous_purchases: number }[];
   single_sales: SingleSale[] | null;
   tables: {
@@ -81,6 +82,40 @@ export interface Dashboard {
     branches: Row[];
     payments: Row[];
     suppliers: Row[];
+  };
+}
+
+/** Melhor dia, pior e dia típico (mediana) entre os dias com venda. */
+export interface Extremes {
+  days: number;
+  best: { day: string; revenue: number } | null;
+  worst: { day: string; revenue: number } | null;
+  typical: number | null;
+}
+
+/** Ritmo do dia e projeção de fechamento (app.dashboard_pace). */
+export interface Pace {
+  today: string;
+  /** Hora da última atualização dos dados: até onde vai o dia de hoje. */
+  now: string;
+  /** Quantos dias iguais (mesmo dia da semana, últimas 8 semanas) entraram na conta. */
+  samples: number;
+  so_far: number;
+  expected: number | null;
+  ahead: number | null;
+  typical_day: number | null;
+  hours: { hour: number; today: number | null; low: number | null; median: number | null; high: number | null }[];
+  day: { projection: number; low: number; high: number } | null;
+  month: {
+    month: string;
+    so_far: number;
+    days_left: number;
+    projection: number;
+    low: number;
+    high: number;
+    goal: number | null;
+    goal_pct: number | null;
+    goal_status: "above" | "near" | "below" | null;
   };
 }
 
