@@ -38,6 +38,9 @@ void main() {
     if (!open) return;
     final shortcut = find.byKey(const Key('home-sales-alerts'));
     await tester.scrollUntilVisible(shortcut, 200, scrollable: find.byType(Scrollable).first);
+    // O atalho pode parar rente à borda da tela: traz para dentro antes de tocar.
+    await tester.ensureVisible(shortcut);
+    await tester.pumpAndSettle();
     await tester.tap(shortcut);
     await tester.pumpAndSettle();
   }
