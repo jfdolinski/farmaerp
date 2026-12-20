@@ -85,6 +85,23 @@ export class PayablesController {
   }
 
   /**
+   * Exclusão lógica de títulos em aberto (permissão payables.delete): ids e reason. Ou todos, ou nenhum:
+   * com algum recusado a resposta traz deleted 0 e a lista failed (id e código do erro de cada um).
+   */
+  @Post('delete')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async deleteMany(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    if (!Array.isArray(body.ids) || body.ids.length === 0 || body.ids.length > 200) throw new AppError('FA361');
+    const ids = body.ids.map((id) => requireUuid(id));
+    if (typeof body.reason !== 'string' || body.reason.trim().length < 5 || body.reason.length > 300) throw new AppError('FA382');
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.delete_payables($1::uuid[], $2) AS x', [ids, body.reason])).rows[0].x,
+    );
+  }
+
+  /**
    * Edição na linha (permissão payables.edit): só o que vier muda. dueDate, number, amount, discount,
    * surcharge, bankFee e reason (obrigatório para mudar o valor de título de nota).
    */

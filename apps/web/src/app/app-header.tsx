@@ -95,7 +95,7 @@ function menu(user: CurrentUser): NavGroup[] {
       label: "Financeiro",
       links: [
         any("expenses.view", "expenses.manage") && { href: "/despesas", label: "Despesas" },
-        any("purchases.view", "payables.pay", "payables.edit", "expenses.view", "expenses.manage") && { href: "/contas-a-pagar", label: "Contas a pagar" },
+        any("purchases.view", "payables.pay", "payables.edit", "payables.delete", "expenses.view", "expenses.manage") && { href: "/contas-a-pagar", label: "Contas a pagar" },
         any("expenses.view", "expenses.manage") && { href: "/faturas-por-email", label: "Faturas por e-mail" },
         any("expenses.view", "expenses.manage") && { href: "/creditos-tributarios", label: "Créditos tributários" },
         can(user, "expenses.configure") && { href: "/despesas-programadas", label: "Despesas programadas" },

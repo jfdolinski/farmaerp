@@ -276,6 +276,13 @@ describe('despesas contra o banco real', () => {
     expect(codeOf(await call('get', '/admin/payables?origin=outra').expect(422))).toBe('FA005');
     expect(codeOf(await call('get', '/admin/payables?suppliers=abc').expect(422))).toBe('FA005');
 
+    // Exclusão: pede títulos e motivo; título de despesa não sai por aqui (cancela-se a despesa).
+    expect(codeOf(await call('post', '/admin/payables/delete').send({ ids: [], reason: 'Lançado em dobro' }).expect(422))).toBe('FA361');
+    expect(codeOf(await call('post', '/admin/payables/delete').send({ ids: [first], reason: 'abc' }).expect(422))).toBe('FA382');
+    expect((await call('post', '/admin/payables/delete').send({ ids: [first], reason: 'Lançado em dobro' }).expect(200)).body)
+      .toEqual({ deleted: 0, total: 0, failed: [{ id: first, code: 'FA381' }] });
+    expect(await rowOf(first)).toMatchObject({ status: 'open', can_delete: false });
+
     // Baixa de vários: um recusado, nenhum baixado; todos válidos, todos baixados pelo saldo.
     expect(codeOf(await call('post', '/admin/payables/payments').send({ ids: [], paidOn: today, method: 'pix' }).expect(422))).toBe('FA659');
     const missing = '019a0000-0000-7000-8000-00000000ffff';

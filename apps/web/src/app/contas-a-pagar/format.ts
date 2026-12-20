@@ -52,6 +52,8 @@ export interface PayableRow {
   can_adjust: boolean;
   /** Pode editar na linha (permissão "Alterar títulos a pagar"). */
   can_edit: boolean;
+  /** Pode excluir (em aberto, sem baixa, de nota de compra, com a permissão "Excluir títulos a pagar"). */
+  can_delete: boolean;
   expense_type_id: string | null;
   payments: PayablePayment[];
   adjustments: PayableAdjustment[];
