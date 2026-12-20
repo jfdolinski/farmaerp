@@ -205,6 +205,15 @@ export class DashboardController {
     });
   }
 
+  /** Ritmo do dia (hoje sobre a faixa dos dias iguais) e projeção de fechamento do dia e do mês. */
+  @Get('pace')
+  pace(@Query('branch') branch?: string, @Query('seller') seller?: string, @Query('origin') origin?: string) {
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller), origin: optionalOrigin(origin) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_pace($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
   /** Mapa de horários: faturamento e vendas por dia da semana e hora. */
   @Get('hours')
   hours(

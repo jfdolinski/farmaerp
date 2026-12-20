@@ -238,6 +238,16 @@
   fill: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 
+/* O gráfico do ritmo ocupa a largura toda do painel: limitado para não crescer demais. */
+.paceChart {
+  max-width: 760px;
+}
+
+/* Faixa dos dias iguais no ritmo do dia. */
+.band {
+  fill: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+
 .bar {
   fill: var(--brand);
 }

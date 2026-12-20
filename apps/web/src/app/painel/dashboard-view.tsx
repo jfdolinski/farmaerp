@@ -18,7 +18,8 @@ import {
   points,
   presets,
 } from "./format";
-import { Dashboard, FilterParam, FILTERS, Row, SellerRow } from "./types";
+import { PaceView } from "./pace-view";
+import { Dashboard, Extremes, FilterParam, FILTERS, Pace, Row, SellerRow } from "./types";
 
 type Params = Record<string, string>;
 type Tone = "good" | "bad" | "flat";
@@ -350,7 +351,43 @@ function DatesForm({ period, onPick }: { period: { from: string; to: string }; o
   );
 }
 
-export function DashboardView({ data, params, today }: { data: Dashboard; params: Params; today: string }) {
+/** Melhor com melhor: o melhor dia, o típico e o pior do período ao lado dos da comparação. */
+function ExtremesCards({ current, previous }: { current: Extremes; previous: Extremes | null }) {
+  const day = (point: { day: string; revenue: number } | null | undefined) => (point ? `${brl(point.revenue)} (${dayMonth(point.day)})` : "—");
+  return (
+    <section className={styles.block}>
+      <div className={styles.blockHead}>
+        <h2>Melhor com melhor</h2>
+        <p className={styles.hint}>Entre os dias com venda; o dia de hoje, pela metade, não conta para o pior nem para o típico.</p>
+      </div>
+      <div className={styles.cards}>
+        <Card
+          label="Melhor dia"
+          value={brl(current.best?.revenue)}
+          extra={current.best ? fullDate(current.best.day) : undefined}
+          previous={day(previous?.best)}
+          delta={<Delta value={change(current.best?.revenue, previous?.best?.revenue)} />}
+        />
+        <Card
+          label="Dia típico"
+          value={brl(current.typical)}
+          extra={`mediana de ${integer(current.days)} ${current.days === 1 ? "dia" : "dias"} com venda`}
+          previous={brl(previous?.typical)}
+          delta={<Delta value={change(current.typical, previous?.typical)} />}
+        />
+        <Card
+          label="Pior dia"
+          value={brl(current.worst?.revenue)}
+          extra={current.worst ? fullDate(current.worst.day) : undefined}
+          previous={day(previous?.worst)}
+          delta={<Delta value={change(current.worst?.revenue, previous?.worst?.revenue)} />}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function DashboardView({ data, pace, params, today }: { data: Dashboard; pace: Pace | null; params: Params; today: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [now, setNow] = useState<number | null>(null);
@@ -541,6 +578,9 @@ export function DashboardView({ data, params, today }: { data: Dashboard; params
           />
         )}
       </div>
+
+      {data.can_sales && pace && <PaceView pace={pace} />}
+      {data.can_sales && data.period.from !== data.period.to && <ExtremesCards current={data.extremes.current} previous={data.extremes.previous} />}
 
       <div className={styles.grid}>
         {data.can_sales && (
