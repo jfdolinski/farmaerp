@@ -59,6 +59,9 @@ export class DashboardRefreshService implements OnApplicationBootstrap, OnModule
 
 const optionalUuid = (value?: string) => (value ? requireUuid(value) : undefined);
 
+/** Com o que o painel compara: período anterior, mesmo dia da semana, mesmo dia útil do mês ou ano passado. */
+const COMPARISONS = ['previous', 'weekday', 'business_day', 'year'];
+
 /** Painel da retaguarda: vendas e compras do período, com os filtros e o período anterior. Regras e permissões no banco. */
 /** Origem das vendas, compras e devoluções: do sistema ou das notas importadas (vazio: todas). */
 function optionalOrigin(value?: string): 'system' | 'import' | undefined {
@@ -85,11 +88,15 @@ export class DashboardController {
     @Query('method') method?: string,
     @Query('single') single?: string,
     @Query('origin') origin?: string,
+    @Query('compare') compare?: string,
+    @Query('cut') cut?: string,
   ) {
     if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
       throw new AppError('FA005');
     }
     if (single !== undefined && single !== '' && single !== '1' && single !== '0') throw new AppError('FA005');
+    if (cut !== undefined && cut !== '' && cut !== '1' && cut !== '0') throw new AppError('FA005');
+    if (compare !== undefined && compare !== '' && !COMPARISONS.includes(compare)) throw new AppError('FA005');
     if ((manufacturer && !/^[co]:.{1,200}$/.test(manufacturer)) || (method && !/^[a-z_]{2,30}$/.test(method))) throw new AppError('FA005');
     const filters = {
       branch: optionalUuid(branch), seller: optionalUuid(seller), category: optionalUuid(category), product: optionalUuid(product),
@@ -97,6 +104,9 @@ export class DashboardController {
       // Só as vendas de um item (um produto, em qualquer quantidade).
       single: single === '1',
       origin: optionalOrigin(origin),
+      // Com o que comparar (vazio: o período imediatamente anterior) e o corte "até a mesma hora".
+      compare: compare || undefined,
+      cut: cut === '1',
     };
     return this.database.withContext(async (client) => {
       const data = (await client.query<{ x: { tables?: { sellers?: { key: string | null; current: number }[] } } }>(

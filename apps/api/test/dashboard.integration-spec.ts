@@ -55,6 +55,14 @@ describe('painel contra o banco real', () => {
       expect(((await get(`/admin/dashboard${path}?from=2026-11-01&to=2026-11-30&origin=todas`).expect(422)).body as Json).code).toBe('FA005');
       await get(`/admin/dashboard${path}?from=2026-11-01&to=2026-11-30&origin=system`).expect(200);
     }
+    // Com o que comparar: sem escolher, o período anterior; novembro de 2026 com o mesmo dia da semana anda 35 dias.
+    expect(body.compare).toEqual({ requested: 'previous', mode: 'previous', cut: null, cut_day: null });
+    const weekday = (await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=weekday&cut=1').expect(200)).body as Json;
+    expect(weekday).toMatchObject({ previous: { from: '2026-09-27', to: '2026-10-26' }, compare: { requested: 'weekday', mode: 'weekday' }, notes: expect.any(Array) });
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=year').expect(200)).body as Json).previous).toEqual({ from: '2025-11-02', to: '2025-12-01' });
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=business_day').expect(200)).body as Json).compare.mode).toBe('business_day');
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&compare=melhor').expect(422)).body as Json).code).toBe('FA005');
+    expect(((await get('/admin/dashboard?from=2026-11-01&to=2026-11-30&cut=sim').expect(422)).body as Json).code).toBe('FA005');
     expect(Object.keys(body.tables).sort()).toEqual(['branches', 'categories', 'manufacturers', 'payments', 'products', 'sellers', 'suppliers']);
     // Cada vendedor vem com a meta do período (vazia sem meta) e o % atingido.
     for (const row of body.tables.sellers as Json[]) expect(row).toHaveProperty('goal');
