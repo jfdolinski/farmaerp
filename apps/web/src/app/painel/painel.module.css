@@ -484,3 +484,110 @@
     transition: width 0.4s ease;
   }
 }
+
+/* ---- Normal esperado e por que mudou ---- */
+
+.signal {
+  font-weight: 600;
+}
+
+.signal[data-tone="good"] {
+  color: var(--success);
+}
+
+.signal[data-tone="warn"] {
+  color: var(--warning, #a15c00);
+}
+
+.signal[data-tone="bad"] {
+  color: var(--danger);
+}
+
+/* Um quadrado por dia do período, com a cor do sinal. */
+.signalDays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 12px;
+}
+
+.signalDay {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.signalDay[data-tone="good"] {
+  background: var(--success);
+}
+
+.signalDay[data-tone="warn"] {
+  background: var(--warning, #d98a00);
+}
+
+.signalDay[data-tone="bad"] {
+  background: var(--danger);
+}
+
+.drivers {
+  display: grid;
+  gap: 8px;
+  max-width: 760px;
+}
+
+.driver {
+  display: grid;
+  grid-template-columns: 170px 1fr 120px;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.driver > :last-child {
+  text-align: right;
+}
+
+.driverTrack {
+  position: relative;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(to right, transparent calc(50% - 0.5px), var(--border) calc(50% - 0.5px), var(--border) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+
+.driverBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+}
+
+.driverBar[data-tone="good"] {
+  background: var(--success);
+}
+
+.driverBar[data-tone="bad"] {
+  background: var(--danger);
+}
+
+.moverGroups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.moverList {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.moverList li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
