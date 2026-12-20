@@ -7,34 +7,39 @@ import { ErrorNotice } from "../error-notice";
 import cards from "../notas/entrada.module.css";
 import { DataTable, type DataTableColumn } from "../shell/data-table";
 import styles from "../terminais/page.module.css";
-import { type BatchState, editTitle, type PayableState, payTitles, type TitlePatch } from "./actions";
+import { adjustFields, type BatchState, deleteTitles, editTitle, type PayableState, payTitles, type TitlePatch } from "./actions";
 import { amountText } from "./due-ranges";
 import { brl, dateText, METHOD_LABELS, type PayableRow, type PayableTotals, STATUS_LABELS } from "./format";
 import own from "./sheet.module.css";
-import { AdjustForm, AdjustmentList, EditList, PayForm, PaymentList } from "./ui";
+import { AdjustmentList, EditList, PayForm, PaymentList } from "./ui";
 
 const money = (value: number) => value.toFixed(2).replace(".", ",");
 const titleName = (row: PayableRow) => `título ${row.number ?? row.line} de ${row.supplier_name}`;
-const canSelect = (row: PayableRow) => row.can_pay && row.status !== "paid";
+const canPay = (row: PayableRow) => row.can_pay && row.status !== "paid";
+/** Marca-se o que dá para baixar ou excluir. */
+const canSelect = (row: PayableRow) => canPay(row) || row.can_delete;
 
 /**
  * Célula editável: clique (ou Enter) abre o campo; Enter ou sair do campo grava, Esc desiste. O
- * erro da gravação aparece embaixo do campo, que continua aberto.
+ * erro da gravação aparece embaixo do campo, que continua aberto. Com `always`, o campo fica sempre
+ * à vista (desconto, acréscimo e taxa de boleto), sem o clique para abrir.
  */
 function EditCell({
   label,
   shown,
   initial,
   kind,
+  always = false,
   onSave,
 }: {
   label: string;
   shown: ReactNode;
   initial: string;
   kind: "date" | "text" | "money";
+  always?: boolean;
   onSave: (value: string) => Promise<PayableState>;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(always);
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<ApiError | null>(null);
   // Valor que a gravação recusou: sair do campo não tenta de novo com o mesmo.
@@ -42,7 +47,8 @@ function EditCell({
   const [pending, start] = useTransition();
   const same = (text: string) => (kind === "money" ? amountText(text) === amountText(initial) || Number(amountText(text)) === Number(amountText(initial)) : text.trim() === initial);
   const close = () => {
-    setEditing(false);
+    setEditing(always);
+    if (always) setValue(initial);
     setError(null);
     setRefused(null);
   };
@@ -83,7 +89,8 @@ function EditCell({
         inputMode={kind === "money" ? "decimal" : undefined}
         maxLength={kind === "text" ? 60 : undefined}
         aria-label={label}
-        autoFocus
+        autoFocus={!always}
+        placeholder={always ? "0,00" : undefined}
         disabled={pending}
         value={value}
         onChange={(event) => setValue(event.target.value)}
@@ -251,6 +258,80 @@ function BatchDialog({ rows, today, onClose, onDone }: { rows: PayableRow[]; tod
   );
 }
 
+/** Exclusão dos títulos marcados, com o motivo. */
+function DeleteDialog({ rows, onClose, onDone }: { rows: PayableRow[]; onClose: () => void; onDone: (notice: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [state, setState] = useState<BatchState>({});
+  const [pending, start] = useTransition();
+  const total = rows.reduce((sum, row) => sum + row.balance, 0);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={cards.dialog}
+      aria-labelledby="excluir-varios"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialog.current) dialog.current?.close();
+      }}
+    >
+      <form
+        className={cards.dialogBody}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          start(async () => {
+            const result = await deleteTitles(
+              rows.map((row) => row.id),
+              String(form.get("reason") ?? ""),
+            );
+            if (result.done) onDone(result.done);
+            else setState(result);
+          });
+        }}
+      >
+        <h2 id="excluir-varios">Excluir os selecionados</h2>
+        <p>
+          <strong>
+            {rows.length} {rows.length === 1 ? "título" : "títulos"}
+          </strong>
+          , {brl(total)} no total. Eles saem do contas a pagar e das somas; a ligação com a nota de entrada e o motivo ficam guardados.
+        </p>
+        <label>
+          Motivo
+          <input name="reason" required minLength={5} maxLength={300} />
+        </label>
+        {state.error && <ErrorNotice error={state.error} />}
+        {state.failed && (
+          <div role="alert">
+            <p className={styles.warning}>Nenhum título foi excluído. Resolva os títulos abaixo (ou desmarque) e tente de novo:</p>
+            <ul className={own.failed}>
+              {state.failed.map((item) => {
+                const row = rows.find((candidate) => candidate.id === item.id);
+                return (
+                  <li key={item.id}>
+                    {row ? `${titleName(row)}, vencimento ${dateText(row.due_date)}` : "Título"}: {item.message} {item.action} (código {item.code})
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        <div className={cards.dialogActions}>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={pending}>
+            {pending ? "Excluindo..." : "Excluir"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 export interface SheetLinks {
   overdue: string;
   today: string;
@@ -279,23 +360,34 @@ export function PayableSheet({
 }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [batch, setBatch] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [amountOf, setAmountOf] = useState<PayableRow | null>(null);
   const [notice, setNotice] = useState("");
   // Só vale o que continua na lista e ainda pode ser baixado (a lista muda depois de uma baixa).
   const pickedRows = useMemo(() => rows.filter((row) => picked.has(row.id) && canSelect(row)), [rows, picked]);
   const selected = useMemo(() => new Set(pickedRows.map((row) => row.id)), [pickedRows]);
   const pickedTotal = pickedRows.reduce((sum, row) => sum + row.balance, 0);
+  const payRows = useMemo(() => pickedRows.filter(canPay), [pickedRows]);
+  const deleteRows = useMemo(() => pickedRows.filter((row) => row.can_delete), [pickedRows]);
 
   const columns = useMemo<DataTableColumn<PayableRow>[]>(() => {
     const save = (row: PayableRow, patch: (value: string) => TitlePatch) => (value: string) => editTitle(row.id, patch(value));
+    // Desconto, acréscimo e taxa de boleto: campo sempre à vista, para quem altera o título ou só ajusta.
     const moneyCell = (row: PayableRow, field: "discount" | "surcharge" | "bankFee", label: string, value: number) =>
-      row.can_edit && row.paid === 0 && row.status === "open" ? (
+      (row.can_edit || row.can_adjust) && row.paid === 0 && row.status === "open" ? (
         <EditCell
+          key={`${row.id}:${field}:${value}`}
           label={`${label} do ${titleName(row)}`}
           kind="money"
-          initial={money(value)}
-          shown={value > 0 ? brl(value) : "—"}
-          onSave={save(row, (text) => ({ [field]: amountText(text) }))}
+          always
+          initial={value > 0 ? money(value) : ""}
+          shown={null}
+          onSave={(text) => {
+            const typed = text.trim() === "" ? "0" : amountText(text);
+            if (row.can_edit) return editTitle(row.id, { [field]: typed });
+            const current = { discount: String(row.discount), surcharge: String(row.surcharge), bankFee: String(row.bank_fee) };
+            return adjustFields(row.id, { ...current, [field]: typed });
+          }}
         />
       ) : value > 0 ? (
         brl(value)
@@ -426,16 +518,15 @@ export function PayableSheet({
         render: (row) => (
           <>
             <details>
-              <summary>{row.payments.length > 0 ? `Baixas (${row.payments.length})` : canSelect(row) ? "Dar baixa" : "Baixas"}</summary>
+              <summary>{row.payments.length > 0 ? `Baixas (${row.payments.length})` : canPay(row) ? "Dar baixa" : "Baixas"}</summary>
               <PaymentList row={row} />
-              {canSelect(row) && <PayForm row={row} today={today} />}
+              {canPay(row) && <PayForm row={row} today={today} />}
             </details>
-            {(row.can_adjust || row.adjustments.length > 0 || row.edits.length > 0) && (
+            {row.adjustments.length + row.edits.length > 0 && (
               <details>
-                <summary>{row.adjustments.length + row.edits.length > 0 ? `Alterações (${row.adjustments.length + row.edits.length})` : "Ajustar"}</summary>
+                <summary>Alterações ({row.adjustments.length + row.edits.length})</summary>
                 <EditList row={row} />
                 <AdjustmentList row={row} />
-                {row.can_adjust && <AdjustForm row={row} />}
               </details>
             )}
           </>
@@ -477,11 +568,22 @@ export function PayableSheet({
       {amountOf && <AmountDialog key={amountOf.id} row={amountOf} onClose={() => setAmountOf(null)} />}
       {batch && (
         <BatchDialog
-          rows={pickedRows}
+          rows={payRows}
           today={today}
           onClose={() => setBatch(false)}
           onDone={(text) => {
             setBatch(false);
+            setPicked(new Set());
+            setNotice(text);
+          }}
+        />
+      )}
+      {removing && (
+        <DeleteDialog
+          rows={deleteRows}
+          onClose={() => setRemoving(false)}
+          onDone={(text) => {
+            setRemoving(false);
             setPicked(new Set());
             setNotice(text);
           }}
@@ -500,17 +602,34 @@ export function PayableSheet({
         selection={{ selected, onChange: setPicked, canSelect, label: titleName }}
         actions={
           rows.some(canSelect) ? (
-            <button
-              type="button"
-              disabled={pickedRows.length === 0}
-              title={pickedRows.length === 0 ? "Marque os títulos na primeira coluna." : undefined}
-              onClick={() => {
-                setNotice("");
-                setBatch(true);
-              }}
-            >
-              Dar baixa nos selecionados{pickedRows.length > 0 && ` (${pickedRows.length})`}
-            </button>
+            <>
+              {rows.some(canPay) && (
+                <button
+                  type="button"
+                  disabled={payRows.length === 0}
+                  title={payRows.length === 0 ? "Marque os títulos na primeira coluna." : undefined}
+                  onClick={() => {
+                    setNotice("");
+                    setBatch(true);
+                  }}
+                >
+                  Dar baixa nos selecionados{payRows.length > 0 && ` (${payRows.length})`}
+                </button>
+              )}
+              {rows.some((row) => row.can_delete) && (
+                <button
+                  type="button"
+                  disabled={deleteRows.length === 0}
+                  title={deleteRows.length === 0 ? "Marque títulos em aberto, sem baixa, de nota de compra." : undefined}
+                  onClick={() => {
+                    setNotice("");
+                    setRemoving(true);
+                  }}
+                >
+                  Excluir selecionados{deleteRows.length > 0 && ` (${deleteRows.length})`}
+                </button>
+              )}
+            </>
           ) : undefined
         }
       />

@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { adjustTitle, type PayableState, payTitle, reversePayment } from "./actions";
+import { type PayableState, payTitle, reversePayment } from "./actions";
 import { adjustmentsText, brl, dateText, METHOD_LABELS, PayablePayment, PayableRow } from "./format";
 import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
 
@@ -50,7 +50,7 @@ export function PayForm({ row, today }: { row: PayableRow; today: string }) {
       </div>
       <p className={styles.hint}>
         Baixa parcial deixa o saldo em aberto. O valor pago é o valor do título mais os juros, menos o desconto na baixa. Desconto,
-        acréscimo e taxa de boleto do próprio título ficam em Ajustar, antes da primeira baixa.
+        acréscimo e taxa de boleto do próprio título ficam nas colunas da própria linha, antes da primeira baixa.
       </p>
       {state.error && <ErrorNotice error={state.error} />}
       {state.done && !pending && <p className={styles.success}>{state.done}</p>}
@@ -111,44 +111,6 @@ export function PaymentList({ row }: { row: PayableRow }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-const amountInput = (value: number) => (value > 0 ? value.toFixed(2).replace(".", ",") : "");
-
-/** Desconto, acréscimo e taxa de boleto do título, enquanto ele não tem baixa; o motivo é opcional. */
-export function AdjustForm({ row }: { row: PayableRow }) {
-  const [state, action, pending] = useActionState<PayableState, FormData>(adjustTitle, {});
-  return (
-    <form action={action} className={styles.stack}>
-      <input type="hidden" name="id" value={row.id} />
-      <div className={styles.inline}>
-        <label>
-          Desconto
-          <input name="discount" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} defaultValue={amountInput(row.discount)} />
-        </label>
-        <label>
-          Acréscimo
-          <input name="surcharge" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} defaultValue={amountInput(row.surcharge)} />
-        </label>
-        <label>
-          Taxa de boleto
-          <input name="bankFee" inputMode="decimal" onBlur={formatDecimalOnBlur(MONEY)} placeholder="0,00" size={8} defaultValue={amountInput(row.bank_fee)} />
-        </label>
-        <label>
-          Motivo (opcional)
-          <input name="reason" maxLength={300} size={24} />
-        </label>
-        <button type="submit" disabled={pending}>
-          {pending ? "Gravando..." : "Gravar ajuste"}
-        </button>
-      </div>
-      <p className={styles.hint}>
-        A pagar = valor do título ({brl(row.amount)}) − desconto + acréscimo + taxa de boleto. Depois da primeira baixa o título não muda mais.
-      </p>
-      {state.error && <ErrorNotice error={state.error} />}
-      {state.done && !pending && <p className={styles.success}>{state.done}</p>}
-    </form>
   );
 }
 
