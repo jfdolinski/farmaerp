@@ -63,6 +63,18 @@ function alertText(alert: SessionDetail["alerts"][number]): string {
       ? `Devolução ${alert.detail.return_code} abatida no crediário acima do que o cliente devia: ${brl(alert.detail.excess as number)} a devolver de outra forma`
       : `Recebimento do crediário de ${brl(alert.detail.amount as number)} acima do que o cliente devia: ${brl(alert.detail.excess as number)} a mais`;
   }
+  if (alert.kind === "credit_receipt_release") {
+    const actions: Record<string, string> = {
+      "credit.waive_charges": "Multa e juros retirados",
+      "credit.discount": "Desconto",
+      "credit.rounding": "Arredondamento",
+    };
+    const reason = alert.detail.action === "credit.waive_charges" ? "sem a permissão" : "acima do limite de quem recebeu";
+    return `${actions[alert.detail.action as string] ?? "Abatimento"} de ${brl(alert.detail.amount as number)} no recebimento do crediário ${reason}, sem liberação válida`;
+  }
+  if (alert.kind === "credit_receipt_balance") {
+    return `Recebimento do crediário de ${brl(alert.detail.amount as number)}: o caixa cobrou sobre ${brl(alert.detail.expected as number)}, mas a conta já estava em ${brl(alert.detail.due as number)}`;
+  }
   if (alert.kind === "withdrawal_above_limit") {
     const limit = alert.detail.operator_limit as number;
     return alert.detail.released_by

@@ -28,6 +28,9 @@ export const ACTIONS: Record<string, string> = {
   "purchases.cost": "Custo da nota de compra",
   "sales.discount": "Desconto na venda",
   "cash.withdrawal": "Sangria do caixa",
+  "credit.discount": "Desconto no recebimento do crediário",
+  "credit.rounding": "Arredondamento no recebimento do crediário",
+  "credit.waive_charges": "Multa e juros retirados do crediário",
 };
 
 const amount = (row: ReleaseRow, value: string | null) => {
@@ -39,7 +42,9 @@ const amount = (row: ReleaseRow, value: string | null) => {
 const limitText = (row: ReleaseRow) =>
   row.action === "purchases.cost"
     ? `custo médio ${amount(row, row.requester_limit)}`
-    : `limite de quem pediu ${amount(row, row.requester_limit)}, de quem liberou ${amount(row, row.releaser_limit)}`;
+    : row.action === "credit.waive_charges"
+      ? "quem pediu não tem a permissão"
+      : `limite de quem pediu ${amount(row, row.requester_limit)}, de quem liberou ${amount(row, row.releaser_limit)}`;
 
 const COLUMNS: DataTableColumn<ReleaseRow>[] = [
   dateColumn("created_at", "Quando", (row) => row.created_at, dateTimeText),

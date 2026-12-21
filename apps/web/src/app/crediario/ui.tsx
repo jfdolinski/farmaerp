@@ -208,6 +208,8 @@ export interface Policy {
   max_installments: number;
   limit_factor: number;
   block_after_days: number;
+  /** Pagamento parcial: quanto da parcela precisa ser pago para o vencimento mudar. */
+  amortization_min_percent: number;
   due_mode: string;
   closing_day: number;
   due_day: number;
@@ -236,6 +238,10 @@ export function PolicyForm({ branchId, policy, canEdit }: { branchId: string; po
         <label>
           Bloqueia após (dias de atraso; 0 = não bloqueia)
           <input name="blockAfterDays" type="number" min={0} max={32767} defaultValue={policy.block_after_days} />
+        </label>
+        <label title="No recebimento parcial de uma parcela vencida, o vencimento só passa para a próxima data se o cliente pagar pelo menos este percentual do que a parcela inteira deve. 0 = sempre muda.">
+          Pagamento parcial que muda o vencimento (mínimo, %)
+          <input name="amortizationMinPercent" inputMode="decimal" onBlur={formatDecimalOnBlur(PERCENT)} defaultValue={numberText(policy.amortization_min_percent)} />
         </label>
         <label>
           Fator do limite sugerido

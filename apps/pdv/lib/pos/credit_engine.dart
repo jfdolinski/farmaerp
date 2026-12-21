@@ -1,5 +1,5 @@
 /// Contas do crediário, iguais às do banco (app.credit_schedule, app.credit_position e
-/// app.credit_allocate): os dois são conferidos pelos mesmos casos (packages/credit-cases/cases.json).
+/// app.credit_allocate, app.credit_receipt_plan): os dois são conferidos pelos mesmos casos (packages/credit-cases/cases.json).
 /// Valores em centavos; percentuais em centésimos (2% = 200); datas como 'AAAA-MM-DD'.
 library;
 
@@ -48,6 +48,7 @@ class CreditPolicy {
     required this.monthlyInterestHundredths,
     this.maxInstallments = 3,
     this.blockAfterDays = 30,
+    this.amortizationMinHundredths = 5000,
   });
 
   factory CreditPolicy.fromJson(Map<String, dynamic> json) => CreditPolicy(
@@ -55,12 +56,16 @@ class CreditPolicy {
     monthlyInterestHundredths: _hundredths(json['monthly_interest_percent']),
     maxInstallments: (json['max_installments'] as num?)?.toInt() ?? 3,
     blockAfterDays: (json['block_after_days'] as num?)?.toInt() ?? 30,
+    amortizationMinHundredths: _hundredths(json['amortization_min_percent'] ?? 50),
   );
 
   final int lateFeeHundredths;
   final int monthlyInterestHundredths;
   final int maxInstallments;
   final int blockAfterDays;
+
+  /// Quanto da parcela inteira o pagamento precisa cobrir para o vencimento mudar (50% = 5000).
+  final int amortizationMinHundredths;
 }
 
 class ScheduledInstallment {
@@ -96,7 +101,10 @@ List<ScheduledInstallment> creditSchedule(CreditTerms terms, String soldOn, int 
   ];
 }
 
-/// Situação de uma parcela em aberto, como a central manda (app.credit_states).
+/// Produto de uma parcela: a parte dele e quanto dela ainda está em aberto, sem multa e juros.
+typedef InstallmentLine = ({int line, int amountCents, int openCents});
+
+/// Situação de uma parcela em aberto, como a central manda (app.credit_states_by_line).
 class InstallmentState {
   const InstallmentState({
     required this.id,
@@ -107,6 +115,8 @@ class InstallmentState {
     required this.feePaidCents,
     required this.interestOpenCents,
     required this.accruedUntil,
+    this.feeOpenCents = 0,
+    this.lines = const [],
     this.number,
     this.saleId,
     this.pending = false,
@@ -123,6 +133,11 @@ class InstallmentState {
     feePaidCents: _cents(json['fee_paid']),
     interestOpenCents: _cents(json['interest_open']),
     accruedUntil: json['accrued_until'] as String? ?? json['due_date'] as String,
+    feeOpenCents: _cents(json['fee_open']),
+    lines: [
+      for (final line in (json['lines'] as List? ?? const []).cast<Map<String, dynamic>>())
+        (line: (line['line'] as num).toInt(), amountCents: _cents(line['amount']), openCents: _cents(line['open'])),
+    ],
   );
 
   final String id;
@@ -135,6 +150,13 @@ class InstallmentState {
   final int interestOpenCents;
   final String accruedUntil;
 
+  /// Multa que sobrou de um recebimento: é devida qualquer que seja o vencimento. A partir dele
+  /// [feeBaseCents] e [feePaidCents] ficam em zero (não há segunda multa sobre a mesma dívida).
+  final int feeOpenCents;
+
+  /// Produtos da parcela, na ordem da venda (vazio: a central ainda não mandou).
+  final List<InstallmentLine> lines;
+
   /// Venda que gerou a parcela (a central manda; nas vendas daqui ainda não enviadas, o id da venda).
   final String? saleId;
 
@@ -142,7 +164,7 @@ class InstallmentState {
   /// central, então não dá para marcar no recebimento.
   final bool pending;
 
-  InstallmentState copyWith({int? principalOpenCents, int? feeBaseCents, int? feePaidCents, int? interestOpenCents, String? accruedUntil}) =>
+  InstallmentState copyWith({int? principalOpenCents, int? feeBaseCents, int? feePaidCents, int? interestOpenCents, String? accruedUntil, int? feeOpenCents}) =>
       InstallmentState(
         id: id,
         number: number,
@@ -155,6 +177,8 @@ class InstallmentState {
         feePaidCents: feePaidCents ?? this.feePaidCents,
         interestOpenCents: interestOpenCents ?? this.interestOpenCents,
         accruedUntil: accruedUntil ?? this.accruedUntil,
+        feeOpenCents: feeOpenCents ?? this.feeOpenCents,
+        lines: lines,
       );
 }
 
@@ -171,11 +195,11 @@ class CreditPosition {
 /// Encargos de uma parcela na data: multa uma vez, sobre o que estava em aberto no vencimento; juros
 /// simples por dia sobre o valor em aberto, desde o vencimento ou desde a última vez contados.
 CreditPosition creditPosition(InstallmentState state, String at, CreditPolicy policy) {
-  var fee = 0;
+  var fee = state.feeOpenCents;
   var interest = state.interestOpenCents;
   if (_daysBetween(state.dueDate, at) > 0) {
     final total = _roundDiv(state.feeBaseCents * policy.lateFeeHundredths, 10000);
-    fee = total - state.feePaidCents > 0 ? total - state.feePaidCents : 0;
+    if (total > state.feePaidCents) fee += total - state.feePaidCents;
     final since = _daysBetween(state.dueDate, state.accruedUntil) > 0 ? state.accruedUntil : state.dueDate;
     final days = _daysBetween(since, at);
     if (days > 0) interest += _roundDiv(state.principalOpenCents * policy.monthlyInterestHundredths * days, 300000);
@@ -259,13 +283,264 @@ List<InstallmentState> creditApplyPayment(
         state.copyWith(
           principalOpenCents: state.principalOpenCents - allocation.principalCents,
           feeBaseCents: _daysBetween(at, state.dueDate) >= 0 ? state.feeBaseCents - allocation.principalCents : null,
-          feePaidCents: state.feePaidCents + allocation.feeCents,
-          interestOpenCents: _daysBetween(state.dueDate, at) > 0 ? allocation.interestOpenAfterCents : null,
+          // Multa que já estava calculada (feeBaseCents em zero): o pago baixa o que estava em aberto.
+          feePaidCents: state.feeBaseCents == 0 ? null : state.feePaidCents + allocation.feeCents,
+          feeOpenCents: state.feeBaseCents == 0 ? state.feeOpenCents - allocation.feeCents : null,
+          interestOpenCents: allocation.interestOpenAfterCents,
           accruedUntil: _daysBetween(state.dueDate, at) > 0 ? at : null,
         )
       else
         state,
   ].where((state) => state.principalOpenCents > 0).toList();
+}
+
+/// Divide [amount] na proporção dos pesos: cada um leva a parte inteira e os centavos que sobram vão um
+/// a um para os primeiros com peso, na ordem da lista (app.credit_apportion).
+List<int> creditApportion(int amount, List<int> weights) {
+  final total = weights.fold(0, (sum, weight) => sum + weight);
+  if (total == 0 || amount == 0) return List.filled(weights.length, 0);
+  final result = [for (final weight in weights) amount * weight ~/ total];
+  var left = amount - result.fold(0, (sum, share) => sum + share);
+  for (var i = 0; i < weights.length && left > 0; i += 1) {
+    if (weights[i] == 0) continue;
+    result[i] += 1;
+    left -= 1;
+  }
+  return result;
+}
+
+/// Próxima data do crediário do cliente depois de [after]: o dia de vencimento da fatura ou o
+/// intervalo de dias (app.credit_next_due).
+String creditNextDue(CreditTerms terms, String after) {
+  final day = _day(after);
+  if (terms.dueMode == 'days') return dayText(day.add(Duration(days: terms.intervalDays)));
+  final due = DateTime.utc(day.year, day.month, terms.dueDay);
+  return dayText(due.isAfter(day) ? due : _addMonths(due, 1));
+}
+
+/// Produto marcado no recebimento; sem linha, a parcela inteira.
+typedef CreditReceiptPick = ({String installmentId, int? line});
+
+/// Uma etapa do recebimento numa parcela: multa, juros e o valor de cada produto (linha > centavos).
+class CreditReceiptPart {
+  const CreditReceiptPart({required this.feeCents, required this.interestCents, required this.lineCents});
+
+  final int feeCents;
+  final int interestCents;
+  final Map<int, int> lineCents;
+
+  int get totalCents => feeCents + interestCents + lineCents.values.fold(0, (sum, cents) => sum + cents);
+}
+
+class CreditReceiptInstallment {
+  const CreditReceiptInstallment({
+    required this.id,
+    required this.dueDate,
+    required this.waiver,
+    required this.discount,
+    required this.rounding,
+    required this.payment,
+    required this.feeOpenAfterCents,
+    required this.interestOpenAfterCents,
+    required this.principalOpenAfterCents,
+    required this.accruedOn,
+    this.newDueDate,
+  });
+
+  final String id;
+  final String dueDate;
+
+  /// Vencimento novo; nulo quando não muda.
+  final String? newDueDate;
+  final CreditReceiptPart waiver;
+  final CreditReceiptPart discount;
+  final CreditReceiptPart rounding;
+  final CreditReceiptPart payment;
+
+  /// Multa que ficou em aberto; nula quando a parcela ainda não teve multa.
+  final int? feeOpenAfterCents;
+  final int interestOpenAfterCents;
+  final int principalOpenAfterCents;
+  final String? accruedOn;
+}
+
+class CreditReceiptPlan {
+  const CreditReceiptPlan({
+    required this.totalCents,
+    required this.waivedFeeCents,
+    required this.waivedInterestCents,
+    required this.discountCents,
+    required this.roundingCents,
+    required this.dueCents,
+    required this.appliedCents,
+    required this.excessCents,
+    required this.installments,
+  });
+
+  /// O que os produtos marcados devem na data, com multa e juros.
+  final int totalCents;
+  final int waivedFeeCents;
+  final int waivedInterestCents;
+  final int discountCents;
+  final int roundingCents;
+
+  /// O que falta pagar depois da retirada, do desconto e do arredondamento.
+  final int dueCents;
+  final int appliedCents;
+  final int excessCents;
+  final List<CreditReceiptInstallment> installments;
+}
+
+/// A conta do recebimento, igual à da central (app.credit_receipt_plan): parte dos produtos marcados >
+/// retirada de multa e juros > desconto (primeiro multa e juros) > arredondamento para baixo > pagamento,
+/// com o mesmo percentual na multa, nos juros e no valor. Ordem fixa das divisões: a multa de cada
+/// parcela, os juros de cada parcela e o valor de cada produto; parcelas por vencimento, número e id.
+CreditReceiptPlan creditReceiptPlan(
+  List<InstallmentState> states,
+  List<CreditReceiptPick> picks,
+  int paidCents,
+  String at,
+  CreditPolicy policy,
+  CreditTerms terms, {
+  bool waiveFee = false,
+  bool waiveInterest = false,
+  int discountCents = 0,
+  int roundingCents = 0,
+}) {
+  final chosen = <InstallmentState>[];
+  final positions = <CreditPosition>[];
+  final feeParts = <int>[];
+  final interestParts = <int>[];
+  final otherOpen = <int>[];
+  final lineParts = <({int owner, int line, int cents})>[];
+  final wholes = {for (final pick in picks) if (pick.line == null) pick.installmentId};
+  final marked = {for (final pick in picks) if (pick.line != null) '${pick.installmentId}/${pick.line}'};
+  for (final state in [...states]..sort(_byDue)) {
+    final lines = [...state.lines]..sort((a, b) => a.line.compareTo(b.line));
+    bool isMarked(InstallmentLine line) => line.openCents > 0 && (wholes.contains(state.id) || marked.contains('${state.id}/${line.line}'));
+    if (!lines.any(isMarked)) continue;
+    final position = creditPosition(state, at, policy);
+    final opens = [for (final line in lines) line.openCents];
+    final fees = creditApportion(position.feeCents, opens);
+    final interests = creditApportion(position.interestCents, opens);
+    var fee = 0;
+    var interest = 0;
+    var other = 0;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (isMarked(lines[i])) {
+        fee += fees[i];
+        interest += interests[i];
+        lineParts.add((owner: chosen.length, line: lines[i].line, cents: lines[i].openCents));
+      } else {
+        other += lines[i].openCents;
+      }
+    }
+    chosen.add(state);
+    positions.add(position);
+    feeParts.add(fee);
+    interestParts.add(interest);
+    otherOpen.add(other);
+  }
+  int sum(Iterable<int> values) => values.fold(0, (total, value) => total + value);
+
+  // Partes da conta: as multas (0 a n-1), os juros (n a 2n-1) e os produtos.
+  final n = chosen.length;
+  final owed = [...feeParts, ...interestParts, for (final part in lineParts) part.cents];
+  final total = sum(owed);
+  final waived = List.filled(owed.length, 0);
+  for (var i = 0; i < 2 * n; i += 1) {
+    if (i < n ? !waiveFee : !waiveInterest) continue;
+    waived[i] = owed[i];
+    owed[i] = 0;
+  }
+  (List<int>, int) cutDown(int asked) {
+    final left = sum(owed);
+    final wanted = asked < left ? asked : left;
+    final charges = owed.sublist(0, 2 * n);
+    final chargeTotal = sum(charges);
+    final cut = wanted <= chargeTotal
+        ? [...creditApportion(wanted, charges), ...List.filled(lineParts.length, 0)]
+        : [...charges, ...creditApportion(wanted - chargeTotal, owed.sublist(2 * n))];
+    for (var i = 0; i < owed.length; i += 1) {
+      owed[i] -= cut[i];
+    }
+    return (cut, wanted);
+  }
+
+  final (discounted, discountTotal) = cutDown(discountCents);
+  final (rounded, roundingTotal) = cutDown(roundingCents);
+  final due = sum(owed);
+  final applied = paidCents < due ? paidCents : due;
+  final paid = creditApportion(applied, owed);
+
+  CreditReceiptPart part(List<int> values, int k) => CreditReceiptPart(
+    feeCents: values[k],
+    interestCents: values[n + k],
+    lineCents: {
+      for (var i = 0; i < lineParts.length; i += 1)
+        if (lineParts[i].owner == k && values[2 * n + i] > 0) lineParts[i].line: values[2 * n + i],
+    },
+  );
+
+  final result = <CreditReceiptInstallment>[];
+  for (var k = 0; k < n; k += 1) {
+    int left(int whole, int i) => whole - waived[i] - discounted[i] - rounded[i] - paid[i];
+    var fee = left(positions[k].feeCents, k);
+    var interest = left(positions[k].interestCents, n + k);
+    var principal = otherOpen[k];
+    int? target;
+    for (var i = 0; i < lineParts.length; i += 1) {
+      if (lineParts[i].owner != k) continue;
+      principal += owed[2 * n + i] - paid[2 * n + i];
+      if (paid[2 * n + i] > 0) target = 2 * n + i;
+    }
+    // A parcela nunca fecha o valor com multa ou juros em aberto: um centavo volta para eles.
+    if (principal == 0 && fee + interest > 0 && target != null) {
+      paid[target] -= 1;
+      principal = 1;
+      if (fee > 0) {
+        paid[k] += 1;
+        fee -= 1;
+      } else {
+        paid[n + k] += 1;
+        interest -= 1;
+      }
+    }
+    final state = chosen[k];
+    final payment = part(paid, k);
+    final cash = payment.totalCents;
+    final late = _daysBetween(state.dueDate, at) > 0;
+    final reachedDue = _daysBetween(state.dueDate, at) >= 0;
+    final enough = cash > 0 && cash * 10000 >= (cash + fee + interest + principal) * policy.amortizationMinHundredths;
+    result.add(CreditReceiptInstallment(
+      id: state.id,
+      dueDate: state.dueDate,
+      newDueDate: reachedDue && principal > 0 && enough ? creditNextDue(terms, at) : null,
+      waiver: part(waived, k),
+      discount: part(discounted, k),
+      rounding: part(rounded, k),
+      payment: payment,
+      feeOpenAfterCents: late || state.feeBaseCents == 0 ? fee : null,
+      interestOpenAfterCents: interest,
+      principalOpenAfterCents: principal,
+      accruedOn: late
+          ? (_daysBetween(at, state.accruedUntil) > 0 ? state.accruedUntil : at)
+          : state.interestOpenCents > 0
+          ? state.accruedUntil
+          : null,
+    ));
+  }
+  return CreditReceiptPlan(
+    totalCents: total,
+    waivedFeeCents: sum(waived.take(n)),
+    waivedInterestCents: sum(waived.skip(n)),
+    discountCents: discountTotal,
+    roundingCents: roundingTotal,
+    dueCents: due,
+    appliedCents: applied,
+    excessCents: paidCents - applied,
+    installments: result,
+  );
 }
 
 /// Score do crediário, de 0 a 1000: pontualidade (até 700) + uso do limite (até 300), como

@@ -88,6 +88,7 @@ export async function savePolicy(_previous: CreditState, form: FormData): Promis
       maxInstallments: numberValue(text(form, "maxInstallments")),
       limitFactor: numberValue(text(form, "limitFactor")),
       blockAfterDays: numberValue(text(form, "blockAfterDays")),
+      amortizationMinPercent: numberValue(text(form, "amortizationMinPercent")),
       dueMode: mode || null,
       closingDay: numberValue(text(form, "closingDay")),
       dueDay: numberValue(text(form, "dueDay")),

@@ -174,6 +174,21 @@ describe('contas do crediário (casos compartilhados com o PDV)', () => {
       expect(rows[0].r).toBe(item.expected);
     });
   }
+  for (const item of cases.next_due) {
+    it(`próxima data: ${item.name}`, async () => {
+      const { rows } = await ownerPool.query('SELECT app.credit_next_due($1::jsonb, $2::date)::text AS r', [item.terms, item.after]);
+      expect(rows[0].r).toBe(item.expected);
+    });
+  }
+  for (const item of cases.receipt) {
+    it(`recebimento: ${item.name}`, async () => {
+      const { rows } = await ownerPool.query('SELECT app.credit_receipt_plan($1::jsonb, $2::jsonb, $3, $4::date, $5::jsonb, $6::jsonb) AS r',
+        [JSON.stringify(item.states), JSON.stringify(item.options), item.paid, item.at, item.policy, item.terms]);
+      const plan = rows[0].r;
+      for (const installment of plan.installments) delete installment.number;
+      expect(plan).toEqual(item.expected);
+    });
+  }
   for (const item of cases.allocate) {
     it(`abatimento: ${item.name}`, async () => {
       const { rows } = await ownerPool.query('SELECT app.credit_allocate($1::jsonb, $2, $3::date, $4::jsonb) AS r',

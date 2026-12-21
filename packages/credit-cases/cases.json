@@ -1,5 +1,5 @@
 {
-  "about": "Casos do crediário: a função do banco (app.credit_schedule, app.credit_position, app.credit_allocate, app.credit_score) e a do PDV precisam dar o mesmo resultado, centavo a centavo. Valores em reais; datas no fuso de São Paulo.",
+  "about": "Casos do crediário: a função do banco (app.credit_schedule, app.credit_position, app.credit_allocate, app.credit_receipt_plan, app.credit_score) e a do PDV precisam dar o mesmo resultado, centavo a centavo. Valores em reais; datas no fuso de São Paulo.",
   "schedule": [
     {
       "name": "fechamento: compra antes do fechamento vence no dia 10 do mês seguinte",
@@ -149,6 +149,27 @@
       "state": { "due_date": "2026-12-10", "amount": 50, "principal_open": 0, "fee_base": 50, "fee_paid": 1, "interest_open": 0, "accrued_until": "2026-12-15" },
       "at": "2027-03-01",
       "expected": { "fee": 0, "interest": 0, "principal": 0 }
+    },
+    {
+      "name": "multa que sobrou é devida antes do vencimento novo",
+      "policy": { "late_fee_percent": 2, "monthly_interest_percent": 1 },
+      "state": {"principal_open":40,"fee_base":0,"fee_paid":0,"due_date":"2027-02-10","accrued_until":"2027-01-09","fee_open":1.5,"interest_open":0.5},
+      "at": "2027-01-20",
+      "expected": {"fee":1.5,"interest":0.5,"principal":40}
+    },
+    {
+      "name": "multa que sobrou, atrasada de novo: não há segunda multa e os juros contam do vencimento novo",
+      "policy": { "late_fee_percent": 2, "monthly_interest_percent": 1 },
+      "state": {"principal_open":40,"fee_base":0,"fee_paid":0,"due_date":"2027-02-10","accrued_until":"2027-01-09","fee_open":1.5,"interest_open":0.5},
+      "at": "2027-03-12",
+      "expected": {"fee":1.5,"interest":0.9,"principal":40}
+    },
+    {
+      "name": "multa retirada ou descontada não volta quando atrasa de novo",
+      "policy": { "late_fee_percent": 2, "monthly_interest_percent": 1 },
+      "state": {"principal_open":40,"fee_base":0,"fee_paid":0,"due_date":"2027-02-10","accrued_until":"2027-01-09","fee_open":0,"interest_open":0},
+      "at": "2027-02-11",
+      "expected": {"fee":0,"interest":0.01,"principal":40}
     }
   ],
   "allocate": [
@@ -261,6 +282,195 @@
         ],
         "excess": 0
       }
+    }
+  ],
+  "next_due": [
+    { "name": "antes do dia de vencimento: no mesmo mês", "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30}, "after": "2026-12-09", "expected": "2026-12-10" },
+    { "name": "no dia de vencimento: no mês seguinte", "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30}, "after": "2026-12-10", "expected": "2027-01-10" },
+    { "name": "depois do dia de vencimento: no mês seguinte", "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30}, "after": "2026-12-21", "expected": "2027-01-10" },
+    { "name": "dias corridos", "terms": {"due_mode":"days","closing_day":25,"due_day":10,"interval_days":30}, "after": "2027-01-31", "expected": "2027-03-02" },
+    { "name": "vencimento no dia 28, em janeiro", "terms": {"due_mode":"closing","closing_day":25,"due_day":28,"interval_days":30}, "after": "2027-01-28", "expected": "2027-02-28" }
+  ],
+  "receipt": [
+    {
+      "name": "200 de 205 no dia do vencimento: o mesmo percentual em cada produto, a sobra no primeiro, e o vencimento vai para o mês seguinte",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":205,"principal_open":205,"fee_base":205,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":100,"open":100},{"line":2,"amount":105,"open":105}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 200,
+      "at": "2026-12-10",
+      "expected": {"due":205,"total":205,"excess":0,"applied":200,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0,"lines":{"1":97.57,"2":102.43},"interest":0},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":null,"new_due_date":"2027-01-10","fee_open_after":null,"interest_open_after":0,"principal_open_after":5}],"waived_interest":0}
+    },
+    {
+      "name": "em atraso, pagando menos: o percentual vale também para a multa e os juros",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":200,"principal_open":200,"fee_base":200,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":120,"open":120},{"line":2,"amount":80,"open":80}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 103,
+      "at": "2027-01-09",
+      "expected": {"due":206,"total":206,"excess":0,"applied":103,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":2,"lines":{"1":60,"2":40},"interest":1},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":"2027-01-10","fee_open_after":2,"interest_open_after":1,"principal_open_after":100}],"waived_interest":0}
+    },
+    {
+      "name": "produto desmarcado: fica com a parte dele da multa e dos juros, e o mínimo conta a parcela inteira",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":200,"principal_open":200,"fee_base":200,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":60,"open":60},{"line":2,"amount":140,"open":140}]}],
+      "options": {"lines":[{"installment_id":"i1","line":1}]},
+      "paid": 61.8,
+      "at": "2027-01-09",
+      "expected": {"due":61.8,"total":61.8,"excess":0,"applied":61.8,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":1.2,"lines":{"1":60},"interest":0.6},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":null,"fee_open_after":2.8,"interest_open_after":1.4,"principal_open_after":140}],"waived_interest":0}
+    },
+    {
+      "name": "produto desmarcado que vale menos: pagou a maior parte da parcela, então o vencimento muda",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":200,"principal_open":200,"fee_base":200,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":60,"open":60},{"line":2,"amount":140,"open":140}]}],
+      "options": {"lines":[{"installment_id":"i1","line":2}]},
+      "paid": 144.2,
+      "at": "2027-01-09",
+      "expected": {"due":144.2,"total":144.2,"excess":0,"applied":144.2,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":2.8,"lines":{"2":140},"interest":1.4},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":"2027-01-10","fee_open_after":1.2,"interest_open_after":0.6,"principal_open_after":60}],"waived_interest":0}
+    },
+    {
+      "name": "antes do vencimento, pagando parte: o vencimento não muda e a multa ainda não existe",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2027-01-10","amount":100,"principal_open":100,"fee_base":100,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2027-01-10","lines":[{"line":1,"amount":100,"open":100}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 80,
+      "at": "2027-01-09",
+      "expected": {"due":100,"total":100,"excess":0,"applied":80,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0,"lines":{"1":80},"interest":0},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2027-01-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":null,"new_due_date":null,"fee_open_after":null,"interest_open_after":0,"principal_open_after":20}],"waived_interest":0}
+    },
+    {
+      "name": "abaixo do mínimo da filial: abate e não muda o vencimento",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":100,"principal_open":100,"fee_base":100,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":100,"open":100}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 51.49,
+      "at": "2027-01-09",
+      "expected": {"due":103,"total":103,"excess":0,"applied":51.49,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":1,"lines":{"1":49.99},"interest":0.5},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":null,"fee_open_after":1,"interest_open_after":0.5,"principal_open_after":50.01}],"waived_interest":0}
+    },
+    {
+      "name": "exatamente no mínimo da filial: o vencimento muda",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":100,"principal_open":100,"fee_base":100,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":100,"open":100}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 51.5,
+      "at": "2027-01-09",
+      "expected": {"due":103,"total":103,"excess":0,"applied":51.5,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":1,"lines":{"1":50},"interest":0.5},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":"2027-01-10","fee_open_after":1,"interest_open_after":0.5,"principal_open_after":50}],"waived_interest":0}
+    },
+    {
+      "name": "retirada, desconto e arredondamento, pagando o resto: quita",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":205.87,"principal_open":205.87,"fee_base":205.87,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":100.87,"open":100.87},{"line":2,"amount":105,"open":105}]}],
+      "options": {"lines":[{"installment_id":"i1"}],"waive_fee":true,"waive_interest":true,"discount":5.5,"rounding":0.37},
+      "paid": 200,
+      "at": "2027-01-09",
+      "expected": {"due":200,"total":212.05,"excess":0,"applied":200,"discount":5.5,"rounding":0.37,"waived_fee":4.12,"installments":[{"id":"i1","waiver":{"fee":4.12,"lines":{},"interest":2.06},"payment":{"fee":0,"lines":{"1":97.98,"2":102.02},"interest":0},"discount":{"fee":0,"lines":{"1":2.7,"2":2.8},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{"1":0.19,"2":0.18},"interest":0},"accrued_on":"2027-01-09","new_due_date":null,"fee_open_after":0,"interest_open_after":0,"principal_open_after":0}],"waived_interest":2.06}
+    },
+    {
+      "name": "desconto menor que multa e juros: sai só deles, na proporção",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":100,"principal_open":100,"fee_base":100,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":100,"open":100}]}],
+      "options": {"lines":[{"installment_id":"i1"}],"discount":1.5},
+      "paid": 101.5,
+      "at": "2027-01-09",
+      "expected": {"due":101.5,"total":103,"excess":0,"applied":101.5,"discount":1.5,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":1,"lines":{"1":100},"interest":0.5},"discount":{"fee":1,"lines":{},"interest":0.5},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":null,"fee_open_after":0,"interest_open_after":0,"principal_open_after":0}],"waived_interest":0}
+    },
+    {
+      "name": "desconto maior que multa e juros: o resto sai do valor; o mínimo conta depois do desconto",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":100,"principal_open":100,"fee_base":100,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":40,"open":40},{"line":2,"amount":60,"open":60}]}],
+      "options": {"lines":[{"installment_id":"i1"}],"discount":23},
+      "paid": 40,
+      "at": "2027-01-09",
+      "expected": {"due":80,"total":103,"excess":0,"applied":40,"discount":23,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0,"lines":{"1":16,"2":24},"interest":0},"discount":{"fee":2,"lines":{"1":8,"2":12},"interest":1},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":"2027-01-10","fee_open_after":0,"interest_open_after":0,"principal_open_after":40}],"waived_interest":0}
+    },
+    {
+      "name": "duas parcelas de vendas diferentes, só a vencida muda de data",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i2","number":null,"due_date":"2027-01-20","amount":50,"principal_open":50,"fee_base":50,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2027-01-20","lines":[{"line":1,"amount":50,"open":50}]},{"id":"i1","number":null,"due_date":"2026-12-10","amount":150,"principal_open":150,"fee_base":150,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":50,"open":50},{"line":2,"amount":100,"open":100}]}],
+      "options": {"lines":[{"installment_id":"i1"},{"installment_id":"i2"}]},
+      "paid": 150,
+      "at": "2027-01-09",
+      "expected": {"due":204.5,"total":204.5,"excess":0,"applied":150,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":2.21,"lines":{"1":36.67,"2":73.34},"interest":1.11},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":"2027-01-10","fee_open_after":0.79,"interest_open_after":0.39,"principal_open_after":39.99},{"id":"i2","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0,"lines":{"1":36.67},"interest":0},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2027-01-20","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":null,"new_due_date":null,"fee_open_after":null,"interest_open_after":0,"principal_open_after":13.33}],"waived_interest":0}
+    },
+    {
+      "name": "multa que sobrou é devida antes do vencimento novo, junto com os juros que sobraram",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2027-02-10","amount":100,"principal_open":40,"fee_base":0,"fee_paid":0,"fee_open":1,"interest_open":0.5,"accrued_until":"2027-01-09","lines":[{"line":1,"amount":60,"open":0},{"line":2,"amount":40,"open":40}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 41.5,
+      "at": "2027-01-20",
+      "expected": {"due":41.5,"total":41.5,"excess":0,"applied":41.5,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":1,"lines":{"2":40},"interest":0.5},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2027-02-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":null,"fee_open_after":0,"interest_open_after":0,"principal_open_after":0}],"waived_interest":0}
+    },
+    {
+      "name": "atrasou de novo no vencimento novo: juros novos e nenhuma multa nova",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2027-02-10","amount":100,"principal_open":40,"fee_base":0,"fee_paid":0,"fee_open":0,"interest_open":0.5,"accrued_until":"2027-01-09","lines":[{"line":1,"amount":60,"open":0},{"line":2,"amount":40,"open":40}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 20.45,
+      "at": "2027-03-12",
+      "expected": {"due":40.9,"total":40.9,"excess":0,"applied":20.45,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0,"lines":{"2":20},"interest":0.45},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2027-02-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-03-12","new_due_date":"2027-04-10","fee_open_after":0,"interest_open_after":0.45,"principal_open_after":20}],"waived_interest":0}
+    },
+    {
+      "name": "a parcela não fecha o valor com multa em aberto: o centavo volta para a multa",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2027-02-10","amount":60,"principal_open":0.01,"fee_base":0,"fee_paid":0,"fee_open":3,"interest_open":0,"accrued_until":"2027-01-09","lines":[{"line":1,"amount":60,"open":0.01}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 1.5,
+      "at": "2027-01-20",
+      "expected": {"due":3.01,"total":3.01,"excess":0,"applied":1.5,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":1.5,"lines":{},"interest":0},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2027-02-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":null,"new_due_date":null,"fee_open_after":1.5,"interest_open_after":0,"principal_open_after":0.01}],"waived_interest":0}
+    },
+    {
+      "name": "pagou mais que o devido e desconto maior que a dívida que sobrou: o desconto para no devido e o resto é excesso",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2027-01-20","amount":10,"principal_open":10,"fee_base":10,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2027-01-20","lines":[{"line":1,"amount":10,"open":10}]}],
+      "options": {"lines":[{"installment_id":"i1"}],"discount":12},
+      "paid": 5,
+      "at": "2027-01-09",
+      "expected": {"due":0,"total":10,"excess":5,"applied":0,"discount":10,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0,"lines":{},"interest":0},"discount":{"fee":0,"lines":{"1":10},"interest":0},"due_date":"2027-01-20","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":null,"new_due_date":null,"fee_open_after":null,"interest_open_after":0,"principal_open_after":0}],"waived_interest":0}
+    },
+    {
+      "name": "nada em aberto do que foi marcado: tudo é excesso",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2027-01-20","amount":10,"principal_open":10,"fee_base":10,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2027-01-20","lines":[{"line":1,"amount":10,"open":10}]}],
+      "options": {"lines":[{"installment_id":"i9"}]},
+      "paid": 5,
+      "at": "2027-01-09",
+      "expected": {"due":0,"total":0,"excess":5,"applied":0,"discount":0,"rounding":0,"waived_fee":0,"installments":[],"waived_interest":0}
+    },
+    {
+      "name": "dias corridos: a próxima data conta do dia do recebimento",
+      "policy": {"late_fee_percent":2,"monthly_interest_percent":1,"amortization_min_percent":50},
+      "terms": {"due_mode":"days","closing_day":25,"due_day":10,"interval_days":15},
+      "states": [{"id":"i1","number":null,"due_date":"2027-02-10","amount":30,"principal_open":30,"fee_base":30,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2027-02-10","lines":[{"line":1,"amount":30,"open":30}]}],
+      "options": {"lines":[{"installment_id":"i1"}]},
+      "paid": 20,
+      "at": "2027-02-20",
+      "expected": {"due":30.7,"total":30.7,"excess":0,"applied":20,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":0},"payment":{"fee":0.4,"lines":{"1":19.54},"interest":0.06},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2027-02-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-02-20","new_due_date":"2027-03-07","fee_open_after":0.2,"interest_open_after":0.04,"principal_open_after":10.46}],"waived_interest":0}
+    },
+    {
+      "name": "filial com mínimo de 0%: qualquer pagamento muda o vencimento; com desconto só nos juros",
+      "policy": {"late_fee_percent":0,"monthly_interest_percent":1,"amortization_min_percent":0},
+      "terms": {"due_mode":"closing","closing_day":25,"due_day":10,"interval_days":30},
+      "states": [{"id":"i1","number":null,"due_date":"2026-12-10","amount":100,"principal_open":100,"fee_base":100,"fee_paid":0,"fee_open":0,"interest_open":0,"accrued_until":"2026-12-10","lines":[{"line":1,"amount":100,"open":100}]}],
+      "options": {"lines":[{"installment_id":"i1"}],"waive_interest":true},
+      "paid": 0.01,
+      "at": "2027-01-09",
+      "expected": {"due":100,"total":101,"excess":0,"applied":0.01,"discount":0,"rounding":0,"waived_fee":0,"installments":[{"id":"i1","waiver":{"fee":0,"lines":{},"interest":1},"payment":{"fee":0,"lines":{"1":0.01},"interest":0},"discount":{"fee":0,"lines":{},"interest":0},"due_date":"2026-12-10","rounding":{"fee":0,"lines":{},"interest":0},"accrued_on":"2027-01-09","new_due_date":"2027-01-10","fee_open_after":0,"interest_open_after":0,"principal_open_after":99.99}],"waived_interest":1}
     }
   ],
   "score": [
