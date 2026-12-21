@@ -1,0 +1,493 @@
+/* Planilha de manutenção de produtos. Só as linhas à vista ficam na página. */
+.sheet {
+  --cell-dirty: var(--warning-bg);
+  --cell-error: var(--danger-bg);
+  --cell-range: color-mix(in srgb, var(--info) 16%, transparent);
+  --cell-line: var(--info);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+}
+
+.toolbar input,
+.toolbar select {
+  width: 100%;
+}
+
+.search {
+  flex: 2 1 240px;
+}
+
+.filter {
+  flex: 1 1 140px;
+  max-width: 220px;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.toggle input {
+  min-height: 0;
+}
+
+/* Botão principal; o padrão da retaguarda só pinta o de enviar formulário. */
+.primary {
+  border-color: var(--brand);
+  color: var(--on-brand);
+  background: var(--brand);
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+}
+
+.actions button:disabled {
+  cursor: default;
+}
+
+.columns {
+  position: relative;
+}
+
+.columns summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--subtle);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.columnsPanel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  gap: 6px;
+  width: 260px;
+  max-width: calc(100vw - 32px);
+  max-height: 60dvh;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+/* Barra de conteúdo da célula. */
+.formula {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.box {
+  flex: none;
+  display: flex;
+  align-items: center;
+  max-width: 45%;
+  padding: 4px 10px;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.fx {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
+.formula input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  text-transform: none;
+}
+
+.formula a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-left: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.note {
+  min-height: 1.3em;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.noteError {
+  color: var(--danger);
+}
+
+.scroller {
+  position: relative;
+  height: max(300px, calc(100dvh - var(--banner-height, 0px) - 405px));
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  outline: none;
+  cursor: cell;
+}
+
+.scroller:focus-visible {
+  border-color: var(--cell-line);
+}
+
+.head,
+.row {
+  display: grid;
+  height: 28px;
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.th,
+.corner,
+.number {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--subtle);
+}
+
+.corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+}
+
+.th {
+  position: relative;
+  min-width: 0;
+}
+
+.th button,
+.thLabel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 27px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.th[aria-sort] button {
+  color: var(--foreground);
+}
+
+.resize {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  z-index: 1;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.canvas {
+  position: relative;
+}
+
+.rows {
+  position: absolute;
+  left: 0;
+}
+
+.number {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 27px;
+  text-align: center;
+  user-select: none;
+  cursor: e-resize;
+}
+
+.numberRange {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.numberError {
+  color: var(--danger);
+  background: var(--danger-bg);
+  font-weight: 700;
+}
+
+.cell {
+  position: relative;
+  min-width: 0;
+  padding: 0 7px;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface);
+  line-height: 27px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* O nome fica parado ao rolar para o lado: é ele que diz qual é o produto. */
+.frozen {
+  position: sticky;
+  left: 56px;
+  z-index: 2;
+}
+
+.locked {
+  color: var(--muted);
+  background-color: color-mix(in srgb, var(--subtle) 45%, var(--surface));
+}
+
+.inherited {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dirty {
+  color: var(--foreground);
+  background-color: var(--cell-dirty);
+}
+
+.invalid {
+  color: var(--danger);
+  background-color: var(--cell-error);
+}
+
+.inRange {
+  background-image: linear-gradient(var(--cell-range), var(--cell-range));
+}
+
+.current {
+  outline: 2px solid var(--cell-line);
+  outline-offset: -2px;
+  background-image: none;
+}
+
+.cell input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid var(--cell-line);
+  outline-offset: -2px;
+  box-shadow: none;
+  font-size: inherit;
+  text-transform: none;
+}
+
+.options {
+  position: absolute;
+  z-index: 4;
+  max-height: 224px;
+  min-width: 220px;
+  max-width: 440px;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  cursor: default;
+}
+
+.option {
+  padding: 5px 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option[aria-selected="true"],
+.option:hover {
+  background: var(--brand-soft);
+}
+
+.empty {
+  position: sticky;
+  left: 0;
+  padding: 20px;
+  color: var(--muted);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 1.4em;
+  font-size: 0.875rem;
+}
+
+.message {
+  color: var(--muted);
+}
+
+.messageError {
+  color: var(--danger);
+}
+
+.errors {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--danger);
+  border-radius: 4px;
+  background: var(--danger-bg);
+}
+
+.errors ul {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+  list-style: none;
+}
+
+.errors li button {
+  min-height: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.dialog {
+  width: min(640px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.dialog::backdrop {
+  background: rgb(15 21 19 / 40%);
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+}
+
+.moves {
+  max-height: 32dvh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.moves table {
+  width: 100%;
+  font-size: 0.875rem;
+}
+
+.moves td,
+.moves th {
+  padding: 5px 10px;
+  text-align: left;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .scroller {
+    height: 65dvh;
+  }
+
+  .filter {
+    max-width: none;
+  }
+
+  /* No celular o nome parado tomaria a tela inteira. */
+  .frozen {
+    position: relative;
+    left: auto;
+    z-index: auto;
+  }
+}
