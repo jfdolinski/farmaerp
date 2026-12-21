@@ -132,6 +132,16 @@ describe('crediário contra o banco real', () => {
     await policy(30).expect(200);
   });
 
+  it('pagamento parcial: o mínimo para o vencimento mudar é da filial, de 0 a 100', async () => {
+    const policy = (percent: unknown) => call('post', `/admin/credit/policies/${BRANCH_CENTRO}`, ADMIN).send({ amortizationMinPercent: percent });
+    const saved = async () => ((await call('get', '/admin/credit/policies', ADMIN).expect(200)).body as Json[]).find((row) => row.branch_id === BRANCH_CENTRO);
+    await policy(62.5).expect(200);
+    expect(await saved()).toMatchObject({ policy: { amortization_min_percent: 62.5 } });
+    expect(codeOf(await policy(100.5).expect(422))).toBe('FA837');
+    await policy(50).expect(200);
+    expect(await saved()).toMatchObject({ policy: { amortization_min_percent: 50 } });
+  });
+
   it('débito avulso, vencimento e reparcelamento pela retaguarda, com permissão própria', async () => {
     const today = new Date(Date.now() - 3 * 3600000);
     const day = (offset: number) => new Date(today.getTime() + offset * 86400000).toISOString().slice(0, 10);

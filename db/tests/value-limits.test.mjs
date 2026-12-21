@@ -156,7 +156,8 @@ describe('limite de cada pessoa', () => {
     await session(async (client, as) => {
       const { rows } = await client.query('SELECT * FROM app.role_limits() WHERE role_id = $1 ORDER BY code', [a.managerRole.id]);
       expect(rows.map((r) => [r.code, r.unit, r.value])).toEqual([
-        ['cash_withdrawal', 'money', '1000.00'], ['credit_sale', 'money', '500.00'], ['sale_discount', 'percent', '10.00'], ['stock_loss', 'money', '500.00'],
+        ['cash_withdrawal', 'money', '1000.00'], ['credit_discount_amount', 'money', null], ['credit_discount_percent', 'percent', null],
+        ['credit_rounding', 'money', null], ['credit_sale', 'money', '500.00'], ['sale_discount', 'percent', '10.00'], ['stock_loss', 'money', '500.00'],
       ]);
       expect((await client.query('SELECT 1 FROM app.role_limits() WHERE role_id = $1', [a.adminRole.id])).rows).toEqual([]);
       await setLimits(client, a.managerRole, { stock_loss: 200, sale_discount: '' });

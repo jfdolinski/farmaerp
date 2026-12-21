@@ -235,6 +235,8 @@ export class CreditController {
       limit_factor: decimal(body, 'limitFactor'),
       // 0 desliga o bloqueio por atraso; sem teto além do que o banco guarda.
       block_after_days: wholeNumber(body, 'blockAfterDays', 32767),
+      // Quanto da parcela o pagamento parcial precisa cobrir para o vencimento mudar.
+      amortization_min_percent: decimal(body, 'amortizationMinPercent'),
       due_mode: mode,
       closing_day: wholeNumber(body, 'closingDay'),
       due_day: wholeNumber(body, 'dueDay'),

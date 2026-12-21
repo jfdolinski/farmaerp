@@ -514,6 +514,7 @@
       "task_id_uuid_v7_check",
       "task_file_id_uuid_v7_check",
       "credit_operation_id_uuid_v7_check",
+      "credit_receipt_id_uuid_v7_check",
       "product_network_status_id_uuid_v7_check",
       "routine_id_uuid_v7_check",
       "routine_run_id_uuid_v7_check",
@@ -2617,7 +2618,8 @@
       "supervisor_release_action_check",
       "supervisor_release_value_check",
       "supervisor_release_requester_limit_check",
-      "supervisor_release_releaser_limit_check"
+      "supervisor_release_releaser_limit_check",
+      "supervisor_release_limit_type_check"
     ]
   },
   "FA955": {
@@ -2776,6 +2778,17 @@
       "credit_allocation_open_check",
       "credit_allocation_total_check",
       "credit_payment_return_check",
+      "credit_receipt_total_check",
+      "credit_receipt_waived_fee_check",
+      "credit_receipt_waived_interest_check",
+      "credit_receipt_discount_check",
+      "credit_receipt_rounding_check",
+      "credit_receipt_paid_check",
+      "credit_receipt_excess_check",
+      "credit_receipt_abatement_check",
+      "credit_allocation_abatement_check",
+      "credit_allocation_fee_open_check",
+      "credit_allocation_receipt_key",
       "pdv_cart_discard_screen_check",
       "pdv_cart_discard_items_count_check",
       "pdv_cart_discard_total_check",
@@ -3538,7 +3551,8 @@
       "credit_account_closing_check",
       "credit_account_due_check",
       "credit_account_interval_check",
-      "credit_account_terms_check"
+      "credit_account_terms_check",
+      "credit_policy_amortization_check"
     ]
   },
   "FA838": {

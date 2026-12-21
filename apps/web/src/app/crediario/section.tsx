@@ -16,6 +16,24 @@ interface Summary {
   blocked_by_overdue: boolean;
 }
 
+interface CreditReceipt {
+  id: string;
+  received_at: string;
+  branch_name: string;
+  received_by_name: string;
+  total: number;
+  waived_fee: number;
+  waived_interest: number;
+  discount: number;
+  rounding: number;
+  paid: number;
+  excess: number;
+  waive_released_by_name: string | null;
+  discount_released_by_name: string | null;
+  rounding_released_by_name: string | null;
+  due_dates: { installment_id: string; number: number; old_due_date: string; new_due_date: string }[];
+}
+
 interface CreditDetail {
   account: null | {
     id: string;
@@ -55,6 +73,8 @@ interface CreditDetail {
     amount: number;
     paid_principal: number;
     paid_charges: number;
+    /** Abatido sem dinheiro: desconto, arredondamento e multa e juros retirados no recebimento. */
+    abated?: number;
     position: { fee: number; interest: number; principal: number } | null;
   }[];
   payments?: {
@@ -69,6 +89,8 @@ interface CreditDetail {
     interest: number;
     principal: number;
   }[];
+  /** Recebimentos por produto: o que foi abatido, quem liberou e os vencimentos que mudaram. */
+  receipts?: CreditReceipt[];
   events?: {
     kind: string;
     old_limit: number | null;
@@ -114,6 +136,17 @@ function eventText(event: NonNullable<CreditDetail["events"]>[number]) {
   }
 }
 
+/** Valor abatido no recebimento e quem liberou, quando passou do limite de quem recebeu. */
+function Abated({ value, releasedBy }: { value: number; releasedBy: string | null }) {
+  if (value === 0) return <>—</>;
+  return (
+    <>
+      {brl(value)}
+      {releasedBy && <small className={styles.hint}> · liberado por {releasedBy}</small>}
+    </>
+  );
+}
+
 /** Crediário na ficha do cliente. Some para quem não vê o crediário. */
 export async function CreditSection({ customerId }: { customerId: string }) {
   const result = await apiFetch<CreditDetail>(`/admin/credit/customers/${encodeURIComponent(customerId)}`);
@@ -143,6 +176,10 @@ export async function CreditSection({ customerId }: { customerId: string }) {
   const open = installments.filter((i) => i.position);
   const paid = installments.filter((i) => !i.position && !i.renegotiated);
   const renegotiated = installments.filter((i) => !i.position && i.renegotiated);
+  // Só os recebimentos com algo além do dinheiro: abatimento ou vencimento mudado.
+  const adjusted = (credit.receipts ?? []).filter(
+    (r) => r.waived_fee + r.waived_interest + r.discount + r.rounding > 0 || r.due_dates.length > 0,
+  );
   const today = credit.today ?? new Date().toISOString().slice(0, 10);
 
   return (
@@ -229,6 +266,59 @@ export async function CreditSection({ customerId }: { customerId: string }) {
         )}
       </details>
 
+      {adjusted.length > 0 && (
+        <details className={styles.reason}>
+          <summary>Descontos, retiradas e vencimentos mudados no caixa ({adjusted.length})</summary>
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Quando</th>
+                  <th>Loja e quem recebeu</th>
+                  <th>Devido</th>
+                  <th>Multa e juros retirados</th>
+                  <th>Desconto</th>
+                  <th>Arredondamento</th>
+                  <th>Pago</th>
+                  <th>Vencimento</th>
+                </tr>
+              </thead>
+              <tbody>
+                {adjusted.map((receipt) => (
+                  <tr key={receipt.id}>
+                    <td>{dateTimeText(receipt.received_at)}</td>
+                    <td>
+                      {receipt.branch_name}
+                      <small className={styles.hint}> · {receipt.received_by_name}</small>
+                    </td>
+                    <td>{brl(receipt.total)}</td>
+                    <td>
+                      <Abated value={receipt.waived_fee + receipt.waived_interest} releasedBy={receipt.waive_released_by_name} />
+                    </td>
+                    <td>
+                      <Abated value={receipt.discount} releasedBy={receipt.discount_released_by_name} />
+                    </td>
+                    <td>
+                      <Abated value={receipt.rounding} releasedBy={receipt.rounding_released_by_name} />
+                    </td>
+                    <td>{brl(receipt.paid)}</td>
+                    <td>
+                      {receipt.due_dates.length === 0
+                        ? "—"
+                        : receipt.due_dates.map((change) => (
+                            <div key={change.installment_id}>
+                              Parcela {change.number}: {dayText(change.old_due_date)} → {dayText(change.new_due_date)}
+                            </div>
+                          ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
       {paid.length > 0 && (
         <details className={styles.reason}>
           <summary>Parcelas pagas ({paid.length})</summary>
@@ -241,6 +331,7 @@ export async function CreditSection({ customerId }: { customerId: string }) {
                   <th>Parcela</th>
                   <th>Valor</th>
                   <th>Encargos pagos</th>
+                  <th>Abatido</th>
                 </tr>
               </thead>
               <tbody>
@@ -259,6 +350,7 @@ export async function CreditSection({ customerId }: { customerId: string }) {
                     </td>
                     <td>{brl(item.amount)}</td>
                     <td>{brl(item.paid_charges)}</td>
+                    <td>{item.abated ? brl(item.abated) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

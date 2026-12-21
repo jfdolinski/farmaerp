@@ -69,6 +69,71 @@ void main() {
     });
   }
 
+  for (final item in (cases['next_due'] as List).cast<Map<String, dynamic>>()) {
+    test('próxima data: ${item['name']}', () {
+      expect(creditNextDue(CreditTerms.fromJson(item['terms'] as Map<String, dynamic>), item['after'] as String), item['expected']);
+    });
+  }
+  for (final item in (cases['receipt'] as List).cast<Map<String, dynamic>>()) {
+    test('recebimento: ${item['name']}', () {
+      final options = item['options'] as Map<String, dynamic>;
+      final plan = creditReceiptPlan(
+        [for (final s in (item['states'] as List).cast<Map<String, dynamic>>()) InstallmentState.fromJson(s)],
+        [
+          for (final pick in (options['lines'] as List).cast<Map<String, dynamic>>())
+            (installmentId: pick['installment_id'] as String, line: pick['line'] as int?),
+        ],
+        cents(item['paid']),
+        item['at'] as String,
+        CreditPolicy.fromJson(item['policy'] as Map<String, dynamic>),
+        CreditTerms.fromJson(item['terms'] as Map<String, dynamic>),
+        waiveFee: options['waive_fee'] == true,
+        waiveInterest: options['waive_interest'] == true,
+        discountCents: cents(options['discount'] ?? 0),
+        roundingCents: cents(options['rounding'] ?? 0),
+      );
+      num reais(int value) => value / 100;
+      Map<String, Object?> part(CreditReceiptPart part) => {
+        'fee': reais(part.feeCents),
+        'interest': reais(part.interestCents),
+        'lines': {for (final line in part.lineCents.entries) '${line.key}': reais(line.value)},
+      };
+      expect({
+        'total': reais(plan.totalCents),
+        'waived_fee': reais(plan.waivedFeeCents),
+        'waived_interest': reais(plan.waivedInterestCents),
+        'discount': reais(plan.discountCents),
+        'rounding': reais(plan.roundingCents),
+        'due': reais(plan.dueCents),
+        'applied': reais(plan.appliedCents),
+        'excess': reais(plan.excessCents),
+        'installments': [
+          for (final i in plan.installments)
+            {
+              'id': i.id,
+              'due_date': i.dueDate,
+              'new_due_date': i.newDueDate,
+              'waiver': part(i.waiver),
+              'discount': part(i.discount),
+              'rounding': part(i.rounding),
+              'payment': part(i.payment),
+              'fee_open_after': i.feeOpenAfterCents == null ? null : reais(i.feeOpenAfterCents!),
+              'interest_open_after': reais(i.interestOpenAfterCents),
+              'principal_open_after': reais(i.principalOpenAfterCents),
+              'accrued_on': i.accruedOn,
+            },
+        ],
+      }, item['expected']);
+    });
+  }
+
+  test('recebimento pelo caminho antigo numa parcela com multa que sobrou', () {
+    const policy = CreditPolicy(lateFeeHundredths: 200, monthlyInterestHundredths: 100);
+    const state = InstallmentState(id: 'a', dueDate: '2027-02-10', amountCents: 5000, principalOpenCents: 2000, feeBaseCents: 0, feePaidCents: 0, interestOpenCents: 30, accruedUntil: '2027-01-15', feeOpenCents: 40);
+    final after = creditApplyPayment([state], 50, '2027-01-20', policy).single;
+    expect([after.feeOpenCents, after.interestOpenCents, after.principalOpenCents, after.accruedUntil], [0, 20, 2000, '2027-01-15']);
+  });
+
   test('recebimento aplicado: o que fica em aberto, com os juros contados até a data', () {
     const policy = CreditPolicy(lateFeeHundredths: 200, monthlyInterestHundredths: 100);
     final states = [

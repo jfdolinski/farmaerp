@@ -73,7 +73,7 @@ describe('limites e liberação de supervisor contra o banco real', () => {
   it('a tela de perfis lê e troca os limites; só quem gerencia perfis troca', async () => {
     const limits = (await call('get', '/admin/role-limits').expect(200)).body as Json[];
     expect(limits.filter((row) => row.role_id === managerRole).map((row) => row.code).sort((x: string, y: string) => x.localeCompare(y)))
-      .toEqual(['cash_withdrawal', 'credit_sale', 'sale_discount', 'stock_loss']);
+      .toEqual(['cash_withdrawal', 'credit_discount_amount', 'credit_discount_percent', 'credit_rounding', 'credit_sale', 'sale_discount', 'stock_loss']);
     expect(codeOf(await call('put', `/admin/roles/${managerRole}/limits`).send({ limits: { stock_loss: -1 } }).expect(422))).toBe('FA954');
     expect(codeOf(await call('put', `/admin/roles/${managerRole}/limits`).send({ limits: { sale_discount: 150 } }).expect(422))).toBe('FA954');
     expect(codeOf(await call('put', `/admin/roles/${managerRole}/limits`, MANAGER).send({ limits: { stock_loss: 9999 } }).expect(403))).toBe('FA002');
