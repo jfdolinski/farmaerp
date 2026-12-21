@@ -46,7 +46,7 @@ async function SheetData({ user }: { user: CurrentUser }) {
     );
   }
   const [options, structure] = await Promise.all([
-    apiFetch<{ can: Can; manufacturers: string[] }>("/admin/product-sheet/options"),
+    apiFetch<{ can: Can; manufacturers: string[]; branches: { id: string; name: string }[] }>("/admin/product-sheet/options"),
     apiFetch<ProductStructure>("/admin/product-structure"),
   ]);
   for (const result of [options, structure]) if (!result.ok) redirectIfNeeded(result.error, PATH);
@@ -74,10 +74,10 @@ async function SheetData({ user }: { user: CurrentUser }) {
     taxOrigin: ORIGINS.map((label, code) => ({ value: code, label: `${code} - ${label}`, aliases: [String(code), label] })),
     status: Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
   };
-  const departments = categories
-    .filter((category) => category.level === 1)
-    .map(({ id, name }) => ({ id, name }))
+  const tree = categories
+    .map(({ id, parent_id, level, name }) => ({ id, parent_id, level, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const { can: allowed, manufacturers, branches } = options.data;
 
-  return <ProductSheet userId={user.userId} can={options.data.can} lists={lists} manufacturers={options.data.manufacturers} departments={departments} />;
+  return <ProductSheet userId={user.userId} can={allowed} lists={lists} manufacturers={manufacturers} categories={tree} branches={branches} />;
 }

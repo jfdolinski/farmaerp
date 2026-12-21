@@ -24,16 +24,25 @@ import styles from "./grid.module.css";
 import {
   applyCells,
   buildItems,
+  bySales,
   changedIds,
+  changeFilter,
   clampWidth,
   COLUMN_BY_FIELD,
   COLUMNS,
   discardProducts,
   errorKey,
+  fillInputs,
+  filterQuery,
   fold,
+  gridWindow,
+  invertedPeriod,
   lockReason,
   MAX_PRODUCTS,
   NO_EDITS,
+  NO_FILTERS,
+  offerFor,
+  PAGE_SIZES,
   parseClipboard,
   parseSheetPrefs,
   planPaste,
@@ -50,7 +59,9 @@ import {
   type Column,
   type Edits,
   type Field,
+  type Filters,
   type Lists,
+  type Offer,
   type SaveError,
   type SheetPrefs,
   type SheetRow,
@@ -69,14 +80,9 @@ const number = (value: number) => value.toLocaleString("pt-BR");
 /** A mesma largura em que o CSS solta a coluna do nome. */
 const NARROW = 900;
 
-interface Filters {
-  q: string;
-  fabricante: string;
-  departamento: string;
-  tipo: string;
-  situacao: string;
-}
-const NO_FILTERS: Filters = { q: "", fabricante: "", departamento: "", tipo: "", situacao: "" };
+const EMPTY = { value: "vazio", label: "(vazio)" };
+const CURVES = [...["A", "B", "C", "D"].map((curve) => ({ value: curve, label: curve })), { value: "none", label: "Sem curva" }];
+const UNSOLD = [{ value: "sem", label: "Sem venda" }];
 
 interface PageResult {
   total: number;
@@ -120,10 +126,24 @@ function withPage(data: Data, query: string, page: number, result: PageResult, e
     for (const step of [...edits.undo, ...edits.redo]) for (const change of step) kept.add(change.id);
     rows = new Map([...data.rows].filter(([id]) => kept.has(id)));
   }
-  for (const item of result.items) if (!dirty.has(item.id) || !rows.has(item.id)) rows.set(item.id, item);
+  for (const item of result.items) {
+    const old = dirty.has(item.id) ? rows.get(item.id) : undefined;
+    // Estoque e vendido não se alteram aqui e dependem dos filtros: valem sempre os de agora.
+    rows.set(item.id, old ? { ...old, stock: item.stock, sold: item.sold } : item);
+  }
   const pages = new Map(same ? data.pages : []);
   pages.set(page, result.items.map((item) => item.id));
   return { query, total: result.total, pages, rows };
+}
+
+/** Produtos lidos de novo ao salvar: vêm sem o que depende dos filtros (estoque da filial e vendido). */
+function withFresh(data: Data, fresh: ReadonlyMap<string, SheetRow>): Data {
+  const rows = new Map(data.rows);
+  for (const [id, row] of fresh) {
+    const old = rows.get(id);
+    rows.set(id, old ? { ...row, stock: old.stock, sold: old.sold } : row);
+  }
+  return { ...data, rows };
 }
 
 class LoadFailure extends Error {
@@ -169,13 +189,15 @@ export function ProductSheet({
   can,
   lists,
   manufacturers,
-  departments,
+  categories,
+  branches,
 }: {
   userId: string;
   can: Can;
   lists: Lists;
   manufacturers: string[];
-  departments: { id: string; name: string }[];
+  categories: { id: string; parent_id: string | null; level: number; name: string }[];
+  branches: { id: string; name: string }[];
 }) {
   const [stored, store] = useStoredValue(`suri.planilha.produtos.${userId}`);
   const prefs = useMemo(() => parseSheetPrefs(stored), [stored]);
@@ -186,13 +208,11 @@ export function ProductSheet({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState({ id: "name", desc: false });
   const [attempt, setAttempt] = useState(0);
-  const query = useMemo(() => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-    params.set("ordem", sort.id);
-    if (sort.desc) params.set("desc", "1");
-    return params.toString();
-  }, [filters, sort]);
+  const [sheetPage, setSheetPage] = useState(0);
+  /** Muda ao limpar os filtros: os campos de data começam de novo. */
+  const [formKey, setFormKey] = useState(0);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const query = useMemo(() => filterQuery(filters, sort), [filters, sort]);
 
   const [data, setData] = useState<Data>({ query: null, total: 0, pages: new Map(), rows: new Map() });
   const [loadError, setLoadError] = useState<ApiError | null>(null);
@@ -219,19 +239,25 @@ export function ProductSheet({
   const dragging = useRef<{ r: number; c: number; x: number } | null>(null);
   /** Depois do Esc, o Tab sai da planilha em vez de andar nela. */
   const leaving = useRef(false);
+  const grid = gridWindow(data.total, prefs.rows, sheetPage);
+  /** Primeira linha da grade na lista inteira. */
+  const base = only ? 0 : grid.base;
   // O que vale agora, para o que continua depois de uma espera ou antes do próximo desenho.
-  const latest = useRef({ data, edits, only, query });
+  const latest = useRef({ data, edits, only, query, base });
   useEffect(() => {
-    latest.current = { data, edits, only, query };
-  }, [data, edits, only, query]);
+    latest.current = { data, edits, only, query, base };
+  }, [data, edits, only, query, base]);
+  const soldShown = bySales(filters);
 
   const columns = useMemo(
     () =>
-      COLUMNS.filter((column) => !prefs.hidden.includes(column.id) && (column.id !== "stock" || can.stock)).map((column) => ({
+      COLUMNS.filter(
+        (column) => !prefs.hidden.includes(column.id) && (column.id !== "stock" || can.stock) && (column.id !== "sold" || soldShown),
+      ).map((column) => ({
         ...column,
         width: resizing?.id === column.id ? resizing.width : (prefs.widths[column.id] ?? column.width),
       })),
-    [prefs, can.stock, resizing],
+    [prefs, can.stock, soldShown, resizing],
   );
   const lefts = useMemo(() => {
     const result: number[] = [];
@@ -247,7 +273,7 @@ export function ProductSheet({
   const totalWidth = lefts[columns.length];
 
   const current = data.query === query;
-  const rowCount = only ? only.length : data.total;
+  const rowCount = only ? only.length : grid.count;
   const clampCell = (cell: Cell): Cell => ({
     r: Math.min(Math.max(cell.r, 0), Math.max(rowCount - 1, 0)),
     c: Math.min(Math.max(cell.c, 0), columns.length - 1),
@@ -256,7 +282,7 @@ export function ProductSheet({
   const ext = clampCell(selection.ext);
   const range = rangeOf(cur, ext);
   const rowAt = (r: number): SheetRow | undefined => {
-    const id = only ? only[r] : data.pages.get(Math.floor(r / PAGE))?.[r % PAGE];
+    const id = only ? only[r] : data.pages.get(Math.floor((base + r) / PAGE))?.[(base + r) % PAGE];
     return id === undefined ? undefined : data.rows.get(id);
   };
   const curRow = rowAt(cur.r);
@@ -315,7 +341,7 @@ export function ProductSheet({
   const last = Math.min(view.first + view.count + EXTRA, rowCount);
   const loadVisible = useEffectEvent((from: number, to: number) => {
     if (only || !current) return;
-    for (let page = Math.floor(from / PAGE); page * PAGE < to; page += 1) {
+    for (let page = Math.floor((base + from) / PAGE); page * PAGE < base + to; page += 1) {
       if (!data.pages.has(page)) loadPage(page).catch(showLoadError);
     }
   });
@@ -323,14 +349,15 @@ export function ProductSheet({
     // Rolando depressa, espera parar para não pedir as páginas do caminho.
     const timer = setTimeout(() => loadVisible(first, last), 70);
     return () => clearTimeout(timer);
-  }, [first, last, data, only]);
+  }, [first, last, base, data, only]);
 
   /** As linhas do intervalo que já estão aqui; null se falta alguma. */
   const loadedRows = (r1: number, r2: number): SheetRow[] | null => {
     const now = latest.current;
     const rows: SheetRow[] = [];
     for (let r = r1; r <= r2; r += 1) {
-      const id = now.only ? now.only[r] : now.data.pages.get(Math.floor(r / PAGE))?.[r % PAGE];
+      const at = now.base + r;
+      const id = now.only ? now.only[r] : now.data.pages.get(Math.floor(at / PAGE))?.[at % PAGE];
       const row = id === undefined ? undefined : now.data.rows.get(id);
       if (!row) return null;
       rows.push(row);
@@ -343,7 +370,7 @@ export function ProductSheet({
     setMessage({ text: "Carregando as linhas..." });
     try {
       const missing: number[] = [];
-      for (let page = Math.floor(r1 / PAGE); page * PAGE <= r2; page += 1) if (!latest.current.data.pages.has(page)) missing.push(page);
+      for (let page = Math.floor((base + r1) / PAGE); page * PAGE <= base + r2; page += 1) if (!latest.current.data.pages.has(page)) missing.push(page);
       for (let i = 0; i < missing.length; i += 3) await Promise.all(missing.slice(i, i + 3).map(loadPage));
       setMessage(null);
       return loadedRows(r1, r2);
@@ -383,6 +410,7 @@ export function ProductSheet({
   const commit = (next: Edits) => {
     latest.current.edits = next;
     setEdits(next);
+    setOffer(null);
   };
   const apply = (inputs: CellInput[]): Applied => {
     const result = applyCells(latest.current.edits, inputs, lists, can);
@@ -433,6 +461,20 @@ export function ProductSheet({
     if (range.r1 === range.r2) return;
     void changeSelection((_row, column, rows) => shownCell(rows[0], column, latest.current.edits, lists).text);
   };
+  /** Aceitou a sugestão: o valor que acabou de entrar vai para as outras linhas da grade, num passo só. */
+  const fillAll = async (accepted: Offer, onlyEmpty: boolean) => {
+    if (busy || saving || rowCount === 0) return;
+    if (rowCount > (onlyEmpty ? MAX_RANGE : MAX_PRODUCTS)) {
+      setMessage({
+        text: `São até ${number(MAX_PRODUCTS)} produtos alterados por vez, e a grade tem ${number(rowCount)}. Filtre mais ou diminua as linhas na grade.`,
+        error: true,
+      });
+      return;
+    }
+    const rows = loadedRows(0, rowCount - 1) ?? (await rowsIn(0, rowCount - 1));
+    if (rows) report(apply(fillInputs(rows, accepted, onlyEmpty, latest.current.edits, lists)));
+    focusGrid();
+  };
   const step = (direction: "undo" | "redo") => {
     if (saving || busy) return;
     commit(replay(latest.current.edits, direction));
@@ -482,6 +524,10 @@ export function ProductSheet({
     // Numa lista, a primeira opção que combina já fica marcada: Enter escolhe.
     setEditing({ ...editing, text, picked: editing.column.type === "list" && text.trim() !== "" ? 0 : -1 });
   };
+  /** Mudou uma célula: oferece o mesmo valor para as outras linhas. */
+  const suggest = (row: SheetRow, column: Column) => {
+    if (rowCount > 1) setOffer(offerFor(column, shownCell(row, column, latest.current.edits, lists).text));
+  };
   const closeEditing = (save: boolean, chosen?: string) => {
     if (!editing) return;
     setEditing(null);
@@ -489,6 +535,7 @@ export function ProductSheet({
     const picked = chosen ?? (editing.picked >= 0 ? options?.[editing.picked] : undefined);
     const result = apply([{ row: editing.row, column: editing.column, text: picked ?? editing.text }]);
     if (result.invalid > 0) report(result);
+    else if (result.changed > 0) suggest(editing.row, editing.column);
   };
   /** Fecha a edição e devolve o foco à planilha, sem o blur confirmar outra vez. */
   const finishEditing = (save: boolean, chosen?: string) => {
@@ -688,6 +735,7 @@ export function ProductSheet({
     const result = apply(rows.flatMap((row, i) => columns.slice(c1, c2 + 1).map((column, j) => ({ row, column, text: plan.at(r1 + i, c1 + j) }))));
     report(result, plan.dropped > 0 ? `${number(plan.dropped)} linha(s) ficaram de fora, além do fim da lista.` : "");
     if (!result.refused) setSelection({ cur: { r: r1, c: c1 }, ext: { r: r2, c: c2 } });
+    if (r1 === r2 && c1 === c2 && result.changed > 0 && result.invalid === 0) suggest(rows[0], columns[c1]);
   };
 
   // ---- Mouse ----------------------------------------------------------------------
@@ -797,8 +845,9 @@ export function ProductSheet({
   const goTo = (id: string, field: Field | null) => {
     const c = Math.max(columns.findIndex((column) => column.field === field), 0);
     let r = only ? only.indexOf(id) : -1;
-    if (!only) for (const [page, ids] of data.pages) if (ids.includes(id)) r = page * PAGE + ids.indexOf(id);
-    if (r < 0) {
+    if (!only) for (const [page, ids] of data.pages) if (ids.includes(id)) r = page * PAGE + ids.indexOf(id) - base;
+    // Fora da lista ou em outra página da grade.
+    if (r < 0 || r >= rowCount) {
       const ids = changedIds(edits);
       setOnly(ids);
       r = Math.max(ids.indexOf(id), 0);
@@ -868,7 +917,7 @@ export function ProductSheet({
         setMessage({ text: "Nada foi salvo: há erros para corrigir. Suas mudanças continuam na tela.", error: true });
         return;
       }
-      latest.current.data = { ...latest.current.data, rows: new Map([...latest.current.data.rows, ...updated]) };
+      latest.current.data = withFresh(latest.current.data, updated);
       setData(latest.current.data);
       commit(NO_EDITS);
       setFailures(new Map());
@@ -878,7 +927,7 @@ export function ProductSheet({
     });
 
   const takeFresh = () => {
-    latest.current.data = { ...latest.current.data, rows: new Map([...latest.current.data.rows, ...fresh]) };
+    latest.current.data = withFresh(latest.current.data, fresh);
     setData(latest.current.data);
     commit(rebase(latest.current.edits, fresh));
     setFailures(new Map([...failures].filter(([, failure]) => !fresh.has(failure.product_id))));
@@ -905,10 +954,47 @@ export function ProductSheet({
 
   // ---- Desenho --------------------------------------------------------------------
 
-  const setFilter = (key: keyof Filters, value: string) => {
+  /** Vai a uma página da grade, sem o "só os alterados". */
+  const goToPage = (page: number) => {
     setOnly(null);
-    setFilters((old) => ({ ...old, [key]: value }));
+    setOffer(null);
+    setSheetPage(page);
+    setSelection((s) => ({ cur: { r: 0, c: s.cur.c }, ext: { r: 0, c: s.cur.c } }));
+    scroller.current?.scrollTo({ top: 0 });
   };
+  const setFilter = (key: keyof Filters, value: string) => {
+    goToPage(0);
+    setFilters((old) => changeFilter(old, key, value));
+  };
+  const clearFilters = () => {
+    clearTimeout(searchTimer.current);
+    goToPage(0);
+    setSearch("");
+    setFilters(NO_FILTERS);
+    setFormKey((n) => n + 1);
+  };
+  const changeSort = (id: string, desc: boolean) => {
+    goToPage(0);
+    setSort({ id, desc });
+  };
+  const childrenOf = (parent: string) => categories.filter((item) => item.parent_id === parent).map(({ id, name }) => ({ value: id, label: name }));
+  const categoryOptions = childrenOf(filters.departamento);
+  const subcategories = childrenOf(filters.categoria);
+  const wrongPeriod = invertedPeriod(filters);
+  const filtered = search !== "" || Object.values(filters).some(Boolean);
+  const sortColumns = COLUMNS.filter((column) => (column.id !== "stock" || can.stock) && (column.id !== "sold" || soldShown));
+  const sortShown = sortColumns.some((column) => column.sort === sort.id) ? sort.id : "name";
+
+  // Quantas linhas a sugestão alcança; conta as vazias só quando todas já estão aqui.
+  let empties: number | null = null;
+  if (offer && rowCount <= MAX_PRODUCTS) {
+    empties = 0;
+    for (let r = 0; r < rowCount && empties !== null; r += 1) {
+      const row = rowAt(r);
+      if (!row) empties = null;
+      else if (shownCell(row, offer.column, edits, lists).text === "") empties += 1;
+    }
+  }
   const failureOf = (row: SheetRow, column: Column) => (column.field ? failures.get(errorKey(row.id, column.field)) : undefined);
   const failureText = (failure: SaveError) => `${failure.message} ${failure.action} (${failure.code})`;
 
@@ -942,14 +1028,14 @@ export function ProductSheet({
     const inRows = r >= range.r1 && r <= range.r2;
     const rowFailure = row ? failures.get(errorKey(row.id, null)) : undefined;
     lines.push(
-      <div key={r} role="row" aria-rowindex={r + 2} className={styles.row} style={{ gridTemplateColumns: template }}>
+      <div key={r} role="row" aria-rowindex={base + r + 2} className={styles.row} style={{ gridTemplateColumns: template }}>
         <div
           role="rowheader"
           data-line={r}
           title={rowFailure && failureText(rowFailure)}
           className={`${styles.number} ${inRows ? styles.numberRange : ""} ${rowFailure ? styles.numberError : ""}`}
         >
-          {r + 1}
+          {base + r + 1}
         </div>
         {columns.map((column, c) => {
           const isCurrent = r === cur.r && c === cur.c;
@@ -1032,50 +1118,83 @@ export function ProductSheet({
             }}
           />
         </label>
+        {branches.length > 1 && (
+          <FilterSelect label="Filial" all="Todas" value={filters.filial} options={branches.map(({ id, name }) => ({ value: id, label: name }))} onChange={(value) => setFilter("filial", value)} />
+        )}
+        <FilterSelect
+          label="Fabricante"
+          value={filters.fabricante}
+          options={[EMPTY, ...manufacturers.map((name) => ({ value: name, label: name }))]}
+          onChange={(value) => setFilter("fabricante", value)}
+        />
+        <FilterSelect
+          label="Departamento"
+          value={filters.departamento}
+          options={[EMPTY, ...categories.filter((item) => item.level === 1).map(({ id, name }) => ({ value: id, label: name }))]}
+          onChange={(value) => setFilter("departamento", value)}
+        />
+        <FilterSelect label="Categoria" all="Todas" value={filters.categoria} options={categoryOptions} disabled={categoryOptions.length === 0} onChange={(value) => setFilter("categoria", value)} />
+        <FilterSelect label="Subcategoria" all="Todas" value={filters.subcategoria} options={subcategories} disabled={subcategories.length === 0} onChange={(value) => setFilter("subcategoria", value)} />
+        <FilterSelect label="Tipo" value={filters.tipo} options={PRODUCT_KINDS} onChange={(value) => setFilter("tipo", value)} />
+        <FilterSelect
+          label="Status da rede"
+          value={filters.situacao}
+          options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+          onChange={(value) => setFilter("situacao", value)}
+        />
+        <FilterSelect label="Curva ABC" all="Todas" value={filters.curva} options={CURVES} onChange={(value) => setFilter("curva", value)} />
+        {can.sales && (
+          <>
+            <Period key={`vendas-${formKey}`} label="Vendas no período" from={filters.vendas_de} to={filters.vendas_ate} onChange={(end, value) => setFilter(`vendas_${end}`, value)} />
+            <FilterSelect
+              label="Vendidos ou não"
+              all="Com venda"
+              value={filters.vendas}
+              options={UNSOLD}
+              disabled={!soldShown}
+              onChange={(value) => setFilter("vendas", value)}
+            />
+          </>
+        )}
+        <Period key={`cadastro-${formKey}`} label="Cadastro" from={filters.cadastro_de} to={filters.cadastro_ate} onChange={(end, value) => setFilter(`cadastro_${end}`, value)} />
+        <Period key={`atualizacao-${formKey}`} label="Atualização" from={filters.atualizacao_de} to={filters.atualizacao_ate} onChange={(end, value) => setFilter(`atualizacao_${end}`, value)} />
         <label className={styles.filter}>
-          Fabricante
-          <select value={filters.fabricante} onChange={(event) => setFilter("fabricante", event.currentTarget.value)}>
-            <option value="">Todos</option>
-            <option value="vazio">(vazio)</option>
-            {manufacturers.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label className={styles.filter}>
-          Departamento
-          <select value={filters.departamento} onChange={(event) => setFilter("departamento", event.currentTarget.value)}>
-            <option value="">Todos</option>
-            <option value="vazio">(vazio)</option>
-            {departments.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
+          Ordenar por
+          <select value={sortShown} onChange={(event) => changeSort(event.currentTarget.value, sort.desc)}>
+            {sortColumns.map((column) => (
+              <option key={column.id} value={column.sort}>
+                {column.label}
               </option>
             ))}
           </select>
         </label>
         <label className={styles.filter}>
-          Tipo
-          <select value={filters.tipo} onChange={(event) => setFilter("tipo", event.currentTarget.value)}>
-            <option value="">Todos</option>
-            {PRODUCT_KINDS.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+          Ordem
+          <select value={sort.desc ? "1" : ""} onChange={(event) => changeSort(sortShown, event.currentTarget.value === "1")}>
+            <option value="">Crescente</option>
+            <option value="1">Decrescente</option>
           </select>
         </label>
         <label className={styles.filter}>
-          Status da rede
-          <select value={filters.situacao} onChange={(event) => setFilter("situacao", event.currentTarget.value)}>
-            <option value="">Todos</option>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
+          Linhas na grade
+          <select
+            value={prefs.rows}
+            onChange={(event) => {
+              goToPage(0);
+              savePrefs({ ...prefs, rows: Number(event.currentTarget.value) });
+            }}
+          >
+            {PAGE_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size === 0 ? "Todas" : size}
               </option>
             ))}
           </select>
         </label>
+        <button type="button" onClick={clearFilters} disabled={!filtered}>
+          Limpar filtros
+        </button>
+        {wrongPeriod && <p className={`${styles.note} ${styles.noteError}`}>No período de {wrongPeriod}, a data inicial é depois da final.</p>}
       </div>
 
       <div className={styles.actions}>
@@ -1088,7 +1207,7 @@ export function ProductSheet({
         <details className={styles.columns}>
           <summary>Colunas</summary>
           <div className={styles.columnsPanel}>
-            {COLUMNS.filter((column) => column.id !== "name" && (column.id !== "stock" || can.stock)).map((column) => (
+            {COLUMNS.filter((column) => column.id !== "name" && (column.id !== "stock" || can.stock) && (column.id !== "sold" || can.sales)).map((column) => (
               <label key={column.id} className={styles.toggle}>
                 <input
                   type="checkbox"
@@ -1122,7 +1241,7 @@ export function ProductSheet({
       </div>
 
       <div className={styles.formula}>
-        <span className={styles.box}>{curColumn && rowCount > 0 ? `${curColumn.label} · ${number(cur.r + 1)}` : "-"}</span>
+        <span className={styles.box}>{curColumn && rowCount > 0 ? `${curColumn.label} · ${number(base + cur.r + 1)}` : "-"}</span>
         <span className={styles.fx} aria-hidden="true">
           fx
         </span>
@@ -1197,100 +1316,120 @@ export function ProductSheet({
         </div>
       )}
 
-      <div
-        ref={scroller}
-        className={styles.scroller}
-        role="grid"
-        tabIndex={0}
-        aria-label="Planilha de produtos"
-        aria-describedby="planilha-ajuda"
-        aria-multiselectable="true"
-        aria-rowcount={rowCount + 1}
-        aria-colcount={columns.length + 1}
-        aria-busy={!current || busy}
-        aria-activedescendant={curRow && cur.r >= first && cur.r < last ? "planilha-atual" : undefined}
-        onKeyDown={onGridKey}
-        onCopy={(event) => onCopy(event, false)}
-        onCut={(event) => onCopy(event, true)}
-        onPaste={(event) => void onPaste(event)}
-      >
-        <div role="row" aria-rowindex={1} className={styles.head} style={{ gridTemplateColumns: template, width: totalWidth }}>
-          <div role="columnheader" aria-label="Linha" className={styles.corner} />
-          {columns.map((column, c) => (
-            <div
-              key={column.id}
-              role="columnheader"
-              aria-colindex={c + 2}
-              aria-sort={sort.id === column.sort && !only ? (sort.desc ? "descending" : "ascending") : undefined}
-              className={`${styles.th} ${c === 0 ? styles.frozen : ""}`}
-            >
-              {column.sort ? (
+      <div className={styles.frame}>
+        <div
+          ref={scroller}
+          className={styles.scroller}
+          role="grid"
+          tabIndex={0}
+          aria-label="Planilha de produtos"
+          aria-describedby="planilha-ajuda"
+          aria-multiselectable="true"
+          aria-rowcount={(only ? rowCount : data.total) + 1}
+          aria-colcount={columns.length + 1}
+          aria-busy={!current || busy}
+          aria-activedescendant={curRow && cur.r >= first && cur.r < last ? "planilha-atual" : undefined}
+          onKeyDown={onGridKey}
+          onCopy={(event) => onCopy(event, false)}
+          onCut={(event) => onCopy(event, true)}
+          onPaste={(event) => void onPaste(event)}
+        >
+          <div role="row" aria-rowindex={1} className={styles.head} style={{ gridTemplateColumns: template, width: totalWidth }}>
+            <div role="columnheader" aria-label="Linha" className={styles.corner} />
+            {columns.map((column, c) => (
+              <div
+                key={column.id}
+                role="columnheader"
+                aria-colindex={c + 2}
+                aria-sort={sort.id === column.sort && !only ? (sort.desc ? "descending" : "ascending") : undefined}
+                className={`${styles.th} ${c === 0 ? styles.frozen : ""}`}
+              >
                 <button
                   type="button"
                   tabIndex={-1}
                   title={`Ordenar por ${column.label}`}
-                  onClick={() => {
-                    setOnly(null);
-                    setSort({ id: column.sort as string, desc: sort.id === column.sort && !sort.desc });
-                  }}
+                  onClick={() => changeSort(column.sort, sort.id === column.sort && !sort.desc)}
                 >
                   {column.label}
                   {sort.id === column.sort && !only && <span aria-hidden="true">{sort.desc ? " ▼" : " ▲"}</span>}
                 </button>
-              ) : (
-                <span className={styles.thLabel}>{column.label}</span>
-              )}
-              <span className={styles.resize} aria-hidden="true" onPointerDown={(event) => startResize(event, column)} />
-            </div>
-          ))}
-        </div>
-        <div
-          role="rowgroup"
-          className={styles.canvas}
-          style={{ height: Math.max(rowCount, 1) * ROW, width: totalWidth }}
-          onMouseDown={onMouseDown}
-          onMouseOver={onMouseOver}
-          onDoubleClick={(event) => {
-            // Coluna só de consulta: o duplo clique abre o cadastro completo.
-            const hit = cellFrom(event.target);
-            const row = hit && rowAt(hit.cell.r);
-            if (hit && row && !columns[hit.cell.c].field) window.open(`/produtos/${row.id}`, "_blank", "noopener");
-          }}
-        >
-          <div role="presentation" className={styles.rows} style={{ top: first * ROW }}>
-            {lines}
+                <span className={styles.resize} aria-hidden="true" onPointerDown={(event) => startResize(event, column)} />
+              </div>
+            ))}
           </div>
-          {editing && options && options.length > 0 && (
-            <div
-              id="planilha-opcoes"
-              role="listbox"
-              aria-label={editing.column.label}
-              className={styles.options}
-              style={{
-                left: lefts[cur.c],
-                width: Math.max(curColumn.width, 220),
-                ...(optionsAbove ? { bottom: Math.max(rowCount, 1) * ROW - cur.r * ROW + 2 } : { top: (cur.r + 1) * ROW + 2 }),
-              }}
-              onMouseDown={(event) => event.preventDefault()}
-            >
-              {options.map((label, i) => (
-                <div
-                  key={label}
-                  id={`planilha-opcao-${i}`}
-                  role="option"
-                  aria-selected={i === editing.picked}
-                  title={label}
-                  className={styles.option}
-                  ref={i === editing.picked ? (element) => element?.scrollIntoView({ block: "nearest" }) : undefined}
-                  onClick={() => finishEditing(true, label)}
-                >
-                  {label}
-                </div>
-              ))}
+          <div
+            role="rowgroup"
+            className={styles.canvas}
+            style={{ height: Math.max(rowCount, 1) * ROW, width: totalWidth }}
+            onMouseDown={onMouseDown}
+            onMouseOver={onMouseOver}
+            onDoubleClick={(event) => {
+              // Coluna só de consulta: o duplo clique abre o cadastro completo.
+              const hit = cellFrom(event.target);
+              const row = hit && rowAt(hit.cell.r);
+              if (hit && row && !columns[hit.cell.c].field) window.open(`/produtos/${row.id}`, "_blank", "noopener");
+            }}
+          >
+            <div role="presentation" className={styles.rows} style={{ top: first * ROW }}>
+              {lines}
             </div>
-          )}
-          {rowCount === 0 && <p className={styles.empty}>{current || only ? "Nenhum produto encontrado com estes filtros." : loadError ? "" : "Carregando os produtos..."}</p>}
+            {editing && options && options.length > 0 && (
+              <div
+                id="planilha-opcoes"
+                role="listbox"
+                aria-label={editing.column.label}
+                className={styles.options}
+                style={{
+                  left: lefts[cur.c],
+                  width: Math.max(curColumn.width, 220),
+                  ...(optionsAbove ? { bottom: Math.max(rowCount, 1) * ROW - cur.r * ROW + 2 } : { top: (cur.r + 1) * ROW + 2 }),
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+              >
+                {options.map((label, i) => (
+                  <div
+                    key={label}
+                    id={`planilha-opcao-${i}`}
+                    role="option"
+                    aria-selected={i === editing.picked}
+                    title={label}
+                    className={styles.option}
+                    ref={i === editing.picked ? (element) => element?.scrollIntoView({ block: "nearest" }) : undefined}
+                    onClick={() => finishEditing(true, label)}
+                  >
+                    {label}
+                  </div>
+                ))}
+              </div>
+            )}
+            {rowCount === 0 && <p className={styles.empty}>{current || only ? "Nenhum produto encontrado com estes filtros." : loadError ? "" : "Carregando os produtos..."}</p>}
+          </div>
         </div>
+        {offer && !editing && (
+          <div className={styles.offer} role="group" aria-label="Repetir o valor nas outras linhas">
+            <span aria-live="polite">
+              Usar <strong>{offer.text}</strong> em {offer.column.label} nas outras linhas da grade?
+            </span>
+            {empties !== 0 && (
+              <button type="button" disabled={busy || saving} onClick={() => void fillAll(offer, true)}>
+                {empties === null ? "Só as vazias" : `Só as vazias (${number(empties)})`}
+              </button>
+            )}
+            <button type="button" disabled={busy || saving} onClick={() => void fillAll(offer, false)}>
+              Todas ({number(rowCount)})
+            </button>
+            <button
+              type="button"
+              aria-label="Fechar a sugestão"
+              onClick={() => {
+                setOffer(null);
+                focusGrid();
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </div>
 
       <div className={styles.footer}>
@@ -1305,6 +1444,19 @@ export function ProductSheet({
             .filter(Boolean)
             .join(" · ")}
         </span>
+        {!only && prefs.rows > 0 && grid.pages > 1 && (
+          <nav className={styles.pager} aria-label="Páginas da grade">
+            <button type="button" disabled={grid.page === 0} onClick={() => goToPage(grid.page - 1)}>
+              Anterior
+            </button>
+            <span>
+              Linhas {number(base + 1)} a {number(base + rowCount)}, página {number(grid.page + 1)} de {number(grid.pages)}
+            </span>
+            <button type="button" disabled={grid.page + 1 >= grid.pages} onClick={() => goToPage(grid.page + 1)}>
+              Próxima
+            </button>
+          </nav>
+        )}
         <span role="status" className={message?.error ? styles.messageError : styles.message}>
           {message?.text}
         </span>
@@ -1316,6 +1468,60 @@ export function ProductSheet({
 
       {summary && <SaveDialog summary={summary} saving={saving} error={saveError} onSave={save} onClose={() => setConfirming(false)} />}
     </div>
+  );
+}
+
+function FilterSelect({
+  label,
+  value,
+  options,
+  onChange,
+  all = "Todos",
+  disabled = false,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  all?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className={styles.filter}>
+      {label}
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.currentTarget.value)}>
+        <option value="">{all}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Duas datas com um nome só. */
+function Period({ label, from, to, onChange }: { label: string; from: string; to: string; onChange: (end: "de" | "ate", value: string) => void }) {
+  return (
+    <fieldset className={styles.period}>
+      <legend>{label}</legend>
+      {(["de", "ate"] as const).map((end) => (
+        <input
+          key={end}
+          type="date"
+          min="1900-01-01"
+          max="9999-12-31"
+          aria-label={`${label}, ${end === "de" ? "de" : "até"}`}
+          defaultValue={end === "de" ? from : to}
+          onChange={(event) => {
+            // Digitando o ano, o campo passa por 0002, 0020...: espera ele ficar inteiro.
+            const { value } = event.currentTarget;
+            if ((value === "" || value >= "1900") && value !== (end === "de" ? from : to)) onChange(end, value);
+          }}
+        />
+      ))}
+    </fieldset>
   );
 }
 

@@ -27,8 +27,30 @@
 }
 
 .filter {
-  flex: 1 1 140px;
+  flex: 1 1 130px;
   max-width: 220px;
+  min-width: 0;
+}
+
+/* Duas datas com um nome só. */
+.period {
+  flex: 1 1 250px;
+  display: flex;
+  gap: 6px;
+  max-width: 280px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.period legend {
+  font-size: 0.875rem;
+  padding: 0 0 4px;
+}
+
+.period input {
+  flex: 1;
   min-width: 0;
 }
 
@@ -164,9 +186,41 @@
   color: var(--danger);
 }
 
+.frame {
+  position: relative;
+  min-width: 0;
+}
+
+/* Sugestão de repetir o valor: por cima do fim da grade, para as linhas não saírem do lugar. */
+.offer {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  font-size: 0.875rem;
+  transform: translateX(-50%);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .scroller {
   position: relative;
-  height: max(300px, calc(100dvh - var(--banner-height, 0px) - 405px));
+  height: max(300px, calc(100dvh - var(--banner-height, 0px) - 465px));
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -480,7 +534,8 @@
     height: 65dvh;
   }
 
-  .filter {
+  .filter,
+  .period {
     max-width: none;
   }
 

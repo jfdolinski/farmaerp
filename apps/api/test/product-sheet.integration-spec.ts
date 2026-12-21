@@ -133,12 +133,31 @@ describe('planilha de produtos contra o banco real', () => {
       'limite=501',
       'departamento=1',
       'q=a&q=b',
+      'curva=E',
+      'cadastro_de=2026-02-30',
+      'filial=1',
+      'vendas=talvez',
+      'vendas_de=0002-01-01',
+      'atualizacao_ate=ontem',
     ]) {
       const response = await call('get', `/admin/product-sheet?${bad}`).expect(
         422,
       );
       expect((response.body as Json).code, bad).toBe('FA005');
     }
+  });
+
+  it('curva, períodos e ordem por qualquer coluna', async () => {
+    const all = (await page('limite=1')).total as number;
+    const total = async (query: string) => (await page(query)).total as number;
+    expect(await total('cadastro_de=2000-01-01&atualizacao_de=2000-01-01')).toBe(all);
+    expect(await total('cadastro_ate=2000-01-01')).toBe(0);
+    expect(await total('atualizacao_ate=2000-01-01')).toBe(0);
+    expect(await total('vendas_de=2000-01-01&vendas_ate=2000-01-02')).toBe(0);
+    expect(await total('vendas_de=2000-01-01&vendas_ate=2000-01-02&vendas=sem')).toBe(all);
+    expect((await total('curva=A')) + (await total('curva=none'))).toBeLessThanOrEqual(all);
+    for (const sort of ['stock', 'ncm', 'price_family', 'origin'])
+      expect(await total(`ordem=${sort}&desc=1`), sort).toBe(all);
   });
 
   it('opções: permissões na rede e fabricantes', async () => {
@@ -150,8 +169,10 @@ describe('planilha de produtos contra o banco real', () => {
       price: true,
       status: true,
       stock: true,
+      sales: true,
     });
     expect(Array.isArray(options.manufacturers)).toBe(true);
+    expect(Array.isArray(options.branches)).toBe(true);
   });
 
   it('salva só o que mudou e devolve as linhas novas', async () => {

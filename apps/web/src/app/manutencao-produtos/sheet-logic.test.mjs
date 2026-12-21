@@ -14,6 +14,13 @@ import {
   MAX_PRODUCTS,
   NO_EDITS,
   parseCell,
+  changeFilter,
+  fillInputs,
+  filterQuery,
+  gridWindow,
+  invertedPeriod,
+  NO_FILTERS,
+  offerFor,
   parseClipboard,
   parseDecimal,
   parseSheetPrefs,
@@ -246,9 +253,52 @@ test("preferências guardadas: ignora o estragado, e o nome não some", () => {
   assert.deepEqual(parseSheetPrefs("{"), parseSheetPrefs(null));
   assert.deepEqual(parseSheetPrefs("null"), parseSheetPrefs(null));
   const prefs = parseSheetPrefs(JSON.stringify({ hidden: ["name", "ncm", "nada"], widths: { price: 5000, code: 10, nada: 90, unit: "x" } }));
-  assert.deepEqual(prefs, { hidden: ["ncm"], widths: { price: 900, code: 50 } });
+  assert.deepEqual(prefs, { hidden: ["ncm"], widths: { price: 900, code: 50 }, rows: 0 });
+  assert.equal(parseSheetPrefs(JSON.stringify({ rows: 100 })).rows, 100);
+  assert.equal(parseSheetPrefs(JSON.stringify({ rows: 7 })).rows, 0);
 });
 
 test("todas as colunas editáveis leem o valor da linha", () => {
   for (const c of COLUMNS) if (c.field) assert.notEqual(baseValue(row("a"), c.field), undefined, c.id);
+});
+
+test("sugestão: só as vazias ou todas, e nunca para o nome nem para o que foi apagado", () => {
+  const maker = COLUMNS.find((c) => c.id === "manufacturer");
+  assert.equal(offerFor(COLUMNS.find((c) => c.id === "name"), "X"), null);
+  assert.equal(offerFor(COLUMNS.find((c) => c.id === "stock"), "1"), null);
+  assert.equal(offerFor(maker, ""), null);
+  const offer = offerFor(maker, "NEO");
+  const rows = [row("a"), row("b", { manufacturer: null }), row("c", { manufacturer: null })];
+  assert.deepEqual(fillInputs(rows, offer, true, NO_EDITS, {}).map((i) => i.row.id), ["b", "c"]);
+  assert.deepEqual(fillInputs(rows, offer, false, NO_EDITS, {}).map((i) => i.row.id), ["a", "b", "c"]);
+  // A vazia que já ganhou valor na tela não conta mais.
+  const all = { manage: true, price: true, status: true, stock: true, sales: true };
+  const { edits } = applyCells(NO_EDITS, [{ row: rows[1], column: maker, text: "NEO" }], {}, all);
+  assert.deepEqual(fillInputs(rows, offer, true, edits, {}).map((i) => i.row.id), ["c"]);
+});
+
+test("filtros: vai o nível mais fundo da árvore, e trocar o de cima solta os de baixo", () => {
+  let filters = changeFilter(changeFilter(changeFilter(NO_FILTERS, "departamento", "d"), "categoria", "c"), "subcategoria", "s");
+  const sort = { id: "name", desc: false };
+  assert.equal(filterQuery(filters, sort), "departamento=s&ordem=name");
+  filters = changeFilter(filters, "categoria", "c2");
+  assert.equal(filterQuery(filters, sort), "departamento=c2&ordem=name");
+  filters = changeFilter(filters, "departamento", "");
+  assert.equal(filterQuery(filters, { id: "price", desc: true }), "ordem=price&desc=1");
+});
+
+test("filtros: vendido ou não e a ordem pelo vendido só valem com o período", () => {
+  const sold = { id: "sold", desc: true };
+  const filters = changeFilter(NO_FILTERS, "vendas", "sem");
+  assert.equal(filterQuery(filters, sold), "ordem=name&desc=1");
+  assert.equal(filterQuery({ ...filters, vendas_de: "2026-12-01" }, sold), "vendas_de=2026-12-01&vendas=sem&ordem=sold&desc=1");
+  assert.equal(invertedPeriod(filters), null);
+  assert.equal(invertedPeriod({ ...filters, vendas_de: "2026-12-02", vendas_ate: "2026-12-01" }), "vendas");
+});
+
+test("linhas na grade: pedaço da lista, sem passar do fim", () => {
+  assert.deepEqual(gridWindow(63, 0, 5), { base: 0, count: 63, page: 0, pages: 1 });
+  assert.deepEqual(gridWindow(63, 50, 1), { base: 50, count: 13, page: 1, pages: 2 });
+  assert.deepEqual(gridWindow(63, 50, 9), { base: 50, count: 13, page: 1, pages: 2 });
+  assert.deepEqual(gridWindow(0, 50, 0), { base: 0, count: 0, page: 0, pages: 1 });
 });

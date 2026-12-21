@@ -24,7 +24,30 @@ export const PRODUCT_SHEET_CONTENT_TYPE =
 
 /** Valor de filtro que acha o que está sem preencher. */
 const EMPTY = 'vazio';
-const SORTS = ['name', 'code', 'manufacturer', 'category', 'price', 'status'];
+const SORTS = [
+  'name',
+  'code',
+  'barcode',
+  'manufacturer',
+  'category',
+  'price',
+  'status',
+  'stock',
+  'sold',
+  'price_family',
+  'pricing_group',
+  'commission_group',
+  'kind',
+  'unit',
+  'fraction',
+  'pmc',
+  'online',
+  'ncm',
+  'cest',
+  'origin',
+];
+const SOLD = ['com', 'sem'];
+const CURVES = ['A', 'B', 'C', 'D', 'none'];
 const KINDS = ['resale', 'internal_use', 'gift', 'fixed_asset', 'service'];
 const STATUSES = ['active', 'on_order', 'blocked', 'inactive'];
 const MAX_TEXT = 1000;
@@ -61,6 +84,21 @@ function count(value: unknown, fallback: number, max: number): number {
   if (!/^\d+$/.test(digits) || Number(digits) > max)
     throw new AppError('FA005');
   return Number(digits);
+}
+
+/** Dia do filtro (AAAA-MM-DD, que existe no calendário); vazio não filtra. */
+function day(value: unknown): string {
+  const chosen = text(value, 10);
+  if (chosen === '') return '';
+  const date = new Date(`${chosen}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(chosen) ||
+    chosen < '1900' ||
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== chosen
+  )
+    throw new AppError('FA005');
+  return chosen;
 }
 
 const scalar = (value: unknown): boolean =>
@@ -106,7 +144,10 @@ export class ProductSheetController {
     @Inject(DatabaseService) private readonly database: DatabaseService,
   ) {}
 
-  /** Uma página da planilha: {total, offset, items}. "vazio" em fabricante e departamento acha o que falta. */
+  /**
+   * Uma página da planilha: {total, offset, items}. "vazio" em fabricante e departamento acha o que falta.
+   * Departamento aceita também o id de uma categoria ou subcategoria.
+   */
   @Get()
   page(
     @Query('q') query?: string,
@@ -118,8 +159,17 @@ export class ProductSheetController {
     @Query('desc') desc?: string,
     @Query('inicio') offset?: string,
     @Query('limite') limit?: string,
+    @Query('curva') curve?: string,
+    @Query('cadastro_de') createdFrom?: string,
+    @Query('cadastro_ate') createdTo?: string,
+    @Query('atualizacao_de') updatedFrom?: string,
+    @Query('atualizacao_ate') updatedTo?: string,
+    @Query('filial') branch?: string,
+    @Query('vendas') sold?: string,
+    @Query('vendas_de') soldFrom?: string,
+    @Query('vendas_ate') soldTo?: string,
   ) {
-    const filters: Record<string, string | null> = { q: text(query) };
+    const filters: Record<string, string | boolean | null> = { q: text(query) };
     const maker = text(manufacturer);
     if (maker) filters.manufacturer = maker === EMPTY ? null : maker;
     const chosen = text(department);
@@ -129,6 +179,22 @@ export class ProductSheetController {
     if (kindFilter) filters.kind = kindFilter;
     const statusFilter = option(status, STATUSES);
     if (statusFilter) filters.status = statusFilter;
+    const curveFilter = option(curve, CURVES);
+    if (curveFilter) filters.curve = curveFilter;
+    const branchId = text(branch);
+    if (branchId) filters.branch = requireUuid(branchId);
+    // Com o período de vendas, traz o que vendeu nele ("sem": o que não vendeu).
+    if (option(sold, SOLD) === 'sem') filters.unsold = true;
+    const days = {
+      created_from: day(createdFrom),
+      created_to: day(createdTo),
+      updated_from: day(updatedFrom),
+      updated_to: day(updatedTo),
+      sold_from: day(soldFrom),
+      sold_to: day(soldTo),
+    };
+    for (const [key, value] of Object.entries(days))
+      if (value) filters[key] = value;
     const params = [
       JSON.stringify(filters),
       option(sort, SORTS) || 'name',
