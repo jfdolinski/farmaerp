@@ -3267,8 +3267,11 @@ class LocalDatabase {
       "- COALESCE((SELECT SUM(amount_cents) FROM delivery_cash WHERE cash_session_id = ? AND kind = 'change_out'), 0) "
       "+ COALESCE((SELECT SUM(amount_cents) FROM delivery_cash WHERE cash_session_id = ? AND method = 'cash' AND kind IN ('change_back', 'receipt')), 0) "
       r"+ COALESCE((SELECT SUM(CAST(round(json_extract(payload, '$.amount') * 100) AS INTEGER)) FROM outbox "
-      r"WHERE kind = 'credit_payment' AND json_extract(payload, '$.cash_session_id') = ? AND json_extract(payload, '$.method') = 'cash'), 0) AS cents",
-      [id, id, id, id, id, id, sessionId],
+      r"WHERE kind = 'credit_payment' AND json_extract(payload, '$.cash_session_id') = ? AND json_extract(payload, '$.method') = 'cash'), 0) "
+      // Recebimento novo: as formas vêm dentro dele; na gaveta entra só o dinheiro (já sem o troco).
+      r"+ COALESCE((SELECT SUM(CAST(round(json_extract(p.value, '$.amount') * 100) AS INTEGER)) FROM outbox o, json_each(o.payload, '$.payments') p "
+      r"WHERE o.kind = 'credit_receipt' AND json_extract(o.payload, '$.cash_session_id') = ? AND json_extract(p.value, '$.method') = 'cash'), 0) AS cents",
+      [id, id, id, id, id, id, sessionId, sessionId],
     ).first;
     return row['cents'] as int? ?? 0;
   }
@@ -3324,8 +3327,9 @@ class LocalDatabase {
     return '${row['saved']}|${row['last']}|${row['unsent']}';
   }
 
-  /// Recebimento do crediário: só a outbox (a central abate e devolve o cliente atualizado).
-  void saveCreditPayment(Map<String, Object?> payload, {required DateTime now}) => enqueue('credit_payment', payload, now: now);
+  /// Recebimento do crediário inteiro, com as formas: um item só da outbox (a central abate e devolve o
+  /// cliente atualizado). O envio antigo, uma forma por item ('credit_payment'), ainda pode estar na fila.
+  void saveCreditReceipt(Map<String, Object?> payload, {required DateTime now}) => enqueue('credit_receipt', payload, now: now);
 
   /// O que mexe no crediário do cliente e a central ainda não devolveu: vendas, recebimentos e
   /// devoluções ainda na fila, ou já aplicados depois da última vez que o cliente desceu.
@@ -3335,7 +3339,7 @@ class LocalDatabase {
     final events = <Map<String, dynamic>>[];
     // Só as linhas do cliente (e as devoluções para o crediário): sem abrir o JSON de cada venda da fila.
     final rows = _db.select(
-      "SELECT kind, payload FROM outbox WHERE kind IN ('sale', 'credit_payment', 'sale_return') "
+      "SELECT kind, payload FROM outbox WHERE kind IN ('sale', 'credit_payment', 'credit_receipt', 'sale_return') "
       "AND (sent_at IS NULL OR (sent_at > ? AND result = 'applied')) "
       r"AND (json_extract(payload, '$.customer_id') = ? OR (kind = 'sale_return' AND json_extract(payload, '$.destination') = 'store_credit')) "
       'ORDER BY sequence',
@@ -3357,6 +3361,8 @@ class LocalDatabase {
             'amount': payload['amount'],
             'installment_ids': payload['installment_ids'],
           });
+        case 'credit_receipt' when payload['customer_id'] == customerId:
+          events.add({...payload, 'kind': 'receipt', 'at': payload['received_at']});
         case 'sale_return' when payload['destination'] == 'store_credit':
           final sale = _db.select('SELECT customer_id FROM sale WHERE id = ?', [uuidBytes(payload['sale_id'] as String)]);
           final owner = sale.isEmpty || sale.first['customer_id'] == null ? null : uuidText(sale.first['customer_id'] as List<int>);

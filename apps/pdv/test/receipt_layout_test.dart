@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:farmaerp_pdv/pos/credit_engine.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/receipt_raster.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
@@ -227,9 +228,20 @@ void main() {
       setReceiptWidth(columns);
       const fiscal = {'company': {'trade_name': 'Farmácia Teste'}, 'branch': {'name': 'Centro'}};
       final at = DateTime(2026, 12, 17, 10, 5);
+      const state = InstallmentState(
+        id: 'a', dueDate: '2026-12-10', amountCents: 40000, principalOpenCents: 40000, feeBaseCents: 40000, feePaidCents: 0,
+        interestOpenCents: 0, accruedUntil: '2026-12-10', lines: [(line: 1, amountCents: 40000, openCents: 40000)],
+      );
+      final plan = creditReceiptPlan(
+        const [state], const [(installmentId: 'a', line: null)], 15000, '2026-12-17',
+        const CreditPolicy(lateFeeHundredths: 200, monthlyInterestHundredths: 100, amortizationMinHundredths: 1000),
+        const CreditTerms(dueMode: 'closing', closingDay: 25, dueDay: 10, intervalDays: 30),
+        waiveFee: true, discountCents: 1000, roundingCents: 93,
+      );
       final credit = buildCreditPaymentReceipt(
-        fiscal: fiscal, customerName: 'Maria', customerCode: 12, amountCents: 15000, methodLabel: 'Dinheiro', changeCents: 500,
-        chargesCents: 200, principalCents: 14800, remainingCents: 30000, nextDue: [(dueDate: '2027-01-10', openCents: 10000)],
+        fiscal: fiscal, customerName: 'Maria', customerCode: 12, plan: plan,
+        payments: [(label: 'Dinheiro', amountCents: 10000), (label: 'Cartão de crédito', amountCents: 5000)], changeCents: 500,
+        releasedBy: const ['Gerente com um nome bem comprido da Silva Sauro', 'Outra pessoa de nome comprido'], remainingCents: 30000, nextDue: [(dueDate: '2027-01-10', openCents: 10000)],
         operatorName: 'Ana', at: at, terminalNumber: 1,
       );
       final returned = buildReturnReceipt(
@@ -247,14 +259,18 @@ void main() {
         expect(texts.where((line) => line.text.startsWith('---')).every((line) => line.text.length == receiptBodyWidth), isTrue);
         expect(texts.first.small, isFalse); // nome da loja
       }
+      expect(credit.map((line) => line.text).join('\n'), allOf([
+        contains('Multa retirada'), contains('Desconto'), contains('Arredondamento'), contains('Total a pagar'),
+        contains('Vencimento 10/12/2026 passa para 10/01/2027'), contains('Cartão de crédito'),
+      ]));
       final bytes = String.fromCharCodes(encodeEscPos(credit));
       expect(fontBefore(bytes, 'Valor recebido'), 'A');
       expect(fontBefore(bytes, 'Troco'), 'A');
       expect(fontBefore(bytes, 'Cliente: 12 Maria'), 'B');
-      expect(fontBefore(bytes, 'Multa e juros'), 'B');
+      expect(fontBefore(bytes, 'Multa retirada'), 'B');
       // Valores em duas colunas terminam na borda da sua fonte.
       expect(credit.firstWhere((line) => line.text.startsWith('Valor recebido')).text.length, receiptWidth);
-      expect(credit.firstWhere((line) => line.text.startsWith('Multa e juros')).text.length, receiptBodyWidth);
+      expect(credit.firstWhere((line) => line.text.startsWith('Multa retirada')).text.length, receiptBodyWidth);
       expect(fontBefore(String.fromCharCodes(encodeEscPos(returned)), 'TOTAL DEVOLVIDO'), 'A');
       expect(fontBefore(String.fromCharCodes(encodeEscPos(returned)), 'DIPIRONA 500MG'), 'B');
       expect(fontBefore(String.fromCharCodes(encodeEscPos(cash)), 'SANGRIA'), 'A');

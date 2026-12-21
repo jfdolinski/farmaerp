@@ -2848,7 +2848,7 @@ class PosController extends ChangeNotifier {
     return customer == null || creditCustomerInfo(customer.id) == null ? null : customer.id;
   }
 
-  /// Recebe parcelas do crediário numa forma só, abatendo da mais antiga (o recebimento de antes).
+  /// Recebe tudo o que está em aberto (ou parte, amortizando) numa forma só.
   Future<bool> receiveCredit({
     required String customerId,
     required int amountCents,
@@ -2860,7 +2860,7 @@ class PosController extends ChangeNotifier {
     payments: [(method: method, amountCents: amountCents, cardBrand: cardBrand, authorizationCode: authorizationCode)],
   );
 
-  /// Quanto as parcelas marcadas valem hoje (multa e juros incluídos). Sem marcação, tudo em aberto.
+  /// Quanto as parcelas inteiras valem hoje (multa e juros incluídos). Sem lista, tudo em aberto.
   int creditSelectedCents(CreditAccount account, Set<String>? installmentIds) {
     final today = creditToday;
     return account.installments
@@ -2868,7 +2868,27 @@ class PosController extends ChangeNotifier {
         .fold(0, (sum, state) => sum + creditPosition(state, today, account.policy).totalCents);
   }
 
-  /// Troco de um recebimento: o que passa do valor das parcelas, só se houver dinheiro que cubra.
+  /// A conta do recebimento hoje, igual à da central. [picks] nulo: tudo o que pode ser recebido (a
+  /// parcela de venda ainda não enviada fica de fora).
+  CreditReceiptPlan creditPlanOf(
+    CreditAccount account, {
+    List<CreditReceiptPick>? picks,
+    int paidCents = 0,
+    CreditAbatement abatement = const CreditAbatement(),
+  }) => creditReceiptPlan(
+    account.installments,
+    picks ?? [for (final state in account.installments) if (!state.pending) (installmentId: state.id, line: null)],
+    paidCents,
+    creditToday,
+    account.policy,
+    account.terms,
+    waiveFee: abatement.waiveFee,
+    waiveInterest: abatement.waiveInterest,
+    discountCents: abatement.discountCents,
+    roundingCents: abatement.roundingCents,
+  );
+
+  /// Troco de um recebimento: o que passa do valor devido, só se houver dinheiro que cubra.
   /// Nulo quando passa e o dinheiro não cobre (cartão ou PIX acima do devido).
   int? creditChangeCents(int dueCents, List<CreditReceiptPayment> payments) {
     final paid = payments.fold(0, (sum, payment) => sum + payment.amountCents);
@@ -2877,14 +2897,157 @@ class PosController extends ChangeNotifier {
     return paid - dueCents <= cash ? paid - dueCents : null;
   }
 
-  /// Recebe parcelas do crediário: uma ou mais formas, abatendo só nas parcelas marcadas
-  /// ([installmentIds]; nulo: em todas, da mais antiga). O que passa, no dinheiro, vira troco. Grava
-  /// na outbox (um recebimento por forma, todos com o mesmo receipt_id) e imprime o comprovante. O
+  /// Quanto foi abatido: em reais e, no desconto, em centésimos de ponto do total sem o que foi
+  /// retirado (a mesma conta da central).
+  ({int cents, int percentHundredths}) creditAbatementValue(CreditAbatementKind kind, CreditReceiptPlan plan) {
+    final waived = plan.waivedFeeCents + plan.waivedInterestCents;
+    switch (kind) {
+      case CreditAbatementKind.waiver:
+        return (cents: waived, percentHundredths: 0);
+      case CreditAbatementKind.rounding:
+        return (cents: plan.roundingCents, percentHundredths: 0);
+      case CreditAbatementKind.discount:
+        final base = plan.totalCents - waived;
+        final percent = base == 0 ? 0 : (2 * plan.discountCents * 10000 + base) ~/ (2 * base);
+        return (cents: plan.discountCents, percentHundredths: percent);
+    }
+  }
+
+  /// Limites do desconto que a pessoa passaria (os códigos dos tipos de limite); no arredondamento, o dele.
+  List<String> _creditLimitsExceeded(LocalUser user, CreditAbatementKind kind, CreditReceiptPlan plan) {
+    final value = creditAbatementValue(kind, plan);
+    bool above(int amount, int? limit) => limit != null && amount > limit;
+    return switch (kind) {
+      CreditAbatementKind.waiver => const [],
+      CreditAbatementKind.discount => [
+        if (above(value.percentHundredths, creditDiscountPercentLimit(user))) 'credit_discount_percent',
+        if (above(value.cents, creditDiscountLimitCents(user))) 'credit_discount_amount',
+      ],
+      CreditAbatementKind.rounding => [if (above(value.cents, creditRoundingLimitCents(user))) 'credit_rounding'],
+    };
+  }
+
+  bool _creditCovers(LocalUser user, CreditAbatementKind kind, CreditReceiptPlan plan) => kind == CreditAbatementKind.waiver
+      ? user.can('credit.waive_charges')
+      : _creditLimitsExceeded(user, kind, plan).isEmpty;
+
+  /// Abatimentos que passam do que o operador pode e ainda não têm liberação que valha para este valor:
+  /// se o valor subiu depois da liberação, precisa de outra.
+  List<CreditAbatementKind> creditAbatementNeeds(
+    CreditReceiptPlan plan, [
+    Map<CreditAbatementKind, CreditAbatementRelease> releases = const {},
+  ]) {
+    final current = operator;
+    if (current == null) return const [];
+    return [
+      for (final kind in CreditAbatementKind.values)
+        if (creditAbatementValue(kind, plan).cents > 0 &&
+            !_creditCovers(current, kind, plan) &&
+            !_creditReleased(current, kind, plan, releases[kind]))
+          kind,
+    ];
+  }
+
+  bool _creditReleased(LocalUser current, CreditAbatementKind kind, CreditReceiptPlan plan, CreditAbatementRelease? release) {
+    if (release == null || release.supervisorId == current.id) return false;
+    final value = creditAbatementValue(kind, plan);
+    if (value.cents > release.cents || value.percentHundredths > release.percentHundredths) return false;
+    final releaser = database.userById(release.supervisorId);
+    return releaser != null && _creditCovers(releaser, kind, plan);
+  }
+
+  /// Pedido de liberação à distância dos abatimentos: leva um dos limites (ou a permissão); os outros são
+  /// conferidos aqui, com o perfil de quem liberou.
+  ({String permission, String description, String? limitType, double? value}) creditAbatementAsk(
+    List<CreditAbatementKind> kinds,
+    CreditReceiptPlan plan,
+  ) {
+    final current = operator;
+    String? limitType;
+    double? value;
+    for (final kind in kinds) {
+      if (current == null || limitType != null) break;
+      limitType = _creditLimitsExceeded(current, kind, plan).firstOrNull;
+      if (limitType == null) continue;
+      final asked = creditAbatementValue(kind, plan);
+      value = (limitType == 'credit_discount_percent' ? asked.percentHundredths : asked.cents) / 100;
+    }
+    return (
+      permission: kinds.contains(CreditAbatementKind.waiver) ? 'credit.waive_charges' : 'sales.sell',
+      description: 'Crediário: ${creditAbatementSummary(kinds, plan)}',
+      limitType: limitType,
+      value: value,
+    );
+  }
+
+  /// "Desconto de R$ 20,00 (9,76%), Arredondamento de R$ 0,37".
+  String creditAbatementSummary(List<CreditAbatementKind> kinds, CreditReceiptPlan plan) => [
+    for (final kind in kinds)
+      () {
+        final value = creditAbatementValue(kind, plan);
+        final amount = formatCents(value.cents);
+        return switch (kind) {
+          CreditAbatementKind.waiver => 'Retirar $amount de multa e juros',
+          CreditAbatementKind.discount =>
+            'Desconto de $amount (${formatCents(value.percentHundredths).replaceFirst(r'R$ ', '')}%)',
+          CreditAbatementKind.rounding => 'Arredondamento de $amount',
+        };
+      }(),
+  ].join(', ');
+
+  /// Supervisor libera os abatimentos do recebimento com código e PIN: outra pessoa, com limite ou
+  /// permissão para todos. Vale até o valor liberado. Nulo com o aviso quando não pode.
+  Future<Map<CreditAbatementKind, CreditAbatementRelease>?> releaseCreditAbatements(
+    List<CreditAbatementKind> kinds,
+    CreditReceiptPlan plan,
+    String code,
+    String pin,
+  ) async {
+    final current = operator;
+    if (current == null || busy) return null;
+    busy = true;
+    notice = null;
+    notifyListeners();
+    try {
+      final supervisor = await _supervisor(code, pin);
+      if (supervisor.id == current.id) throw const PosException('FA982');
+      for (final kind in kinds) {
+        if (!_creditCovers(supervisor, kind, plan)) throw PosException(kind == CreditAbatementKind.waiver ? 'FA757' : 'FA979');
+      }
+      logger?.info('Abatimento do crediário liberado', fields: {
+        'releaser_code': supervisor.code,
+        'kinds': [for (final kind in kinds) kind.name].join(','),
+      });
+      return {
+        for (final kind in kinds)
+          kind: (
+            supervisorId: supervisor.id,
+            supervisorName: supervisor.name,
+            cents: creditAbatementValue(kind, plan).cents,
+            percentHundredths: creditAbatementValue(kind, plan).percentHundredths,
+          ),
+      };
+    } on PosException catch (error) {
+      notice = ErrorDisplay.fromCode(error.code);
+      return null;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Recebe o crediário: os produtos marcados ([picks]; nulo: tudo), com os abatimentos e uma ou mais
+  /// formas. Pagando menos, amortiza com o mesmo percentual em tudo. O que passa, no dinheiro, vira
+  /// troco. Grava um item só na outbox (a central refaz a conta) e imprime o comprovante.
+  /// [expectedDueCents]: o total que a tela mostrou; se a conta mudou nesse meio tempo, não recebe. O
   /// caixa precisa estar sem venda em andamento.
   Future<bool> receiveCreditPayments({
     required String customerId,
     required List<CreditReceiptPayment> payments,
-    Set<String>? installmentIds,
+    List<CreditReceiptPick>? picks,
+    CreditAbatement abatement = const CreditAbatement(),
+    Map<CreditAbatementKind, CreditAbatementRelease> releases = const {},
+    int? expectedDueCents,
   }) async {
     final current = operator;
     final open = session;
@@ -2901,13 +3064,17 @@ class PosController extends ChangeNotifier {
       if (found == null) throw const PosException('FA834');
       final account = found.account;
       final today = creditToday;
-      final ids = installmentIds;
-      if (ids != null) {
-        final selectable = {for (final state in account.installments) if (!state.pending) state.id};
-        if (ids.isEmpty || !ids.every(selectable.contains)) throw const PosException('FA296');
-      }
-      final due = creditSelectedCents(account, ids);
-      final change = creditChangeCents(due, payments);
+      final selectable = {for (final state in account.installments) if (!state.pending) state.id};
+      final chosen = picks ?? [for (final id in selectable) (installmentId: id, line: null as int?)];
+      final pending = {for (final state in account.installments) if (state.pending) state.id};
+      if (chosen.isEmpty || chosen.any((pick) => pending.contains(pick.installmentId))) throw const PosException('FA296');
+      if (!chosen.every((pick) => selectable.contains(pick.installmentId))) throw const PosException('FA348');
+      final asked = creditPlanOf(account, picks: chosen, abatement: abatement);
+      if (asked.totalCents == 0 || (expectedDueCents != null && asked.dueCents != expectedDueCents)) throw const PosException('FA348');
+      // Sempre entra algum dinheiro: o abatimento não pode zerar o recebimento.
+      if (asked.dueCents == 0) throw const PosException('FA980');
+      if (creditAbatementNeeds(asked, releases).isNotEmpty) throw const PosException('FA978');
+      final change = creditChangeCents(asked.dueCents, payments);
       if (change == null) throw const PosException('FA844');
       // O troco sai do dinheiro (do último lançado para o primeiro).
       var changeLeft = change;
@@ -2928,43 +3095,46 @@ class PosController extends ChangeNotifier {
       final receivedCents = net.fold(0, (sum, payment) => sum + payment.amountCents);
       if (receivedCents <= 0) throw const PosException('FA972');
       final now = _clock();
-      final receiptId = const Uuid().v7();
-      var states = account.installments;
-      var charges = 0;
-      var principal = 0;
+      final plan = creditPlanOf(account, picks: chosen, paidCents: receivedCents, abatement: abatement);
+      final states = creditApplyReceipt(account.installments, plan);
       String? clean(String? text) => text == null || text.trim().isEmpty ? null : text.trim();
-      database.transaction(() {
-        for (final payment in net) {
-          final card = payment.method == 'credit_card' || payment.method == 'debit_card';
-          final allocation = creditAllocate(
-            ids == null ? states : [for (final state in states) if (ids.contains(state.id)) state],
-            payment.amountCents,
-            today,
-            account.policy,
-          );
-          charges += allocation.allocations.fold(0, (sum, a) => sum + a.feeCents + a.interestCents);
-          principal += allocation.allocations.fold(0, (sum, a) => sum + a.principalCents);
-          states = creditApplyPayment(states, payment.amountCents, today, account.policy, only: ids);
-          database.saveCreditPayment({
-            'id': const Uuid().v7(),
-            'cash_session_id': open.id,
-            'customer_id': customerId,
-            'received_by': current.id,
-            'received_at': now.toUtc().toIso8601String(),
-            'method': payment.method,
-            'amount': payment.amountCents / 100,
-            'card_brand': card ? clean(payment.cardBrand) : null,
-            'authorization_code': card || payment.method == 'pix' ? clean(payment.authorizationCode) : null,
-            'receipt_id': receiptId,
-            if (ids != null) 'installment_ids': [...ids],
-          }, now: now);
-        }
-      });
+      final used = {
+        for (final kind in creditAbatementNeeds(asked)) kind: releases[kind]!,
+      };
+      database.saveCreditReceipt({
+        'id': const Uuid().v7(),
+        'cash_session_id': open.id,
+        'customer_id': customerId,
+        'received_by': current.id,
+        'received_at': now.toUtc().toIso8601String(),
+        'lines': [
+          for (final pick in chosen) {'installment_id': pick.installmentId, 'line': ?pick.line},
+        ],
+        'waive_fee': plan.waivedFeeCents > 0,
+        'waive_interest': plan.waivedInterestCents > 0,
+        'discount': plan.discountCents / 100,
+        'rounding': plan.roundingCents / 100,
+        'expected_total': plan.dueCents / 100,
+        if (used.isNotEmpty)
+          'releases': {
+            for (final entry in used.entries) entry.key.name: {'supervisor_id': entry.value.supervisorId},
+          },
+        'payments': [
+          for (final payment in net)
+            {
+              'id': const Uuid().v7(),
+              'method': payment.method,
+              'amount': payment.amountCents / 100,
+              'card_brand': payment.method == 'credit_card' || payment.method == 'debit_card' ? clean(payment.cardBrand) : null,
+              'authorization_code': payment.method == 'cash' ? null : clean(payment.authorizationCode),
+            },
+        ],
+      }, now: now);
       final remaining = states.fold(0, (sum, state) => sum + creditPosition(state, today, account.policy).totalCents);
       logger?.info('Recebimento do crediário', fields: {
         'customer_code': found.code,
         'methods': [for (final payment in net) payment.method].join(','),
-        'installments': ids?.length,
+        'installments': plan.installments.length,
       });
       info = 'Recebimento de ${formatCents(receivedCents)} do crediário de ${found.name} registrado.'
           '${change > 0 ? ' Troco: ${formatCents(change)}.' : ''}';
@@ -2973,15 +3143,12 @@ class PosController extends ChangeNotifier {
         fiscal: database.fiscal,
         customerName: found.name,
         customerCode: found.code,
-        amountCents: receivedCents,
-        methodLabel: net.length == 1
-            ? countedMethods[net.single.method]!
-            : [for (final payment in net) '${countedMethods[payment.method]} ${formatCents(payment.amountCents)}'].join(' + '),
+        plan: plan,
+        payments: [for (final payment in net) (label: countedMethods[payment.method]!, amountCents: payment.amountCents)],
         changeCents: change,
-        chargesCents: charges,
-        principalCents: principal,
         remainingCents: remaining,
         nextDue: [for (final state in ([...states]..sort((a, b) => a.dueDate.compareTo(b.dueDate))).take(3)) (dueDate: state.dueDate, openCents: state.principalOpenCents)],
+        releasedBy: {for (final release in used.values) release.supervisorName}.toList(),
         operatorName: current.name,
         at: now,
         terminalNumber: terminalNumber() ?? 0,

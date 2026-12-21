@@ -17,6 +17,9 @@ import 'pos_dialogs.dart' show ReleaseDialog;
 
 final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(13)];
 
+/// Aviso quando só parte dos produtos de uma parcela está marcada.
+const _wholeInstallment = 'Você marcou só alguns produtos, mas esta ação vale para a parcela inteira, com todos os produtos dela.';
+
 /// AAAA-MM-DD de uma data digitada (dd/mm/aaaa); null quando não existe.
 String? _isoDay(String text) {
   final day = parseBrDate(text);
@@ -141,16 +144,23 @@ abstract class _EditState<T extends StatefulWidget> extends State<T> {
 }
 
 /// Novo vencimento de uma parcela (a primeira marcada, ou escolhida na lista), com o motivo.
-Future<bool> showCreditDueDateDialog(BuildContext context, PosController controller, CreditCustomerInfo info, Set<String> checked) async =>
+Future<bool> showCreditDueDateDialog(
+  BuildContext context,
+  PosController controller,
+  CreditCustomerInfo info,
+  Set<String> checked, {
+  bool partial = false,
+}) async =>
     await showDialog<bool>(
       context: context,
-      builder: (_) => _DueDateDialog(controller: controller, info: info, checked: checked),
+      builder: (_) => _DueDateDialog(controller: controller, info: info, checked: checked, partial: partial),
     ) ??
     false;
 
 class _DueDateDialog extends StatefulWidget {
-  const _DueDateDialog({required this.controller, required this.info, required this.checked});
+  const _DueDateDialog({required this.controller, required this.info, required this.checked, required this.partial});
 
+  final bool partial;
   final PosController controller;
   final CreditCustomerInfo info;
   final Set<String> checked;
@@ -223,6 +233,7 @@ class _DueDateDialogState extends _EditState<_DueDateDialog> {
         decoration: const InputDecoration(labelText: 'Motivo'),
       ),
       const Text('Multa e juros passam a contar do novo vencimento.'),
+      if (widget.partial) const Text(_wholeInstallment, key: Key('credit-whole-installment')),
     ],
   );
 }
@@ -233,17 +244,19 @@ Future<bool> showCreditRenegotiationDialog(
   BuildContext context,
   PosController controller,
   CreditCustomerInfo info,
-  Set<String> checked,
-) async =>
+  Set<String> checked, {
+  bool partial = false,
+}) async =>
     await showDialog<bool>(
       context: context,
-      builder: (_) => _RenegotiationDialog(controller: controller, info: info, checked: checked),
+      builder: (_) => _RenegotiationDialog(controller: controller, info: info, checked: checked, partial: partial),
     ) ??
     false;
 
 class _RenegotiationDialog extends StatefulWidget {
-  const _RenegotiationDialog({required this.controller, required this.info, required this.checked});
+  const _RenegotiationDialog({required this.controller, required this.info, required this.checked, required this.partial});
 
+  final bool partial;
   final PosController controller;
   final CreditCustomerInfo info;
   final Set<String> checked;
@@ -349,6 +362,7 @@ class _RenegotiationDialogState extends _EditState<_RenegotiationDialog> {
           '${formatCents(_originalCents)} hoje, com multa e juros. Elas ficam como reparceladas.',
           key: const Key('credit-renegotiate-original'),
         ),
+        if (widget.partial) const Text(_wholeInstallment, key: Key('credit-whole-installment')),
         Row(
           spacing: 10,
           children: [

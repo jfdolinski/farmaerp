@@ -1034,27 +1034,42 @@ List<ReceiptLine> buildCreditPaymentReceipt({
   required Map<String, dynamic>? fiscal,
   required String customerName,
   required int customerCode,
-  required int amountCents,
-  required String methodLabel,
+  required CreditReceiptPlan plan,
+  required List<({String label, int amountCents})> payments,
   int changeCents = 0,
-  required int chargesCents,
-  required int principalCents,
   required int remainingCents,
   required List<({String dueDate, int openCents})> nextDue,
+  List<String> releasedBy = const [],
   required String operatorName,
   required DateTime at,
   required int terminalNumber,
 }) => [
   ..._cashHeader(fiscal, 'RECEBIMENTO DO CREDIÁRIO', at, terminalNumber),
-  ReceiptLine('Cliente: $customerCode $customerName'),
-  _strongTwoColumns('Valor recebido', formatCents(amountCents)),
-  ReceiptLine(_twoColumns('Forma', methodLabel)),
+  for (final line in _wrap('Cliente: $customerCode $customerName')) ReceiptLine(line),
+  ReceiptLine(_twoColumns('Total das parcelas marcadas', formatCents(plan.totalCents))),
+  if (plan.waivedFeeCents > 0) ReceiptLine(_twoColumns('Multa retirada', '-${formatCents(plan.waivedFeeCents)}')),
+  if (plan.waivedInterestCents > 0) ReceiptLine(_twoColumns('Juros retirados', '-${formatCents(plan.waivedInterestCents)}')),
+  if (plan.discountCents > 0) ReceiptLine(_twoColumns('Desconto', '-${formatCents(plan.discountCents)}')),
+  if (plan.roundingCents > 0) ReceiptLine(_twoColumns('Arredondamento', '-${formatCents(plan.roundingCents)}')),
+  if (plan.dueCents != plan.totalCents) ReceiptLine(_twoColumns('Total a pagar', formatCents(plan.dueCents))),
+  _strongTwoColumns('Valor recebido', formatCents(plan.appliedCents)),
+  for (final payment in payments) ReceiptLine(_twoColumns('  ${payment.label}', formatCents(payment.amountCents))),
   if (changeCents > 0) _strongTwoColumns('Troco', formatCents(changeCents), bold: false),
-  if (chargesCents > 0) ReceiptLine(_twoColumns('Multa e juros', formatCents(chargesCents))),
-  ReceiptLine(_twoColumns('Parcelas', formatCents(principalCents))),
+  if (_paidCharges(plan) > 0) ReceiptLine(_twoColumns('Multa e juros pagos', formatCents(_paidCharges(plan)))),
+  ReceiptLine(_twoColumns('Pago nas parcelas', formatCents(plan.appliedCents - _paidCharges(plan)))),
   ReceiptLine(_twoColumns('Fica em aberto', formatCents(remainingCents))),
+  for (final text in {
+    for (final item in plan.installments)
+      if (item.newDueDate != null) '  Vencimento ${_brDay(item.dueDate)} passa para ${_brDay(item.newDueDate!)}',
+  })
+    ReceiptLine(text),
   for (final due in nextDue) ReceiptLine(_twoColumns('  Vence ${_brDay(due.dueDate)}', formatCents(due.openCents))),
   ReceiptLine('Operador: $operatorName'),
+  if (releasedBy.isNotEmpty)
+    for (final line in _wrap('Liberado por: ${releasedBy.join(', ')}')) ReceiptLine(line),
   const ReceiptLine(''),
   const ReceiptLine('Guarde este comprovante.', center: true),
 ];
+
+int _paidCharges(CreditReceiptPlan plan) =>
+    plan.installments.fold(0, (sum, item) => sum + item.payment.feeCents + item.payment.interestCents);

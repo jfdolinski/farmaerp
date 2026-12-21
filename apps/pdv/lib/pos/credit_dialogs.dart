@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
@@ -20,6 +22,7 @@ import 'focus_kit.dart';
 import 'money.dart';
 import 'pix.dart';
 import 'pos_controller.dart';
+import 'pos_dialogs.dart' show ReleaseDialog;
 import 'remote_release.dart';
 
 final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(13)];
@@ -39,7 +42,7 @@ Widget _notice(BuildContext context, PosController controller) {
 
 /// Recebimento de parcelas do crediário, em qualquer loja. Abre no cliente do atendimento (se ele
 /// tiver crediário); senão, na lista dos clientes com crediário. No cliente: os números em cartões e
-/// as contas a receber por produto, em ordem de vencimento; o operador marca as parcelas e aperta F10
+/// as contas a receber por produto, em ordem de vencimento; o operador marca os produtos e aperta F10
 /// para as formas de pagamento. Sai o comprovante.
 Future<void> showCreditReceiptDialog(BuildContext context, PosController controller) {
   controller.clearNotice();
@@ -60,8 +63,8 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   final _focus = FocusNode();
   String? _customerId;
 
-  /// Parcelas desmarcadas (pelo id da parcela): todas vêm marcadas; as novas (reparcelamento,
-  /// débito) também.
+  /// Produtos desmarcados (CreditReceiptLine.key): todos vêm marcados; os das parcelas novas
+  /// (reparcelamento, débito) também.
   final _unchecked = <String>{};
   String? _error;
 
@@ -75,14 +78,32 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
     return _view = (info: info, today: today, summary: info.account.summary(today), lines: creditReceiptLines(info.account, today));
   }
 
-  /// Parcelas marcadas: as que podem ser recebidas e não foram desmarcadas.
-  Set<String> get _checked {
-    final lines = _view?.lines ?? const <CreditReceiptLine>[];
-    return {
-      for (final line in lines)
-        if (!line.state.pending && !_unchecked.contains(line.installmentId)) line.installmentId,
-    };
+  List<CreditReceiptLine> get _lines => _view?.lines ?? const <CreditReceiptLine>[];
+
+  /// Produtos marcados: os que podem ser recebidos e não foram desmarcados.
+  Set<String> get _checked => {
+    for (final line in _lines)
+      if (!line.state.pending && !_unchecked.contains(line.key)) line.key,
+  };
+
+  /// Parcelas com algum produto marcado, para as ações que valem para a parcela inteira.
+  Set<String> get _checkedInstallments {
+    final checked = _checked;
+    return {for (final line in _lines) if (checked.contains(line.key)) line.installmentId};
   }
+
+  /// Alguma parcela está marcada só em parte?
+  bool get _partial => creditReceiptPicks(_lines, _checked).any((pick) => pick.line != null);
+
+  /// Marcar um produto marca todos os da mesma nota e parcela; desmarcar tira só ele.
+  void _toggle(CreditReceiptLine line) => setState(() {
+    _error = null;
+    if (_unchecked.contains(line.key)) {
+      _unchecked.removeAll([for (final other in _lines) if (other.installmentId == line.installmentId) other.key]);
+    } else {
+      _unchecked.add(line.key);
+    }
+  });
 
   @override
   void initState() {
@@ -116,7 +137,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
       return;
     }
     setState(() => _error = null);
-    final done = await showCreditPaymentDialog(context, widget.controller, info, checked);
+    final done = await showCreditPaymentDialog(context, widget.controller, info, creditReceiptPicks(_lines, checked));
     if (done && mounted) Navigator.of(context).pop();
   }
 
@@ -176,6 +197,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   }
 
   List<Widget> _figures(PosController controller, CreditCustomerInfo info, CreditSummary summary, Set<String> checked) {
+    final selected = [for (final line in _lines) if (checked.contains(line.key)) line];
     final today = controller.creditToday;
     final stats = info.account.stats;
     final overdue = [for (final item in summary.positions) if (item.state.dueDate.compareTo(today) < 0) item];
@@ -209,8 +231,8 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
       PdvFigure(
         key: const Key('credit-figure-selected'),
         label: 'Total selecionado',
-        value: formatCents(controller.creditSelectedCents(info.account, checked)),
-        detail: count(checked.length),
+        value: formatCents(selected.fold(0, (sum, line) => sum + line.totalCents)),
+        detail: '${selected.length} ${selected.length == 1 ? 'produto' : 'produtos'} de ${count({for (final line in selected) line.installmentId}.length)}',
         accent: checked.isEmpty ? null : PdvColors.ok,
       ),
       PdvFigure(
@@ -269,18 +291,20 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
     final lines = view.lines;
     final checked = _checked;
     final figures = _figures(controller, info, summary, checked);
-    void toggle(String id) => setState(() {
-      if (!_unchecked.remove(id)) _unchecked.add(id);
-      _error = null;
-    });
-    return Column(
+    return LayoutBuilder(builder: (context, room) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _notice(context, controller),
-        PdvFigureGrid(
-          children: [
-            for (var i = 0; i < figures.length; i += 1) PdvAppear(delay: PdvMotion.stagger * i, child: figures[i]),
-          ],
+        // Em tela baixa ou estreita os cartões rolam, para sobrar lugar para a tabela.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: math.max(80, room.maxHeight - 240)),
+          child: SingleChildScrollView(
+            child: PdvFigureGrid(
+              children: [
+                for (var i = 0; i < figures.length; i += 1) PdvAppear(delay: PdvMotion.stagger * i, child: figures[i]),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         if (_error != null)
@@ -306,23 +330,23 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
             sortKeys: [for (final line in lines) line.sortKeys],
             checked: {
               for (var i = 0; i < lines.length; i += 1)
-                if (checked.contains(lines[i].installmentId)) i,
+                if (checked.contains(lines[i].key)) i,
             },
             checkEnabled: (row) => !lines[row].state.pending,
             checkKeys: [for (var i = 0; i < lines.length; i += 1) Key('credit-check-$i')],
-            onCheck: (row) => toggle(lines[row].installmentId),
+            onCheck: (row) => _toggle(lines[row]),
             onCheckAll: _checkAll,
           ),
         ),
       ],
-    );
+    ));
   }
 
   /// Marca todas (as que podem ser recebidas) ou desmarca todas.
   void _checkAll(bool all) => setState(() {
     _error = null;
     _unchecked.clear();
-    if (!all) _unchecked.addAll([for (final line in _view?.lines ?? const <CreditReceiptLine>[]) line.installmentId]);
+    if (!all) _unchecked.addAll([for (final line in _lines) line.key]);
   });
 
   /// Depois de uma ação do crediário: a central devolveu o cliente; as parcelas novas já vêm marcadas.
@@ -387,14 +411,14 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
                 if (controller.canEditCredit) ...[
                   TextButton(
                     key: const Key('credit-change-due'),
-                    onPressed: controller.busy ? null : () async => _edited(await showCreditDueDateDialog(context, controller, info, _checked)),
+                    onPressed: controller.busy ? null : () async => _edited(await showCreditDueDateDialog(context, controller, info, _checkedInstallments, partial: _partial)),
                     child: const Text('Alterar vencimento'),
                   ),
                   TextButton(
                     key: const Key('credit-renegotiate'),
                     onPressed: controller.busy || _checked.isEmpty
                         ? null
-                        : () async => _edited(await showCreditRenegotiationDialog(context, controller, info, _checked)),
+                        : () async => _edited(await showCreditRenegotiationDialog(context, controller, info, _checkedInstallments, partial: _partial)),
                     child: const Text('Reparcelar marcadas'),
                   ),
                   TextButton(
@@ -425,26 +449,28 @@ String formatDays(double days) {
 }
 
 /// Formas de pagamento do recebimento, como na venda: lança uma ou mais formas (dinheiro com troco,
-/// cartão com bandeira e autorização, Pix com QR Code). Lançado o que cobre as parcelas marcadas,
-/// recebe na hora; com menos, o botão Receber abate o que foi pago. Devolve verdadeiro se recebeu.
+/// cartão com bandeira e autorização, Pix com QR Code). Antes, dá para retirar multa e juros, dar
+/// desconto e arredondar para baixo; acima do que o operador pode, um supervisor libera. Lançado o que
+/// cobre o total, recebe na hora; com menos, mostra como fica a amortização e confirma. Devolve
+/// verdadeiro se recebeu.
 Future<bool> showCreditPaymentDialog(
   BuildContext context,
   PosController controller,
   CreditCustomerInfo info,
-  Set<String> installmentIds,
+  List<CreditReceiptPick> picks,
 ) async =>
     await showDialog<bool>(
       context: context,
-      builder: (_) => _CreditPaymentDialog(controller: controller, info: info, installmentIds: installmentIds),
+      builder: (_) => _CreditPaymentDialog(controller: controller, info: info, picks: picks),
     ) ??
     false;
 
 class _CreditPaymentDialog extends StatefulWidget {
-  const _CreditPaymentDialog({required this.controller, required this.info, required this.installmentIds});
+  const _CreditPaymentDialog({required this.controller, required this.info, required this.picks});
 
   final PosController controller;
   final CreditCustomerInfo info;
-  final Set<String> installmentIds;
+  final List<CreditReceiptPick> picks;
 
   @override
   State<_CreditPaymentDialog> createState() => _CreditPaymentDialogState();
@@ -460,13 +486,115 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
   LocalPaymentForm? _form;
   String? _error;
 
+  // Abatimentos: multa e juros, desconto (percentual ou reais) e o valor redondo a cobrar.
+  bool _waiveFee = false;
+  bool _waiveInterest = false;
+  bool _discountInPercent = true;
+  final _discount = TextEditingController();
+  final _rounding = TextEditingController();
+  Map<CreditAbatementKind, CreditAbatementRelease> _releases = const {};
+
+  /// Cliente com o que mudou enquanto a janela está aberta (a sincronização pode trazer outro saldo).
+  CreditCustomerInfo get _info => widget.controller.creditCustomerInfo(widget.info.id) ?? widget.info;
+
+  /// Os abatimentos digitados, em centavos, e o que está errado neles (nesse caso o valor não entra).
+  ({CreditAbatement abatement, int beforeRoundingCents, String? error}) get _typed {
+    final base = widget.controller.creditPlanOf(
+      _info.account,
+      picks: widget.picks,
+      abatement: CreditAbatement(waiveFee: _waiveFee, waiveInterest: _waiveInterest),
+    ).dueCents;
+    String? error;
+    var discount = 0;
+    if (_discount.text.trim().isNotEmpty) {
+      final value = parseCents(_discount.text);
+      final cents = value == null ? null : (_discountInPercent ? base * value ~/ 10000 : value);
+      if (cents == null) {
+        error = _discountInPercent ? 'Digite o percentual do desconto, por exemplo 5 ou 7,5.' : 'Digite o desconto, por exemplo 10,00.';
+      } else if (cents >= base && cents > 0) {
+        error = 'O desconto precisa ser menor que ${formatCents(base)}.';
+      } else {
+        discount = cents;
+      }
+    }
+    final before = base - discount;
+    var rounding = 0;
+    if (_rounding.text.trim().isNotEmpty) {
+      final target = parseCents(_rounding.text);
+      if (target == null || target <= 0 || target > before) {
+        error ??= 'Arredonde para um valor até ${formatCents(before)}.';
+      } else {
+        rounding = before - target;
+      }
+    }
+    return (
+      abatement: CreditAbatement(waiveFee: _waiveFee, waiveInterest: _waiveInterest, discountCents: discount, roundingCents: rounding),
+      beforeRoundingCents: before,
+      error: error,
+    );
+  }
+
+  CreditReceiptPlan _planFor(int paidCents) =>
+      widget.controller.creditPlanOf(_info.account, picks: widget.picks, paidCents: paidCents, abatement: _typed.abatement);
+
+  List<CreditAbatementKind> get _needs => widget.controller.creditAbatementNeeds(_planFor(0), _releases);
+
+  /// Muda um abatimento: o arredondamento digitado valia para o total de antes; o valor a receber
+  /// acompanha o total novo, a não ser que o operador já tenha digitado um pagamento menor.
+  void _changeAbatement(VoidCallback change, {bool keepRounding = false}) {
+    final before = _remainingCents;
+    setState(() {
+      change();
+      if (!keepRounding) _rounding.clear();
+      _error = null;
+    });
+    final typed = parseCents(_amount.text);
+    if (typed == null || typed == before || typed > _remainingCents) {
+      _amount.text = formatCents(_remainingCents).replaceFirst(r'R$ ', '');
+    }
+    _syncPix();
+  }
+
+  /// Supervisor libera o que passa do que o operador pode. Falso: não liberou.
+  Future<bool> _release() async {
+    final controller = widget.controller;
+    final plan = _planFor(0);
+    final kinds = controller.creditAbatementNeeds(plan, _releases);
+    if (kinds.isEmpty) return true;
+    controller.clearNotice();
+    final ask = controller.creditAbatementAsk(kinds, plan);
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => ReleaseDialog(
+        controller: controller,
+        title: 'Liberar abatimento do crediário',
+        message: '${controller.creditAbatementSummary(kinds, plan)}.',
+        needsSupervisor: true,
+        supervisorHint: 'Passa do que o seu perfil pode: chame um supervisor para liberar.',
+        confirmLabel: 'Liberar',
+        remote: (permission: ask.permission, description: releaseSummary(ask.description), limitType: ask.limitType, value: ask.value),
+        onConfirm: (code, pin) async {
+          final released = await controller.releaseCreditAbatements(kinds, plan, code, pin);
+          if (released == null) return false;
+          _releases = {..._releases, ...released};
+          return true;
+        },
+      ),
+    );
+    if (!mounted) return false;
+    controller.clearNotice();
+    setState(() {});
+    _syncPix();
+    return _needs.isEmpty;
+  }
+
   /// Formas cadastradas que valem no recebimento (dinheiro, cartões e Pix).
   List<LocalPaymentForm> get _forms => [
     for (final form in widget.controller.paymentForms)
       if (countedMethods.containsKey(form.kind)) form,
   ];
 
-  int get _dueCents => widget.controller.creditSelectedCents(widget.info.account, widget.installmentIds);
+  int get _dueCents => _planFor(0).dueCents;
   int get _paidCents => _payments.fold(0, (sum, payment) => sum + payment.amountCents);
   int get _remainingCents => _dueCents - _paidCents > 0 ? _dueCents - _paidCents : 0;
 
@@ -487,6 +615,8 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
   @override
   void dispose() {
     _amount.dispose();
+    _discount.dispose();
+    _rounding.dispose();
     _brand.dispose();
     _authorization.dispose();
     _amountFocus.dispose();
@@ -515,6 +645,8 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
   PixCharge? _pixCharge() {
     final form = _form;
     if (form == null || !form.pixQrCode) return null;
+    // Sem a liberação, o cliente não vê o QR Code com o valor abatido.
+    if (_typed.error != null || _needs.isNotEmpty) return null;
     final cents = parseCents(_amount.text);
     if (cents == null || cents <= 0) return null;
     return PixCharge(key: form.pixKey!, receiver: form.pixName!, city: form.pixCity!, cents: cents, txid: widget.controller.pixTxid);
@@ -538,6 +670,7 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
       setState(() => _error = 'Digite o código de autorização da maquininha.');
       return;
     }
+    if (!await _abatementReady()) return;
     final next = [
       ..._payments,
       (method: _method, amountCents: cents, cardBrand: _card ? _brand.text : null, authorizationCode: _authorization.text),
@@ -563,15 +696,37 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
     }
   }
 
+  /// Os abatimentos estão certos e liberados?
+  Future<bool> _abatementReady() async {
+    final error = _typed.error;
+    if (error != null) {
+      setState(() => _error = error);
+      return false;
+    }
+    return _release();
+  }
+
   Future<void> _receive() async {
     if (_payments.isEmpty) {
       await _add();
       return;
     }
+    if (!await _abatementReady() || !mounted) return;
+    final due = _dueCents;
+    if (_paidCents < due) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => _AmortizationDialog(info: _info, plan: _planFor(_paidCents), today: widget.controller.creditToday),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     final done = await widget.controller.receiveCreditPayments(
       customerId: widget.info.id,
       payments: [..._payments],
-      installmentIds: widget.installmentIds,
+      picks: widget.picks,
+      abatement: _typed.abatement,
+      releases: _releases,
+      expectedDueCents: due,
     );
     if (!mounted) return;
     if (done) {
@@ -583,27 +738,143 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
 
   String _label(CreditReceiptPayment payment) => countedMethods[payment.method] ?? payment.method;
 
+  /// Total marcado, o que foi abatido e o total a pagar, com os campos dos abatimentos.
+  List<Widget> _abatements(BuildContext context) {
+    final controller = widget.controller;
+    final plan = _planFor(0);
+    final base = controller.creditPlanOf(
+      _info.account,
+      picks: widget.picks,
+      abatement: const CreditAbatement(waiveFee: true, waiveInterest: true),
+    );
+    final typed = _typed;
+    final whole = typed.beforeRoundingCents - typed.beforeRoundingCents % 100;
+    final needs = _needs;
+    final titles = Theme.of(context).textTheme.titleMedium;
+    Widget cut(String key, String label, int cents) => Row(
+      key: Key(key),
+      children: [Expanded(child: Text(label)), Text('- ${formatCents(cents)}')],
+    );
+    return [
+      Text('Selecionado: ${formatCents(plan.totalCents)}', key: const Key('credit-pay-selected'), style: titles),
+      if (base.waivedFeeCents + base.waivedInterestCents > 0)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (base.waivedFeeCents > 0)
+              FilterChip(
+                key: const Key('credit-waive-fee'),
+                label: Text('Retirar multa (${formatCents(base.waivedFeeCents)})'),
+                selected: _waiveFee,
+                onSelected: (value) => _changeAbatement(() => _waiveFee = value),
+              ),
+            if (base.waivedInterestCents > 0)
+              FilterChip(
+                key: const Key('credit-waive-interest'),
+                label: Text('Retirar juros (${formatCents(base.waivedInterestCents)})'),
+                selected: _waiveInterest,
+                onSelected: (value) => _changeAbatement(() => _waiveInterest = value),
+              ),
+          ],
+        ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Expanded(
+            child: NumberField(
+              key: const Key('credit-discount'),
+              controller: _discount,
+              decimal: true,
+              inputFormatters: _moneyInput,
+              decoration: InputDecoration(
+                labelText: _discountInPercent ? 'Desconto (%)' : r'Desconto (R$)',
+                suffixIcon: TextButton(
+                  key: const Key('credit-discount-mode'),
+                  onPressed: () => _changeAbatement(() {
+                    _discountInPercent = !_discountInPercent;
+                    _discount.clear();
+                  }),
+                  child: Text(_discountInPercent ? r'Usar R$' : 'Usar %'),
+                ),
+              ),
+              onChanged: (_) => _changeAbatement(() {}),
+              onSubmitted: (_) => _focusAmount(),
+            ),
+          ),
+          Expanded(
+            child: NumberField(
+              key: const Key('credit-rounding'),
+              controller: _rounding,
+              decimal: true,
+              inputFormatters: _moneyInput,
+              decoration: const InputDecoration(labelText: r'Arredondar para (R$)'),
+              onChanged: (_) => _changeAbatement(() {}, keepRounding: true),
+              onSubmitted: (_) => _focusAmount(),
+            ),
+          ),
+        ],
+      ),
+      if (whole > 0 && whole < typed.beforeRoundingCents && _rounding.text.isEmpty)
+        Align(
+          alignment: Alignment.centerRight,
+          child: ActionChip(
+            key: const Key('credit-rounding-suggested'),
+            label: Text('Arredondar para ${formatCents(whole)}'),
+            onPressed: () => _changeAbatement(() => _rounding.text = formatCents(whole).replaceFirst(r'R$ ', ''), keepRounding: true),
+          ),
+        ),
+      if (plan.waivedFeeCents > 0) cut('credit-cut-fee', 'Multa retirada', plan.waivedFeeCents),
+      if (plan.waivedInterestCents > 0) cut('credit-cut-interest', 'Juros retirados', plan.waivedInterestCents),
+      if (plan.discountCents > 0) cut('credit-cut-discount', 'Desconto', plan.discountCents),
+      if (plan.roundingCents > 0) cut('credit-cut-rounding', 'Arredondamento', plan.roundingCents),
+      if (typed.error != null)
+        Text(typed.error!, key: const Key('credit-abatement-error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      Text('Total a pagar: ${formatCents(plan.dueCents)}', key: const Key('credit-pay-due'), style: titles),
+      if (needs.isNotEmpty)
+        OutlinedButton.icon(
+          key: const Key('credit-abatement-release'),
+          icon: const Icon(Icons.lock_open, size: 18),
+          label: const Text('Precisa de liberação: chamar o supervisor'),
+          onPressed: _release,
+        )
+      else if (controller.creditAbatementNeeds(plan).isNotEmpty)
+        Text(
+          'Liberado por ${{for (final kind in controller.creditAbatementNeeds(plan)) _releases[kind]!.supervisorName}.join(', ')}.',
+          key: const Key('credit-abatement-released'),
+        ),
+    ];
+  }
+
+  void _focusAmount() {
+    _amountFocus.requestFocus();
+    selectAllText(_amount);
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final forms = _forms;
-    final change = controller.creditChangeCents(_dueCents, _payments) ?? 0;
-    final pix = _pixCharge();
+    final installments = {for (final pick in widget.picks) pick.installmentId}.length;
     return ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => PdvWindow(
+      builder: (context, _) {
+        final dueCents = _dueCents;
+        final change = controller.creditChangeCents(dueCents, _payments);
+        final pix = _pixCharge();
+        return PdvWindow(
         key: const Key('credit-payment-dialog'),
         size: PdvWindowSize.compact,
         title: 'Formas de pagamento',
-        subtitle: '${widget.info.name} · ${widget.installmentIds.length} '
-            '${widget.installmentIds.length == 1 ? 'parcela marcada' : 'parcelas marcadas'}',
+        subtitle: '${widget.info.name} · $installments ${installments == 1 ? 'parcela marcada' : 'parcelas marcadas'}',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 10,
           children: [
             _notice(context, controller),
-            Text('Selecionado: ${formatCents(_dueCents)}', key: const Key('credit-pay-due'), style: Theme.of(context).textTheme.titleMedium),
+            ..._abatements(context),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -637,7 +908,7 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
               inputFormatters: _moneyInput,
               decoration: const InputDecoration(
                 labelText: 'Valor recebido (R\$)',
-                helperText: 'Abate primeiro multa e juros, depois as parcelas marcadas, da mais antiga.',
+                helperText: 'Pagando menos, amortiza com o mesmo percentual em tudo.',
               ),
               onSubmitted: (_) => _add(),
             ),
@@ -678,10 +949,12 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
                 ],
               ),
             Text(
-              change > 0
+              change == null
+                  ? 'O lançado passa do total a pagar. Tire uma forma ou diminua o abatimento.'
+                  : change > 0
                   ? 'Troco: ${formatCents(change)}'
                   : _paidCents == 0
-                  ? 'Falta: ${formatCents(_dueCents)}'
+                  ? 'Falta: ${formatCents(dueCents)}'
                   : 'Lançado: ${formatCents(_paidCents)} · falta ${formatCents(_remainingCents)}',
               key: const Key('credit-pay-status'),
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -694,11 +967,89 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
           OutlinedButton(key: const Key('credit-pay-add'), onPressed: controller.busy ? null : _add, child: const Text('Lançar')),
           FilledButton(
             key: const Key('credit-confirm'),
-            onPressed: controller.busy || _payments.isEmpty ? null : _receive,
-            child: Text(_paidCents < _dueCents ? 'Receber ${formatCents(_paidCents)}' : 'Receber'),
+            onPressed: controller.busy || _payments.isEmpty || change == null ? null : _receive,
+            child: Text(_paidCents < dueCents ? 'Receber ${formatCents(_paidCents)}' : 'Receber'),
           ),
         ],
+        );
+      },
+    );
+  }
+}
+
+/// Como fica o crediário quando o cliente paga menos que o total: o percentual, o que continua em
+/// aberto e o vencimento de cada parcela. Enter confirma.
+class _AmortizationDialog extends StatelessWidget {
+  const _AmortizationDialog({required this.info, required this.plan, required this.today});
+
+  final CreditCustomerInfo info;
+  final CreditReceiptPlan plan;
+  final String today;
+
+  static String _percent(int hundredths) => formatCents(hundredths).replaceFirst(r'R$ ', '');
+
+  String _installment(CreditReceiptInstallment item) {
+    final state = info.account.installments.where((state) => state.id == item.id).firstOrNull;
+    final sale = info.account.sales[state?.saleId];
+    return [
+      if (state?.number != null) 'Parcela ${state!.number}${sale == null || sale.installmentCount == 0 ? '' : '/${sale.installmentCount}'}',
+      if (sale != null && sale.code.isNotEmpty) sale.code,
+      'vence ${brDay(item.dueDate)}',
+    ].join(' · ');
+  }
+
+  String _due(CreditReceiptInstallment item) {
+    if (item.newDueDate case final due?) return 'Novo vencimento: ${brDay(due)}';
+    if (item.dueDate.compareTo(today) > 0) return 'O vencimento não muda.';
+    return 'O vencimento não muda: o pagamento não chegou a ${_percent(info.account.policy.amortizationMinHundredths)}% da parcela.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = [for (final item in plan.installments) if (item.principalOpenAfterCents > 0) item];
+    return PdvWindow(
+      key: const Key('credit-amortization-dialog'),
+      size: PdvWindowSize.compact,
+      title: 'Amortizar o crediário?',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Text(
+            'Pago: ${formatCents(plan.appliedCents)} de ${formatCents(plan.dueCents)} (${_percent(plan.appliedCents * 10000 ~/ plan.dueCents)}%)',
+            key: const Key('credit-amortization-paid'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Text(
+            'Continua em aberto: ${formatCents(plan.dueCents - plan.appliedCents)}',
+            key: const Key('credit-amortization-open'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          for (final item in open)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_installment(item), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(_due(item)),
+              ],
+            ),
+        ],
       ),
+      actions: [
+        const KeysHint(enter: 'confirma'),
+        TextButton(
+          key: const Key('credit-amortization-back'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Voltar'),
+        ),
+        FilledButton(
+          key: const Key('credit-amortization-confirm'),
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text('Receber ${formatCents(plan.appliedCents)}'),
+        ),
+      ],
     );
   }
 }
