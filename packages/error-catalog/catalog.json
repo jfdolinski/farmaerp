@@ -7995,5 +7995,16 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA389": {
+    "message": "O arquivo de contas a pagar não está no formato esperado.",
+    "action": "Envie o CSV separado por ponto e vírgula, com a primeira linha de títulos (cnpj_fornecedor, nome_fornecedor, numero_documento, vencimento, valor) e até 5.000 boletos. O modelo está na tela de importação.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "purchase_payable_import_key_check",
+      "purchase_payable_import_check"
+    ]
   }
 }

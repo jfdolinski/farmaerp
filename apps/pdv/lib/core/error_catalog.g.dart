@@ -1306,6 +1306,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira os valores das partes: a soma tem de ser igual ao valor do título.',
     retryable: false,
   ),
+  'FA389': ErrorCatalogEntry(
+    code: 'FA389',
+    message: 'O arquivo de contas a pagar não está no formato esperado.',
+    action: 'Envie o CSV separado por ponto e vírgula, com a primeira linha de títulos (cnpj_fornecedor, nome_fornecedor, numero_documento, vencimento, valor) e até 5.000 boletos. O modelo está na tela de importação.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
