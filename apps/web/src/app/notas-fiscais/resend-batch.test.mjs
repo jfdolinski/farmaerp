@@ -69,6 +69,7 @@ test("nunca passa do limite", async () => {
 
 test("sem resposta a tempo manda consultar; a pergunta avisa das recusadas", () => {
   assert.match(readAnswer(error("FA001")).text, /Consulte/);
+  assert.equal(readAnswer(down).text, "Sem resposta da Sefaz.");
   assert.equal(readAnswer({ status: "canceled" }).outcome, "failed");
   assert.doesNotMatch(confirmText(3, 0), /recusada/);
   assert.match(confirmText(3, 2), /2 já foram recusadas.*Pedir ao caixa/s);

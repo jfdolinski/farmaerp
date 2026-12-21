@@ -46,7 +46,8 @@ export function readAnswer(answer: StepAnswer): { outcome: Outcome; text: string
   if (status === "authorized") return { outcome: "authorized", text: "Autorizada.", denied: false };
   if (status === "rejected") return { outcome: "rejected", text: `Recusada de novo${detail}`, denied: false };
   if (status === "canceled") return { outcome: "failed", text: "A Sefaz mostra a nota cancelada: use Consultar na Sefaz.", denied: false };
-  return { outcome: "unavailable", text: `Sem resposta da Sefaz${detail}`, denied: false };
+  // O motivo já é uma frase inteira ("Sem resposta da Sefaz.").
+  return { outcome: "unavailable", text: reason || "Sem resposta da Sefaz.", denied: false };
 }
 
 /**
