@@ -363,7 +363,7 @@ void main() {
       expect(plan("SELECT * FROM sale WHERE code = '1-000001' LIMIT 1"), contains('sale_code_idx'));
       expect(plan('SELECT SUM(total_cents) FROM sale_return WHERE sale_id = zeroblob(16)'), contains('sale_return_sale_idx'));
       expect(plan("SELECT * FROM sale_return WHERE code = 'D1' AND destination = 'cash' AND paid = 0 LIMIT 1"), contains('sale_return_code_idx'));
-      expect(plan("SELECT payload FROM outbox WHERE kind = 'credit_payment'"), contains('outbox_kind_idx'));
+      expect(plan("SELECT payload FROM outbox WHERE kind = 'credit_receipt'"), contains('outbox_kind_idx'));
     });
   });
 }

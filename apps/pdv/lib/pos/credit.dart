@@ -6,6 +6,30 @@ String saoPauloDay(DateTime instant) => dayText(instant.toUtc().subtract(const D
 /// Uma forma de um recebimento do crediário (método da central: cash, credit_card, debit_card, pix).
 typedef CreditReceiptPayment = ({String method, int amountCents, String? cardBrand, String? authorizationCode});
 
+/// O que o operador abateu num recebimento: multa e juros retirados, desconto e arredondamento.
+class CreditAbatement {
+  const CreditAbatement({this.waiveFee = false, this.waiveInterest = false, this.discountCents = 0, this.roundingCents = 0});
+
+  final bool waiveFee;
+  final bool waiveInterest;
+  final int discountCents;
+  final int roundingCents;
+}
+
+/// Abatimento que pode precisar de supervisor (a chave de `releases` no envio).
+enum CreditAbatementKind {
+  waiver('Retirar multa e juros'),
+  discount('Desconto'),
+  rounding('Arredondamento');
+
+  const CreditAbatementKind(this.label);
+
+  final String label;
+}
+
+/// Liberação de um abatimento: quem liberou e até quanto. Valor ou percentual maior pede outra.
+typedef CreditAbatementRelease = ({String supervisorId, String supervisorName, int cents, int percentHundredths});
+
 /// Dependente que pode comprar no crediário do titular.
 class CreditDependent {
   const CreditDependent({required this.id, required this.name, required this.relationship});
@@ -17,8 +41,10 @@ class CreditDependent {
 
 /// Produto de uma venda no crediário (o total é o do item na venda inteira).
 class CreditSaleItem {
-  const CreditSaleItem({required this.name, required this.quantityMilli, required this.totalCents});
+  const CreditSaleItem({required this.line, required this.name, required this.quantityMilli, required this.totalCents});
 
+  /// Linha do item na venda: é a chave do produto na parcela.
+  final int line;
   final String name;
   final int quantityMilli;
   final int totalCents;
@@ -42,8 +68,9 @@ class CreditSale {
     branchName: '${json['branch_name'] ?? ''}',
     installmentCount: (json['installment_count'] as num?)?.toInt() ?? 0,
     items: [
-      for (final item in (json['items'] as List? ?? const []).cast<Map<String, dynamic>>())
+      for (final (index, item) in (json['items'] as List? ?? const []).cast<Map<String, dynamic>>().indexed)
         CreditSaleItem(
+          line: (item['line'] as num?)?.toInt() ?? index + 1,
           name: '${item['name']}',
           quantityMilli: (((item['quantity'] as num?) ?? 0) * 1000).round(),
           totalCents: (((item['total'] as num?) ?? 0) * 100).round(),
@@ -143,6 +170,10 @@ class CreditAccount {
   static CreditAccount? fromJson(Object? value) {
     if (value is! Map) return null;
     final json = value.cast<String, dynamic>();
+    final sales = {
+      for (final item in (json['sales'] as List? ?? const []).cast<Map<String, dynamic>>())
+        '${item['sale_id']}': CreditSale.fromJson(item),
+    };
     return CreditAccount(
       accountId: '${json['account_id']}',
       blocked: json['status'] == 'blocked',
@@ -150,18 +181,31 @@ class CreditAccount {
       terms: CreditTerms.fromJson((json['terms'] as Map? ?? const {}).cast<String, dynamic>()),
       policy: CreditPolicy.fromJson((json['policy'] as Map? ?? const {}).cast<String, dynamic>()),
       installments: [
-        for (final item in (json['installments'] as List? ?? const []).cast<Map<String, dynamic>>()) InstallmentState.fromJson(item),
+        for (final item in (json['installments'] as List? ?? const []).cast<Map<String, dynamic>>())
+          _withLines(InstallmentState.fromJson(item), sales),
       ],
       dependents: [
         for (final item in (json['dependents'] as List? ?? const []).cast<Map<String, dynamic>>())
           CreditDependent(id: '${item['id']}', name: '${item['name']}', relationship: '${item['relationship']}'),
       ],
-      sales: {
-        for (final item in (json['sales'] as List? ?? const []).cast<Map<String, dynamic>>())
-          '${item['sale_id']}': CreditSale.fromJson(item),
-      },
+      sales: sales,
       stats: CreditStats.fromJson(json['stats']),
     );
+  }
+
+  /// Parcela que desceu antes de a central mandar os produtos: monta pela venda, com o que está em
+  /// aberto dividido pelo peso de cada um (sem a venda, uma linha só, a 1).
+  static InstallmentState _withLines(InstallmentState state, Map<String, CreditSale> sales) {
+    if (state.lines.isNotEmpty) return state;
+    final sale = sales[state.saleId];
+    if (sale == null || sale.items.isEmpty) {
+      return state.copyWith(lines: [(line: 1, amountCents: state.amountCents, openCents: state.principalOpenCents)]);
+    }
+    final amounts = sale.splitCents(state.amountCents);
+    final opens = creditApportion(state.principalOpenCents, amounts);
+    return state.copyWith(lines: [
+      for (var i = 0; i < sale.items.length; i += 1) (line: sale.items[i].line, amountCents: amounts[i], openCents: opens[i]),
+    ]);
   }
 
   final String accountId;
@@ -199,8 +243,27 @@ class CreditAccount {
             feePaidCents: 0,
             interestOpenCents: 0,
             accruedUntil: due,
+            lines: [(line: 1, amountCents: cents, openCents: cents)],
           ));
         }
+      } else if (event['kind'] == 'receipt') {
+        int cents(Object? value) => ((value as num? ?? 0) * 100).round();
+        final plan = creditReceiptPlan(
+          states,
+          [
+            for (final line in (event['lines'] as List).cast<Map<String, dynamic>>())
+              (installmentId: '${line['installment_id']}', line: (line['line'] as num?)?.toInt()),
+          ],
+          (event['payments'] as List).cast<Map<String, dynamic>>().fold(0, (sum, payment) => sum + cents(payment['amount'])),
+          day,
+          policy,
+          terms,
+          waiveFee: event['waive_fee'] == true,
+          waiveInterest: event['waive_interest'] == true,
+          discountCents: cents(event['discount']),
+          roundingCents: cents(event['rounding']),
+        );
+        states = creditApplyReceipt(states, plan);
       } else {
         final only = event['installment_ids'];
         states = creditApplyPayment(

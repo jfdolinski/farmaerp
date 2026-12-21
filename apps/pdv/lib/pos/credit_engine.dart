@@ -164,13 +164,13 @@ class InstallmentState {
   /// central, então não dá para marcar no recebimento.
   final bool pending;
 
-  InstallmentState copyWith({int? principalOpenCents, int? feeBaseCents, int? feePaidCents, int? interestOpenCents, String? accruedUntil, int? feeOpenCents}) =>
+  InstallmentState copyWith({int? principalOpenCents, int? feeBaseCents, int? feePaidCents, int? interestOpenCents, String? accruedUntil, int? feeOpenCents, String? dueDate, List<InstallmentLine>? lines}) =>
       InstallmentState(
         id: id,
         number: number,
         saleId: saleId,
         pending: pending,
-        dueDate: dueDate,
+        dueDate: dueDate ?? this.dueDate,
         amountCents: amountCents,
         principalOpenCents: principalOpenCents ?? this.principalOpenCents,
         feeBaseCents: feeBaseCents ?? this.feeBaseCents,
@@ -178,7 +178,7 @@ class InstallmentState {
         interestOpenCents: interestOpenCents ?? this.interestOpenCents,
         accruedUntil: accruedUntil ?? this.accruedUntil,
         feeOpenCents: feeOpenCents ?? this.feeOpenCents,
-        lines: lines,
+        lines: lines ?? this.lines,
       );
 }
 
@@ -266,6 +266,62 @@ int _byDue(InstallmentState a, InstallmentState b) {
   return (allocations: result, excessCents: remaining);
 }
 
+/// Multa e juros da parcela divididos entre os produtos pelo que cada um ainda deve, como na conta do
+/// recebimento: a soma dos produtos dá sempre a posição da parcela.
+List<({InstallmentLine line, int feeCents, int interestCents})> creditLinePositions(InstallmentState state, CreditPosition position) {
+  final lines = [...state.lines]..sort((a, b) => a.line.compareTo(b.line));
+  final opens = [for (final line in lines) line.openCents];
+  final fees = creditApportion(position.feeCents, opens);
+  final interests = creditApportion(position.interestCents, opens);
+  return [
+    for (var i = 0; i < lines.length; i += 1) (line: lines[i], feeCents: fees[i], interestCents: interests[i]),
+  ];
+}
+
+/// O valor abatido sem dizer os produtos (recebimento antigo, devolução) se divide pelo que cada um
+/// ainda deve (app.credit_split_principal).
+List<InstallmentLine> _reduceLines(List<InstallmentLine> lines, int cents) {
+  final ordered = [...lines]..sort((a, b) => a.line.compareTo(b.line));
+  final cuts = creditApportion(cents, [for (final line in ordered) line.openCents]);
+  return [
+    for (var i = 0; i < ordered.length; i += 1)
+      (line: ordered[i].line, amountCents: ordered[i].amountCents, openCents: ordered[i].openCents - cuts[i]),
+  ];
+}
+
+/// Aplica um recebimento novo às parcelas, como a central fará (app.sync_apply_credit_receipt).
+List<InstallmentState> creditApplyReceipt(List<InstallmentState> states, CreditReceiptPlan plan) {
+  final byId = {for (final item in plan.installments) item.id: item};
+  return [
+    for (final state in states)
+      if (byId[state.id] case final item?)
+        state.copyWith(
+          dueDate: item.newDueDate,
+          principalOpenCents: item.principalOpenAfterCents,
+          // Multa já calculada: o que sobrou dela fica em aberto e não há outra. Antes do vencimento,
+          // só diminui o valor sobre o qual ela seria cobrada.
+          feeBaseCents: item.feeOpenAfterCents == null ? state.feeBaseCents - (state.principalOpenCents - item.principalOpenAfterCents) : 0,
+          feePaidCents: item.feeOpenAfterCents == null ? null : 0,
+          feeOpenCents: item.feeOpenAfterCents,
+          interestOpenCents: item.interestOpenAfterCents,
+          accruedUntil: item.accruedOn,
+          lines: [
+            for (final line in state.lines)
+              (
+                line: line.line,
+                amountCents: line.amountCents,
+                openCents: line.openCents -
+                    (item.discount.lineCents[line.line] ?? 0) -
+                    (item.rounding.lineCents[line.line] ?? 0) -
+                    (item.payment.lineCents[line.line] ?? 0),
+              ),
+          ],
+        )
+      else
+        state,
+  ].where((state) => state.principalOpenCents > 0).toList();
+}
+
 /// Aplica um recebimento às parcelas, como a central fará: o que sobra em aberto depois dele. Com
 /// [only], abate só nessas parcelas (as marcadas no recebimento); o resto fica como estava.
 List<InstallmentState> creditApplyPayment(
@@ -288,6 +344,7 @@ List<InstallmentState> creditApplyPayment(
           feeOpenCents: state.feeBaseCents == 0 ? state.feeOpenCents - allocation.feeCents : null,
           interestOpenCents: allocation.interestOpenAfterCents,
           accruedUntil: _daysBetween(state.dueDate, at) > 0 ? at : null,
+          lines: _reduceLines(state.lines, allocation.principalCents),
         )
       else
         state,

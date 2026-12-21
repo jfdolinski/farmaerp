@@ -3,6 +3,7 @@ import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/credit.dart';
 import 'package:farmaerp_pdv/pos/credit_edit_dialogs.dart';
+import 'package:farmaerp_pdv/pos/credit_engine.dart';
 import 'package:farmaerp_pdv/pos/credit_receipt.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
@@ -234,14 +235,19 @@ void main() {
     expect(noticeCode(), 'FA844');
     final drawer = database.cashInDrawerCents(controller.session!.id);
     expect(await controller.receiveCredit(customerId: customerId, amountCents: 2000, method: 'cash'), isTrue);
-    expect(outbox('credit_payment').single, containsPair('amount', 20.0));
-    expect(outbox('credit_payment').single, containsPair('customer_id', customerId));
+    expect((outbox('credit_receipt').single['payments']! as List).single, containsPair('amount', 20.0));
+    expect(outbox('credit_receipt').single, containsPair('customer_id', customerId));
+    expect(outbox('credit_receipt').single, containsPair('expected_total', 51.17));
+    expect(outbox('credit_payment'), isEmpty);
     expect(database.cashInDrawerCents(controller.session!.id) - drawer, 2000);
     final receipt = printer.printed['crediario']!.map((line) => line.text).join('\n');
     expect(receipt, contains('RECEBIMENTO DO CREDIÁRIO'));
     expect(receipt, contains('Multa e juros'));
-    // O que ainda não subiu já abate: sobram R$ 31,17 (os R$ 20 cobriram R$ 1,17 de encargos e R$ 18,83 da parcela).
-    expect(controller.creditForReceipt(customerId)!.account.summary(controller.creditToday).totalOpenCents, 3117);
+    // O que ainda não subiu já abate: sobram R$ 31,17 (39% de tudo: abaixo do mínimo, o vencimento não muda).
+    final left = controller.creditForReceipt(customerId)!.account;
+    expect(left.summary(controller.creditToday).totalOpenCents, 3117);
+    expect(left.installments.single.dueDate, '2026-11-14');
+    expect(left.installments.single.lines.single.openCents, left.installments.single.principalOpenCents);
     // Pix não entra na gaveta.
     expect(await controller.receiveCredit(customerId: customerId, amountCents: 100, method: 'pix'), isTrue);
     expect(database.cashInDrawerCents(controller.session!.id) - drawer, 2000);
@@ -378,7 +384,12 @@ void main() {
       ['14/12/2026', '2/2', '1-000101', 'Dipirona 500 mg', r'R$ 30,00', '', 'A vencer'],
       ['14/12/2026', '2/2', '1-000101', 'Vitamina C', r'R$ 20,00', '', 'A vencer'],
     ]);
-    expect(lines.first.cells[12], r'R$ 51,17');
+    // Multa e juros divididos entre os produtos: as linhas somam a parcela (R$ 51,17) e o total.
+    expect(lines.take(2).map((line) => line.cells.sublist(9, 13)), [
+      [r'R$ 30,00', r'R$ 0,60', r'R$ 0,11', r'R$ 30,71'],
+      [r'R$ 20,00', r'R$ 0,40', r'R$ 0,06', r'R$ 20,46'],
+    ]);
+    expect(lines.fold(0, (sum, line) => sum + line.totalCents), controller.creditPlanOf(info.account).totalCents);
     // Venda no crediário feita aqui e ainda não devolvida pela central: aparece, mas não dá para marcar.
     controller.scan('7890000000017');
     identify();
@@ -394,7 +405,7 @@ void main() {
     expect(await controller.receiveCreditPayments(
       customerId: customerId,
       payments: [(method: 'cash', amountCents: 1000, cardBrand: null, authorizationCode: null)],
-      installmentIds: {pending.single.installmentId},
+      picks: [(installmentId: pending.single.installmentId, line: null)],
     ), isFalse);
     expect(noticeCode(), 'FA296');
   });
@@ -408,19 +419,19 @@ void main() {
     expect(await controller.receiveCreditPayments(
       customerId: customerId,
       payments: const [],
-      installmentIds: {i2},
+      picks: [(installmentId: i2, line: null)],
     ), isFalse);
     expect(await controller.receiveCreditPayments(
       customerId: customerId,
       payments: [(method: 'cash', amountCents: 100, cardBrand: null, authorizationCode: null)],
-      installmentIds: {},
+      picks: const [],
     ), isFalse);
     expect(noticeCode(), 'FA296');
     // Cartão acima do marcado: não há troco no cartão.
     expect(await controller.receiveCreditPayments(
       customerId: customerId,
       payments: [(method: 'credit_card', amountCents: 9000, cardBrand: 'Visa', authorizationCode: '123')],
-      installmentIds: {i2, i3},
+      picks: [(installmentId: i2, line: null), (installmentId: i3, line: null)],
     ), isFalse);
     expect(noticeCode(), 'FA844');
     final drawer = database.cashInDrawerCents(controller.session!.id);
@@ -430,17 +441,19 @@ void main() {
         (method: 'pix', amountCents: 3000, cardBrand: null, authorizationCode: null),
         (method: 'cash', amountCents: 6000, cardBrand: null, authorizationCode: null),
       ],
-      installmentIds: {i2, i3},
+      picks: [(installmentId: i2, line: null), (installmentId: i3, line: null)],
     ), isTrue);
-    final sent = outbox('credit_payment');
-    expect(sent.map((p) => [p['method'], p['amount']]), [['pix', 30.0], ['cash', 50.0]]);
-    expect(sent.map((p) => p['receipt_id']).toSet(), hasLength(1));
-    expect(sent.every((p) => (p['installment_ids']! as List).toSet().containsAll([i2, i3])), isTrue);
+    final sent = outbox('credit_receipt').single;
+    expect((sent['payments']! as List).map((p) => [(p as Map)['method'], p['amount']]), [['pix', 30.0], ['cash', 50.0]]);
+    expect(sent['lines'], [{'installment_id': i2}, {'installment_id': i3}]);
+    expect([sent['waive_fee'], sent['waive_interest'], sent['discount'], sent['rounding'], sent['expected_total']], [false, false, 0.0, 0.0, 80.0]);
+    expect(sent.containsKey('releases'), isFalse);
     // Na gaveta entra o dinheiro menos o troco.
     expect(database.cashInDrawerCents(controller.session!.id) - drawer, 5000);
     final receipt = printer.printed['crediario']!.map((line) => line.text).join('\n');
     expect(receipt, contains('Troco'));
-    expect(receipt, contains('PIX R\$ 30,00 + Dinheiro R\$ 50,00'));
+    expect(receipt, matches(RegExp(r'PIX +R\$ 30,00')));
+    expect(receipt, matches(RegExp(r'Dinheiro +R\$ 50,00')));
     // Só a parcela vencida (não marcada) continua em aberto, com os mesmos encargos.
     final after = controller.creditForReceipt(customerId)!.account;
     expect(after.installments.map((s) => s.id), [i1]);
@@ -487,10 +500,354 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('credit-payment-dialog')), findsNothing);
     expect(find.byKey(const Key('credit-receipt-dialog')), findsNothing);
-    final sent = outbox('credit_payment').single;
-    expect([sent['method'], sent['amount'], sent['installment_ids']], ['cash', 30.0, [i3]]);
+    final sent = outbox('credit_receipt').single;
+    expect(sent['lines'], [{'installment_id': i3}]);
+    expect((sent['payments']! as List).single, allOf(containsPair('method', 'cash'), containsPair('amount', 30.0)));
     expect(controller.info, contains(r'Troco: R$ 20,00'));
     await tester.binding.setSurfaceSize(null);
+  });
+
+  // ---- Recebimento por produto, amortização e abatimentos ----
+
+  CreditReceiptPayment paid(String method, int cents) => (method: method, amountCents: cents, cardBrand: null, authorizationCode: null);
+
+  /// O operador com estes limites; o gerente com os dele e a permissão de retirar multa e juros.
+  void startWithLimits({Map<String, Object?> own = const {}, Map<String, Object?> manager = const {}, List<String> ownExtra = const []}) {
+    start(receivable());
+    database.applyPage(
+      PullPage(format: 5, until: '11', items: [
+        user(operatorId, 3, 'Operador Centro', own, extra: ownExtra),
+        user(managerId, 2, 'Gerente Centro', manager, extra: const ['credit.waive_charges']),
+      ]),
+      now: synced,
+    );
+  }
+
+  Future<void> openShift() async {
+    await controller.login('3', '2468');
+    controller.openShift(10000);
+  }
+
+  test('amortização: mesmo percentual, vencimento novo, e o segundo recebimento antes de enviar', () async {
+    start(receivable());
+    await openShift();
+    // Só a Dipirona da parcela vencida (R$ 30,71 de R$ 51,17): R$ 30,00 passam de 50% da parcela inteira.
+    expect(await controller.receiveCreditPayments(customerId: customerId, payments: [paid('cash', 3000)], picks: [(installmentId: i1, line: 1)]), isTrue);
+    expect(outbox('credit_receipt').single['lines'], [{'installment_id': i1, 'line': 1}]);
+    final account = controller.creditForReceipt(customerId)!.account;
+    final state = account.installments.firstWhere((s) => s.id == i1);
+    expect(state.dueDate, '2026-12-10');
+    expect(account.summary(controller.creditToday).overdueDays, 0);
+    expect(account.summary(controller.creditToday).totalOpenCents, 13117 - 3000);
+    expect(state.lines.last, (line: 2, amountCents: 2000, openCents: 2000));
+    expect(state.lines.fold(0, (sum, line) => sum + line.openCents), state.principalOpenCents);
+    expect(printer.printed['crediario']!.map((line) => line.text).join('\n'), contains('Vencimento 14/11/2026 passa para 10/12/2026'));
+    // Fecha e abre o PDV: a fila refaz a mesma conta.
+    controller = controllerFor(database);
+    await controller.login('3', '2468');
+    final again = controller.creditForReceipt(customerId)!.account;
+    expect(again.summary(controller.creditToday).totalOpenCents, 10117);
+    // O resto da parcela, com a multa que sobrou, quita sem deixar centavo.
+    final rest = controller.creditPlanOf(again, picks: [(installmentId: i1, line: null)]);
+    expect(rest.dueCents, 5117 - 3000);
+    expect(await controller.receiveCreditPayments(customerId: customerId, payments: [paid('pix', rest.dueCents)], picks: [(installmentId: i1, line: null)]), isTrue);
+    expect(controller.creditForReceipt(customerId)!.account.installments.map((s) => s.id), [i2, i3]);
+  });
+
+  test('pagou menos que o mínimo da parcela inteira: abate e continua vencida', () async {
+    start(receivable());
+    await openShift();
+    // R$ 20,46 da Vitamina C quitada, mas é só 40% da parcela.
+    expect(await controller.receiveCreditPayments(customerId: customerId, payments: [paid('pix', 2046)], picks: [(installmentId: i1, line: 2)]), isTrue);
+    final info = controller.creditCustomerInfo(customerId)!;
+    expect(info.account.installments.firstWhere((s) => s.id == i1).dueDate, '2026-11-14');
+    // O produto quitado não aparece mais; o outro continua com a parte dele.
+    final lines = creditReceiptLines(info.account, controller.creditToday).where((line) => line.installmentId == i1).toList();
+    expect(lines.map((line) => [line.line, line.totalCents]), [[1, 3071]]);
+  });
+
+  test('fila com recebimento antigo e novo: os dois abatem, e a gaveta conta cada dinheiro uma vez', () async {
+    start(receivable());
+    await openShift();
+    final drawer = database.cashInDrawerCents(controller.session!.id);
+    database.enqueue('credit_payment', {
+      'id': '019a0000-0000-7000-8000-000000000099', 'cash_session_id': controller.session!.id, 'customer_id': customerId,
+      'received_by': operatorId, 'received_at': now.toUtc().toIso8601String(), 'method': 'cash', 'amount': 10.0, 'installment_ids': [i3],
+    }, now: now);
+    now = now.add(const Duration(minutes: 1));
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId,
+      payments: [paid('cash', 1000), paid('pix', 500), paid('cash', 1500)],
+      picks: [(installmentId: i3, line: null)],
+    ), isTrue);
+    // Faltavam R$ 20: R$ 10 de troco saem do último dinheiro.
+    expect(database.cashInDrawerCents(controller.session!.id) - drawer, 1000 + 1000 + 500);
+    expect(controller.info, contains(r'Troco: R$ 10,00'));
+    expect(controller.creditForReceipt(customerId)!.account.installments.map((s) => s.id), [i1, i2]);
+  });
+
+  test('abatimentos: sem limite no perfil pede supervisor; vale até o valor liberado; vai no envio', () async {
+    startWithLimits(manager: const {'credit_discount_percent': 10, 'credit_discount_amount': 5, 'credit_rounding': 1});
+    await openShift();
+    final account = controller.creditForReceipt(customerId)!.account;
+    final picks = [(installmentId: i1, line: null as int?)];
+    CreditReceiptPlan planOf(CreditAbatement a) => controller.creditPlanOf(account, picks: picks, abatement: a);
+    const asked = CreditAbatement(waiveFee: true, waiveInterest: true, discountCents: 400, roundingCents: 50);
+    final plan = planOf(asked);
+    expect(plan.dueCents, 4550);
+    expect(controller.creditAbatementNeeds(plan), CreditAbatementKind.values);
+    Future<bool> receive(CreditAbatement a, Map<CreditAbatementKind, CreditAbatementRelease> releases) => controller.receiveCreditPayments(
+      customerId: customerId, payments: [paid('pix', planOf(a).dueCents)], picks: picks, abatement: a, releases: releases,
+    );
+    expect(await receive(asked, const {}), isFalse);
+    expect(noticeCode(), 'FA978');
+    // O próprio operador não libera; PIN errado também não.
+    expect(await controller.releaseCreditAbatements(CreditAbatementKind.values, plan, '3', '2468'), isNull);
+    expect(noticeCode(), 'FA982');
+    expect(await controller.releaseCreditAbatements(CreditAbatementKind.values, plan, '2', '1111'), isNull);
+    // O gerente cobre 10%, mas só até R$ 5: vale o menor dos dois.
+    final high = planOf(const CreditAbatement(discountCents: 501));
+    expect(await controller.releaseCreditAbatements([CreditAbatementKind.discount], high, '2', '2468'), isNull);
+    expect(noticeCode(), 'FA979');
+    final releases = (await controller.releaseCreditAbatements(CreditAbatementKind.values, plan, '2', '2468'))!;
+    expect(controller.creditAbatementNeeds(plan, releases), isEmpty);
+    // Subiu depois de liberado: precisa de outra liberação, mesmo dentro do limite do gerente.
+    expect(controller.creditAbatementNeeds(planOf(const CreditAbatement(discountCents: 401)), releases), [CreditAbatementKind.discount]);
+    // Liberação forjada no nome do operador não vale.
+    final own = {CreditAbatementKind.discount: (supervisorId: operatorId, supervisorName: 'X', cents: 9999, percentHundredths: 9999)};
+    expect(controller.creditAbatementNeeds(planOf(const CreditAbatement(discountCents: 400)), own), [CreditAbatementKind.discount]);
+    // À distância: um limite no pedido e a permissão de retirar multa e juros.
+    final ask = controller.creditAbatementAsk(CreditAbatementKind.values, plan);
+    expect([ask.permission, ask.limitType, ask.value], ['credit.waive_charges', 'credit_discount_percent', 8.0]);
+    expect(await receive(asked, releases), isTrue);
+    final sent = outbox('credit_receipt').single;
+    expect([sent['waive_fee'], sent['waive_interest'], sent['discount'], sent['rounding'], sent['expected_total']], [true, true, 4.0, 0.5, 45.5]);
+    expect(sent['releases'], {
+      for (final kind in ['waiver', 'discount', 'rounding']) kind: {'supervisor_id': managerId},
+    });
+    final printed = printer.printed['crediario']!.map((line) => line.text).join('\n');
+    expect(printed, matches(RegExp(r'Multa retirada +-R\$ 1,00')));
+    expect(printed, matches(RegExp(r'Total a pagar +R\$ 45,50')));
+    expect(printed, contains('Liberado por: Gerente Centro'));
+    expect(controller.creditForReceipt(customerId)!.account.installments.map((s) => s.id), [i2, i3]);
+  });
+
+  test('o envio cabe no que a central aceita: até 20 formas, bandeira e autorização até 30 letras', () async {
+    start(receivable());
+    await openShift();
+    final picks = [(installmentId: i3, line: null as int?)];
+    expect(await controller.receiveCreditPayments(customerId: customerId, payments: [for (var i = 0; i < 21; i += 1) paid('cash', 100)], picks: picks), isFalse);
+    expect(noticeCode(), 'FA972');
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId, picks: picks,
+      payments: [(method: 'credit_card', amountCents: 1000, cardBrand: 'V' * 40, authorizationCode: '9' * 40)],
+    ), isTrue);
+    final sent = (outbox('credit_receipt').single['payments']! as List).single as Map;
+    expect([sent['card_brand'], sent['authorization_code']], ['V' * 30, '9' * 30]);
+  });
+
+  test('quem tem limite e permissão abate sozinho; o total que mudou ou zerou não recebe', () async {
+    startWithLimits(own: const {'credit_discount_percent': 10, 'credit_discount_amount': 100, 'credit_rounding': 1}, ownExtra: const ['credit.waive_charges']);
+    await openShift();
+    final account = controller.creditForReceipt(customerId)!.account;
+    CreditReceiptPlan planOf(int discount) => controller.creditPlanOf(account, picks: [(installmentId: i3, line: null)], abatement: CreditAbatement(discountCents: discount));
+    expect(controller.creditAbatementNeeds(planOf(300)), isEmpty);
+    expect(controller.creditAbatementNeeds(planOf(301)), [CreditAbatementKind.discount]);
+    expect(await controller.receiveCreditPayments(customerId: customerId, payments: [paid('cash', 100)], expectedDueCents: 1), isFalse);
+    expect(noticeCode(), 'FA348');
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId, payments: [paid('cash', 100)], picks: [(installmentId: i3, line: null)], abatement: const CreditAbatement(discountCents: 3000),
+    ), isFalse);
+    expect(noticeCode(), 'FA980');
+    expect(outbox('credit_receipt'), isEmpty);
+  });
+
+  test('central com os produtos e a multa que sobrou: usa o que ela mandou', () async {
+    final data = receivable();
+    data['installments'] = [
+      {...state(i1, s1, 1, '2026-12-10', 50), 'principal_open': 21, 'fee_base': 0, 'fee_open': 0.4, 'interest_open': 0.06, 'accrued_until': '2026-11-24',
+       'lines': [{'line': 1, 'amount': 30, 'open': 1}, {'line': 2, 'amount': 20, 'open': 20}]},
+    ];
+    start(data);
+    await openShift();
+    final info = controller.creditCustomerInfo(customerId)!;
+    final lines = creditReceiptLines(info.account, controller.creditToday);
+    expect(lines.map((line) => line.cells[9]), [r'R$ 1,00', r'R$ 20,00']);
+    expect(lines.fold(0, (sum, line) => sum + line.totalCents), 2146);
+  });
+
+  Finder inside(String key, String text) => find.descendant(of: find.byKey(Key(key)), matching: findText(text));
+
+  Future<void> openReceipt(WidgetTester tester, Size size) async {
+    await tester.runAsync(openShift);
+    identify();
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await tester.tap(find.byKey(const Key('credit-receipt-open')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapAsync(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pump();
+    await tester.tap(find.byKey(Key(key)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('tela: desmarca um produto só, marcar traz a parcela toda, e as ações avisam que valem para ela inteira', (tester) async {
+    start(receivable());
+    controller = PosController(
+      database: database, auth: PosAuth(database: database, clock: () => now), printer: () => printer, terminalNumber: () => 1, clock: () => now,
+      customers: CustomerService(api: api, database: database, accessToken: () async => 't'),
+    );
+    await openReceipt(tester, const Size(1600, 1000));
+    await tester.tap(find.byKey(const Key('credit-check-0')));
+    await tester.pump();
+    expect(inside('credit-figure-selected', r'R$ 100,46'), findsOneWidget);
+    expect(inside('credit-figure-selected', '4 produtos de 3 parcelas'), findsOneWidget);
+    await tapAsync(tester, 'credit-renegotiate');
+    expect(find.byKey(const Key('credit-whole-installment')), findsOneWidget);
+    expect(findTextContaining(r'3 parcelas marcadas: R$ 131,17 hoje'), findsOneWidget);
+    await tester.tap(findText('Cancelar').last);
+    await tester.pumpAndSettle();
+    // Os dois produtos da parcela desmarcados; marcar um traz os dois de volta.
+    await tester.tap(find.byKey(const Key('credit-check-1')));
+    await tester.pump();
+    expect(inside('credit-figure-selected', r'R$ 80,00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('credit-check-1')));
+    await tester.pump();
+    expect(inside('credit-figure-selected', r'R$ 131,17'), findsOneWidget);
+    await tapAsync(tester, 'credit-change-due');
+    expect(find.byKey(const Key('credit-whole-installment')), findsNothing);
+  });
+
+  testWidgets('tela: desconto com liberação do supervisor, arredondamento sugerido e amortização confirmada', (tester) async {
+    startWithLimits(manager: const {'credit_discount_percent': 10, 'credit_discount_amount': 50, 'credit_rounding': 1});
+    await openReceipt(tester, const Size(1366, 768));
+    // Só a parcela vencida: R$ 51,17.
+    await tester.tap(find.byKey(const Key('credit-check-toggle')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('credit-check-0')));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    expect(findText('Retirar multa (R\$ 1,00)'), findsOneWidget);
+    await tapAsync(tester, 'credit-waive-fee');
+    await tester.enterText(find.byKey(const Key('credit-discount')), '10');
+    await tester.pump();
+    // 10% de R$ 50,17 para baixo: R$ 5,01.
+    expect(findText(r'Total a pagar: R$ 45,16'), findsOneWidget);
+    await tapAsync(tester, 'credit-rounding-suggested');
+    expect(findText(r'Total a pagar: R$ 45,00'), findsOneWidget);
+    expect(find.byKey(const Key('credit-abatement-release')), findsOneWidget);
+    String amount() => tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('credit-amount')), matching: find.byType(EditableText))).controller.text;
+    expect(amount(), '45,00');
+    await tester.enterText(find.byKey(const Key('credit-amount')), '30,00');
+    await tester.pump();
+    // Lançar pede a liberação antes; sem ela, não lança.
+    await tapAsync(tester, 'credit-pay-add');
+    expect(find.byKey(const Key('release-code')), findsOneWidget);
+    await tapAsync(tester, 'release-back');
+    expect(find.byKey(const Key('credit-paid-0')), findsNothing);
+    await tapAsync(tester, 'credit-pay-add');
+    await tester.enterText(find.byKey(const Key('release-code')), '2');
+    await tester.enterText(find.byKey(const Key('release-pin')), '2468');
+    await tapAsync(tester, 'release-confirm');
+    expect(find.byKey(const Key('credit-abatement-released')), findsOneWidget);
+    expect(find.byKey(const Key('credit-paid-0')), findsOneWidget);
+    // Menos que o total: mostra como fica; voltar não recebe.
+    await tapAsync(tester, 'credit-confirm');
+    expect(findText(r'Pago: R$ 30,00 de R$ 45,00 (66,66%)'), findsOneWidget);
+    expect(findText(r'Continua em aberto: R$ 15,00'), findsOneWidget);
+    expect(findText('Novo vencimento: 10/12/2026'), findsOneWidget);
+    await tapAsync(tester, 'credit-amortization-back');
+    expect(outbox('credit_receipt'), isEmpty);
+    // Tirou o desconto: o arredondamento sai junto e o total volta.
+    await tester.enterText(find.byKey(const Key('credit-discount')), '');
+    await tester.pump();
+    expect(findText(r'Total a pagar: R$ 50,17'), findsOneWidget);
+    expect(findText(r'Lançado: R$ 30,00 · falta R$ 20,17'), findsOneWidget);
+    await tapAsync(tester, 'credit-confirm');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('credit-receipt-dialog')), findsNothing);
+    final sent = outbox('credit_receipt').single;
+    expect([sent['waive_fee'], sent['waive_interest'], sent['discount'], sent['rounding'], sent['expected_total']], [true, false, 0.0, 0.0, 50.17]);
+    expect(sent['releases'], {'waiver': {'supervisor_id': managerId}});
+  });
+
+  testWidgets('tela: Pix acima do total abatido não recebe; desconto maior que o total avisa', (tester) async {
+    startWithLimits(own: const {'credit_discount_percent': 100, 'credit_discount_amount': 1000, 'credit_rounding': 100});
+    await openReceipt(tester, const Size(1366, 768));
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    await tapAsync(tester, 'credit-method-pix');
+    await tester.enterText(find.byKey(const Key('credit-amount')), '100,00');
+    await tapAsync(tester, 'credit-pay-add');
+    await tapAsync(tester, 'credit-discount-mode');
+    await tester.enterText(find.byKey(const Key('credit-discount')), '50,00');
+    await tester.pump();
+    expect(findTextContaining('O lançado passa do total a pagar'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('credit-confirm'))).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('credit-discount')), '500,00');
+    await tester.pump();
+    expect(find.byKey(const Key('credit-abatement-error')), findsOneWidget);
+    await tapAsync(tester, 'credit-confirm');
+    expect(outbox('credit_receipt'), isEmpty);
+  });
+
+  testWidgets('tela: o QR do Pix acompanha o total abatido e some até o supervisor liberar', (tester) async {
+    startWithLimits(manager: const {'credit_discount_percent': 10, 'credit_discount_amount': 50});
+    const form = '019a0000-0000-7000-8000-0000000000b2';
+    database.applyPage(
+      PullPage(format: 5, until: '12', items: const [
+        PullItem(type: 'payment_form', id: form, data: {
+          'name': 'Pix da loja', 'kind': 'pix', 'position': 20,
+          'pix_key': 'loja@exemplo.test', 'pix_name': 'Farmacia Exemplo', 'pix_city': 'Curitiba',
+        }),
+      ]),
+      now: synced,
+    );
+    await openReceipt(tester, const Size(1366, 768));
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    await tapAsync(tester, 'credit-form-$form');
+    expect(controller.pixCharge?.cents, 13117);
+    expect(find.byKey(const Key('credit-pix-qr')), findsOneWidget);
+    await tapAsync(tester, 'credit-discount-mode');
+    await tester.enterText(find.byKey(const Key('credit-discount')), '1,17');
+    await tester.pumpAndSettle();
+    expect(controller.pixCharge, isNull);
+    expect(find.byKey(const Key('credit-pix-qr')), findsNothing);
+    await tapAsync(tester, 'credit-abatement-release');
+    await tester.enterText(find.byKey(const Key('release-code')), '2');
+    await tester.enterText(find.byKey(const Key('release-pin')), '2468');
+    await tapAsync(tester, 'release-confirm');
+    expect(controller.pixCharge?.cents, 13000);
+    // Subiu depois de liberado: some de novo.
+    await tester.enterText(find.byKey(const Key('credit-discount')), '2,00');
+    await tester.pumpAndSettle();
+    expect(controller.pixCharge, isNull);
+  });
+
+  testWidgets('tela: janela estreita e nome comprido cabem sem estourar', (tester) async {
+    final data = receivable();
+    final sales = (data['sales']! as List).cast<Map<String, Object?>>();
+    (sales.first['items']! as List).cast<Map<String, Object?>>().first['name'] = 'Produto de nome muito comprido ' * 5;
+    start(data);
+    await openReceipt(tester, const Size(1024, 768));
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('credit-amount')), '60,00');
+    await tapAsync(tester, 'credit-pay-add');
+    await tapAsync(tester, 'credit-confirm');
+    expect(find.byKey(const Key('credit-amortization-dialog')), findsOneWidget);
+    expect(findTextContaining('não chegou a 50,00% da parcela'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('bloqueio por atraso em 0 dias: desligado', () {

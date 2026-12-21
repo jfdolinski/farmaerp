@@ -418,9 +418,9 @@ void main() {
         expect(await pos.receiveCredit(customerId: _demoCustomer, amountCents: 100, method: 'cash'), isTrue, reason: pos.notice?.message);
         await sync.push(token.value);
         expect(
-          database.debugSelect("SELECT kind, result FROM outbox WHERE kind IN ('sale', 'credit_payment') ORDER BY sequence DESC LIMIT 2")
+          database.debugSelect("SELECT kind, result FROM outbox WHERE kind IN ('sale', 'credit_receipt') ORDER BY sequence DESC LIMIT 2")
               .map((row) => '${row['kind']} ${row['result']}'),
-          ['credit_payment applied', 'sale applied'],
+          ['credit_receipt applied', 'sale applied'],
         );
         final creditDetail = jsonDecode((await http.get(Uri.parse('$base/admin/credit/customers/$_demoCustomer'), headers: {'Authorization': 'Bearer $session'})).body)
             as Map<String, dynamic>;

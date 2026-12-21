@@ -33,9 +33,17 @@ void checkWithdrawalReleaser({required LocalUser operator, required LocalUser re
 
 /// Limite de venda no crediário da pessoa em centavos: vazio é sem teto (administrador); sem perfil
 /// com limite, zero.
-int? creditSaleLimitCents(LocalUser user) {
+int? creditSaleLimitCents(LocalUser user) => _limitHundredths(user, 'credit_sale');
+
+/// Tetos do recebimento do crediário: desconto (percentual, em centésimos, e reais, em centavos; vale o
+/// menor) e arredondamento (centavos).
+int? creditDiscountPercentLimit(LocalUser user) => _limitHundredths(user, 'credit_discount_percent');
+int? creditDiscountLimitCents(LocalUser user) => _limitHundredths(user, 'credit_discount_amount');
+int? creditRoundingLimitCents(LocalUser user) => _limitHundredths(user, 'credit_rounding');
+
+int? _limitHundredths(LocalUser user, String code) {
   if (user.isAdmin) return null;
-  if (!user.limits.containsKey('credit_sale')) return 0;
-  final value = user.limits['credit_sale'];
+  if (!user.limits.containsKey(code)) return 0;
+  final value = user.limits[code];
   return value == null ? null : (value * 100).round();
 }

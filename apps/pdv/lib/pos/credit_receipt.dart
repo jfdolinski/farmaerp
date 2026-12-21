@@ -133,16 +133,25 @@ const creditReceiptColumns = [
 /// Colunas de número (alinhadas à direita).
 const creditReceiptNumeric = {6, 7, 8, 9, 10, 11, 12, 13};
 
-/// Uma linha da tabela: um produto de uma parcela (ou a parcela inteira, sem o detalhe da venda).
+/// Uma linha da tabela: um produto de uma parcela (ou a parcela inteira, sem o detalhe da venda), com o
+/// que ele ainda deve e a parte dele na multa e nos juros.
 class CreditReceiptLine {
-  const CreditReceiptLine({required this.state, required this.position, required this.cells, required this.sortKeys});
+  const CreditReceiptLine({required this.state, required this.line, required this.totalCents, required this.cells, required this.sortKeys});
 
   final InstallmentState state;
-  final CreditPosition position;
+
+  /// Linha do produto na venda.
+  final int line;
+
+  /// O que o produto deve hoje, com multa e juros: a soma das linhas dá o total marcado.
+  final int totalCents;
   final List<String> cells;
   final List<Comparable<dynamic>?> sortKeys;
 
   String get installmentId => state.id;
+
+  /// Chave do produto na parcela, para marcar.
+  String get key => '${state.id}/$line';
 }
 
 String _date(DateTime? value) {
@@ -152,8 +161,26 @@ String _date(DateTime? value) {
   return '${two(local.day)}/${two(local.month)}/${local.year}';
 }
 
-/// Linhas da tabela, em ordem de vencimento: cada parcela por produto da venda, com o valor do
-/// produto rateado na parcela. Os valores da parcela se repetem em cada produto dela.
+/// Produtos marcados para o recebimento: a parcela com todos os produtos marcados vai inteira (sem
+/// linha), para valer mesmo que a central já tenha outro saldo por produto.
+List<CreditReceiptPick> creditReceiptPicks(Iterable<CreditReceiptLine> lines, Set<String> checked) {
+  final byInstallment = <String, List<CreditReceiptLine>>{};
+  for (final line in lines) {
+    if (!line.state.pending) byInstallment.putIfAbsent(line.installmentId, () => []).add(line);
+  }
+  return [
+    for (final entry in byInstallment.entries)
+      if (entry.value.every((line) => checked.contains(line.key)))
+        (installmentId: entry.key, line: null)
+      else
+        for (final line in entry.value)
+          if (checked.contains(line.key)) (installmentId: entry.key, line: line.line),
+  ];
+}
+
+/// Linhas da tabela, em ordem de vencimento: cada parcela por produto da venda. "Valor da parcela" é o
+/// da parcela inteira; o que está em aberto, a multa, os juros e o total são só do produto. Produto já
+/// quitado não aparece.
 List<CreditReceiptLine> creditReceiptLines(CreditAccount account, String today) {
   final ordered = [...account.installments]..sort((a, b) {
     final due = a.dueDate.compareTo(b.dueDate);
@@ -175,31 +202,31 @@ List<CreditReceiptLine> creditReceiptLines(CreditAccount account, String today) 
         : 'A vencer';
     final count = sale?.installmentCount ?? 0;
     final number = state.number == null ? '' : (count > 0 ? '${state.number}/$count' : '${state.number}');
-    final shares = sale?.splitCents(state.amountCents) ?? const <int>[];
-    final products = sale == null || sale.items.isEmpty
-        ? [(name: state.pending ? 'Venda ainda não enviada' : '', quantityMilli: null as int?, cents: null as int?)]
-        : [
-            for (var i = 0; i < sale.items.length; i += 1)
-              (name: sale.items[i].name, quantityMilli: sale.items[i].quantityMilli as int?, cents: shares[i] as int?),
-          ];
-    for (final product in products) {
+    final items = {for (final item in sale?.items ?? const <CreditSaleItem>[]) item.line: item};
+    for (final share in creditLinePositions(state, position)) {
+      final open = share.line.openCents;
+      if (open <= 0) continue;
+      final item = items[share.line.line];
+      final name = item?.name ?? (state.pending ? 'Venda ainda não enviada' : '');
+      final total = open + share.feeCents + share.interestCents;
       lines.add(CreditReceiptLine(
         state: state,
-        position: position,
+        line: share.line.line,
+        totalCents: total,
         cells: [
           brDay(state.dueDate),
           number,
           sale?.code ?? '',
           _date(sale?.soldAt),
           sale?.branchName ?? '',
-          product.name,
-          product.quantityMilli == null ? '' : formatMilli(product.quantityMilli!),
-          product.cents == null ? '' : formatCents(product.cents!),
+          name,
+          item == null ? '' : formatMilli(item.quantityMilli),
+          item == null ? '' : formatCents(share.line.amountCents),
           formatCents(state.amountCents),
-          formatCents(position.principalCents),
-          formatCents(position.feeCents),
-          formatCents(position.interestCents),
-          formatCents(position.totalCents),
+          formatCents(open),
+          formatCents(share.feeCents),
+          formatCents(share.interestCents),
+          formatCents(total),
           late > 0 ? '$late' : '',
           status,
         ],
@@ -209,14 +236,14 @@ List<CreditReceiptLine> creditReceiptLines(CreditAccount account, String today) 
           sale?.code,
           sale?.soldAt?.toIso8601String(),
           sale?.branchName.toLowerCase(),
-          product.name.toLowerCase(),
-          product.quantityMilli,
-          product.cents,
+          name.toLowerCase(),
+          item?.quantityMilli,
+          item == null ? null : share.line.amountCents,
           state.amountCents,
-          position.principalCents,
-          position.feeCents,
-          position.interestCents,
-          position.totalCents,
+          open,
+          share.feeCents,
+          share.interestCents,
+          total,
           late > 0 ? late : 0,
           status.toLowerCase(),
         ],
