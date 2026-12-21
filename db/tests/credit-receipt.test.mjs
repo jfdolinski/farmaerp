@@ -530,9 +530,11 @@ describe('banco', () => {
     try {
       await client.query('BEGIN');
       await client.query('ALTER TABLE credit_allocation ALTER COLUMN line_principal DROP NOT NULL');
-      await client.query('ALTER TABLE credit_allocation DISABLE TRIGGER USER');
+      // Como na migration: os outros gatilhos (auditoria e padrão das tabelas) continuam ligados.
+      await client.query('ALTER TABLE credit_allocation DISABLE TRIGGER block_immutable_columns');
       await client.query('UPDATE credit_allocation SET line_principal = NULL WHERE installment_id = $1', [id]);
       await client.query(backfill);
+      await client.query('ALTER TABLE credit_allocation ALTER COLUMN line_principal SET NOT NULL');
       const { rows } = await client.query('SELECT line_principal FROM credit_allocation WHERE installment_id = $1 ORDER BY id', [id]);
       expect(rows.map((row) => row.line_principal)).toEqual(expected);
       expect((await client.query('SELECT app.credit_states_by_line($1) AS s', [accountId])).rows[0].s[0].lines).toEqual(open);
