@@ -8011,6 +8011,38 @@
       "purchase_payable_import_check"
     ]
   },
+  "FA390": {
+    "message": "Outra pessoa alterou este produto depois que a tela foi aberta.",
+    "action": "Atualize os dados do produto, confira o que mudou e salve de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA391": {
+    "message": "A planilha tem produtos demais para salvar de uma vez.",
+    "action": "Salve até 500 produtos por vez: desfaça ou descarte uma parte das mudanças e salve o resto depois.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA392": {
+    "message": "O fabricante deste produto vem do Catálogo.",
+    "action": "Para usar outro fabricante, desvincule o produto do Catálogo na tela dele.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA393": {
+    "message": "O CEST do produto é inválido.",
+    "action": "Informe o CEST com os 7 números (pode ter pontos).",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
   "FA395": {
     "message": "Esta nota já está sendo reenviada.",
     "action": "Outra pessoa ou a rotina automática está falando com a Sefaz sobre ela. Aguarde alguns minutos e atualize a lista.",
