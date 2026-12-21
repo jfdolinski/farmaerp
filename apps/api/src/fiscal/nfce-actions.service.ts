@@ -100,12 +100,15 @@ export interface CorrectionResult {
   sefaz: string;
 }
 
-/** Resultado para o banco (app.fiscal_resend_result) e para a tela. */
+/** Resultado para o banco (app.fiscal_resend_result_checked) e para a tela. */
 export type ResendOutcome =
   | { kind: 'authorized'; protocol: string; authorized_at: string; xml: string; status_code: string; reason: string }
   | { kind: 'rejected'; status_code: string; reason: string }
   | { kind: 'unavailable'; reason: string }
   | { kind: 'canceled'; reason: string; protocol: string | null; xml: string | null };
+
+/** Outra pessoa ou a rotina já está reenviando esta nota (a trava fica no banco). */
+const alreadyResending = (error: unknown) => (error as { code?: unknown } | null)?.code === 'FA395';
 
 const codeOf = (error: unknown) => (error instanceof AppError ? error.code : 'FA944');
 
@@ -209,6 +212,12 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
     await client.query('SELECT app.fiscal_resend_result_checked($1, $2::jsonb)', [id, JSON.stringify(result)]);
   }
 
+  /** Reserva a nota (uma tentativa de cada vez, com quem pediu) e traz o que a ida à Sefaz precisa. */
+  private async startResend(client: DbClient, id: string): Promise<DocumentContext> {
+    await client.query('SELECT app.fiscal_resend_start($1)', [id]);
+    return (await client.query<DocumentContext>("SELECT * FROM app.fiscal_action_context($1, 'resend')", [id])).rows[0];
+  }
+
   /** Rodada do reenvio automático: lote de até 30 notas por grupo. Nunca lança. */
   async tick(): Promise<number> {
     if (this.running) return 0;
@@ -222,14 +231,13 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
         );
         for (const id of ids) {
           try {
-            const context = await this.database.withContext(
-              async (client) => (await client.query<DocumentContext>("SELECT * FROM app.fiscal_action_context($1, 'resend')", [id])).rows[0],
-              { worker: 'fiscal' },
-            );
+            const context = await this.database.withContext((client) => this.startResend(client, id), { worker: 'fiscal' });
             const outcome = await this.settle(context);
             await this.database.withContext((client) => this.record(client, id, outcome), { worker: 'fiscal' });
             done += 1;
           } catch (error) {
+            // Alguém já está reenviando pelo botão: o resultado dela vale, e o desta rodada não existe.
+            if (alreadyResending(error)) continue;
             // Falha que não se resolve sozinha vira aviso e sai do lote; o resto tenta na próxima hora.
             this.logger.pino.warn({ context: 'NfceActionsService', documentId: id, code: codeOf(error), err: error }, 'reenvio da NFC-e não concluído');
             countRoutine({ failed: 1 });
@@ -275,14 +283,23 @@ export class NfceActionsService implements OnApplicationBootstrap, OnModuleDestr
     });
   }
 
-  /** Reenvio pelo botão (também a nota recusada antes). */
-  async resend(id: string): Promise<{ status: string }> {
-    const context = await this.database.withContext(
-      async (client) => (await client.query<DocumentContext>("SELECT * FROM app.fiscal_action_context($1, 'resend')", [id])).rows[0],
-    );
-    const outcome = await this.settle(context);
+  /** Reenvio pelo botão (também a nota recusada antes). Já em andamento por outra pessoa ou pela rotina: FA395. */
+  async resend(id: string): Promise<{ status: string; reason?: string }> {
+    const context = await this.database.withContext((client) => this.startResend(client, id));
+    let outcome: ResendOutcome;
+    try {
+      outcome = await this.settle(context);
+    } catch (error) {
+      // Não chegou a ir à Sefaz (certificado, UF): libera a nota com o motivo; ela não muda.
+      const failed = { kind: 'failed', reason: failureResult(error).reason };
+      await this.database
+        .withContext((client) => client.query('SELECT app.fiscal_resend_result_checked($1, $2::jsonb)', [id, JSON.stringify(failed)]))
+        .catch((cause: unknown) => this.logger.pino.warn({ context: 'NfceActionsService', documentId: id, err: cause }, 'tentativa de reenvio não encerrada'));
+      throw error;
+    }
     await this.database.withContext((client) => this.record(client, id, outcome));
-    return { status: outcome.kind };
+    if (outcome.kind === 'authorized') return { status: outcome.kind };
+    return { status: outcome.kind, reason: outcome.kind === 'rejected' ? `${outcome.status_code} ${outcome.reason}` : outcome.reason };
   }
 
   /** Cancela na Sefaz e, registrado, desfaz a venda. */

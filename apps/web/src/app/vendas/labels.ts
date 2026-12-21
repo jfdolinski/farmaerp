@@ -20,6 +20,16 @@ export const FISCAL_LABELS: Record<string, string> = {
   canceled: "NFC-e cancelada",
 };
 
+/** Filtro da nota na lista de vendas; "Sem autorização" junta pendente, rejeitada e contingência, sem as vendas canceladas. */
+export const FISCAL_FILTERS: Record<string, string> = {
+  unauthorized: "Sem autorização",
+  pending: "Pendente de emissão",
+  authorized: "Autorizada",
+  rejected: "Rejeitada",
+  contingency: "Em contingência",
+  canceled: "Cancelada",
+};
+
 /** Situação da venda na lista e no detalhe. */
 export const SITUATION_LABELS: Record<string, string> = {
   normal: "Normal",
