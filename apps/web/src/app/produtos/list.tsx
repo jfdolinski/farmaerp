@@ -28,9 +28,13 @@ export interface ProductRow {
   stock: string | null;
   /** Curva ABC em cada filial que a pessoa vê; vazio para quem está sem curva. */
   curves: { branch: string; curve: string }[];
+  created_at: string;
+  /** Última mudança nos dados do cadastro (preço, estoque e status por filial não contam). */
+  updated_at: string;
 }
 
 const quantity = (value: string) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const grouping = (product: ProductRow) => [product.department, product.category, product.subcategory].filter(Boolean).join(" › ");
 const notes = (product: ProductRow) =>
   [!product.catalog_product_id && "Sem Catálogo", product.all_inactive && "Inativo em todas as filiais"].filter((line): line is string => Boolean(line));
@@ -97,6 +101,8 @@ const COLUMNS: DataTableColumn<ProductRow>[] = [
     text: (product) => (product.stock === null ? "" : quantity(product.stock)),
     sort: (product) => Number(product.stock ?? 0),
   },
+  { id: "created_at", label: "Cadastro", hidden: true, text: (product) => day(product.created_at), sort: (product) => product.created_at },
+  { id: "updated_at", label: "Atualização", hidden: true, text: (product) => day(product.updated_at), sort: (product) => product.updated_at },
 ];
 
 /** Os produtos encontrados na tabela padrão. */

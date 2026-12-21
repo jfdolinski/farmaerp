@@ -18,7 +18,14 @@ type SearchParams = Promise<{
   inativos?: string | string[];
   tipo?: string | string[];
   curva?: string | string[];
+  cadastro_de?: string | string[];
+  cadastro_ate?: string | string[];
+  atualizacao_de?: string | string[];
+  atualizacao_ate?: string | string[];
 }>;
+
+const day = (value: string | string[] | undefined) =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
 
 const CURVE_FILTERS = [
   { value: "A", label: "A" },
@@ -63,16 +70,27 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
     );
   }
 
-  const { q, inativos, tipo, curva } = await searchParams;
+  const params = await searchParams;
+  const { q, inativos, tipo, curva } = params;
   const query = typeof q === "string" ? q.trim() : "";
   const showInactive = inativos === "1";
   const kind = PRODUCT_KINDS.find((k) => k.value === tipo)?.value ?? "";
   const curve = CURVE_FILTERS.find((option) => option.value === curva)?.value ?? "";
+  const days = {
+    cadastro_de: day(params.cadastro_de),
+    cadastro_ate: day(params.cadastro_ate),
+    atualizacao_de: day(params.atualizacao_de),
+    atualizacao_ate: day(params.atualizacao_ate),
+  };
+  const dayFilters = Object.entries(days).filter(([, value]) => value !== "");
+  const dayQuery = dayFilters.map(([name, value]) => `&${name}=${value}`).join("");
+  const inverted = (from: string, to: string) => from !== "" && to !== "" && from > to;
+  const wrongPeriod = inverted(days.cadastro_de, days.cadastro_ate) || inverted(days.atualizacao_de, days.atualizacao_ate);
   // A tela abre vazia: a lista só vem depois de uma busca (o botão Buscar ou um filtro na URL).
-  const searched = typeof q === "string" || showInactive || kind !== "" || curve !== "";
-  const products: Awaited<ReturnType<typeof apiFetch<ProductRow[]>>> = searched
+  const searched = typeof q === "string" || showInactive || kind !== "" || curve !== "" || dayQuery !== "";
+  const products: Awaited<ReturnType<typeof apiFetch<ProductRow[]>>> = searched && !wrongPeriod
     ? await apiFetch<ProductRow[]>(
-        `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}${curve ? `&curva=${curve}` : ""}`,
+        `/admin/products?q=${encodeURIComponent(query)}${showInactive ? "&inativos=1" : ""}${kind ? `&tipo=${kind}` : ""}${curve ? `&curva=${curve}` : ""}${dayQuery}`,
       )
     : { ok: true, data: [] };
   if (!products.ok) redirectIfNeeded(products.error, "/produtos");
@@ -124,6 +142,22 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
               ))}
             </select>
           </label>
+          <label>
+            Cadastro de
+            <input type="date" name="cadastro_de" defaultValue={days.cadastro_de} />
+          </label>
+          <label>
+            até
+            <input type="date" name="cadastro_ate" defaultValue={days.cadastro_ate} aria-label="Cadastro até" />
+          </label>
+          <label>
+            Atualização de
+            <input type="date" name="atualizacao_de" defaultValue={days.atualizacao_de} />
+          </label>
+          <label>
+            até
+            <input type="date" name="atualizacao_ate" defaultValue={days.atualizacao_ate} aria-label="Atualização até" />
+          </label>
           <label className={styles.check}>
             <input type="checkbox" name="inativos" value="1" defaultChecked={showInactive} />
             Mostrar inativos
@@ -134,12 +168,17 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
         {!searched && (
           <p className={styles.hint}>Busque pelo nome, código ou código de barras para ver os produtos.</p>
         )}
-        {searched && products.ok && products.data.length === 0 && (
-          <p className={styles.hint}>
-            {query || kind || curve ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
+        {wrongPeriod && (
+          <p className={styles.error} role="alert">
+            A data final é anterior à data inicial. Confira o período do cadastro e o da atualização.
           </p>
         )}
-        {products.ok && products.data.length > 0 && <ProductTable rows={products.data} userId={user.userId} resetKey={`${query}|${kind}|${curve}|${showInactive}`} />}
+        {searched && !wrongPeriod && products.ok && products.data.length === 0 && (
+          <p className={styles.hint}>
+            {query || kind || curve || dayQuery ? "Nenhum produto encontrado." : "Nenhum produto cadastrado ainda."}
+          </p>
+        )}
+        {products.ok && products.data.length > 0 && <ProductTable rows={products.data} userId={user.userId} resetKey={`${query}|${kind}|${curve}|${showInactive}|${dayQuery}`} />}
         {products.ok && products.data.length === PAGE_LIMIT && (
           <p className={styles.hint}>
             Mostrando os {PAGE_LIMIT} primeiros. Refine a busca para encontrar outros.
