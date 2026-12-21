@@ -35,7 +35,7 @@ test("passa por todas, uma por vez, e resume", async () => {
   assert.deepEqual(r.outcomes, ["authorized", "rejected", "skipped", "failed", "authorized"]);
   assert.match(r.results[1].text, /778 NCM inexistente/);
   assert.match(r.results[3].text, /FA943/);
-  assert.equal(batchSummary(r.results, 5), "2 autorizadas, 1 recusada, 1 não precisava ou já estava em andamento, 1 com erro.");
+  assert.equal(batchSummary(r.results, 5), "2 autorizadas, 1 recusada, 1 já em andamento, 1 com erro.");
 });
 
 test("para a pedido, depois da nota que estava no caminho", async () => {
@@ -71,6 +71,8 @@ test("sem resposta a tempo manda consultar; a pergunta avisa das recusadas", () 
   assert.match(readAnswer(error("FA001")).text, /Consulte/);
   assert.equal(readAnswer(down).text, "Sem resposta da Sefaz.");
   assert.equal(readAnswer({ status: "canceled" }).outcome, "failed");
+  // Situação que não permite (ou nota de outro ambiente): é erro daquela nota, com o motivo, e o lote segue.
+  for (const code of ["FA753", "FA787"]) assert.deepEqual([readAnswer(error(code)).outcome, readAnswer(error(code)).denied], ["failed", false]);
   assert.doesNotMatch(confirmText(3, 0), /recusada/);
   assert.match(confirmText(3, 2), /2 já foram recusadas.*Pedir ao caixa/s);
 });

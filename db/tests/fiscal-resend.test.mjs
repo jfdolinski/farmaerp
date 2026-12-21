@@ -280,12 +280,15 @@ describe('a plataforma dentro do cliente', () => {
     const support = await enter(a.group);
     expect(support.permissions).toEqual(expect.arrayContaining(['fiscal.void', 'fiscal.pdv_resend']));
     const [one, two, three] = [await newSale(), await newSale(), await newSale(a.terminal2)];
+    // É o que faz a caixa de seleção e o botão aparecerem para ela.
+    expect((await asUser(support, 'SELECT * FROM app.list_sales()')).find((r) => r.id === two)?.can_resend).toBe(true);
     await asUser(support, 'SELECT app.request_nfce_resend($1)', [one]);
     expect((await many(support, [one, two, three])).map((r) => [r.sale_id, r.error_code]).sort())
       .toEqual([[one, 'FA697'], [two, null], [three, null]].sort());
     expect(await audit(a.admin, two, 'nfce_resend_requested')).toEqual([{ by: support.name }]);
 
     const refused = await noted('rejected');
+    expect((await asUser(support, 'SELECT * FROM app.list_fiscal_documents()')).find((r) => r.id === refused.id)?.can_resend).toBe(true);
     await start(support, refused.id);
     expect(await result(support, refused.id, JSON.stringify({ kind: 'rejected', status_code: '778', reason: 'NCM inexistente' }))).toBe('rejected');
     await start(support, refused.id);

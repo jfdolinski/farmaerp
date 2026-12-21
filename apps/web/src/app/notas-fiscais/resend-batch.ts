@@ -31,8 +31,8 @@ export type BatchEnd = "done" | "stopped" | "down" | "denied";
 
 /** Erros que valem para qualquer nota: continuar daria a mesma resposta em todas. */
 const DENIED = new Set(["FA009", "FA402", "FA403", "FA523", "FA529"]);
-/** Outra pessoa ou a rotina está enviando, ou a nota já se resolveu enquanto a lista estava aberta. */
-const SKIPPED = new Set(["FA395", "FA753", "FA787"]);
+/** Outra pessoa ou a rotina está enviando esta nota agora. */
+const SKIPPED = new Set(["FA395"]);
 
 export function readAnswer(answer: StepAnswer): { outcome: Outcome; text: string; denied: boolean } {
   const { error, status, reason } = answer;
@@ -88,7 +88,7 @@ export function batchSummary(results: readonly NoteResult[], total: number): str
     plural(count("authorized"), "autorizada", "autorizadas"),
     count("rejected") > 0 && plural(count("rejected"), "recusada", "recusadas"),
     count("unavailable") > 0 && `${count("unavailable")} sem resposta`,
-    count("skipped") > 0 && plural(count("skipped"), "não precisava ou já estava em andamento", "não precisavam ou já estavam em andamento"),
+    count("skipped") > 0 && `${count("skipped")} já em andamento`,
     count("failed") > 0 && `${count("failed")} com erro`,
     left > 0 && plural(left, "não enviada", "não enviadas"),
   ];
