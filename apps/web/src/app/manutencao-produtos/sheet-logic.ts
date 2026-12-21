@@ -33,6 +33,8 @@ export interface SheetRow {
   price: number | null;
   status: string;
   stock: number | null;
+  /** Vendido no período do filtro; só vem com ele. */
+  sold?: number;
 }
 
 /** Campos editáveis, com o nome que a API espera em `changes`. */
@@ -71,6 +73,8 @@ export interface Can {
   price: boolean;
   status: boolean;
   stock: boolean;
+  /** Vê vendas: libera o filtro de vendas no período. */
+  sales: boolean;
 }
 
 export interface Column {
@@ -84,7 +88,7 @@ export interface Column {
   /** Tamanho máximo do texto, ou a quantidade exata de dígitos. */
   size?: number;
   /** Nome da ordem na API. */
-  sort?: string;
+  sort: string;
   numeric?: boolean;
   /** Começa oculta. */
   hidden?: boolean;
@@ -93,23 +97,24 @@ export interface Column {
 export const COLUMNS: Column[] = [
   { id: "name", label: "Nome", width: 340, field: "displayName", type: "text", required: true, size: 200, sort: "name" },
   { id: "code", label: "Código", width: 80, sort: "code", numeric: true },
-  { id: "barcode", label: "Código de barras", width: 156 },
+  { id: "barcode", label: "Código de barras", width: 156, sort: "barcode" },
   { id: "manufacturer", label: "Fabricante", width: 180, field: "ownManufacturer", type: "text", size: 200, sort: "manufacturer" },
   { id: "category", label: "Subcategoria", width: 300, field: "categoryId", type: "list", sort: "category" },
   { id: "price", label: "Preço da rede", width: 118, field: "price", type: "money", required: true, sort: "price", numeric: true },
   { id: "status", label: "Status da rede", width: 150, field: "status", type: "list", required: true, sort: "status" },
-  { id: "stock", label: "Estoque", width: 88, numeric: true },
-  { id: "priceFamily", label: "Família de preço", width: 170, field: "priceFamilyId", type: "list" },
-  { id: "pricingGroup", label: "Grupo de precificação", width: 170, field: "pricingGroupId", type: "list" },
-  { id: "commissionGroup", label: "Grupo de comissão", width: 170, field: "commissionGroupId", type: "list" },
-  { id: "kind", label: "Tipo", width: 160, field: "kind", type: "list", required: true },
-  { id: "unit", label: "Unidade", width: 90, field: "unit", type: "list", required: true },
-  { id: "fraction", label: "Fracionamento", width: 112, field: "fractionQuantity", type: "quantity", required: true, numeric: true },
-  { id: "pmc", label: "Respeita PMC", width: 106, field: "usesPmc", type: "list", required: true },
-  { id: "online", label: "Bloquear venda online", width: 156, field: "onlineSaleBlocked", type: "list", required: true },
-  { id: "ncm", label: "NCM", width: 100, field: "ownNcm", type: "digits", size: 8 },
-  { id: "cest", label: "CEST", width: 96, field: "ownCest", type: "digits", size: 7 },
-  { id: "origin", label: "Origem", width: 220, field: "taxOrigin", type: "list" },
+  { id: "stock", label: "Estoque", width: 88, numeric: true, sort: "stock" },
+  { id: "sold", label: "Vendido no período", width: 140, numeric: true, sort: "sold" },
+  { id: "priceFamily", label: "Família de preço", width: 170, field: "priceFamilyId", type: "list", sort: "price_family" },
+  { id: "pricingGroup", label: "Grupo de precificação", width: 170, field: "pricingGroupId", type: "list", sort: "pricing_group" },
+  { id: "commissionGroup", label: "Grupo de comissão", width: 170, field: "commissionGroupId", type: "list", sort: "commission_group" },
+  { id: "kind", label: "Tipo", width: 160, field: "kind", type: "list", required: true, sort: "kind" },
+  { id: "unit", label: "Unidade", width: 90, field: "unit", type: "list", required: true, sort: "unit" },
+  { id: "fraction", label: "Fracionamento", width: 112, field: "fractionQuantity", type: "quantity", required: true, numeric: true, sort: "fraction" },
+  { id: "pmc", label: "Respeita PMC", width: 106, field: "usesPmc", type: "list", required: true, sort: "pmc" },
+  { id: "online", label: "Bloquear venda online", width: 156, field: "onlineSaleBlocked", type: "list", required: true, sort: "online" },
+  { id: "ncm", label: "NCM", width: 100, field: "ownNcm", type: "digits", size: 8, sort: "ncm" },
+  { id: "cest", label: "CEST", width: 96, field: "ownCest", type: "digits", size: 7, sort: "cest" },
+  { id: "origin", label: "Origem", width: 220, field: "taxOrigin", type: "list", sort: "origin" },
 ];
 export const COLUMN_BY_FIELD = new Map(COLUMNS.filter((c) => c.field).map((c) => [c.field as Field, c]));
 
@@ -301,8 +306,8 @@ export function shownCell(row: SheetRow, column: Column, edits: Edits, lists: Li
       const more = row.barcode_count > 1 ? ` +${row.barcode_count - 1}` : "";
       return { text: `${row.barcode ?? ""}${more}`.trim(), inherited: false };
     }
-    const stock = row.stock === null ? "" : row.stock.toLocaleString("pt-BR", { maximumFractionDigits: 3, useGrouping: false });
-    return { text: column.id === "stock" ? stock : "", inherited: false };
+    const quantity = (column.id === "stock" ? row.stock : row.sold) ?? null;
+    return { text: quantity === null ? "" : quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3, useGrouping: false }), inherited: false };
   }
   const edit = edits.cells.get(cellKey(row.id, column.field));
   if (edit) return { text: edit.text, edit, inherited: false };
@@ -405,6 +410,103 @@ export function rebase(edits: Edits, fresh: ReadonlyMap<string, SheetRow>): Edit
     }),
   );
   return { cells, undo: [], redo: [] };
+}
+
+/** Sugestão depois de mudar uma célula: pôr o mesmo valor nas outras linhas da lista. */
+export interface Offer {
+  column: Column;
+  text: string;
+}
+/** Um nome igual para todos os produtos nunca é o que se quer, e apagar em massa se faz com Delete. */
+export const offerFor = (column: Column, text: string): Offer | null =>
+  !column.field || column.field === "displayName" || text === "" ? null : { column, text };
+
+/** Quem recebe o valor: todas as linhas ou só as que mostram a coluna vazia. */
+export const fillInputs = (rows: SheetRow[], { column, text }: Offer, onlyEmpty: boolean, edits: Edits, lists: Lists): CellInput[] =>
+  rows.filter((row) => !onlyEmpty || shownCell(row, column, edits, lists).text === "").map((row) => ({ row, column, text }));
+
+// ---- Filtros ----------------------------------------------------------------------
+
+export interface Filters {
+  q: string;
+  filial: string;
+  fabricante: string;
+  departamento: string;
+  categoria: string;
+  subcategoria: string;
+  tipo: string;
+  situacao: string;
+  curva: string;
+  cadastro_de: string;
+  cadastro_ate: string;
+  atualizacao_de: string;
+  atualizacao_ate: string;
+  vendas_de: string;
+  vendas_ate: string;
+  /** "sem": o que não vendeu no período; senão, o que vendeu. */
+  vendas: string;
+}
+export const NO_FILTERS: Filters = {
+  q: "",
+  filial: "",
+  fabricante: "",
+  departamento: "",
+  categoria: "",
+  subcategoria: "",
+  tipo: "",
+  situacao: "",
+  curva: "",
+  cadastro_de: "",
+  cadastro_ate: "",
+  atualizacao_de: "",
+  atualizacao_ate: "",
+  vendas_de: "",
+  vendas_ate: "",
+  vendas: "",
+};
+
+/** Troca um filtro; mudar o departamento ou a categoria solta o que estava abaixo. */
+export function changeFilter(filters: Filters, key: keyof Filters, value: string): Filters {
+  const next = { ...filters, [key]: value };
+  if (key === "departamento") next.categoria = "";
+  if (key === "departamento" || key === "categoria") next.subcategoria = "";
+  return next;
+}
+
+export const bySales = (filters: Filters) => filters.vendas_de !== "" || filters.vendas_ate !== "";
+
+/** Pedido à API. O departamento leva o nível mais fundo escolhido, e "sem venda" só vale com o período. */
+export function filterQuery(filters: Filters, sort: { id: string; desc: boolean }): string {
+  const { categoria, subcategoria, ...sent } = filters;
+  sent.departamento = subcategoria || categoria || filters.departamento;
+  if (!bySales(filters)) sent.vendas = "";
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(sent)) if (value) params.set(key, value);
+  // A ordem pelo vendido só existe com o período.
+  params.set("ordem", sort.id === "sold" && !bySales(filters) ? "name" : sort.id);
+  if (sort.desc) params.set("desc", "1");
+  return params.toString();
+}
+
+/** Período com as datas trocadas, para avisar em vez de só não achar nada. */
+export const invertedPeriod = (filters: Filters): string | null =>
+  (
+    [
+      ["cadastro", filters.cadastro_de, filters.cadastro_ate],
+      ["atualização", filters.atualizacao_de, filters.atualizacao_ate],
+      ["vendas", filters.vendas_de, filters.vendas_ate],
+    ] as const
+  ).find(([, from, to]) => from !== "" && to !== "" && from > to)?.[0] ?? null;
+
+/** Quantidades de linhas por vez na grade; 0 é a lista inteira, rolando. */
+export const PAGE_SIZES = [0, 50, 100, 200, 500];
+
+/** O pedaço da lista que a grade mostra: primeira linha, quantas e em que página de quantas. */
+export function gridWindow(total: number, size: number, page: number) {
+  if (size === 0) return { base: 0, count: total, page: 0, pages: 1 };
+  const pages = Math.max(Math.ceil(total / size), 1);
+  const shown = Math.min(Math.max(page, 0), pages - 1);
+  return { base: shown * size, count: Math.min(size, Math.max(total - shown * size, 0)), page: shown, pages };
 }
 
 // ---- Seleção, copiar e colar ------------------------------------------------------
@@ -542,20 +644,21 @@ export const errorKey = (id: string, field: Field | null) => `${id}|${field ?? "
 
 // ---- Preferências -----------------------------------------------------------------
 
-/** Colunas ocultas e larguras, por pessoa, no navegador. */
+/** Colunas ocultas, larguras e linhas por vez, por pessoa, no navegador. */
 export interface SheetPrefs {
   hidden: string[];
   widths: Record<string, number>;
+  rows: number;
 }
 export const MIN_WIDTH = 50;
 export const MAX_WIDTH = 900;
 
 /** Lê o guardado; o que estiver estragado vale o padrão. O nome não some: é ele que diz qual é o produto. */
 export function parseSheetPrefs(raw: string | null): SheetPrefs {
-  const base: SheetPrefs = { hidden: COLUMNS.filter((c) => c.hidden).map((c) => c.id), widths: {} };
+  const base: SheetPrefs = { hidden: COLUMNS.filter((c) => c.hidden).map((c) => c.id), widths: {}, rows: 0 };
   if (!raw) return base;
   try {
-    const data = JSON.parse(raw) as { hidden?: unknown; widths?: unknown } | null;
+    const data = JSON.parse(raw) as { hidden?: unknown; widths?: unknown; rows?: unknown } | null;
     const ids = new Set(COLUMNS.map((c) => c.id));
     const hidden = Array.isArray(data?.hidden) ? data.hidden.filter((id): id is string => ids.has(id as string) && id !== "name") : base.hidden;
     const widths: Record<string, number> = {};
@@ -564,7 +667,7 @@ export function parseSheetPrefs(raw: string | null): SheetPrefs {
         if (ids.has(id) && typeof width === "number" && Number.isFinite(width)) widths[id] = clampWidth(width);
       }
     }
-    return { hidden, widths };
+    return { hidden, widths, rows: PAGE_SIZES.includes(data?.rows as number) ? (data?.rows as number) : 0 };
   } catch {
     return base;
   }

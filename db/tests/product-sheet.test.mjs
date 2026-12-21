@@ -63,7 +63,7 @@ const newSubcategory = async (client) => {
   for (let level = 0; level < 3; level += 1) {
     path.push((await client.query('SELECT app.create_product_category($1, $2) AS id', [path.at(-1) ?? null, tag()])).rows[0].id);
   }
-  return { department: path[0], subcategory: path[2] };
+  return { department: path[0], category: path[1], subcategory: path[2] };
 };
 const newCatalogProduct = async (client) => {
   const { rows: [maker] } = await client.query('INSERT INTO catalog_manufacturer (name) VALUES ($1) RETURNING id', [`LAB ${tag()}`]);
@@ -473,6 +473,61 @@ describe('leitura', () => {
     expect(names(await read({ status: 'active', department: null }))).toEqual(['TRÊS']);
   });
 
+  it('filtro pela árvore: departamento, categoria ou subcategoria', async () => {
+    expect(names(await read({ department: tree.category }))).toEqual(['UM']);
+    expect(names(await read({ department: tree.subcategory }))).toEqual(['UM']);
+    expect(names(await read({ department: randomUUID() }))).toEqual([]);
+  });
+
+  it('filtro pela curva ABC, só das filiais que a pessoa vê', async () => {
+    await ownerPool.query(
+      `INSERT INTO product_abc (economic_group_id, branch_id, product_id, curve, quantity, working_days, monthly_average, calculated_at)
+       VALUES ($1, $2, $4, 'A', 1, 30, 1, now()), ($1, $3, $4, 'C', 1, 30, 1, now()), ($1, $3, $5, 'B', 1, 30, 1, now())`,
+      [a.group.id, a.branch1.id, a.branch2.id, ids.one, ids.two],
+    );
+    const seen = async (curve, user = a.admin) =>
+      names(await asUser(user.id, (client) => sheet(client, { q: word, curve })));
+    expect(await seen('A')).toEqual(['UM']);
+    expect(await seen('C')).toEqual(['UM']);
+    expect(await seen('B')).toEqual(['DOIS']);
+    expect(await seen('D')).toEqual([]);
+    expect(await seen('none')).toEqual(['TRÊS']);
+    // Só a filial 1: a curva da filial 2 não existe para ela.
+    const viewer = await userWith(ownerPool, ['products.view', 'stock.view'], { scope: a.branch1 });
+    expect(await seen('C', viewer)).toEqual([]);
+    expect(await seen('none', viewer)).toEqual(['DOIS', 'TRÊS']);
+  });
+
+  it('com a filial escolhida, o estoque e a curva são só os dela', async () => {
+    const one = async (filters, options) => (await read(filters, options)).items.find((r) => r.id === ids.one);
+    expect((await one({ branch: a.branch1.id })).stock).toBe(4);
+    expect((await one({})).stock).toBe(8);
+    expect(names(await read({ branch: a.branch1.id, curve: 'C' }))).toEqual([]);
+    expect(names(await read({ branch: a.branch2.id, curve: 'C' }))).toEqual(['UM']);
+    expect(names(await read({ branch: a.branch1.id, curve: 'none' }))).toEqual(['DOIS', 'TRÊS']);
+    // Filial que a pessoa não vê: sem estoque.
+    const viewer = await userWith(ownerPool, ['products.view', 'stock.view'], { scope: a.branch1 });
+    const page = await asUser(viewer.id, (client) => sheet(client, { q: word, branch: a.branch2.id }));
+    expect(page.items.find((r) => r.id === ids.one).stock).toBeNull();
+  });
+
+  it('filtro pelos períodos do cadastro e da atualização, no dia de Brasília', () =>
+    inOwnerTransaction(async (client) => {
+      const id = await create(client, { displayName: `${word} datado` });
+      // Desfeito com a transação.
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ALTER TABLE product DISABLE TRIGGER USER');
+      // 23:30 do dia 10 em Brasília já é dia 11 no horário universal.
+      await client.query("UPDATE product SET created_at = '2020-03-11T02:30:00Z', updated_at = '2021-05-20T12:00:00Z' WHERE id = $1", [id]);
+      const found = async (filters) => names(await sheet(client, { q: word, ...filters })).includes('DATADO');
+      expect(await found({ created_from: '2020-03-10', created_to: '2020-03-10' })).toBe(true);
+      expect(await found({ created_from: '2020-03-11' })).toBe(false);
+      expect(await found({ created_to: '2020-03-09' })).toBe(false);
+      expect(await found({ updated_from: '2021-05-20', updated_to: '2021-05-20' })).toBe(true);
+      expect(await found({ updated_from: '2021-05-21' })).toBe(false);
+      expect(await found({ updated_to: '2021-05-19' })).toBe(false);
+    }));
+
   it('busca pelo código, pelo código de barras e pelo fabricante do Catálogo', () =>
     asUser(a.admin.id, async (client) => {
       const row = await rowOf(client, ids.one);
@@ -490,6 +545,25 @@ describe('leitura', () => {
     expect(names(await read({}, { sort: 'manufacturer' }))).toEqual(['UM', 'TRÊS', 'DOIS']);
   });
 
+  it('ordena por qualquer coluna, pelo que a célula mostra', async () => {
+    expect(names(await read({}, { sort: 'stock', desc: true }))[0]).toBe('UM');
+    // Produto para revenda antes de Serviço, como na lista da tela.
+    expect(names(await read({}, { sort: 'kind' }))).toEqual(['TRÊS', 'UM', 'DOIS']);
+    // O NCM do Catálogo conta; quem não tem fica no fim.
+    expect(names(await read({}, { sort: 'ncm' }))[0]).toBe('TRÊS');
+    for (const sort of ['barcode', 'unit', 'price_family', 'pricing_group', 'commission_group', 'cest', 'fraction', 'pmc', 'online', 'origin']) {
+      expect((await read({}, { sort })).items, sort).toHaveLength(3);
+    }
+  });
+
+  it('a ordem pelo estoque não revela nada a quem não vê estoque', async () => {
+    const viewer = await userWith(ownerPool, ['products.view']);
+    for (const desc of [false, true]) {
+      const page = await asUser(viewer.id, (client) => sheet(client, { q: word }, { sort: 'stock', desc }));
+      expect(names(page)).toEqual(['DOIS', 'TRÊS', 'UM']);
+    }
+  });
+
   it('estoque só para quem vê, e só das filiais que vê; sem ver produtos, nada', async () => {
     // Pela conexão da API, que passa pela RLS (o dono das tabelas não passa).
     const viewer = await userWith(ownerPool, ['products.view']);
@@ -505,10 +579,50 @@ describe('leitura', () => {
   it('opções: o que a pessoa altera na rede e os fabricantes do grupo', () =>
     inOwnerTransaction(async (client) => {
       const options = async () => (await client.query('SELECT app.product_sheet_options() AS o')).rows[0].o;
-      expect((await options()).can).toEqual({ manage: true, price: true, status: true, stock: true });
+      expect((await options()).can).toEqual({ manage: true, price: true, status: true, stock: true, sales: true });
       expect((await options()).manufacturers).toContain('AÇÃO FARMA');
+      expect((await options()).branches.map((x) => x.id)).toEqual(expect.arrayContaining([a.branch1.id, a.branch2.id]));
+      expect((await options()).branches.map((x) => x.id)).not.toContain(b.branch1.id);
       const limited = await userWith(client, ['products.view', 'products.manage', 'products.price'], { scope: a.branch1 });
       await setUser(client, limited.id);
-      expect((await options()).can).toEqual({ manage: false, price: false, status: false, stock: false });
+      expect((await options()).can).toEqual({ manage: false, price: false, status: false, stock: false, sales: false });
     }));
+
+  // Por último: a venda importada também dá preço ao produto que não tem.
+  it('vendas no período: vendido, não vendido, por filial, e só para quem vê vendas', async () => {
+    const sell = async (branch, product, quantity, at) => {
+      const { rows: [upload] } = await ownerPool.query(
+        "INSERT INTO document_import (economic_group_id, file_name, size_bytes, received_bytes, status, created_by) VALUES ($1, 'planilha.zip', 1, 1, 'done', $2) RETURNING id",
+        [a.group.id, a.admin.id],
+      );
+      const { rows: [note] } = await ownerPool.query(
+        `INSERT INTO imported_sale (economic_group_id, branch_id, import_id, access_key, model, series, number, emitted_at, subtotal, discount_total, total, change_amount, xml)
+         VALUES ($1, $2, $3, $4, '65', 1, $5, $6, 10, 0, 10, 0, $7) RETURNING id`,
+        [a.group.id, branch.id, upload.id, Array.from({ length: 44 }, () => randomInt(10)).join(''), randomInt(1, 1e6), at, `<nfeProc versao="4.00">${'<x/>'.repeat(40)}</nfeProc>`],
+      );
+      await ownerPool.query(
+        'INSERT INTO imported_sale_item (economic_group_id, imported_sale_id, line, product_id, quantity, unit_price, discount, total) VALUES ($1, $2, 1, $3, $4, 5, 0, 5)',
+        [a.group.id, note.id, product, quantity],
+      );
+    };
+    // 23:30 do dia 10 em Brasília.
+    await sell(a.branch1, ids.one, 3, '2020-03-11T02:30:00Z');
+    await sell(a.branch2, ids.one, 2, '2020-03-12T15:00:00Z');
+    await sell(a.branch2, ids.three, 7, '2020-03-12T15:00:00Z');
+    const march = { sold_from: '2020-03-01', sold_to: '2020-03-31' };
+    const page = await read(march, { sort: 'sold', desc: true });
+    expect(page.items.map((r) => [r.id, r.sold])).toEqual([[ids.three, 7], [ids.one, 5]]);
+    expect(names(await read({ ...march, unsold: true }))).toEqual(['DOIS']);
+    expect((await read({ ...march, branch: a.branch1.id })).items.map((r) => [r.id, r.sold])).toEqual([[ids.one, 3]]);
+    expect((await read({ sold_from: '2020-03-10', sold_to: '2020-03-10' })).items.map((r) => r.sold)).toEqual([3]);
+    expect((await read({ sold_from: '2020-03-11', sold_to: '2020-03-11' })).total).toBe(0);
+    expect((await read({ sold_from: '2020-03-12' })).total).toBe(2);
+    expect((await read({})).items[0]).not.toHaveProperty('sold');
+
+    const blind = await userWith(ownerPool, ['products.view']);
+    await expect(asUser(blind.id, (client) => sheet(client, { q: word, ...march }))).rejects.toMatchObject({ code: 'FA002' });
+    const local = await userWith(ownerPool, ['products.view', 'sales.view'], { scope: a.branch1 });
+    const seen = await asUser(local.id, (client) => sheet(client, { q: word, ...march }));
+    expect(seen.items.map((r) => [r.id, r.sold])).toEqual([[ids.one, 3]]);
+  });
 });
