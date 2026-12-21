@@ -3036,6 +3036,9 @@ class PosController extends ChangeNotifier {
     }
   }
 
+  /// Formas de pagamento que a central aceita em um recebimento do crediário.
+  static const maxCreditPayments = 20;
+
   /// Recebe o crediário: os produtos marcados ([picks]; nulo: tudo), com os abatimentos e uma ou mais
   /// formas. Pagando menos, amortiza com o mesmo percentual em tudo. O que passa, no dinheiro, vira
   /// troco. Grava um item só na outbox (a central refaz a conta) e imprime o comprovante.
@@ -3057,7 +3060,7 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       if (!cart.isEmpty || paying) throw const PosException('FA998');
-      if (payments.isEmpty || payments.any((p) => !countedMethods.containsKey(p.method) || p.amountCents <= 0)) {
+      if (payments.isEmpty || payments.length > maxCreditPayments || payments.any((p) => !countedMethods.containsKey(p.method) || p.amountCents <= 0)) {
         throw const PosException('FA972');
       }
       final found = creditForReceipt(customerId);
@@ -3097,7 +3100,11 @@ class PosController extends ChangeNotifier {
       final now = _clock();
       final plan = creditPlanOf(account, picks: chosen, paidCents: receivedCents, abatement: abatement);
       final states = creditApplyReceipt(account.installments, plan);
-      String? clean(String? text) => text == null || text.trim().isEmpty ? null : text.trim();
+      // A central aceita até 30 letras; passar disso recusaria o recebimento inteiro.
+      String? clean(String? text) {
+        final value = text?.trim() ?? '';
+        return value.isEmpty ? null : String.fromCharCodes(value.runes.take(30));
+      }
       final used = {
         for (final kind in creditAbatementNeeds(asked)) kind: releases[kind]!,
       };

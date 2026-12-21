@@ -670,6 +670,10 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
       setState(() => _error = 'Digite o código de autorização da maquininha.');
       return;
     }
+    if (_payments.length >= PosController.maxCreditPayments) {
+      setState(() => _error = 'Cada recebimento aceita até ${PosController.maxCreditPayments} formas de pagamento.');
+      return;
+    }
     if (!await _abatementReady()) return;
     final next = [
       ..._payments,
@@ -912,11 +916,16 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
               ),
               onSubmitted: (_) => _add(),
             ),
-            if (_card) TextField(controller: _brand, decoration: const InputDecoration(labelText: 'Bandeira (opcional)')),
+            if (_card) TextField(
+              controller: _brand,
+              inputFormatters: [LengthLimitingTextInputFormatter(30)],
+              decoration: const InputDecoration(labelText: 'Bandeira (opcional)'),
+            ),
             if (_card || _form?.asksAuthorization == true)
               TextField(
                 key: const Key('credit-authorization'),
                 controller: _authorization,
+                inputFormatters: [LengthLimitingTextInputFormatter(30)],
                 decoration: InputDecoration(
                   labelText: _form?.asksAuthorization == true ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
                 ),

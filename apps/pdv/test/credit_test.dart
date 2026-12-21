@@ -632,6 +632,20 @@ void main() {
     expect(controller.creditForReceipt(customerId)!.account.installments.map((s) => s.id), [i2, i3]);
   });
 
+  test('o envio cabe no que a central aceita: até 20 formas, bandeira e autorização até 30 letras', () async {
+    start(receivable());
+    await openShift();
+    final picks = [(installmentId: i3, line: null as int?)];
+    expect(await controller.receiveCreditPayments(customerId: customerId, payments: [for (var i = 0; i < 21; i += 1) paid('cash', 100)], picks: picks), isFalse);
+    expect(noticeCode(), 'FA972');
+    expect(await controller.receiveCreditPayments(
+      customerId: customerId, picks: picks,
+      payments: [(method: 'credit_card', amountCents: 1000, cardBrand: 'V' * 40, authorizationCode: '9' * 40)],
+    ), isTrue);
+    final sent = (outbox('credit_receipt').single['payments']! as List).single as Map;
+    expect([sent['card_brand'], sent['authorization_code']], ['V' * 30, '9' * 30]);
+  });
+
   test('quem tem limite e permissão abate sozinho; o total que mudou ou zerou não recebe', () async {
     startWithLimits(own: const {'credit_discount_percent': 10, 'credit_discount_amount': 100, 'credit_rounding': 1}, ownExtra: const ['credit.waive_charges']);
     await openShift();
