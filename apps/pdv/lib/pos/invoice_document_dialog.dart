@@ -24,7 +24,7 @@ class InvoiceDocumentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final document = controller.cart.invoiceDocument;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: OutlinedButton.icon(
         key: const Key('invoice-document'),
         onPressed: onOpen,

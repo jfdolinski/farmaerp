@@ -8,6 +8,7 @@ import '../local/local_database.dart' show LocalPaymentForm, LocalUser;
 import '../face/face_service.dart';
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
+import '../ui/cart_watermark.dart';
 import '../ui/glow_border.dart';
 import '../ui/login_backdrop.dart';
 import '../ui/login_image.dart';
@@ -1399,7 +1400,29 @@ class _ItemsPanel extends StatelessWidget {
           ),
         if (cart.checkout) _CheckoutBar(controller: controller, dialog: dialog),
         const SizedBox(height: 12),
+        // Carrinho em marca d'água atrás dos itens: enche com a venda (some com ela vazia).
         Expanded(
+          child: Stack(
+            children: [
+              // No canto de baixo à direita; em tela estreita, diminui junto (até metade da área).
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 12, bottom: 8),
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.5,
+                      heightFactor: 0.6,
+                      alignment: Alignment.bottomRight,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 300, maxHeight: 250),
+                        child: CartWatermark(count: cart.lines.length),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
           child: cart.isEmpty
               ? Center(
                   child: Text(
@@ -1531,6 +1554,9 @@ class _ItemsPanel extends StatelessWidget {
                     );
                   },
                 ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -1610,12 +1636,14 @@ class _TotalsPanel extends StatelessWidget {
     final last = controller.lastSale;
     // Pedido do Flow com o resumo e a entrega, PBM, liberações: em tela baixa o painel rola.
     return Card(
-      child: SingleChildScrollView(
+      child: Theme(
+        data: _closingButtons(context),
+        child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+          children: _spaceButtons([
             SaleHeader(controller: controller),
             if (!cart.isEmpty)
               InvoiceDocumentButton(controller: controller, onOpen: () => dialog(() => showInvoiceDocumentDialog(context, controller))),
@@ -1764,6 +1792,11 @@ class _TotalsPanel extends StatelessWidget {
               active: !cart.isEmpty,
               child: FilledButton.icon(
                 key: const Key('pay'),
+                // Um pouco mais de sombra que os outros: continua sendo o destaque do card.
+                style: ButtonStyle(
+                  elevation: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? 0 : 5),
+                  shadowColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.primary.withValues(alpha: 0.55)),
+                ),
                 onPressed: cart.isEmpty
                     ? null
                     : controller.finishesByDelivery
@@ -1828,12 +1861,53 @@ class _TotalsPanel extends StatelessWidget {
                   label: const Text('Cancelar última venda'),
                 ),
             ],
-          ],
+          ]),
         ),
+      ),
       ),
     );
   }
 }
+
+/// Botões do card de fechamento: sem contorno, só os cantos arredondados, e uma sombra leve; o foco
+/// continua com o contorno no tom do terminal. Desligado, o botão fica sem sombra e no fundo da tela.
+ThemeData _closingButtons(BuildContext context) {
+  final theme = Theme.of(context);
+  final base = theme.outlinedButtonTheme.style ?? const ButtonStyle();
+  return theme.copyWith(
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: base.copyWith(
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused) ? base.side?.resolve(states) : BorderSide.none,
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled) ? PdvColors.paper : PdvColors.surface,
+        ),
+        elevation: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? 0
+              : states.contains(WidgetState.pressed)
+              ? 1
+              : states.contains(WidgetState.hovered)
+              ? 4
+              : 2,
+        ),
+        shadowColor: const WidgetStatePropertyAll(Color(0x66000000)),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+    ),
+  );
+}
+
+/// Espaço de 10 px embaixo de cada botão do card de fechamento (o do CPF na nota já traz o dele).
+List<Widget> _spaceButtons(List<Widget> children) => [
+  for (final child in children)
+    child is ButtonStyleButton || child is GlowBorder
+        ? Padding(padding: const EdgeInsets.only(bottom: _closingGap), child: child)
+        : child,
+];
+
+const _closingGap = 10.0;
 
 class _PaymentPanel extends StatefulWidget {
   const _PaymentPanel({required this.controller, required this.amountFocus, required this.dialog});
