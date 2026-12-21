@@ -14,3 +14,6 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Relatórios de auditoria de segurança: ficam só na máquina, o repositório é público
+docs/seguranca/
