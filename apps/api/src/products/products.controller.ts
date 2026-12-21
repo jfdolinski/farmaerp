@@ -128,6 +128,16 @@ function productKind(value: unknown): string | undefined {
   return value;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Dia de um filtro (AAAA-MM-DD); vazio: sem filtro. Dia que não existe (31/02) é recusado. */
+function filterDay(value: unknown): string | null {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !DATE.test(value)) throw new AppError('FA005');
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value || value < '1900') throw new AppError('FA005');
+  return value;
+}
+
 const productData = (body: Body) => ({
   catalogProductId: optionalUuid(body, 'catalogProductId'),
   displayName: requireText(body, 'displayName', 200),
@@ -182,6 +192,10 @@ export class ProductsController {
     @Query('inativos') inactive?: string,
     @Query('tipo') kind?: string,
     @Query('curva') curve?: string,
+    @Query('cadastro_de') createdFrom?: string,
+    @Query('cadastro_ate') createdTo?: string,
+    @Query('atualizacao_de') updatedFrom?: string,
+    @Query('atualizacao_ate') updatedTo?: string,
   ) {
     if (query !== undefined && (typeof query !== 'string' || query.length > 200)) {
       throw new AppError('FA005');
@@ -191,10 +205,11 @@ export class ProductsController {
       throw new AppError('FA005');
     }
     const kindFilter = productKind(kind) ?? null;
+    const days = [createdFrom, createdTo, updatedFrom, updatedTo].map(filterDay);
     return this.database.withContext(async (client) => {
       const { rows } = await client.query(
-        'SELECT * FROM app.search_products($1, 50, $2, $3, $4)',
-        [query ?? '', inactive === '1', kindFilter, curve || null],
+        'SELECT * FROM app.search_products($1, 50, $2, $3, $4, $5, $6, $7, $8)',
+        [query ?? '', inactive === '1', kindFilter, curve || null, ...days],
       );
       return withMainImage(client, rows, 'catalog_product_id');
     });

@@ -136,6 +136,24 @@ describe('produtos contra o banco real', () => {
       expect((await detail(gift.id)).kind).toBe('service');
     });
 
+    it('filtra pelo dia do cadastro e da atualização, e recusa dia inválido', async () => {
+      const displayName = name();
+      const { id } = await newProduct({ displayName });
+      const path = `/admin/products?q=${encodeURIComponent(displayName)}`;
+      const search = async (extra: string) => (await call('get', `${path}${extra}`).expect(200)).body as Json[];
+      const [row] = await search('');
+      const today = new Date(row.created_at as string).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+      const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      for (const field of ['cadastro', 'atualizacao']) {
+        expect((await search(`&${field}_de=${today}&${field}_ate=${tomorrow}`)).map((r) => r.id)).toEqual([id]);
+        expect(await search(`&${field}_de=2100-01-01`)).toEqual([]);
+        expect(await search(`&${field}_ate=2020-01-01`)).toEqual([]);
+      }
+      for (const wrong of ['2026-02-31', '21/12/2026', 'ontem']) {
+        expect(codeOf(await call('get', `${path}&cadastro_de=${encodeURIComponent(wrong)}`).expect(422))).toBe('FA005');
+      }
+    });
+
     it('produto do Catálogo mostra os dados do Catálogo', async () => {
       const product = await detail(SEED_PRODUCT);
       expect(product.catalog_name).toContain('DIPIRONA');
