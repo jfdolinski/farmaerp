@@ -147,7 +147,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
     if (customer == null) return;
     setState(() {
       _field('patientName').text = (customer['name'] as String?) ?? '';
-      final age = ageOn(customer['birth_date'] as String?, DateTime.now());
+      final age = ageOn(customer['birth_date'] as String?, widget.controller.now);
       if (age != null) _field('patientAge').text = '$age';
       _collect();
     });
@@ -158,7 +158,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   void _toBatches() {
     _collect();
     setState(() => _tried = true);
-    if (prescriptionErrors(_form, DateTime.now()).isNotEmpty) {
+    if (prescriptionErrors(_form, widget.controller.now).isNotEmpty) {
       _focusProblem();
       return;
     }
@@ -296,7 +296,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   }
 
   /// Faltando campo obrigatório (sem contar receita vencida, que não sai nem com o farmacêutico).
-  Map<String, String> get _errors => prescriptionErrors(_form, DateTime.now());
+  Map<String, String> get _errors => prescriptionErrors(_form, widget.controller.now);
   bool get _incomplete => _errors.isNotEmpty;
 
   Future<void> _release() async {
@@ -540,7 +540,7 @@ class _ControlledDialogState extends State<_ControlledDialog> {
               focusNode: _node('date'),
               label: 'Data da receita',
               errorText: _tried ? errors['date'] : null,
-              lastDate: DateTime.now(),
+              lastDate: widget.controller.now,
               onChanged: (_) => setState(_collect),
             ),
           ),
