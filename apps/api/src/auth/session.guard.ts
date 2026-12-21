@@ -43,7 +43,11 @@ const WHILE_VIEWING = 'whileViewing';
 
 const CLIENT_ONLY = 'clientOnly';
 
-/** Notas fiscais e senha: só o próprio cliente, nunca a plataforma dentro dele (o banco também recusa as notas). */
+/**
+ * Notas fiscais e senha: só o próprio cliente, nunca a plataforma dentro dele (o banco também recusa as notas).
+ * A exceção é o reenvio da nota, ao caixa ou à Sefaz, um ou vários: essas rotas ficam sem esta marca, e o banco
+ * só deixa passar o reenvio (app.block_platform_fiscal), com a entrada para alterar aberta.
+ */
 export const ClientOnly = () => SetMetadata(CLIENT_ONLY, true);
 
 /** Rotas que funcionam mesmo vendo um cliente, com o usuário de quem entrou: sair do cliente e da sessão. */

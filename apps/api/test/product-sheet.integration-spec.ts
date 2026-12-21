@@ -234,7 +234,7 @@ describe('planilha de produtos contra o banco real', () => {
       await send({ items: [item(row, { price: 8 })] }).expect(200)
     ).body as Json;
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toMatchObject({ product_id: id, field: 'price' });
+    expect(result.errors[0]).toMatchObject({ product_id: id, field: 'price', code: 'FA390' });
     expect(result.rows[0]).toMatchObject({ id, price: 9 });
   });
 

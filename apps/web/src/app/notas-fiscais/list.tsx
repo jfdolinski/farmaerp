@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { DataTable, type DataTableColumn } from "../shell/data-table";
 import { dateColumn, numberColumn, textColumn } from "../shell/data-table-columns";
+import { limitSelection } from "../shell/selection-limit";
 import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
+import { CENTRAL_LIMIT } from "./resend-batch";
+import { useResendBatch } from "./resend-panel";
 import { CancelForm, DismissButton, DocumentActions } from "./ui";
 
 export interface FiscalRow {
@@ -32,6 +35,8 @@ export interface FiscalRow {
   alert: boolean;
   cancel_note: string | null;
   cancelable_until: string | null;
+  /** A situação permite reenviar à Sefaz e a pessoa tem a permissão na filial da nota. */
+  can_resend: boolean;
 }
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -57,14 +62,23 @@ export function FiscalNoteTable({
   userId,
   resetKey,
   canCancel,
-  canResend,
 }: {
   rows: FiscalRow[];
   userId: string;
   resetKey: string;
   canCancel: boolean;
-  canResend: boolean;
 }) {
+  const { running, start } = useResendBatch();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [cut, setCut] = useState(0);
+  // A seleção vale para as linhas que estão na tela e ainda podem ser reenviadas.
+  const marked = rows.filter((row) => row.can_resend && selected.has(row.id));
+  const selectable = rows.some((row) => row.can_resend);
+  const mark = (next: Set<string>) => {
+    const limited = limitSelection(next, CENTRAL_LIMIT);
+    setSelected(limited.selected);
+    setCut(limited.cut);
+  };
   const columns = useMemo<DataTableColumn<FiscalRow>[]>(
     () => [
       {
@@ -126,7 +140,7 @@ export function FiscalNoteTable({
           <details>
             <summary>Ações</summary>
             <div className={styles.stack}>
-              <DocumentActions id={row.id} canResend={canResend && ["pending", "contingency", "rejected"].includes(row.status)} />
+              <DocumentActions id={row.id} canResend={row.can_resend} />
               {canCancel && row.status === "authorized" && row.cancelable_until && (
                 <CancelForm id={row.id} until={row.cancelable_until} model={row.model} />
               )}
@@ -157,20 +171,53 @@ export function FiscalNoteTable({
         ),
       },
     ],
-    [canCancel, canResend],
+    [canCancel],
   );
   return (
-    <DataTable
-      rows={rows}
-      columns={columns}
-      storageKey={`suri.tabela.notas-fiscais.${userId}`}
-      rowKey={(row) => row.id}
-      defaultSort={{ id: "emitted_at", desc: true }}
-      resetKey={resetKey}
-      itemLabel={["nota", "notas"]}
-      emptyText="Nenhuma nota com estes filtros."
-      rowTone={(row) => (row.alert ? "warning" : undefined)}
-    />
+    <>
+      {cut > 0 && (
+        <p className={styles.warning}>
+          Vão até {CENTRAL_LIMIT} notas por vez: só as {CENTRAL_LIMIT} primeiras ficaram marcadas.
+        </p>
+      )}
+      <DataTable
+        rows={rows}
+        columns={columns}
+        storageKey={`suri.tabela.notas-fiscais.${userId}`}
+        rowKey={(row) => row.id}
+        defaultSort={{ id: "emitted_at", desc: true }}
+        resetKey={resetKey}
+        itemLabel={["nota", "notas"]}
+        emptyText="Nenhuma nota com estes filtros."
+        rowTone={(row) => (row.alert ? "warning" : undefined)}
+        selection={
+          selectable
+            ? { selected: new Set(marked.map((row) => row.id)), onChange: mark, canSelect: (row) => row.can_resend && !running, label: noteName }
+            : undefined
+        }
+        actions={
+          selectable ? (
+            <>
+              {marked.length > 0 && (
+                <button type="button" disabled={running} onClick={() => mark(new Set())}>
+                  Desmarcar
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={running || marked.length === 0}
+                onClick={() => {
+                  const notes = marked.map((row) => ({ id: row.id, name: `${noteName(row)} (${row.branch_name})` }));
+                  if (start(notes, marked.filter((row) => row.status === "rejected").length)) mark(new Set());
+                }}
+              >
+                {running ? "Reenviando..." : `Reenviar à Sefaz (${marked.length})`}
+              </button>
+            </>
+          ) : undefined
+        }
+      />
+    </>
   );
 }
 

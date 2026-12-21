@@ -94,6 +94,8 @@ describe('notas fiscais pela central contra o banco real', () => {
   // Situação que a Sefaz falsa devolve no evento e na inutilização.
   let eventStatus = '135';
   let voidingStatus = '102';
+  // Segura as respostas da Sefaz falsa (duas pessoas reenviando ao mesmo tempo).
+  let gate: Promise<void> = Promise.resolve();
   const server = () => app.getHttpServer();
   const admin = (method: 'get' | 'post', path: string, email = ADMIN_EMAIL) =>
     request(server())[method](`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`);
@@ -154,8 +156,10 @@ describe('notas fiscais pela central contra o banco real', () => {
           answer = soap(`<retInutNFe versao="4.00"><infInut><tpAmb>2</tpAmb><cStat>${voidingStatus}</cStat><xMotivo>${voidingStatus === '102' ? 'Inutilizacao homologada' : 'Numero ja inutilizado'}</xMotivo>`
             + '<nProt>135260000000999</nProt><dhRecbto>2026-11-26T11:00:00-03:00</dhRecbto></infInut></retInutNFe>');
         }
-        res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/soap+xml; charset=utf-8' });
-        res.end(answer);
+        void gate.then(() => {
+          res.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/soap+xml; charset=utf-8' });
+          res.end(answer);
+        });
       });
     });
     await new Promise<void>((resolve) => sefaz.listen(0, '127.0.0.1', resolve));
@@ -252,6 +256,102 @@ describe('notas fiscais pela central contra o banco real', () => {
     // O botão reenvia a recusada (agora a Sefaz autoriza).
     onAuthorization.delete(refused.accessKey);
     expect((await admin('post', `/fiscal-documents/${refused.id}/resend`).expect(200)).body).toEqual({ status: 'authorized' });
+  });
+
+  it('reenvio pelo botão: a mesma nota não vai duas vezes ao mesmo tempo, nem pela rotina', async () => {
+    const note = await saleWithNote(contingency(0));
+    let open = () => {};
+    gate = new Promise((resolve) => { open = resolve; });
+    const before = received.length;
+    const first = admin('post', `/fiscal-documents/${note.id}/resend`).then((response) => response);
+    try {
+      while (received.length === before) await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(codeOf(await admin('post', `/fiscal-documents/${note.id}/resend`).expect(409))).toBe('FA395');
+    } finally {
+      open();
+    }
+    expect((await first).body).toEqual({ status: 'authorized' });
+    expect(received.filter((r) => r.path.endsWith('/authorization') && r.body.includes(note.accessKey))).toHaveLength(1);
+    expect(codeOf(await admin('post', `/fiscal-documents/${note.id}/resend`).expect(409))).toBe('FA753');
+    const audit = ((await admin('get', `/sales/${note.saleId}`).expect(200)).body as Json).audit as Json[];
+    expect(audit.filter((event) => event.kind === 'nfce_resend').map((event) => event.data))
+      .toEqual([{ status: 'authorized', message: null, by: expect.any(String), automatic: false }]);
+  });
+
+  it('reenvio que nem chega à Sefaz devolve o motivo e solta a nota', async () => {
+    const note = await saleWithNote({ ...contingency(0), environment: 1 });
+    // Nota de produção numa central de homologação: recusada antes de sair, quantas vezes pedir.
+    for (let i = 0; i < 2; i += 1) {
+      expect(codeOf(await admin('post', `/fiscal-documents/${note.id}/resend`).expect(409))).toBe('FA753');
+    }
+    expect(received.some((r) => r.body.includes(note.accessKey))).toBe(false);
+  });
+
+  it('vários pedidos ao caixa numa chamada, cada venda com o seu resultado; a lista filtra pela nota', async () => {
+    const waiting = await saleWithNote(contingency(0));
+    const refused = await saleWithNote({ ...contingency(0), status: 'rejected', emission_type: 1, status_code: '778', reason: 'NCM' });
+    const done = await saleWithNote({});
+    const listed = async (nota: string) => ((await admin('get', `/sales?nota=${nota}`).expect(200)).body as Json[]).map((row) => row.id as string);
+    expect(await listed('unauthorized')).toEqual(expect.arrayContaining([waiting.saleId, refused.saleId]));
+    expect(await listed('unauthorized')).not.toContain(done.saleId);
+    expect(await listed('rejected')).toContain(refused.saleId);
+    expect(await listed('rejected')).not.toContain(waiting.saleId);
+    expect(codeOf(await admin('get', '/sales?nota=outra').expect(422))).toBe('FA005');
+
+    const saleIds = [waiting.saleId, refused.saleId, done.saleId];
+    const results = async () => Object.fromEntries((((await admin('post', '/sales/nfce-resend').send({ saleIds }).expect(200)).body as Json).results as Json[])
+      .map((row) => [row.sale_id, row.error_code]));
+    expect(await results()).toEqual({ [waiting.saleId]: null, [refused.saleId]: null, [done.saleId]: 'FA696' });
+    expect(await results()).toEqual({ [waiting.saleId]: 'FA697', [refused.saleId]: 'FA697', [done.saleId]: 'FA696' });
+    for (const bad of [{}, { saleIds: [] }, { saleIds: ['x'] }, { saleIds: Array.from({ length: 201 }, uuidV7) }]) {
+      expect(codeOf(await admin('post', '/sales/nfce-resend').send(bad).expect(422))).toBe('FA005');
+    }
+    // O operador vê ou não a venda, mas não pede.
+    const operator = (await admin('post', '/sales/nfce-resend', OPERATOR_EMAIL).send({ saleIds: [waiting.saleId] }).expect(200)).body as Json;
+    expect(['FA002', 'FA006']).toContain((operator.results as Json[])[0].error_code);
+  });
+
+  it('a plataforma dentro do cliente reenvia à Sefaz e ao caixa, com o nome dela, e mais nada', async () => {
+    // Um administrador da plataforma de outro grupo entra na rede de demonstração para alterar.
+    const email = `plataforma-${randomInt(1e9)}@farmacia.test`;
+    const created = (await request(server()).post('/platform/tenants').set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(ADMIN_EMAIL)}`).send({
+      groupName: `Suporte ${randomInt(1e9)}`, cnpj: '11444777000161', legalName: 'Suporte Ltda', tradeName: 'Suporte',
+      branch: { name: 'Matriz', state: 'SP', city: 'Campinas' }, admin: { name: 'Pessoa do Suporte', email },
+    }).expect(201)).body as Json;
+    const [{ group_id: groupId }] = await onCentro<{ group_id: string }>(
+      'SELECT c.economic_group_id AS group_id FROM branch b JOIN company c ON c.id = b.company_id WHERE b.id = $1', []);
+    await onCentro('INSERT INTO platform_admin (user_id) SELECT $2::uuid WHERE $1::uuid IS NOT NULL', [created.adminId]);
+    const signIn = async (password: string) => {
+      sessions.set(email, ((await request(server()).post('/auth/login').set('X-Forwarded-For', ip).send({ email, password }).expect(200)).body as Json).token as string);
+    };
+    const support = (path: string, body: Json = {}) =>
+      request(server()).post(path).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
+    await signIn(created.temporaryPassword as string);
+    await support('/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'senha-nova-do-suporte' }).expect(200);
+    await signIn('senha-nova-do-suporte');
+
+    const note = await saleWithNote(contingency(0));
+    const refused = await saleWithNote({ ...contingency(0), status: 'rejected', emission_type: 1, status_code: '778', reason: 'NCM' });
+    const done = await saleWithNote({});
+    // Da própria empresa, não alcança.
+    expect(codeOf(await support(`/admin/fiscal-documents/${note.id}/resend`).expect(404))).toBe('FA006');
+    await support(`/platform/access/${groupId}`, { change: true, reason: 'Notas paradas' }).expect(200);
+    expect((await support(`/admin/fiscal-documents/${note.id}/resend`).expect(200)).body).toEqual({ status: 'authorized' });
+    expect(((await support('/admin/sales/nfce-resend', { saleIds: [refused.saleId, note.saleId] }).expect(200)).body.results as Json[]).map((row) => [row.sale_id, row.error_code]).sort())
+      .toEqual([[refused.saleId, null], [note.saleId, 'FA696']].sort());
+    for (const [path, body] of [
+      [`/admin/fiscal-documents/${refused.id}/consult`, {}], [`/admin/fiscal-documents/${refused.id}/dismiss`, {}],
+      [`/admin/fiscal-documents/${done.id}/cancel`, { reason: 'Cliente desistiu da compra' }],
+      ['/admin/fiscal-documents/voids', { branchId: CENTRO, series, first: 1, last: 1, reason: 'Numeracao pulada no caixa' }],
+    ] as [string, Json][]) {
+      expect(codeOf(await support(path, body).expect(403)), path).toBe('FA529');
+    }
+    // O cliente vê quem foi.
+    const events = async (saleId: string, kind: string) => (((await admin('get', `/sales/${saleId}`).expect(200)).body as Json).audit as Json[])
+      .filter((event) => event.kind === kind).map((event) => event.data.by as string);
+    expect(await events(note.saleId, 'nfce_resend')).toEqual(['PESSOA DO SUPORTE (SURI)']);
+    expect(await events(refused.saleId, 'nfce_resend_requested')).toEqual(['PESSOA DO SUPORTE (SURI)']);
+    await support('/platform/access/leave').expect(200);
   });
 
   it('consulta pela chave acerta a nota pendente', async () => {

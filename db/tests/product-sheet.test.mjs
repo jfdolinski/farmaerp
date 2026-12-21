@@ -2,7 +2,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, closePools, createFixtures, ownerPool, setUser } from './helpers.mjs';
 
-// Manutenção de produtos em planilha (0303): leitura por páginas e gravação tudo ou nada.
+// Manutenção de produtos em planilha (0304): leitura por páginas e gravação tudo ou nada.
 
 let a;
 let b;
@@ -244,6 +244,27 @@ describe('gravação', () => {
       await setUser(client, a.admin.id);
       const result = await save(client, [await item(client, mine, { priceFamilyId: family, categoryId: subcategory })]);
       expect(errorsOf(result).sort()).toEqual([[mine, 'categoryId', 'FA605'], [mine, 'priceFamilyId', 'FA004']]);
+    }));
+
+  it('agrupamento de outro tipo e categoria que não é subcategoria são recusados, como no cadastro', () =>
+    inOwnerTransaction(async (client) => {
+      const id = await create(client);
+      const commission = await newGroup(client, 'commission');
+      const family = await newGroup(client, 'price_family');
+      const { department } = await newSubcategory(client);
+      const wrong = { priceFamilyId: commission, pricingGroupId: commission, commissionGroupId: family, categoryId: department };
+      const result = await save(client, [await item(client, id, wrong)]);
+      expect(result.saved).toBe(0);
+      expect(result.errors.map((e) => e.field).sort()).toEqual(['categoryId', 'commissionGroupId', 'priceFamilyId', 'pricingGroupId']);
+      // O cadastro comum recusa os mesmos valores, com os mesmos códigos.
+      for (const [field, value] of Object.entries(wrong)) {
+        const { code } = result.errors.find((e) => e.field === field);
+        await fails(
+          client,
+          () => client.query('SELECT app.update_product($1, $2::jsonb)', [id, JSON.stringify({ displayName: 'Produto', [field]: value })]),
+          code,
+        );
+      }
     }));
 
   it('tipo de produto já movimentado não muda, e a linha avisa que está travado', () =>
