@@ -33,7 +33,11 @@ const noteText = (note: { invoice_number: number | null; invoice_series: number 
 /** De onde o título vem, em texto: a despesa, a nota ou as notas do boleto mesclado. */
 function originText(row: PayableRow): string {
   if (row.expense_id) return `Despesa: ${row.expense_type ?? ""} ${row.expense_description ?? ""}`.trim();
-  if (row.is_merge) return `Mescla das notas ${[...new Set(row.merged_from.filter((title) => title.invoice_id).map(noteText))].join(", ")}`;
+  if (row.is_merge) {
+    const notes = [...new Set(row.merged_from.filter((title) => title.invoice_id).map(noteText))];
+    return notes.length > 0 ? `Mescla das notas ${notes.join(", ")}` : `Mescla de ${row.merged_from.length} títulos`;
+  }
+  if (row.is_import) return "Importado de outro sistema";
   return `Nota ${noteText(row)}`;
 }
 
@@ -163,7 +167,7 @@ function AmountDialog({ row, onClose }: { row: PayableRow; onClose: () => void }
       >
         <h2 id="valor-titulo">Mudar o valor do título</h2>
         <p>
-          <strong>{titleName(row)}</strong>, nota {noteText(row)}. Valor de hoje: {brl(row.amount)}.
+          <strong>{titleName(row)}</strong>, {originText(row)}. Valor de hoje: {brl(row.amount)}.
         </p>
         <label>
           Valor novo
@@ -173,7 +177,7 @@ function AmountDialog({ row, onClose }: { row: PayableRow; onClose: () => void }
           Motivo
           <input name="reason" required minLength={5} maxLength={300} />
         </label>
-        <p className={cards.dialogHint}>O valor deixa de ser o da nota. A mudança fica no histórico do título, com o motivo e quem fez.</p>
+        <p className={cards.dialogHint}>O valor deixa de ser o {row.is_import ? "do arquivo importado" : "da nota"}. A mudança fica no histórico do título, com o motivo e quem fez.</p>
         {error && <ErrorNotice error={error} />}
         <div className={cards.dialogActions}>
           <button type="button" onClick={() => dialog.current?.close()}>
@@ -594,7 +598,7 @@ function SplitDialog({ row, onClose, onDone }: { row: PayableRow; onClose: () =>
               : `As partes passam ${brl(-left / 100)} de ${brl(row.amount)}.`}
         </p>
         <p className={cards.dialogHint}>
-          As partes ficam {row.expense_id ? "na mesma despesa" : "na mesma nota de entrada"}. Desconto, acréscimo e taxa de boleto do título vão para a primeira parte.
+          As partes ficam {row.expense_id ? "na mesma despesa" : row.is_import ? "no mesmo fornecedor" : "na mesma nota de entrada"}. Desconto, acréscimo e taxa de boleto do título vão para a primeira parte.
         </p>
         {error && <ErrorNotice error={error} />}
         <div className={cards.dialogActions}>
@@ -706,7 +710,7 @@ export function PayableSheet({
         label: "Origem",
         text: originText,
         sort: (row) =>
-          row.expense_id ? `D ${row.expense_type ?? ""}` : row.is_merge ? `M ${originText(row)}` : `N ${String(row.invoice_number ?? 0).padStart(12, "0")}`,
+          row.expense_id ? `D ${row.expense_type ?? ""}` : row.is_merge ? `M ${originText(row)}` : row.is_import ? "I" : `N ${String(row.invoice_number ?? 0).padStart(12, "0")}`,
         render: (row) =>
           row.expense_id ? (
             <>
@@ -722,7 +726,7 @@ export function PayableSheet({
               <ul className={`${own.parts} ${own.nowrap}`}>
                 {row.merged_from.map((title) => (
                   <li key={title.id}>
-                    {title.invoice_id ? <Link href={`/notas/${title.invoice_id}?aba=pagar`}>Nota {noteText(title)}</Link> : "Boleto mesclado"}
+                    {title.invoice_id ? <Link href={`/notas/${title.invoice_id}?aba=pagar`}>Nota {noteText(title)}</Link> : "Importado ou mesclado"}
                     : {title.number ?? `parcela ${title.line}`}, {dateText(title.due_date)}, {brl(title.amount)}
                   </li>
                 ))}
@@ -730,7 +734,7 @@ export function PayableSheet({
             </details>
           ) : (
             <>
-              <Link href={`/notas/${row.invoice_id}?aba=pagar`}>Nota {noteText(row)}</Link>
+              {row.is_import ? "Importado" : <Link href={`/notas/${row.invoice_id}?aba=pagar`}>Nota {noteText(row)}</Link>}
               {row.split_from && <small className={styles.hint}> parte de {brl(row.split_from.amount)}</small>}
             </>
           ),

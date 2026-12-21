@@ -117,7 +117,10 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
 
   return (
     <>
-      <h1>Contas a pagar</h1>
+      <div className={styles.header}>
+        <h1>Contas a pagar</h1>
+        {can(user, "payables.import") && <Link href="/contas-a-pagar/importar">Importar de outro sistema</Link>}
+      </div>
       <p className={styles.hint}>
         Títulos das notas de entrada lançadas e das despesas. Clique numa célula para alterar vencimento, número e valor; desconto,
         acréscimo e taxa de boleto são digitados direto na linha. Toda mudança fica no histórico do título. Marque os títulos na

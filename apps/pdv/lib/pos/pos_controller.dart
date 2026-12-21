@@ -346,6 +346,9 @@ class PosController extends ChangeNotifier {
   final LocalLogger? logger;
   final DateTime Function() _clock;
 
+  /// A hora do PDV (o relógio do controlador): as telas validam datas por ela, não pelo relógio direto.
+  DateTime get now => _clock();
+
   LocalUser? operator;
   LocalCashSession? session;
 
