@@ -720,6 +720,42 @@ describe('busca de produtos', () => {
     });
   });
 
+  it('filtra pelo período do cadastro e da atualização, no dia de Brasília e com o último dia inteiro', async () => {
+    const tag = randomBytes(4).toString('hex');
+    const id = await committed(a.admin.id, (client) => create(client, { displayName: `Datas ${tag}` }));
+    const owner = await ownerPool.connect();
+    try {
+      await owner.query('BEGIN');
+      await owner.query('ALTER TABLE product DISABLE TRIGGER USER');
+      // 23h30 do dia 10 e 0h30 do dia 12 em Brasília.
+      await owner.query("UPDATE product SET created_at = '2026-03-10 23:30-03', updated_at = '2026-03-12 00:30-03' WHERE id = $1", [id]);
+      await owner.query('ALTER TABLE product ENABLE TRIGGER USER');
+      await owner.query('COMMIT');
+    } catch (error) {
+      await owner.query('ROLLBACK');
+      throw error;
+    } finally {
+      owner.release();
+    }
+    await asUser(a.admin.id, async (client) => {
+      const found = async (...days) =>
+        (await client.query('SELECT * FROM app.search_products($1, 50, false, NULL, NULL, $2, $3, $4, $5)', [tag, ...days])).rows.length;
+      expect(await found(null, null, null, null)).toBe(1);
+      expect(await found('2026-03-10', '2026-03-10', null, null)).toBe(1);
+      expect(await found('2026-03-11', null, null, null)).toBe(0);
+      expect(await found(null, '2026-03-09', null, null)).toBe(0);
+      expect(await found(null, null, '2026-03-12', '2026-03-12')).toBe(1);
+      expect(await found(null, null, '2026-03-13', null)).toBe(0);
+      expect(await found(null, null, null, '2026-03-11')).toBe(0);
+      // Os dois períodos juntos: precisa atender aos dois.
+      expect(await found('2026-03-10', '2026-03-10', '2026-03-12', null)).toBe(1);
+      expect(await found('2026-03-10', '2026-03-10', '2026-03-13', null)).toBe(0);
+      const [row] = await search(client, tag);
+      expect(row.created_at.toISOString()).toBe('2026-03-11T02:30:00.000Z');
+      expect(row.updated_at.toISOString()).toBe('2026-03-12T03:30:00.000Z');
+    });
+  });
+
   it('acha pelo código humano e por qualquer código de barras, inclusive o não principal', async () => {
     await asUser(a.admin.id, async (client) => {
       const other = gtin();
