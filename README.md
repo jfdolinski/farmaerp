@@ -78,7 +78,7 @@ A empresa guarda a raiz de 8 caracteres do CNPJ principal, mas a filial pode ter
 
 **Criar uma tabela nova**
 
-1. Crie um arquivo numerado em `db/migrations`. As migrations só andam para a frente e não mudam depois de publicadas.
+1. Crie um arquivo numerado em `db/migrations`. As migrations só andam para a frente e não mudam depois de publicadas. O número precisa ser maior que o da última da main: o CI confere (`db/scripts/migration-order.mjs`), porque a homologação recusa migration fora de ordem e a API não sobe.
 2. Inclua as colunas `id`, `created_at`, `updated_at`, `deleted_at`, `version`, `updated_by` e `trace_id`.
 3. Chame `CALL app.apply_table_standard('public.nome_da_tabela');` para aplicar o padrão.
 4. Crie as políticas de RLS, as permissões de `farmaerp_app` e a view `v_nome_da_tabela` com `security_invoker = true`.
