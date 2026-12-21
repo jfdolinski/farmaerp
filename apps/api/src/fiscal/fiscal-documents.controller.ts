@@ -117,8 +117,8 @@ export class FiscalDocumentsController {
     return this.actions.consult(requireUuid(id));
   }
 
+  /** Reenvia à Sefaz. A plataforma dentro do cliente também pode (só isto; o resto é do cliente). */
   @Post(':id/resend')
-  @ClientOnly()
   @HttpCode(200)
   resend(@Param('id') id: string) {
     return this.actions.resend(requireUuid(id));

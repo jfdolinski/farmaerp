@@ -6,6 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { FiscalNoteTable, STATUS_LABELS, type FiscalRow } from "./list";
+import { ResendBatchProvider } from "./resend-panel";
 
 export const metadata: Metadata = { title: "Notas fiscais · Suri" };
 
@@ -61,16 +62,20 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
   ]);
   if (!documents.ok) redirectIfNeeded(documents.error, "/notas-fiscais");
   const canCancel = can(user, "fiscal.cancel");
-  const canResend = can(user, "fiscal.void");
+  const canVoid = can(user, "fiscal.void");
 
   return (
-    <>
+    <ResendBatchProvider>
       <h1>Notas fiscais</h1>
       <p className={styles.hint}>
         NFC-e e NF-e de venda emitidas nos caixas. A central consulta a Sefaz e, de hora em hora, reenvia até 30 notas que ficaram paradas
         (em contingência ou pendentes) há mais da metade do prazo; a recusada vira aviso. O cancelamento desfaz a venda
         junto e vale até 30 minutos depois da autorização na NFC-e e até 24 horas na NF-e de venda (modelo 55).{" "}
-        {canResend && <Link href="/notas-fiscais/inutilizacao">Inutilizar numeração</Link>}
+        {canVoid && <Link href="/notas-fiscais/inutilizacao">Inutilizar numeração</Link>}
+      </p>
+      <p className={styles.hint}>
+        Reenviar à Sefaz manda de novo o mesmo XML que o caixa assinou: serve para a nota que ficou parada. A recusada
+        costuma precisar ser refeita: corrija o motivo e peça ao caixa em <Link href="/vendas">Vendas</Link>.
       </p>
 
       {alerts.ok && alerts.data.length > 0 && (
@@ -80,7 +85,7 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
             Notas que a central não conseguiu resolver sozinha. Confira o motivo, corrija (por exemplo, o cadastro do produto
             ou o certificado) e reenvie; ou marque como visto.
           </p>
-          <FiscalNoteTable rows={alerts.data} userId={user.userId} resetKey="alertas" canCancel={canCancel} canResend={canResend} />
+          <FiscalNoteTable rows={alerts.data} userId={user.userId} resetKey="alertas" canCancel={canCancel} />
         </section>
       )}
 
@@ -120,11 +125,11 @@ async function FiscalData({ searchParams, user }: { searchParams: SearchParams; 
         </form>
         {!documents.ok && <ErrorNotice error={documents.error} />}
         {documents.ok && documents.data.length === 0 && <p className={styles.hint}>Nenhuma nota no período.</p>}
-        {documents.ok && documents.data.length > 0 && <FiscalNoteTable rows={documents.data} userId={user.userId} resetKey={query.toString()} canCancel={canCancel} canResend={canResend} />}
+        {documents.ok && documents.data.length > 0 && <FiscalNoteTable rows={documents.data} userId={user.userId} resetKey={query.toString()} canCancel={canCancel} />}
         {documents.ok && documents.data.length >= 500 && (
           <p className={styles.warning}>A lista mostra as 500 notas mais recentes. Diminua o período para ver todas.</p>
         )}
       </section>
-    </>
+    </ResendBatchProvider>
   );
 }

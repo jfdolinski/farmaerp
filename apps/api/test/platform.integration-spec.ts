@@ -123,6 +123,9 @@ describe('plataforma contra o banco real', () => {
     const write = await call('post', '/admin/customers', admin).send({ name: 'Cliente' }).expect(403);
     expect(write.body).toMatchObject({ code: 'FA523' });
     expect((await call('post', '/auth/change-password', admin).send({ currentPassword: 'x', newPassword: 'y' }).expect(403)).body).toMatchObject({ code: 'FA523' });
+    for (const path of [`fiscal-documents/${uuidv7()}/resend`, `sales/${uuidv7()}/nfce-resend`, 'sales/nfce-resend']) {
+      expect((await call('post', `/admin/${path}`, admin).send({}).expect(403)).body, path).toMatchObject({ code: 'FA523' });
+    }
     // Uma rota de leitura que gravasse também não passaria: o próprio banco recusa.
     const database = app.get(DatabaseService);
     const attempt = runWithContext({ traceId: uuidv7(), userId: created.adminId as string, readOnly: true }, () =>
@@ -148,10 +151,16 @@ describe('plataforma contra o banco real', () => {
     expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.name).sort()).toEqual(['BALCONISTA', 'DONO']);
     const blocked = async (path: string) => (await call('post', path, admin).send({}).expect(403)).body.code as string;
     for (const path of ['purchase-returns/x/nfe', 'stock-transfers/x/nfe', 'central-nfe/x/cancel', 'fiscal-documents/voids', 'fiscal-documents/x/consult',
-      'fiscal-documents/x/resend', 'fiscal-documents/x/cancel', 'fiscal-documents/x/dismiss', 'nfe-corrections/sale/x', 'purchase-summaries/x/awareness',
-      'purchase-key-requests', 'sales/x/nfce-resend']) {
+      'fiscal-documents/x/cancel', 'fiscal-documents/x/dismiss', 'nfe-corrections/sale/x', 'purchase-summaries/x/awareness',
+      'purchase-key-requests']) {
       expect(await blocked(`/admin/${path}`), path).toBe('FA529');
     }
+    // O reenvio da nota passa, só dentro deste cliente: a nota e a venda de fora não existem para ela.
+    const outside = uuidv7();
+    expect((await call('post', `/admin/fiscal-documents/${outside}/resend`, admin).expect(404)).body).toMatchObject({ code: 'FA006' });
+    expect((await call('post', `/admin/sales/${outside}/nfce-resend`, admin).expect(404)).body).toMatchObject({ code: 'FA006' });
+    expect((await call('post', '/admin/sales/nfce-resend', admin).send({ saleIds: [outside] }).expect(200)).body)
+      .toEqual({ results: [{ sale_id: outside, sale_code: null, error_code: 'FA006' }] });
     expect((await call('post', `/admin/users/${created.adminId}/temporary-password`, admin).expect(403)).body).toMatchObject({ code: 'FA528' });
     await call('post', '/platform/access/leave', admin).expect(200);
 
