@@ -1336,6 +1336,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o CEST com os 7 números (pode ter pontos).',
     retryable: false,
   ),
+  'FA395': ErrorCatalogEntry(
+    code: 'FA395',
+    message: 'Esta nota já está sendo reenviada.',
+    action: 'Outra pessoa ou a rotina automática está falando com a Sefaz sobre ela. Aguarde alguns minutos e atualize a lista.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
@@ -1567,7 +1573,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA529': ErrorCatalogEntry(
     code: 'FA529',
     message: 'A plataforma não emite nem cancela notas fiscais do cliente.',
-    action: 'Peça a um usuário do cliente para fazer isso.',
+    action: 'Dentro do cliente, a plataforma só pode reenviar a nota. Peça a um usuário do cliente para fazer o resto.',
     retryable: false,
   ),
   'FA530': ErrorCatalogEntry(

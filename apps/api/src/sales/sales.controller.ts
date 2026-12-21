@@ -1,8 +1,8 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
-import { requireUuid } from '../common/parse.js';
+import { SessionGuard } from '../auth/session.guard.js';
+import { asBody, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
@@ -17,6 +17,12 @@ function optionalDay(value?: string): string | null {
 /** Situações da venda para o filtro da lista. */
 const SITUATIONS = ['normal', 'partially_returned', 'returned', 'canceled'];
 
+/** Situações da nota fiscal para o filtro; unauthorized junta pendente, rejeitada e contingência, sem as vendas canceladas. */
+const FISCAL = ['pending', 'authorized', 'rejected', 'contingency', 'canceled', 'unauthorized'];
+
+/** Vendas num pedido só de reenvio ao caixa (o banco confere de novo). */
+const MAX_RESEND = 200;
+
 /** Vendas que chegaram dos PDVs. Quem vê o quê é decidido no banco. */
 @Controller('admin/sales')
 @UseGuards(SessionGuard)
@@ -26,12 +32,19 @@ export class SalesController {
   ) {}
 
   @Get()
-  list(@Query('branch') branch?: string, @Query('from') from?: string, @Query('to') to?: string, @Query('situacao') situation?: string) {
+  list(
+    @Query('branch') branch?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('situacao') situation?: string,
+    @Query('nota') fiscal?: string,
+  ) {
     // Situação: normal, devolvida em parte, devolvida ou cancelada (vazio: todas).
     if (situation !== undefined && situation !== '' && !SITUATIONS.includes(situation)) throw new AppError('FA005');
-    const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to), situation || null];
+    if (fiscal !== undefined && fiscal !== '' && !FISCAL.includes(fiscal)) throw new AppError('FA005');
+    const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to), situation || null, fiscal || null];
     return this.database.withContext(
-      async (client) => (await client.query('SELECT * FROM app.list_sales($1, $2, $3, $4)', params)).rows,
+      async (client) => (await client.query('SELECT * FROM app.list_sales($1, $2, $3, $4, $5)', params)).rows,
     );
   }
 
@@ -75,9 +88,30 @@ export class SalesController {
     });
   }
 
-  /** Pede ao caixa da venda que reenvie (ou emita) a NFC-e; o pedido desce na próxima sincronização. */
+  /**
+   * Vários pedidos ao caixa de uma vez, cada venda com o seu resultado: a que não pode volta com o código
+   * do erro e não derruba as outras.
+   */
+  @Post('nfce-resend')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  requestNfceResendMany(@RequestBody() rawBody: unknown) {
+    const { saleIds } = asBody(rawBody);
+    if (!Array.isArray(saleIds) || saleIds.length === 0 || saleIds.length > MAX_RESEND) throw new AppError('FA005');
+    const ids = saleIds.map((id) => requireUuid(id));
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ sale_id: string; sale_code: string | null; error_code: string | null }>(
+        'SELECT sale_id, sale_code, error_code FROM app.request_nfce_resend_many($1::uuid[])', [ids],
+      );
+      return { results: rows };
+    });
+  }
+
+  /**
+   * Pede ao caixa da venda que reenvie (ou emita) a NFC-e; o pedido desce na próxima sincronização.
+   * A plataforma dentro do cliente também pode pedir.
+   */
   @Post(':id/nfce-resend')
-  @ClientOnly()
   @HttpCode(201)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   requestNfceResend(@Param('id') id: string) {

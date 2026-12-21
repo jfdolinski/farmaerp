@@ -4,13 +4,13 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { brl, SITUATION_LABELS } from "./labels";
+import { brl, FISCAL_FILTERS, SITUATION_LABELS } from "./labels";
 import { SaleTable, type SaleRow } from "./list";
 
 export const metadata: Metadata = { title: "Vendas · Suri" };
 
 
-type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string; situacao?: string }>;
+type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string; situacao?: string; nota?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
@@ -51,7 +51,14 @@ async function SalesData({ searchParams, user }: { searchParams: SearchParams; u
   const branch = typeof params.filial === "string" ? params.filial : "";
   const onlyAlerts = params.alertas === "1";
   const situation = typeof params.situacao === "string" && params.situacao in SITUATION_LABELS ? params.situacao : "";
-  const query = new URLSearchParams({ from, to, ...(branch ? { branch } : {}), ...(situation ? { situacao: situation } : {}) });
+  const fiscal = typeof params.nota === "string" && Object.hasOwn(FISCAL_FILTERS, params.nota) ? params.nota : "";
+  const query = new URLSearchParams({
+    from,
+    to,
+    ...(branch ? { branch } : {}),
+    ...(situation ? { situacao: situation } : {}),
+    ...(fiscal ? { nota: fiscal } : {}),
+  });
   const [sales, branches] = await Promise.all([
     apiFetch<SaleRow[]>(`/admin/sales?${query.toString()}`),
     apiFetch<{ id: string; name: string }[]>("/admin/branches"),
@@ -102,13 +109,24 @@ async function SalesData({ searchParams, user }: { searchParams: SearchParams; u
             </select>
           </label>
           <label>
+            Nota fiscal
+            <select name="nota" defaultValue={fiscal}>
+              <option value="">Todas</option>
+              {Object.entries(FISCAL_FILTERS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             <input type="checkbox" name="alertas" value="1" defaultChecked={onlyAlerts} />
             Só com alerta
           </label>
           <button type="submit">Filtrar</button>
         </form>
         {!sales.ok && <ErrorNotice error={sales.error} />}
-        {sales.ok && rows.length === 0 && <p className={styles.hint}>Nenhuma venda no período.</p>}
+        {sales.ok && rows.length === 0 && <p className={styles.hint}>Nenhuma venda com estes filtros.</p>}
         {rows.length > 0 && (
           <>
             <p>
@@ -120,7 +138,7 @@ async function SalesData({ searchParams, user }: { searchParams: SearchParams; u
           </>
         )}
         {sales.ok && sales.data.length >= 500 && (
-          <p className={styles.warning}>A lista mostra as 500 vendas mais recentes do período. Diminua o período para ver todas.</p>
+          <p className={styles.warning}>A lista mostra as 500 vendas mais recentes com estes filtros. Diminua o período para ver todas.</p>
         )}
       </section>
     </>

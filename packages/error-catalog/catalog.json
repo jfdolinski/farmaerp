@@ -462,6 +462,7 @@
       "delivery_setting_id_uuid_v7_check",
       "delivery_receipt_id_uuid_v7_check",
       "nfce_resend_request_id_uuid_v7_check",
+      "fiscal_resend_attempt_id_uuid_v7_check",
       "payment_form_id_uuid_v7_check",
       "payment_form_event_id_uuid_v7_check",
       "payment_form_pix_id_uuid_v7_check",
@@ -4097,7 +4098,10 @@
       "nfce_resend_request_status_check",
       "nfce_resend_request_result_code_check",
       "nfce_resend_request_result_detail_check",
-      "nfce_resend_request_finished_check"
+      "nfce_resend_request_finished_check",
+      "fiscal_resend_attempt_result_check",
+      "fiscal_resend_attempt_message_check",
+      "fiscal_resend_attempt_finished_check"
     ]
   },
   "FA736": {
@@ -5882,7 +5886,7 @@
   },
   "FA529": {
     "message": "A plataforma não emite nem cancela notas fiscais do cliente.",
-    "action": "Peça a um usuário do cliente para fazer isso.",
+    "action": "Dentro do cliente, a plataforma só pode reenviar a nota. Peça a um usuário do cliente para fazer o resto.",
     "httpStatus": 403,
     "severity": "warning",
     "retryable": false,
@@ -8038,5 +8042,15 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA395": {
+    "message": "Esta nota já está sendo reenviada.",
+    "action": "Outra pessoa ou a rotina automática está falando com a Sefaz sobre ela. Aguarde alguns minutos e atualize a lista.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "fiscal_resend_attempt_open_key"
+    ]
   }
 }

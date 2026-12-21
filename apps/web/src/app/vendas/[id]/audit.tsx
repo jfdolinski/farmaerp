@@ -22,6 +22,13 @@ const NOTE_STATUS: Record<string, string> = {
   pending: "enviada sem resposta da Sefaz",
   contingency: "em contingência, esperando a transmissão",
 };
+const RESEND_STATUS: Record<string, string> = {
+  authorized: "autorizada",
+  refused: "recusada",
+  unavailable: "sem resposta da Sefaz",
+  failed: "não foi enviada",
+  expired: "ficou sem resultado",
+};
 const MODES: Record<string, string> = { normal: "normal", express: "expressa", scheduled: "agendada" };
 const DESTINATIONS: Record<string, string> = { cash: "dinheiro", credit: "crédito para nova compra", agreement: "convênio" };
 const EMAIL_STATUS: Record<string, string> = {
@@ -56,8 +63,12 @@ export function auditText(event: AuditEvent): string {
       return `${note(d.model)} autorizada pela Sefaz${d.protocol ? `, protocolo ${text(d.protocol)}` : ""}.`;
     case "nfce_status":
       return `${note(d.model)} ${NOTE_STATUS[text(d.status)] ?? text(d.status)}${d.status_code || d.reason ? `: ${[d.status_code, d.reason].filter(Boolean).join(" ")}` : ""}.`;
-    case "nfce_resend":
-      return `Reenvio pela central (${text(d.attempts)} tentativa(s)): ${text(d.status) === "authorized" ? "autorizada" : text(d.message) || text(d.status)}.`;
+    case "nfce_resend": {
+      const outcome = [RESEND_STATUS[text(d.status)] ?? "em andamento", text(d.message)].filter(Boolean).join(" · ").replace(/\.$/, "");
+      // Tentativas de antes do registro por pessoa trazem só a contagem.
+      if (!("automatic" in d)) return `Reenvio pela central (${text(d.attempts)} tentativa(s)): ${outcome}.`;
+      return `Reenvio ${d.automatic ? "automático " : ""}à Sefaz pela central${d.by ? `, por ${text(d.by)}` : ""}: ${outcome}.`;
+    }
     case "nfce_canceled":
       return `${note(d.model)} cancelada${d.note ? `: ${text(d.note)}` : ""}.`;
     case "delivery":
