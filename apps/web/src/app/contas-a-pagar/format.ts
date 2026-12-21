@@ -56,6 +56,8 @@ export interface PayableRow {
   can_delete: boolean;
   /** Boleto que junta títulos de várias notas (merged_from traz os originais). */
   is_merge: boolean;
+  /** Boleto importado de outro sistema: sem nota de entrada nem despesa. */
+  is_import: boolean;
   /** Pode entrar numa mescla, ser dividido ou ter a mescla desfeita (em aberto, sem baixa, com "Alterar títulos a pagar"). */
   can_merge: boolean;
   can_split: boolean;
