@@ -46,6 +46,7 @@ import { ProductImportController } from './products/product-import.controller.js
 import { CREDIT_IMPORT_CONTENT_TYPE, CreditImportController } from './customers/credit-import.controller.js';
 import { PAYABLE_IMPORT_CONTENT_TYPE, PayableImportController } from './purchases/payable-import.controller.js';
 import { PromotionImportController } from './products/promotion-import.controller.js';
+import { PRODUCT_SHEET_CONTENT_TYPE, ProductSheetController } from './products/product-sheet.controller.js';
 import { ProductsController } from './products/products.controller.js';
 import { RulesController } from './products/rules.controller.js';
 import { DiscountsController } from './products/discounts.controller.js';
@@ -146,6 +147,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     PayableImportController,
     PromotionImportController,
     ProductsController,
+    ProductSheetController,
     CatalogImagesController,
     RulesController,
     DiscountsController,
@@ -345,5 +347,9 @@ export class AppModule implements NestModule {
         { path: 'admin/payable-import', method: RequestMethod.POST },
         { path: 'admin/payable-import/preview', method: RequestMethod.POST },
       );
+    // As mudanças da planilha de produtos (até 500 de uma vez).
+    consumer
+      .apply(express.json({ type: PRODUCT_SHEET_CONTENT_TYPE, limit: '2mb' }))
+      .forRoutes({ path: 'admin/product-sheet', method: RequestMethod.POST });
   }
 }

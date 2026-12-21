@@ -551,13 +551,13 @@ export class ProductsController {
     return result;
   }
 
-  /** Origem, NCM e NBS do cadastro: só muda o que vier no pedido, e vazio limpa. */
+  /** Origem, NCM, CEST e NBS do cadastro: só muda o que vier no pedido, e vazio limpa. */
   @Patch('products/:id/tax-info')
   updateTaxInfo(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const productId = requireUuid(id);
     const body = asBody(rawBody);
     const data: Record<string, string> = {};
-    for (const key of ['taxOrigin', 'ownNcm', 'ownNbs']) {
+    for (const key of ['taxOrigin', 'ownNcm', 'ownCest', 'ownNbs']) {
       if (key in body) data[key] = optionalText(body, key, 20) ?? '';
     }
     return this.call('SELECT app.set_product_tax_info($1, $2::jsonb)', [productId, JSON.stringify(data)]);

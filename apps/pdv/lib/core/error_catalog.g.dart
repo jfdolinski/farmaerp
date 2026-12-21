@@ -1312,6 +1312,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Envie o CSV separado por ponto e vírgula, com a primeira linha de títulos (cnpj_fornecedor, nome_fornecedor, numero_documento, vencimento, valor) e até 5.000 boletos. O modelo está na tela de importação.',
     retryable: false,
   ),
+  'FA390': ErrorCatalogEntry(
+    code: 'FA390',
+    message: 'Outra pessoa alterou este produto depois que a tela foi aberta.',
+    action: 'Atualize os dados do produto, confira o que mudou e salve de novo.',
+    retryable: false,
+  ),
+  'FA391': ErrorCatalogEntry(
+    code: 'FA391',
+    message: 'A planilha tem produtos demais para salvar de uma vez.',
+    action: 'Salve até 500 produtos por vez: desfaça ou descarte uma parte das mudanças e salve o resto depois.',
+    retryable: false,
+  ),
+  'FA392': ErrorCatalogEntry(
+    code: 'FA392',
+    message: 'O fabricante deste produto vem do Catálogo.',
+    action: 'Para usar outro fabricante, desvincule o produto do Catálogo na tela dele.',
+    retryable: false,
+  ),
+  'FA393': ErrorCatalogEntry(
+    code: 'FA393',
+    message: 'O CEST do produto é inválido.',
+    action: 'Informe o CEST com os 7 números (pode ter pontos).',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
