@@ -173,9 +173,12 @@ class _SellerPanelState extends State<SellerPanel> {
 /// Cabeçalho do cartão de finalização: o tipo do terminal (Caixa, Orçamento, Autoatendimento) e o
 /// vendedor identificado, no tom do terminal, para reconhecer de longe no balcão.
 class SaleHeader extends StatelessWidget {
-  const SaleHeader({super.key, required this.controller});
+  const SaleHeader({super.key, required this.controller, this.compact = false});
 
   final PosController controller;
+
+  /// No pagamento: uma linha só, para sobrar espaço (sem o "Trocar"; voltando aos itens, ele volta).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +186,34 @@ class SaleHeader extends StatelessWidget {
     final seller = controller.seller;
     final scheme = Theme.of(context).colorScheme;
     final onTone = scheme.onPrimary;
+    if (compact) {
+      return Container(
+        key: const Key('sale-header'),
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(PdvShape.button)),
+        child: Row(
+          key: Key('terminal-band-${kind.code}'),
+          children: [
+            Icon(kind.icon, color: onTone, size: 16),
+            const SizedBox(width: 6),
+            Text(kind.label, style: TextStyle(color: onTone, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            const SizedBox(width: 12),
+            if (seller != null)
+              Expanded(
+                key: const Key('seller-band'),
+                child: Text(
+                  seller.name,
+                  key: const Key('seller-name'),
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: onTone, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Container(
       key: const Key('sale-header'),
       margin: const EdgeInsets.only(bottom: 12),

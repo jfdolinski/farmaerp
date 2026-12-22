@@ -16,14 +16,14 @@ void main() {
 
   CartWatermarkPainter painter(WidgetTester tester) =>
       tester.widget<CustomPaint>(find.byKey(const Key('cart-watermark'))).painter! as CartWatermarkPainter;
-  double opacity(WidgetTester tester) => tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity;
 
-  testWidgets('venda vazia: nada aparece; com o primeiro produto, o carrinho e uma caixinha', (tester) async {
+  testWidgets('venda vazia: o carrinho aparece sem caixinhas; com o primeiro produto, cai a primeira', (tester) async {
     await tester.pumpWidget(host(0));
-    expect(opacity(tester), 0);
+    expect(find.byType(AnimatedOpacity), findsNothing);
     expect(painter(tester).boxes, 0);
+    // Desenhado mesmo sem produto: a armação do cesto está na tela.
+    expect(find.byKey(const Key('cart-watermark')), paints..path()..line());
     await tester.pumpWidget(host(1));
-    expect(opacity(tester), 1);
     expect(painter(tester).boxes, 1);
     // A caixinha cai e assenta.
     expect(tester.hasRunningAnimations, isTrue);

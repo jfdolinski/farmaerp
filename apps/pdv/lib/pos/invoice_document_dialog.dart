@@ -160,6 +160,8 @@ class _InvoiceDocumentDialogState extends State<InvoiceDocumentDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(widget.asking ? 'O cliente quer CPF ou CNPJ na nota? Pergunte a ele.' : 'CPF ou CNPJ que o cliente pediu na nota.'),
+              // O rótulo do campo sobe para a borda: sem este espaço ele encosta no texto.
+              const SizedBox(height: 20),
               TextField(
                 key: const Key('invoice-document-field'),
                 controller: _document,
@@ -173,10 +175,10 @@ class _InvoiceDocumentDialogState extends State<InvoiceDocumentDialog> {
               ),
               if (error != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: 12),
                   child: Text('${error.message} ${error.action}', key: const Key('invoice-document-error')),
                 ),
-              if (_searching) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Procurando o cadastro…')),
+              if (_searching) const Padding(padding: EdgeInsets.only(top: 12), child: Text('Procurando o cadastro…')),
             ],
           ),
         ),

@@ -399,7 +399,7 @@ void main() {
     int boxes(WidgetTester tester) =>
         (tester.widget<CustomPaint>(find.byKey(const Key('cart-watermark'))).painter! as CartWatermarkPainter).boxes;
 
-    testWidgets('carrinho em marca d\'água: some com a venda vazia e ganha uma caixinha por item', (tester) async {
+    testWidgets('carrinho em marca d\'água: vazio sem produtos e ganha uma caixinha por item', (tester) async {
       await pump(tester);
       await openShift(tester);
       expect(boxes(tester), 0);
@@ -458,6 +458,28 @@ void main() {
         final material = tester.widget<Material>(find.descendant(of: find.byWidget(element.widget), matching: find.byType(Material)).first);
         expect((material.shape! as RoundedRectangleBorder).side, isNot(BorderSide.none));
       }
+    });
+
+    testWidgets('cabeçalho do card: uma linha só no pagamento, volta inteiro ao voltar aos itens', (tester) async {
+      await pump(tester);
+      await openShift(tester);
+      await scan(tester, '7890000000017');
+      await tester.runAsync(() => controller.identifySeller('3'));
+      await tester.pump();
+      double height() => tester.getSize(find.descendant(of: find.byKey(const Key('sale-header')), matching: find.byType(DecoratedBox)).first).height;
+      final full = height();
+      controller
+        ..startPayment()
+        ..skipInvoiceDocument();
+      await tester.pumpAndSettle();
+      expect(height(), lessThan(32));
+      expect(height(), lessThan(full / 2));
+      // O tipo do terminal e o vendedor continuam à vista.
+      expect(find.byKey(const Key('terminal-band-cashier')), findsOneWidget);
+      expect(find.byKey(const Key('seller-name')), findsOneWidget);
+      controller.backToItems();
+      await tester.pumpAndSettle();
+      expect(height(), full);
     });
 
     testWidgets('janela estreita, com o carrinho e o card novos, não estoura', (tester) async {
@@ -526,6 +548,10 @@ void main() {
       // Entrada do operador, abertura do turno e a venda.
       expect(database.outboxPending, 3);
       expect(controller.cart.isEmpty, isTrue);
+      // Depois da venda, só o carrinho vazio no lugar dos itens.
+      expect(boxes(tester), 0);
+      expect(findText('Pronto para a próxima venda.'), findsNothing);
+      expect(findText('Passe o primeiro produto.'), findsNothing);
     });
 
     testWidgets('produto desconhecido avisa com o código do catálogo; controlado pede a receita', (tester) async {
