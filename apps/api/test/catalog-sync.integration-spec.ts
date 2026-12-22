@@ -564,6 +564,30 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(history.find((event) => event.kind === 'linked')).toMatchObject({ source: 'barcode', user_name: null });
   });
 
+  it('refazer vínculos: só a Plataforma; um cliente por vez, com o resultado e o registro', async () => {
+    expect(codeOf(await admin('get', '/platform/catalog-sync/relinks', MANAGER).expect(403))).toBe('FA002');
+    expect(codeOf(await admin('post', '/platform/catalog-sync/relink', MANAGER).send({ groupId: 'all' }).expect(403))).toBe('FA002');
+    expect(codeOf(await admin('post', '/platform/catalog-sync/relink').send({ groupId: 'x' }))).toBe('FA005');
+    // Cliente vazio só deste caso (o grupo de demonstração tem vínculos que os outros testes usam).
+    const pool = new pg.Pool({
+      host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 5432), user: 'farmaerp_migrator',
+      password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
+    });
+    let groupId: string;
+    try {
+      groupId = (await pool.query<{ id: string }>('INSERT INTO economic_group (name) VALUES ($1) RETURNING id', [`Refazer ${run}`])).rows[0].id;
+    } finally {
+      await pool.end();
+    }
+    const listed = (await admin('get', '/platform/catalog-sync/relinks').expect(200)).body as Json;
+    expect(listed.groups.some((g: Json) => g.group_id === groupId)).toBe(true);
+    const result = (await admin('post', '/platform/catalog-sync/relink').send({ groupId }).expect(200)).body as Json;
+    expect(result).toMatchObject({ unlinked: 0, relinked: 0, withoutCatalog: 0 });
+    expect(result.results).toEqual([expect.objectContaining({ groupId, unlinked: 0, relinked: 0, withoutCatalog: 0 })]);
+    const after = (await admin('get', '/platform/catalog-sync/relinks').expect(200)).body as Json;
+    expect(after.runs[0]).toMatchObject({ group_name: `REFAZER ${run}`, unlinked: 0 });
+  });
+
   it('"Atualizar agora" começa a verificação e responde na hora', async () => {
     version += 1;
     expect((await admin('post', '/platform/catalog-sync/run').expect(202)).body).toEqual({ started: true });
