@@ -141,4 +141,17 @@ describe('vínculo com o Catálogo na hora', () => {
     expect(await linkOf(productId)).toBe(itemId);
     expect(await linkCode(a.admin, productId)).toBeNull();
   });
+
+  it('produto com fabricante próprio também vincula: na hora e na rotina do dia', async () => {
+    const maker = (id) => ownerPool.query('SELECT own_manufacturer FROM product WHERE id = $1', [id]).then((r) => r.rows[0].own_manufacturer);
+    const [now, daily] = [gtin(), gtin()];
+    const first = await product(a.admin, now, { ownManufacturer: 'CIMED' });
+    const second = await product(a.admin, daily, { ownManufacturer: 'ANASOL' });
+    const firstItem = await item([now]);
+    const secondItem = await item([daily]);
+    expect(await linkProduct(a.admin, first)).toBe(true);
+    await asWorker('SELECT app.catalog_auto_link(NULL)', []);
+    expect([await linkOf(first), await maker(first)]).toEqual([firstItem, null]);
+    expect([await linkOf(second), await maker(second)]).toEqual([secondItem, null]);
+  });
 });

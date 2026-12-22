@@ -590,11 +590,11 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     expect(after.runs[0]).toMatchObject({ group_name: `REFAZER ${run}`, unlinked: 0 });
     expect(after.progress).toMatchObject({ running: false, total: 1, failed: [] });
     expect(after.progress.results).toEqual([expect.objectContaining({ groupId, unlinked: 0, relinked: 0, withoutCatalog: 0 })]);
-    // Um cliente que falha não para os outros.
+    // Falha (aqui, fora de uma requisição, sem usuário) aparece com o nome e o código.
     expect(catalog.relinkInBackground([{ id: '01900000-0000-7000-8000-000000000000', name: 'SEM CLIENTE' }])).toBe(true);
     expect(catalog.relinkInBackground([])).toBe(false);
     await catalog.lastRelink;
-    expect(catalog.relinkProgress).toMatchObject({ running: false, failed: ['SEM CLIENTE'], results: [] });
+    expect(catalog.relinkProgress).toMatchObject({ running: false, failed: ['SEM CLIENTE (código FA002)'], results: [] });
   });
 
   it('"Atualizar agora" começa a verificação e responde na hora', async () => {

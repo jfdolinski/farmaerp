@@ -1,3 +1,4 @@
+import { codeFromDbError, FALLBACK_CODE } from '@farmaerp/error-catalog';
 import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { DatabaseService } from '../database.service.js';
 import { open, seal } from '../fiscal/secret-box.js';
@@ -37,7 +38,7 @@ export interface RelinkProgress {
   startedAt: string;
   finishedAt: string | null;
   total: number;
-  /** Clientes que não deram certo (nada mudou neles). */
+  /** Clientes que não deram certo, com o código do erro (nada mudou neles). */
   failed: string[];
   results: RelinkGroupResult[];
 }
@@ -754,7 +755,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
           );
           progress.results.push(result);
         } catch (error) {
-          progress.failed.push(group.name);
+          progress.failed.push(`${group.name} (código ${codeFromDbError(error) ?? FALLBACK_CODE})`);
           this.logger.pino.error({ context: 'CatalogSyncService', err: error, groupId: group.id }, 'Refazer vínculos com o Catálogo falhou');
         }
       }
