@@ -1,0 +1,171 @@
+import { randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { appPool, closePools, createFixtures, ownerPool, setUser } from './helpers.mjs';
+
+// Rotinas que mexem em muitos registros, com milhares de produtos e cadastros "sujos", como os de uma
+// loja de verdade: fabricante próprio, código interno, código repetido no Catálogo, item pendente,
+// sem preço, sem NCM. Rotina em lote nova entra aqui antes de ser publicada.
+
+const PRODUCTS = 5000;
+/** Itens do Catálogo que a loja não tem: o de verdade é bem maior que o cadastro da loja. */
+const OTHER_ITEMS = 40_000;
+/** A API corta em 60 segundos; a máquina do CI e a base da loja são mais lentas e maiores que aqui. */
+const LIMIT_MS = 15_000;
+
+let a;
+let platform;
+/** Produto de cada posição (n de 0 a PRODUCTS - 1) e o item do Catálogo com o código dele. */
+let products;
+
+async function run(setup, sql, params = []) {
+  const client = await appPool.connect();
+  try {
+    await client.query('BEGIN');
+    await setup(client);
+    await client.query("SELECT set_config('statement_timeout', $1, true)", [String(LIMIT_MS)]);
+    const { rows } = await client.query(sql, params);
+    // O que fica para o fim da transação (constraints adiadas) também conta.
+    await client.query('COMMIT');
+    return rows;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+/**
+ * Pior caminho: com as estatísticas atrasadas (logo depois de uma carga), o Postgres procura produto por
+ * produto. Com índice continua rápido; sem índice, cada produto percorre o Catálogo inteiro.
+ */
+const worstPlan = (c) => c.query("SELECT set_config('enable_hashjoin', 'off', true), set_config('enable_mergejoin', 'off', true)");
+const asWorker = (worker, sql, params, plan = () => {}) =>
+  run(async (c) => {
+    await c.query("SELECT set_config('app.user_id', '', true), set_config('app.worker', $1, true)", [worker]);
+    await plan(c);
+  }, sql, params);
+const asUser = (user, sql, params, plan = () => {}) =>
+  run(async (c) => {
+    await setUser(c, user.id);
+    await plan(c);
+  }, sql, params);
+
+/** EAN-13 da posição, com o dígito certo. */
+function gtin(n) {
+  const base = `7899${String(n).padStart(8, '0')}`;
+  const total = [...base].reduce((sum, c, i) => sum + Number(c) * (i % 2 === 0 ? 1 : 3), 0);
+  return `${base}${(10 - (total % 10)) % 10}`;
+}
+
+// Situação de cada produto pela posição; o resto (5 a 9) é o cadastro normal.
+const OWN_MANUFACTURER = 0;
+const NO_ITEM = 1;
+const REPEATED = 2;
+const PENDING = 3;
+const REMOVED_PRODUCT = 4;
+const kindOf = (n) => n % 10;
+// Código em dois itens: o Catálogo deixa com o mais novo, e o produto vincula a ele.
+const links = (n) => ![NO_ITEM, PENDING, REMOVED_PRODUCT].includes(kindOf(n));
+
+const linkedPositions = async () =>
+  (await ownerPool.query('SELECT id FROM product WHERE id = ANY ($1) AND catalog_product_id IS NOT NULL', [products])).rows
+    .map((r) => products.indexOf(r.id)).sort((x, y) => x - y);
+const expectedLinks = () => products.map((_, n) => n).filter(links);
+
+beforeAll(async () => {
+  ({ a } = await createFixtures());
+  await asUser(a.admin, 'SELECT app.set_branch_catalog_key($1, $2, $3)', [a.branch1.id, randomBytes(48), 'cat_abc12']);
+  platform = (await ownerPool.query("INSERT INTO user_account (economic_group_id, name) VALUES ($1, 'Plataforma volume') RETURNING id", [a.group.id])).rows[0];
+  await ownerPool.query('INSERT INTO platform_admin (user_id) VALUES ($1)', [platform.id]);
+
+  const client = await ownerPool.connect();
+  try {
+    await client.query('BEGIN');
+    await setUser(client, a.admin.id);
+    products = (await client.query(
+      `WITH added AS (
+         INSERT INTO product (economic_group_id, display_name, own_manufacturer)
+         SELECT $1, CASE WHEN n % 7 = 0 THEN '  Prod. "volume" 100% ' || n || ' c/ açúcar & cafeína' ELSE 'Volume ' || n END,
+                CASE WHEN n % 10 = $3 THEN 'Fabricante digitado ' || n % 50 END
+           FROM generate_series(0, $2::int - 1) n ORDER BY n
+         RETURNING id, code)
+       SELECT id FROM added ORDER BY code`, [a.group.id, PRODUCTS, OWN_MANUFACTURER])).rows.map((r) => r.id);
+    await client.query(
+      `INSERT INTO product_barcode (economic_group_id, product_id, code, is_primary, is_internal)
+       SELECT $1, u.id, u.code, true, false FROM unnest($2::uuid[], $3::text[]) u (id, code)`,
+      [a.group.id, products, products.map((_, n) => gtin(n))]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+  await ownerPool.query('UPDATE product SET deleted_at = now() WHERE id = ANY ($1)', [products.filter((_, n) => kindOf(n) === REMOVED_PRODUCT)]);
+  const others = Array.from({ length: OTHER_ITEMS }, (_, n) => gtin(PRODUCTS + n));
+  await ownerPool.query(
+    `WITH item AS (
+       INSERT INTO catalog_product (source_key, name)
+       SELECT 'catalogo:' || (900000000 + u.n), 'Outro item ' || u.n FROM unnest($1::text[]) WITH ORDINALITY u (code, n)
+       RETURNING id, source_key)
+     INSERT INTO catalog_product_barcode (catalog_product_id, code)
+     SELECT item.id, u.code FROM unnest($1::text[]) WITH ORDINALITY u (code, n)
+       JOIN item ON item.source_key = 'catalogo:' || (900000000 + u.n)`, [others]);
+  await ownerPool.query('ANALYZE product, product_barcode, catalog_product, catalog_product_barcode');
+}, 180_000);
+afterAll(closePools);
+
+describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
+  it('sincronização do Catálogo: grava todos os itens', async () => {
+    const item = (n, suffix, extra = {}) => ({
+      sourceKey: `catalogo:${800_000_000 + n * 2 + suffix}`, name: `Item ${n}`, barcodes: [gtin(n)], pending: kindOf(n) === PENDING,
+      hash: randomBytes(32).toString('hex'), images: [], manufacturer: n % 3 === 0 ? `Laboratório ${n % 50}` : null, ...extra,
+    });
+    const items = products.flatMap((_, n) =>
+      kindOf(n) === NO_ITEM ? [] : kindOf(n) === REPEATED ? [item(n, 0), item(n, 1)] : [item(n, 0)]);
+    for (let start = 0; start < items.length; start += 500) {
+      const [{ r }] = await asWorker('catalog', 'SELECT app.catalog_sync_apply($1::jsonb) AS r', [JSON.stringify(items.slice(start, start + 500))]);
+      expect(r.failures).toEqual([]);
+    }
+    await ownerPool.query('ANALYZE catalog_product, catalog_product_barcode');
+  }, 120_000);
+
+  it('vínculo da rotina do dia', async () => {
+    const [{ r }] = await asWorker('catalog', 'SELECT app.catalog_sync_start($1, $2) AS r', ['manual', a.branch1.id]);
+    await asWorker('catalog', 'SELECT app.catalog_auto_link($1)', [r.runId], worstPlan);
+    expect(await linkedPositions()).toEqual(expectedLinks());
+  }, 60_000);
+
+  it('refazer vínculos: vincula quem tem um item só, inclusive com fabricante próprio, e repete sem erro', async () => {
+    const relink = async () => (await asUser(platform, 'SELECT app.catalog_relink($1) AS r', [a.group.id], worstPlan))[0].r;
+    await relink();
+    expect(await linkedPositions()).toEqual(expectedLinks());
+    // De novo, agora com milhares para desvincular antes.
+    expect((await relink()).unlinked).toBe(expectedLinks().length);
+    expect(await linkedPositions()).toEqual(expectedLinks());
+  }, 60_000);
+
+  it('planilha de produtos: primeira e última página, com e sem filtro', async () => {
+    const live = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT).length;
+    for (const [filters, offset] of [[{}, 0], [{}, live - 50], [{ q: 'acucar' }, 0]]) {
+      const [{ s }] = await asUser(a.admin, 'SELECT app.product_sheet($1::jsonb, $2, $3, $4, $5) AS s', [JSON.stringify(filters), 'name', false, offset, 50]);
+      expect(s.items).toHaveLength(50);
+    }
+  }, 60_000);
+
+  it('planilha de produtos: grava 200 linhas de uma vez', async () => {
+    const ids = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT).slice(0, 200);
+    const [{ rows }] = await asUser(a.admin, 'SELECT app.product_sheet_rows($1) AS rows', [ids]);
+    const items = rows.map((row, n) => ({ id: row.id, version: String(row.version), changes: { displayName: `Volume gravado ${n}` }, was: { price: row.price, status: row.status } }));
+    const [{ r }] = await asUser(a.admin, 'SELECT app.save_product_sheet($1::jsonb, $2) AS r', [JSON.stringify(items), null]);
+    expect(r.errors ?? []).toEqual([]);
+    const saved = await ownerPool.query("SELECT count(*)::int AS n FROM product WHERE id = ANY ($1) AND display_name LIKE 'VOLUME GRAVADO %'", [ids]);
+    expect(saved.rows[0].n).toBe(200);
+  }, 60_000);
+
+  it('busca, curva ABC e painel', async () => {
+    expect((await asUser(a.admin, 'SELECT * FROM app.search_products($1, 50)', ['volume'])).length).toBe(50);
+    await asUser(a.admin, 'SELECT app.product_abc_recalculate_now($1)', [a.branch1.id]);
+    await asWorker('dashboard', 'SELECT app.refresh_dashboard()');
+  }, 60_000);
+});

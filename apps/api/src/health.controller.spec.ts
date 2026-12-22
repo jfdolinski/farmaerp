@@ -11,6 +11,7 @@ describe('HealthController', () => {
     await expect(controller.check()).resolves.toEqual({
       status: 'ok',
       database: 'up',
+      version: null,
     });
   });
 

@@ -27,10 +27,19 @@ jobs:
           fetch-depth: 0
       - run: node db/scripts/migration-order.mjs origin/main
 
+  # Em três partes, cada uma com o seu banco: junto, numa máquina lenta do GitHub, passava do tempo.
   db:
-    name: Banco de dados
+    name: Banco de dados (${{ matrix.part.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: regras, run: 'npm run test:db' }
+          # Usam um banco próprio, recriado a cada execução.
+          - { name: API 1 de 2, run: 'npm run test:integration -- --shard=1/2' }
+          - { name: API 2 de 2, run: 'npm run test:integration -- --shard=2/2', outage: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -46,10 +55,10 @@ jobs:
         run: |
           npm run db:seed
           npm run db:seed
-      - run: npm run test:db
-      # Usa um banco próprio, recriado a cada execução.
-      - run: npm run test:integration
+      - name: Testes
+        run: ${{ matrix.part.run }}
       - name: API com queda real do banco
+        if: matrix.part.outage
         run: |
           npm run build:api
           npm run test:outage
@@ -69,6 +78,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:catalog
+      - name: Scripts de publicação
+        run: npm run test:deploy
       - name: Motor fiscal em JavaScript (o mesmo do PDV)
         run: npm test -w packages/fiscal-js
       - name: Catálogo do PDV em dia com o JSON
@@ -194,22 +205,33 @@ jobs:
     needs: ci-ok
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
+    outputs:
+      result: ${{ steps.deploy.outcome }}
     env:
       DEPLOY_API: ${{ secrets.EASYPANEL_DEPLOY_HOM_API }}
       DEPLOY_WEB: ${{ secrets.EASYPANEL_DEPLOY_HOM_WEB }}
+      API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
     steps:
-      - name: Aciona o EasyPanel
-        run: |
-          if [ -z "$DEPLOY_API" ]; then
-            echo "::notice::Homologação ainda não configurada: publicação ignorada."
-            exit 0
-          fi
-          curl --fail --silent --show-error --output /dev/null --max-time 30 --request POST "$DEPLOY_API"
-          echo "::notice::API da homologação acionada no EasyPanel."
-          if [ -z "$DEPLOY_WEB" ]; then
-            echo "::notice::Retaguarda sem publicação automática: publique à mão no EasyPanel depois que a API subir."
-            exit 0
-          fi
-          curl --fail --silent --show-error --output /dev/null --max-time 30 --request POST "$DEPLOY_WEB"
-          echo "::notice::Retaguarda da homologação acionada no EasyPanel."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Insiste quando o servidor não atende e só termina com a versão nova no ar.
+      - name: Aciona o EasyPanel e confere a versão no ar
+        id: deploy
+        continue-on-error: true
+        run: node scripts/deploy/deploy-homologation.mjs
+
+  # O servidor não atendeu a primeira máquina do GitHub: tenta de outra, com outro endereço de rede.
+  deploy-homologation-retry:
+    name: Publica a homologação (segunda tentativa)
+    needs: deploy-homologation
+    if: needs.deploy-homologation.outputs.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEPLOY_API: ${{ secrets.EASYPANEL_DEPLOY_HOM_API }}
+      DEPLOY_WEB: ${{ secrets.EASYPANEL_DEPLOY_HOM_WEB }}
+      API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Aciona o EasyPanel e confere a versão no ar
+        run: node scripts/deploy/deploy-homologation.mjs

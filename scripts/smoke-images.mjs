@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { apiSourceId } from './deploy/source-id.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'http://127.0.0.1:3101';
@@ -77,6 +78,7 @@ async function homologation() {
   compose(['up', '-d', 'api', 'web']);
   const health = await (await waitFor(`${API}/health`)).json();
   check('API responde com o banco no ar', health.status === 'ok' && health.database === 'up');
+  check('a API informa a versão que a publicação confere', health.version === apiSourceId(root), `${health.version}`);
 
   const logs = logsOf('api');
   check('primeiro deploy cria os papéis', /Papéis do banco conferidos/.test(logs));

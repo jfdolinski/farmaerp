@@ -115,21 +115,18 @@ Clique em **Implantar**. O build roda na própria VPS, então publique um servi�
 
 ### 6. Publicação
 
-**Hoje a publicação é manual:** clique em **Implantar** em cada serviço, primeiro na API e depois na retaguarda.
+A **API** é publicada pelo CI depois do `ci-ok` no `main` (`scripts/deploy/deploy-homologation.mjs`, segredo `EASYPANEL_DEPLOY_HOM_API`):
+- se o servidor não atende, insiste por 5 minutos e, se preciso, tenta de novo de outra máquina do GitHub;
+- só termina quando o `/health` mostra a versão nova (campo `version`, a impressão digital do código da imagem);
+- se nada mudou na API, não publica de novo.
 
-O CI já sabe publicar depois do `ci-ok`, mas continua desligado enquanto estes segredos não existirem:
-- `EASYPANEL_DEPLOY_HOM_API`
-- `EASYPANEL_DEPLOY_HOM_WEB`
-
-Antes de ligar, resolva dois pontos:
-- **Endereço da URL:** o painel mostra a URL de deploy com o IP e a porta `3000`, sem criptografia. Confirme se a mesma rota funciona pelo endereço HTTPS do painel.
-- **Método HTTP:** a documentação do EasyPanel não informa qual usar. O CI usa POST, o que ainda não foi testado.
+A **retaguarda** continua manual, com **Implantar** no painel, enquanto o segredo `EASYPANEL_DEPLOY_HOM_WEB` não existir.
 
 A URL contém um token, então trate-a como senha.
 
 ### 7. Conferência
 
-- [ ] `https://farmaerp-hom-api.b6nhiy.easypanel.host/health` responde `{"status":"ok","database":"up"}`.
+- [ ] `https://farmaerp-hom-api.b6nhiy.easypanel.host/health` responde `{"status":"ok","database":"up","version":"…"}`.
 - [ ] `https://farmaerp-hom-api.b6nhiy.easypanel.host/admin/terminals` responde com erro `FA402`.
 - [ ] `https://farmaerp-hom-web.b6nhiy.easypanel.host` pede usuário e senha.
 - [ ] Depois da senha de acesso, a retaguarda pede o login e mostra a etiqueta "Homologação" logo abaixo do logotipo.
@@ -271,7 +268,7 @@ A central passa a guardar as versões do PDV e a entregar a atualização aos te
 
 ### Publicar uma versão do PDV
 
-1. A versão sai sozinha: quando um pull request com mudança em `apps/pdv` é mesclado no `main`, o workflow "Versão do PDV" calcula o número seguinte ao da última tag `pdv-v*` e cria a tag nova. Não é preciso criar tag à mão. Para escolher o número (mudar de 0.2 para 0.3, por exemplo) ou republicar um commit, a tag manual continua valendo: `git tag pdv-v1.2.3` e `git push origin pdv-v1.2.3`.
+1. A versão sai sozinha, uma vez por dia (4h17, horário de Brasília): se algo do PDV mudou no `main` desde a última versão, o workflow "Versão do PDV" junta tudo numa versão só, com o número seguinte ao da última tag `pdv-v*`, e cria a tag nova. Não é preciso criar tag à mão. Correção urgente não espera: em Actions › Versão do PDV › Run workflow, marque "publicar". Para escolher o número (mudar de 0.2 para 0.3, por exemplo) ou republicar um commit, a tag manual continua valendo: `git tag pdv-v1.2.3` e `git push origin pdv-v1.2.3`.
 2. O workflow tem duas etapas: a primeira (Windows) roda os testes do PDV e gera o instalador, sem acesso a nenhum segredo; a segunda (Linux) cria a tag, assina e envia para a homologação, só para os terminais de teste. O instalador também fica nos artefatos do workflow, para a primeira instalação em uma máquina nova.
 3. Confira nos terminais de teste (Terminais → versão e última atualização) e libere para a rede em `/plataforma/versoes`.
 
