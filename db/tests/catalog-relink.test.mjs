@@ -95,6 +95,50 @@ describe('refazer vínculos com o Catálogo', () => {
     expect((await events(manual)).slice(-2)).toEqual([{ kind: 'reset', source: 'manual' }, { kind: 'linked', source: 'barcode' }]);
   });
 
+  it('produto com fabricante próprio volta a vincular; quem não volta fica com o fabricante do Catálogo', async () => {
+    const maker = (id) => ownerPool.query('SELECT own_manufacturer FROM product WHERE id = $1', [id]).then((r) => r.rows[0].own_manufacturer);
+    // Sem item no Catálogo na hora do cadastro: guarda o fabricante próprio.
+    const code = gtin();
+    const own = await product(a.admin, code, { ownManufacturer: 'CIMED' });
+    expect(await maker(own)).toBe('CIMED');
+    const itemId = await item([code]);
+    // Vinculado à mão a um item com outro código: não volta.
+    const otherItem = await item([gtin()], { manufacturer: 'ANASOL REFAZ' });
+    const lost = await product(a.admin, gtin());
+    await setLink(lost, otherItem);
+
+    await relink(a);
+    expect([await linkOf(own), await maker(own)]).toEqual([itemId, null]);
+    expect([await linkOf(lost), await maker(lost)]).toEqual([null, 'ANASOL REFAZ']);
+  });
+
+  it('um produto que o banco recusa fica sem Catálogo e não derruba os outros', async () => {
+    const [badCode, goodCode] = [gtin(), gtin()];
+    const bad = await product(a.admin, badCode);
+    const good = await product(a.admin, goodCode);
+    // Grupo de comissão que não existe mais neste cliente (dado antigo): a tabela recusa mexer no produto.
+    const foreign = (await ownerPool.query(
+      "INSERT INTO product_group (economic_group_id, kind, name) VALUES ($1, 'commission', $2) RETURNING id", [b.group.id, `G ${randomInt(1e9)}`])).rows[0].id;
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE product DISABLE TRIGGER validate_parent');
+      await client.query('UPDATE product SET commission_group_id = $2 WHERE id = $1', [bad, foreign]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ALTER TABLE product ENABLE TRIGGER validate_parent');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    await item([badCode]);
+    const goodItem = await item([goodCode]);
+    await relink(a);
+    expect([await linkOf(bad), await linkOf(good)]).toEqual([null, goodItem]);
+  });
+
   it('desvínculo de propósito anterior deixa de segurar (na hora e na rotina do dia)', async () => {
     const code = gtin();
     const itemId = await item([code]);
