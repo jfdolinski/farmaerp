@@ -1,21 +1,17 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
-import '../customers/contacts_dialog.dart';
-import '../customers/edit_dialog.dart';
-import 'delivery_dialog.dart';
 import 'display_settings.dart';
 
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
+import '../ui/glow_border.dart';
 import '../ui/pdv_motion.dart';
 import '../ui/pdv_window.dart';
 import '../ui/pdv_theme.dart';
-import 'cart_savings.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
-import 'pos_dialogs.dart';
 
 /// Vendedor da venda ou do orçamento: pedido a cada novo atendimento (código, e o PIN se a filial
 /// exigir). Identificado, mostra o nome e deixa trocar.
@@ -169,7 +165,6 @@ class _SellerPanelState extends State<SellerPanel> {
   }
 }
 
-/// Painel lateral do terminal de orçamento: cliente, total, plaquinha e cupom.
 /// Cabeçalho do cartão de finalização: o tipo do terminal (Caixa, Orçamento, Autoatendimento) e o
 /// vendedor identificado, no tom do terminal, para reconhecer de longe no balcão.
 class SaleHeader extends StatelessWidget {
@@ -282,17 +277,18 @@ class SaleHeader extends StatelessWidget {
   }
 }
 
-class QuotePanel extends StatefulWidget {
-  const QuotePanel({super.key, required this.controller, this.dialog});
+/// O que só o orçamento tem no card de fechamento (o resto é o mesmo card do caixa): a plaquinha, a
+/// impressão do cupom e o botão de concluir.
+class QuoteFinish extends StatefulWidget {
+  const QuoteFinish({super.key, required this.controller});
 
   final PosController controller;
-  final void Function(Future<void> Function() open)? dialog;
 
   @override
-  State<QuotePanel> createState() => _QuotePanelState();
+  State<QuoteFinish> createState() => _QuoteFinishState();
 }
 
-class _QuotePanelState extends State<QuotePanel> {
+class _QuoteFinishState extends State<QuoteFinish> {
   final _card = TextEditingController();
   bool _print = true;
   CompletedSale? _seen;
@@ -336,104 +332,18 @@ class _QuotePanelState extends State<QuotePanel> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final cart = controller.cart;
-    final last = controller.lastQuote;
     final noCard = _card.text.trim().isEmpty;
     final cards = controller.database.quoteCards;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+    return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SaleHeader(controller: controller),
-            if (cart.customer == null)
-              OutlinedButton.icon(
-                key: const Key('identify-customer'),
-                onPressed: controller.customers == null
-                    ? null
-                    : () => (widget.dialog ?? (open) => open())(() => showCustomerDialog(context, controller)),
-                icon: const Icon(Icons.person_search),
-                label: const Text('Identificar cliente (F4)'),
-              )
-            else
-              ListTile(
-                key: const Key('customer-name'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person),
-                title: Text(cart.customer!.name),
-                subtitle: Text(
-                  [
-                    'Código ${cart.customer!.code}',
-                    if (cart.customer!.abcCurve != null) 'Curva ${cart.customer!.abcCurve}',
-                    ?cart.customer!.documentMasked,
-                    if (cart.customer!.agreements.isNotEmpty)
-                      'Convênio: ${cart.customer!.agreements.map((a) => a['name']).join(', ')}',
-                  ].join(' · '),
-                ),
-                trailing: IconButtonTheme(
-                  // Quatro atalhos no espaço de três: o nome do cliente não perde largura.
-                  data: IconButtonThemeData(
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-                  child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      key: const Key('customer-history-open'),
-                      tooltip: 'HISTÓRICO DE COMPRAS',
-                      icon: const Icon(Icons.receipt_long),
-                      onPressed: controller.customers == null
-                          ? null
-                          : () => (widget.dialog ?? (open) => open())(() => showCustomerHistoryDialog(context, controller)),
-                    ),
-                    IconButton(
-                      key: const Key('customer-edit-open'),
-                      tooltip: 'EDITAR CADASTRO',
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: controller.customers == null
-                          ? null
-                          : () => (widget.dialog ?? (open) => open())(() => showCustomerEditDialog(context, controller, customerId: cart.customer!.id)),
-                    ),
-                    IconButton(
-                      key: const Key('customer-contacts-open'),
-                      tooltip: 'ENDEREÇOS E TELEFONES',
-                      icon: const Icon(Icons.home_work_outlined),
-                      onPressed: controller.customers == null
-                          ? null
-                          : () => (widget.dialog ?? (open) => open())(() => showCustomerContactsDialog(context, controller,
-                              customerId: cart.customer!.id, name: cart.customer!.name)),
-                    ),
-                    IconButton(tooltip: 'TIRAR O CLIENTE', icon: const Icon(Icons.close), onPressed: controller.clearCustomer),
-                  ],
-                ),
-                ),
-              ),
-            const SizedBox(height: 8),
-            Text('${cart.lines.length} ${cart.lines.length == 1 ? 'item' : 'itens'}'),
-            CartSavings(cart: cart),
-            Text('Total', style: Theme.of(context).textTheme.titleMedium),
-            PdvAppear(
-              key: ValueKey(cart.totalCents),
-              offset: const Offset(0, 6),
-              duration: PdvMotion.fast,
-              child: Text(
-              formatCents(cart.totalCents),
-              key: const Key('total'),
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            ),
-            const SizedBox(height: 12),
             NumberField(
               key: const Key('quote-card'),
               controller: _card,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
               decoration: InputDecoration(
-                labelText: 'Plaquinha (número do cartão, opcional)',
+                labelText: 'Plaquinha (opcional)',
                 helperText: cards == null ? null : '${cards.length} plaquinhas ligadas nesta loja',
                 // Com plaquinhas cadastradas, a lista para escolher.
                 suffixIcon: cards == null || cards.isEmpty
@@ -457,68 +367,29 @@ class _QuotePanelState extends State<QuotePanel> {
               contentPadding: EdgeInsets.zero,
               value: _print || noCard,
               onChanged: noCard ? null : (value) => setState(() => _print = value ?? true),
-              title: Text(noCard ? 'Imprimir o cupom (sem plaquinha, o cupom sai sempre)' : 'Imprimir o cupom'),
+              title: Text(noCard ? 'Imprimir o cupom (sem plaquinha, sai sempre)' : 'Imprimir o cupom'),
             ),
-            if (controller.linesNeedingStockRelease.isNotEmpty)
-              OutlinedButton.icon(
-                key: const Key('stock-release-open'),
-                onPressed: controller.busy
-                    ? null
-                    : () => (widget.dialog ?? (open) => open())(() => showStockReleaseDialog(context, controller)),
-                icon: const Icon(Icons.inventory_2_outlined),
-                label: Text('Liberar estoque negativo (${controller.linesNeedingStockRelease.length})'),
+            const SizedBox(height: 4),
+            GlowBorder(
+              active: !cart.isEmpty,
+              child: FilledButton.icon(
+                key: const Key('quote-finish'),
+                style: mainActionStyle,
+                onPressed: cart.isEmpty || controller.busy ? null : _finish,
+                icon: const Icon(Icons.assignment_turned_in),
+                label: const Text('Concluir orçamento'),
               ),
-            // Entrega do orçamento (F5): vai junto para o caixa.
-            if (cart.delivery != null)
-              ListTile(
-                key: const Key('cart-delivery'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.local_shipping),
-                title: Text(cart.delivery!.summary),
-                trailing: IconButton(
-                  key: const Key('delivery-edit'),
-                  tooltip: 'MUDAR A ENTREGA',
-                  icon: const Icon(Icons.edit),
-                  onPressed: controller.busy ? null : () => (widget.dialog ?? (open) => open())(() => showDeliveryDialog(context, controller)),
-                ),
-              )
-            else if (controller.canDeliver)
-              OutlinedButton.icon(
-                key: const Key('delivery-open'),
-                onPressed: controller.busy ? null : () => (widget.dialog ?? (open) => open())(() => showDeliveryDialog(context, controller)),
-                icon: const Icon(Icons.local_shipping_outlined),
-                label: const Text('Entrega (F5)'),
-              ),
-            FilledButton.icon(
-              key: const Key('quote-finish'),
-              onPressed: cart.isEmpty || controller.busy ? null : _finish,
-              icon: const Icon(Icons.assignment_turned_in),
-              label: const Text('Concluir orçamento'),
             ),
-            if (!cart.isEmpty)
-              OutlinedButton.icon(
-                key: const Key('discard-cart'),
-                onPressed: controller.busy ? null : () => (widget.dialog ?? (open) => open())(() => showDiscardCartDialog(context, controller)),
-                icon: const Icon(Icons.cleaning_services),
-                label: Text(controller.discardLabel),
-              ),
-            if (last != null) ...[
-              const SizedBox(height: 16),
-              const Divider(),
-              Text('Último orçamento: ${last.code} · ${formatCents(last.totalCents)}'),
-              TextButton.icon(
-                key: const Key('reprint'),
-                onPressed: controller.busy ? null : controller.reprint,
-                icon: const Icon(Icons.print),
-                label: const Text('Reimprimir o cupom'),
-              ),
-            ],
           ],
-        ),
-      ),
     );
   }
 }
+
+/// Botão principal do card de fechamento: um pouco mais de sombra que os outros.
+final mainActionStyle = ButtonStyle(
+  elevation: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? 0 : 7),
+  shadowColor: const WidgetStatePropertyAll(Colors.black),
+);
 
 /// Caixa: puxa o orçamento pela plaquinha ou pelo código do cupom, ou escolhe na lista dos pendentes
 /// da loja (com internet). Mostra os itens de cada um antes de puxar.

@@ -1261,9 +1261,7 @@ class _SaleViewState extends State<_SaleView> {
                 onClose: _closeSuggestions,
                 dialog: _dialog,
               );
-              final panel = controller.quoteMode
-                  ? QuotePanel(controller: controller, dialog: _dialog)
-                  : controller.paying
+              final panel = controller.paying
                   ? _PaymentPanel(controller: controller, amountFocus: _paymentFocus, dialog: _dialog)
                   : _TotalsPanel(controller: controller, cart: cart, dialog: _dialog, online: widget.online);
               final side = PdvAppear(
@@ -1620,6 +1618,8 @@ class _CheckoutBar extends StatelessWidget {
   }
 }
 
+/// Card de fechamento, o mesmo no caixa, no autoatendimento e no orçamento: o que muda entre eles é só
+/// o que cada terminal faz (o orçamento conclui com a plaquinha, sem pagamento nem nota).
 class _TotalsPanel extends StatelessWidget {
   const _TotalsPanel({required this.controller, required this.cart, required this.dialog, required this.online});
 
@@ -1630,7 +1630,8 @@ class _TotalsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final last = controller.lastSale;
+    final quote = controller.quoteMode;
+    final last = quote ? controller.lastQuote : controller.lastSale;
     // Pedido do Flow com o resumo e a entrega, PBM, liberações: em tela baixa o painel rola.
     return Card(
       child: Theme(
@@ -1642,7 +1643,7 @@ class _TotalsPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: _spaceButtons([
             SaleHeader(controller: controller),
-            if (!cart.isEmpty)
+            if (!quote && !cart.isEmpty)
               InvoiceDocumentButton(controller: controller, onOpen: () => dialog(() => showInvoiceDocumentDialog(context, controller))),
             if (cart.customer == null)
               OutlinedButton.icon(
@@ -1674,14 +1675,14 @@ class _TotalsPanel extends StatelessWidget {
             ),
             ),
             const SizedBox(height: 16),
-            if (cart.isEmpty && controller.findQuote != null)
+            if (!quote && cart.isEmpty && controller.findQuote != null)
               OutlinedButton.icon(
                 key: const Key('quote-lookup-open'),
                 onPressed: () => dialog(() => showQuoteLookup(context, controller)),
                 icon: const Icon(Icons.assignment),
                 label: const Text('Puxar orçamento (F3)'),
               ),
-            if (cart.isEmpty && !controller.quoteMode && controller.session != null)
+            if (!quote && cart.isEmpty && controller.session != null)
               OutlinedButton.icon(
                 key: const Key('credit-receipt-open'),
                 onPressed: () => dialog(() => showCreditReceiptDialog(context, controller)),
@@ -1726,7 +1727,7 @@ class _TotalsPanel extends StatelessWidget {
                 ),
               ),
             // PBM: aplicar (com itens na venda) ou o que está aplicado, com a economia e como tirar.
-            if (!controller.quoteMode && controller.pbmAuthorize != null && cart.pbm == null && !cart.isEmpty)
+            if (!quote && controller.pbmAuthorize != null && cart.pbm == null && !cart.isEmpty)
               OutlinedButton.icon(
                 key: const Key('pbm-open'),
                 onPressed: controller.busy ? null : () => dialog(() => showPbmDialog(context, controller)),
@@ -1785,15 +1786,14 @@ class _TotalsPanel extends StatelessWidget {
                 label: Text('Finalizar sem conferência (${cart.checkoutPending.length})'),
               ),
             // Botão principal: destacado, com o brilho discreto girando na borda enquanto está ligado.
-            GlowBorder(
+            if (quote)
+              Padding(padding: const EdgeInsets.only(bottom: _closingGap), child: QuoteFinish(controller: controller))
+            else
+              GlowBorder(
               active: !cart.isEmpty,
               child: FilledButton.icon(
                 key: const Key('pay'),
-                // Um pouco mais de sombra que os outros: continua sendo o destaque do card.
-                style: ButtonStyle(
-                  elevation: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? 0 : 7),
-                  shadowColor: const WidgetStatePropertyAll(Colors.black),
-                ),
+                style: mainActionStyle,
                 onPressed: cart.isEmpty
                     ? null
                     : controller.finishesByDelivery
@@ -1818,14 +1818,14 @@ class _TotalsPanel extends StatelessWidget {
               OutlinedButton.icon(
                 key: const Key('discard-cart'),
                 onPressed: controller.busy ? null : () => dialog(() => showDiscardCartDialog(context, controller)),
-                icon: Icon(controller.quoteMode ? Icons.cleaning_services : Icons.remove_shopping_cart),
+                icon: Icon(quote ? Icons.cleaning_services : Icons.remove_shopping_cart),
                 label: Text(controller.discardLabel),
               ),
             if (last != null) ...[
               const SizedBox(height: 16),
               const Divider(),
               Text(
-                'Última venda: ${last.code} · ${formatCents(last.totalCents)}',
+                '${quote ? 'Último orçamento' : 'Última venda'}: ${last.code} · ${formatCents(last.totalCents)}',
               ),
               // Troco da última venda em destaque: caixa preta com a letra branca.
               if (last.changeCents > 0)
@@ -1842,7 +1842,7 @@ class _TotalsPanel extends StatelessWidget {
                   ),
                 ),
               // Nota cancelada não se reimprime.
-              if (!controller.lastSaleCanceled)
+              if (quote || !controller.lastSaleCanceled)
                 TextButton.icon(
                   key: const Key('reprint'),
                   onPressed: controller.busy ? null : controller.reprint,

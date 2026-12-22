@@ -7,6 +7,8 @@ import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/ui/caps.dart' show caps;
+import 'package:farmaerp_pdv/ui/glow_border.dart';
+import 'package:farmaerp_pdv/ui/pdv_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -346,6 +348,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('seller-lock')), findsNothing);
       expect(findTextContaining('Último orçamento: O1-000004'), findsOneWidget);
+    });
+
+    testWidgets('tela: o card de fechamento é o mesmo do caixa (botões sem contorno, espaço e destaque)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(theme: pdvDecorate(ThemeData(colorSchemeSeed: Colors.deepPurple), Colors.deepPurple), home: PosScreen(controller: controller)));
+      await tester.enterText(find.byKey(const Key('seller-code')), '6');
+      await tester.tap(find.byKey(const Key('seller-confirm')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('scan-field')), '7890000000017');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(seconds: 1));
+      Material materialOf(String key) =>
+          tester.widget<Material>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Material)).first);
+      final discard = materialOf('discard-cart');
+      expect((discard.shape! as RoundedRectangleBorder).side, BorderSide.none);
+      expect(discard.elevation, greaterThan(0));
+      // Concluir é o destaque do card, como o Pagamento no caixa.
+      expect(materialOf('quote-finish').elevation, greaterThan(discard.elevation));
+      expect(find.ancestor(of: find.byKey(const Key('quote-finish')), matching: find.byType(GlowBorder)), findsOneWidget);
+      expect(tester.getRect(find.byKey(const Key('discard-cart'))).top - tester.getRect(find.byKey(const Key('quote-finish'))).bottom, closeTo(10, 0.5));
+      // O que é só do caixa não aparece no orçamento.
+      for (final key in ['pay', 'invoice-document', 'pbm-open', 'split-open', 'quote-lookup-open', 'credit-receipt-open']) {
+        expect(find.byKey(Key(key)), findsNothing, reason: key);
+      }
     });
   });
 }
