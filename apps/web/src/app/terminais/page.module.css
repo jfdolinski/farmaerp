@@ -169,6 +169,18 @@
   color: var(--muted);
 }
 
+/* Linha com alerta: tudo em vermelho, também o link do produto. */
+.tableWrap tbody tr.alertRow,
+.tableWrap tbody tr.alertRow:hover {
+  background: var(--danger-bg);
+}
+
+.tableWrap tr.alertRow td,
+.tableWrap tr.alertRow td a,
+.tableWrap tr.alertRow small.alertText {
+  color: var(--danger);
+}
+
 .tableWrap small.warning {
   color: var(--warning);
 }

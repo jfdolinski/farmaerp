@@ -72,6 +72,8 @@ export class SalesController {
       const audit = await client.query<{ a: unknown }>('SELECT app.sale_audit($1) AS a', [saleId]);
       // Pedido ao caixa para reenviar a nota: o último e se pode pedir de novo.
       const resend = await client.query<{ r: unknown }>('SELECT app.sale_nfce_resend($1) AS r', [saleId]);
+      // Itens sem tributação para a nota, enquanto ela não saiu: o caixa só conta o primeiro que encontra.
+      const taxProblems = await client.query<{ line: number; message: string | null }>('SELECT * FROM app.sale_tax_problems($1)', [saleId]);
       // Margem da venda (só vem para quem pode liberar venda abaixo da margem na filial).
       const margin = await client.query<{ m: unknown }>('SELECT app.sale_margin_detail($1) AS m', [saleId]);
       return {
@@ -84,6 +86,7 @@ export class SalesController {
         invoice_document: invoice.rows[0]?.d ?? null,
         audit: audit.rows[0].a ?? [],
         nfce_resend: resend.rows[0].r,
+        tax_problems: taxProblems.rows,
       };
     });
   }
