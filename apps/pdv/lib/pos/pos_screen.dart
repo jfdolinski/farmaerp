@@ -1401,7 +1401,7 @@ class _ItemsPanel extends StatelessWidget {
           ),
         if (cart.checkout) _CheckoutBar(controller: controller, dialog: dialog),
         const SizedBox(height: 12),
-        // Carrinho em marca d'água atrás dos itens: enche com a venda (some com ela vazia).
+        // Carrinho em marca d'água atrás dos itens: enche com a venda (vazio sem produtos).
         Expanded(
           child: Stack(
             children: [
@@ -1425,14 +1425,8 @@ class _ItemsPanel extends StatelessWidget {
               ),
               Positioned.fill(
           child: cart.isEmpty
-              ? Center(
-                  child: Text(
-                    controller.lastSale == null
-                        ? 'Passe o primeiro produto.'
-                        : 'Pronto para a próxima venda.',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                )
+              // Sem produtos, fica só o carrinho vazio.
+              ? const SizedBox.shrink()
               : ListView.separated(
                   itemCount: cart.lines.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
@@ -1797,8 +1791,8 @@ class _TotalsPanel extends StatelessWidget {
                 key: const Key('pay'),
                 // Um pouco mais de sombra que os outros: continua sendo o destaque do card.
                 style: ButtonStyle(
-                  elevation: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? 0 : 5),
-                  shadowColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.primary.withValues(alpha: 0.55)),
+                  elevation: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.disabled) ? 0 : 7),
+                  shadowColor: const WidgetStatePropertyAll(Colors.black),
                 ),
                 onPressed: cart.isEmpty
                     ? null
@@ -1872,7 +1866,7 @@ class _TotalsPanel extends StatelessWidget {
   }
 }
 
-/// Botões do card de fechamento: sem contorno, só os cantos arredondados, e uma sombra leve; o foco
+/// Botões do card de fechamento: sem contorno, só os cantos arredondados, e uma sombra escura; o foco
 /// continua com o contorno no tom do terminal. Desligado, o botão fica sem sombra e no fundo da tela.
 ThemeData _closingButtons(BuildContext context) {
   final theme = Theme.of(context);
@@ -1890,12 +1884,12 @@ ThemeData _closingButtons(BuildContext context) {
           (states) => states.contains(WidgetState.disabled)
               ? 0
               : states.contains(WidgetState.pressed)
-              ? 1
+              ? 2
               : states.contains(WidgetState.hovered)
-              ? 4
-              : 2,
+              ? 6
+              : 4,
         ),
-        shadowColor: const WidgetStatePropertyAll(Color(0x66000000)),
+        shadowColor: const WidgetStatePropertyAll(Colors.black),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
     ),
@@ -2387,7 +2381,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SaleHeader(controller: controller),
+            SaleHeader(controller: controller, compact: true),
             Text('Pagamento', style: Theme.of(context).textTheme.titleLarge),
             Text(
               'Total ${formatCents(cart.totalCents)}',

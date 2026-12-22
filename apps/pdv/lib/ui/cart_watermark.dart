@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'pdv_motion.dart';
 import 'pdv_theme.dart';
 
-/// Carrinho de mercado (aramado) em marca d'água atrás dos itens da venda: some com a venda vazia,
-/// aparece com o primeiro produto e ganha uma caixinha colorida e bem apagada por item, que cai no
-/// cesto com um balanço curto. Enche até [maxBoxes]; a venda continua depois disso.
+/// Carrinho de mercado (aramado) em marca d'água atrás dos itens da venda: sempre à vista, vazio
+/// sem produtos na tela, e ganha uma caixinha colorida e bem apagada por item, que cai no cesto com
+/// um balanço curto. Enche até [maxBoxes]; a venda continua depois disso.
 ///
 /// A conta é pelo número de itens, não pelos eventos: o PDV reaberto com uma venda em andamento já
 /// mostra o carrinho cheio, sem animar. Só desenho: não recebe toque nem aparece para o leitor de tela.
@@ -60,20 +60,11 @@ class _CartWatermarkState extends State<CartWatermark> with SingleTickerProvider
     final count = math.min(widget.count, CartWatermark.maxBoxes);
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: AnimatedOpacity(
-          opacity: widget.count > 0 ? 1 : 0,
-          duration: PdvMotion.of(context, PdvMotion.normal),
-          child: RepaintBoundary(
-            child: CustomPaint(
-              key: const Key('cart-watermark'),
-              painter: CartWatermarkPainter(
-                boxes: widget.count > 0 ? count : 0,
-                from: _from,
-                drop: _drop,
-                fallMs: _fall.inMilliseconds,
-              ),
-              child: const SizedBox.expand(),
-            ),
+        child: RepaintBoundary(
+          child: CustomPaint(
+            key: const Key('cart-watermark'),
+            painter: CartWatermarkPainter(boxes: count, from: _from, drop: _drop, fallMs: _fall.inMilliseconds),
+            child: const SizedBox.expand(),
           ),
         ),
       ),
@@ -120,7 +111,6 @@ class CartWatermarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (boxes == 0) return;
     final scale = math.min(size.width / 300, size.height / 250);
     canvas
       ..save()
@@ -138,17 +128,17 @@ class CartWatermarkPainter extends CustomPainter {
       final (_, _, radius) = shapes[i % shapes.length];
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-        Paint()..color = palette[i % palette.length].withValues(alpha: 0.22 * math.min(t * 2, 1)),
+        Paint()..color = palette[i % palette.length].withValues(alpha: 0.16 * math.min(t * 2, 1)),
       );
     }
     final line = Paint()
-      ..color = ink.withValues(alpha: 0.26)
+      ..color = ink.withValues(alpha: 0.15)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final thin = Paint()
-      ..color = ink.withValues(alpha: 0.18)
+      ..color = ink.withValues(alpha: 0.10)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round;
