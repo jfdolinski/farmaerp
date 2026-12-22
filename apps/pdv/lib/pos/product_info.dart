@@ -254,7 +254,7 @@ class _Body extends StatelessWidget {
       key: const Key('product-info-batches'),
       layoutKey: 'product.batches',
       title: 'Lotes',
-      empty: 'Nenhum lote na cópia local.',
+      empty: 'Nenhum lote na loja.',
       columns: const ['Lote', 'Vence', 'Saldo'],
       numeric: const {2},
       rows: [
