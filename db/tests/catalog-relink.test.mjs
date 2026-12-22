@@ -105,6 +105,8 @@ describe('refazer vínculos com o Catálogo', () => {
     const pending = async () =>
       (await ownerPool.query('SELECT 1 FROM app.catalog_link_pending() WHERE product_id = $1', [productId])).rowCount;
     expect(await pending()).toBe(0);
+    const open = () => asUser(a.admin, 'SELECT app.catalog_link_open($1) AS r', [productId]).then((r) => r[0].r.reason);
+    expect(await open()).toBe('unlinked');
     await relink(a);
     expect(await linkOf(productId)).toBe(itemId);
     // Depois do recomeço, um novo desvínculo de propósito volta a segurar.

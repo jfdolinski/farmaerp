@@ -97,6 +97,83 @@ AS $function$
              WHERE r.product_id = p.id AND r.kind = 'reset' AND r.deleted_at IS NULL AND r.occurred_at >= e.occurred_at))
 $function$;
 
+-- 0308 com o recomeço: a tela do produto não diz mais "desvinculado de propósito" depois do "reset".
+CREATE OR REPLACE FUNCTION app.catalog_link_reason(p_product_id uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO ''
+AS $$
+DECLARE
+  target public.product;
+  barcode public.product_barcode;
+  active uuid[];
+  inactive public.catalog_product;
+  other public.product;
+BEGIN
+  SELECT * INTO target FROM public.product p
+   WHERE p.id = p_product_id AND p.deleted_at IS NULL AND p.economic_group_id = app.current_user_group();
+  IF target.id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF target.catalog_product_id IS NOT NULL THEN
+    RETURN jsonb_build_object('reason', 'linked');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.company c
+      JOIN public.branch b ON b.company_id = c.id AND b.deleted_at IS NULL
+      JOIN public.branch_catalog_key k ON k.branch_id = b.id AND k.deleted_at IS NULL
+     WHERE c.economic_group_id = target.economic_group_id AND c.deleted_at IS NULL) THEN
+    RETURN jsonb_build_object('reason', 'no_key');
+  END IF;
+  IF app.catalog_unlinked_on_purpose(target.id) THEN
+    RETURN jsonb_build_object('reason', 'unlinked');
+  END IF;
+  SELECT * INTO barcode FROM public.product_barcode pb
+   WHERE pb.product_id = target.id AND pb.is_primary AND pb.deleted_at IS NULL
+   LIMIT 1;
+  IF barcode.id IS NULL THEN
+    RETURN jsonb_build_object('reason', 'no_barcode');
+  END IF;
+  IF barcode.is_internal THEN
+    RETURN jsonb_build_object('reason', 'internal', 'code', barcode.code);
+  END IF;
+  IF barcode.code !~ '^[0-9]{13}$' THEN
+    RETURN jsonb_build_object('reason', 'not_ean13', 'code', barcode.code);
+  END IF;
+  -- Os mesmos itens que app.catalog_link_target considera (ativos), e depois os que não servem.
+  SELECT pg_catalog.array_agg(DISTINCT cp.id) INTO active
+    FROM public.catalog_product_barcode cb
+    JOIN public.catalog_product cp ON cp.id = cb.catalog_product_id AND cp.deleted_at IS NULL
+     AND cp.copy_kind IS NULL AND cp.source_key LIKE 'catalogo:%'
+     AND NOT cp.external_pending AND cp.external_removed_at IS NULL
+   WHERE app.normalize_barcode(cb.code) = barcode.code AND cb.deleted_at IS NULL;
+  IF active IS NULL THEN
+    SELECT cp.* INTO inactive
+      FROM public.catalog_product_barcode cb
+      JOIN public.catalog_product cp ON cp.id = cb.catalog_product_id AND cp.deleted_at IS NULL
+       AND cp.copy_kind IS NULL AND cp.source_key LIKE 'catalogo:%'
+     WHERE app.normalize_barcode(cb.code) = barcode.code AND cb.deleted_at IS NULL
+     ORDER BY cp.external_pending DESC
+     LIMIT 1;
+    IF inactive.id IS NULL THEN
+      RETURN jsonb_build_object('reason', 'not_stored', 'code', barcode.code);
+    END IF;
+    RETURN jsonb_build_object('reason', CASE WHEN inactive.external_pending THEN 'pending' ELSE 'removed' END,
+                              'code', barcode.code, 'itemId', inactive.id);
+  END IF;
+  IF pg_catalog.cardinality(active) > 1 THEN
+    RETURN jsonb_build_object('reason', 'several', 'code', barcode.code);
+  END IF;
+  SELECT * INTO other FROM public.product p
+   WHERE p.economic_group_id = target.economic_group_id AND p.catalog_product_id = active[1] AND p.deleted_at IS NULL
+   ORDER BY p.code
+   LIMIT 1;
+  IF other.id IS NOT NULL THEN
+    RETURN jsonb_build_object('reason', 'used', 'code', barcode.code, 'itemId', active[1],
+                              'productId', other.id, 'productCode', other.code, 'productName', other.display_name);
+  END IF;
+  RETURN jsonb_build_object('reason', 'ready', 'code', barcode.code, 'itemId', active[1]);
+END;
+$$;
+
 -- Clientes que a plataforma pode escolher (com quantos produtos vinculados cada um tem hoje).
 CREATE FUNCTION app.catalog_relink_groups()
 RETURNS TABLE (group_id uuid, name text, products integer, linked integer)
