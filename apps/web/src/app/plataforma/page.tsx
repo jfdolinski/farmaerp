@@ -9,7 +9,7 @@ import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { LoginImageForm } from "./login-image";
 import { CatalogSyncPanel, type CatalogSyncStatus } from "./catalog-sync";
-import type { RelinkGroup, RelinkRun } from "./catalog-relink";
+import type { RelinkGroup, RelinkProgress, RelinkRun } from "./catalog-relink";
 import { TechnicalResponsiblePanel, type TechnicalResponsibleData } from "./responsavel-tecnico";
 import { SignupList, type SignupRow } from "./cadastros";
 import { type ImportRow, RUNNING } from "../importacoes/labels";
@@ -70,7 +70,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
     requested === "catalogo" ? apiFetch<CatalogSyncStatus>("/platform/catalog-sync") : null,
     requested === "cadastros" ? apiFetch<SignupRow[]>("/platform/signups") : null,
     requested === "responsavel" ? apiFetch<TechnicalResponsibleData>("/platform/technical-responsible") : null,
-    requested === "catalogo" ? apiFetch<{ groups: RelinkGroup[]; runs: RelinkRun[] }>("/platform/catalog-sync/relinks") : null,
+    requested === "catalogo" ? apiFetch<{ groups: RelinkGroup[]; runs: RelinkRun[]; progress: RelinkProgress | null }>("/platform/catalog-sync/relinks") : null,
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/plataforma");
   if (!issuers.ok) redirectIfNeeded(issuers.error, "/plataforma");

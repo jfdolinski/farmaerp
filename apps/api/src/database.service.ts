@@ -41,7 +41,7 @@ export class DatabaseService implements OnModuleDestroy {
    */
   async withContext<T>(
     fn: (client: DbClient) => Promise<T>,
-    options: { userId?: string; worker?: string } = {},
+    options: { userId?: string; worker?: string; background?: boolean } = {},
   ): Promise<T> {
     const client = await this.pool.connect();
     let releaseError: Error | undefined;
@@ -92,7 +92,7 @@ export class DatabaseService implements OnModuleDestroy {
   }
 
   /** Comando que abre a transação já com o contexto da requisição (ou da rotina de fundo). */
-  private begin(options: { userId?: string; worker?: string }): string {
+  private begin(options: { userId?: string; worker?: string; background?: boolean }): string {
     const context = currentContext();
     // A rotina de fundo roda sem usuário: o contexto dela libera só as funções feitas para ela.
     const worker = options.worker ?? '';
@@ -103,8 +103,9 @@ export class DatabaseService implements OnModuleDestroy {
       worker,
       environment: process.env.APP_ENV ?? '',
       readOnly: context?.readOnly === true,
-      // Só as requisições têm limite de tempo por consulta; as rotinas de fundo demoram de propósito.
-      statementTimeoutMs: worker ? 0 : this.requestTimeoutMs,
+      // Só as requisições têm limite de tempo por consulta; as rotinas de fundo e o trabalho pedido por
+      // um usuário que segue em segundo plano ("background") demoram de propósito.
+      statementTimeoutMs: worker || options.background ? 0 : this.requestTimeoutMs,
     });
   }
 

@@ -8,7 +8,16 @@ import { dateColumn, numberColumn, textColumn } from "../shell/data-table-column
 import styles from "../terminais/page.module.css";
 import own from "./catalog-sync.module.css";
 import { type CatalogRelinkState, type CatalogSyncState, relinkCatalog, runCatalogSync } from "./actions";
-import { ALL_GROUPS, relinkConfirmText, type RelinkGroup, type RelinkRun, relinkSummary } from "./catalog-relink";
+import {
+  ALL_GROUPS,
+  relinkConfirmText,
+  relinkFailureText,
+  type RelinkGroup,
+  type RelinkProgress,
+  type RelinkRun,
+  relinkRunningText,
+  relinkSummary,
+} from "./catalog-relink";
 
 export interface CatalogSyncRun {
   id: string;
@@ -81,14 +90,15 @@ export function CatalogSyncPanel({
 }: {
   status: CatalogSyncStatus;
   userId: string;
-  relinks?: { groups: RelinkGroup[]; runs: RelinkRun[] } | null;
+  relinks?: { groups: RelinkGroup[]; runs: RelinkRun[]; progress: RelinkProgress | null } | null;
 }) {
   const [state, action, pending] = useActionState<CatalogSyncState>(runCatalogSync, {});
   const running = status.runs[0]?.status === "running";
+  const relinking = relinks?.progress?.running === true;
   const lastGood = status.runs.find((run) => run.status === "updated" || run.status === "unchanged");
   return (
     <>
-      {running && <AutoRefresh />}
+      {(running || relinking) && <AutoRefresh />}
       <section className={styles.card}>
         <h2>Ligação com o Catálogo</h2>
         {!status.configured ? (
@@ -138,7 +148,7 @@ export function CatalogSyncPanel({
         )}
         {status.configured && (
           <form action={action}>
-            <button type="submit" disabled={pending || running}>
+            <button type="submit" disabled={pending || running || relinking}>
               {running ? "Atualização em andamento..." : pending ? "Começando..." : "Atualizar agora"}
             </button>
           </form>
@@ -146,7 +156,7 @@ export function CatalogSyncPanel({
         {state.started && !running && <p className={styles.hint}>Atualização iniciada. A situação aparece abaixo.</p>}
         <ErrorNotice error={state.error} />
       </section>
-      {relinks && <CatalogRelinkCard groups={relinks.groups} runs={relinks.runs} running={running} />}
+      {relinks && <CatalogRelinkCard groups={relinks.groups} runs={relinks.runs} progress={relinks.progress} syncing={running} />}
       <section className={styles.card}>
         <h2>Últimas atualizações</h2>
         {status.runs.length === 0 ? (
@@ -172,8 +182,20 @@ export function CatalogSyncPanel({
  * Refazer vínculos: tira todos os vínculos com o Catálogo do cliente escolhido (ou de todos) e vincula de
  * novo pelo código de barras principal. Pergunta antes; mostra o resultado e as últimas vezes.
  */
-function CatalogRelinkCard({ groups, runs, running }: { groups: RelinkGroup[]; runs: RelinkRun[]; running: boolean }) {
+function CatalogRelinkCard({
+  groups,
+  runs,
+  progress,
+  syncing,
+}: {
+  groups: RelinkGroup[];
+  runs: RelinkRun[];
+  progress: RelinkProgress | null;
+  syncing: boolean;
+}) {
   const [state, action, pending] = useActionState<CatalogRelinkState, FormData>(relinkCatalog, {});
+  const relinking = progress?.running === true;
+  const failure = progress && !relinking ? relinkFailureText(progress) : "";
   return (
     <section className={styles.card}>
       <h2>Refazer vínculos</h2>
@@ -202,12 +224,18 @@ function CatalogRelinkCard({ groups, runs, running }: { groups: RelinkGroup[]; r
             ))}
           </select>
         </label>{" "}
-        <button type="submit" disabled={pending || running}>
-          {pending ? "Refazendo..." : "Refazer vínculos"}
+        <button type="submit" disabled={pending || syncing || relinking}>
+          {pending || relinking ? "Refazendo..." : "Refazer vínculos"}
         </button>
       </form>
-      {running && <p className={styles.hint}>Espere a atualização do Catálogo terminar.</p>}
-      {state.result && <p className={styles.hint}>{relinkSummary(state.result)}</p>}
+      {syncing && <p className={styles.hint}>Espere a atualização do Catálogo terminar.</p>}
+      {progress && relinking && <p className={styles.hint}>{relinkRunningText(progress)}</p>}
+      {progress && !relinking && progress.results.length > 0 && (
+        <p className={styles.hint}>
+          Último resultado ({when(progress.finishedAt ?? progress.startedAt)}): {relinkSummary(progress)}
+        </p>
+      )}
+      {failure && <p className={styles.warning}>{failure}</p>}
       <ErrorNotice error={state.error} />
       {runs.length > 0 && (
         <div className={styles.tableWrap}>

@@ -18,11 +18,14 @@ export interface RelinkRun {
   occurred_at: string;
 }
 
-export interface RelinkResult {
+/** Andamento na API: o que roda agora ou o último que terminou. */
+export interface RelinkProgress {
+  running: boolean;
+  startedAt: string;
+  finishedAt: string | null;
+  total: number;
+  failed: string[];
   results: { groupId: string; name: string; unlinked: number; relinked: number; withoutCatalog: number; hasKey: boolean }[];
-  unlinked: number;
-  relinked: number;
-  withoutCatalog: number;
 }
 
 /** Valor do seletor para todos os clientes. */
@@ -47,12 +50,27 @@ export function relinkConfirmText(groupId: string, groups: RelinkGroup[]): strin
   ].join("\n");
 }
 
+/** Enquanto refaz: quantos clientes já terminaram. */
+export function relinkRunningText(progress: RelinkProgress): string {
+  const done = progress.results.length + progress.failed.length;
+  const where = progress.total > 1 ? ` ${count(done)} de ${count(progress.total)} clientes prontos.` : "";
+  return `Refazendo os vínculos.${where} Pode sair desta tela: o trabalho continua.`;
+}
+
+/** Clientes que não deram certo; vazio quando todos deram. */
+export function relinkFailureText(progress: RelinkProgress): string {
+  return progress.failed.length > 0
+    ? `Não deu certo em: ${progress.failed.join(", ")}. Nada mudou nesses clientes. Tente de novo.`
+    : "";
+}
+
 /** Resumo depois de refazer. */
-export function relinkSummary(result: RelinkResult): string {
+export function relinkSummary(result: Pick<RelinkProgress, "results">): string {
+  const total = (key: "unlinked" | "relinked" | "withoutCatalog") => result.results.reduce((sum, row) => sum + row[key], 0);
   const base =
-    `${plural(result.unlinked, "vínculo retirado", "vínculos retirados")}, ` +
-    `${plural(result.relinked, "produto vinculado de novo", "produtos vinculados de novo")}, ` +
-    `${plural(result.withoutCatalog, "produto ficou sem Catálogo", "produtos ficaram sem Catálogo")}.`;
+    `${plural(total("unlinked"), "vínculo retirado", "vínculos retirados")}, ` +
+    `${plural(total("relinked"), "produto vinculado de novo", "produtos vinculados de novo")}, ` +
+    `${plural(total("withoutCatalog"), "produto ficou sem Catálogo", "produtos ficaram sem Catálogo")}.`;
   const withoutKey = result.results.filter((row) => !row.hasKey && row.unlinked > 0).map((row) => row.name);
   return withoutKey.length > 0
     ? `${base} Sem chave do Catálogo, nada foi vinculado de novo em: ${withoutKey.join(", ")}.`
