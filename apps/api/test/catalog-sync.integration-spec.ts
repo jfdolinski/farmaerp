@@ -47,6 +47,8 @@ describe('cópia do Catálogo externo contra o banco real', () => {
   // O que o Catálogo falso tem.
   let items: Json[] = [];
   let version = 1;
+  // Rota do código de barras fora do ar (vínculo na hora sem resposta).
+  let barcodeDown = false;
   let png: Buffer;
   let linkedProduct = '';
   const run = randomInt(1e6, 9e6);
@@ -93,6 +95,7 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     }
     const barcode = /^\/api\/v1\/barcodes\/(\d+)$/.exec(url.pathname)?.[1];
     if (barcode) {
+      if (barcodeDown) return { status: 503, body: { error: 'Fora do ar' } };
       const found = items.find((item) => (item.barcodes as Json[]).some((b) => b.code === barcode));
       if (found) return { status: 200, body: found };
       // Produto inativo lá: 404, e não é recriado.
@@ -511,15 +514,41 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     }
   });
 
-  it('vínculo automático: produto sem Catálogo é vinculado pelo código de barras principal, mesmo com a lista igual lá', async () => {
+  it('vínculo na hora: o cadastro consulta só o código principal e vincula, pelo código de barras e com o usuário', async () => {
     // Item que nunca foi buscado aqui, com o código do produto novo e mais um que não conta.
+    const [main, extra] = [gtin(), gtin()];
+    items = [...items, { id: run + 62, name: `Vinculado na hora ${run}`, manufacturer: 'Teuto', barcodes: [{ code: main }], images: [], pending: false, active: true },
+      { id: run + 63, name: `Segundo na hora ${run}`, barcodes: [{ code: extra }], images: [], pending: false, active: true }];
+    version += 1;
+    const before = requests.length;
+    const productId = ((await admin('post', '/admin/products').send({ displayName: `Na hora ${run}`, barcode: main }).expect(201)).body as Json).id as string;
+    expect((await admin('get', `/admin/products/${productId}`).expect(200)).body).toMatchObject({ catalog_name: `VINCULADO NA HORA ${run}` });
+    const history = (await admin('get', `/admin/products/${productId}/catalog-history`).expect(200)).body as Json[];
+    expect(history.find((event) => event.kind === 'linked')).toMatchObject({ source: 'barcode' });
+    expect(history.find((event) => event.kind === 'linked')?.user_name).not.toBeNull();
+    // Código que não é o principal: nem é consultado.
+    const other = ((await admin('post', '/admin/products').send({ displayName: `Segundo na hora ${run}`, barcode: gtin() }).expect(201)).body as Json).id as string;
+    await admin('post', `/admin/products/${other}/barcodes`).send({ code: extra }).expect(201);
+    expect(((await admin('get', `/admin/products/${other}`).expect(200)).body as Json).catalog_product_id).toBeNull();
+    expect(requests.slice(before).some((r) => r.path === `/api/v1/barcodes/${extra}`)).toBe(false);
+    expect(requests.slice(before).some((r) => r.path === `/api/v1/barcodes/${main}`)).toBe(true);
+  });
+
+  it('vínculo automático: Catálogo fora do ar no cadastro, o produto salva e a rotina vincula pelo código principal', async () => {
     const [main, extra] = [gtin(), gtin()];
     items = [...items, { id: run + 60, name: `Vinculado sozinho ${run}`, manufacturer: 'Teuto', barcodes: [{ code: main }], images: [], pending: false, active: true },
       { id: run + 61, name: `Só pelo segundo código ${run}`, barcodes: [{ code: extra }], images: [], pending: false, active: true }];
     version += 1;
     expect(await service.sync('manual')).toBe('updated');
     // Lista igual lá, mas o produto é novo aqui: a lista vem inteira de novo.
-    const productId = ((await admin('post', '/admin/products').send({ displayName: `Sem catálogo ${run}`, barcode: main }).expect(201)).body as Json).id as string;
+    barcodeDown = true;
+    let productId: string;
+    try {
+      productId = ((await admin('post', '/admin/products').send({ displayName: `Sem catálogo ${run}`, barcode: main }).expect(201)).body as Json).id as string;
+    } finally {
+      barcodeDown = false;
+    }
+    expect(((await admin('get', `/admin/products/${productId}`).expect(200)).body as Json).catalog_product_id).toBeNull();
     const other = ((await admin('post', '/admin/products').send({ displayName: `Segundo código ${run}`, barcode: gtin() }).expect(201)).body as Json).id as string;
     await admin('post', `/admin/products/${other}/barcodes`).send({ code: extra }).expect(201);
     const before = requests.length;

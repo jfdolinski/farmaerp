@@ -65,9 +65,10 @@ afterAll(closePools);
 
 describe('vínculo automático com o Catálogo', () => {
   it('vincula pelo código de barras principal, registra como automático e conta na rodada', async () => {
+    // Produto cadastrado antes de o item chegar aqui (com o item já guardado, o vínculo é na hora: 0307).
     const code = gtin();
-    const itemId = await item([code]);
     const productId = await product(a.admin, code);
+    const itemId = await item([code]);
     expect(await asWorker('SELECT * FROM app.catalog_link_codes()')).toContainEqual({ code, fresh: true });
     const { linked, runId } = await round();
     expect(linked).toBeGreaterThanOrEqual(1);
