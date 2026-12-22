@@ -7,7 +7,8 @@ import { DataTable, type DataTableColumn } from "../shell/data-table";
 import { dateColumn, numberColumn, textColumn } from "../shell/data-table-columns";
 import styles from "../terminais/page.module.css";
 import own from "./catalog-sync.module.css";
-import { type CatalogSyncState, runCatalogSync } from "./actions";
+import { type CatalogRelinkState, type CatalogSyncState, relinkCatalog, runCatalogSync } from "./actions";
+import { ALL_GROUPS, relinkConfirmText, type RelinkGroup, type RelinkRun, relinkSummary } from "./catalog-relink";
 
 export interface CatalogSyncRun {
   id: string;
@@ -73,7 +74,15 @@ const RUN_COLUMNS: DataTableColumn<CatalogSyncRun>[] = [
 ];
 
 /** Ligação direta com o Catálogo externo: números, últimas atualizações e "Atualizar agora". */
-export function CatalogSyncPanel({ status, userId }: { status: CatalogSyncStatus; userId: string }) {
+export function CatalogSyncPanel({
+  status,
+  userId,
+  relinks,
+}: {
+  status: CatalogSyncStatus;
+  userId: string;
+  relinks?: { groups: RelinkGroup[]; runs: RelinkRun[] } | null;
+}) {
   const [state, action, pending] = useActionState<CatalogSyncState>(runCatalogSync, {});
   const running = status.runs[0]?.status === "running";
   const lastGood = status.runs.find((run) => run.status === "updated" || run.status === "unchanged");
@@ -137,6 +146,7 @@ export function CatalogSyncPanel({ status, userId }: { status: CatalogSyncStatus
         {state.started && !running && <p className={styles.hint}>Atualização iniciada. A situação aparece abaixo.</p>}
         <ErrorNotice error={state.error} />
       </section>
+      {relinks && <CatalogRelinkCard groups={relinks.groups} runs={relinks.runs} running={running} />}
       <section className={styles.card}>
         <h2>Últimas atualizações</h2>
         {status.runs.length === 0 ? (
@@ -155,5 +165,78 @@ export function CatalogSyncPanel({ status, userId }: { status: CatalogSyncStatus
         )}
       </section>
     </>
+  );
+}
+
+/**
+ * Refazer vínculos: tira todos os vínculos com o Catálogo do cliente escolhido (ou de todos) e vincula de
+ * novo pelo código de barras principal. Pergunta antes; mostra o resultado e as últimas vezes.
+ */
+function CatalogRelinkCard({ groups, runs, running }: { groups: RelinkGroup[]; runs: RelinkRun[]; running: boolean }) {
+  const [state, action, pending] = useActionState<CatalogRelinkState, FormData>(relinkCatalog, {});
+  return (
+    <section className={styles.card}>
+      <h2>Refazer vínculos</h2>
+      <p className={styles.hint}>
+        Tira todos os vínculos com o Catálogo, inclusive os feitos à mão e os com dados próprios, e vincula de novo pela regra
+        de hoje: só pelo código de barras principal. O que não voltar fica sem Catálogo, para vincular à mão.
+      </p>
+      <form
+        action={action}
+        onSubmit={(event) => {
+          const groupId = String(new FormData(event.currentTarget).get("groupId") ?? "");
+          if (!groupId || !window.confirm(relinkConfirmText(groupId, groups))) event.preventDefault();
+        }}
+      >
+        <label>
+          Cliente
+          <select name="groupId" defaultValue="" required>
+            <option value="" disabled>
+              Escolha o cliente
+            </option>
+            <option value={ALL_GROUPS}>Todos os clientes</option>
+            {groups.map((group) => (
+              <option key={group.group_id} value={group.group_id}>
+                {group.name} ({group.linked.toLocaleString("pt-BR")} de {group.products.toLocaleString("pt-BR")} vinculados)
+              </option>
+            ))}
+          </select>
+        </label>{" "}
+        <button type="submit" disabled={pending || running}>
+          {pending ? "Refazendo..." : "Refazer vínculos"}
+        </button>
+      </form>
+      {running && <p className={styles.hint}>Espere a atualização do Catálogo terminar.</p>}
+      {state.result && <p className={styles.hint}>{relinkSummary(state.result)}</p>}
+      <ErrorNotice error={state.error} />
+      {runs.length > 0 && (
+        <div className={styles.tableWrap}>
+          <table>
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Cliente</th>
+                <th>Quem</th>
+                <th>Retirados</th>
+                <th>Vinculados de novo</th>
+                <th>Sem Catálogo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.id}>
+                  <td>{when(run.occurred_at)}</td>
+                  <td>{run.group_name}</td>
+                  <td>{run.user_name ?? "—"}</td>
+                  <td>{number(run.unlinked)}</td>
+                  <td>{number(run.relinked)}</td>
+                  <td>{number(run.without_catalog)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

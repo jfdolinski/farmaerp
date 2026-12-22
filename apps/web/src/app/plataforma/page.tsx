@@ -9,6 +9,7 @@ import styles from "../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { LoginImageForm } from "./login-image";
 import { CatalogSyncPanel, type CatalogSyncStatus } from "./catalog-sync";
+import type { RelinkGroup, RelinkRun } from "./catalog-relink";
 import { TechnicalResponsiblePanel, type TechnicalResponsibleData } from "./responsavel-tecnico";
 import { SignupList, type SignupRow } from "./cadastros";
 import { type ImportRow, RUNNING } from "../importacoes/labels";
@@ -60,7 +61,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
   const requested = typeof params.aba === "string" ? params.aba : "";
   // As buscas da aba pedida saem junto com as da tela, e não uma depois da outra. Os cadastros que
   // este administrador ainda não viu: abrir a aba marca como vistos, então nela a contagem não é pedida.
-  const [security, result, issuers, newSignups, loginImage, catalogSync, signups, responsible] = await Promise.all([
+  const [security, result, issuers, newSignups, loginImage, catalogSync, signups, responsible, relinks] = await Promise.all([
     apiFetch<{ exampleSecrets: string[] }>("/platform/security-status"),
     apiFetch<TenantRow[]>("/platform/tenants"),
     apiFetch<PendingIssuer[]>("/platform/import-issuers"),
@@ -69,6 +70,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
     requested === "catalogo" ? apiFetch<CatalogSyncStatus>("/platform/catalog-sync") : null,
     requested === "cadastros" ? apiFetch<SignupRow[]>("/platform/signups") : null,
     requested === "responsavel" ? apiFetch<TechnicalResponsibleData>("/platform/technical-responsible") : null,
+    requested === "catalogo" ? apiFetch<{ groups: RelinkGroup[]; runs: RelinkRun[] }>("/platform/catalog-sync/relinks") : null,
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/plataforma");
   if (!issuers.ok) redirectIfNeeded(issuers.error, "/plataforma");
@@ -226,7 +228,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
         )}
         {tab === "catalogo" && catalogSync && (
           catalogSync.ok ? (
-            <CatalogSyncPanel status={catalogSync.data} userId={user.userId} />
+            <CatalogSyncPanel status={catalogSync.data} userId={user.userId} relinks={relinks?.ok ? relinks.data : null} />
           ) : (
             <section className={styles.card}>
               <ErrorNotice error={catalogSync.error} />
