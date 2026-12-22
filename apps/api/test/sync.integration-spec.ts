@@ -383,6 +383,8 @@ describe('descida para o PDV contra o banco real', () => {
     expect(listed).toMatchObject({ payment_methods: ['pix'], fiscal_status: 'pending', alert_count: 0, item_count: 1 });
     const detail = (await asManager(`/sales/${saleId}`).expect(200)).body as Json;
     expect(detail).toMatchObject({ total: 25.8, items: [{ product_id: DIPIRONA, quantity: 2, central_price: 12.9 }], nfce: null });
+    // O produto tem tributação: nenhum item marcado (a regra é testada no banco).
+    expect(detail.tax_problems).toEqual([]);
 
     // NFC-e autorizada no caixa sobe depois da venda; a retaguarda mostra e baixa o XML.
     const fiscal = (await pullAll(null)).items.find((item: Json) => item.type === 'fiscal')?.data as Json;

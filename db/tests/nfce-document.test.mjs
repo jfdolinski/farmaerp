@@ -94,6 +94,29 @@ beforeAll(async () => {
 afterAll(closePools);
 
 describe('NFC-e do caixa na central', () => {
+  it('itens sem tributação da venda: só com a nota pendente, para quem vê a venda, e nunca por falta de regime', async () => {
+    const saleId = await newSale();
+    const problems = (user) => asUser(user, 'SELECT * FROM app.sale_tax_problems($1)', [saleId]);
+    const before = (await ownerPool.query('SELECT c.tax_regime, b.state FROM branch b JOIN company c ON c.id = b.company_id WHERE b.id = $1', [a.branch1.id])).rows[0];
+    const setup = async (regime, state) => {
+      await ownerPool.query('UPDATE company SET tax_regime = $2 WHERE id = $1', [a.company.id, regime]);
+      await ownerPool.query('UPDATE branch SET state = $2 WHERE id = $1', [a.branch1.id, state]);
+    };
+    try {
+      await setup(null, 'PR');
+      expect(await problems(a.admin)).toEqual([]);
+      await setup(1, 'PR');
+      expect(await problems(a.admin)).toEqual([{ line: 1, message: 'O produto não tem NCM.' }]);
+      expect(await problems(b.admin)).toEqual([]);
+      expect(await problems(a.oneBranchUser)).toEqual([]);
+      // Com a nota autorizada, não marca mais.
+      expect(await push(a.terminal1, 'nfce', nfce(saleId))).toMatchObject({ status: 'applied' });
+      expect(await problems(a.admin)).toEqual([]);
+    } finally {
+      await setup(before.tax_regime, before.state);
+    }
+  });
+
   it('autorizada: guarda a nota, a venda fica autorizada e a série anda', async () => {
     const saleId = await newSale();
     expect(await fiscalStatus(saleId)).toBe('pending');

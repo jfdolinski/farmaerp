@@ -6,7 +6,8 @@ import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { DESTINATION_LABELS, payoutText } from "../../devolucoes/labels";
-import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "../labels";
+import { alertText, brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "../labels";
+import { itemAlerts } from "../item-alerts";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { getError } from "@farmaerp/error-catalog";
 import { SaleAuditSection, type AuditEvent } from "./audit";
@@ -111,6 +112,8 @@ interface SaleDetail {
     return_code: string | null;
   }[];
   alerts: { kind: string; line: number | null; detail: Record<string, unknown> }[];
+  /** Itens sem tributação na central, enquanto a nota não saiu. */
+  tax_problems?: { line: number; message: string | null }[];
 }
 
 const quantityText = (value: number) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
@@ -164,9 +167,10 @@ async function SaleData({ params, searchParams, user }: { params: Params; search
     );
   }
   const sale = result.data;
+  const itemProblems = [...itemAlerts(sale, alertText).values()].some((alert) => alert.problems.length > 0);
   const tabs: TabItem[] = [
     { id: "resumo", label: "Resumo" },
-    { id: "itens", label: "Itens", count: sale.items.length },
+    { id: "itens", label: "Itens", count: sale.items.length, attention: itemProblems },
     { id: "pagamento", label: "Pagamento" },
     ...(sale.returns.length > 0 ? [{ id: "devolucoes", label: "Devoluções", count: sale.returns.length }] : []),
     { id: "auditoria", label: "Auditoria", attention: sale.alerts.length > 0 },
@@ -188,6 +192,7 @@ async function SaleData({ params, searchParams, user }: { params: Params; search
 
 function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
   const late = new Date(sale.received_at).getTime() - new Date(sale.sold_at).getTime() > 10 * 60 * 1000;
+  const alerts = itemAlerts(sale, alertText);
   return (
     <>
       {tab === "resumo" && (
@@ -298,12 +303,22 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               </thead>
               <tbody>
                 {sale.items.map((item) => (
-                  <tr key={item.id}>
+                  <tr key={item.id} className={alerts.get(item.line)?.problems.length ? styles.alertRow : undefined}>
                     <td>{item.line}</td>
                     <td>
                       <Link href={`/produtos/${item.product_id}`}>
                         {item.product_code} · {item.product_name}
                       </Link>
+                      {alerts.get(item.line)?.problems.map((problem, index) => (
+                        <small key={index} className={styles.alertText}>
+                          {problem}
+                        </small>
+                      ))}
+                      {alerts.get(item.line)?.fixed && (
+                        <small className={styles.hint}>
+                          A tributação já está certa na central. Peça ao caixa para reenviar a nota.
+                        </small>
+                      )}
                       {item.batches.length > 0 && (
                         <small className={styles.hint}>
                           Lotes:{" "}
