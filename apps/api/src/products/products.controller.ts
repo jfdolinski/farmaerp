@@ -697,6 +697,19 @@ export class ProductsController {
     return { status: 'ok' };
   }
 
+  /**
+   * Tela do produto sem Catálogo, depois da busca pelo código principal (que guarda o item achado):
+   * vincula agora, com as regras da rotina, ou devolve o motivo (app.catalog_link_open).
+   */
+  @Post('products/:id/catalog/link-now')
+  @HttpCode(200)
+  linkCatalogNow(@Param('id') id: string) {
+    const productId = requireUuid(id);
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.catalog_link_open($1) AS r', [productId])).rows[0].r,
+    );
+  }
+
   /** Atualizar pelo Catálogo todos os produtos vinculados do grupo (em segundo plano). */
   @Post('catalog/refresh-linked')
   @HttpCode(202)

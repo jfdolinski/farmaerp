@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { catalogLookupCodes } from "../catalog-lookup";
+import { catalogLinkReasonText, catalogLookupCodes, type CatalogLinkResult } from "../catalog-lookup";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../../app-header";
@@ -235,6 +236,14 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     ),
     tab === "auditoria" ? apiFetch<CatalogEvent[]>(`/admin/products/${productPath}/catalog-history`) : null,
   ]);
+  // Depois da busca pelo código principal (que guarda o item achado): vincula agora ou diz por que
+  // não. Não roda enquanto alguém escolhe um item à mão; se falhar, a tela segue sem o motivo.
+  const linkNow =
+    searching && !linkingId
+      ? await apiFetch<CatalogLinkResult>(`/admin/products/${productPath}/catalog/link-now`, { method: "POST" })
+      : null;
+  if (linkNow?.ok && linkNow.data.reason === "linked_now") redirect(path);
+  const linkReason = linkNow?.ok ? catalogLinkReasonText(linkNow.data) : null;
   // Preços da concorrência: sempre na hora, no Catálogo (nada fica guardado).
   const competitors =
     tab === "concorrencia" && canSeeCompetitors
@@ -345,6 +354,17 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   <p className={styles.warning}>
                     Sem Catálogo: fica sem tributação e sem poder ser vendido até ser vinculado.
                   </p>
+                  {linkReason && (
+                    <p className={styles.hint} role="status">
+                      {linkReason.text}
+                      {linkReason.product && (
+                        <>
+                          {" "}
+                          <Link href={`/produtos/${encodeURIComponent(linkReason.product.id)}`}>{linkReason.product.label}</Link>.
+                        </>
+                      )}
+                    </p>
+                  )}
                   {suggestions.map(({ code, row }) => (
                     <div key={row.id} className={search.found} role="status">
                       <span>
