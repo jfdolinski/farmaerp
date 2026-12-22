@@ -157,6 +157,15 @@ void main() {
       expect(find.byKey(const Key('invoice-document-identify')), findsNothing);
     });
 
+    testWidgets('o campo fica afastado do texto de cima: o rótulo não encosta nele', (tester) async {
+      await tester.runAsync(openSale);
+      controller.startPayment();
+      await show(tester, asking: true);
+      final question = tester.getRect(find.textContaining('PERGUNTE A ELE'));
+      final label = tester.getRect(find.descendant(of: find.byKey(const Key('invoice-document-field')), matching: find.text('CPF OU CNPJ')));
+      expect(label.top - question.bottom, greaterThanOrEqualTo(8));
+    });
+
     testWidgets('a pergunta fecha sozinha quando o cliente responde no tablet', (tester) async {
       await tester.runAsync(openSale);
       controller.startPayment();
