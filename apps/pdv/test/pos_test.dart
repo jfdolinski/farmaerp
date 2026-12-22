@@ -11,6 +11,8 @@ import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/shared_printer.dart';
+import 'package:farmaerp_pdv/ui/cart_watermark.dart';
+import 'package:farmaerp_pdv/ui/pdv_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -379,6 +381,95 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 900));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     }
+
+    Future<void> openShift(WidgetTester tester) async {
+      await tester.runAsync(() => controller.login('3', '2468'));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('opening-float')), '150,00');
+      await tester.tap(find.byKey(const Key('open-shift')));
+      await tester.pump();
+    }
+
+    Future<void> scan(WidgetTester tester, String code) async {
+      await tester.enterText(find.byKey(const Key('scan-field')), code);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+    }
+
+    int boxes(WidgetTester tester) =>
+        (tester.widget<CustomPaint>(find.byKey(const Key('cart-watermark'))).painter! as CartWatermarkPainter).boxes;
+
+    testWidgets('carrinho em marca d\'água: some com a venda vazia e ganha uma caixinha por item', (tester) async {
+      await pump(tester);
+      await openShift(tester);
+      expect(boxes(tester), 0);
+      await scan(tester, '7890000000017');
+      expect(boxes(tester), 1);
+      await scan(tester, '2');
+      expect(boxes(tester), 2);
+      // Mais uma unidade do mesmo item não é item novo.
+      await tester.tap(find.byKey(const Key('more-0')));
+      await tester.pump();
+      expect(boxes(tester), 2);
+      await tester.tap(find.byKey(const Key('remove-1')));
+      await tester.pump();
+      expect(boxes(tester), 1);
+      // Não atrapalha: o item atrás do carrinho continua clicável.
+      await tester.tap(find.byKey(const Key('remove-0')));
+      await tester.pump();
+      expect(controller.cart.isEmpty, isTrue);
+      expect(boxes(tester), 0);
+    });
+
+    testWidgets('card de fechamento: botões sem contorno, com sombra e 10 px entre eles', (tester) async {
+      await pump(tester);
+      await openShift(tester);
+      await scan(tester, '7890000000017');
+      Material materialOf(String key) =>
+          tester.widget<Material>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Material)).first);
+      final customer = materialOf('identify-customer');
+      expect((customer.shape! as RoundedRectangleBorder).side, BorderSide.none);
+      expect((customer.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(PdvShape.button));
+      // Sem cadastro de clientes o botão fica desligado: sem sombra e no fundo da tela.
+      expect(controller.customers, isNull);
+      expect(customer.elevation, 0);
+      expect(customer.color, PdvColors.paper);
+      final discardButton = materialOf('discard-cart');
+      expect((discardButton.shape! as RoundedRectangleBorder).side, BorderSide.none);
+      expect(discardButton.elevation, greaterThan(0));
+      expect(discardButton.color, PdvColors.surface);
+      // Pelo teclado, o foco continua com o contorno no tom do terminal.
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+      Focus.of(tester.element(find.descendant(of: find.byKey(const Key('discard-cart')), matching: find.byType(Icon)).first)).requestFocus();
+      await tester.pump();
+      expect((materialOf('discard-cart').shape! as RoundedRectangleBorder).side.width, PdvShape.focusWidth);
+      Focus.of(tester.element(find.descendant(of: find.byKey(const Key('discard-cart')), matching: find.byType(Icon)).first)).unfocus();
+      await tester.pump();
+      // Pagamento continua em destaque, com a sombra um pouco maior.
+      expect(materialOf('pay').elevation, greaterThan(discardButton.elevation));
+      final pay = tester.getRect(find.byKey(const Key('pay')));
+      final discard = tester.getRect(find.byKey(const Key('discard-cart')));
+      expect(discard.top - pay.bottom, closeTo(10, 0.5));
+      // Botões de fora do card continuam como eram.
+      final outside = find.byType(OutlinedButton).evaluate().where((e) =>
+          find.ancestor(of: find.byWidget(e.widget), matching: find.byType(Card)).evaluate().isEmpty);
+      for (final element in outside) {
+        final material = tester.widget<Material>(find.descendant(of: find.byWidget(element.widget), matching: find.byType(Material)).first);
+        expect((material.shape! as RoundedRectangleBorder).side, isNot(BorderSide.none));
+      }
+    });
+
+    testWidgets('janela estreita, com o carrinho e o card novos, não estoura', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 640));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await openShift(tester);
+      for (var i = 0; i < 6; i += 1) {
+        await scan(tester, i.isEven ? '7890000000017' : '2');
+      }
+      expect(tester.takeException(), isNull);
+      expect(boxes(tester), controller.cart.lines.length);
+    });
 
     testWidgets('entra, abre o caixa, vende com troco e imprime', (tester) async {
       await pump(tester);
