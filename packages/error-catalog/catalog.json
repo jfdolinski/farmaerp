@@ -521,7 +521,8 @@
       "branch_whatsapp_id_uuid_v7_check",
       "whatsapp_blocked_number_id_uuid_v7_check",
       "whatsapp_message_id_uuid_v7_check",
-      "branch_whatsapp_notice_id_uuid_v7_check"
+      "branch_whatsapp_notice_id_uuid_v7_check",
+      "catalog_relink_run_id_uuid_v7_check"
     ]
   },
   "FA107": {
