@@ -145,6 +145,12 @@ class CartLine {
   int get grossCents => lineGrossCents(unitPriceCents, quantityMilli);
   int get totalCents => grossCents - discountCents;
 
+  /// Vendedor do item (informação, não é alerta).
+  String? get sellerNote => sellerName == null ? null : 'Vendedor: $sellerName';
+
+  /// Alertas do item (promoção, estoque, liberações, controlado): a tela mostra em destaque.
+  List<String> get alerts => [for (final warning in warnings) if (warning != sellerNote) warning];
+
   /// Avisos do item, para a tela.
   List<String> get warnings => [
     if (pbm != null) 'PBM: ${formatCents(pbm!.pbmPriceCents)} por unidade (economia de ${formatCents(pbm!.discountCents)})',
@@ -158,7 +164,7 @@ class CartLine {
       'Sem estoque (saldo ${product.stockMilli < 0 ? '-' : ''}${formatMilli(product.stockMilli.abs())}): precisa de liberação'
     else if (product.stockMilli <= 0)
       'Sem estoque na cópia local',
-    if (sellerName != null) 'Vendedor: $sellerName',
+    ?sellerNote,
     if (release != null) 'Desconto liberado por ${release!.supervisorName}',
     if (product.controlledClass != null && controlled == null)
       'Controlado: falta a receita (pedida ao finalizar)'

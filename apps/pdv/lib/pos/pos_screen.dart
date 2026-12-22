@@ -10,6 +10,7 @@ import '../face/face_widgets.dart';
 import '../ui/caps.dart';
 import '../ui/cart_watermark.dart';
 import '../ui/glow_border.dart';
+import '../ui/line_detail.dart';
 import '../ui/login_backdrop.dart';
 import '../ui/login_image.dart';
 import '../ui/pdv_motion.dart';
@@ -1463,8 +1464,9 @@ class _ItemsPanel extends StatelessWidget {
                           ),
                         ],
                       ),
-                      subtitle: Text(
-                        [
+                      subtitle: LineDetail(
+                        key: Key('line-detail-$index'),
+                        parts: [
                           '${formatMilli(line.quantityMilli)} × ${formatCents(line.unitPriceCents)}',
                           if (line.controlled == null && line.batchNumber != null) 'lote ${line.batchNumber}',
                           if (line.manualDiscountCents > 0)
@@ -1475,8 +1477,9 @@ class _ItemsPanel extends StatelessWidget {
                                 : line.checkedMilli == 0
                                 ? 'a conferir'
                                 : 'conferido ${formatMilli(line.checkedMilli!)} de ${formatMilli(line.quantityMilli)}',
-                          ...line.warnings,
-                        ].join(' · '),
+                          ?line.sellerNote,
+                        ],
+                        alerts: line.alerts,
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
