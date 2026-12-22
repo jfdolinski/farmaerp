@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { deployApi, trigger } from './deploy-homologation.mjs';
+import { deploy as publish, trigger } from './deploy-homologation.mjs';
 import { outcomeOf } from './publish-with-retry.mjs';
-import { API_SOURCES, apiSourceId } from './source-id.mjs';
+import { API_SOURCES, WEB_SOURCES, apiSourceId, webSourceId } from './source-id.mjs';
 
 const fast = { timeoutMs: 50, everyMs: 1 };
 const log = () => {};
@@ -28,7 +28,7 @@ function server({ answers, live = 'velha', after = 'nova' }) {
   };
   return state;
 }
-const deploy = (s) => deployApi({ url: 'http://api', deployUrl: 'http://painel', expected: 'nova', request: s.request, log, timing: fast, checkTiming: fast });
+const deploy = (s) => publish({ name: 'API', url: 'http://api/health', deployUrl: 'http://painel', expected: 'nova', request: s.request, log, timing: fast, checkTiming: fast });
 
 test('conexão que não abre: insiste até acionar e confere a versão nova', async () => {
   const s = server({ answers: [networkError('UND_ERR_CONNECT_TIMEOUT'), networkError('ECONNREFUSED'), { ok: false, status: 502 }] });
@@ -79,12 +79,13 @@ test('envio da versão: repete sem resposta, para na recusa e aceita a já publi
 test('impressão digital: muda com o código, não com o que é gerado', () => {
   const root = mkdtempSync(join(tmpdir(), 'source-id-'));
   try {
-    for (const source of API_SOURCES) {
+    for (const source of [...API_SOURCES, ...WEB_SOURCES]) {
       const file = /\.json$/.test(source) ? source : `${source}/a.txt`;
       mkdirSync(join(root, dirname(file)), { recursive: true });
       writeFileSync(join(root, file), source);
     }
     const before = apiSourceId(root);
+    const webBefore = webSourceId(root);
     mkdirSync(join(root, 'apps/api/node_modules/x'), { recursive: true });
     writeFileSync(join(root, 'apps/api/node_modules/x/i.js'), '1');
     mkdirSync(join(root, 'apps/api/dist'));
@@ -92,6 +93,12 @@ test('impressão digital: muda com o código, não com o que é gerado', () => {
     assert.equal(apiSourceId(root), before);
     writeFileSync(join(root, 'db/migrations/9999.sql'), 'SELECT 1');
     assert.notEqual(apiSourceId(root), before);
+    // Mudança só no banco não republica a retaguarda; na tela, só ela.
+    assert.equal(webSourceId(root), webBefore);
+    const api = apiSourceId(root);
+    writeFileSync(join(root, 'apps/web/page.tsx'), '1');
+    assert.notEqual(webSourceId(root), webBefore);
+    assert.equal(apiSourceId(root), api);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

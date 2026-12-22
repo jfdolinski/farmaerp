@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { apiSourceId } from './deploy/source-id.mjs';
+import { apiSourceId, webSourceId } from './deploy/source-id.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'http://127.0.0.1:3101';
@@ -120,7 +120,9 @@ async function homologation() {
   check('a senha de exemplo do seed não vale em homologação', seedLogin.status === 401);
 
   // Retaguarda.
-  check('retaguarda responde à verificação de saúde', (await (await waitFor(`${WEB}/api/health`)).json()).status === 'ok');
+  const webHealth = await (await waitFor(`${WEB}/api/health`)).json();
+  check('retaguarda responde à verificação de saúde', webHealth.status === 'ok');
+  check('a retaguarda informa a versão que a publicação confere', webHealth.version === webSourceId(root), `${webHealth.version}`);
   check('retaguarda roda sem privilégios', compose(['exec', '-T', 'web', 'id', '-u'], { quiet: true }).stdout.trim() !== '0');
   const anonymous = await fetch(`${WEB}/terminais`, { redirect: 'manual' });
   check('sem sessão, a retaguarda leva ao login', anonymous.status === 307 && anonymous.headers.get('location').includes('/login'));

@@ -29,8 +29,12 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Imagem enxuta para o Docker, incluindo os pacotes do monorepo.
   output: "standalone",
-  // Data da construção, mostrada no rodapé do menu: diz qual versão está publicada.
-  env: { NEXT_PUBLIC_BUILD_TIME: new Date().toISOString() },
+  env: {
+    // Data da construção, mostrada no rodapé do menu: diz qual versão está publicada.
+    NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+    // Impressão digital do código da imagem, conferida pela publicação em /api/health.
+    SOURCE_ID: process.env.SOURCE_ID ?? "",
+  },
   outputFileTracingRoot: path.join(__dirname, "../../"),
 };
 
