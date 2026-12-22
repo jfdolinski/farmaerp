@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { catalogLookupCodes } from "../catalog-lookup";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../../app-header";
@@ -219,13 +220,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   const linkingId = typeof vincular === "string" ? vincular : "";
   const byBarcode = origem === "barcode";
   const searching = tab === "cadastro" && !product.catalog_product_id && canManage;
-  // Busca automática pelos códigos de barras do produto (os internos da loja não estão no Catálogo).
-  const codes = searching
-    ? product.barcodes
-        .filter((row) => !row.is_internal)
-        .map((row) => row.code)
-        .slice(0, 3)
-    : [];
+  // Busca automática só pelo código de barras principal (os outros nem são consultados).
+  const codes = searching ? catalogLookupCodes(product.barcodes) : [];
   // Só a busca enviada entra na auditoria; a volta da tela para confirmar o vínculo, não.
   const audited = linkingId ? "" : `&productId=${productPath}&kind=search`;
   const [catalog, lookups, catalogHistory] = await Promise.all([
@@ -361,7 +357,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                     </div>
                   ))}
                   {codes.length > 0 && suggestions.length === 0 && lookups.every((result) => result.ok) && (
-                    <p className={styles.hint}>Nenhum código de barras deste produto está no Catálogo.</p>
+                    <p className={styles.hint}>O código de barras principal deste produto não está no Catálogo.</p>
                   )}
                   {lookups.map((result, index) =>
                     result.ok ? null : <ErrorNotice key={codes[index]} error={result.error} />,

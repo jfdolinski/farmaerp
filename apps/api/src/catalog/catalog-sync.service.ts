@@ -505,6 +505,35 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   /**
+   * Vínculo na hora depois de salvar um produto (cadastro, clone ou troca do código principal): só
+   * pelo código de barras principal e só se a rotina diária vincularia o produto. Consulta o código
+   * no Catálogo (que guarda o item achado) e vincula. Espera no máximo [waitMs]; o que passar disso
+   * termina em segundo plano. Nunca falha: sem resposta, fica para a rotina diária.
+   */
+  async linkNow(productId: string, waitMs = 4000): Promise<void> {
+    const work = (async () => {
+      const code = await this.database.withContext(
+        async (db) => (await db.query<{ code: string | null }>('SELECT app.catalog_link_code($1) AS code', [productId])).rows[0]?.code ?? null,
+      );
+      if (!code) return;
+      try {
+        await this.search(code);
+      } catch {
+        // Catálogo fora do ar: tenta com o que já está guardado; o resto fica para a rotina diária.
+      }
+      await this.database.withContext((db) => db.query('SELECT app.catalog_link_product($1)', [productId]));
+    })().catch((error: unknown) =>
+      this.logger.pino.warn(
+        { context: 'CatalogSyncService', reason: error instanceof Error ? error.name : 'desconhecido' },
+        'Vínculo na hora com o Catálogo não concluído',
+      ),
+    );
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([work, new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+    clearTimeout(timer);
+  }
+
+  /**
    * Busca do cadastro direto no Catálogo, com a chave da filial principal de quem está cadastrando
    * (no contexto da requisição). Código de barras vai à rota do código (desconhecido lá vira cadastro
    * pendente); texto, à busca. Os itens achados são gravados para poder vincular e voltam as chaves,
