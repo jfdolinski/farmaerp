@@ -28,7 +28,7 @@ COPY db/seeds db/seeds
 COPY db/bootstrap/sql db/bootstrap/sql
 COPY packages/error-catalog packages/error-catalog
 COPY packages/fiscal-js packages/fiscal-js
-RUN node /source-id.mjs /src > /source-id
+RUN node /source-id.mjs api /src > /source-id
 
 FROM mirror.gcr.io/library/node:24.22.1-slim AS deps
 WORKDIR /app
