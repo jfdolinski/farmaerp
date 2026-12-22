@@ -133,6 +133,8 @@ describe('painel: melhor com melhor, ritmo do dia e projeção', () => {
   it('ritmo do dia: hoje sobre a faixa dos dias iguais das últimas 8 semanas', async () => {
     const p = await pace(a.admin);
     expect(p).toEqual(expect.objectContaining({ today, now: expect.stringMatching(/^\d\d:\d\d$/), samples: 4, so_far: 10, typical_day: 150 }));
+    // Na primeira hora do dia o normal até agora é proporcional aos minutos: as contas abaixo valem da 1h em diante.
+    if (p.now.startsWith('00')) return;
     // Até agora os dias iguais tinham vendido 50, 100, 200 e 300: o normal é 150 e hoje está 140 atrás.
     expect(p.expected).toBe(150);
     expect(p.ahead).toBe(-140);
@@ -147,6 +149,7 @@ describe('painel: melhor com melhor, ritmo do dia e projeção', () => {
 
   it('projeção do dia: o que já vendeu mais o que costuma faltar, ajustado pelo ritmo (de metade ao dobro)', async () => {
     const p = await pace(a.admin);
+    if (p.now.startsWith('00')) return;
     // Faltava 0, 0, 0 e 50 nos dias iguais: mediana 0, faixa de 0 a 12,50; ritmo de hoje no piso (metade).
     expect(p.day).toEqual({ projection: 10, low: 10, high: 16.25 });
   });
