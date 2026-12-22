@@ -1,6 +1,7 @@
-// Impressão digital do código que vai na imagem da API: a mesma conta aqui no CI e dentro do
-// Dockerfile. A API devolve a dela no /health, e a publicação só termina quando as duas batem.
-//   node scripts/deploy/source-id.mjs [pasta raiz]
+// Impressão digital do código que vai na imagem da API ou da retaguarda: a mesma conta aqui no CI e
+// dentro do Dockerfile. Cada uma devolve a sua na verificação de saúde, e a publicação só termina
+// quando as duas batem.
+//   node scripts/deploy/source-id.mjs <api|web> [pasta raiz]
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,6 +22,17 @@ export const API_SOURCES = [
   'packages/fiscal-js',
 ];
 
+/** O mesmo para o Dockerfile da retaguarda. */
+export const WEB_SOURCES = [
+  'package.json',
+  'package-lock.json',
+  'apps/api/package.json',
+  'apps/web',
+  'db/package.json',
+  'packages/error-catalog',
+  'packages/fiscal-js/package.json',
+];
+
 // Fora da conta: o que é gerado na máquina e o que o .dockerignore deixa de fora.
 const SKIPPED = new Set(['node_modules', 'coverage', '.next', '.env']);
 const isBuilt = (path) => path === 'apps/api/dist' || path === 'packages/error-catalog/dist' || path.endsWith('.tsbuildinfo');
@@ -32,14 +44,19 @@ function filesOf(root, path) {
     .flatMap((name) => filesOf(root, `${path}/${name}`));
 }
 
-export function apiSourceId(root) {
+function sourceId(root, sources) {
   const hash = createHash('sha256');
-  for (const path of API_SOURCES.flatMap((source) => filesOf(root, source)).sort()) {
+  for (const path of sources.flatMap((source) => filesOf(root, source)).sort()) {
     hash.update(`${path}\0`).update(readFileSync(join(root, path))).update('\0');
   }
   return hash.digest('hex').slice(0, 16);
 }
 
+export const apiSourceId = (root) => sourceId(root, API_SOURCES);
+export const webSourceId = (root) => sourceId(root, WEB_SOURCES);
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(apiSourceId(process.argv[2] ?? resolve(fileURLToPath(import.meta.url), '../../..')));
+  const of = { api: apiSourceId, web: webSourceId }[process.argv[2]];
+  if (!of) throw new Error('Uso: source-id.mjs <api|web> [pasta raiz]');
+  console.log(of(process.argv[3] ?? resolve(fileURLToPath(import.meta.url), '../../..')));
 }

@@ -1,5 +1,17 @@
 # Construir a partir da raiz do repositório: a retaguarda usa packages/.
 #   docker build -f apps/web/Dockerfile .
+# Impressão digital do código desta imagem: a retaguarda devolve em /api/health e a publicação confere.
+FROM mirror.gcr.io/library/node:24.22.1-slim AS source
+WORKDIR /src
+COPY scripts/deploy/source-id.mjs /source-id.mjs
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web apps/web
+COPY db/package.json db/
+COPY packages/error-catalog packages/error-catalog
+COPY packages/fiscal-js/package.json packages/fiscal-js/
+RUN node /source-id.mjs web /src > /source-id
+
 FROM mirror.gcr.io/library/node:24.22.1-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -12,7 +24,8 @@ RUN npm ci --no-audit --no-fund
 COPY apps/web apps/web
 COPY packages/error-catalog packages/error-catalog
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN mkdir -p apps/web/public && npm run build -w apps/web
+COPY --from=source /source-id /source-id
+RUN mkdir -p apps/web/public && SOURCE_ID="$(cat /source-id)" npm run build -w apps/web
 
 FROM mirror.gcr.io/library/node:24.22.1-slim
 ENV NODE_ENV=production

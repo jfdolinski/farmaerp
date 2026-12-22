@@ -197,21 +197,53 @@ jobs:
             fi
           done
 
-  # Publica a homologação só depois de todas as verificações, e só a partir da main.
-  # Só a API é obrigatória: sem o segredo da retaguarda, ela continua sendo publicada à mão no
-  # EasyPanel depois de conferir que a API subiu. Com os dois segredos, os dois saem juntos.
-  deploy-homologation:
-    name: Publica a homologação
+  # Monta a retaguarda aqui, e não no servidor que atende o sistema: a montagem usa muita memória. O
+  # EasyPanel só baixa a imagem pronta. O número da versão também vira etiqueta, para poder voltar.
+  web-image:
+    name: Imagem da retaguarda
     needs: ci-ok
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/jfdolinski/farmaerp-web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Monta e envia
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          version=$(node scripts/deploy/source-id.mjs web)
+          docker build -f apps/web/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE:$version" -t "$IMAGE:homologation" .
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for tag in "$version" homologation; do
+            docker push "$IMAGE:$tag" || { sleep 20; docker push "$IMAGE:$tag"; }
+          done
+
+  # Publica a homologação só depois de todas as verificações, e só a partir da main.
+  # Primeiro a API; com ela no ar, a retaguarda. Sem o segredo da retaguarda, só a API sai sozinha.
+  deploy-homologation:
+    name: Publica a homologação
+    needs: [ci-ok, web-image]
+    # A imagem da retaguarda que falhou não segura a API.
+    if: ${{ !cancelled() && needs.ci-ok.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       result: ${{ steps.deploy.outcome }}
     env:
       DEPLOY_API: ${{ secrets.EASYPANEL_DEPLOY_HOM_API }}
       DEPLOY_WEB: ${{ secrets.EASYPANEL_DEPLOY_HOM_WEB }}
       API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
+      WEB_URL: https://farmaerp-hom-web.b6nhiy.easypanel.host
+      WEB_IMAGE: ${{ needs.web-image.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Insiste quando o servidor não atende e só termina com a versão nova no ar.
@@ -223,14 +255,16 @@ jobs:
   # O servidor não atendeu a primeira máquina do GitHub: tenta de outra, com outro endereço de rede.
   deploy-homologation-retry:
     name: Publica a homologação (segunda tentativa)
-    needs: deploy-homologation
-    if: needs.deploy-homologation.outputs.result == 'failure'
+    needs: [deploy-homologation, web-image]
+    if: ${{ !cancelled() && needs.deploy-homologation.outputs.result == 'failure' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DEPLOY_API: ${{ secrets.EASYPANEL_DEPLOY_HOM_API }}
       DEPLOY_WEB: ${{ secrets.EASYPANEL_DEPLOY_HOM_WEB }}
       API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
+      WEB_URL: https://farmaerp-hom-web.b6nhiy.easypanel.host
+      WEB_IMAGE: ${{ needs.web-image.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Aciona o EasyPanel e confere a versão no ar

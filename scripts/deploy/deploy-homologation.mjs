@@ -2,10 +2,11 @@
 // termina quando a versão nova responde. Variáveis (segredos do GitHub, nunca aparecem no log):
 //   DEPLOY_API, DEPLOY_WEB  endereços que acionam a publicação
 //   API_URL, WEB_URL        endereços públicos da homologação
+//   WEB_IMAGE               resultado da montagem da imagem da retaguarda (sem 'success', ela não é publicada)
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notSent, reasonOf, until } from './retry.mjs';
-import { apiSourceId } from './source-id.mjs';
+import { apiSourceId, webSourceId } from './source-id.mjs';
 
 const MINUTE = 60_000;
 
@@ -32,35 +33,37 @@ export async function trigger(name, url, { request = fetch, log = console.log, t
 /** Versão que está no ar (undefined: sem resposta agora). */
 async function liveVersion(url, request) {
   try {
-    const response = await request(`${url}/health`, { signal: AbortSignal.timeout(10_000) });
+    const response = await request(url, { signal: AbortSignal.timeout(10_000) });
     return response.ok ? ((await response.json()).version ?? null) : undefined;
   } catch {
     return undefined;
   }
 }
 
-export async function deployApi({ url, deployUrl, expected, request = fetch, log = console.log, timing = {}, checkTiming = {} }) {
+/** Publica [name] e confere a versão em [url] (a verificação de saúde). */
+export async function deploy({ name, url, deployUrl, expected, request = fetch, log = console.log, timing = {}, checkTiming = {} }) {
   if ((await liveVersion(url, request)) === expected) {
-    log('API: nada mudou nela, a versão no ar já é esta.');
+    log(`${name}: nada mudou, a versão no ar já é esta.`);
     return true;
   }
-  const sent = await trigger('API', deployUrl, { request, log, timing });
+  const sent = await trigger(name, deployUrl, { request, log, timing });
   if (sent === 'refused' || sent === 'unreachable') return false;
   const ok = await until(async () => ((await liveVersion(url, request)) === expected ? true : undefined), {
     timeoutMs: 8 * MINUTE, everyMs: 10_000, ...checkTiming,
   });
-  log(ok ? 'API: versão nova no ar.' : 'API: a versão nova não subiu no prazo. Veja o Deployment History no EasyPanel.');
+  log(ok ? `${name}: versão nova no ar.` : `${name}: a versão nova não subiu no prazo. Veja o Deployment History no EasyPanel.`);
   return ok === true;
 }
 
 async function main() {
-  const { DEPLOY_API, DEPLOY_WEB, API_URL } = process.env;
+  const { DEPLOY_API, DEPLOY_WEB, API_URL, WEB_URL, WEB_IMAGE } = process.env;
   if (!DEPLOY_API) {
     console.log('::notice::Homologação ainda não configurada: publicação ignorada.');
     return;
   }
-  const expected = apiSourceId(resolve(fileURLToPath(import.meta.url), '../../..'));
-  if (!(await deployApi({ url: API_URL, deployUrl: DEPLOY_API, expected }))) {
+  const root = resolve(fileURLToPath(import.meta.url), '../../..');
+  // A API primeiro: a retaguarda nova pode precisar dela. Se não subir, a retaguarda fica como está.
+  if (!(await deploy({ name: 'API', url: `${API_URL}/health`, deployUrl: DEPLOY_API, expected: apiSourceId(root) }))) {
     process.exitCode = 1;
     return;
   }
@@ -68,9 +71,11 @@ async function main() {
     console.log('::notice::Retaguarda sem publicação automática: publique à mão no EasyPanel.');
     return;
   }
-  const sent = await trigger('Retaguarda', DEPLOY_WEB);
-  if (sent !== 'sent') process.exitCode = 1;
-  else console.log('::notice::Retaguarda da homologação acionada no EasyPanel.');
+  if (WEB_IMAGE !== 'success') {
+    console.log('::warning::A imagem da retaguarda não ficou pronta: ela continua na versão anterior.');
+    return;
+  }
+  if (!(await deploy({ name: 'Retaguarda', url: `${WEB_URL}/api/health`, deployUrl: DEPLOY_WEB, expected: webSourceId(root) }))) process.exitCode = 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

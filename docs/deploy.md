@@ -120,7 +120,15 @@ A **API** é publicada pelo CI depois do `ci-ok` no `main` (`scripts/deploy/depl
 - só termina quando o `/health` mostra a versão nova (campo `version`, a impressão digital do código da imagem);
 - se nada mudou na API, não publica de novo.
 
-A **retaguarda** continua manual, com **Implantar** no painel, enquanto o segredo `EASYPANEL_DEPLOY_HOM_WEB` não existir.
+A **retaguarda** é montada no GitHub (job "Imagem da retaguarda") e guardada em `ghcr.io/jfdolinski/farmaerp-web:homologation`; o servidor só baixa a imagem pronta. Montar no servidor usa muita memória e já derrubou a homologação (22/12/2026). Com o segredo `EASYPANEL_DEPLOY_HOM_WEB`, ela sai sozinha depois da API, com a mesma conferência de versão, em `/api/health`.
+
+Para ligar (uma vez só):
+
+1. **Imagem pública:** no GitHub, perfil › **Packages** › `farmaerp-web` › **Package settings** › **Change visibility** › **Public**. O código já é público e a imagem não leva segredo nenhum. Um pacote público não volta a ser privado.
+2. **Origem no EasyPanel:** serviço `web` › **Source** (Origem) › **Docker Image** (Imagem Docker), imagem `ghcr.io/jfdolinski/farmaerp-web:homologation`, sem usuário nem senha. Salve e clique em **Deploy** (Implantar). Variáveis, domínio e segurança não mudam.
+3. **Publicação automática:** no serviço `web` › **Deployments**, copie a **Deployment Trigger URL**. No GitHub, repositório › **Settings** › **Secrets and variables** › **Actions** › **New repository secret**, com o nome `EASYPANEL_DEPLOY_HOM_WEB`. A URL contém um token: não a mande por chat.
+
+Para voltar uma versão, troque `homologation` pela etiqueta da versão desejada (as etiquetas ficam na página do pacote) e clique em **Deploy**. Para desfazer tudo, volte a origem para o GitHub.
 
 A URL contém um token, então trate-a como senha.
 
