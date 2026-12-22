@@ -175,7 +175,7 @@ void main() {
     await open(tester, database, controller, soro);
     expect(figure(tester, 'product-info-cost'), contains('SEM CUSTO'));
     expect(figure(tester, 'product-info-offer'), contains('SEM OFERTA'));
-    expect(find.descendant(of: find.byKey(const Key('product-info-batches')), matching: findText('Nenhum lote na cópia local.')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('product-info-batches')), matching: findText('Nenhum lote na loja.')), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
     database.close();
   });

@@ -163,7 +163,7 @@ class CartLine {
     else if (needsStockRelease)
       'Sem estoque (saldo ${product.stockMilli < 0 ? '-' : ''}${formatMilli(product.stockMilli.abs())}): precisa de liberação'
     else if (product.stockMilli <= 0)
-      'Sem estoque na cópia local',
+      'Sem estoque na loja',
     ?sellerNote,
     if (release != null) 'Desconto liberado por ${release!.supervisorName}',
     if (product.controlledClass != null && controlled == null)
