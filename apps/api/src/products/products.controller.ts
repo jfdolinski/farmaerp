@@ -179,6 +179,18 @@ export class ProductsController {
     });
   }
 
+  /** Depois de salvar: vínculo na hora pelo código principal (nunca falha o salvamento). */
+  private async linkNow(productId: string) {
+    await this.catalogSync.linkNow(productId).catch(() => undefined);
+  }
+
+  private async linkByBarcode(barcodeId: string) {
+    const productId = await this.database
+      .withContext(async (client) => (await client.query<{ product_id: string }>('SELECT product_id FROM v_product_barcode WHERE id = $1', [barcodeId])).rows[0]?.product_id)
+      .catch(() => undefined);
+    if (productId) await this.linkNow(productId);
+  }
+
   private create(sql: string, params: unknown[]) {
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ id: string }>(sql, params);
@@ -513,6 +525,8 @@ export class ProductsController {
     ]);
     // Vinculado ao Catálogo: a tributação e as imagens vêm já, sem esperar a volta da rotina.
     if (data.catalogProductId) this.catalogSync.taxesSoon();
+    // Sem vínculo: tenta na hora pelo código de barras principal.
+    else await this.linkNow(created.id);
     return created;
   }
 
@@ -530,13 +544,15 @@ export class ProductsController {
       barcode,
       barcodeIsInternal: barcode ? optionalBoolean(body, 'barcodeIsInternal') : null,
     };
-    return this.database.withContext(async (client) => {
+    const cloned = await this.database.withContext(async (client) => {
       const { rows } = await client.query<{ r: Record<string, unknown> }>('SELECT app.clone_product($1, $2::jsonb) AS r', [
         productId,
         JSON.stringify(data),
       ]);
       return rows[0].r;
     });
+    if (typeof cloned.id === 'string') await this.linkNow(cloned.id);
+    return cloned;
   }
 
   @Patch('products/:id')
@@ -564,7 +580,7 @@ export class ProductsController {
   }
 
   @Post('products/:id/barcodes')
-  addBarcode(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+  async addBarcode(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const productId = requireUuid(id);
     const body = asBody(rawBody);
     const data = {
@@ -572,26 +588,33 @@ export class ProductsController {
       code: requireText(body, 'code', 30),
       isInternal: optionalBoolean(body, 'isInternal'),
     };
-    return this.create('SELECT app.add_barcode($1, $2::jsonb) AS id', [
+    const created = await this.create('SELECT app.add_barcode($1, $2::jsonb) AS id', [
       productId,
       JSON.stringify(data),
     ]);
+    await this.linkNow(productId);
+    return created;
   }
 
   @Patch('barcodes/:id')
-  updateBarcode(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+  async updateBarcode(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const barcodeId = requireUuid(id);
     const data = barcodeOptions(asBody(rawBody));
-    return this.call('SELECT app.update_barcode($1, $2::jsonb)', [
+    const result = await this.call('SELECT app.update_barcode($1, $2::jsonb)', [
       barcodeId,
       JSON.stringify(data),
     ]);
+    await this.linkByBarcode(barcodeId);
+    return result;
   }
 
   @Post('barcodes/:id/primary')
   @HttpCode(200)
-  setPrimary(@Param('id') id: string) {
-    return this.call('SELECT app.set_primary_barcode($1)', [requireUuid(id)]);
+  async setPrimary(@Param('id') id: string) {
+    const barcodeId = requireUuid(id);
+    const result = await this.call('SELECT app.set_primary_barcode($1)', [barcodeId]);
+    await this.linkByBarcode(barcodeId);
+    return result;
   }
 
   @Post('barcodes/:id/remove')
