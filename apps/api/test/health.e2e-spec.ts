@@ -49,7 +49,7 @@ describe('GET /health', () => {
     return request(app.getHttpServer())
       .get('/health')
       .expect(200)
-      .expect({ status: 'ok', database: 'up' });
+      .expect({ status: 'ok', database: 'up', version: null });
   });
 
   it('responde 503 com o catálogo, sem detalhe técnico', async () => {
