@@ -581,11 +581,20 @@ describe('cópia do Catálogo externo contra o banco real', () => {
     }
     const listed = (await admin('get', '/platform/catalog-sync/relinks').expect(200)).body as Json;
     expect(listed.groups.some((g: Json) => g.group_id === groupId)).toBe(true);
-    const result = (await admin('post', '/platform/catalog-sync/relink').send({ groupId }).expect(200)).body as Json;
-    expect(result).toMatchObject({ unlinked: 0, relinked: 0, withoutCatalog: 0 });
-    expect(result.results).toEqual([expect.objectContaining({ groupId, unlinked: 0, relinked: 0, withoutCatalog: 0 })]);
+    expect(codeOf(await admin('post', '/platform/catalog-sync/relink').send({ groupId: '01900000-0000-7000-8000-000000000000' }).expect(404))).toBe('FA006');
+    // Responde na hora e segue em segundo plano; a tela lê o andamento.
+    const catalog = service;
+    expect((await admin('post', '/platform/catalog-sync/relink').send({ groupId }).expect(202)).body).toEqual({ started: true });
+    await catalog.lastRelink;
     const after = (await admin('get', '/platform/catalog-sync/relinks').expect(200)).body as Json;
     expect(after.runs[0]).toMatchObject({ group_name: `REFAZER ${run}`, unlinked: 0 });
+    expect(after.progress).toMatchObject({ running: false, total: 1, failed: [] });
+    expect(after.progress.results).toEqual([expect.objectContaining({ groupId, unlinked: 0, relinked: 0, withoutCatalog: 0 })]);
+    // Um cliente que falha não para os outros.
+    expect(catalog.relinkInBackground([{ id: '01900000-0000-7000-8000-000000000000', name: 'SEM CLIENTE' }])).toBe(true);
+    expect(catalog.relinkInBackground([])).toBe(false);
+    await catalog.lastRelink;
+    expect(catalog.relinkProgress).toMatchObject({ running: false, failed: ['SEM CLIENTE'], results: [] });
   });
 
   it('"Atualizar agora" começa a verificação e responde na hora', async () => {

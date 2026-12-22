@@ -3,7 +3,6 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { RelinkResult } from "./catalog-relink";
 
 export interface TenantState {
   error?: ApiError;
@@ -143,19 +142,18 @@ export async function runCatalogSync(): Promise<CatalogSyncState> {
 
 export interface CatalogRelinkState {
   error?: ApiError;
-  result?: RelinkResult;
 }
 
-/** Refazer vínculos com o Catálogo de um cliente ou de todos ("all"). A tela pergunta antes. */
+/** Refazer vínculos com o Catálogo de um cliente ou de todos ("all"), em segundo plano. A tela pergunta antes e acompanha. */
 export async function relinkCatalog(_previous: CatalogRelinkState, form: FormData): Promise<CatalogRelinkState> {
-  const result = await apiFetch<RelinkResult>("/platform/catalog-sync/relink", { method: "POST", body: { groupId: text(form, "groupId") } });
+  const result = await apiFetch<{ started: boolean }>("/platform/catalog-sync/relink", { method: "POST", body: { groupId: text(form, "groupId") } });
   if (!result.ok) {
     if (result.error.code === "FA402") redirect("/login?next=/plataforma%3Faba%3Dcatalogo&expired=1");
     if (result.error.code === "FA403") redirect("/trocar-senha");
     return { error: result.error };
   }
   refresh();
-  return { result: result.data };
+  return {};
 }
 
 export interface TechnicalResponsibleState {

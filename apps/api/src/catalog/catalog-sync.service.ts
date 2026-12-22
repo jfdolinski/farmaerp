@@ -20,6 +20,27 @@ const REQUESTS_ONE_BY_ONE = 30;
 
 type SyncResult = 'busy' | 'unchanged' | 'updated' | 'failed' | 'no_key';
 type FiscalTable = 'ncm' | 'nbs';
+
+/** Resultado de refazer os vínculos de um cliente (app.catalog_relink). */
+export interface RelinkGroupResult {
+  groupId: string;
+  name: string;
+  unlinked: number;
+  relinked: number;
+  withoutCatalog: number;
+  hasKey: boolean;
+}
+
+/** Andamento de "Refazer vínculos": o que roda agora ou o último que terminou desde que a API subiu. */
+export interface RelinkProgress {
+  running: boolean;
+  startedAt: string;
+  finishedAt: string | null;
+  total: number;
+  /** Clientes que não deram certo (nada mudou neles). */
+  failed: string[];
+  results: RelinkGroupResult[];
+}
 export type FiscalTableResult = 'busy' | 'updated' | 'failed' | 'no_key';
 
 interface RefreshRequest {
@@ -705,6 +726,42 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
         this.logger.pino.warn({ context: 'CatalogSyncService', err: error }, 'Atualização em lote do Catálogo falhou');
       }
     })();
+  }
+
+  /** Andamento de "Refazer vínculos" (nulo: nenhum desde que a API subiu). */
+  relinkProgress: RelinkProgress | null = null;
+
+  /** Último "Refazer vínculos" começado (para os testes esperarem). */
+  lastRelink: Promise<void> = Promise.resolve();
+
+  /**
+   * Refaz os vínculos de cada cliente em segundo plano, um por vez e cada um na sua transação, com o
+   * usuário da requisição. Um cliente que falha fica como estava e não para os outros. Devolve false
+   * quando já há um em andamento.
+   */
+  relinkInBackground(groups: { id: string; name: string }[]): boolean {
+    if (this.relinkProgress?.running) return false;
+    const progress: RelinkProgress = {
+      running: true, startedAt: new Date().toISOString(), finishedAt: null, total: groups.length, failed: [], results: [],
+    };
+    this.relinkProgress = progress;
+    this.lastRelink = (async () => {
+      for (const group of groups) {
+        try {
+          const result = await this.database.withContext(
+            async (db) => (await db.query<{ r: RelinkGroupResult }>('SELECT app.catalog_relink($1) AS r', [group.id])).rows[0].r,
+            { background: true },
+          );
+          progress.results.push(result);
+        } catch (error) {
+          progress.failed.push(group.name);
+          this.logger.pino.error({ context: 'CatalogSyncService', err: error, groupId: group.id }, 'Refazer vínculos com o Catálogo falhou');
+        }
+      }
+      progress.finishedAt = new Date().toISOString();
+      progress.running = false;
+    })();
+    return true;
   }
 
   /** "Atualizar agora" das tabelas fiscais (Fiscal): baixa em segundo plano. */
