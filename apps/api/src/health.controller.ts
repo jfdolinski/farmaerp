@@ -9,12 +9,13 @@ export class HealthController {
   ) {}
 
   @Get()
-  async check(): Promise<{ status: string; database: string }> {
+  async check(): Promise<{ status: string; database: string; version: string | null }> {
     try {
       await this.database.ping();
     } catch (cause) {
       throw new AppError('FA001', { cause });
     }
-    return { status: 'ok', database: 'up' };
+    // Impressão digital do código da imagem: a publicação confere se a versão nova está no ar.
+    return { status: 'ok', database: 'up', version: process.env.SOURCE_ID || null };
   }
 }

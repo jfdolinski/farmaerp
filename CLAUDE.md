@@ -53,6 +53,7 @@ Documento de referência obrigatório: docs/base.md. Siga-o em todas as decisõe
 - Implementar uma etapa do docs/base.md por vez, na ordem.
 - Antes de codar, apresentar o plano e aguardar aprovação.
 - Escrever testes para triggers, procedures e sincronização.
+- Rotina que mexe em muitos registros entra em db/tests/volume.test.mjs (milhares de produtos, cadastros sujos) antes de publicar.
 - Ao terminar uma etapa, resumir o que foi feito e o que ficou pendente.
 - Idioma: código e nomes de tabela em inglês; comentários, documentação e mensagens ao usuário em português.
 - Ambiente de desenvolvimento: Windows 11, PowerShell.

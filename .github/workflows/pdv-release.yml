@@ -1,8 +1,9 @@
 # Versão do PDV para Windows: gera o instalador, assina e publica na homologação (só para os
 # terminais de teste; a liberação para a rede é em /plataforma/versoes).
 #
-# Roda sozinho quando uma mudança em apps/pdv chega à main: a versão é a seguinte à última tag
-# pdv-v*, e a tag nova é criada aqui mesmo. Ninguém precisa criar tag à mão. Uma tag pdv-v1.2.3
+# Roda sozinho uma vez por dia, de madrugada, se algo do PDV mudou na main desde a última versão: os
+# ajustes do dia saem juntos numa versão só. A versão é a seguinte à última tag pdv-v*, e a tag nova é
+# criada aqui mesmo. Correção urgente: "Run workflow" com "publicar" marcado, sem esperar. Ninguém precisa criar tag à mão. Uma tag pdv-v1.2.3
 # criada à mão continua valendo (para escolher o número ou republicar um commit).
 # Também roda à mão (workflow_dispatch): só para gerar o instalador com o número informado, ou, com
 # "publicar" marcado, para publicar a versão seguinte do jeito automático. Não roda em PR: a máquina
@@ -12,8 +13,9 @@ name: Versão do PDV
 on:
   push:
     tags: ['pdv-v*']
-    branches: [main]
-    paths: ['apps/pdv/**', 'packages/customer_display/**', 'packages/print_share/**']
+  schedule:
+    # 4h17 em Brasília (fora da hora cheia, quando o GitHub atrasa mais).
+    - cron: '17 7 * * *'
   workflow_dispatch:
     inputs:
       version:
@@ -33,10 +35,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Na rotina do dia, só segue se o PDV mudou desde a última versão. Os outros jeitos seguem sempre.
+  pending:
+    name: O que mudou
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.changes.outputs.go }}
+      notes: ${{ steps.changes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          paths=(apps/pdv packages/customer_display packages/print_share)
+          last=$(git tag --list 'pdv-v*' --merged HEAD --sort=-v:refname | grep -E '^pdv-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' | sed -n 1p)
+          go=true
+          if [ "$EVENT" = schedule ] && [ -n "$last" ] && git diff --quiet "$last" HEAD -- "${paths[@]}"; then
+            go=false
+            echo "::notice::Nada mudou no PDV desde a $last."
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          mark="notes-$(openssl rand -hex 16)"
+          {
+            echo "notes<<$mark"
+            git log --no-merges -n 30 --format='%s' "${last:+$last..}HEAD" -- "${paths[@]}"
+            echo "$mark"
+          } >> "$GITHUB_OUTPUT"
+
   # Gera o instalador. Roda código de terceiros (Flutter, pacotes, Inno Setup), por isso não recebe
   # nenhum segredo nem permissão de escrita: a chave de assinatura nunca passa por esta máquina.
   build:
     name: Instalador Windows
+    needs: pending
+    if: needs.pending.outputs.go == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -112,10 +148,10 @@ jobs:
   # Node e o script do próprio repositório.
   publish:
     name: Publica na homologação
-    needs: build
+    needs: [pending, build]
     if: github.event_name != 'pull_request' && (github.ref_type == 'tag' || needs.build.outputs.automatic == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       # Escrita só para criar a tag da versão publicada sozinha.
       contents: write
@@ -144,7 +180,7 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           RELEASE_UPLOAD_TOKEN: ${{ secrets.RELEASE_UPLOAD_TOKEN }}
           RELEASE_API_URL: https://farmaerp-hom-api.b6nhiy.easypanel.host
-          RELEASE_NOTES: ${{ github.event.head_commit.message }}
+          RELEASE_NOTES: ${{ needs.pending.outputs.notes }}
         run: |
           [[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "Versão inválida: $VERSION"; exit 1; }
-          node scripts/release/publish-release.mjs "installer/Suri-PDV-Setup-$VERSION.exe" "$VERSION" windows
+          node scripts/deploy/publish-with-retry.mjs "installer/Suri-PDV-Setup-$VERSION.exe" "$VERSION" windows

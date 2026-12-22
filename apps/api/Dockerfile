@@ -14,6 +14,22 @@ COPY packages/error-catalog packages/error-catalog
 COPY packages/fiscal-js packages/fiscal-js
 RUN npm run build -w apps/api
 
+# Impressão digital do código desta imagem: a API devolve no /health e a publicação confere.
+FROM mirror.gcr.io/library/node:24.22.1-slim AS source
+WORKDIR /src
+COPY scripts/deploy/source-id.mjs /source-id.mjs
+COPY package.json package-lock.json ./
+COPY apps/api apps/api
+COPY apps/web/package.json apps/web/
+COPY db/package.json db/
+COPY db/scripts db/scripts
+COPY db/migrations db/migrations
+COPY db/seeds db/seeds
+COPY db/bootstrap/sql db/bootstrap/sql
+COPY packages/error-catalog packages/error-catalog
+COPY packages/fiscal-js packages/fiscal-js
+RUN node /source-id.mjs /src > /source-id
+
 FROM mirror.gcr.io/library/node:24.22.1-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -42,6 +58,7 @@ COPY packages/error-catalog packages/error-catalog
 COPY packages/fiscal-js/package.json packages/fiscal-js/package.json
 COPY packages/fiscal-js/index.js packages/fiscal-js/index.js
 COPY packages/fiscal-js/dist/fiscal.js packages/fiscal-js/dist/fiscal.js
+COPY --from=source /source-id source-id
 COPY --chmod=755 apps/api/docker-entrypoint.sh docker-entrypoint.sh
 # Pastas dos volumes (anexos do suporte e importações) já pertencem ao usuário da API: um volume
 # novo herda o dono da pasta da imagem; sem isso ele nasce do root e a API não consegue gravar.

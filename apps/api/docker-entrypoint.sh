@@ -9,5 +9,9 @@ node db/scripts/deploy.mjs
 # não chegam ao processo. Elas continuam visíveis para quem acessa o painel.
 unset FARMAERP_MIGRATOR_PASSWORD POSTGRES_ADMIN_PASSWORD BOOTSTRAP_ADMIN_PASSWORD
 
+# Versão que está no ar, devolvida no /health.
+SOURCE_ID="$(cat source-id)"
+export SOURCE_ID
+
 cd apps/api
 exec node dist/main.js
