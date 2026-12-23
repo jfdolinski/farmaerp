@@ -567,7 +567,7 @@ BEGIN
       v_amount := CASE WHEN r.automatic THEN r.suggested ELSE r.amount END;
       IF r.indicator IS NULL OR r.indicator NOT IN ('revenue', 'sales', 'avg_ticket', 'items_per_sale', 'single_item_pct', 'margin_pct', 'discount_pct')
          OR (r.automatic AND v_amount IS NULL)
-         OR v_amount <= 0 OR v_amount > CASE WHEN r.indicator LIKE '%\_pct' THEN 100 ELSE 999999999.99 END
+         OR v_amount <= 0 OR v_amount > (CASE WHEN r.indicator LIKE '%\_pct' THEN 100 ELSE 999999999.99 END)
          OR v_amount <> pg_catalog.round(v_amount, CASE WHEN r.indicator = 'sales' THEN 0 ELSE 2 END) THEN
         RAISE EXCEPTION 'A meta é inválida.' USING ERRCODE = 'FA661', DETAIL = pg_catalog.format('Valor da meta de %s.', r.indicator);
       END IF;

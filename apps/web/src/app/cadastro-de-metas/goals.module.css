@@ -1,5 +1,5 @@
 .table input {
-  width: 8.5rem;
+  width: 7rem;
   text-align: right;
 }
 
@@ -8,7 +8,7 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  min-width: 12rem;
+  min-width: 10rem;
   background: var(--surface);
 }
 
