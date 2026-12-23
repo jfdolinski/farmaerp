@@ -43,6 +43,7 @@ import 'sync/sync_service.dart';
 import 'terminal/terminal_api.dart';
 import 'terminal/terminal_controller.dart';
 import 'terminal/terminal_screen.dart';
+import 'ui/edge_to_edge.dart';
 import 'ui/fit_screen.dart';
 import 'ui/table_layout.dart';
 import 'ui/caps.dart';
@@ -496,7 +497,7 @@ class FarmaErpPdvApp extends StatelessWidget {
         final banner = ready == null ? tables : UpdateBanner(readyVersion: ready, child: tables);
         // Tela pequena: o PDV inteiro é reduzido por igual até caber (ver FitScreen).
         final fitted = FitScreen(child: banner);
-        // Android: tela inteira (ver FullScreen); só o recorte da câmera, se houver, fica de fora.
+        // Android: tela inteira (ver FullScreen), até a borda, inclusive na área da câmera.
         final quiet = keyboard;
         final typed = quiet == null
             ? fitted
@@ -506,7 +507,7 @@ class FarmaErpPdvApp extends StatelessWidget {
                 onPlace: (place) => database?.setSetting('keyboard_button', place),
                 child: fitted,
               );
-        final content = Platform.isAndroid ? ColoredBox(color: Colors.black, child: SafeArea(child: typed)) : typed;
+        final content = Platform.isAndroid ? EdgeToEdge(child: typed) : typed;
         return settings == null ? content : settings.apply(context, content);
       },
       // O X da janela pergunta antes de fechar o PDV.
