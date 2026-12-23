@@ -71,6 +71,9 @@ function searchText(value: unknown): string {
   return value;
 }
 
+const MOVEMENT_TYPES = ['invoice', 'sale', 'return', 'transfer', 'adjustment', 'loss', 'inventory', 'import', 'supplier_return'];
+const MOVEMENTS_PER_PAGE = 200;
+
 const optionalBranch = (value: unknown): string | null =>
   value === undefined || value === '' ? null : requireUuid(value);
 
@@ -153,6 +156,23 @@ export class StockController {
         [productId],
       );
       return { balances: balances.rows, tracking: tracking.rows };
+    });
+  }
+
+  /** Todas as movimentações do produto, da mais recente para a mais antiga, por páginas. */
+  @Get('products/:id/movements')
+  productMovements(@Param('id') id: string, @Query('branch') branch?: string, @Query('type') type?: string, @Query('page') page?: string) {
+    const productId = requireUuid(id);
+    const branchId = optionalBranch(branch);
+    if (type !== undefined && type !== '' && !MOVEMENT_TYPES.includes(type)) throw new AppError('FA005');
+    if (page !== undefined && !/^[1-9]\d{0,5}$/.test(page)) throw new AppError('FA005');
+    const offset = (Number(page ?? 1) - 1) * MOVEMENTS_PER_PAGE;
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: Record<string, unknown> }>(
+        'SELECT app.product_stock_movements($1, $2, $3, $4, $5) AS r',
+        [productId, branchId, type || null, offset, MOVEMENTS_PER_PAGE],
+      );
+      return { ...rows[0].r, perPage: MOVEMENTS_PER_PAGE };
     });
   }
 
