@@ -1360,6 +1360,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela. Para dispensar a filial, encerre antes a programação em Financeiro › Despesas programadas.',
     retryable: false,
   ),
+  'FA398': ErrorCatalogEntry(
+    code: 'FA398',
+    message: 'O PDV para Android ainda não está disponível para baixar.',
+    action: 'Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.',
+    retryable: true,
+  ),
+  'FA399': ErrorCatalogEntry(
+    code: 'FA399',
+    message: 'O Android não abriu a instalação da versão nova.',
+    action: 'Tente de novo. Se continuar, baixe o PDV pelo QR Code de Terminais na retaguarda e instale por cima.',
+    retryable: true,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',

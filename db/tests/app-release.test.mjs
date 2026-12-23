@@ -126,6 +126,32 @@ describe('versões do PDV', () => {
     expect((await installer(a.admin))?.version).not.toBe(w(10));
   });
 
+  it('PDV no Android: o tablet recebe o APK, o computador não; o número igual ao do Windows não mistura a contagem', async () => {
+    const file = () => run(async () => {}, 'SELECT app.public_pdv_android_file() AS r').then((r) => r[0].r);
+    const checkOn = (system) => asTerminal(a.terminal1, 'SELECT app.terminal_update_check($1, $2) AS r', [system, `9995.${major}.0`]).then((r) => r[0].r);
+    const version = `9995.${major}.1`;
+    const windows = await publish(version);
+    const android = await publish(version, { platform: 'android', fileName: `Suri-PDV-${version}.apk` });
+    try {
+      expect((await file())?.version).not.toBe(version);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [android, 'general']);
+      expect(await file()).toMatchObject({ app: 'pdv', platform: 'android', version, fileName: `Suri-PDV-${version}.apk` });
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [windows, 'general']);
+      expect(await checkOn('android')).toMatchObject({ id: android, platform: 'android' });
+      expect(await checkOn('windows')).toMatchObject({ id: windows, platform: 'windows' });
+      // Terminal sem o sistema conhecido conta como Windows.
+      await ownerPool.query(
+        `INSERT INTO terminal_status (terminal_id, app_version, last_seen_at) VALUES ($1, $2, now())
+         ON CONFLICT (terminal_id) WHERE deleted_at IS NULL DO UPDATE SET app_version = EXCLUDED.app_version`, [a.terminal1.id, version]);
+      const list = await asUser(platform, 'SELECT * FROM app.list_releases()');
+      expect(list.find((r) => r.id === windows).terminals_on).toBe(1);
+      expect(list.find((r) => r.id === android).terminals_on).toBe(0);
+    } finally {
+      for (const id of [windows, android]) await asUser(platform, 'SELECT app.set_release_status($1, $2)', [id, 'withdrawn']);
+    }
+    expect((await file())?.version).not.toBe(version);
+  });
+
   it('Suri Equipe: só no Android; o arquivo público é a liberada mais nova do app do funcionário', async () => {
     const file = () => run(async () => {}, 'SELECT app.public_staff_app_file() AS r').then((r) => r[0].r);
     const w = (patch) => `9997.${major}.${patch}`;

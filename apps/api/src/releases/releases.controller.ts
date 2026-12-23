@@ -29,9 +29,9 @@ import { ReleaseManifest, verifyRelease } from './release-signature.js';
 const MAX_SIZE = 500 * 1024 * 1024;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
-const PLATFORMS = new Set(['windows', 'linux']);
+const PLATFORMS = new Set(['windows', 'linux', 'android']);
 /**
- * O que cada app publica: o PDV no computador; a tela do cliente (tablet) e o Suri Equipe (celular), no
+ * O que cada app publica: o PDV no computador e no Android; a tela do cliente (tablet) e o Suri Equipe (celular), no
  * Android; o Suri Impressão (servidor de impressão da loja), no Windows.
  */
 const ANDROID = new Set(['android']);
@@ -230,6 +230,23 @@ export class StaffAppDownloadController extends PublicAppDownload {
   protected readonly missing = 'FA560';
   protected readonly title = 'Suri Equipe';
   protected readonly downloadName = 'suri-equipe.apk';
+
+  constructor(@Inject(DatabaseService) database: DatabaseService) {
+    super(database);
+  }
+}
+
+/**
+ * PDV para Android num aparelho novo, aberto pelo QR Code de Terminais (sem login). O aplicativo sozinho
+ * não vende: o terminal precisa ser aprovado na retaguarda. O PDV já instalado se atualiza por
+ * /terminals/updates, como no Windows.
+ */
+@Controller('pdv-android')
+export class PdvAndroidDownloadController extends PublicAppDownload {
+  protected readonly source = 'public_pdv_android_file';
+  protected readonly missing = 'FA398';
+  protected readonly title = 'Suri PDV';
+  protected readonly downloadName = 'suri-pdv.apk';
 
   constructor(@Inject(DatabaseService) database: DatabaseService) {
     super(database);

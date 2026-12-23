@@ -220,6 +220,27 @@ describe('versões do PDV contra o banco real', () => {
     expect(codeOf(await info().expect(404))).toBe('FA560');
   });
 
+  it('PDV para Android: baixa sem login só depois de liberado, e o tablet recebe a atualização', async () => {
+    const version = `${MAJOR}.5.0`;
+    const content = randomBytes(3500);
+    const manifest = { app: 'pdv', platform: 'android', version, sha256: createHash('sha256').update(content).digest('hex'), size: content.length };
+    const signature = sign(null, releaseMessage(manifest), releaseKeys.privateKey).toString('base64');
+    const id = ((await upload({ ...manifest, signature, fileName: `Suri-PDV-${version}.apk` }, content).expect(201)).body as Json).id as string;
+    const info = () => request(server()).get('/pdv-android/versao').set('X-Forwarded-For', ip);
+    expect((await info()).body).not.toMatchObject({ version });
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'general' }).expect(200);
+    expect((await info().expect(200)).body).toEqual({ version, size: content.length, sha256: manifest.sha256 });
+    const file = await request(server()).get('/pdv-android').set('X-Forwarded-For', ip).expect(200);
+    expect(file.headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(file.headers['content-disposition']).toContain('suri-pdv.apk');
+    const check = async (platform: string) =>
+      (await asTerminal('get', `/terminals/updates?platform=${platform}&current=${MAJOR}.4.9`).expect(200)).body as Json;
+    expect((await check('android')).release).toMatchObject({ id, platform: 'android' });
+    expect((await check('windows')).release?.id).not.toBe(id);
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'withdrawn' }).expect(200);
+    expect(codeOf(await info().expect(404))).toBe('FA398');
+  });
+
   it('Suri Impressão: só Windows; baixa sem login depois de liberado e a versão traz a assinatura', async () => {
     const version = `${MAJOR}.4.0`;
     const content = randomBytes(3000);

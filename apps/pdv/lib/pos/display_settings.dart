@@ -56,6 +56,16 @@ class DisplaySettings extends ChangeNotifier {
     'Consolas': 'Consolas (largura fixa)',
   };
 
+  /// Fonte usada de verdade. A padrão do Windows (Segoe UI) não existe no Android: lá entra a Selawik,
+  /// que tem as mesmas medidas; a Consolas vira a de largura fixa do aparelho.
+  static String? fontFor(String family) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      if (family.isEmpty || family == 'Segoe UI') return 'Selawik';
+      if (family == 'Consolas') return 'monospace';
+    }
+    return family.isEmpty ? null : family;
+  }
+
   /// Cores prontas (atalhos). Além delas vale qualquer cor em hexadecimal (#RRGGBB).
   static const colors = <String, (String, MaterialColor)>{
     'blue': ('Azul', Colors.blue),
@@ -162,7 +172,7 @@ class DisplaySettings extends ChangeNotifier {
     final tone = toneOf(color, kind);
     final scheme = ColorScheme.fromSeed(seedColor: tone);
     final base = ThemeData(
-      fontFamily: family.isEmpty ? null : family,
+      fontFamily: fontFor(family),
       // Medidas do Windows em todo aparelho: sozinho, o Flutter deixaria botões, listas e campos mais
       // altos no Android, e as telas perderiam o arranjo.
       visualDensity: VisualDensity.compact,

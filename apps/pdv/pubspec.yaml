@@ -52,6 +52,16 @@ flutter:
       fonts:
         - asset: assets/fonts/Outfit-Light.ttf
           weight: 300
+    # Selawik (Microsoft, SIL Open Font License, assets/fonts/Selawik-OFL.txt): as medidas da Segoe UI, para
+    # o PDV no Android ficar com a letra do Windows.
+    - family: Selawik
+      fonts:
+        - asset: assets/fonts/Selawik-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Selawik-Semibold.ttf
+          weight: 600
+        - asset: assets/fonts/Selawik-Bold.ttf
+          weight: 700
 
 hooks:
   user_defines:

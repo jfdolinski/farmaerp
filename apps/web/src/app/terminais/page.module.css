@@ -459,3 +459,16 @@ button.danger[type="submit"]:hover:not(:disabled) {
   color: var(--link);
   font-weight: 600;
 }
+
+.android {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0;
+}
+
+.android p {
+  flex: 1 1 260px;
+  margin: 0;
+}

@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/display_settings.dart';
 import 'package:farmaerp_pdv/ui/fit_screen.dart';
 import 'package:farmaerp_pdv/ui/pdv_scroll_behavior.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // O PDV tem o mesmo arranjo no Android e no Windows: os mesmos componentes, com as mesmas medidas.
@@ -77,6 +80,34 @@ void main() {
 
     expect(await scale(TargetPlatform.android), closeTo(1.1, 0.001));
     expect(await scale(TargetPlatform.windows), closeTo(1.65, 0.001));
+  });
+
+  test('no Android a letra padrão é a Selawik (medidas da Segoe UI); no Windows nada muda', () {
+    try {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect([for (final f in ['', 'Segoe UI', 'Consolas', 'Arial']) DisplaySettings.fontFor(f)], ['Selawik', 'Selawik', 'monospace', 'Arial']);
+      final theme = DisplaySettings.themeFor(color: 'blue', kind: TerminalKind.cashier);
+      expect(theme.textTheme.bodyMedium!.fontFamily, 'Selawik');
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect([for (final f in ['', 'Segoe UI', 'Consolas']) DisplaySettings.fontFor(f)], [null, 'Segoe UI', 'Consolas']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a Selawik tem algarismos da mesma largura, para as colunas de valores', (tester) async {
+    for (final file in ['Regular', 'Semibold', 'Bold']) {
+      final loader = FontLoader('Selawik-$file')
+        ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/Selawik-$file.ttf').readAsBytesSync())));
+      await tester.runAsync(loader.load);
+      double width(String text) => (TextPainter(
+        text: TextSpan(text: text, style: TextStyle(fontFamily: 'Selawik-$file', fontSize: 100)),
+        textDirection: TextDirection.ltr,
+      )..layout()).width;
+      final widths = {for (var digit = 0; digit < 10; digit += 1) width('$digit$digit$digit').round()};
+      expect(widths, hasLength(1));
+      expect(width('iii'), lessThan(width('MMM')));
+    }
   });
 
   test('tablet pequeno reduz até 40% para manter o arranjo', () {
