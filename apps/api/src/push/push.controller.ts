@@ -5,8 +5,8 @@ import { asBody, requireText } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { runWithContext } from '../observability/request-context.js';
-import { FcmClient, serviceAccountFrom, type PushKind, type PushOutcome } from './fcm.js';
-import { failRoutine, RoutineLog } from '../routines/routine-log.js';
+import { FcmClient, PushAccessError, serviceAccountFrom, type PushKind, type PushOutcome } from './fcm.js';
+import { countRoutine, failRoutine, RoutineLog } from '../routines/routine-log.js';
 
 /**
  * Envio dos avisos ao celular. Sem a chave do Firebase (variável FCM_SERVICE_ACCOUNT) fica desligado
@@ -116,6 +116,22 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  /**
+   * Mostra em Plataforma › Rotinas o aviso que não saiu. Aparelho que não existe mais (app
+   * desinstalado) só conta como recusado; os outros casos pedem atenção.
+   */
+  private report(results: { outcome: PushOutcome; status: number }[]): void {
+    const refused = results.filter((result) => result.outcome !== 'sent');
+    if (refused.length === 0) return;
+    countRoutine({ failed: refused.length });
+    const problem = refused.find((result) => result.outcome !== 'invalid');
+    if (!problem) return;
+    const { outcome, status } = problem;
+    if (status === 401 || status === 403) failRoutine(`O Google recusou a chave do Firebase (${status}). Confira FCM_SERVICE_ACCOUNT na API.`);
+    else if (outcome === 'rejected') failRoutine(`O Google recusou o aviso (${status}).`);
+    else failRoutine(status ? `O serviço de avisos do Google não atendeu (${status}).` : 'O serviço de avisos do Google não respondeu.');
+  }
+
   /** Envia a cada aparelho da pessoa e registra o resultado. O log não leva endereço nem pessoa. */
   private async deliver(notification: Claimed): Promise<boolean> {
     const results = await Promise.all(notification.devices.map(async (device) => {
@@ -123,9 +139,12 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
         return { device, ...(await this.sender.send(device.token, notification.kind)) };
       } catch (error) {
         this.logger.pino.warn({ context: 'PushService', notificationId: notification.id, err: error }, 'envio do aviso falhou; nova tentativa depois');
-        return { device, outcome: 'retry' as PushOutcome, status: 0 };
+        // Acesso negado antes do envio: a chave não vale mais (o Google responde 400 ou 401).
+        const refusedKey = error instanceof PushAccessError && error.status >= 400 && error.status < 500 && error.status !== 429;
+        return { device, outcome: 'retry' as PushOutcome, status: refusedKey ? 401 : 0 };
       }
     }));
+    this.report(results);
     const sent = results.some((result) => result.outcome === 'sent');
     const retry = !sent && results.some((result) => result.outcome === 'retry');
     const invalid = results.filter((result) => result.outcome === 'invalid').map((result) => result.device.id);

@@ -64,6 +64,50 @@ void main() {
     expect(controller.failure, isNull);
   });
 
+  testWidgets('notificações desligadas: o início mostra e leva às configurações; ligadas, o aparelho é registrado', (tester) async {
+    push
+      ..isBlocked = true
+      ..address = null;
+    await open(tester);
+    expect(find.byKey(const Key('push-blocked')), findsOneWidget);
+    expect(pushCalls(), isEmpty);
+    await tester.tap(find.byKey(const Key('push-settings')));
+    expect(push.settingsOpened, 1);
+
+    // Voltou sem ligar: continua o aviso e nada é pedido de novo.
+    controller.setForeground(false);
+    controller.setForeground(true);
+    await tester.pumpAndSettle();
+    expect(push.starts, 1);
+    expect(find.byKey(const Key('push-blocked')), findsOneWidget);
+
+    push
+      ..isBlocked = false
+      ..address = 'endereco-do-aparelho';
+    controller.setForeground(false);
+    controller.setForeground(true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('push-blocked')), findsNothing);
+    expect(pushCalls(), ['push token-0 endereco-do-aparelho']);
+
+    // Já registrado: voltar ao app não registra outra vez.
+    controller.setForeground(false);
+    controller.setForeground(true);
+    await tester.pumpAndSettle();
+    expect(pushCalls(), hasLength(1));
+  });
+
+  testWidgets('endereço que não chegou à central vai na volta ao app', (tester) async {
+    api.pushError = AppFailure.unavailable;
+    await open(tester);
+    expect(pushCalls(), isEmpty);
+    api.pushError = null;
+    controller.setForeground(false);
+    controller.setForeground(true);
+    await tester.pumpAndSettle();
+    expect(pushCalls(), ['push token-0 endereco-do-aparelho']);
+  });
+
   testWidgets('tocar no aviso do suporte abre a conversa; no de liberação, os pedidos', (tester) async {
     await open(tester);
     push.taps.add(pushSupport);

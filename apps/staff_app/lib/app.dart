@@ -119,6 +119,13 @@ class AppController extends ChangeNotifier {
   /// por [takeOpenRequest].
   String? _openRequest;
   bool _pushListening = false;
+
+  /// As notificações do app estão desligadas neste celular (o início mostra como ligar).
+  bool pushBlocked = false;
+  bool _pushStarting = false;
+
+  /// A central já tem o endereço de aviso deste aparelho nesta sessão.
+  bool _pushRegistered = false;
   final _pushSubscriptions = <StreamSubscription<String>>[];
 
   /// O app está na frente (com ele no fundo, as telas param de consultar).
@@ -161,6 +168,7 @@ class AppController extends ChangeNotifier {
     _foreground = value;
     _schedule();
     if (value && stage == Stage.home) {
+      unawaited(_recheckPush());
       unawaited(refreshReleases());
       unawaited(refreshSupport());
     }
@@ -176,6 +184,7 @@ class AppController extends ChangeNotifier {
     device = stored != null && stored.userId == user?.id ? stored : null;
     notifyListeners();
     unawaited(refreshSupport());
+    _pushRegistered = false;
     unawaited(_startPush());
     await refreshReleases();
   }
@@ -183,6 +192,33 @@ class AppController extends ChangeNotifier {
   /// Liga os avisos com o app fechado e informa à central o endereço deste aparelho, preso à sessão.
   /// Sem aviso neste aparelho (ou sem internet agora), o app segue igual.
   Future<void> _startPush() async {
+    if (_pushStarting) return;
+    _pushStarting = true;
+    try {
+      await _connectPush();
+    } finally {
+      _pushStarting = false;
+    }
+    await _checkPushBlocked();
+  }
+
+  /// De volta ao app: as notificações podem ter sido ligadas (ou desligadas) nas configurações, e o
+  /// endereço que não chegou à central vai agora.
+  Future<void> _recheckPush() async {
+    // A pergunta de permissão do Android também tira o app da frente: quem está ligando termina sozinho.
+    if (_pushStarting) return;
+    await _checkPushBlocked();
+    if (!pushBlocked && !_pushRegistered) await _startPush();
+  }
+
+  Future<void> _checkPushBlocked() async {
+    final blocked = await push.blocked();
+    if (blocked == pushBlocked) return;
+    pushBlocked = blocked;
+    if (stage == Stage.home) notifyListeners();
+  }
+
+  Future<void> _connectPush() async {
     if (!_pushListening) {
       _pushListening = true;
       _pushSubscriptions
@@ -203,6 +239,7 @@ class AppController extends ChangeNotifier {
     if (stage != Stage.home) return;
     try {
       await call((token) => api.registerPushDevice(token, address));
+      _pushRegistered = true;
     } on AppFailure {
       // Na próxima abertura o app informa de novo.
     }

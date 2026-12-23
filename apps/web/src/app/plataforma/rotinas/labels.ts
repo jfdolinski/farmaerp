@@ -75,6 +75,8 @@ export const routineOff = (row: RoutineRow) => row.last_seen_at === null;
 
 /** Situação da rotina agora, em palavras, e se pede atenção. */
 export function routineState(row: RoutineRow): { text: string; attention: boolean } {
+  // Sem a chave, a API nem liga a rotina dos avisos: os celulares não recebem nada.
+  if (routineOff(row) && row.code === "push") return { text: "Desligada: confira a chave do Firebase na API", attention: true };
   if (routineOff(row)) return { text: "Ainda não rodou neste servidor", attention: false };
   if (row.last_run?.status === "running") return { text: "Em andamento", attention: false };
   if (row.kind === "daily") {

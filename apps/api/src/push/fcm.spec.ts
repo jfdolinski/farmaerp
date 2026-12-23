@@ -38,12 +38,14 @@ describe('pedido de acesso', () => {
   });
 });
 
+const alert = { channel_id: 'suri_alert_v1', sound: 'suri_alert', vibrate_timings: ['0s', '1s', '0.3s', '1s'] };
+
 describe('aviso enviado', () => {
   it('leva só o texto fixo do tipo, nunca o conteúdo', () => {
     expect(fcmMessage('endereco', 'support_message')).toEqual({
       message: {
         token: 'endereco', notification: { title: 'Suporte', body: 'Nova mensagem do suporte.' },
-        data: { kind: 'support_message' }, android: { priority: 'HIGH', notification: { tag: 'support_message' } },
+        data: { kind: 'support_message' }, android: { priority: 'HIGH', notification: { tag: 'support_message', ...alert } },
       },
     });
     expect(fcmMessage('endereco', 'release_request')).toMatchObject({
@@ -55,7 +57,7 @@ describe('aviso enviado', () => {
     expect(fcmMessage('endereco', 'task')).toEqual({
       message: {
         token: 'endereco', notification: { title: 'Tarefas', body: 'Nova tarefa para você.' },
-        data: { kind: 'task' }, android: { priority: 'HIGH', notification: { tag: 'task' } },
+        data: { kind: 'task' }, android: { priority: 'HIGH', notification: { tag: 'task', ...alert } },
       },
     });
     expect(fcmMessage('endereco', 'schedule').message).toMatchObject({
@@ -68,7 +70,7 @@ describe('aviso enviado', () => {
     expect(fcmMessage('endereco', 'support_call')).toEqual({
       message: {
         token: 'endereco', notification: { title: 'Suporte', body: 'Chamada do suporte. Toque para atender.' },
-        data: { kind: 'support_call' }, android: { priority: 'HIGH', notification: { tag: 'support_call' }, ttl: '45s' },
+        data: { kind: 'support_call' }, android: { priority: 'HIGH', notification: { tag: 'support_call', ...alert }, ttl: '45s' },
       },
     });
   });

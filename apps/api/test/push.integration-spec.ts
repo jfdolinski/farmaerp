@@ -9,8 +9,9 @@ import { App } from 'supertest/types.js';
 import { v7 as uuidv7 } from 'uuid';
 import { AppModule } from './../src/app.module.js';
 import { AppLogger, createPinoLogger } from './../src/observability/app-logger.js';
-import type { PushKind, PushOutcome } from './../src/push/fcm.js';
+import { PushAccessError, type PushKind, type PushOutcome } from './../src/push/fcm.js';
 import { PushSender, PushService } from './../src/push/push.controller.js';
+import { RoutineLog } from './../src/routines/routine-log.js';
 
 const PASSWORD = 'farmaerp-dev-123';
 // No seed, o administrador também administra a plataforma: aqui ele faz os dois lados da conversa.
@@ -23,10 +24,11 @@ const codeOf = (response: { body: unknown }) => (response.body as Json).code as 
 class FakeSender {
   enabled = true;
   sent: { token: string; kind: PushKind }[] = [];
-  answer: PushOutcome | 'throw' = 'sent';
+  answer: PushOutcome | 'throw' | 'refused-key' = 'sent';
 
   send(token: string, kind: PushKind): Promise<{ outcome: PushOutcome; status: number }> {
     this.sent.push({ token, kind });
+    if (this.answer === 'refused-key') return Promise.reject(new PushAccessError(400));
     if (this.answer === 'throw') return Promise.reject(new Error('sem rede'));
     return Promise.resolve({ outcome: this.answer, status: this.answer === 'sent' ? 200 : 404 });
   }
@@ -132,6 +134,30 @@ describe('aviso ao celular contra o banco real', () => {
     await makeDue();
     expect(await tick()).toBe(1);
     expect(sender.sent).toEqual([{ token: device, kind: 'support_message' }, { token: device, kind: 'support_message' }]);
+  });
+
+  it('aviso que não saiu aparece em Plataforma › Rotinas, com o motivo', async () => {
+    const lastRun = async () => {
+      await app.get(RoutineLog).track('push', tick, (changed) => ({ changed }));
+      return ((await call('get', '/platform/routines?routine=push').expect(200)).body as Json).runs[0] as Json;
+    };
+    await call('post', '/staff-app/push-device').send({ token: address() }).expect(204);
+    sender.answer = 'refused-key';
+    await reply('Resposta com a chave recusada');
+    expect(await lastRun()).toMatchObject({
+      status: 'failed', failed_count: 1, message: 'O Google recusou a chave do Firebase (401). Confira FCM_SERVICE_ACCOUNT na API.',
+    });
+    sender.answer = 'throw';
+    await makeDue();
+    expect(await lastRun()).toMatchObject({ status: 'failed', message: 'O serviço de avisos do Google não respondeu.' });
+    sender.answer = 'rejected';
+    await makeDue();
+    expect(await lastRun()).toMatchObject({ status: 'failed', message: 'O Google recusou o aviso (404).' });
+    // Aparelho que não existe mais conta como recusado, sem pedir atenção.
+    sender.answer = 'invalid';
+    await reply('Resposta para aparelho antigo');
+    expect(await lastRun()).toMatchObject({ status: 'ok', changed_count: 0, failed_count: 1, message: null });
+    sender.answer = 'sent';
   });
 
   it('endereço recusado pelo serviço de mensagens sai de uso; sair do app também desliga', async () => {

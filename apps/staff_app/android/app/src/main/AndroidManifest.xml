@@ -16,11 +16,13 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Avisos com o app fechado (mensagem do suporte, pedido de liberação); o Android 13+ pede a permissão à pessoa. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Vibração longa do alerta com o app aberto. -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- Sem cópia de segurança: a sessão do funcionário não sai do celular. -->
     <application
         android:label="Suri Equipe"
         android:allowBackup="false"
-        android:name="${applicationName}"
+        android:name=".StaffApplication"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -64,6 +66,8 @@
         <!-- Ícone e cor dos avisos na barra do celular. -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification"/>
+        <!-- Canal com o som e a vibração do Suri (StaffApplication.kt), para o aviso que vier sem canal. -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="suri_alert_v1"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
+import 'device.dart';
+
 /// Tipos de aviso que a central envia: mensagem do suporte, pedido de liberação, chamada do suporte e nova tarefa.
 const pushSupport = 'support_message';
 const pushRelease = 'release_request';
@@ -17,6 +19,12 @@ abstract class PushService {
   /// de aviso dele. Nulo: aparelho sem aviso (permissão negada, sem serviço do Google, app sem a
   /// configuração). Nunca lança: sem aviso, o app segue igual.
   Future<String?> start();
+
+  /// As notificações do app estão desligadas neste celular? Falso quando não dá para saber.
+  Future<bool> blocked();
+
+  /// Abre as notificações do app nas configurações do Android.
+  Future<void> openSettings();
 
   /// O Android trocou o endereço de aviso do aparelho.
   Stream<String> get addressChanges;
@@ -37,6 +45,12 @@ class NoPush implements PushService {
 
   @override
   Future<String?> start() async => null;
+
+  @override
+  Future<bool> blocked() async => false;
+
+  @override
+  Future<void> openSettings() async {}
 
   @override
   Stream<String> get addressChanges => const Stream.empty();
@@ -110,6 +124,26 @@ class FirebasePush implements PushService {
       return address == null || address.isEmpty ? null : address;
     } catch (_) {
       return null;
+    }
+  }
+
+  @override
+  Future<bool> blocked() async {
+    // App gerado sem o Firebase não tem aviso para ligar.
+    if (!configured) return false;
+    try {
+      return await alertChannel.invokeMethod<bool>('blocked') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> openSettings() async {
+    try {
+      await alertChannel.invokeMethod<void>('settings');
+    } catch (_) {
+      // Sem a tela de notificações neste aparelho: nada a abrir.
     }
   }
 

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O som é achado pelo nome (canal de avisos e Firebase): sem isto, o build de produção o descarta. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/suri_alert"/>

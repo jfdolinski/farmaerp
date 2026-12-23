@@ -173,6 +173,34 @@ class UpdateBanner extends StatelessWidget {
   }
 }
 
+/// Notificações desligadas neste celular: sem elas, os pedidos só aparecem com o app aberto.
+class PushBlockedBanner extends StatelessWidget {
+  const PushBlockedBanner({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('push-blocked'),
+      color: Theme.of(context).colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Notificações desligadas neste celular', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text('Você não é avisado de liberações, tarefas e mensagens com o app fechado. Ligue as notificações do Suri Equipe e o canal "Alertas do Suri".'),
+            const SizedBox(height: 8),
+            FilledButton(key: const Key('push-settings'), onPressed: controller.push.openSettings, child: const Text('Ligar notificações')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// O código de vínculo dentro do que a câmera leu: o endereço do QR Code de "Minha conta"
 /// (.../vincular?codigo=XXXXXXXX) ou o próprio código. Nulo quando não é um vínculo.
 String? linkCodeOf(String scanned) {
@@ -444,6 +472,7 @@ class HomeScreen extends StatelessWidget {
             Text('Olá, ${user.name}', key: const Key('home-greeting'), style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 16),
             if (controller.updateVersion != null) ...[UpdateBanner(controller: controller), const SizedBox(height: 12)],
+            if (controller.pushBlocked) ...[PushBlockedBanner(controller: controller), const SizedBox(height: 12)],
             shortcut(
               'home-targets',
               Icons.flag_outlined,
