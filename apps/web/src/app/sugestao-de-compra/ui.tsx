@@ -59,7 +59,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
   const [loading, start] = useTransition();
 
   const problem = filterProblem(filters, options.branches);
-  const changed = hasAdjustments(adjustments);
+  const changed = hasAdjustments(adjustments, ordered);
   const fresh = loaded !== null && loaded.key === filterKey(filters);
 
   useEffect(() => {
@@ -149,7 +149,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
               até
               <input type="date" value={filters.to} min={filters.from || undefined} max={today} onChange={(event) => set({ to: event.target.value })} />
             </label>
-            <label>
+            <label className={styles.search}>
               Buscar produto
               <input
                 type="search"
@@ -246,7 +246,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
                 <p className={base.success} role="status">
                   {entry.orders.length === 1 ? "Pedido gravado" : `${entry.orders.length} pedidos gravados`} como rascunho. Abra para conferir e enviar.
                 </p>
-                <ul>
+                <ul className={styles.items}>
                   {entry.orders.map((order) => (
                     <li key={order.id}>
                       <Link href={`/pedidos-de-compra/${order.id}`} target="_blank">
@@ -368,7 +368,7 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
               {onlyAsked ? "Ver todos os produtos" : `Ver só encomendas e anotações (${flagged})`}
             </button>
           )}
-          {hasAdjustments(adjustments) && (
+          {hasAdjustments(adjustments, ordered) && Object.keys(ordered).length === 0 && (
             <button type="button" onClick={() => onAdjust(() => NO_ADJUSTMENTS)}>
               Desfazer os ajustes
             </button>
@@ -414,7 +414,7 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
                 return (
                   <tr key={key} className={key === selected ? table.selected : done ? styles.done : undefined}>
                     <td>{line.code}</td>
-                    <td>
+                    <td className={styles.product}>
                       <button type="button" className={table.pick} aria-pressed={key === selected} onClick={() => setSelected(key)}>
                         {line.name}
                       </button>
@@ -447,7 +447,7 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
                       {line.locked && " (travado)"}
                     </td>
                     <td className={table.number}>{line.maximum === null ? "—" : number(line.maximum)}</td>
-                    <td>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
+                    <td className={styles.suggested}>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
                     <td className={table.quantity}>
                       {done ? (
                         number(quantity)
@@ -507,7 +507,7 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
       {removed.length > 0 && (
         <section className={base.card}>
           <h2>Tirados da lista</h2>
-          <ul>
+          <ul className={styles.items}>
             {removed.map((line) => (
               <li key={lineKey(line)}>
                 {line.name}, {line.branchName}{" "}
@@ -543,7 +543,7 @@ function Steps({ line, data, adjustments, onClose }: { line: SuggestionLine; dat
       {line.requests.length > 0 && (
         <div className={base.stack}>
           <strong>O que a loja pediu</strong>
-          <ul>
+          <ul className={styles.items}>
             {line.requests.map((request) => (
               <li key={request.id}>
                 {requestText(request)} ({day(request.createdAt)})

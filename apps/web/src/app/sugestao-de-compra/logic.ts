@@ -168,10 +168,11 @@ export interface Adjustments {
 }
 export const NO_ADJUSTMENTS: Adjustments = { quantities: {}, suppliers: {}, removed: {} };
 
-export const hasAdjustments = (adjustments: Adjustments) =>
-  Object.values(adjustments.quantities).some((value) => value.trim() !== "") ||
-  Object.keys(adjustments.suppliers).length > 0 ||
-  Object.values(adjustments.removed).some(Boolean);
+/** Há ajuste que se perderia? O das linhas com pedido já gravado (`ordered`) não conta. */
+export function hasAdjustments(adjustments: Adjustments, ordered: Record<string, true> = {}): boolean {
+  const some = <T>(values: Record<string, T>, test: (value: T) => boolean) => Object.entries(values).some(([key, value]) => !ordered[key] && test(value));
+  return some(adjustments.quantities, (value) => value.trim() !== "") || some(adjustments.suppliers, () => true) || some(adjustments.removed, Boolean);
+}
 
 /** A linha é o produto na filial: o mesmo produto em duas filiais tem quantidades separadas. */
 export const lineKey = (line: { productId: string; branchId: string }) => `${line.branchId}:${line.productId}`;

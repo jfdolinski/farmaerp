@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
@@ -50,6 +51,8 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
   const { filial } = await searchParams;
   const options = await apiFetch<SuggestionOptions>("/admin/purchase-suggestion/options", { timeoutMs: 30_000 });
   if (!options.ok) redirectIfNeeded(options.error, PATH);
+  // O dia de hoje é o da visita, nunca o de quando a página foi montada.
+  await connection();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   return (

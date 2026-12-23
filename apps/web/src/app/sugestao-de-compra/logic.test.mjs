@@ -60,6 +60,8 @@ test("quantidade: a digitada quando serve; senão a sugerida do fornecedor escol
   assert.equal(quantityProblem(undefined), null);
   assert.equal(hasAdjustments(adjust({ quantities: { [key]: "" }, removed: { [key]: false } })), false);
   assert.equal(hasAdjustments(adjust({ removed: { [key]: true } })), true);
+  // Pedido gravado: o ajuste da linha não se perde mais.
+  assert.equal(hasAdjustments(adjust({ quantities: { [key]: "3" } }), { [key]: true }), false);
 });
 
 test("pedidos: por fornecedor e um por filial, sem misturar o mesmo produto de duas filiais", () => {
