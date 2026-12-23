@@ -140,6 +140,15 @@ describe('registrar presença', () => {
 
 describe('consulta do comparecimento', () => {
   it('quem tem attendance.view na filial vê quem registrou e quem não registrou no dia', async () => {
+    // Todas as presenças a partir do meio-dia de hoje: perto da meia-noite, parte delas cairia no dia anterior.
+    await ownerPool.query('ALTER TABLE attendance DISABLE TRIGGER block_immutable_columns');
+    await ownerPool.query(
+      `UPDATE attendance t SET occurred_at = x.noon + x.n * interval '2 minutes'
+         FROM (SELECT id, row_number() OVER (ORDER BY occurred_at, id) AS n,
+                      ((now() AT TIME ZONE 'America/Sao_Paulo')::date + time '12:00') AT TIME ZONE 'America/Sao_Paulo' AS noon
+                 FROM attendance WHERE economic_group_id = $1) x
+        WHERE t.id = x.id`, [a.group.id]);
+    await ownerPool.query('ALTER TABLE attendance ENABLE TRIGGER block_immutable_columns');
     const result = await report(manager, a.branch1.id);
     expect(result.branchId).toBe(a.branch1.id);
     expect(result.branches).toEqual([{ id: a.branch1.id, name: a.branch1.name, hasLocation: true }]);
