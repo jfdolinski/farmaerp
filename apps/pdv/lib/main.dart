@@ -11,6 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'core/app_environment.dart';
 import 'core/device_label.dart';
+import 'core/quiet_keyboard.dart';
+import 'ui/keyboard_button.dart';
 import 'core/error_display.dart';
 import 'core/local_logger.dart';
 import 'core/secret_store.dart';
@@ -61,7 +63,13 @@ const _appVersion = String.fromEnvironment(
 );
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // Android: o teclado da tela só abre pelo botão.
+  final keyboard = Platform.isAndroid ? QuietKeyboard() : null;
+  if (keyboard == null) {
+    WidgetsFlutterBinding.ensureInitialized();
+  } else {
+    QuietKeyboardBinding(keyboard);
+  }
 
   final dataDirectory = await getApplicationSupportDirectory();
   final logger = _createLogger(dataDirectory);
@@ -371,6 +379,7 @@ Future<void> main() async {
     tableLayouts: PosTableLayouts(pos, database),
     updateReady: updates.ready,
     secrets: store,
+    keyboard: keyboard,
   ));
   // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
   // ir direto para o código da entrada (sem precisar clicar).
@@ -417,6 +426,7 @@ class FarmaErpPdvApp extends StatelessWidget {
     this.updateReady,
     this.loginImage,
     this.secrets,
+    this.keyboard,
   });
 
   final TerminalController controller;
@@ -447,6 +457,9 @@ class FarmaErpPdvApp extends StatelessWidget {
   /// Guarda do segredo do servidor de impressão da loja.
   final SecretStore? secrets;
 
+  /// Teclado da tela aberto só pelo botão (Android).
+  final QuietKeyboard? keyboard;
+
   @override
   Widget build(BuildContext context) {
     final settings = display;
@@ -467,7 +480,16 @@ class FarmaErpPdvApp extends StatelessWidget {
         // Tela pequena: o PDV inteiro é reduzido por igual até caber (ver FitScreen).
         final fitted = FitScreen(child: banner);
         // Android: a barra de status e os botões do sistema ficam fora da tela do PDV.
-        final content = Platform.isAndroid ? ColoredBox(color: Colors.black, child: SafeArea(child: fitted)) : fitted;
+        final quiet = keyboard;
+        final typed = quiet == null
+            ? fitted
+            : KeyboardButton(
+                keyboard: quiet,
+                savedPlace: database?.setting('keyboard_button'),
+                onPlace: (place) => database?.setSetting('keyboard_button', place),
+                child: fitted,
+              );
+        final content = Platform.isAndroid ? ColoredBox(color: Colors.black, child: SafeArea(child: typed)) : typed;
         return settings == null ? content : settings.apply(context, content);
       },
       // O X da janela pergunta antes de fechar o PDV.
