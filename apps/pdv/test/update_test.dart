@@ -44,13 +44,14 @@ void main() {
   late String publicKey;
   late List<List<Object>> launched;
 
-  Future<AvailableRelease> release(List<int> content, {String version = '1.1.0', String id = 'r-1', bool badSignature = false}) async {
+  Future<AvailableRelease> release(List<int> content, {String version = '1.1.0', String id = 'r-1', bool badSignature = false, String platform = 'windows'}) async {
     final sha = (await Sha256().hash(content)).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    final manifest = ReleaseManifest(app: 'pdv', platform: 'windows', version: version, sha256: sha, size: content.length);
+    final manifest = ReleaseManifest(app: 'pdv', platform: platform, version: version, sha256: sha, size: content.length);
     final signer = badSignature ? await Ed25519().newKeyPair() : keys;
     final signature = await Ed25519().sign(manifest.message(), keyPair: signer);
     return AvailableRelease(
-      id: id, app: 'pdv', platform: 'windows', version: version, fileName: 'Suri-PDV-Setup-$version.exe',
+      id: id, app: 'pdv', platform: platform, version: version,
+      fileName: platform == 'android' ? 'suri-pdv-$version.apk' : 'Suri-PDV-Setup-$version.exe',
       size: content.length, sha256: sha, signature: base64.encode(signature.bytes),
     );
   }
@@ -414,5 +415,59 @@ void main() {
     await linux.load();
     await linux.tick();
     expect(linux.hasReady, isFalse);
+  });
+
+  test('Android: baixa o APK e pede a instalação; desistir mantém a versão esperando; instalada, informa', () async {
+    final content = List<int>.generate(900, (i) => i % 251);
+    api.offered = await release(content, platform: 'android');
+    api.content = content;
+    final updates = service(platform: 'android');
+    await updates.load();
+    expect(await updates.checkNow(), UpdateCheck.ready);
+    await updates.apply();
+    expect(launched.single.first, endsWith('suri-pdv-1.1.0.apk'));
+    expect(launched.single.last, isEmpty);
+    // O banco não é copiado nem fechado: o PDV segue aberto até a pessoa confirmar.
+    expect(Directory('${root.path}/updates/backup').existsSync(), isFalse);
+    expect(updates.readyVersion, '1.1.0');
+
+    // A pessoa desistiu: abre na versão antiga, sem recusar a versão nem informar falha.
+    final again = service(platform: 'android');
+    await again.load();
+    expect(again.readyVersion, '1.1.0');
+    expect(again.verifyingNewVersion, isFalse);
+    await again.apply();
+    expect(launched, hasLength(2));
+
+    // Confirmou: a versão nova abre, limpa o arquivo e informa a central.
+    final updated = service(version: '1.1.0', platform: 'android');
+    await updated.load();
+    expect(updated.readyVersion, isNull);
+    expect(updated.verifyingNewVersion, isTrue);
+    await updated.confirmApplied();
+    api.offered = null;
+    await updated.tick();
+    expect(api.reports.map((r) => r['status']), ['downloaded', 'applied']);
+    expect(Directory('${root.path}/updates/downloads').existsSync(), isFalse);
+  });
+
+  test('Android: não recebe o instalador do Windows; banco que não abre é informado, sem volta automática', () async {
+    final content = List<int>.generate(300, (i) => i % 251);
+    api.offered = await release(content);
+    api.content = content;
+    final updates = service(platform: 'android');
+    await updates.load();
+    await updates.tick();
+    expect(updates.hasReady, isFalse);
+    expect(api.reports.single['status'], 'failed');
+
+    api.offered = await release(content, platform: 'android', id: 'r-2');
+    await updates.tick();
+    await updates.apply();
+    final updated = service(version: '1.1.0', platform: 'android');
+    await updated.load();
+    expect(await updated.rollback(StateError('banco')), isFalse);
+    expect(launched, hasLength(1));
+    expect(File('${root.path}/data/farmaerp.db').readAsStringSync(), 'banco da versão 1.0.0');
   });
 }

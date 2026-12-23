@@ -60,6 +60,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         final String text;
         if (_installing) {
           text = 'Instalando a versão $ready. O PDV fecha e abre sozinho de novo.';
+        } else if (ready != null && (updater?.confirmedByDevice ?? false)) {
+          text = 'A versão $ready está pronta. Toque em Instalar agora e confirme em Atualizar na janela do Android. '
+              'Na primeira vez, o Android pede para permitir a instalação pelo Suri PDV. '
+              'Depois de instalar, abra o Suri PDV de novo. O caixa continua aberto.';
         } else if (ready != null) {
           text = 'A versão $ready está pronta. O PDV vai fechar, instalar a versão nova e abrir sozinho de novo. '
               'Leva cerca de 1 minuto. O caixa continua aberto.';

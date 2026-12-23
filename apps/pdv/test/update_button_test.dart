@@ -7,6 +7,7 @@ import 'package:farmaerp_pdv/update/pdv_updater.dart';
 import 'package:farmaerp_pdv/update/update_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'caps_finders.dart';
@@ -32,6 +33,12 @@ class FakeUpdater implements PdvUpdater {
   @override
   bool canApplyHere;
 
+  @override
+  bool confirmedByDevice = false;
+
+  /// O Android não abriu a instalação.
+  bool installFails = false;
+
   UpdateCheck next = UpdateCheck.upToDate;
   String? downloads;
   int checks = 0;
@@ -45,7 +52,10 @@ class FakeUpdater implements PdvUpdater {
   }
 
   @override
-  Future<void> applyNow() async => applied += 1;
+  Future<void> applyNow() async {
+    applied += 1;
+    if (installFails) throw PlatformException(code: 'install');
+  }
 }
 
 void main() {
@@ -110,6 +120,30 @@ void main() {
 
     await controller.applyPdvUpdate();
     expect(updater.applied, 1);
+  });
+
+  test('Android: se a instalação não abre, avisa com código e o PDV continua', () async {
+    await login('11');
+    updater
+      ..confirmedByDevice = true
+      ..installFails = true
+      ..ready.value = '0.2.140';
+    await controller.applyPdvUpdate();
+    expect([noticeCode(), updater.applied], ['FA399', 1]);
+  });
+
+  testWidgets('Android: a janela explica a confirmação do aparelho', (tester) async {
+    await tester.runAsync(() => login('11'));
+    updater
+      ..confirmedByDevice = true
+      ..ready.value = '0.2.140';
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await openMenuOf(tester, 'update-open');
+    await tester.tap(find.byKey(const Key('update-open')));
+    await tester.pumpAndSettle();
+    expect(findTextContaining('confirme em Atualizar na janela do Android'), findsOneWidget);
+    expect(findTextContaining('abrir sozinho'), findsNothing);
   });
 
   test('falha na busca avisa com código; a segunda janela não instala', () async {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:uuid/uuid.dart';
 
 import '../core/document.dart';
@@ -1613,7 +1614,13 @@ class PosController extends ChangeNotifier {
       'user_code': actor?.code,
       'version': updater!.readyVersion.value,
     });
-    await updater!.applyNow();
+    try {
+      await updater!.applyNow();
+    } on PlatformException catch (error) {
+      // Só no Android: a instalação do aparelho não abriu; o PDV continua aberto.
+      logger?.error('A instalação do Android não abriu', errorCode: 'FA399', error: error);
+      _fail('FA399');
+    }
   }
 
   static const purchaseRequestPermission = 'purchases.request';

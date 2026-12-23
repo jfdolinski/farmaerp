@@ -26,7 +26,7 @@ enum UpdateCheck {
   /// Sem internet, sem resposta ou o download não terminou.
   failed,
 
-  /// Sistema sem instalador (só o Windows tem por enquanto).
+  /// Sistema sem instalador (só o Windows e o Android têm por enquanto).
   unsupported,
 }
 
@@ -38,6 +38,10 @@ enum UpdateCheck {
 ///   Antes, copia o banco local e guarda o instalador da versão atual.
 /// - Na abertura da versão nova, se o banco local não abrir (migração), devolve a cópia, reinstala
 ///   a versão anterior ([rollback]) e não tenta mais essa versão.
+///
+/// - No Android quem instala é o próprio Android, que pede a confirmação da pessoa: o PDV continua aberto
+///   até ela confirmar, e a versão baixada fica guardada se ela desistir. Não há volta automática: o
+///   Android não instala versão mais antiga por cima.
 ///
 /// O estado fica num arquivo próprio (não no banco), porque precisa existir mesmo quando o banco falha.
 /// [next] é mais nova que [current]? Só números separados por ponto; qualquer outra coisa é "não".
@@ -56,12 +60,12 @@ bool isNewerVersion(String next, String current) {
 }
 
 /// Nome com que o instalador é gravado. O nome vem da central e não é coberto pela assinatura:
-/// vale só o último pedaço, com letras, números, ponto, traço e sublinhado, terminado em .exe.
+/// vale só o último pedaço, com letras, números, ponto, traço e sublinhado, terminado em .exe (.apk no Android).
 /// Fora disso (pastas, "..", outro tipo de arquivo), o nome é montado pela versão.
-String installerFileName(String offered, String version) {
+String installerFileName(String offered, String version, {String extension = 'exe'}) {
   final name = offered.split(RegExp(r'[\\/]')).last;
-  final safe = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.exe$', caseSensitive: false).hasMatch(name) && !name.contains('..');
-  return safe ? name : 'Suri-PDV-Setup-$version.exe';
+  final safe = RegExp('^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.$extension\$', caseSensitive: false).hasMatch(name) && !name.contains('..');
+  return safe ? name : 'Suri-PDV-Setup-$version.$extension';
 }
 
 class UpdateService {
@@ -108,8 +112,11 @@ class UpdateService {
 
   File get _stateFile => File(_join(directory.path, 'state.json'));
 
-  /// Só o Windows tem instalador por enquanto (o pacote do Linux vem depois).
-  bool get supported => platform == 'windows';
+  /// O Android instala pedindo a confirmação da pessoa, com o PDV aberto.
+  bool get confirmedByDevice => platform == 'android';
+
+  /// Windows e Android (o pacote do Linux vem depois).
+  bool get supported => platform == 'windows' || confirmedByDevice;
 
   /// Versão baixada e conferida, esperando o momento seguro.
   String? get readyVersion => (_state['ready'] as Map?)?['version'] as String?;
@@ -125,6 +132,7 @@ class UpdateService {
       logger?.warn('Estado da atualização ilegível; começando de novo', fields: {'err': error.toString()});
       _state = {};
     }
+    if (confirmedByDevice) await _loadConfirmed();
     // A versão instalada não é a que estava sendo aplicada: o instalador falhou.
     final applying = _state['applying'] as Map?;
     if (applying != null && applying['version'] != currentVersion) {
@@ -135,6 +143,19 @@ class UpdateService {
       await _save();
     }
     _publish();
+  }
+
+  /// Android: a pessoa desistiu da instalação (a versão baixada continua esperando) ou instalou esta
+  /// versão ou uma mais nova, por aqui ou pelo QR Code (a baixada não serve mais).
+  Future<void> _loadConfirmed() async {
+    final applying = _state['applying'] as Map?;
+    if (applying != null && applying['version'] != currentVersion) _state.remove('applying');
+    final waiting = readyVersion;
+    if (waiting != null && !isNewerVersion(waiting, currentVersion)) {
+      _state.remove('ready');
+      _deleteQuietly(Directory(_join(directory.path, 'downloads')));
+    }
+    await _save();
   }
 
   Future<void> _save() async {
@@ -175,6 +196,12 @@ class UpdateService {
     if (applying == null || applying['version'] != currentVersion) return false;
     logger?.error('Versão nova não abriu o banco local; voltando à anterior', errorCode: 'FA879', error: error,
         fields: {'version': currentVersion, 'from': applying['from']});
+    if (confirmedByDevice) {
+      _queueReport(applying['id'] as String, 'failed', 'O banco local não abriu na versão $currentVersion (Android, sem volta automática).');
+      _state.remove('applying');
+      await _save();
+      return false;
+    }
     final backup = Directory(applying['backup'] as String);
     final name = _baseName(databaseFile.path);
     for (final suffix in ['', '-wal', '-shm']) {
@@ -200,7 +227,8 @@ class UpdateService {
     return true;
   }
 
-  /// Aplica a versão baixada. O chamador fecha o banco antes e encerra o PDV depois.
+  /// Aplica a versão baixada. No Windows, o chamador fecha o banco antes e encerra o PDV depois; no
+  /// Android, o PDV segue aberto e é o Android que o encerra quando a pessoa confirma.
   Future<void> apply() async {
     final ready = (_state['ready'] as Map?)?.cast<String, dynamic>();
     if (ready == null || !supported) return;
@@ -220,6 +248,13 @@ class UpdateService {
       await _save();
       _publish();
       logger?.error('Instalador da atualização alterado depois do download; não foi executado', errorCode: 'FA869', fields: {'version': ready['version']});
+      return;
+    }
+    if (confirmedByDevice) {
+      _state['applying'] = {'id': ready['id'], 'version': ready['version'], 'from': currentVersion};
+      await _save();
+      logger?.info('Pedindo ao Android para instalar a atualização', fields: {'version': ready['version'], 'from': currentVersion});
+      await launch(installer.path, const []);
       return;
     }
     final backup = Directory(_join(directory.path, 'backup', currentVersion));
@@ -357,7 +392,7 @@ class UpdateService {
       logger?.error('Arquivo da atualização não confere', errorCode: 'FA869', fields: {'version': release.version, 'problem': problem});
       return;
     }
-    final installer = File(_join(folder.path, installerFileName(release.fileName, release.version)));
+    final installer = File(_join(folder.path, installerFileName(release.fileName, release.version, extension: confirmedByDevice ? 'apk' : 'exe')));
     if (installer.existsSync()) installer.deleteSync();
     part.renameSync(installer.path);
     _state['ready'] = {...release.toJson(), 'path': installer.path};

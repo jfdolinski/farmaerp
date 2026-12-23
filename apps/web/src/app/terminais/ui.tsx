@@ -65,10 +65,13 @@ export function AddTerminal({
   branches,
   installer,
   printServer,
+  android,
 }: {
   branches: { id: string; name: string }[];
   installer: Installer | null;
   printServer: Installer | null;
+  /** PDV para Android, com o endereço e o QR Code para abrir no tablet. */
+  android: (Installer & { url: string; qr: string }) | null;
 }) {
   const [lookup, lookupAction, lookingUp] = useActionState<LookupState, FormData>(
     lookupPairing,
@@ -107,6 +110,24 @@ export function AddTerminal({
       ) : (
         <p className={styles.hint}>
           O instalador do PDV ainda não está disponível: peça para liberar uma versão em Versões.
+        </p>
+      )}
+      {android ? (
+        <div className={styles.android}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- QR Code gerado aqui mesmo (data:) */}
+          <img src={android.qr} alt="QR Code para baixar o PDV no tablet" width={180} height={180} />
+          <p className={styles.hint}>
+            Tablet Android? Leia o código com a câmera dele, ou abra <strong>{android.url}</strong> no navegador do
+            tablet, e instale o arquivo baixado. Também dá para{" "}
+            <a href="/pdv-android" className={styles.download}>
+              baixar o PDV para Android por aqui
+            </a>
+            . Versão {android.version}, {Math.ceil(android.size / 1024 / 1024)} MB.
+          </p>
+        </div>
+      ) : (
+        <p className={styles.hint}>
+          O PDV para Android ainda não está disponível: peça para liberar uma versão em Versões.
         </p>
       )}
       {printServer && (

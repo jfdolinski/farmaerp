@@ -1,7 +1,6 @@
 # PDV no Android (tablet ou celular): gera o APK de teste e confere, num Android virtual, que ele abre.
-# Fala com a homologação. Na main sai o "Suri-PDV-Android", assinado com a chave Android do Suri (segredo
-# CUSTOMER_DISPLAY_KEY, a mesma da tela do cliente e do Suri Equipe): instala por cima do anterior, sem
-# perder o pareamento. O das outras branches ("-teste") tem uma chave que muda a cada vez.
+# Fala com a homologação e tem uma chave que muda a cada vez: serve só para conferir. O APK da loja é
+# assinado e publicado por pdv-release.yml, junto com a versão do Windows.
 name: PDV Android
 
 on:
@@ -10,6 +9,7 @@ on:
       - 'apps/pdv/android/**'
       - 'apps/pdv/lib/main.dart'
       - 'apps/pdv/lib/core/quiet_keyboard.dart'
+      - 'apps/pdv/lib/core/full_screen.dart'
       - 'apps/pdv/pubspec.*'
       - '.github/workflows/pdv-android.yml'
   workflow_dispatch:
@@ -62,6 +62,7 @@ jobs:
           "$tool" dump badging Suri-PDV-teste-*.apk | tee badging.txt | grep -E '^package|sdkVersion|targetSdk|uses-permission|application-label:'
           grep -q "name='$APP'" badging.txt
           grep -q 'android.permission.INTERNET' badging.txt
+          grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' badging.txt
           if grep -q 'android.permission.CAMERA' badging.txt; then exit 1; fi
           unzip -l Suri-PDV-teste-*.apk | grep -E 'lib/arm64-v8a/.*\.so$'
           ls -lh Suri-PDV-teste-*.apk
@@ -101,6 +102,8 @@ jobs:
           # Os textos da tela, para conferir pelo registro que o PDV desenhou (e não ficou em branco).
           for try in 1 2 3; do adb shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1 || true; sleep 3; done
           adb shell cat /sdcard/tela.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u | tee tela/textos.txt
+          # Tela inteira: as barras do sistema ficam escondidas.
+          adb shell dumpsys window | grep -iE 'type=(statusBars|navigationBars).*visible=' | sort -u | tee tela/barras.txt || true
           first=$(adb shell pidof "$APP" | tr -d '\r')
           # Voltar esconde sem fechar: o mesmo processo continua.
           adb shell input keyevent KEYCODE_BACK
@@ -122,43 +125,3 @@ jobs:
           path: apps/pdv/tela
           if-no-files-found: ignore
           retention-days: 7
-
-  signed:
-    name: APK com a chave do Suri
-    needs: apk
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      DISPLAY_KEY: ${{ secrets.CUSTOMER_DISPLAY_KEY }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: Suri-PDV-Android-teste
-          path: apk
-      - name: Assina
-        run: |
-          if [ -z "$DISPLAY_KEY" ]; then
-            echo "::error::Falta o segredo CUSTOMER_DISPLAY_KEY."
-            exit 1
-          fi
-          umask 077
-          trap 'rm -f all.pem key.pk8 cert.pem' EXIT
-          printf '%s' "$DISPLAY_KEY" | base64 -d > all.pem
-          openssl pkcs8 -topk8 -nocrypt -in all.pem -outform DER -out key.pk8
-          openssl x509 -in all.pem -out cert.pem
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-          mkdir pronto
-          out=pronto/Suri-PDV-${{ github.run_number }}.apk
-          "${tools}zipalign" -f -p 4 apk/Suri-PDV-teste-*.apk aligned.apk
-          "${tools}apksigner" sign --key key.pk8 --cert cert.pem --out "$out" aligned.apk
-          # A assinatura é a da chave do Suri, não a de teste.
-          want=$(openssl x509 -in cert.pem -outform DER | sha256sum | cut -d' ' -f1)
-          "${tools}apksigner" verify --print-certs "$out" | grep -q "$want"
-          rm -f pronto/*.idsig
-          ls -lh pronto
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: Suri-PDV-Android
-          path: pronto/*.apk
-          retention-days: 30

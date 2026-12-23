@@ -8108,5 +8108,21 @@
     "dbConstraints": [
       "expense_exemption_key"
     ]
+  },
+  "FA398": {
+    "message": "O PDV para Android ainda não está disponível para baixar.",
+    "action": "Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.",
+    "httpStatus": 404,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA399": {
+    "message": "O Android não abriu a instalação da versão nova.",
+    "action": "Tente de novo. Se continuar, baixe o PDV pelo QR Code de Terminais na retaguarda e instale por cima.",
+    "httpStatus": 500,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

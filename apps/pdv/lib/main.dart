@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'core/app_environment.dart';
 import 'core/device_label.dart';
+import 'core/full_screen.dart';
 import 'core/quiet_keyboard.dart';
 import 'ui/keyboard_button.dart';
 import 'ui/pdv_scroll_behavior.dart';
@@ -47,6 +48,7 @@ import 'ui/table_layout.dart';
 import 'ui/caps.dart';
 import 'ui/exit_confirmation.dart';
 import 'ui/login_image.dart';
+import 'update/android_installer.dart';
 import 'update/update_api.dart';
 import 'update/update_service.dart';
 import 'core/raise_window.dart';
@@ -70,6 +72,7 @@ Future<void> main() async {
     WidgetsFlutterBinding.ensureInitialized();
   } else {
     QuietKeyboardBinding(keyboard);
+    FullScreen().start();
   }
 
   final dataDirectory = await getApplicationSupportDirectory();
@@ -138,6 +141,7 @@ Future<void> main() async {
       '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}installer${Platform.pathSeparator}Suri-PDV-Setup.exe',
     ),
     launch: (installer, arguments) async {
+      if (Platform.isAndroid) return openAndroidInstaller(installer);
       await Process.start(installer, arguments, mode: ProcessStartMode.detached);
     },
     logger: logger,
@@ -169,10 +173,19 @@ Future<void> main() async {
   await updates.confirmApplied();
   // Próxima abertura: a versão já baixada é aplicada antes de começar a vender.
   // Só na primeira janela: o instalador fecharia a outra no meio do atendimento.
-  if (firstWindow && updates.hasReady) {
+  if (firstWindow && updates.hasReady && !updates.confirmedByDevice) {
     database.close();
     await updates.apply();
     exit(0);
+  }
+
+  // Android: abre a instalação da versão baixada (o aparelho pede a confirmação), com o PDV aberto.
+  Future<void> askInstall() async {
+    try {
+      await updates.apply();
+    } catch (error) {
+      logger.error('A instalação do Android não abriu', errorCode: 'FA399', error: error);
+    }
   }
 
   // Avisos e erros sobem para a central pela outbox.
@@ -279,6 +292,7 @@ Future<void> main() async {
     // Fechamento de caixa: momento seguro para aplicar a atualização já baixada.
     onShiftClosed: () async {
       if (!firstWindow || !updates.hasReady) return;
+      if (updates.confirmedByDevice) return askInstall();
       database.close();
       await updates.apply();
       exit(0);
@@ -389,6 +403,7 @@ Future<void> main() async {
   }));
   unawaited(controller.start());
   updates.start();
+  if (updates.confirmedByDevice && updates.hasReady) unawaited(askInstall());
 }
 
 LocalLogger _createLogger(Directory dataDirectory) => LocalLogger(
@@ -481,7 +496,7 @@ class FarmaErpPdvApp extends StatelessWidget {
         final banner = ready == null ? tables : UpdateBanner(readyVersion: ready, child: tables);
         // Tela pequena: o PDV inteiro é reduzido por igual até caber (ver FitScreen).
         final fitted = FitScreen(child: banner);
-        // Android: a barra de status e os botões do sistema ficam fora da tela do PDV.
+        // Android: tela inteira (ver FullScreen); só o recorte da câmera, se houver, fica de fora.
         final quiet = keyboard;
         final typed = quiet == null
             ? fitted
