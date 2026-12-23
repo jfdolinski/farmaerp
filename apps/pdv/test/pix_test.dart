@@ -6,6 +6,7 @@ import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/receipt_raster.dart';
+import 'package:farmaerp_pdv/ui/fit_screen.dart';
 import 'package:farmaerp_pdv/ui/qr_code.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,7 +99,7 @@ void main() {
       controller.skipInvoiceDocument();
       await tester.binding.setSurfaceSize(const Size(1500, 1400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await tester.pumpWidget(MaterialApp(home: FitScreen(child: PosScreen(controller: controller))));
       await tester.pump();
     }
 
@@ -108,6 +109,13 @@ void main() {
       tester.widget<EditableText>(field).controller.text = text;
       await tester.pump();
       await tester.pump();
+    }
+
+    // Página 1 para a 2: mostra o QR Code e espera o tempo em que o Enter ainda não lança.
+    Future<void> showQr(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('add-payment')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
     }
 
     test('a forma desce com o Pix; sem a chave, fica sem QR Code', () {
@@ -124,6 +132,10 @@ void main() {
       await tester.tap(find.byKey(const Key('form-$pixQr')));
       await tester.pump();
       await tester.pump();
+      // Página 1: ainda sem o QR no caixa; o tablet já mostra.
+      expect(find.byKey(const Key('pix-qr')), findsNothing);
+      expect(findText('Mostrar QR Code'), findsOneWidget);
+      await showQr(tester);
       expect(find.byKey(const Key('pix-qr')), findsOneWidget);
       expect(findTextContaining('Recebi o Pix'), findsOneWidget);
       final total = controller.cart.totalCents;
@@ -138,6 +150,9 @@ void main() {
       expect(state.toJson()['pix'], charge.code);
 
       // Outro valor: outro QR (no caixa e no tablet).
+      await tester.tap(find.byKey(const Key('pix-back')));
+      await tester.pump();
+      await tester.pump();
       await amount(tester, '5,00');
       expect(controller.pixCharge!.cents, 500);
       expect(displayStateOf(controller).pixCents, 500);
@@ -149,23 +164,28 @@ void main() {
         return null;
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await showQr(tester);
       await tester.ensureVisible(find.byKey(const Key('pix-copy')));
       await tester.tap(find.byKey(const Key('pix-copy')));
       await tester.pump();
       expect(copied, controller.pixCharge!.code);
       expect(findTextContaining('copiado'), findsOneWidget);
 
-      // Valor zero: sem QR.
+      // Valor zero: sem QR, com a explicação.
+      await tester.tap(find.byKey(const Key('pix-back')));
+      await tester.pump();
+      await tester.pump();
       await amount(tester, '0');
+      await showQr(tester);
       expect(find.byKey(const Key('pix-qr')), findsNothing);
-      expect(find.byKey(const Key('pix-empty')), findsOneWidget);
+      expect(findTextContaining('Digite o valor para gerar o QR Code'), findsOneWidget);
       expect(controller.pixCharge, isNull);
       expect(displayStateOf(controller).pixCode, isEmpty);
 
       // Lança o total: a venda finaliza com a forma Pix.
       await amount(tester, (total / 100).toStringAsFixed(2).replaceAll('.', ','));
-      await tester.ensureVisible(find.byKey(const Key('add-payment')));
-      await tester.pump();
+      await showQr(tester);
+      expect(controller.cart.payments, isEmpty);
       await tester.tap(find.byKey(const Key('add-payment')));
       await tester.pump();
       for (var i = 0; i < 5 && controller.lastSale == null; i++) {
@@ -208,6 +228,69 @@ void main() {
       expect(displayStateOf(controller).pixCode, isEmpty);
     });
 
+    testWidgets('pelo teclado: Enter mostra o QR, Enter preso não lança, Esc volta ao valor e Enter lança', (tester) async {
+      await paying(tester);
+      await tester.tap(find.byKey(const Key('form-$pixQr')));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('payment-amount')));
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('pix-qr')), findsOneWidget);
+      // O mesmo Enter ainda preso.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(controller.cart.payments, isEmpty);
+      expect(controller.paying, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const Key('pix-qr')), findsNothing);
+      expect(controller.paying, isTrue);
+
+      await amount(tester, '5,00');
+      await showQr(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(controller.cart.payments.single.amountCents, 500);
+      // Ainda falta pagar: volta à página da forma e do valor.
+      expect(find.byKey(const Key('pix-qr')), findsNothing);
+      expect(find.byKey(const Key('payment-amount')), findsOneWidget);
+    });
+
+    for (final size in const [Size(1920, 1050), Size(1366, 728)]) {
+      testWidgets('conta dividida no Pix em ${size.width.toInt()}x${size.height.toInt()}: os botões ficam sempre à vista', (tester) async {
+        await paying(tester);
+        controller.startSplit(2);
+        await tester.binding.setSurfaceSize(size);
+        await tester.pump();
+        void visible(List<String> keys) {
+          for (final key in keys) {
+            final finder = find.byKey(Key(key));
+            expect(finder.hitTestable(), findsOneWidget, reason: key);
+            expect(tester.getRect(finder).bottom, lessThanOrEqualTo(size.height), reason: key);
+          }
+        }
+
+        await tester.tap(find.byKey(const Key('form-$pixQr')));
+        await tester.pump();
+        await tester.pump();
+        visible(['add-payment', 'finish', 'discard-cart-paying']);
+        await showQr(tester);
+        visible(['pix-qr', 'pix-copy', 'add-payment', 'pix-back']);
+        expect(findText('Pessoa 1 de 2'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('add-payment')));
+        await tester.pump();
+        await tester.pump();
+        expect(findTextContaining('Pessoa 2 de 2'), findsOneWidget);
+        expect(find.byKey(const Key('pix-qr')), findsNothing);
+        visible(['add-payment', 'finish', 'discard-cart-paying']);
+      });
+    }
+
     testWidgets('imprimir o QR Code: só no Pix com QR, o mesmo código da tela, sem lançar o pagamento', (tester) async {
       await paying(tester);
       // Dinheiro e Pix da maquininha: sem o botão.
@@ -222,6 +305,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await amount(tester, '7,35');
+      await showQr(tester);
       expect(find.byKey(const Key('pix-print')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('pix-print')));
       await tester.tap(find.byKey(const Key('pix-print')));
