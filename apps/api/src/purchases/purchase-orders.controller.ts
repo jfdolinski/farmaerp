@@ -1,3 +1,4 @@
+import { codeFromDbError } from '@farmaerp/error-catalog';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard.js';
 import { asBody, requireUuid } from '../common/parse.js';
@@ -59,6 +60,46 @@ export class PurchaseOrdersController {
     return this.database.withContext(async (client) => ({
       id: (await client.query<{ id: string }>('SELECT app.create_purchase_order($1, $2, $3::jsonb) AS id', [branchId, supplierId, items])).rows[0].id,
     }));
+  }
+
+  /**
+   * Grava de uma vez os pedidos de um fornecedor, um por filial: ou todos ou nenhum. Recusado, a
+   * resposta diz em qual filial.
+   */
+  @Post('batch')
+  createBatch(@Body() raw: unknown) {
+    const body = asBody(raw);
+    const supplierId = requireUuid(body.supplierId);
+    if (!Array.isArray(body.orders) || body.orders.length === 0 || body.orders.length > 200) throw new AppError('FA005');
+    const orders = body.orders
+      .map((entry) => {
+        const order = asBody(entry);
+        return { branchId: requireUuid(order.branchId), items: parseItems(order.items) };
+      })
+      // Sempre na mesma ordem: a numeração trava por filial, e duas gravações juntas não se bloqueiam.
+      .sort((left, right) => (left.branchId < right.branchId ? -1 : 1));
+    if (new Set(orders.map((order) => order.branchId)).size !== orders.length || orders.some((order) => order.items === '[]')) {
+      throw new AppError('FA005');
+    }
+    return this.database.withContext(async (client) => {
+      const names = new Map(
+        (await client.query<{ id: string; name: string }>('SELECT id, name FROM branch WHERE id = ANY ($1::uuid[])', [orders.map((order) => order.branchId)]))
+          .rows.map((row) => [row.id, row.name]),
+      );
+      const created: { branchId: string; id: string }[] = [];
+      for (const order of orders) {
+        try {
+          const { rows } = await client.query<{ id: string }>('SELECT app.create_purchase_order($1, $2, $3::jsonb) AS id', [order.branchId, supplierId, order.items]);
+          created.push({ branchId: order.branchId, id: rows[0].id });
+        } catch (error) {
+          const code = codeFromDbError(error);
+          const name = names.get(order.branchId);
+          if (!code || !name) throw error;
+          throw new AppError(code, { cause: error, detail: `Recusado na filial ${name}. Nenhum pedido foi gravado.` });
+        }
+      }
+      return { orders: created };
+    });
   }
 
   /** Troca os produtos do rascunho. */

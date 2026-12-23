@@ -111,6 +111,48 @@ describe('fornecedores contra o banco real', () => {
     await call('get', path, MANAGER).expect(200);
   });
 
+  it('sugestão com filtros: opções, lista por filial e pedidos do fornecedor de uma vez', async () => {
+    const BRANCH = '019a0000-0000-7000-8000-000000000005';
+    const options = (await call('get', '/admin/purchase-suggestion/options').expect(200)).body as Json;
+    const branches = options.branches as Json[];
+    expect(branches.find((row) => row.id === BRANCH)).toMatchObject({ canOrder: true, canSeeSales: true });
+    for (const field of ['categories', 'manufacturers', 'commissionGroups', 'pricingGroups', 'priceFamilies', 'suppliers']) {
+      expect(Array.isArray(options[field])).toBe(true);
+    }
+    const list = (body: Json, email = ADMIN) => call('post', '/admin/purchase-suggestion/list', email).send(body);
+    const all = (await list({ branches: branches.map((row) => row.id), basis: 'all' }).expect(200)).body as Json;
+    expect((all.lines as Json[]).some((row) => row.productId === DIPIRONA && row.branchId === BRANCH)).toBe(true);
+    for (const basis of ['minimum', 'maximum', 'sales']) await list({ branches: [BRANCH], basis }).expect(200);
+    await list({ branches: [BRANCH], basis: 'sales', from: '2026-11-01', to: '2026-11-30' }).expect(200);
+    // "Selecionar todos" numa caixa grande passa do limite padrão do corpo.
+    const many = Array.from({ length: 4000 }, () => randomUUID());
+    const big = (await call('post', '/admin/purchase-suggestion/list').set('Content-Type', 'application/vnd.suri.purchase-suggestion+json')
+      .send(JSON.stringify({ branches: [BRANCH], basis: 'all', categories: many })).expect(200)).body as Json;
+    expect(big.lines).toEqual([]);
+    for (const bad of [{}, { branches: [] }, { branches: ['x'] }, { branches: [BRANCH], basis: 'outra' }, { branches: [BRANCH], suppliers: ['none'] },
+      { branches: [BRANCH], from: '2026-11-01' }, { branches: [BRANCH], from: '2026-11-30', to: '2026-11-01' }, { branches: [BRANCH], from: '2026-02-31', to: '2026-03-01' }]) {
+      expect(codeOf(await list(bad).expect(422))).toBe('FA005');
+    }
+    expect(codeOf(await list({ branches: [BRANCH] }, OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await call('get', '/admin/purchase-suggestion/options', OPERATOR).expect(403))).toBe('FA002');
+
+    const supplierId = await create();
+    const batch = (orders: Json[], email = ADMIN) => call('post', '/admin/purchase-orders/batch', email).send({ supplierId, orders });
+    const items = [{ productId: DIPIRONA, quantity: 6 }];
+    const saved = (await batch([{ branchId: BRANCH, items }]).expect(201)).body as Json;
+    expect(saved.orders).toEqual([{ branchId: BRANCH, id: expect.any(String) }]);
+    // Uma filial recusada: nada fica gravado, e a resposta diz qual.
+    const before = ((await call('get', `/admin/purchase-orders?branch=${BRANCH}&supplier=${supplierId}`).expect(200)).body as Json).orders as Json[];
+    const refused = await batch([{ branchId: BRANCH, items: [{ productId: randomUUID(), quantity: 1 }] }]).expect(422);
+    expect(refused.body).toMatchObject({ code: 'FA970', detail: expect.stringContaining('Nenhum pedido foi gravado') });
+    const after = ((await call('get', `/admin/purchase-orders?branch=${BRANCH}&supplier=${supplierId}`).expect(200)).body as Json).orders as Json[];
+    expect(after).toHaveLength(before.length);
+    expect(codeOf(await batch([]).expect(422))).toBe('FA005');
+    expect(codeOf(await batch([{ branchId: BRANCH, items: [] }]).expect(422))).toBe('FA005');
+    expect(codeOf(await batch([{ branchId: BRANCH, items }, { branchId: BRANCH, items }]).expect(422))).toBe('FA005');
+    expect(codeOf(await batch([{ branchId: BRANCH, items }], OPERATOR).expect(403))).toBe('FA002');
+  });
+
   it('pedido de compra: grava, altera, envia, encerra e recusa o que não pode', async () => {
     const BRANCH = '019a0000-0000-7000-8000-000000000005';
     const supplierId = await create();
