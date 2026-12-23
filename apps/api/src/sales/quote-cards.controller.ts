@@ -2,6 +2,7 @@ import {
   Body as RequestBody,
   Controller,
   Get,
+  HttpCode,
   Inject,
   Param,
   Post,
@@ -27,7 +28,15 @@ function cardLabel(value: unknown): string | null {
   return value;
 }
 
-/** Plaquinhas do orçamento por filial: lista, cadastro por faixa e alteração. */
+/** Lista de inteiros da conferência; quantidade e limites são conferidos no banco (FA411). */
+function cardNumbers(value: unknown): number[] {
+  if (!Array.isArray(value) || value.length > 9999 || !value.every((n) => Number.isInteger(n) && Math.abs(n as number) < 100_000)) {
+    throw new AppError('FA411');
+  }
+  return value as number[];
+}
+
+/** Plaquinhas do orçamento por filial: lista, cadastro por faixa, situação, conferência e histórico. */
 @Controller('admin/quote-cards')
 @UseGuards(SessionGuard)
 export class QuoteCardsController {
@@ -56,6 +65,56 @@ export class QuoteCardsController {
         branchId, from, to, label,
       ]);
       return { created: rows[0].n };
+    });
+  }
+
+  /** Prévia da conferência: o que falta, o que apareceu e o que não tem cadastro. */
+  @Post('check/preview')
+  @HttpCode(200)
+  preview(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const branchId = requireUuid(body.branch_id);
+    const numbers = cardNumbers(body.numbers);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: unknown }>('SELECT app.preview_quote_card_check($1, $2) AS r', [branchId, numbers]);
+      return rows[0].r;
+    });
+  }
+
+  /** Conferência confirmada; missing são as que a prévia mostrou e viram perdidas (vazio: só confere). */
+  @Post('check')
+  @HttpCode(200)
+  check(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const branchId = requireUuid(body.branch_id);
+    const numbers = cardNumbers(body.numbers);
+    if (!Array.isArray(body.missing) || body.missing.length > 9999) throw new AppError('FA411');
+    const missing = body.missing.map((id: unknown) => requireUuid(id));
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: unknown }>('SELECT app.confirm_quote_card_check($1, $2, $3) AS r', [branchId, numbers, missing]);
+      return rows[0].r;
+    });
+  }
+
+  @Get(':id/history')
+  history(@Param('id') id: string) {
+    const cardId = requireUuid(id);
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: unknown }>('SELECT app.quote_card_history($1) AS r', [cardId]);
+      return rows[0].r;
+    });
+  }
+
+  /** Está na loja (ok), perdida (lost) ou danificada (damaged), com observação. */
+  @Put(':id/condition')
+  condition(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const cardId = requireUuid(id);
+    const body = asBody(rawBody);
+    if (typeof body.condition !== 'string') throw new AppError('FA400');
+    if (body.note !== undefined && body.note !== null && (typeof body.note !== 'string' || body.note.length > 500)) throw new AppError('FA400');
+    return this.database.withContext(async (client) => {
+      await client.query('SELECT app.set_quote_card_condition($1, $2, $3)', [cardId, body.condition, body.note ?? null]);
+      return { id: cardId };
     });
   }
 

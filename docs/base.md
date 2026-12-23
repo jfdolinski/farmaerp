@@ -132,6 +132,7 @@ Documento de estruturação da base do sistema. Stack: Flutter (PDV, multiplataf
 - Finalização com escolha do modelo de nota: 65 imprime o cupom; 55 abre os campos obrigatórios (CPF/CNPJ, endereço, IE) puxando do cadastro, transmite à Sefaz e abre a DANFE A4. Comprovante por WhatsApp.
 - Pós-venda: troca e devolução só na loja da compra (por questão fiscal), vinculadas à venda original; o cliente escolhe vale-crédito (válido só na loja da devolução), abatimento na fatura do convênio ou estorno no meio original.
 - Orçamento com plaquinhas ou cupom, sangria em três níveis, fechamento com conferência cega (já definidos).
+- Controle das plaquinhas por filial (retaguarda, Vendas › Plaquinhas): a loja lança as que tem, e a tela conta as disponíveis, em uso, que não voltaram (orçamento vencido sem venda, só aviso), perdidas e fora de uso. A situação é calculada no banco na leitura; perdida ou danificada é marcada por alguém, com observação, e deixa de descer para o PDV. A conferência aponta as que faltam e só marca como perdidas depois da confirmação, e cada plaquinha tem histórico.
 
 ## Etapa 5 – Autenticação
 
