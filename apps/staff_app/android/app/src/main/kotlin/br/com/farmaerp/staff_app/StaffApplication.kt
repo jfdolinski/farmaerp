@@ -72,12 +72,21 @@ object StaffAlert {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    @Suppress("DEPRECATION")
+    private fun vibratorOf(context: Context) = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+
+    /** Para o som e a vibração (chamada atendida ou encerrada). */
+    fun stop(context: Context) {
+        ringtone?.stop()
+        ringtone = null
+        vibratorOf(context).cancel()
+    }
+
     /** Com o app aberto: o mesmo som e a mesma vibração. Respeita o silencioso (nada) e o modo vibrar (só vibra). */
     fun play(context: Context) {
         val mode = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).ringerMode
         if (mode == AudioManager.RINGER_MODE_SILENT) return
-        @Suppress("DEPRECATION")
-        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        val vibrator = vibratorOf(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             @Suppress("DEPRECATION")
             vibrator.vibrate(VibrationEffect.createWaveform(PATTERN, -1), attributes)

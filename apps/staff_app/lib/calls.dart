@@ -342,6 +342,14 @@ class CallSession extends ChangeNotifier {
         CallPhase.ended => notice ?? 'Chamada encerrada.',
       };
 
+  /// Atendeu, recusou ou a chamada acabou: o toque para na hora.
+  void _stopRing() {
+    if (_ring == null) return;
+    _ring!.cancel();
+    _ring = null;
+    controller.alerter.stop();
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -371,7 +379,7 @@ class CallSession extends ChangeNotifier {
   Future<void> accept() async {
     if (busy || phase != CallPhase.ringing) return;
     busy = true;
-    _ring?.cancel();
+    _stopRing();
     _notify();
     try {
       await engine.prepare(video: video);
@@ -564,7 +572,7 @@ class CallSession extends ChangeNotifier {
     closed = byMe;
     busy = false;
     _poll?.cancel();
-    _ring?.cancel();
+    _stopRing();
     _connectTimer?.cancel();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());

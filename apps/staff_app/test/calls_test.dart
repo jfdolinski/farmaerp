@@ -225,6 +225,8 @@ void main() {
     await tester.pump();
     expect(api.calls, contains('call-answer true'));
     expect(engine.log, ['prepare video', 'connect stun:apoio.exemplo:3478', 'speaker true'].sublist(0, 2));
+    // Atendeu: o toque para na hora, sem esperar o som terminar.
+    expect(alerter.stops, 1);
     final ringsAfterAccept = alerter.alerts;
     api.callSignals.add({'seq': 5, 'kind': 'offer', 'payload': 'oferta-do-suporte'});
     await tick(tester);

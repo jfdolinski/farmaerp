@@ -505,6 +505,11 @@ class FakeAlerter implements Alerter {
 
   @override
   void alert() => alerts++;
+
+  int stops = 0;
+
+  @override
+  void stop() => stops++;
 }
 
 class FakeLocator implements Locator {

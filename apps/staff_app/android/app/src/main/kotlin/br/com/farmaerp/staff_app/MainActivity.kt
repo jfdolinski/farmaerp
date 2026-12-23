@@ -20,6 +20,7 @@ class MainActivity : FlutterFragmentActivity() {
                 try {
                     when (call.method) {
                         "play" -> { StaffAlert.play(this); result.success(null) }
+                        "stop" -> { StaffAlert.stop(this); result.success(null) }
                         "blocked" -> result.success(StaffAlert.blocked(this))
                         "settings" -> { StaffAlert.openSettings(this); result.success(null) }
                         else -> result.notImplemented()

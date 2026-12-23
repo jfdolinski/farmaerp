@@ -87,6 +87,9 @@ String newDeviceKey() {
 /// Chama a atenção quando chega um pedido de liberação com o app aberto.
 abstract class Alerter {
   void alert();
+
+  /// Para o som e a vibração.
+  void stop();
 }
 
 /// Parte Android do alerta (StaffApplication.kt): som, vibração e a situação das notificações.
@@ -96,6 +99,9 @@ const alertChannel = MethodChannel('br.com.farmaerp.staff_app/alert');
 class PhoneAlerter implements Alerter {
   @override
   void alert() => alertChannel.invokeMethod<void>('play').ignore();
+
+  @override
+  void stop() => alertChannel.invokeMethod<void>('stop').ignore();
 }
 
 class SilentAlerter implements Alerter {
@@ -103,4 +109,7 @@ class SilentAlerter implements Alerter {
 
   @override
   void alert() {}
+
+  @override
+  void stop() {}
 }
