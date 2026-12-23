@@ -51,9 +51,10 @@ async function ExpenseSchedulesData({ user }: { user: CurrentUser }) {
     <>
       <h1>Despesas programadas</h1>
       <p className={styles.hint}>
-        Contas que se repetem todo mês (aluguel, energia, contador). O sistema gera sozinho a <Link href="/despesas">despesa</Link> de cada
-        mês, com o título no contas a pagar, até 35 dias antes do vencimento. Valor variável nasce como estimativa, marcado &quot;valor a
-        confirmar&quot;, para ajustar quando a fatura chegar. Mudanças valem para as próximas despesas geradas.
+        Contas que se repetem todo mês (aluguel, energia, contador). Ao salvar, o sistema já lança a <Link href="/despesas">despesa</Link> do
+        mês atual e a do próximo, se vencer em até 35 dias, com o título no contas a pagar; as seguintes entram sozinhas. Se a conta deste
+        mês já foi paga, comece pelo mês que vem. Valor variável nasce como estimativa, marcado &quot;valor a confirmar&quot;, para ajustar
+        quando a fatura chegar. Mudanças valem para as próximas despesas geradas.
       </p>
       {!schedules.ok && <ErrorNotice error={schedules.error} />}
       {options.ok && (

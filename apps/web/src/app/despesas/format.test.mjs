@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mailNote, canCredit, taxCents, toCentsOrZero, toRate, addMonths, centsInput, centsText, monthText, shiftMonth, splitInstallments, toCents, toHundredths } from "./format.ts";
+import { launchedText, mailNote, canCredit, taxCents, toCentsOrZero, toRate, addMonths, centsInput, centsText, monthText, shiftMonth, splitInstallments, toCents, toHundredths } from "./format.ts";
 
 test("valor digitado vira centavos", () => {
   assert.equal(toCents("1.234,56"), 123456);
@@ -62,4 +62,10 @@ test("fatura por e-mail: a frase do que aconteceu", () => {
   assert.match(mailNote({ ...mail, outcome: "diverged" }), /^Chegou fatura com valor diferente/);
   assert.match(mailNote({ ...mail, outcome: "unread", amount: null, read_source: "none" }), /^Não foi possível ler/);
   assert.match(mailNote({ ...mail, outcome: "unlinked", due_date: null, read_source: "utility" }), /^Fatura sem despesa: R\$\s612,35 \(conta de consumo\)\.$/);
+});
+
+test("programação salva diz o que foi lançado", () => {
+  assert.equal(launchedText([]), "");
+  assert.equal(launchedText(["2026-12-28"]), " Despesa lançada com vencimento em 28/12/2026.");
+  assert.equal(launchedText(["2026-12-10", "2027-01-10"]), " Despesas lançadas com vencimento em 10/12/2026 e 10/01/2027.");
 });

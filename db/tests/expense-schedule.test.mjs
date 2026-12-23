@@ -107,6 +107,46 @@ describe('programação', () => {
   });
 });
 
+describe('lançamento ao salvar', () => {
+  const program = (client, changes, id = null) =>
+    client.query('SELECT app.program_expense($1, $2::jsonb) AS x', [id, JSON.stringify(schedule(changes))]).then((r) => r.rows[0].x);
+
+  it('lança o mês atual na hora, e a rotina não repete', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const saved = await program(client, { amountKind: 'variable' });
+      await immediate(client);
+      expect(saved.due_dates[0]).toBe(`${month}-10`);
+      const rows = await generated(client, saved.id);
+      expect(rows).toHaveLength(saved.due_dates.length);
+      expect(rows[0]).toMatchObject({ ym: month, amount_pending: true, branch_id: a.branch1.id });
+      const [row] = await title(client, rows[0].id);
+      expect(row).toMatchObject({ due: `${month}-10`, amount: '3000.00' });
+      const now = (await client.query("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS d")).rows[0].d;
+      await run(client, now);
+      expect(await generated(client, saved.id)).toHaveLength(rows.length);
+      // Alterar não muda nem repete o que já foi lançado.
+      expect((await program(client, { amount: 3500 }, saved.id)).due_dates).toEqual([]);
+      expect((await generated(client, saved.id))[0].amount).toBe('3000.00');
+    });
+  });
+
+  it('desativada ou que começa depois não lança; ativada, lança', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const off = await program(client, { isActive: false });
+      expect(off.due_dates).toEqual([]);
+      expect((await program(client, { startsOn: shift(month, 3) })).due_dates).toEqual([]);
+      expect((await program(client, {}, off.id)).due_dates[0]).toBe(`${month}-10`);
+    });
+  });
+
+  it('segue a permissão de quem salva, e a geração de uma só não é liberada', async () => {
+    await asUser(clerk.id, async (client) => {
+      await expectCode(client, () => program(client), 'FA002');
+      await expect(client.query('SELECT app.generate_schedule_expenses(NULL::expense_schedule, CURRENT_DATE)')).rejects.toMatchObject({ code: '42501' });
+    });
+  });
+});
+
 describe('geração mensal', () => {
   it('gera a despesa do mês com o título e o rateio, uma vez só', async () => {
     await asUser(a.admin.id, async (client) => {
