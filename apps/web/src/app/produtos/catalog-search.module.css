@@ -18,6 +18,18 @@
   background: var(--surface);
 }
 
+/* Link com cara de botão: leva à consulta ao Catálogo. */
+.openLink {
+  align-self: flex-start;
+  padding: 8px 12px;
+  border: 1px solid var(--brand);
+  border-radius: 6px;
+  color: var(--brand-strong);
+  background: var(--surface);
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .dialog {
   width: min(520px, calc(100vw - 32px));
   margin: auto;

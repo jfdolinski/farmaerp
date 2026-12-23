@@ -105,6 +105,7 @@ const dateText = (value: string) =>
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<{
   catalogo?: string | string[];
+  religar?: string | string[];
   vincular?: string | string[];
   origem?: string | string[];
   aba?: string | string[];
@@ -162,7 +163,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     );
   }
 
-  const { catalogo, vincular, origem, aba, clonado, semPrecos, semRegras } = await searchParams;
+  const { catalogo, religar, vincular, origem, aba, clonado, semPrecos, semRegras } = await searchParams;
   const canSeeSuppliers = can(user, "purchases.view") || can(user, "purchases.manage");
   const canManageSuppliers = can(user, "purchases.manage");
   const tabs: TabItem[] = [
@@ -220,7 +221,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   const query = typeof catalogo === "string" ? catalogo.trim() : "";
   const linkingId = typeof vincular === "string" ? vincular : "";
   const byBarcode = origem === "barcode";
-  const searching = tab === "cadastro" && !product.catalog_product_id && canManage;
+  // O desvinculado tem uma cópia própria dos dados: a busca só abre quando alguém pede para vincular de novo.
+  const detached = product.catalog_state?.mode === "detached";
+  const relinking = detached && canManage && (religar === "1" || Boolean(query || linkingId));
+  const searching = tab === "cadastro" && canManage && (!product.catalog_product_id || relinking);
   // Busca automática só pelo código de barras principal (os outros nem são consultados).
   const codes = searching ? catalogLookupCodes(product.barcodes) : [];
   // Só a busca enviada entra na auditoria; a volta da tela para confirmar o vínculo, não.
@@ -239,7 +243,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   // Depois da busca pelo código principal (que guarda o item achado): vincula agora ou diz por que
   // não. Não roda enquanto alguém escolhe um item à mão; se falhar, a tela segue sem o motivo.
   const linkNow =
-    searching && !linkingId
+    searching && !relinking && !linkingId
       ? await apiFetch<CatalogLinkResult>(`/admin/products/${productPath}/catalog/link-now`, { method: "POST" })
       : null;
   if (linkNow?.ok && linkNow.data.reason === "linked_now") redirect(path);
@@ -256,6 +260,11 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
       ? result.data.filter((row) => row.barcodes.includes(code) && !row.product_id).map((row) => ({ code, row }))
       : [];
   });
+  // Item com o código principal que já está em outro produto: não dá para vincular aqui.
+  const taken = codes.flatMap((code, index) => {
+    const result = lookups[index];
+    return result.ok ? result.data.filter((row) => row.barcodes.includes(code) && row.product_id && row.product_id !== product.id) : [];
+  });
   const linking = (byBarcode ? suggestions.map((entry) => entry.row) : items).find(
     (item) => item.id === linkingId && !item.product_id,
   );
@@ -265,6 +274,53 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     if (item.id === "precos") item.attention = product.grid.some((row) => row.above_pmc);
     if (item.id === "codigos") item.count = product.barcodes.length;
   }
+
+  /** Item achado pelo código principal, busca manual e a escolha: sem Catálogo ou vinculando de novo. */
+  const catalogPicker = (
+    <>
+      {suggestions.map(({ code, row }) => (
+        <div key={row.id} className={search.found} role="status">
+          <span>
+            Encontrado no Catálogo pelo código de barras {code}: <strong>{row.name}</strong>
+            {row.manufacturer && ` · ${row.manufacturer}`}
+          </span>
+          {linking?.id !== row.id && (
+            <Link href={`${path}?vincular=${row.id}&origem=barcode`}>Vincular a este item</Link>
+          )}
+        </div>
+      ))}
+      {codes.length > 0 && suggestions.length === 0 && taken.length === 0 && lookups.every((result) => result.ok) && (
+        <p className={styles.hint}>O código de barras principal deste produto não está no Catálogo.</p>
+      )}
+      {relinking &&
+        taken.map((row) => (
+          <p key={row.id} className={styles.warning}>
+            O item do Catálogo com este código, {row.name}, já está em{" "}
+            <Link href={`/produtos/${row.product_id}`}>outro produto</Link>.
+          </p>
+        ))}
+      {lookups.map((result, index) =>
+        result.ok ? null : <ErrorNotice key={codes[index]} error={result.error} />,
+      )}
+      {canManage && <CatalogSearchButton action={path} initial={query} />}
+      {catalog && !catalog.ok && <ErrorNotice error={catalog.error} />}
+      {catalog?.ok && items.length === 0 && (
+        <p className={styles.hint}>Nenhum item encontrado no Catálogo.</p>
+      )}
+      {items.length > 0 && (
+        <CatalogResults
+          items={items}
+          actionLabel="Vincular"
+          hrefFor={(item) => `${path}?catalogo=${encodeURIComponent(query)}&vincular=${item.id}`}
+        />
+      )}
+      {linking && (
+        <p role="status">
+          Será vinculado a <strong>{linking.name}</strong>. Confira e confirme no Cadastro, acima.
+        </p>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -344,9 +400,23 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                       .join(" · ")}
                   </p>
                   <CatalogDetailsList details={product.catalog_details} service={product.catalog_tax_type === "service"} />
-                  <p className={styles.hint}>Estes dados vêm do Catálogo e não são editados pela loja.</p>
+                  {!detached && <p className={styles.hint}>Estes dados vêm do Catálogo e não são editados pela loja.</p>}
                   {product.catalog_state && (
                     <CatalogControl productId={product.id} state={product.catalog_state} canManage={canManage} />
+                  )}
+                  {detached && canManage && !relinking && (
+                    <Link href={`${path}?religar=1`} className={search.openLink}>
+                      Vincular ao Catálogo de novo
+                    </Link>
+                  )}
+                  {relinking && (
+                    <>
+                      <p className={styles.hint}>
+                        Escolha o item do Catálogo. Ao confirmar, os dados e a tributação próprios dão lugar aos do Catálogo.{" "}
+                        <Link href={path}>Desistir</Link>
+                      </p>
+                      {catalogPicker}
+                    </>
                   )}
                 </>
               ) : (
@@ -365,40 +435,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                       )}
                     </p>
                   )}
-                  {suggestions.map(({ code, row }) => (
-                    <div key={row.id} className={search.found} role="status">
-                      <span>
-                        Encontrado no Catálogo pelo código de barras {code}: <strong>{row.name}</strong>
-                        {row.manufacturer && ` · ${row.manufacturer}`}
-                      </span>
-                      {linking?.id !== row.id && (
-                        <Link href={`${path}?vincular=${row.id}&origem=barcode`}>Vincular a este item</Link>
-                      )}
-                    </div>
-                  ))}
-                  {codes.length > 0 && suggestions.length === 0 && lookups.every((result) => result.ok) && (
-                    <p className={styles.hint}>O código de barras principal deste produto não está no Catálogo.</p>
-                  )}
-                  {lookups.map((result, index) =>
-                    result.ok ? null : <ErrorNotice key={codes[index]} error={result.error} />,
-                  )}
-                  {canManage && <CatalogSearchButton action={path} initial={query} />}
-                  {catalog && !catalog.ok && <ErrorNotice error={catalog.error} />}
-                  {catalog?.ok && items.length === 0 && (
-                    <p className={styles.hint}>Nenhum item encontrado no Catálogo.</p>
-                  )}
-                  {items.length > 0 && (
-                    <CatalogResults
-                      items={items}
-                      actionLabel="Vincular"
-                      hrefFor={(item) => `${path}?catalogo=${encodeURIComponent(query)}&vincular=${item.id}`}
-                    />
-                  )}
-                  {linking && (
-                    <p role="status">
-                      Será vinculado a <strong>{linking.name}</strong>. Confira e confirme no Cadastro, acima.
-                    </p>
-                  )}
+                  {catalogPicker}
                 </>
               )}
             </section>

@@ -23,7 +23,7 @@ const MODE_TEXT: Record<CatalogState["mode"], string> = {
 const CONFIRM: Record<string, string> = {
   block: "Bloquear a atualização? O produto fica com os dados e a tributação de hoje até alguém pedir para atualizar.",
   detach:
-    "Desvincular do Catálogo? Os dados e a tributação de hoje ficam como próprios do produto e não voltam a seguir o Catálogo.",
+    "Desvincular do Catálogo? Os dados e a tributação de hoje ficam como próprios do produto e param de mudar até alguém vincular de novo.",
   unblock: "Voltar a seguir o Catálogo? Os dados e a tributação passam a vir do Catálogo de novo, já agora.",
 };
 
