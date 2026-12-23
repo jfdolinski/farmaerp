@@ -196,5 +196,8 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     expect(x.changed).toBeGreaterThanOrEqual(404);
     const [{ sheet }] = await asUser(a.admin, "SELECT app.goal_sheet('2025-03-01', NULL) AS sheet");
     expect(sheet.rows.filter((r) => r.goals.revenue?.automatic)).toHaveLength(101);
+    // O acompanhamento no Painel, no mês com as vendas.
+    const [{ panel }] = await asUser(a.admin, "SELECT app.dashboard_goal_indicators('2025-02-01', '{}'::jsonb) AS panel");
+    expect(panel.rows.filter((r) => r.seller_id && r.indicators.sales.achieved === 60)).toHaveLength(100);
   }, 120_000);
 });

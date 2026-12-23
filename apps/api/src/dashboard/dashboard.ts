@@ -194,6 +194,16 @@ export class DashboardController {
     );
   }
 
+  /** Os sete indicadores do cadastro de metas no mês: meta, realizado, projeção e situação. */
+  @Get('goal-indicators')
+  goalIndicators(@Query('month') month?: string, @Query('branch') branch?: string, @Query('seller') seller?: string) {
+    if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new AppError('FA005');
+    const filters = { branch: optionalUuid(branch), seller: optionalUuid(seller) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_goal_indicators($1::date, $2::jsonb) AS x', [`${month}-01`, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
   /** Lança, muda ou tira (amount vazio) a meta do mês da filial ou de um vendedor. */
   @Post('goals')
   @HttpCode(200)

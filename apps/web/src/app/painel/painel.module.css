@@ -40,6 +40,10 @@
   cursor: pointer;
 }
 
+a.preset {
+  text-decoration: none;
+}
+
 .preset[aria-pressed="true"] {
   border-color: var(--brand);
   background: var(--brand);
@@ -418,8 +422,14 @@
 }
 
 /* Metas: campo da meta na tabela, barra do atingido (a marca é onde o mês está). */
-.goalForm input {
-  width: 8rem;
+/* Tabela larga: ocupa a linha inteira da grade. */
+.wide {
+  grid-column: 1 / -1;
+}
+
+.goalStatus {
+  margin-left: 6px;
+  font-size: 0.75rem;
 }
 
 .goalBar {
