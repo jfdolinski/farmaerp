@@ -118,6 +118,55 @@ describe('movimentação e saldo', () => {
     });
   });
 
+  it('movimentações do produto: da mais recente para a mais antiga, com o saldo da filial depois de cada uma', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const product = await newProduct(client);
+      const other = await newProduct(client);
+      await adjust(client, product, a.branch1, 10);
+      await adjust(client, product, a.branch2, 4.5);
+      await adjust(client, product, a.branch1, -3);
+      await adjust(client, other, a.branch1, 99);
+      const wrong = await adjust(client, product, a.branch1, 2);
+      await reverse(client, wrong);
+      const list = async ({ branch = null, type = null, offset = 0, limit = 200 } = {}) =>
+        (await client.query('SELECT app.product_stock_movements($1, $2, $3, $4, $5) AS r', [product.id, branch, type, offset, limit])).rows[0].r;
+      const all = await list();
+      expect(all.total).toBe(5);
+      expect(all.items.map((m) => [m.quantity, m.balance])).toEqual([[-2, 7], [2, 9], [-3, 7], [4.5, 4.5], [10, 10]]);
+      expect(all.items[0]).toMatchObject({ reversal: true, reversed: false, author: a.admin.name, branch_name: a.branch1.name, document: null });
+      expect(all.items[1]).toMatchObject({ id: wrong, reversal: false, reversed: true });
+      // Por páginas: o saldo não muda com o corte, e o total é o de tudo.
+      const page = await list({ offset: 2, limit: 2 });
+      expect(page.total).toBe(5);
+      expect(page.items).toEqual(all.items.slice(2, 4));
+      expect((await list({ branch: a.branch2.id })).items).toHaveLength(1);
+      expect(await list({ type: 'loss' })).toEqual({ total: 0, items: [] });
+      // A última de cada filial traz o saldo de agora.
+      expect(all.items.find((m) => m.branch_name === a.branch1.name).balance).toBe(await balance(client, product, a.branch1));
+    });
+  });
+
+  it('movimentações do produto: só das filiais que a pessoa vê, com a filial do outro lado da transferência', async () => {
+    const product = await committed(a.admin.id, async (client) => {
+      const created = await newProduct(client);
+      await adjust(client, created, a.branch1, 10);
+      await client.query('SELECT app.transfer_stock($1::jsonb)', [JSON.stringify({
+        productLookup: created.barcode, fromBranchId: a.branch1.id, toBranchId: a.branch2.id, quantity: 4, reason: 'Teste' })]);
+      return created;
+    });
+    const seen = async (userId) => asUser(userId, async (client) => (await client.query('SELECT app.product_stock_movements($1) AS r', [product.id])).rows[0].r);
+    const all = await seen(a.admin.id);
+    expect(all.total).toBe(3);
+    expect(all.items.filter((m) => m.movement_type === 'transfer').map((m) => m.document)).toEqual(expect.arrayContaining([
+      { kind: 'transfer', id: null, label: a.branch1.name }, { kind: 'transfer', id: null, label: a.branch2.name }]));
+    const one = await ownerPool.connect().then(async (client) => { try { return await userWith(client, ['stock.view'], { branches: [a.branch1] }); } finally { client.release(); } });
+    const mine = await seen(one.id);
+    expect(mine.total).toBe(2);
+    expect(mine.items.every((m) => m.branch_name === a.branch1.name)).toBe(true);
+    expect((await seen(a.oneBranchUser.id)).total).toBe(0);
+    expect((await seen(b.admin.id)).total).toBe(0);
+  });
+
   it('nem o dono altera ou apaga uma movimentação', async () => {
     await asOwner(async (client) => {
       await setUser(client, a.admin.id);

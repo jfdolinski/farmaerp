@@ -189,6 +189,17 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     }
   }, 120_000);
 
+  it('movimentações de um produto com 20 mil movimentos', async () => {
+    const product = products[5];
+    await ownerPool.query(
+      `INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, reason, occurred_at)
+       SELECT $1, $2, $3, 'adjustment', 1, 'volume', now() - n * interval '1 minute' FROM generate_series(1, 20000) n`, [a.group.id, a.branch1.id, product]);
+    const [{ r }] = await asUser(a.admin, 'SELECT app.product_stock_movements($1, NULL, NULL, 19800, 200) AS r', [product]);
+    expect(r.total).toBe(20000);
+    expect(r.items).toHaveLength(200);
+    expect(r.items.at(-1).balance).toBe(1);
+  }, 120_000);
+
   it('plaquinhas: lista e conferência com 9999 na filial', async () => {
     await ownerPool.query(
       "INSERT INTO quote_card (economic_group_id, branch_id, number, seen_at) SELECT $1, $2, n, now() - interval '30 days' FROM generate_series(1, 9999) n",

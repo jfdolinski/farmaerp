@@ -90,6 +90,19 @@ describe('estoque contra o banco real', () => {
     await app.close();
   });
 
+  it('movimentações do produto: página, filtros, saldo depois de cada uma e recusas', async () => {
+    const { id, barcode } = await newProduct();
+    await adjust(barcode, { quantity: 10 }).expect(201);
+    await adjust(barcode, { quantity: 3, direction: 'out' }).expect(201);
+    const path = `/admin/products/${id}/movements`;
+    const all = (await call('get', path).expect(200)).body as Json;
+    expect(all).toMatchObject({ total: 2, perPage: 200 });
+    expect((all.items as Json[]).map((row) => [row.quantity, row.balance])).toEqual([[-3, 7], [10, 10]]);
+    expect(((await call('get', `${path}?branch=${SUL}&type=adjustment&page=1`).expect(200)).body as Json).total).toBe(0);
+    expect((await call('get', `${path}?page=2`).expect(200)).body).toMatchObject({ total: 2, items: [] });
+    for (const bad of ['type=nada', 'page=0', 'page=x', 'branch=x']) expect(codeOf(await call('get', `${path}?${bad}`).expect(422))).toBe('FA005');
+  });
+
   it('sem sessão, responde 401', async () => {
     await request(app.getHttpServer()).get('/admin/stock').set('X-Forwarded-For', newIp()).expect(401);
   });

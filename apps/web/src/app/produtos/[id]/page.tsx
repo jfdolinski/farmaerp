@@ -32,6 +32,8 @@ import { decimal } from "../curva-abc/format";
 import styles from "../../terminais/page.module.css";
 import { ProductGallery, ProductImage } from "../images";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
+import { MOVEMENT_LABELS } from "../../estoque/format";
+import { MovementList, type ProductMovements } from "./movements";
 import { CatalogSearchButton } from "../catalog-search";
 import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
@@ -112,6 +114,9 @@ type SearchParams = Promise<{
   clonado?: string | string[];
   semPrecos?: string | string[];
   semRegras?: string | string[];
+  filial?: string | string[];
+  tipo?: string | string[];
+  pagina?: string | string[];
 }>;
 
 export default function ProductPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
@@ -163,7 +168,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     );
   }
 
-  const { catalogo, religar, vincular, origem, aba, clonado, semPrecos, semRegras } = await searchParams;
+  const { catalogo, religar, vincular, origem, aba, clonado, semPrecos, semRegras, filial, tipo, pagina } = await searchParams;
   const canSeeSuppliers = can(user, "purchases.view") || can(user, "purchases.manage");
   const canManageSuppliers = can(user, "purchases.manage");
   const tabs: TabItem[] = [
@@ -171,6 +176,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     { id: "tributacao", label: "Tributação" },
     { id: "precos", label: "Preços e PMC" },
     ...(canSeeStock || canSeeSuppliers ? [{ id: "estoque", label: "Estoque e custo" }] : []),
+    ...(canSeeStock ? [{ id: "movimentacoes", label: "Movimentações" }] : []),
     ...(canSeeSuppliers ? [{ id: "fornecedores", label: "Fornecedores" }] : []),
     { id: "codigos", label: "Códigos de barras" },
     ...(canSeeCompetitors ? [{ id: "concorrencia", label: "Concorrência" }] : []),
@@ -248,6 +254,19 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
       : null;
   if (linkNow?.ok && linkNow.data.reason === "linked_now") redirect(path);
   const linkReason = linkNow?.ok ? catalogLinkReasonText(linkNow.data) : null;
+  const movementBranch = typeof filial === "string" && /^[0-9a-f-]{36}$/i.test(filial) ? filial : "";
+  const movementType = typeof tipo === "string" && tipo in MOVEMENT_LABELS ? tipo : "";
+  const movementPage = typeof pagina === "string" && /^[1-9]\d{0,5}$/.test(pagina) ? Number(pagina) : 1;
+  const movementQuery = new URLSearchParams({ page: String(movementPage) });
+  if (movementBranch) movementQuery.set("branch", movementBranch);
+  if (movementType) movementQuery.set("type", movementType);
+  const [movements, movementBranches] =
+    tab === "movimentacoes"
+      ? await Promise.all([
+          apiFetch<ProductMovements>(`/admin/products/${productPath}/movements?${movementQuery.toString()}`, { timeoutMs: 30_000 }),
+          apiFetch<{ id: string; name: string }[]>("/admin/branches"),
+        ])
+      : [null, null];
   // Preços da concorrência: sempre na hora, no Catálogo (nada fica guardado).
   const competitors =
     tab === "concorrencia" && canSeeCompetitors
@@ -789,6 +808,20 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
             )}
           </section>
         )}
+
+        {movements &&
+          (movements.ok ? (
+            <MovementList
+              data={movements.data}
+              page={movementPage}
+              base={path}
+              branches={movementBranches?.ok ? movementBranches.data : []}
+              branch={movementBranch}
+              type={movementType}
+            />
+          ) : (
+            <ErrorNotice error={movements.error} />
+          ))}
 
         {tab === "auditoria" && catalogHistory && (
           <section className={styles.card}>
