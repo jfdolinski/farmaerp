@@ -45,7 +45,12 @@ describe('WhatsApp ao fornecedor contra o banco real', () => {
   const messages = async () => (await call('get', '/admin/whatsapp/messages').expect(200)).body as Json[];
   // O relógio anda a partir de agora (a fila cancela mensagem com mais de 48 horas), um minuto por rodada.
   let clock = Date.now();
-  const tick = () => service.tick(new Date((clock += 60_000)));
+  const tick = () => {
+    clock += 60_000;
+    // 23h59 de Brasília fica fora do horário de envio (a janela termina nele): passa para o minuto seguinte.
+    if (new Date(clock).toISOString().slice(11, 16) === '02:59') clock += 60_000;
+    return service.tick(new Date(clock));
+  };
 
   beforeAll(async () => {
     process.env.WHATSAPP_WORKER = 'off';

@@ -82,6 +82,8 @@ beforeAll(async () => {
   instance = (await asUser(a.admin, 'SELECT app.whatsapp_prepare($1) AS n', [a.branch1.id]))[0].n;
   await asUser(a.admin, 'SELECT app.whatsapp_save($1, $2::jsonb)', [a.branch1.id, JSON.stringify({
     hourlyLimit: 200, dailyLimit: 2000, intervalSeconds: 5, windowStart: '00:00', windowEnd: '23:59' })]);
+  // O último minuto do dia também envia: o teste não depende da hora em que roda.
+  await ownerPool.query("UPDATE branch_whatsapp SET window_end = '24:00' WHERE branch_id = $1 AND deleted_at IS NULL", [a.branch1.id]);
   await asWorker('SELECT app.whatsapp_connection($1, $2, $3)', [instance, 'open', '554130001000@s.whatsapp.net']);
 });
 afterAll(closePools);
