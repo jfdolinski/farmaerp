@@ -355,6 +355,8 @@ void main() {
     expect(findTextContaining('busque o crédito'), findsOneWidget);
     expect(controller.cart.payments, isEmpty);
     await tester.enterText(find.byKey(const Key('credit-code')), 'd1-000001');
+    await tester.ensureVisible(find.byKey(const Key('find-credit')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('find-credit')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();

@@ -1992,6 +1992,50 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   /// Pix copiado agora (o aviso some quando o valor muda).
   bool _copied = false;
 
+  /// Pix por QR Code em duas páginas: a 1 tem a forma e o valor; a 2, só o QR Code e o "Recebi".
+  bool _pixPage = false;
+  final _launchFocus = FocusNode();
+  final _authorizationFocus = FocusNode();
+
+  /// O Enter que abriu o QR Code não pode lançar o Pix junto (tecla presa ou batida duas vezes).
+  Timer? _launchWait;
+
+  /// A forma escolhida abre a página do QR Code antes de lançar.
+  bool get _asksQrCode => _form?.pixQrCode == true;
+  bool get _onPixPage => _pixPage && _asksQrCode && _pixCharge() != null;
+
+  void _openPixPage() {
+    final cents = parseCents(_amount.text);
+    if (cents == null || cents <= 0) {
+      setState(() => _error = 'Digite o valor para gerar o QR Code do Pix.');
+      return;
+    }
+    _launchWait?.cancel();
+    _launchWait = Timer(const Duration(milliseconds: 500), () => _launchWait = null);
+    setState(() {
+      _error = null;
+      _pixPage = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) (_form?.asksAuthorization == true ? _authorizationFocus : _launchFocus).requestFocus();
+    });
+  }
+
+  void _closePixPage() {
+    setState(() {
+      _error = null;
+      _pixPage = false;
+    });
+    _refocusAmount();
+  }
+
+  /// Enter no valor, ou o botão principal: no Pix por QR Code, mostra o QR; no resto, lança.
+  void _launch() {
+    if (_asksQrCode && !_onPixPage) return _openPixPage();
+    if (_launchWait != null) return;
+    unawaited(_add());
+  }
+
   /// QR Code do Pix indo para a impressora (o botão espera).
   bool _printingPix = false;
 
@@ -2019,6 +2063,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     _brand.text = form.cardBrand ?? '';
     _error = null;
     _copied = false;
+    _pixPage = false;
     _syncPix();
   }
 
@@ -2056,6 +2101,9 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     _coupon.dispose();
     _brand.dispose();
     _authorization.dispose();
+    _launchFocus.dispose();
+    _authorizationFocus.dispose();
+    _launchWait?.cancel();
     // Saiu do pagamento: o tablet deixa de mostrar o QR (sem avisar no meio da troca de tela).
     widget.controller.pixCharge = null;
     super.dispose();
@@ -2125,6 +2173,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
       }
       _brand.text = _form?.cardBrand ?? '';
       _authorization.clear();
+      _pixPage = false;
       _fillRemaining();
     });
     _afterPayment();
@@ -2133,13 +2182,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   /// QR Code do Pix com o valor: o cliente lê no app do banco. O sistema não vê o pagamento, então
   /// o operador confere o comprovante antes de lançar. O mesmo QR aparece no tablet.
   Widget _pixPanel(BuildContext context) {
-    final charge = _pixCharge();
-    if (charge == null) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 8),
-        child: Text('Digite o valor para gerar o QR Code do Pix.', key: Key('pix-empty')),
-      );
-    }
+    final charge = _pixCharge()!;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(
@@ -2349,15 +2392,28 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               ],
             ),
           ),
-          TextButton(
+          IconButton(
             key: const Key('split-cancel'),
+            tooltip: 'CANCELAR DIVISÃO',
             onPressed: controller.busy ? null : controller.cancelSplit,
-            child: const Text('Cancelar divisão'),
+            icon: const Icon(Icons.close),
           ),
         ],
       ),
     );
   }
+
+  Widget _authorizationField(bool required) => TextField(
+    key: const Key('authorization'),
+    controller: _authorization,
+    focusNode: _authorizationFocus,
+    // A central guarda até 30 caracteres.
+    inputFormatters: [LengthLimitingTextInputFormatter(30)],
+    decoration: InputDecoration(
+      labelText: required ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
+    ),
+    onSubmitted: _onPixPage ? (_) => _launch() : null,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -2373,20 +2429,46 @@ class _PaymentPanelState extends State<_PaymentPanel> {
         cart.paidCents >= cart.totalCents && !cart.overpaidWithoutCash;
     final forms = controller.paymentForms;
     final asksAuthorization = _form?.asksAuthorization == true;
-    return Card(
-      // Rolável: com o crédito ou o cartão, os campos podem passar da altura da tela.
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SaleHeader(controller: controller, compact: true),
-            Text('Pagamento', style: Theme.of(context).textTheme.titleLarge),
-            Text(
-              'Total ${formatCents(cart.totalCents)}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+    final pixPage = _onPixPage;
+    // Lançar: destacado e com o brilho na borda enquanto falta pagar; pago tudo, a vez é do Finalizar.
+    final launch = GlowBorder(
+      active: cart.remainingCents > 0,
+      child: FilledButton(
+        key: const Key('add-payment'),
+        focusNode: _launchFocus,
+        onPressed: _launch,
+        child: Text(
+          pixPage
+              ? 'Recebi o Pix, lançar'
+              : _asksQrCode
+              ? 'Mostrar QR Code'
+              : 'Lançar pagamento',
+        ),
+      ),
+    );
+    final top = <Widget>[
+      SaleHeader(controller: controller, compact: true),
+      Row(
+        children: [
+          Expanded(child: Text('Pagamento', style: Theme.of(context).textTheme.titleLarge)),
+          if (_asksQrCode) Text(pixPage ? '2 de 2' : '1 de 2', key: const Key('payment-page')),
+        ],
+      ),
+      Text(
+        'Total ${formatCents(cart.totalCents)}',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      if (pixPage && turn != null) Text('Pessoa ${turn.person} de ${turn.of}', key: const Key('pix-split-turn')),
+    ];
+    final middle = pixPage
+        ? <Widget>[
+            _pixPanel(context),
+            if (asksAuthorization) _authorizationField(true),
+            if (_error != null)
+              Text(_error!, key: const Key('pix-error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ]
+        : <Widget>[
+            if (controller.marginBlocked) MarginPanel(controller: controller),
             if (turn != null) _splitHeader(context, controller, turn),
             if (turn == null && controller.canSplit)
               Align(
@@ -2489,7 +2571,7 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                     : 'Valor (R\$)',
                 errorText: _error,
               ),
-              onSubmitted: (_) => _add(),
+              onSubmitted: (_) => _launch(),
             ),
             if (_method == PaymentMethod.storeCredit) ..._creditFields(controller),
             if (_method == PaymentMethod.cashback) _cashbackInfo(controller),
@@ -2522,29 +2604,9 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                   labelText: 'Bandeira (opcional)',
                 ),
               ),
-            if (card || (_method == PaymentMethod.pix && asksAuthorization))
-              TextField(
-                key: const Key('authorization'),
-                controller: _authorization,
-                // A central guarda até 30 caracteres.
-                inputFormatters: [LengthLimitingTextInputFormatter(30)],
-                decoration: InputDecoration(
-                  labelText: asksAuthorization ? 'Autorização da maquininha' : 'Autorização da maquininha (opcional)',
-                ),
-              ),
-            if (_form?.pixQrCode == true) _pixPanel(context),
-            const SizedBox(height: 8),
-            // Lançar: destacado e com o brilho na borda enquanto falta pagar; pago tudo, a vez é do
-            // Finalizar.
-            GlowBorder(
-              active: cart.remainingCents > 0,
-              child: FilledButton(
-                key: const Key('add-payment'),
-                onPressed: _add,
-                child: Text(_form?.pixQrCode == true ? 'Recebi o Pix, lançar' : 'Lançar pagamento'),
-              ),
-            ),
-            const SizedBox(height: 8),
+            // No Pix por QR Code a autorização só existe depois de o cliente pagar: fica na página 2.
+            if (card || (_method == PaymentMethod.pix && asksAuthorization && !_asksQrCode))
+              _authorizationField(asksAuthorization),
             for (final payment in cart.payments)
               ListTile(
                 dense: true,
@@ -2585,7 +2647,17 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                   ],
                 ),
               ),
-            const Divider(),
+          ];
+    final bottom = pixPage
+        ? <Widget>[
+            launch,
+            TextButton(
+              key: const Key('pix-back'),
+              onPressed: _closePixPage,
+              child: const Text('Voltar ao pagamento (Esc)'),
+            ),
+          ]
+        : <Widget>[
             Text(
               'Falta: ${formatCents(cart.remainingCents)}',
               key: const Key('remaining'),
@@ -2616,7 +2688,9 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                 'Pagamento em cartão ou PIX acima do total. Tire e lance de novo.',
                 key: Key('overpaid'),
               ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            launch,
+            const SizedBox(height: 8),
             // Cliente PJ com cadastro completo: o operador escolhe entre NFC-e e NF-e (A4).
             if (controller.nfeAvailable) ...[
               SegmentedButton<String>(
@@ -2635,7 +2709,6 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                 ),
               const SizedBox(height: 8),
             ],
-            if (controller.marginBlocked) MarginPanel(controller: controller),
             FilledButton(
               key: const Key('finish'),
               onPressed: ready && !controller.busy ? controller.finish : null,
@@ -2655,9 +2728,43 @@ class _PaymentPanelState extends State<_PaymentPanel> {
               icon: const Icon(Icons.remove_shopping_cart),
               label: Text(controller.discardLabel),
             ),
-          ],
+          ];
+    Widget block(List<Widget> children) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    final panel = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        // Os botões ficam sempre à vista: só o meio rola quando os campos passam da altura da tela.
+        // Janela baixa demais para isso: rola tudo.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (!constraints.hasBoundedHeight || constraints.maxHeight < 440) {
+              return SingleChildScrollView(child: block([...top, ...middle, const Divider(), const SizedBox(height: 8), ...bottom]));
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...top,
+                Flexible(
+                  child: SingleChildScrollView(key: ValueKey('payment-page-$pixPage'), padding: const EdgeInsets.symmetric(vertical: 4), child: block(middle)),
+                ),
+                const Divider(),
+                const SizedBox(height: 8),
+                ...bottom,
+              ],
+            );
+          },
         ),
       ),
+    );
+    // Na página do QR Code, o Esc volta ao valor; na do valor, aos itens.
+    return CallbackShortcuts(
+      bindings: {if (pixPage) const SingleActivator(LogicalKeyboardKey.escape): _closePixPage},
+      child: panel,
     );
   }
 }
