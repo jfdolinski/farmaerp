@@ -1,218 +1,517 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
-import { createPurchaseOrder } from "../pedidos-de-compra/actions";
-import { type Adjustments, groupBySupplier, money, orderItems, packText, quantityOf, quantityProblem, requestTags, requestText, type Suggestion, type SuggestionProduct, suggestionCsv, suggestionSteps, type SupplierGroup } from "./logic";
-import base from "../terminais/page.module.css";
-import styles from "../produtos/curva-abc/calculadora/calculator.module.css";
 import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
+import shell from "../shell/shell.module.css";
+import base from "../terminais/page.module.css";
+import table from "../produtos/curva-abc/calculadora/calculator.module.css";
+import { loadSuggestion, saveSupplierOrders } from "./actions";
+import { BasisPick, PickBox } from "./boxes";
+import {
+  type Adjustments, BASES, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
+  money, NO_ADJUSTMENTS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestTags, requestText, type Suggestion,
+  suggestionCsv, type SuggestionLine, type SuggestionOptions, suggestionSteps, type SupplierGroup, supplierOf,
+} from "./logic";
+import styles from "./suggestion.module.css";
 
-const number = (value: number, digits = 3) => value.toLocaleString("pt-BR", { maximumFractionDigits: digits });
+type Tab = "filtros" | "produtos" | "pedidos";
+/** Pedidos já gravados nesta lista: de qual fornecedor, em que filial e com quais linhas. */
+interface Saved {
+  supplier: string;
+  orders: { id: string; branchName: string; products: number }[];
+}
+
+const TITLES: Record<PickField, string> = {
+  categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
+  pricingGroups: "Grupo de precificação", priceFamilies: "Grupo de preço (família)", suppliers: "Fornecedor",
+};
+
+const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const plainDay = (value: string) => value.split("-").reverse().join("/");
+const plural = (value: number, one: string, many: string) => `${number(value)} ${value === 1 ? one : many}`;
 
-function download(name: string, content: string) {
+function download(name: string | undefined, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = name;
+  link.download = `sugestao-de-compra${name ? `-${name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").toLowerCase()}` : ""}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
-const fileName = (branch: string, supplier?: string) =>
-  `sugestao-de-compra-${[branch, supplier].filter(Boolean).join("-").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").toLowerCase()}.csv`;
 
-interface ListProps {
-  suggestion: Suggestion;
-  branchId: string;
-  branchName: string;
-  canOrder: boolean;
+/**
+ * A sugestão em três abas: Filtros, Produtos e Pedidos. As abas são da própria tela (não do endereço)
+ * porque a lista carregada e as quantidades digitadas valem para as três.
+ */
+export function PurchaseSuggestion({ options, branchId, today }: { options: SuggestionOptions; branchId?: string; today: string }) {
+  const [tab, setTab] = useState<Tab>("filtros");
+  const [filters, setFilters] = useState<Filters>(() => initialFilters(options.branches, branchId, today));
+  const [loaded, setLoaded] = useState<{ filters: Filters; key: string; data: Suggestion } | null>(null);
+  const [adjustments, setAdjustments] = useState<Adjustments>(NO_ADJUSTMENTS);
+  const [ordered, setOrdered] = useState<Record<string, true>>({});
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [asking, setAsking] = useState<Tab | null>(null);
+  const [error, setError] = useState<ApiError>();
+  const [loading, start] = useTransition();
+
+  const problem = filterProblem(filters, options.branches);
+  const changed = hasAdjustments(adjustments);
+  const fresh = loaded !== null && loaded.key === filterKey(filters);
+
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changed]);
+
+  const load = (target: Tab) =>
+    start(async () => {
+      setAsking(null);
+      const result = await loadSuggestion(filters);
+      if (!result.ok) {
+        setError(result.error);
+        setTab("filtros");
+        return;
+      }
+      setError(undefined);
+      setLoaded({ filters, key: filterKey(filters), data: result.data });
+      setAdjustments(NO_ADJUSTMENTS);
+      setOrdered({});
+      setSaved([]);
+      setTab(target);
+    });
+  /** Abre a aba; com os filtros mudados busca a lista nova, avisando antes se isso desfaz ajustes. */
+  const open = (target: Tab) => {
+    if (loading) return;
+    if (target === "filtros" || fresh) {
+      setAsking(null);
+      setTab(target);
+    } else if (problem) setTab("filtros");
+    else if (changed) {
+      setTab("filtros");
+      setAsking(target);
+    } else load(target);
+  };
+
+  const set = (change: Partial<Filters>) => {
+    setAsking(null);
+    setFilters((previous) => ({ ...previous, ...change }));
+  };
+  const lines = loaded?.data.lines ?? [];
+  const waiting = lines.filter((line) => !ordered[lineKey(line)]);
+  const groups = groupBySupplier(waiting, adjustments);
+  const orders = groups.filter((group) => group.supplierId !== null).reduce((sum, group) => sum + group.orders.length, 0);
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: "filtros", label: "Filtros" },
+    { id: "produtos", label: "Produtos", count: loaded?.data.products },
+    { id: "pedidos", label: "Pedidos", count: loaded ? orders : undefined },
+  ];
+  const filtered = PICKS.some((pick) => filters[pick].length > 0) || filters.q !== "";
+
+  return (
+    <div className={shell.tabs} data-tabs="">
+      <div className={shell.tabBar}>
+        <div role="tablist" aria-label="Etapas da sugestão de compra" className={shell.tabList}>
+          {tabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`aba-${item.id}`}
+              aria-selected={tab === item.id}
+              aria-controls={`painel-${item.id}`}
+              disabled={loading}
+              className={`${shell.tab} ${styles.tab}`}
+              onClick={() => open(item.id)}
+            >
+              {item.label}
+              {item.count !== undefined && <span className={shell.tabCount}>{number(item.count)}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div id="painel-filtros" role="tabpanel" aria-labelledby="aba-filtros" hidden={tab !== "filtros"} className={`${shell.tabPanel} ${styles.panel}`}>
+        <section className={base.card}>
+          <h2>Base da compra</h2>
+          <BasisPick value={filters.basis} onChange={(basis) => set({ basis })} />
+          <div className={base.inline}>
+            <label>
+              Vendas de
+              <input type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => set({ from: event.target.value })} />
+            </label>
+            <label>
+              até
+              <input type="date" value={filters.to} min={filters.from || undefined} max={today} onChange={(event) => set({ to: event.target.value })} />
+            </label>
+            <label>
+              Buscar produto
+              <input
+                type="search"
+                maxLength={100}
+                placeholder="Nome, código ou código de barras"
+                value={filters.q}
+                onChange={(event) => set({ q: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") open("produtos");
+                }}
+              />
+            </label>
+          </div>
+          <p className={base.hint}>
+            O período aparece na coluna Vendido e só muda a quantidade na base Vendas no período. As encomendas de clientes somam em qualquer base.
+          </p>
+        </section>
+        <div className={styles.boxes}>
+          <PickBox title="Filial" options={options.branches} picked={filters.branches} onChange={(branches) => set({ branches })} />
+          {PICKS.map((pick) => (
+            <PickBox
+              key={pick}
+              title={TITLES[pick]}
+              options={options[pick]}
+              picked={filters[pick]}
+              onChange={(picked) => set({ [pick]: picked })}
+              empty={pick === "suppliers" ? "Nenhum produto tem código de fornecedor cadastrado." : undefined}
+            />
+          ))}
+        </div>
+        <p className={base.hint}>
+          Nada marcado em uma caixa não filtra por ela. Fornecedor traz só os produtos com o código dele cadastrado.
+        </p>
+        <ErrorNotice error={error} />
+        <div className={styles.foot}>
+          {asking ? (
+            <div className={styles.notice} role="alert">
+              <p>Os filtros mudaram. A nova lista desfaz as quantidades, os fornecedores e os produtos tirados que você ajustou.</p>
+              <button type="button" onClick={() => load(asking)}>
+                Ver a nova lista
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (loaded) setFilters(loaded.filters);
+                  setAsking(null);
+                  setTab(asking);
+                }}
+              >
+                Manter a lista atual
+              </button>
+            </div>
+          ) : (
+            <>
+              <button type="submit" disabled={loading || problem !== null} onClick={() => open("produtos")}>
+                {loading ? "Buscando os produtos..." : "Ver produtos"}
+              </button>
+              {filtered && (
+                <button type="button" onClick={() => set({ q: "", categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [] })}>
+                  Limpar filtros
+                </button>
+              )}
+              {problem && (
+                <span className={base.warning} role="status">
+                  {problem}
+                </span>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      <div id="painel-produtos" role="tabpanel" aria-labelledby="aba-produtos" hidden={tab !== "produtos"} className={`${shell.tabPanel} ${styles.panel}`}>
+        {loaded && (
+          <Products
+            key={`${loaded.key}:${loaded.data.total}`}
+            data={loaded.data}
+            groups={groups}
+            adjustments={adjustments}
+            ordered={ordered}
+            onAdjust={setAdjustments}
+            onFilters={() => setTab("filtros")}
+            onOrders={() => setTab("pedidos")}
+          />
+        )}
+      </div>
+
+      <div id="painel-pedidos" role="tabpanel" aria-labelledby="aba-pedidos" hidden={tab !== "pedidos"} className={`${shell.tabPanel} ${styles.panel}`}>
+        {loaded && (
+          <>
+            {saved.map((entry, index) => (
+              <section key={index} className={base.card}>
+                <h2>{entry.supplier}</h2>
+                <p className={base.success} role="status">
+                  {entry.orders.length === 1 ? "Pedido gravado" : `${entry.orders.length} pedidos gravados`} como rascunho. Abra para conferir e enviar.
+                </p>
+                <ul>
+                  {entry.orders.map((order) => (
+                    <li key={order.id}>
+                      <Link href={`/pedidos-de-compra/${order.id}`} target="_blank">
+                        {order.branchName}
+                      </Link>
+                      : {plural(order.products, "produto", "produtos")}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {groups.length === 0 && (
+              <section className={base.card}>
+                <p>{saved.length > 0 ? "Não há mais nada para gravar desta lista." : "Nenhum produto com quantidade a comprar. Digite as quantidades na aba Produtos."}</p>
+              </section>
+            )}
+            {groups.length > 1 && (
+              <div className={base.inline}>
+                <button type="button" onClick={() => download(undefined, suggestionCsv(groups, adjustments))}>
+                  Exportar planilha de tudo
+                </button>
+              </div>
+            )}
+            {groups.map((group) => (
+              <SupplierCard
+                key={group.key}
+                group={group}
+                options={options}
+                adjustments={adjustments}
+                onSaved={(created) => {
+                  setOrdered((previous) => ({ ...previous, ...Object.fromEntries(group.lines.map((line) => [lineKey(line), true as const])) }));
+                  setSaved((previous) => [...previous, { supplier: group.name, orders: created }]);
+                }}
+              />
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
-export function SuggestionList({ suggestion, branchId, branchName, canOrder }: ListProps) {
-  const [adjustments, setAdjustments] = useState<Adjustments>({ quantities: {}, removed: {} });
-  const [selected, setSelected] = useState<string | null>(null);
+interface ProductsProps {
+  data: Suggestion;
+  groups: SupplierGroup[];
+  adjustments: Adjustments;
+  ordered: Record<string, true>;
+  onAdjust: (update: (previous: Adjustments) => Adjustments) => void;
+  onFilters: () => void;
+  onOrders: () => void;
+}
 
+function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onOrders }: ProductsProps) {
+  const [selected, setSelected] = useState<string | null>(null);
   const [onlyAsked, setOnlyAsked] = useState(false);
-  const asked = (product: SuggestionProduct) => product.customerOrders > 0 || product.notes > 0;
-  // Os só anotados entram na compra quando o comprador põe quantidade neles.
-  const all = [...suggestion.products, ...suggestion.noted];
-  const groups = groupBySupplier(onlyAsked ? all.filter(asked) : all, adjustments);
-  const waiting = suggestion.noted.filter((product) => adjustments.removed[product.id] || quantityOf(product, adjustments) <= 0);
-  const flagged = suggestion.products.filter(asked).length + suggestion.noted.length;
-  const kept = groups.reduce((sum, group) => sum + group.products.length, 0);
+
+  const asked = (line: SuggestionLine) => line.customerOrders > 0 || line.notes > 0;
+  const flagged = data.lines.filter(asked).length;
+  const kept = data.lines.filter((line) => !adjustments.removed[lineKey(line)] && (!onlyAsked || asked(line)));
+  const removed = data.lines.filter((line) => adjustments.removed[lineKey(line)]);
+  const chosen = data.lines.find((line) => lineKey(line) === selected) ?? null;
+  const buying = groups.reduce((sum, group) => sum + group.lines.length, 0);
   const total = groups.reduce((sum, group) => sum + group.total, 0);
   const withoutCost = groups.reduce((sum, group) => sum + group.withoutCost, 0);
-  const removed = suggestion.products.filter((product) => adjustments.removed[product.id] || quantityOf(product, adjustments) <= 0);
-  const chosen = all.find((product) => product.id === selected) ?? null;
-  const changed = Object.keys(adjustments.quantities).length > 0 || Object.keys(adjustments.removed).length > 0;
+  const basis = BASES.find((row) => row.id === data.basis);
 
-  const setQuantity = (id: string, value: string) =>
-    setAdjustments((previous) => ({ ...previous, quantities: { ...previous.quantities, [id]: value } }));
-  const setRemoved = (id: string, value: boolean) =>
-    setAdjustments((previous) => ({ ...previous, removed: { ...previous.removed, [id]: value } }));
+  const setQuantity = (key: string, value: string) => onAdjust((previous) => ({ ...previous, quantities: { ...previous.quantities, [key]: value } }));
+  const setSupplier = (key: string, value: string) => onAdjust((previous) => ({ ...previous, suppliers: { ...previous.suppliers, [key]: value } }));
+  const setRemoved = (key: string, value: boolean) => onAdjust((previous) => ({ ...previous, removed: { ...previous.removed, [key]: value } }));
 
-  if (suggestion.total === 0 && suggestion.noted.length === 0) {
+  if (data.lines.length === 0) {
     return (
       <section className={base.card}>
         <p>
-          Nenhum produto de {branchName} está no mínimo ou abaixo dele. Se a filial ainda não tem mínimo e máximo gravados, grave
-          na Calculadora de estoque, fase 3.
+          Nenhum produto encontrado com estes filtros.
+          {(data.basis === "minimum" || data.basis === "maximum") &&
+            " Se a filial ainda não tem mínimo e máximo gravados, grave na Calculadora de estoque ou use a base Vendas no período."}
         </p>
+        <div className={base.inline}>
+          <button type="button" onClick={onFilters}>
+            Mudar os filtros
+          </button>
+        </div>
       </section>
     );
   }
-
   return (
     <>
       <section className={base.card}>
-        <h2>Resumo</h2>
-        <div className={styles.facts}>
-          <div className={styles.fact}>
-            <strong>{kept}</strong>
-            <span>{kept === 1 ? "produto a comprar" : "produtos a comprar"}</span>
+        <div className={table.facts}>
+          <div className={table.fact}>
+            <strong>{number(buying)}</strong>
+            <span>{buying === 1 ? "linha a comprar" : "linhas a comprar"}</span>
           </div>
-          <div className={styles.fact}>
-            <strong>{groups.filter((group) => group.supplierId !== null).length}</strong>
-            <span>fornecedores</span>
-          </div>
-          <div className={styles.fact}>
+          <div className={table.fact}>
             <strong>{money(total)}</strong>
             <span>estimado pelo último custo</span>
           </div>
-          <div className={styles.fact}>
-            <strong>{withoutCost}</strong>
+          <div className={table.fact}>
+            <strong>{number(withoutCost)}</strong>
             <span>sem custo conhecido</span>
           </div>
-          <div className={styles.fact}>
-            <strong className={suggestion.customerOrders > 0 ? base.warning : undefined}>{suggestion.customerOrders}</strong>
-            <span>{suggestion.customerOrders === 1 ? "encomenda de cliente aguardando compra" : "encomendas de clientes aguardando compra"}</span>
-          </div>
-          <div className={styles.fact}>
-            <strong>{suggestion.notes}</strong>
-            <span>{suggestion.notes === 1 ? "anotação da loja aguardando compra" : "anotações da loja aguardando compra"}</span>
-          </div>
         </div>
-        {flagged > 0 && (
-          <p>
-            <strong>
-              {flagged === 1 ? "1 produto tem" : `${flagged} produtos têm`} encomenda de cliente ou anotação da loja.
-            </strong>{" "}
-            A encomenda já está somada na quantidade a comprar; a anotação só destaca o produto.{" "}
-            <Link href={`/anotacoes-e-encomendas?filial=${branchId}`}>Ver os lançamentos</Link>
+        <p className={base.hint}>
+          {basis?.label}. Vendido de {plainDay(data.from)} a {plainDay(data.to)}. Uma linha por produto e filial. Os ajustes valem só nesta
+          conferência até você gravar os pedidos.
+        </p>
+        {data.total > data.lines.length && (
+          <p className={base.warning}>
+            Mostrando {number(data.lines.length)} de {number(data.total)} linhas, primeiro as que têm o que comprar. Use mais filtros para ver as demais.
           </p>
         )}
-        <p className={base.hint}>
-          {suggestion.listed < suggestion.total && `Filtro ligado: ${suggestion.listed} de ${suggestion.total} produtos da sugestão. `}
-          {suggestion.listed > suggestion.products.length && `Mostrando os primeiros ${suggestion.products.length}; filtre por fornecedor para ver os demais. `}
-          Os ajustes valem só nesta conferência e somem ao sair da página{canOrder ? ", a não ser que você grave o pedido do fornecedor" : ""}.
-        </p>
         <div className={base.inline}>
-          <button type="button" disabled={kept === 0} onClick={() => download(fileName(branchName), suggestionCsv(groups, adjustments))}>
-            {onlyAsked ? "Exportar planilha do que está na tela" : "Exportar planilha de tudo"}
+          <button type="submit" disabled={buying === 0} onClick={onOrders}>
+            Ver pedidos
           </button>
           {flagged > 0 && (
-            <button type="button" aria-pressed={onlyAsked} onClick={() => setOnlyAsked((value) => !value)}>
-              {onlyAsked ? "Ver todos os produtos" : "Ver só encomendas e anotações"}
+            <button type="button" aria-pressed={onlyAsked} onClick={() => setOnlyAsked(!onlyAsked)}>
+              {onlyAsked ? "Ver todos os produtos" : `Ver só encomendas e anotações (${flagged})`}
             </button>
           )}
-          {changed && (
-            <button type="button" onClick={() => setAdjustments({ quantities: {}, removed: {} })}>
+          {hasAdjustments(adjustments) && (
+            <button type="button" onClick={() => onAdjust(() => NO_ADJUSTMENTS)}>
               Desfazer os ajustes
             </button>
           )}
         </div>
       </section>
 
-      {groups.map((group) => (
-        <SupplierCard
-          key={group.key}
-          group={group}
-          adjustments={adjustments}
-          branchId={branchId}
-          canOrder={canOrder}
-          selected={selected}
-          onSelect={setSelected}
-          onQuantity={setQuantity}
-          onRemove={(id) => setRemoved(id, true)}
-          onExport={() => download(fileName(branchName, group.name), suggestionCsv([group], adjustments))}
-        />
-      ))}
+      {chosen && <Steps line={chosen} data={data} adjustments={adjustments} onClose={() => setSelected(null)} />}
 
-      {waiting.length > 0 && (
-        <section className={base.card}>
-          <h2>Anotados pela loja</h2>
-          <p className={base.hint}>
-            A loja pediu estes produtos, mas pela conta do mínimo e máximo não há o que comprar. Inclua na compra os que fizerem
-            sentido; a quantidade você ajusta na lista do fornecedor.
-          </p>
-          <div className={base.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Produto</th>
-                  <th>Recado da loja</th>
-                  <th>Estoque</th>
-                  <th>A caminho</th>
-                  <th>Mínimo</th>
-                  <th>Máximo</th>
-                  <th>Fornecedor</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {waiting.map((product) => (
-                  <tr key={product.id} className={product.id === selected ? styles.selected : undefined}>
-                    <td>{product.code}</td>
+      <section className={base.card}>
+        <div className={base.tableWrap}>
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Produto</th>
+                <th>Filial</th>
+                <th>Curva</th>
+                <th>Vendido</th>
+                <th>Estoque</th>
+                <th>A caminho</th>
+                <th>Mínimo</th>
+                <th>Máximo</th>
+                <th>Sugerido</th>
+                <th>Comprar (un)</th>
+                <th>Fornecedor</th>
+                <th>Último custo</th>
+                <th>Total</th>
+                <th>Sobra em outra filial</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {kept.map((line) => {
+                const key = lineKey(line);
+                const quantity = quantityOf(line, adjustments);
+                const pack = packOf(line, adjustments);
+                const typed = adjustments.quantities[key];
+                const problem = quantityProblem(typed);
+                const supplier = supplierOf(line, adjustments);
+                const done = ordered[key] === true;
+                const sum = lineTotal(line, quantity);
+                return (
+                  <tr key={key} className={key === selected ? table.selected : done ? styles.done : undefined}>
+                    <td>{line.code}</td>
                     <td>
-                      <button type="button" className={styles.pick} onClick={() => setSelected(product.id)} aria-pressed={product.id === selected}>
-                        {product.name}
-                      </button>{" "}
-                      <span className={styles.status}>Anotado</span>
-                    </td>
-                    <td>{product.requests.map((request) => requestText(request)).join("; ")}</td>
-                    <td className={styles.number}>{number(product.stock)}</td>
-                    <td className={styles.number}>{product.incoming === 0 ? "—" : number(product.incoming)}</td>
-                    <td className={styles.number}>{product.minimum === null ? "—" : number(product.minimum)}</td>
-                    <td className={styles.number}>{product.maximum === null ? "—" : number(product.maximum)}</td>
-                    <td>{product.supplierName ?? "Sem fornecedor"}</td>
-                    <td>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRemoved(product.id, false);
-                          setQuantity(product.id, String(product.pack).replace(".", ","));
-                        }}
-                      >
-                        Incluir na compra
+                      <button type="button" className={table.pick} aria-pressed={key === selected} onClick={() => setSelected(key)}>
+                        {line.name}
                       </button>
+                      {requestTags(line).map((tag) => (
+                        <span
+                          key={tag}
+                          style={{ marginLeft: 6 }}
+                          className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : table.status}
+                          title={line.requests.map((request) => requestText(request)).join("; ")}
+                        >
+                          {tag === "Encomenda" ? `Encomenda: ${number(line.requested)} un` : tag}
+                        </span>
+                      ))}
+                      {problem && (
+                        <small className={base.warning} role="alert">
+                          {problem}
+                        </small>
+                      )}
+                    </td>
+                    <td>{line.branchName}</td>
+                    <td>{line.curve ?? "—"}</td>
+                    <td className={table.number}>{line.sold === null ? "—" : number(line.sold)}</td>
+                    <td className={table.number}>{number(line.stock)}</td>
+                    <td className={table.number}>
+                      {line.incoming === 0 ? "—" : number(line.incoming)}
+                      {line.drafted > 0 && <small>{number(line.drafted)} em rascunho</small>}
+                    </td>
+                    <td className={table.number}>
+                      {line.minimum === null ? "—" : number(line.minimum)}
+                      {line.locked && " (travado)"}
+                    </td>
+                    <td className={table.number}>{line.maximum === null ? "—" : number(line.maximum)}</td>
+                    <td>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
+                    <td className={table.quantity}>
+                      {done ? (
+                        number(quantity)
+                      ) : (
+                        <input
+                          aria-label={`Quantidade a comprar de ${line.name} para ${line.branchName}`}
+                          inputMode="decimal"
+                          maxLength={11}
+                          placeholder={number(pack.suggested)}
+                          value={typed ?? ""}
+                          onChange={(event) => setQuantity(key, event.target.value)}
+                          onBlur={() => {
+                            const text = formatDecimalText(typed ?? "", QUANTITY);
+                            if (text !== (typed ?? "")) setQuantity(key, text);
+                          }}
+                        />
+                      )}
+                    </td>
+                    <td className={styles.supplier}>
+                      {done || line.suppliers.length === 0 || (line.suppliers.length === 1 && supplier) ? (
+                        (supplier?.name ?? "Sem fornecedor")
+                      ) : (
+                        <select
+                          aria-label={`Fornecedor de ${line.name} para ${line.branchName}`}
+                          value={supplier?.id ?? ""}
+                          onChange={(event) => setSupplier(key, event.target.value)}
+                        >
+                          {line.supplierId === null && <option value="">Sem fornecedor</option>}
+                          {line.suppliers.map((row) => (
+                            <option key={row.id} value={row.id}>
+                              {row.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                    <td className={table.number}>{line.lastCost === null ? "—" : money(line.lastCost)}</td>
+                    <td className={table.number}>{sum === null || quantity === 0 ? "—" : money(sum)}</td>
+                    <td>{line.surplus.length === 0 ? "—" : line.surplus.map((row) => `${row.branchName}: ${number(row.quantity)}`).join("; ")}</td>
+                    <td>
+                      {done ? (
+                        <span className={`${base.badge} ${base.active}`}>Pedido gravado</span>
+                      ) : (
+                        <button type="button" onClick={() => setRemoved(key, true)}>
+                          Tirar
+                        </button>
+                      )}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {removed.length > 0 && (
         <section className={base.card}>
           <h2>Tirados da lista</h2>
           <ul>
-            {removed.map((product) => (
-              <li key={product.id}>
-                {product.name}{" "}
-                <button
-                  type="button"
-                  className={styles.pick}
-                  onClick={() => {
-                    setRemoved(product.id, false);
-                    if (quantityOf(product, adjustments) <= 0) setQuantity(product.id, "");
-                  }}
-                >
+            {removed.map((line) => (
+              <li key={lineKey(line)}>
+                {line.name}, {line.branchName}{" "}
+                <button type="button" className={table.pick} onClick={() => setRemoved(lineKey(line), false)}>
                   Voltar para a lista
                 </button>
               </li>
@@ -220,196 +519,150 @@ export function SuggestionList({ suggestion, branchId, branchName, canOrder }: L
           </ul>
         </section>
       )}
-
-      {chosen && (
-        <section className={base.card} aria-live="polite">
-          <h2>A conta de {chosen.name}</h2>
-          {suggestionSteps(chosen).map((step) => (
-            <div key={step.label} className={base.stack}>
-              <span className={base.hint}>{step.label}</span>
-              <p className={styles.formula}>{step.formula}</p>
-            </div>
-          ))}
-          <p>
-            {chosen.supplierName
-              ? `Última compra: ${chosen.supplierName}, em ${chosen.lastPurchaseAt ? day(chosen.lastPurchaseAt) : "—"}, a ${money(chosen.lastCost ?? 0)} a unidade${chosen.supplierCode ? ` (código do fornecedor ${chosen.supplierCode})` : ""}.`
-              : "Este produto ainda não teve compra lançada nesta filial: sem fornecedor e sem custo."}
-          </p>
-          {chosen.requests.length > 0 && (
-            <div className={base.stack}>
-              <strong>O que a loja pediu</strong>
-              <ul>
-                {chosen.requests.map((request) => (
-                  <li key={request.id}>
-                    {requestText(request)} ({day(request.createdAt)})
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {chosen.surplus.length > 0 && (
-            <p>
-              Sobra em outra filial: {chosen.surplus.map((row) => `${row.branchName} tem ${number(row.quantity)} acima do máximo`).join("; ")}.
-              Vale conferir uma transferência antes de comprar.
-            </p>
-          )}
-          <p className={base.hint}>
-            <a href={`/produtos/${chosen.id}?aba=estoque`}>Abrir o cadastro do produto</a>
-          </p>
-        </section>
-      )}
     </>
+  );
+}
+
+function Steps({ line, data, adjustments, onClose }: { line: SuggestionLine; data: Suggestion; adjustments: Adjustments; onClose: () => void }) {
+  return (
+    <section className={base.card} aria-live="polite">
+      <h2>
+        A conta de {line.name}, {line.branchName}
+      </h2>
+      {suggestionSteps(line, data.basis, packOf(line, adjustments)).map((step) => (
+        <div key={step.label} className={base.stack}>
+          <span className={base.hint}>{step.label}</span>
+          <p className={table.formula}>{step.formula}</p>
+        </div>
+      ))}
+      <p>
+        {line.lastSupplierName
+          ? `Última compra: ${line.lastSupplierName}, em ${line.lastPurchaseAt ? day(line.lastPurchaseAt) : "—"}, a ${money(line.lastCost ?? 0)} a unidade.`
+          : "Este produto ainda não teve compra lançada nesta filial: sem custo conhecido."}
+      </p>
+      {line.requests.length > 0 && (
+        <div className={base.stack}>
+          <strong>O que a loja pediu</strong>
+          <ul>
+            {line.requests.map((request) => (
+              <li key={request.id}>
+                {requestText(request)} ({day(request.createdAt)})
+              </li>
+            ))}
+          </ul>
+          <Link href={`/anotacoes-e-encomendas?filial=${line.branchId}`} target="_blank">
+            Ver os lançamentos
+          </Link>
+        </div>
+      )}
+      {line.surplus.length > 0 && (
+        <p>
+          Sobra em outra filial: {line.surplus.map((row) => `${row.branchName} tem ${number(row.quantity)} acima do máximo`).join("; ")}. Vale conferir
+          uma transferência antes de comprar.
+        </p>
+      )}
+      <div className={base.inline}>
+        <button type="button" onClick={onClose}>
+          Fechar a conta
+        </button>
+        <a href={`/produtos/${line.productId}?aba=estoque`} target="_blank" rel="noreferrer">
+          Abrir o cadastro do produto
+        </a>
+      </div>
+    </section>
   );
 }
 
 interface CardProps {
   group: SupplierGroup;
+  options: SuggestionOptions;
   adjustments: Adjustments;
-  branchId: string;
-  canOrder: boolean;
-  selected: string | null;
-  onSelect: (id: string) => void;
-  onQuantity: (id: string, value: string) => void;
-  onRemove: (id: string) => void;
-  onExport: () => void;
+  onSaved: (orders: Saved["orders"]) => void;
 }
 
-function SupplierCard({ group, adjustments, branchId, canOrder, selected, onSelect, onQuantity, onRemove, onExport }: CardProps) {
-  const [saved, setSaved] = useState<string | null>(null);
+function SupplierCard({ group, options, adjustments, onSaved }: CardProps) {
   const [error, setError] = useState<ApiError>();
   const [pending, start] = useTransition();
-  const invalid = group.products.some((product) => quantityProblem(adjustments.quantities[product.id]) !== null);
-  const drafted = group.products.filter((product) => product.drafted > 0).length;
-  const saveOrder = () =>
+  const invalid = group.lines.some((line) => quantityProblem(adjustments.quantities[lineKey(line)]) !== null);
+  const drafted = group.lines.filter((line) => line.drafted > 0).length;
+  const allowed = (id: string) => options.branches.some((branch) => branch.id === id && branch.canOrder);
+  const blocked = group.orders.filter((order) => !allowed(order.branchId)).map((order) => order.branchName);
+  const save = () =>
     start(async () => {
-      const result = await createPurchaseOrder(branchId, group.supplierId ?? "", orderItems(group, adjustments), "/sugestao-de-compra");
+      const result = await saveSupplierOrders(group.supplierId ?? "", groupOrders(group, adjustments));
       setError(result.ok ? undefined : result.error);
-      if (result.ok) setSaved(result.id);
+      if (!result.ok) return;
+      onSaved(
+        group.orders.map((order) => ({
+          id: result.data.find((row) => row.branchId === order.branchId)?.id ?? "", branchName: order.branchName, products: order.lines.length,
+        })),
+      );
     });
   return (
     <section className={base.card}>
       <h2>{group.name}</h2>
-      <p className={base.hint}>
-        {group.products.length} {group.products.length === 1 ? "produto" : "produtos"}, {money(group.total)} pelo último custo
-        {group.withoutCost > 0 && ` (${group.withoutCost} sem custo conhecido)`}.
-      </p>
       <div className={base.tableWrap}>
         <table>
           <thead>
             <tr>
-              <th>Código</th>
-              <th>Produto</th>
-              <th>Curva</th>
-              <th>Estoque</th>
-              <th>A caminho</th>
-              <th>Mínimo</th>
-              <th>Máximo</th>
-              <th>Sugerido</th>
-              <th>Comprar (un)</th>
-              <th>Último custo</th>
-              <th>Total</th>
-              <th>Sobra em outra filial</th>
-              <th />
+              <th>Filial</th>
+              <th>Produtos</th>
+              <th>Unidades</th>
+              <th>Total pelo último custo</th>
             </tr>
           </thead>
           <tbody>
-            {group.products.map((product) => {
-              const quantity = quantityOf(product, adjustments);
-              const problem = quantityProblem(adjustments.quantities[product.id]);
-              return (
-                <tr key={product.id} className={product.id === selected ? styles.selected : undefined}>
-                  <td>{product.code}</td>
-                  <td>
-                    <button type="button" className={styles.pick} onClick={() => onSelect(product.id)} aria-pressed={product.id === selected}>
-                      {product.name}
-                    </button>
-                    {requestTags(product).map((tag) => (
-                      <span key={tag} style={{ marginLeft: 6 }} className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : styles.status} title={product.requests.map((request) => requestText(request)).join("; ")}>
-                        {tag === "Encomenda" ? `Encomenda: ${number(product.requested)} un` : tag}
-                      </span>
-                    ))}
-                    {problem && (
-                      <>
-                        <br />
-                        <small className={base.error} role="alert">
-                          {problem}
-                        </small>
-                      </>
-                    )}
-                  </td>
-                  <td>{product.curve ?? "—"}</td>
-                  <td className={styles.number}>{number(product.stock)}</td>
-                  <td className={styles.number}>
-                    {product.incoming === 0 ? "—" : number(product.incoming)}
-                    {product.drafted > 0 && (
-                      <>
-                        <br />
-                        <small>{number(product.drafted)} em rascunho</small>
-                      </>
-                    )}
-                  </td>
-                  <td className={styles.number}>
-                    {product.minimum === null ? "—" : number(product.minimum)}
-                    {product.locked && " (travado)"}
-                  </td>
-                  <td className={styles.number}>{product.maximum === null ? "—" : number(product.maximum)}</td>
-                  <td>{packText(product.suggested, product.pack)}</td>
-                  <td className={styles.quantity}>
-                    <input
-                      aria-label={`Quantidade a comprar de ${product.name}`}
-                      inputMode="decimal"
-                      maxLength={11}
-                      placeholder={number(product.suggested)}
-                      value={adjustments.quantities[product.id] ?? ""}
-                      onChange={(event) => onQuantity(product.id, event.target.value)}
-                      onBlur={() => {
-                        const typed = adjustments.quantities[product.id] ?? "";
-                        const text = formatDecimalText(typed, QUANTITY);
-                        if (text !== typed) onQuantity(product.id, text);
-                      }}
-                    />
-                  </td>
-                  <td className={styles.number}>{product.lastCost === null ? "—" : money(product.lastCost)}</td>
-                  <td className={styles.number}>{product.lastCost === null ? "—" : money(Math.round(quantity * product.lastCost * 100) / 100)}</td>
-                  <td>{product.surplus.length === 0 ? "—" : product.surplus.map((row) => `${row.branchName}: ${number(row.quantity)}`).join("; ")}</td>
-                  <td>
-                    <button type="button" onClick={() => onRemove(product.id)}>
-                      Tirar
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+            {group.orders.map((order) => (
+              <tr key={order.branchId}>
+                <td>{order.branchName}</td>
+                <td className={table.number}>{number(order.lines.length)}</td>
+                <td className={table.number}>{number(order.units)}</td>
+                <td className={table.number}>{money(order.total)}</td>
+              </tr>
+            ))}
           </tbody>
+          {group.orders.length > 1 && (
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td className={table.number}>{number(group.lines.length)}</td>
+                <td className={table.number}>{number(group.orders.reduce((sum, order) => sum + order.units, 0))}</td>
+                <td className={table.number}>{money(group.total)}</td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
+      {group.withoutCost > 0 && <p className={base.hint}>{plural(group.withoutCost, "produto", "produtos")} sem custo conhecido fora do total.</p>}
       <div className={base.inline}>
-        <button type="button" onClick={onExport}>
-          Exportar planilha {group.supplierId ? "deste fornecedor" : "destes produtos"}
-        </button>
-        {canOrder && group.supplierId && !saved && (
-          <button type="button" disabled={pending || invalid} onClick={saveOrder}>
-            Gravar pedido deste fornecedor
+        {group.supplierId && blocked.length === 0 && (
+          <button type="submit" disabled={pending || invalid} onClick={save}>
+            {pending ? "Gravando..." : group.orders.length === 1 ? "Gravar pedido" : `Gravar ${group.orders.length} pedidos`}
           </button>
         )}
+        <button type="button" onClick={() => download(group.name, suggestionCsv([group], adjustments))}>
+          Exportar planilha
+        </button>
       </div>
       <ErrorNotice error={error} />
-      {saved && (
-        <p className={base.success} role="status">
-          Pedido gravado como rascunho com as quantidades acima. <Link href={`/pedidos-de-compra/${saved}`}>Abrir o pedido</Link> para
-          conferir e marcar como enviado.
+      {invalid && <p className={base.warning}>Há quantidade digitada errada na aba Produtos. Corrija antes de gravar.</p>}
+      {group.supplierId && blocked.length > 0 && (
+        <p className={base.warning}>
+          Você não tem permissão para gravar pedido em {blocked.join(", ")}. Exporte a planilha ou desmarque {blocked.length === 1 ? "esta filial" : "estas filiais"} nos filtros.
         </p>
       )}
-      {canOrder && !saved && drafted > 0 && (
+      {group.supplierId && blocked.length === 0 && drafted > 0 && (
         <p className={base.hint}>
-          {drafted === 1 ? "1 produto já está" : `${drafted} produtos já estão`} em rascunho de pedido. Rascunho não conta como mercadoria a
-          caminho: confira em <Link href={`/pedidos-de-compra?filial=${branchId}&situacao=draft`}>Pedidos de compra</Link> antes de gravar outro.
+          {drafted === 1 ? "1 produto já está" : `${drafted} produtos já estão`} em rascunho de pedido, que não conta como mercadoria a caminho. Confira em{" "}
+          <Link href="/pedidos-de-compra" target="_blank">
+            Pedidos de compra
+          </Link>{" "}
+          antes de gravar outro.
         </p>
       )}
-      {canOrder && !group.supplierId && (
+      {!group.supplierId && (
         <p className={base.hint}>
-          Produto sem fornecedor não entra em pedido por aqui: abra um pedido à mão em{" "}
-          <Link href={`/pedidos-de-compra?filial=${branchId}`}>Pedidos de compra</Link> e escolha o fornecedor.
+          Sem fornecedor não dá para gravar o pedido por aqui. Se o produto tiver fornecedor com código cadastrado, escolha-o na aba Produtos.
         </p>
       )}
     </section>

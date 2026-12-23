@@ -250,8 +250,8 @@ describe('sugestão de compra com filtros', () => {
     await ask('customer_order', low, 4, customer, null);
     const result = await list();
     expect(ids(result)).toEqual(sorted(low, full));
-    expect(row(result, low)).toMatchObject({ baseNeeded: 20, requested: 4, customerOrders: 1, needed: 24, suggested: 30 });
-    expect(row(await list({ basis: 'sales' }), low)).toMatchObject({ baseNeeded: 0, needed: 4, suggested: 10 });
+    expect(row(result, low)).toMatchObject({ baseNeeded: 20, requested: 4, customerOrders: 1, needed: 24, suppliers: expect.arrayContaining([expect.objectContaining({ id: beta, suggested: 30 })]) });
+    expect(row(await list({ basis: 'sales' }), low)).toMatchObject({ baseNeeded: 0, needed: 4, suppliers: expect.arrayContaining([expect.objectContaining({ id: beta, suggested: 10 })]) });
     expect(row(result, full)).toMatchObject({ notes: 1, needed: 0, suggested: 0, requests: [expect.objectContaining({ kind: 'note' })] });
   });
 

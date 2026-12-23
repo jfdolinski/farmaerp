@@ -1,5 +1,7 @@
 // Contas da tela de sugestão de compra, separadas para poderem ser testadas.
-// A sugestão vem do banco; aqui ficam o ajuste manual, os totais, a conta por extenso e a planilha.
+// A lista vem do banco; aqui ficam os filtros, o ajuste manual, os totais, a conta por extenso e a planilha.
+
+const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 function decimal(value: number, digits = 3): string {
   return value.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
@@ -7,26 +9,116 @@ function decimal(value: number, digits = 3): string {
 
 export const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export interface SuggestionProduct {
+export type Basis = "minimum" | "maximum" | "sales" | "all";
+export const BASES: { id: Basis; label: string; hint: string }[] = [
+  { id: "minimum", label: "Abaixo do mínimo", hint: "Quem está no mínimo ou abaixo dele, até chegar ao máximo." },
+  { id: "maximum", label: "Abaixo do máximo", hint: "Quem está abaixo do máximo, até chegar a ele." },
+  { id: "sales", label: "Vendas no período", hint: "O que vendeu no período, menos o estoque e o que já está a caminho." },
+  { id: "all", label: "Todos os produtos", hint: "Todos os ativos na filial. Só sugere quantidade para quem está no mínimo; o resto você digita." },
+];
+
+/** Um item de uma caixa de filtro. `path` diferencia nomes iguais (o departamento da subcategoria). */
+export interface Option {
   id: string;
+  name: string;
+  products?: number;
+  path?: string | null;
+}
+
+export interface BranchOption extends Option {
+  canOrder: boolean;
+  canSeeSales: boolean;
+}
+
+export const PICKS = ["categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
+export type PickField = (typeof PICKS)[number];
+
+export type SuggestionOptions = { branches: BranchOption[] } & Record<PickField, Option[]>;
+
+export interface Filters extends Record<PickField, string[]> {
+  branches: string[];
+  basis: Basis;
+  from: string;
+  to: string;
+  q: string;
+}
+
+/** Os filtros ao abrir: a filial do endereço (ou a primeira), abaixo do mínimo e os últimos 30 dias. */
+export function initialFilters(branches: Option[], requested: string | undefined, today: string): Filters {
+  const branch = branches.find((row) => row.id === requested) ?? branches[0];
+  const from = new Date(`${today}T00:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - 29);
+  return {
+    branches: branch ? [branch.id] : [], basis: "minimum", from: from.toISOString().slice(0, 10), to: today, q: "",
+    categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [],
+  };
+}
+
+/** Os itens da caixa que a pesquisa mostra, sem diferenciar acento nem maiúscula. */
+export function searchOptions<T extends Option>(options: T[], query: string): T[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return options;
+  return options.filter((option) => {
+    const text = fold(`${option.name} ${option.path ?? ""}`);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** Marca os itens mostrados sem desmarcar os outros. */
+export function selectShown(picked: string[], shown: Option[]): string[] {
+  return [...new Set([...picked, ...shown.map((option) => option.id)])];
+}
+
+/** O que impede de ver a lista com estes filtros; null quando está tudo certo. */
+export function filterProblem(filters: Filters, branches: BranchOption[]): string | null {
+  if (filters.branches.length === 0) return "Marque pelo menos uma filial.";
+  if (filters.basis === "sales") {
+    const hidden = branches.filter((row) => filters.branches.includes(row.id) && !row.canSeeSales).map((row) => row.name);
+    if (hidden.length > 0) return `Você não vê as vendas de ${hidden.join(", ")}. Desmarque ou escolha outra base.`;
+  }
+  if (!filters.from || !filters.to) return "Informe as duas datas do período.";
+  if (filters.from > filters.to) return "A data inicial do período é maior que a final.";
+  return null;
+}
+
+/** Os mesmos filtros, na mesma ordem: diz se a lista carregada ainda vale. */
+export function filterKey(filters: Filters): string {
+  const sorted = Object.fromEntries(PICKS.map((pick) => [pick, [...filters[pick]].sort()]));
+  return JSON.stringify([[...filters.branches].sort(), filters.basis, filters.from, filters.to, filters.q.trim(), sorted]);
+}
+
+/** Um fornecedor que serve para a linha, com a embalagem e a quantidade dele. */
+export interface LineSupplier {
+  id: string;
+  name: string;
+  code: string | null;
+  pack: number;
+  packs: number;
+  suggested: number;
+}
+
+/** Um produto em uma filial. */
+export interface SuggestionLine {
+  productId: string;
+  branchId: string;
+  branchName: string;
   code: number;
   name: string;
   barcode: string | null;
   curve: string | null;
-  supplierId: string | null;
-  supplierName: string | null;
-  supplierCode: string | null;
   stock: number;
   incoming: number;
   /** Parte do a caminho que é saldo de pedido de compra enviado. */
   ordered: number;
   /** Quanto do produto já está em rascunho de pedido (não conta como a caminho). */
   drafted: number;
-  /** Vazios: produto sem mínimo e máximo gravados, que entrou por encomenda ou anotação. */
+  /** Vendido no período; vazio para quem não vê as vendas da filial. */
+  sold: number | null;
+  /** Vazios: produto sem mínimo e máximo gravados na filial. */
   minimum: number | null;
   maximum: number | null;
   locked: boolean;
-  /** O que falta pelo mínimo e máximo, sem as encomendas. */
+  /** O que falta pela base escolhida, sem as encomendas. */
   baseNeeded: number;
   /** Quantidade encomendada por clientes, aguardando compra. */
   requested: number;
@@ -34,12 +126,16 @@ export interface SuggestionProduct {
   notes: number;
   requests: SuggestionRequest[];
   needed: number;
+  /** Embalagem e quantidade sem fornecedor escolhido. */
   pack: number;
   packs: number;
   suggested: number;
+  suppliers: LineSupplier[];
+  /** O fornecedor que já vem escolhido. */
+  supplierId: string | null;
+  lastSupplierName: string | null;
   lastCost: number | null;
   lastPurchaseAt: string | null;
-  total: number | null;
   surplus: { branchId: string; branchName: string; quantity: number }[];
 }
 
@@ -55,32 +151,47 @@ export interface SuggestionRequest {
 }
 
 export interface Suggestion {
-  /** Encomendas e anotações da filial que aguardam compra. */
-  customerOrders: number;
-  notes: number;
-  /** Produtos só anotados, sem o que comprar pela conta: a quantidade vem zerada. */
-  noted: SuggestionProduct[];
+  basis: Basis;
+  from: string;
+  to: string;
+  /** Linhas e produtos que os filtros acharam; a tela recebe no máximo 1.000 linhas. */
   total: number;
-  withoutSupplier: number;
-  estimatedTotal: number;
-  suppliers: { id: string; name: string; products: number; total: number }[];
-  listed: number;
-  listedTotal: number;
-  products: SuggestionProduct[];
+  products: number;
+  lines: SuggestionLine[];
 }
 
-/** O que a pessoa mudou na conferência: quantidade digitada por produto ("" = a sugerida) e os tirados da lista. */
+/** O que a pessoa mudou na conferência, por linha: quantidade ("" = a sugerida), fornecedor e os tirados. */
 export interface Adjustments {
   quantities: Record<string, string>;
+  suppliers: Record<string, string>;
   removed: Record<string, boolean>;
 }
+export const NO_ADJUSTMENTS: Adjustments = { quantities: {}, suppliers: {}, removed: {} };
 
-/** A quantidade que vale para o produto: a digitada, se for um número válido; senão a sugerida. */
-export function quantityOf(product: SuggestionProduct, adjustments: Adjustments): number {
-  const typed = adjustments.quantities[product.id]?.trim().replace(",", ".");
-  if (typed === undefined || typed === "") return product.suggested;
-  const value = Number(typed);
-  return /^\d{1,7}(\.\d{1,3})?$/.test(typed) ? value : product.suggested;
+export const hasAdjustments = (adjustments: Adjustments) =>
+  Object.values(adjustments.quantities).some((value) => value.trim() !== "") ||
+  Object.keys(adjustments.suppliers).length > 0 ||
+  Object.values(adjustments.removed).some(Boolean);
+
+/** A linha é o produto na filial: o mesmo produto em duas filiais tem quantidades separadas. */
+export const lineKey = (line: { productId: string; branchId: string }) => `${line.branchId}:${line.productId}`;
+
+/** O fornecedor da linha: o trocado na tela ou o que veio escolhido; null quando não tem. */
+export function supplierOf(line: SuggestionLine, adjustments: Adjustments): LineSupplier | null {
+  const id = adjustments.suppliers[lineKey(line)] ?? line.supplierId;
+  return line.suppliers.find((supplier) => supplier.id === id) ?? null;
+}
+
+/** A embalagem e a quantidade sugerida, que mudam com o fornecedor. */
+export const packOf = (line: SuggestionLine, adjustments: Adjustments): { pack: number; packs: number; suggested: number } =>
+  supplierOf(line, adjustments) ?? line;
+
+/** A quantidade que vale para a linha: a digitada, se for um número válido; senão a sugerida. */
+export function quantityOf(line: SuggestionLine, adjustments: Adjustments): number {
+  const suggested = packOf(line, adjustments).suggested;
+  const typed = adjustments.quantities[lineKey(line)]?.trim().replace(",", ".");
+  if (typed === undefined || typed === "") return suggested;
+  return /^\d{1,7}(\.\d{1,3})?$/.test(typed) ? Number(typed) : suggested;
 }
 
 /** A quantidade digitada não serve: devolve o aviso; serve ou está vazia: null. */
@@ -90,33 +201,62 @@ export function quantityProblem(typed: string | undefined): string | null {
   return "Informe a quantidade em unidades, com até três casas.";
 }
 
+export const lineTotal = (line: SuggestionLine, quantity: number) =>
+  line.lastCost === null ? null : Math.round(quantity * line.lastCost * 100) / 100;
+
+export interface BranchOrder {
+  branchId: string;
+  branchName: string;
+  lines: SuggestionLine[];
+  units: number;
+  total: number;
+}
+
 export interface SupplierGroup {
   key: string;
   supplierId: string | null;
   name: string;
-  products: SuggestionProduct[];
-  units: number;
+  lines: SuggestionLine[];
+  orders: BranchOrder[];
   total: number;
   withoutCost: number;
 }
 
-/** Os produtos que continuam na lista, por fornecedor ("Sem fornecedor" no fim), com os totais já ajustados. */
-export function groupBySupplier(products: SuggestionProduct[], adjustments: Adjustments): SupplierGroup[] {
+/** O que vai ser comprado, por fornecedor ("Sem fornecedor" no fim) e, em cada um, um pedido por filial. */
+export function groupBySupplier(lines: SuggestionLine[], adjustments: Adjustments): SupplierGroup[] {
   const groups = new Map<string, SupplierGroup>();
-  for (const product of products) {
-    if (adjustments.removed[product.id]) continue;
-    const quantity = quantityOf(product, adjustments);
+  for (const line of lines) {
+    if (adjustments.removed[lineKey(line)]) continue;
+    const quantity = quantityOf(line, adjustments);
     if (quantity <= 0) continue;
-    const key = product.supplierId ?? "none";
-    const group = groups.get(key) ?? { key, supplierId: product.supplierId, name: product.supplierName ?? "Sem fornecedor", products: [], units: 0, total: 0, withoutCost: 0 };
-    group.products.push(product);
-    group.units += quantity;
-    if (product.lastCost === null) group.withoutCost += 1;
-    else group.total += Math.round(quantity * product.lastCost * 100) / 100;
+    const supplier = supplierOf(line, adjustments);
+    const key = supplier?.id ?? "none";
+    const group = groups.get(key) ?? { key, supplierId: supplier?.id ?? null, name: supplier?.name ?? "Sem fornecedor", lines: [], orders: [], total: 0, withoutCost: 0 };
+    let order = group.orders.find((row) => row.branchId === line.branchId);
+    if (!order) {
+      order = { branchId: line.branchId, branchName: line.branchName, lines: [], units: 0, total: 0 };
+      group.orders.push(order);
+    }
+    const total = lineTotal(line, quantity);
+    group.lines.push(line);
+    order.lines.push(line);
+    order.units += quantity;
+    order.total += total ?? 0;
+    group.total += total ?? 0;
+    if (total === null) group.withoutCost += 1;
     groups.set(key, group);
   }
+  for (const group of groups.values()) group.orders.sort((left, right) => left.branchName.localeCompare(right.branchName, "pt-BR"));
   return [...groups.values()].sort((left, right) =>
     left.supplierId === null ? 1 : right.supplierId === null ? -1 : left.name.localeCompare(right.name, "pt-BR"));
+}
+
+/** Os pedidos do fornecedor, um por filial, com as quantidades já ajustadas. */
+export function groupOrders(group: SupplierGroup, adjustments: Adjustments): { branchId: string; items: { productId: string; quantity: number }[] }[] {
+  return group.orders.map((order) => ({
+    branchId: order.branchId,
+    items: order.lines.map((line) => ({ productId: line.productId, quantity: quantityOf(line, adjustments) })),
+  }));
 }
 
 /** "2 cx de 10 (20 un)" ou "5 un" quando a embalagem é de 1. */
@@ -127,20 +267,15 @@ export function packText(quantity: number, pack: number): string {
 }
 
 /** De onde vem o a caminho: pedidos enviados, notas em conferência ou os dois. */
-function incomingNote(product: SuggestionProduct): string {
+function incomingNote(product: SuggestionLine): string {
   if (product.incoming === 0) return "";
   if (product.ordered === 0) return " (nota em conferência)";
   if (product.ordered >= product.incoming) return " (pedido enviado)";
   return ` (${decimal(product.ordered)} de pedido enviado, o resto de nota em conferência)`;
 }
 
-/** Os itens do pedido de um fornecedor, com as quantidades já ajustadas. */
-export function orderItems(group: SupplierGroup, adjustments: Adjustments): { productId: string; quantity: number }[] {
-  return group.products.map((product) => ({ productId: product.id, quantity: quantityOf(product, adjustments) }));
-}
-
 /** "Encomenda" e "Anotado": os selos do produto para o comprador. */
-export function requestTags(product: Pick<SuggestionProduct, "customerOrders" | "notes">): string[] {
+export function requestTags(product: Pick<SuggestionLine, "customerOrders" | "notes">): string[] {
   return [product.customerOrders > 0 ? "Encomenda" : null, product.notes > 0 ? "Anotado" : null].filter((tag): tag is string => tag !== null);
 }
 
@@ -153,36 +288,46 @@ export function requestText(request: SuggestionRequest): string {
   return `Encomenda de ${decimal(request.quantity ?? 0)} un para ${customer}${by}${note}`;
 }
 
-/** A conta do produto, por extenso. */
-export function suggestionSteps(product: SuggestionProduct): { label: string; formula: string }[] {
-  const available = product.stock + product.incoming;
+/** A conta da linha, por extenso, conforme a base da lista. */
+export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pack: number; packs: number; suggested: number } = line): { label: string; formula: string }[] {
+  const available = line.stock + line.incoming;
   const steps = [
-    { label: "Estoque disponível", formula: `${decimal(product.stock)} em estoque + ${decimal(product.incoming)} a caminho${incomingNote(product)} = ${decimal(available)}` },
+    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
   ];
-  if (product.minimum === null || product.maximum === null) {
-    steps.push({ label: "Mínimo e máximo", formula: "Sem mínimo e máximo gravados nesta filial: pela conta não compraria" });
-  } else if (product.baseNeeded > 0) {
+  if (basis === "sales") {
     steps.push(
-      { label: "Entra na sugestão", formula: `${decimal(available)} está no mínimo (${decimal(product.minimum)}) ou abaixo dele${product.locked ? "; mínimo e máximo travados à mão" : ""}` },
-      { label: "Falta para o máximo", formula: `${decimal(product.maximum)} − ${decimal(available)} = ${decimal(product.baseNeeded)}` },
+      line.baseNeeded > 0
+        ? { label: "Falta para o vendido", formula: `${decimal(line.sold ?? 0)} vendidos no período − ${decimal(available)} = ${decimal(line.baseNeeded)}` }
+        : { label: "Vendas no período", formula: `Vendeu ${decimal(line.sold ?? 0)}: o disponível já cobre` },
+    );
+  } else if (line.minimum === null || line.maximum === null) {
+    steps.push({ label: "Mínimo e máximo", formula: "Sem mínimo e máximo gravados nesta filial: pela conta não compraria" });
+  } else if (line.baseNeeded > 0) {
+    const entry =
+      basis === "maximum"
+        ? `${decimal(available)} está abaixo do máximo (${decimal(line.maximum)})`
+        : `${decimal(available)} está no mínimo (${decimal(line.minimum)}) ou abaixo dele`;
+    steps.push(
+      { label: "Entra na sugestão", formula: `${entry}${line.locked ? "; mínimo e máximo travados à mão" : ""}` },
+      { label: "Falta para o máximo", formula: `${decimal(line.maximum)} − ${decimal(available)} = ${decimal(line.baseNeeded)}` },
     );
   } else {
-    steps.push({ label: "Mínimo e máximo", formula: `Pelo mínimo (${decimal(product.minimum)}) e máximo (${decimal(product.maximum)}) não compraria agora` });
+    steps.push({ label: "Mínimo e máximo", formula: `Pelo mínimo (${decimal(line.minimum)}) e máximo (${decimal(line.maximum)}) não compraria agora` });
   }
-  if (product.requested > 0) {
+  if (line.requested > 0) {
     steps.push({
-      label: product.customerOrders === 1 ? "Encomenda de cliente" : `${product.customerOrders} encomendas de clientes`,
-      formula: `${decimal(product.baseNeeded)} + ${decimal(product.requested)} encomendado = ${decimal(product.needed)}`,
+      label: line.customerOrders === 1 ? "Encomenda de cliente" : `${line.customerOrders} encomendas de clientes`,
+      formula: `${decimal(line.baseNeeded)} + ${decimal(line.requested)} encomendado = ${decimal(line.needed)}`,
     });
   }
-  if (product.needed === 0) {
-    steps.push({ label: "Anotado pela loja", formula: "Sem quantidade sugerida: o comprador decide se inclui na compra" });
+  if (line.needed === 0) {
+    steps.push({ label: line.notes > 0 ? "Anotado pela loja" : "Quantidade", formula: "Sem quantidade sugerida: digite quanto comprar para incluir no pedido" });
     return steps;
   }
   steps.push(
-    product.pack === 1
-      ? { label: "Embalagem", formula: `Comprado por unidade: ${decimal(product.suggested)} un` }
-      : { label: "Embalagem", formula: `${decimal(product.needed)} ÷ ${decimal(product.pack)} por caixa → ${decimal(product.packs)} cx = ${decimal(product.suggested)} un (arredonda para caixa fechada)` },
+    chosen.pack === 1
+      ? { label: "Embalagem", formula: `Comprado por unidade: ${decimal(chosen.suggested)} un` }
+      : { label: "Embalagem", formula: `${decimal(line.needed)} ÷ ${decimal(chosen.pack)} por caixa → ${decimal(chosen.packs)} cx = ${decimal(chosen.suggested)} un (arredonda para caixa fechada)` },
   );
   return steps;
 }
@@ -192,20 +337,22 @@ const cell = (value: string | number | null) => {
   return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
-/** A planilha (CSV com ponto e vírgula, para o Excel em português) dos produtos que continuam na lista. */
+/** A planilha (CSV com ponto e vírgula, para o Excel em português) do que vai ser comprado. */
 export function suggestionCsv(groups: SupplierGroup[], adjustments: Adjustments): string {
-  const lines = [["Fornecedor", "Código", "Código do fornecedor", "Código de barras", "Produto", "Caixas", "Unidades por caixa", "Quantidade (un)", "Último custo (un)", "Total", "Observação"]];
+  const lines = [["Fornecedor", "Filial", "Código", "Código do fornecedor", "Código de barras", "Produto", "Caixas", "Unidades por caixa", "Quantidade (un)", "Último custo (un)", "Total", "Observação"]];
   for (const group of groups) {
-    for (const product of group.products) {
-      const quantity = quantityOf(product, adjustments);
-      const packs = quantity / product.pack;
-      lines.push([
-        group.name, product.code, product.supplierCode, product.barcode, product.name,
-        product.pack === 1 || !Number.isInteger(packs) ? null : packs, product.pack, quantity, product.lastCost,
-        product.lastCost === null ? null : Math.round(quantity * product.lastCost * 100) / 100,
-        [product.customerOrders > 0 ? "Encomenda de cliente" : null, product.notes > 0 ? "Anotado pela loja" : null].filter(Boolean).join(" e ") || null,
-      ].map(cell));
+    for (const order of group.orders) {
+      for (const line of order.lines) {
+        const quantity = quantityOf(line, adjustments);
+        const { pack } = packOf(line, adjustments);
+        const packs = quantity / pack;
+        lines.push([
+          group.name, order.branchName, line.code, supplierOf(line, adjustments)?.code ?? null, line.barcode, line.name,
+          pack === 1 || !Number.isInteger(packs) ? null : packs, pack, quantity, line.lastCost, lineTotal(line, quantity),
+          [line.customerOrders > 0 ? "Encomenda de cliente" : null, line.notes > 0 ? "Anotado pela loja" : null].filter(Boolean).join(" e ") || null,
+        ].map(cell));
+      }
     }
   }
-  return `﻿${lines.map((line) => line.join(";")).join("\r\n")}\r\n`;
+  return `\ufeff${lines.map((line) => line.join(";")).join("\r\n")}\r\n`;
 }
