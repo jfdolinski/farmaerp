@@ -170,7 +170,9 @@ AS $$
   ),
   grown AS (
     SELECT m.*, g.percent,
-           CASE WHEN m.indicator = 'sales' THEN pg_catalog.round(m.base_value * (100 + g.percent) / 100)
+           -- Sem percentual não há meta (LEAST ignora o nulo e devolveria o teto).
+           CASE WHEN g.percent IS NULL THEN NULL
+                WHEN m.indicator = 'sales' THEN pg_catalog.round(m.base_value * (100 + g.percent) / 100)
                 WHEN m.indicator LIKE '%\_pct' THEN LEAST(100, pg_catalog.round(m.base_value * (100 + g.percent) / 100, 2))
                 ELSE LEAST(999999999.99, pg_catalog.round(m.base_value * (100 + g.percent) / 100, 2)) END AS goal
       FROM measured m
@@ -520,7 +522,7 @@ BEGIN
     RAISE EXCEPTION 'A meta é inválida.' USING ERRCODE = 'FA661', DETAIL = 'Mês passado não gera metas automáticas.';
   END IF;
   IF (SELECT p.last_day FROM app.goal_base_period(v_group, v_month) p) >= v_today THEN
-    RAISE EXCEPTION 'O período usado como base ainda não terminou.' USING ERRCODE = 'FA394', DETAIL = pg_catalog.format('Metas de %s.', v_month);
+    RAISE EXCEPTION 'O período usado como base das metas ainda não terminou.' USING ERRCODE = 'FA394', DETAIL = pg_catalog.format('Metas de %s.', v_month);
   END IF;
   RETURN app.goal_fill(v_group, v_month, v_branches, true);
 END;

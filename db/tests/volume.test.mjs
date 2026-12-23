@@ -133,6 +133,8 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
   it('vínculo da rotina do dia', async () => {
     const [{ r }] = await asWorker('catalog', 'SELECT app.catalog_sync_start($1, $2) AS r', ['manual', a.branch1.id]);
     await asWorker('catalog', 'SELECT app.catalog_auto_link($1)', [r.runId], worstPlan);
+    // Rodada aberta impediria a de outro arquivo de teste.
+    await asWorker('catalog', 'SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [r.runId, JSON.stringify({ status: 'unchanged', items: 0, changed: 0, failed: 0 })]);
     expect(await linkedPositions()).toEqual(expectedLinks());
   }, 60_000);
 
