@@ -505,6 +505,11 @@ class FakeAlerter implements Alerter {
 
   @override
   void alert() => alerts++;
+
+  int stops = 0;
+
+  @override
+  void stop() => stops++;
 }
 
 class FakeLocator implements Locator {
@@ -598,6 +603,15 @@ class FakePush implements PushService {
     starts += 1;
     return address;
   }
+
+  bool isBlocked = false;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool> blocked() async => isBlocked;
+
+  @override
+  Future<void> openSettings() async => settingsOpened += 1;
 
   @override
   Stream<String> get addressChanges => addresses.stream;

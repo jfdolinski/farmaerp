@@ -81,7 +81,7 @@ async function RoutinesData({ user, searchParams }: { user: CurrentUser; searchP
   const runs = result.ok ? result.data.runs : [];
   const on = routines.filter((row) => row.last_seen_at !== null);
   const daily = on.filter((row) => row.kind === "daily");
-  const attention = on.filter((row) => routineState(row).attention);
+  const attention = routines.filter((row) => routineState(row).attention);
   const next = daily
     .filter((row) => row.next_run_at && row.last_run?.status !== "running")
     .sort((a, b) => (a.next_run_at as string).localeCompare(b.next_run_at as string))[0];

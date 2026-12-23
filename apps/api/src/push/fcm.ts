@@ -65,6 +65,14 @@ export function signedAssertion(account: ServiceAccount, nowSeconds: number): st
   return `${header}.${claims}.${base64Url(signature)}`;
 }
 
+/**
+ * Alerta do Suri Equipe: canal do Android com o som próprio e a vibração longa (StaffApplication.kt).
+ * App antigo, sem o canal, mostra a notificação com o som padrão. O som e a vibração do próprio aviso
+ * só valem no Android 7, que não tem canais.
+ */
+export const ALERT_CHANNEL = 'suri_alert_v1';
+const ALERT = { channel_id: ALERT_CHANNEL, sound: 'suri_alert', vibrate_timings: ['0s', '1s', '0.3s', '1s'] };
+
 /** O que vai para o serviço de mensagens: texto fixo do tipo e o tipo, para o app abrir a tela certa. */
 export function fcmMessage(token: string, kind: PushKind): Record<string, unknown> {
   return {
@@ -74,7 +82,7 @@ export function fcmMessage(token: string, kind: PushKind): Record<string, unknow
       data: { kind },
       // "tag": um aviso novo do mesmo tipo substitui o anterior na barra do celular.
       // A chamada toca por 45 segundos: aviso que não chegou nesse tempo não é entregue depois.
-      android: { priority: 'HIGH', notification: { tag: kind }, ...(kind === 'support_call' ? { ttl: '45s' } : {}) },
+      android: { priority: 'HIGH', notification: { tag: kind, ...ALERT }, ...(kind === 'support_call' ? { ttl: '45s' } : {}) },
     },
   };
 }

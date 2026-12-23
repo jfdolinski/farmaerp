@@ -83,6 +83,13 @@ jobs:
           grep -q "name='br.com.farmaerp.staff_app'" badging.txt
           grep -q 'android.permission.INTERNET' badging.txt
           grep -q 'android.permission.POST_NOTIFICATIONS' badging.txt
+          grep -q 'android.permission.VIBRATE' badging.txt
+          # O som do alerta continua no APK, pelo nome (o build de produção descarta o que julga sem uso).
+          "$tool" dump resources "$apk" > resources.txt
+          grep -q 'raw/suri_alert' resources.txt
+          size=$(stat -c %s android/app/src/main/res/raw/suri_alert.wav)
+          unzip -l "$apk" > files.txt
+          grep -E "^ *$size .*\.wav$" files.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Suri-Equipe-teste

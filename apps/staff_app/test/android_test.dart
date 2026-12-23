@@ -53,6 +53,20 @@ void main() {
     expect(File('android/app/google-services.json').existsSync(), isFalse);
   });
 
+  test('o alerta tem som próprio e vibração, no mesmo canal que a API usa', () {
+    const main = 'android/app/src/main';
+    final manifest = File('$main/AndroidManifest.xml').readAsStringSync();
+    final kotlin = File('$main/kotlin/br/com/farmaerp/staff_app/StaffApplication.kt').readAsStringSync();
+    final channel = RegExp(r'CHANNEL = "([^"]+)"').firstMatch(kotlin)!.group(1)!;
+    expect(manifest, contains('android:name=".StaffApplication"'));
+    expect(manifest, contains('android.permission.VIBRATE'));
+    expect(manifest, contains('default_notification_channel_id" android:value="$channel"'));
+    expect(File('../api/src/push/fcm.ts').readAsStringSync(), contains("ALERT_CHANNEL = '$channel'"));
+    expect(File('$main/res/raw/suri_alert.wav').existsSync(), isTrue);
+    // O som é achado pelo nome: sem a regra, o build de produção o descartaria.
+    expect(File('$main/res/raw/keep.xml').readAsStringSync(), contains('@raw/suri_alert'));
+  });
+
   test('a chamada com o suporte troca entre o fone e o viva-voz', () {
     expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android.permission.MODIFY_AUDIO_SETTINGS'));
   });
