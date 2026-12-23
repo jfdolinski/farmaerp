@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:uuid/uuid.dart';
@@ -90,13 +89,13 @@ abstract class Alerter {
   void alert();
 }
 
-/// Som de notificação do celular e vibração.
+/// Parte Android do alerta (StaffApplication.kt): som, vibração e a situação das notificações.
+const alertChannel = MethodChannel('br.com.farmaerp.staff_app/alert');
+
+/// Som próprio do Suri e vibração longa, os mesmos da notificação. Respeita o silencioso do celular.
 class PhoneAlerter implements Alerter {
   @override
-  void alert() {
-    HapticFeedback.vibrate().ignore();
-    FlutterRingtonePlayer().playNotification().ignore();
-  }
+  void alert() => alertChannel.invokeMethod<void>('play').ignore();
 }
 
 class SilentAlerter implements Alerter {

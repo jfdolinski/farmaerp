@@ -599,6 +599,15 @@ class FakePush implements PushService {
     return address;
   }
 
+  bool isBlocked = false;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool> blocked() async => isBlocked;
+
+  @override
+  Future<void> openSettings() async => settingsOpened += 1;
+
   @override
   Stream<String> get addressChanges => addresses.stream;
 

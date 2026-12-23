@@ -14,6 +14,20 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Alerta do Suri: som e vibração com o app aberto, e as notificações do app nas configurações.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.farmaerp.staff_app/alert")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "play" -> { StaffAlert.play(this); result.success(null) }
+                        "blocked" -> result.success(StaffAlert.blocked(this))
+                        "settings" -> { StaffAlert.openSettings(this); result.success(null) }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Exception) {
+                    result.error("alert", "O alerta não funcionou neste aparelho.", null)
+                }
+            }
         // Atualização do app: o Flutter baixa e confere o APK; aqui só se abre a instalação do
         // Android, que confere a assinatura e pede a confirmação da pessoa.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.farmaerp.staff_app/update")

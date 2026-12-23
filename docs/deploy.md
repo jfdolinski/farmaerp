@@ -498,6 +498,10 @@ Em **Plataforma → Versões**, libere a versão nova do Suri Equipe. Na primeir
 
 Como funciona: o aparelho informa o endereço de aviso dele ao entrar e deixa de receber ao sair, quando a sessão vence ou quando o Google recusa o endereço. Os avisos entram numa fila no banco e a API os envia de 10 em 10 segundos; falhou, tenta de novo (até 5 vezes). Quem já leu a mensagem ou já teve o pedido respondido não é avisado. Com o app aberto, o aviso não aparece na barra: a tela se atualiza. `PUSH_WORKER=off` desliga a rotina (só para testes). Se a variável estiver preenchida com algo que não é a chave, o log da API mostra "avisos ao celular desligados".
 
+O aviso usa o canal "Alertas do Suri" do Android, com som próprio e vibração longa (1 segundo, pausa, 1 segundo). O celular no silencioso não toca; no modo vibrar, só vibra. A pessoa pode mudar isso nas configurações do celular, e o app respeita. Com as notificações desligadas, o início do app mostra "Notificações desligadas neste celular" e o botão que abre as configurações.
+
+Quando o aviso não sai, **Plataforma → Rotinas**, linha **Notificações do celular**, mostra o motivo: "Desligada: confira a chave do Firebase na API" (falta `FCM_SERVICE_ACCOUNT`, ou o valor não é a chave) ou "Última rodada falhou", com o detalhe na lista de execuções. Aparelho que não existe mais só conta como recusado.
+
 Limites: alguns fabricantes (Xiaomi, Samsung, Motorola) atrasam ou seguram avisos de apps com a economia de bateria ligada; se acontecer, tire o Suri Equipe da economia de bateria nas configurações do celular.
 
 ## Atualizar para as chamadas do suporte
