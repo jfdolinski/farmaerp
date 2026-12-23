@@ -1,0 +1,45 @@
+.table input {
+  width: 8.5rem;
+  text-align: right;
+}
+
+.table td:first-child,
+.table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 12rem;
+  background: var(--surface);
+}
+
+.table thead th:first-child {
+  z-index: 3;
+}
+
+.branch td {
+  border-top: 2px solid var(--border);
+  font-weight: 600;
+}
+
+.branch small,
+.branch input {
+  font-weight: 400;
+}
+
+.table input[data-changed="true"] {
+  border-color: var(--link);
+}
+
+.table input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.back {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  color: var(--link);
+  background: none;
+  font-size: 0.8125rem;
+}
