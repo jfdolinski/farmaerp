@@ -247,3 +247,25 @@ describe('voltar a seguir e desvincular', () => {
     expect(history[0].user_name).toBeTruthy();
   });
 });
+
+describe('vincular de novo depois de desvincular', () => {
+  it('o desvinculado volta ao item do Catálogo pelo cadastro, com auditoria, e segue o Catálogo de novo', async () => {
+    const item = await linked();
+    await asUser(a.admin, 'SELECT app.product_catalog_detach($1)', [item.productId]);
+    const copy = await productItem(item.productId);
+    expect((await state(item.productId)).mode).toBe('detached');
+    // O item ficou livre: a busca não o mostra como usado por outro produto.
+    const found = await asUser(a.admin, 'SELECT id, product_id FROM app.search_catalog($1)', [`Item controlado ${item.sourceKey}`]);
+    expect(found).toEqual([{ id: item.itemId, product_id: null }]);
+    await asUser(a.admin, 'SELECT app.update_product($1, $2::jsonb)', [
+      item.productId, JSON.stringify({ displayName: 'Voltou ao Catálogo', catalogProductId: item.itemId, catalogSource: 'manual' }),
+    ]);
+    expect(await state(item.productId)).toEqual({ mode: 'linked', item_id: item.itemId, external_id: item.sourceKey.slice(9) });
+    expect((await events(item.productId)).at(-1)).toMatchObject({
+      kind: 'changed', source: 'manual', catalog_product_id: item.itemId, previous_catalog_product_id: copy.id,
+    });
+    // E pode ser bloqueado ou desvinculado outra vez.
+    await asUser(a.admin, 'SELECT app.product_catalog_detach($1)', [item.productId]);
+    expect((await state(item.productId)).mode).toBe('detached');
+  });
+});
