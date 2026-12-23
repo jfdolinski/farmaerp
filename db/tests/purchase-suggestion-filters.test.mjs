@@ -242,6 +242,16 @@ describe('sugestão de compra com filtros', () => {
     expect(row(await list({ basis: 'all' }), full).incoming).toBe(3);
   });
 
+  it('movimentações do produto: a entrada pela nota de compra leva até a nota', async () => {
+    const movements = async (user) => run(user, async (client) => (await client.query('SELECT app.product_stock_movements($1) AS r', [low.id])).rows[0].r);
+    const { items } = await movements(a.admin);
+    const { rows: [note] } = await ownerPool.query(
+      "SELECT i.id, i.number::text AS label FROM purchase_invoice i JOIN purchase_invoice_item it ON it.invoice_id = i.id WHERE it.product_id = $1 AND i.status = 'posted'", [low.id]);
+    expect(items).toEqual([expect.objectContaining({ movement_type: 'invoice', quantity: 10, balance: 10, document: { kind: 'purchase_invoice', id: note.id, label: note.label } })]);
+    // Quem não vê o estoque não vê as movimentações.
+    expect(await movements(manager)).toEqual({ total: 0, items: [] });
+  });
+
   it('encomenda soma em qualquer base; anotação aparece sem quantidade', async () => {
     const customer = (await ownerPool.query("INSERT INTO customer (economic_group_id, person_type, document, name) VALUES ($1, 'individual', '11144477735', 'CLIENTE DA ENCOMENDA') RETURNING id", [a.group.id])).rows[0].id;
     const ask = (kind, prod, quantity, who, note) => run(a.admin, (client) =>
