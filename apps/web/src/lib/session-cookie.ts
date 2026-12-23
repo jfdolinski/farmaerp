@@ -1,5 +1,8 @@
 export const SESSION_COOKIE = "farmaerp_session";
 
+/** Esta entrada ainda precisa mostrar o aviso das despesas obrigatórias (apagado ao fechar o aviso). */
+export const ONBOARDING_COOKIE = "suri_onboarding_notice";
+
 /**
  * Só caminhos internos: evita redirecionar para outro site depois do login. O navegador ignora
  * tabulação e quebra de linha e trata "\\" como "/", então "/<tab>/outro.site" viraria

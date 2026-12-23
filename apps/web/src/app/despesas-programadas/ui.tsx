@@ -8,7 +8,18 @@ import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
 
 /** Cria ou altera uma programação: quem paga, a quem, quando vence, quanto e como rateia. */
-export function ScheduleForm({ options, schedule, month }: { options: ExpenseOptions; schedule?: ExpenseSchedule; month: string }) {
+export function ScheduleForm({
+  options,
+  schedule,
+  month,
+  preset,
+}: {
+  options: ExpenseOptions;
+  schedule?: ExpenseSchedule;
+  month: string;
+  /** Tipo e filial já escolhidos numa programação nova (implantação de filiais). */
+  preset?: { type: string; branch: string };
+}) {
   const branches = options.branches.filter((branch) => branch.can_configure);
   // O tipo desativado continua na programação que já o usa.
   const types = options.types.filter((type) => type.is_active || type.id === schedule?.type_id);
@@ -39,7 +50,7 @@ export function ScheduleForm({ options, schedule, month }: { options: ExpenseOpt
       <div className={styles.inline}>
         <label>
           Tipo
-          <select name="type" required defaultValue={schedule?.type_id ?? ""}>
+          <select name="type" required defaultValue={schedule?.type_id ?? preset?.type ?? ""}>
             <option value="" disabled>
               Escolha
             </option>
@@ -52,7 +63,7 @@ export function ScheduleForm({ options, schedule, month }: { options: ExpenseOpt
         </label>
         <label>
           Filial que paga
-          <select name="branch" required defaultValue={schedule?.branch_id ?? branches[0].id}>
+          <select name="branch" required defaultValue={schedule?.branch_id ?? preset?.branch ?? branches[0].id}>
             {branches.map((branch) => (
               <option key={branch.id} value={branch.id}>
                 {branch.name}

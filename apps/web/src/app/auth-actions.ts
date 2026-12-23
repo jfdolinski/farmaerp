@@ -3,7 +3,21 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
-import { pdvAccessCode, safeNextPath, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
+import { pdvAccessCode, ONBOARDING_COOKIE, safeNextPath, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
+import { type Onboarding, pendingBranches } from "./implantacao-de-filiais/logic";
+
+/**
+ * A cada entrada, confere as despesas obrigatórias das filiais de quem entrou e, se faltar alguma,
+ * deixa marcado para o aviso abrir na primeira tela. Quem não configura despesas não é avisado. Se a
+ * conferência não responder (ou a senha precisar ser trocada antes), marca também: a tela confere.
+ */
+async function markOnboardingNotice(): Promise<void> {
+  const store = await cookies();
+  const result = await apiFetch<Onboarding>("/admin/branch-onboarding", { timeoutMs: 3_000 });
+  const show = result.ok ? pendingBranches(result.data).length > 0 : result.error.code !== "FA002";
+  if (show) store.set(ONBOARDING_COOKIE, "1", sessionCookieOptions());
+  else store.delete(ONBOARDING_COOKIE);
+}
 
 export interface AuthFormState {
   error?: ApiError;
@@ -28,6 +42,7 @@ export async function login(
   }
 
   (await cookies()).set(SESSION_COOKIE, result.data.token, sessionCookieOptions());
+  await markOnboardingNotice();
 
   redirect(
     result.data.mustChangePassword
@@ -52,12 +67,15 @@ export async function enterFromPdv(fragment: string): Promise<void> {
   if (!result.ok) redirect("/login?pdv=1");
   if (store.has(SESSION_COOKIE)) await apiFetch("/auth/logout", { method: "POST" });
   store.set(SESSION_COOKIE, result.data.token, sessionCookieOptions());
+  await markOnboardingNotice();
   redirect(result.data.mustChangePassword ? "/trocar-senha" : "/");
 }
 
 export async function logout(): Promise<void> {
   await apiFetch("/auth/logout", { method: "POST" });
-  (await cookies()).delete(SESSION_COOKIE);
+  const store = await cookies();
+  store.delete(SESSION_COOKIE);
+  store.delete(ONBOARDING_COOKIE);
   redirect("/login");
 }
 

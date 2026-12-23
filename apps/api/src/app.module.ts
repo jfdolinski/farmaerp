@@ -22,6 +22,7 @@ import { PurchaseContentService } from './purchases/purchase-content.service.js'
 import { PurchaseInvoicesController } from './purchases/purchase-invoices.controller.js';
 import { ExpenseScheduleService } from './finance/expense-schedule.service.js';
 import { PriceScheduleService } from './purchases/price-schedule.service.js';
+import { BranchOnboardingController } from './finance/branch-onboarding.controller.js';
 import { ExpenseSchedulesController, ExpensesController, ExpenseTypesController } from './finance/expenses.controller.js';
 import { PayablesController } from './purchases/payables.controller.js';
 import { ServiceInvoicesController } from './purchases/service-invoices.controller.js';
@@ -174,6 +175,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     ExpensesController,
     ExpenseTypesController,
     ExpenseSchedulesController,
+    BranchOnboardingController,
     ServiceInvoicesController,
     DfeController,
     FiscalController,

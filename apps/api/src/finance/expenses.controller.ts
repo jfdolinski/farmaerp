@@ -323,7 +323,7 @@ export class ExpenseSchedulesController {
   }
 }
 
-/** Tipos de despesa do grupo: cria e altera (nome e ativo). A lista vem em admin/expenses/options. */
+/** Tipos de despesa do grupo: cria e altera (nome, ativo e obrigatório para as filiais). A lista vem em admin/expenses/options. */
 @Controller('admin/expense-types')
 @UseGuards(SessionGuard)
 export class ExpenseTypesController {
@@ -333,7 +333,12 @@ export class ExpenseTypesController {
     const body = asBody(rawBody);
     if (typeof body.name !== 'string' || body.name.length > 200) throw new AppError('FA271');
     if (body.isActive !== undefined && typeof body.isActive !== 'boolean') throw new AppError('FA271');
-    const data = { name: body.name, ...(body.isActive === undefined ? {} : { isActive: body.isActive }) };
+    if (body.isRequired !== undefined && typeof body.isRequired !== 'boolean') throw new AppError('FA271');
+    const data = {
+      name: body.name,
+      ...(body.isActive === undefined ? {} : { isActive: body.isActive }),
+      ...(body.isRequired === undefined ? {} : { isRequired: body.isRequired }),
+    };
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ id: string }>('SELECT app.save_expense_type($1, $2::jsonb) AS id', [id, JSON.stringify(data)]);
       return { id: rows[0].id };

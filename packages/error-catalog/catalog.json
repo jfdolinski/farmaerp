@@ -447,6 +447,7 @@
       "sales_ratio_goal_id_uuid_v7_check",
       "goal_growth_id_uuid_v7_check",
       "goal_growth_setting_id_uuid_v7_check",
+      "expense_exemption_id_uuid_v7_check",
       "release_request_id_uuid_v7_check",
       "staff_device_id_uuid_v7_check",
       "staff_app_link_id_uuid_v7_check",
@@ -996,6 +997,7 @@
     "retryable": false,
     "dbConstraints": [
       "product_status_event_reason_check",
+      "expense_exemption_reason_check",
       "product_batch_event_reason_check",
       "purchase_invoice_discard_reason_check",
       "purchase_invoice_item_cost_release_reason_check",
@@ -8095,6 +8097,16 @@
       "goal_growth_key",
       "goal_growth_setting_base_check",
       "goal_growth_setting_key"
+    ]
+  },
+  "FA397": {
+    "message": "Esta despesa já tem cadastro vigente nesta filial.",
+    "action": "Atualize a tela. Para dispensar a filial, encerre antes a programação em Financeiro › Despesas programadas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "expense_exemption_key"
     ]
   }
 }

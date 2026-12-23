@@ -1354,6 +1354,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe um percentual maior que -100 e até 500, com até 2 casas. Para reduzir, use o sinal de menos.',
     retryable: false,
   ),
+  'FA397': ErrorCatalogEntry(
+    code: 'FA397',
+    message: 'Esta despesa já tem cadastro vigente nesta filial.',
+    action: 'Atualize a tela. Para dispensar a filial, encerre antes a programação em Financeiro › Despesas programadas.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
