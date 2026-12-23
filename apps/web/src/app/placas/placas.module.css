@@ -77,3 +77,8 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* A célula da tabela não quebra a linha; a janela aberta dentro dela, sim. */
+.rowActions dialog {
+  white-space: normal;
+}
