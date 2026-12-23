@@ -3,6 +3,7 @@ import { cache, type ReactNode, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { leaveTenant, logout } from "./auth-actions";
 import { buildStamp } from "./build-stamp";
+import { OnboardingNotice } from "./implantacao-de-filiais/notice";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
 
@@ -148,6 +149,7 @@ function menu(user: CurrentUser): NavGroup[] {
         // Todo usuário tem a sua conta: dados, senha e o Suri Equipe no celular.
         { href: "/minha-conta", label: "Minha conta" },
         any("structure.manage", "branches.view_all") && { href: "/empresas", label: "Empresas" },
+        can(user, "expenses.configure") && { href: "/implantacao-de-filiais", label: "Implantação de filiais" },
         any("terminals.view", "terminals.request") && { href: "/terminais", label: "Terminais" },
         any("users.view", "users.manage") && { href: "/usuarios", label: "Usuários" },
         can(user, "attendance.view") && { href: "/comparecimento", label: "Comparecimento" },
@@ -240,6 +242,12 @@ export async function AppHeader({ user }: { user: CurrentUser }) {
           </button>
         </form>
       </header>
+      {/* O administrador da plataforma dentro de um cliente não recebe o aviso do cliente. */}
+      {!user.viewing && can(user, "expenses.configure") && (
+        <Suspense fallback={null}>
+          <OnboardingNotice />
+        </Suspense>
+      )}
     </>
   );
 }

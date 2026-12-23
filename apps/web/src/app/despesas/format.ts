@@ -169,7 +169,7 @@ export interface ExpenseList {
 export interface ExpenseOptions {
   today: string;
   can_configure: boolean;
-  types: { id: string; name: string; is_active: boolean; expenses: number }[];
+  types: { id: string; name: string; is_active: boolean; is_required: boolean; expenses: number }[];
   branches: { id: string; name: string; can_view: boolean; can_manage: boolean; can_configure: boolean; can_pay: boolean }[];
   suppliers: { id: string; name: string }[];
 }

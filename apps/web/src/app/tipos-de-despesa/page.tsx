@@ -48,7 +48,8 @@ async function ExpenseTypesData({ user }: { user: CurrentUser }) {
       <h1>Tipos de despesa</h1>
       <p className={styles.hint}>
         Os tipos classificam as <Link href="/despesas">despesas</Link> e formam o resumo do mês. Tipo desativado some do lançamento, mas
-        as despesas já lançadas continuam com ele.
+        as despesas já lançadas continuam com ele. O tipo obrigatório precisa de cadastro vigente em cada filial, acompanhado na{" "}
+        <Link href="/implantacao-de-filiais">Implantação de filiais</Link>.
       </p>
       {!options.ok && <ErrorNotice error={options.error} />}
       {options.ok && (

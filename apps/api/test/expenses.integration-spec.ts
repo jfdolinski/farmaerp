@@ -104,6 +104,37 @@ describe('despesas contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/expense-types/abc').send({ name: 'Novo' }).expect(422))).toBe('FA005');
   });
 
+  it('implantação de filiais: exige o tipo, mostra a falta, dispensa e desfaz', async () => {
+    const path = '/admin/branch-onboarding';
+    const name = `Alarme ${randomBytes(3).toString('hex')}`;
+    const type = ((await call('post', '/admin/expense-types').send({ name, isRequired: true }).expect(201)).body as Json).id as string;
+    const item = async (email = ADMIN) => {
+      const { branches } = (await call('get', path, email).expect(200)).body as { branches: { id: string; expenses: Json[] }[] };
+      return branches.find((b) => b.id === CENTRO)!.expenses.find((e) => e.type_id === type);
+    };
+    const exempt = (reason: unknown, email = ADMIN) =>
+      request(app.getHttpServer()).put(`${path}/expense-exemptions`).set('X-Forwarded-For', newIp())
+        .set('Authorization', `Bearer ${sessions.get(email)}`).send({ branch: CENTRO, type, reason });
+    await request(app.getHttpServer()).get(path).set('X-Forwarded-For', newIp()).expect(401);
+    expect(codeOf(await call('get', path, OPERATOR).expect(403))).toBe('FA002');
+    expect(await item(MANAGER)).toMatchObject({ status: 'missing', cause: 'never' });
+    expect(codeOf(await exempt(undefined).expect(422))).toBe('FA302');
+    expect(codeOf(await exempt('').expect(422))).toBe('FA302');
+    expect(codeOf(await exempt('Sem alarme', OPERATOR).expect(403))).toBe('FA002');
+    await exempt('Sem alarme', MANAGER).expect(200);
+    expect(await item()).toMatchObject({ status: 'exempt' });
+    await exempt(null).expect(200);
+    expect(await item()).toMatchObject({ status: 'missing' });
+    const schedule = { type, branch: CENTRO, supplier, dueDay: 10, amount: '90.00', amountKind: 'fixed', startsOn: month };
+    await call('post', '/admin/expense-schedules').send(schedule).expect(201);
+    expect(await item()).toMatchObject({ status: 'current' });
+    expect(codeOf(await exempt('Sem alarme').expect(409))).toBe('FA397');
+    // Sem a marca, o tipo deixa de ser exigido; os outros testes não veem esta despesa.
+    expect(codeOf(await call('post', `/admin/expense-types/${type}`).send({ name, isRequired: 'x' }).expect(422))).toBe('FA271');
+    await call('post', `/admin/expense-types/${type}`).send({ name, isActive: false, isRequired: false }).expect(200);
+    expect(await item()).toBeUndefined();
+  });
+
   it('lança com parcelas e rateio, aparece no contas a pagar, recebe baixa e não cancela paga', async () => {
     const id = ((await call('post', '/admin/expenses', MANAGER).send(expense({
       amount: 900, installments: [{ dueDate: dayOffset(-2), amount: 300, number: 'P1' }, { dueDate: dayOffset(28), amount: 600 }],

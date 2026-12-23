@@ -63,8 +63,10 @@ export async function cancelExpense(_previous: ExpenseState, form: FormData): Pr
 /** Cria (sem id) ou altera um tipo de despesa. */
 export async function saveExpenseType(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
   const id = String(form.get("id") ?? "");
-  const body: { name: string; isActive?: boolean } = { name: String(form.get("name") ?? "") };
+  const body: { name: string; isActive?: boolean; isRequired?: boolean } = { name: String(form.get("name") ?? "") };
   if (form.has("isActive")) body.isActive = form.get("isActive") === "true";
+  // Sem o campo, a API deixa a marca como está.
+  if (form.has("isRequired")) body.isRequired = form.get("isRequired") === "true";
   const result = await apiFetch<{ id: string }>(id ? `/admin/expense-types/${encodeURIComponent(id)}` : "/admin/expense-types", {
     method: "POST",
     body,
