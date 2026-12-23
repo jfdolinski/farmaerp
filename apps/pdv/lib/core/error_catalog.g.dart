@@ -1336,10 +1336,22 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o CEST com os 7 números (pode ter pontos).',
     retryable: false,
   ),
+  'FA394': ErrorCatalogEntry(
+    code: 'FA394',
+    message: 'O período usado como base das metas ainda não terminou.',
+    action: 'Espere o mês da base fechar, ou escolha outra base em Crescimento padrão, e gere de novo.',
+    retryable: false,
+  ),
   'FA395': ErrorCatalogEntry(
     code: 'FA395',
     message: 'Esta nota já está sendo reenviada.',
     action: 'Outra pessoa ou a rotina automática está falando com a Sefaz sobre ela. Aguarde alguns minutos e atualize a lista.',
+    retryable: false,
+  ),
+  'FA396': ErrorCatalogEntry(
+    code: 'FA396',
+    message: 'O crescimento das metas é inválido.',
+    action: 'Informe um percentual maior que -100 e até 500, com até 2 casas. Para reduzir, use o sinal de menos.',
     retryable: false,
   ),
   'FA401': ErrorCatalogEntry(

@@ -59,6 +59,7 @@ function menu(user: CurrentUser): NavGroup[] {
         any("prices.lookup", "products.view", "sales.sell") && { href: "/consulta-de-precos", label: "Consulta de preços" },
         any("commissions.view", "sales.sell", "sales.quote") && { href: "/comissoes", label: "Comissões" },
         any("goals.manage", "sales.view", "sales.sell", "sales.quote") && { href: "/metas", label: "Metas" },
+        can(user, "goals.manage") && { href: "/cadastro-de-metas", label: "Cadastro de metas" },
         sales && { href: "/vendas-importadas", label: "Vendas importadas" },
         any("pbm.manage", "sales.view") && { href: "/pbm", label: "PBM" },
         any("payment_forms.manage", "sales.view") && { href: "/formas-pagamento", label: "Formas de pagamento" },

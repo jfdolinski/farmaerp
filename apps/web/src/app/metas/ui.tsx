@@ -103,8 +103,8 @@ export function NewTargetForm({
         </button>
       </div>
       <p className={styles.hint}>
-        Lançar de novo a mesma meta (mesma filial, pessoa, tipo e alvo) só muda o valor. A meta de faturamento geral da
-        filial e dos vendedores continua no Painel, aba Metas.
+        Lançar de novo a mesma meta (mesma filial, pessoa, tipo e alvo) só muda o valor. Faturamento, ticket médio e
+        os outros indicadores ficam em Cadastro de metas.
       </p>
       <ErrorNotice error={state.error} />
       {state.done && (

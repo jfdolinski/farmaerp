@@ -100,6 +100,8 @@ import { MailAccountController } from './mail/mail-account.js';
 import { CommissionsController } from './commissions/commissions.controller.js';
 import { DashboardController, DashboardRefreshService, SalesAlertsController } from './dashboard/dashboard.js';
 import { PdvHabitsRefreshService } from './terminals/pdv-habits.js';
+import { GoalGrowthController } from './goals/goal-growth.controller.js';
+import { GoalGrowthService } from './goals/goal-growth.service.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { AttendanceController, StaffAttendanceController } from './staff/attendance.controller.js';
 import { GoodsReceiptController, StaffGoodsReceiptController } from './staff/goods-receipt.controller.js';
@@ -199,6 +201,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     DashboardController,
     SalesAlertsController,
     SalesTargetsController,
+    GoalGrowthController,
     AttendanceController,
     StaffAttendanceController,
     StaffGoodsReceiptController,
@@ -278,6 +281,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     RoutineLog,
     WhatsappService,
     AbcService,
+    GoalGrowthService,
     ExpenseScheduleService,
     PriceScheduleService,
     PurchaseContentService,

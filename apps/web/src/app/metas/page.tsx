@@ -64,10 +64,10 @@ async function TargetsData({ searchParams, user }: { searchParams: SearchParams;
         <p className={styles.hint}>
           Metas do mês por quantidade, produto e fabricante, da filial ou de cada vendedor. O atingido é calculado na
           hora pelas vendas do mês, já descontadas as devoluções e as vendas canceladas.
-          {can(user, "sales.view") && (
+          {can(user, "goals.manage") && (
             <>
               {" "}
-              A meta de faturamento geral fica no <Link href="/?aba=metas">Painel</Link>.
+              Faturamento, ticket médio e os outros indicadores ficam em <Link href="/cadastro-de-metas">Cadastro de metas</Link>.
             </>
           )}
         </p>

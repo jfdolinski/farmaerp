@@ -133,6 +133,8 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
   it('vínculo da rotina do dia', async () => {
     const [{ r }] = await asWorker('catalog', 'SELECT app.catalog_sync_start($1, $2) AS r', ['manual', a.branch1.id]);
     await asWorker('catalog', 'SELECT app.catalog_auto_link($1)', [r.runId], worstPlan);
+    // Rodada aberta impediria a de outro arquivo de teste.
+    await asWorker('catalog', 'SELECT app.catalog_sync_finish($1, $2::jsonb, NULL)', [r.runId, JSON.stringify({ status: 'unchanged', items: 0, changed: 0, failed: 0 })]);
     expect(await linkedPositions()).toEqual(expectedLinks());
   }, 60_000);
 
@@ -168,4 +170,31 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     await asUser(a.admin, 'SELECT app.product_abc_recalculate_now($1)', [a.branch1.id]);
     await asWorker('dashboard', 'SELECT app.refresh_dashboard()');
   }, 60_000);
+
+  it('metas automáticas: 100 vendedores e 6 mil vendas na base', async () => {
+    const own = async (sql, params) => (await ownerPool.query(sql, params)).rows;
+    const [{ id: role }] = await own("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'BALCONISTA'", [a.group.id]);
+    const sellers = (await own("INSERT INTO user_account (economic_group_id, name) SELECT $1, 'Vendedor volume ' || n FROM generate_series(1, 100) n RETURNING id", [a.group.id])).map((r) => r.id);
+    await own('INSERT INTO user_branch (user_id, branch_id) SELECT u, $2 FROM unnest($1::uuid[]) u', [sellers, a.branch1.id]);
+    await own('INSERT INTO user_role (user_id, role_id, branch_id) SELECT u, $2, $3 FROM unnest($1::uuid[]) u', [sellers, role, a.branch1.id]);
+    const [{ id: session }] = await own(
+      `INSERT INTO cash_session (economic_group_id, branch_id, terminal_id, opened_by, opened_at, opening_float)
+       VALUES ($1, $2, $3, $4, '2025-01-01T12:00:00Z', 0) RETURNING id`, [a.group.id, a.branch1.id, a.terminal1.id, a.admin.id]);
+    // Fevereiro de 2025, 28 dias: a data é fixa, para a conta não depender do dia do teste.
+    const sales = (await own(
+      `INSERT INTO sale (economic_group_id, branch_id, terminal_id, cash_session_id, number, code, sold_by, sold_at, subtotal, discount_total, total)
+       SELECT $1, $2, $3, $4, n, '1-' || lpad(n::text, 6, '0'), ($5::uuid[])[1 + n % 100], '2025-02-01T15:00:00Z'::timestamptz + (n % 28) * interval '1 day', 20, 0, 20
+         FROM generate_series(1, 6000) n RETURNING id`, [a.group.id, a.branch1.id, a.terminal1.id, session, sellers])).map((r) => r.id);
+    await own(
+      `INSERT INTO sale_item (economic_group_id, sale_id, line, product_id, quantity, unit_price, total)
+       SELECT $1, s.id, l, ($3::uuid[])[1 + (s.n * l) % 1000], 1, 10, 10 FROM unnest($2::uuid[]) WITH ORDINALITY s (id, n) CROSS JOIN generate_series(1, 2) l`,
+      [a.group.id, sales, products]);
+    await asWorker('dashboard', 'SELECT app.refresh_dashboard()');
+    await asUser(a.admin, 'SELECT app.save_goal_growth($1::jsonb)', [JSON.stringify({ network: { revenue: 10, sales: 5, avg_ticket: 5, items_per_sale: 5 } })]);
+    const [{ x }] = await asWorker('goals', 'SELECT app.goal_run_due($1::timestamptz) AS x', ['2025-03-01T07:00:00Z']);
+    // Quatro indicadores da filial e de cada vendedor.
+    expect(x.changed).toBeGreaterThanOrEqual(404);
+    const [{ sheet }] = await asUser(a.admin, "SELECT app.goal_sheet('2025-03-01', NULL) AS sheet");
+    expect(sheet.rows.filter((r) => r.goals.revenue?.automatic)).toHaveLength(101);
+  }, 120_000);
 });

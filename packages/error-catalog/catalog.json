@@ -444,6 +444,9 @@
       "purchase_payable_payment_id_uuid_v7_check",
       "sales_goal_id_uuid_v7_check",
       "sales_target_id_uuid_v7_check",
+      "sales_ratio_goal_id_uuid_v7_check",
+      "goal_growth_id_uuid_v7_check",
+      "goal_growth_setting_id_uuid_v7_check",
       "release_request_id_uuid_v7_check",
       "staff_device_id_uuid_v7_check",
       "staff_app_link_id_uuid_v7_check",
@@ -5346,6 +5349,10 @@
     "retryable": false,
     "dbConstraints": [
       "sales_goal_month_check",
+      "sales_ratio_goal_month_check",
+      "sales_ratio_goal_indicator_check",
+      "sales_ratio_goal_amount_check",
+      "sales_ratio_goal_key",
       "sales_goal_amount_check",
       "sales_goal_key"
     ]
@@ -8066,6 +8073,28 @@
     "retryable": false,
     "dbConstraints": [
       "fiscal_resend_attempt_open_key"
+    ]
+  },
+  "FA394": {
+    "message": "O período usado como base das metas ainda não terminou.",
+    "action": "Espere o mês da base fechar, ou escolha outra base em Crescimento padrão, e gere de novo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA396": {
+    "message": "O crescimento das metas é inválido.",
+    "action": "Informe um percentual maior que -100 e até 500, com até 2 casas. Para reduzir, use o sinal de menos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "goal_growth_indicator_check",
+      "goal_growth_percent_check",
+      "goal_growth_key",
+      "goal_growth_setting_base_check",
+      "goal_growth_setting_key"
     ]
   }
 }
