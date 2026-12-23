@@ -1,6 +1,7 @@
 package br.com.farmaerp.farmaerp_pdv
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.core.content.FileProvider
@@ -14,6 +15,12 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         // O caixa e o autoatendimento ficam com a tela acesa.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Tela inteira também na área da câmera frontal (sem isto, o Android deixa uma faixa preta).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
     }
 
     // Voltar na tela principal só esconde o PDV: fechar perderia o atendimento aberto.
