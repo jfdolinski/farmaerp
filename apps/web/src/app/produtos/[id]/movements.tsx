@@ -136,7 +136,7 @@ export function MovementList({ data, page, base, branches, branch, type }: {
                 <tbody>
                   {data.items.map((row) => (
                     <tr key={row.id}>
-                      <td>{moment(row.occurred_at)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{moment(row.occurred_at)}</td>
                       <td>
                         {MOVEMENT_LABELS[row.movement_type] ?? row.movement_type}
                         {row.reversal && <small>Estorno</small>}
