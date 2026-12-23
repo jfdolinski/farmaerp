@@ -1,5 +1,5 @@
-// Gera o som de alerta do Suri Equipe (res/raw/suri_alert.wav). Som próprio, feito por conta: três
-// notas que sobem, repetidas uma vez, com timbre de sino.
+// Gera o som de alerta do Suri Equipe (res/raw/suri_alert.wav). Som próprio, feito por conta: uma
+// nota só, com timbre de sino.
 //   node apps/staff_app/tool/alert_sound.mjs
 // Trocou o som? Mude também o id do canal (StaffApplication.kt e fcm.ts): o Android não troca o som
 // de um canal que já existe no celular.
@@ -7,11 +7,11 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const RATE = 22050;
-const SECONDS = 2.2;
-// [início em segundos, frequência]: lá, dó sustenido e mi; na repetição, a última sobe para lá.
-const NOTES = [[0, 880], [0.16, 1108.73], [0.32, 1318.51], [0.95, 880], [1.11, 1108.73], [1.27, 1760]];
+const SECONDS = 1.5;
+// [início em segundos, frequência]: um lá agudo.
+const NOTES = [[0, 880]];
 // Harmônicos do sino: [múltiplo, força, queda].
-const PARTIALS = [[1, 1, 5], [2, 0.45, 8], [3.01, 0.22, 12], [4.2, 0.1, 18]];
+const PARTIALS = [[1, 1, 2.6], [2, 0.45, 4], [3.01, 0.22, 7], [4.2, 0.1, 12]];
 
 const samples = new Float64Array(Math.round(RATE * SECONDS));
 for (const [start, frequency] of NOTES) {
