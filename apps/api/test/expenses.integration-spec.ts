@@ -208,11 +208,14 @@ describe('despesas contra o banco real', () => {
       type: typeId('Internet e telefone'), branch: CENTRO, supplier, description, dueDay: 28, amount: '199.90', amountKind: 'variable',
       allocations: [], startsOn: month, endsOn: null, ...changes,
     });
-    const id = ((await call('post', '/admin/expense-schedules', MANAGER).send(schedule()).expect(201)).body as Json).id as string;
+    const saved = (await call('post', '/admin/expense-schedules', MANAGER).send(schedule()).expect(201)).body as Json;
+    const id = saved.id as string;
+    // Salvar já lança a despesa do mês (e a do seguinte, com vencimento a até 35 dias).
+    expect((saved.dueDates as string[])[0]).toBe(`${month}-28`);
     const listed = ((await call('get', '/admin/expense-schedules').expect(200)).body as Json[]).find((s) => s.id === id)!;
     expect(listed).toMatchObject({ type_name: 'INTERNET E TELEFONE', branch_id: CENTRO, due_day: 28, amount: 199.9, amount_kind: 'variable', starts_on: month, ends_on: null, is_active: true });
 
-    expect(await app.get(ExpenseScheduleService).tick()).toBeGreaterThanOrEqual(1);
+    await app.get(ExpenseScheduleService).tick();
     await app.get(ExpenseScheduleService).tick();
     const mine = async () => ((await list(`?type=${typeId('Internet e telefone')}`)).rows as Json[]).filter((r) => r.description === description.toUpperCase() && r.scheduled && r.competence === `${month}-01`);
     // A despesa do mês é gerada uma vez só, mesmo com a rotina rodando de novo.

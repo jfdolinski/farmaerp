@@ -164,6 +164,9 @@ export function ScheduleForm({
           />
         </fieldset>
       )}
+      <p className={styles.hint}>
+        Ao salvar, a despesa do mês atual já é lançada, mesmo com o vencimento passado. Se ela já foi paga, comece pelo mês que vem.
+      </p>
       <div className={styles.inline}>
         <button type="submit" disabled={pending}>
           {pending ? "Gravando..." : schedule ? "Salvar programação" : "Criar programação"}

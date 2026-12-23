@@ -266,3 +266,10 @@ export const taxCents = (baseCents: number, rate: number) => Math.round((baseCen
 export function toCentsOrZero(raw: string): number | null {
   return /^0([.,]0{1,2})?$/.test(raw.trim()) ? 0 : toCents(raw);
 }
+
+/** O que a programação lançou ao ser salva, pelos vencimentos (aaaa-mm-dd). */
+export function launchedText(dueDates: string[]): string {
+  if (dueDates.length === 0) return "";
+  const days = dueDates.map((day) => day.split("-").reverse().join("/")).join(" e ");
+  return dueDates.length === 1 ? ` Despesa lançada com vencimento em ${days}.` : ` Despesas lançadas com vencimento em ${days}.`;
+}

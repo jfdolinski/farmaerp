@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, type ApiError } from "@/lib/api";
+import { launchedText } from "./format";
 
 export interface ExpenseState {
   error?: ApiError;
@@ -94,7 +95,7 @@ export async function saveExpenseSchedule(_previous: ExpenseState, form: FormDat
   const text = (name: string) => String(form.get(name) ?? "").trim();
   const id = text("id");
   const amount = text("amount");
-  const result = await apiFetch<{ id: string }>(id ? `/admin/expense-schedules/${encodeURIComponent(id)}` : "/admin/expense-schedules", {
+  const result = await apiFetch<{ id: string; dueDates: string[] }>(id ? `/admin/expense-schedules/${encodeURIComponent(id)}` : "/admin/expense-schedules", {
     method: "POST",
     body: {
       type: text("type"),
@@ -113,7 +114,7 @@ export async function saveExpenseSchedule(_previous: ExpenseState, form: FormDat
   });
   if (!result.ok) return failure(result.error, "/despesas-programadas");
   refresh();
-  return { done: id ? "Programação alterada." : "Programação criada." };
+  return { done: `${id ? "Programação alterada." : "Programação criada."}${launchedText(result.data.dueDates)}` };
 }
 
 /** Informa ou corrige os impostos da despesa. */

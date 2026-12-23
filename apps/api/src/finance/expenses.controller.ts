@@ -251,7 +251,7 @@ export class ExpensesController {
   }
 }
 
-/** Programações das despesas: lista, cria e altera. A geração mensal é da rotina. */
+/** Programações das despesas: lista, cria e altera. Salvar já lança o que falta; os meses seguintes são da rotina. */
 @Controller('admin/expense-schedules')
 @UseGuards(SessionGuard)
 export class ExpenseSchedulesController {
@@ -303,8 +303,8 @@ export class ExpenseSchedulesController {
       senderEmail: senderEmail || null,
     };
     return this.database.withContext(async (client) => {
-      const { rows } = await client.query<{ id: string }>('SELECT app.save_expense_schedule($1, $2::jsonb) AS id', [id, JSON.stringify(data)]);
-      return { id: rows[0].id };
+      const { rows } = await client.query<{ x: { id: string; due_dates: string[] } }>('SELECT app.program_expense($1, $2::jsonb) AS x', [id, JSON.stringify(data)]);
+      return { id: rows[0].x.id, dueDates: rows[0].x.due_dates };
     });
   }
 
