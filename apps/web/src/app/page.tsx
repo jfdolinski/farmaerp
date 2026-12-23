@@ -11,7 +11,7 @@ import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, comparison, todayInBrazil } from "./painel/format";
-import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
+import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · Suri" };
@@ -179,12 +179,14 @@ async function GoalsTab({ query, params, today }: { query: URLSearchParams; para
   hoursQuery.set("from", query.get("from") ?? today);
   hoursQuery.set("to", query.get("to") ?? today);
   filters.set("month", month);
-  const [goals, hours] = await Promise.all([
+  const [goals, indicators, hours] = await Promise.all([
     apiFetch<GoalsDashboard>("/admin/dashboard/goals?" + filters.toString(), { timeoutMs: 30_000 }),
+    apiFetch<GoalIndicators>("/admin/dashboard/goal-indicators?" + filters.toString(), { timeoutMs: 30_000 }),
     apiFetch<HoursDashboard>("/admin/dashboard/hours?" + hoursQuery.toString(), { timeoutMs: 30_000 }),
   ]);
   if (!goals.ok) redirectIfNeeded(goals.error, "/?aba=metas");
   if (!goals.ok) return <ErrorNotice error={goals.error} />;
+  if (!indicators.ok) return <ErrorNotice error={indicators.error} />;
   if (!hours.ok) return <ErrorNotice error={hours.error} />;
-  return <GoalsView goals={goals.data} hours={hours.data} params={params} today={today} />;
+  return <GoalsView goals={goals.data} indicators={indicators.data} hours={hours.data} params={params} today={today} />;
 }

@@ -1,3 +1,5 @@
+import type { IndicatorId } from "../cadastro-de-metas/goal-logic";
+
 // Formato do painel como a API devolve (app.dashboard).
 
 export interface Pair {
@@ -296,6 +298,33 @@ export interface GoalsDashboard {
   total: GoalRow & { per_day_left: number | null };
   branches: (GoalRow & { branch_id: string; name: string; can_manage: boolean })[];
   sellers: (GoalRow & { branch_id: string; branch_name: string; seller_id: string; name: string | null; sales: number })[];
+}
+
+export type GoalStatus = "met" | "near" | "below";
+
+/** Indicador do cadastro de metas no mês (app.dashboard_goal_indicators). */
+export interface IndicatorResult {
+  goal: number | null;
+  achieved: number | null;
+  /** Só faturamento e número de vendas, que somam no mês. */
+  pct: number | null;
+  projection: number | null;
+  status: GoalStatus | null;
+}
+
+export interface GoalIndicatorRow {
+  branch_id: string;
+  branch_name: string;
+  seller_id: string | null;
+  seller_name: string | null;
+  indicators: Partial<Record<IndicatorId, IndicatorResult>>;
+}
+
+export interface GoalIndicators {
+  month: string;
+  days: number;
+  elapsed: number;
+  rows: GoalIndicatorRow[];
 }
 
 export interface HoursDashboard {

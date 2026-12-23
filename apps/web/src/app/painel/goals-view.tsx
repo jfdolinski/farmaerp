@@ -1,14 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState, useTransition } from "react";
-import { ErrorNotice } from "../error-notice";
+import { useEffect, useState, useTransition } from "react";
+import { INDICATORS, showValue } from "../cadastro-de-metas/goal-logic";
 import styles from "./painel.module.css";
 import { Card } from "./dashboard-view";
-import { ago, brl, fullDate, integer, percent, presets } from "./format";
-import { type GoalState, saveGoal } from "./goals-actions";
-import { GoalsDashboard, HoursDashboard } from "./types";
-import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
+import { ago, brl, fullDate, percent, presets } from "./format";
+import type { GoalIndicatorRow, GoalIndicators, GoalsDashboard, HoursDashboard } from "./types";
 
 type Params = Record<string, string>;
 
@@ -20,33 +19,7 @@ const shiftMonth = (iso: string, delta: number) => {
   date.setUTCMonth(date.getUTCMonth() + delta);
   return date.toISOString().slice(0, 7);
 };
-const money = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
-
-/** Campo da meta: muda ao sair do campo ou com Enter; vazio tira a meta. */
-function GoalInput({ branchId, sellerId, month, value, label }: { branchId: string; sellerId?: string; month: string; value: number | null; label: string }) {
-  const [state, action, pending] = useActionState<GoalState, FormData>(saveGoal, {});
-  return (
-    <form action={action} className={styles.goalForm}>
-      <input type="hidden" name="branchId" value={branchId} />
-      <input type="hidden" name="sellerId" value={sellerId ?? ""} />
-      <input type="hidden" name="month" value={month} />
-      <input
-        name="amount"
-        inputMode="decimal"
-        defaultValue={money(value)}
-        placeholder="sem meta"
-        aria-label={label}
-        size={10}
-        disabled={pending}
-        onBlur={(event) => {
-          formatDecimalOnBlur(MONEY)(event);
-          if (event.currentTarget.value !== money(value)) event.currentTarget.form?.requestSubmit();
-        }}
-      />
-      {state.error && <ErrorNotice error={state.error} />}
-    </form>
-  );
-}
+const STATUS = { met: { text: "na meta", tone: "good" }, near: { text: "perto", tone: "flat" }, below: { text: "fora", tone: "bad" } } as const;
 
 function Bar({ pct, elapsedPct }: { pct: number | null; elapsedPct: number }) {
   const width = Math.max(0, Math.min(100, pct ?? 0));
@@ -55,6 +28,68 @@ function Bar({ pct, elapsedPct }: { pct: number | null; elapsedPct: number }) {
       <span className={styles.goalFill} data-behind={pct !== null && pct < elapsedPct ? "true" : undefined} style={{ width: `${width}%` }} />
       <span className={styles.goalMark} style={{ left: `${Math.min(100, elapsedPct)}%` }} />
     </span>
+  );
+}
+
+/** Uma linha por filial ou vendedor e uma coluna por indicador: realizado, meta e situação. */
+function IndicatorTable({ title, rows, elapsedPct, hint }: { title: string; rows: GoalIndicatorRow[]; elapsedPct: number; hint: string }) {
+  if (rows.length === 0) return null;
+  // Margem só vem para quem vê o custo.
+  const columns = INDICATORS.filter((indicator) => rows.some((row) => row.indicators[indicator.id]));
+  return (
+    <section className={`${styles.block} ${styles.wide}`}>
+      <div className={styles.blockHead}>
+        <h2>{title}</h2>
+        <p className={styles.hint}>{hint}</p>
+      </div>
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>{rows[0].seller_id ? "Vendedor" : "Filial"}</th>
+              {columns.map((indicator) => (
+                <th key={indicator.id} title={indicator.about}>
+                  {indicator.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.branch_id}-${row.seller_id ?? ""}`}>
+                <td>
+                  {row.seller_id ? (row.seller_name ?? "—") : row.branch_name}
+                  {row.seller_id && <span className={styles.sub}>{row.branch_name}</span>}
+                </td>
+                {columns.map((indicator) => {
+                  const cell = row.indicators[indicator.id];
+                  if (!cell) return <td key={indicator.id}>—</td>;
+                  const status = cell.status && STATUS[cell.status];
+                  return (
+                    <td key={indicator.id}>
+                      {cell.achieved === null ? "—" : showValue(indicator, cell.achieved)}
+                      {status && (
+                        <span className={`${styles.delta} ${styles.goalStatus}`} data-tone={status.tone}>
+                          {status.text}
+                        </span>
+                      )}
+                      <span className={styles.sub}>
+                        {cell.goal === null ? "sem meta" : `meta ${showValue(indicator, cell.goal)}`}
+                        {cell.pct !== null && ` · ${percent(cell.pct)}`}
+                      </span>
+                      {cell.pct !== null && <Bar pct={cell.pct} elapsedPct={elapsedPct} />}
+                      {cell.goal !== null && cell.projection !== null && elapsedPct < 100 && (
+                        <span className={styles.sub}>projeção {showValue(indicator, cell.projection)}</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -101,7 +136,7 @@ function Heatmap({ data, measure }: { data: HoursDashboard; measure: "revenue" |
   );
 }
 
-export function GoalsView({ goals, hours, params, today }: { goals: GoalsDashboard; hours: HoursDashboard; params: Params; today: string }) {
+export function GoalsView({ goals, indicators, hours, params, today }: { goals: GoalsDashboard; indicators: GoalIndicators; hours: HoursDashboard; params: Params; today: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [from, setFrom] = useState(hours.period.from);
@@ -129,6 +164,9 @@ export function GoalsView({ goals, hours, params, today }: { goals: GoalsDashboa
   const elapsedPct = goals.days > 0 ? (100 * goals.elapsed) / goals.days : 0;
   const t = goals.total;
   const canManage = goals.branches.some((b) => b.can_manage);
+  const branchRows = indicators.rows.filter((row) => row.seller_id === null);
+  const sellerRows = indicators.rows.filter((row) => row.seller_id !== null);
+  const goalsLink = `/cadastro-de-metas?${new URLSearchParams({ mes: month, ...(params.filial ? { filial: params.filial } : {}) }).toString()}`;
 
   return (
     <div className={styles.panel} data-pending={pending ? "true" : undefined}>
@@ -145,6 +183,11 @@ export function GoalsView({ goals, hours, params, today }: { goals: GoalsDashboa
             <button type="button" className={styles.preset} onClick={() => navigate({ mes: null })}>
               Mês atual
             </button>
+          )}
+          {canManage && (
+            <Link className={styles.preset} href={goalsLink}>
+              Mudar metas
+            </Link>
           )}
         </div>
         <div className={styles.compare}>
@@ -186,91 +229,18 @@ export function GoalsView({ goals, hours, params, today }: { goals: GoalsDashboa
       </div>
 
       <div className={styles.grid}>
-        <section className={styles.block}>
-          <div className={styles.blockHead}>
-            <h2>Metas das filiais</h2>
-            <p className={styles.hint}>{canManage ? "Digite a meta e saia do campo para salvar; vazio tira a meta." : "Só quem pode lançar metas muda os valores."}</p>
-          </div>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Filial</th>
-                  <th>Meta</th>
-                  <th>Atingido</th>
-                  <th>%</th>
-                  <th>Projeção</th>
-                </tr>
-              </thead>
-              <tbody>
-                {goals.branches.map((row) => (
-                  <tr key={row.branch_id}>
-                    <td>{row.name}</td>
-                    <td>{row.can_manage ? <GoalInput branchId={row.branch_id} month={month} value={row.goal} label={`Meta de ${row.name}`} /> : brl(row.goal)}</td>
-                    <td>{brl(row.achieved)}</td>
-                    <td>
-                      {percent(row.pct)}
-                      <Bar pct={row.pct} elapsedPct={elapsedPct} />
-                    </td>
-                    <td>{brl(row.projection)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className={styles.block}>
-          <div className={styles.blockHead}>
-            <h2>Vendedores</h2>
-            <p className={styles.hint}>Quem tem meta no mês ou vendeu nele.</p>
-          </div>
-          {goals.sellers.length === 0 ? (
-            <p className={styles.hint}>Nenhum vendedor com meta ou venda no mês.</p>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Vendedor</th>
-                    <th>Meta</th>
-                    <th>Atingido</th>
-                    <th>%</th>
-                    <th>Projeção</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {goals.sellers.map((row) => {
-                    const manage = goals.branches.find((b) => b.branch_id === row.branch_id)?.can_manage;
-                    return (
-                      <tr key={`${row.branch_id}-${row.seller_id}`}>
-                        <td>
-                          {row.name ?? "—"}
-                          <span className={styles.sub}>
-                            {row.branch_name} · {integer(row.sales)} vendas
-                          </span>
-                        </td>
-                        <td>
-                          {manage ? (
-                            <GoalInput branchId={row.branch_id} sellerId={row.seller_id} month={month} value={row.goal} label={`Meta de ${row.name ?? "vendedor"}`} />
-                          ) : (
-                            brl(row.goal)
-                          )}
-                        </td>
-                        <td>{brl(row.achieved)}</td>
-                        <td>
-                          {percent(row.pct)}
-                          <Bar pct={row.pct} elapsedPct={elapsedPct} />
-                        </td>
-                        <td>{brl(row.projection)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <IndicatorTable
+          title={branchRows.length === 1 ? "Metas da filial" : "Metas das filiais"}
+          rows={branchRows}
+          elapsedPct={elapsedPct}
+          hint="Faturamento e número de vendas são avaliados pela projeção do mês; os outros, pela média até agora."
+        />
+        <IndicatorTable
+          title="Metas dos vendedores"
+          rows={sellerRows}
+          elapsedPct={elapsedPct}
+          hint="Quem tem meta no mês ou vendeu nele. Vendas importadas não têm vendedor."
+        />
 
         <section className={styles.block}>
           <div className={styles.blockHead}>

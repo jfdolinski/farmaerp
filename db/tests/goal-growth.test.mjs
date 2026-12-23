@@ -215,6 +215,54 @@ describe('metas pelo crescimento padrão', () => {
     await expect(generate(current, seller)).rejects.toSatisfy(hasCode('FA002'));
   });
 
+  it('painel: realizado, meta e situação dos sete indicadores, com a mesma conta da base', async () => {
+    const FEBRUARY = '2025-02-01';
+    const panel = (filters = {}, user = a.admin, month = FEBRUARY) =>
+      asUser(user, 'SELECT app.dashboard_goal_indicators($1::date, $2::jsonb) AS x', [month, JSON.stringify(filters)]);
+    const at = (branch, who, indicator, amount) => ({ branch_id: branch.id, seller_id: who?.id ?? null, indicator, amount });
+    await save([
+      at(a.branch1, null, 'revenue', 280), at(a.branch1, null, 'sales', 5), at(a.branch1, null, 'avg_ticket', 72),
+      // Menor é melhor: 25% com meta de 24% está perto; desconto de 3,45% com meta de 3% está fora.
+      at(a.branch1, null, 'single_item_pct', 24), at(a.branch1, null, 'discount_pct', 3), at(a.branch1, seller, 'revenue', 100),
+    ], a.admin, FEBRUARY);
+    const data = await panel();
+    expect(data).toMatchObject({ month: FEBRUARY, days: 28, elapsed: 28 });
+    const branch = rowOf(data, a.branch1).indicators;
+    expect(branch.revenue).toEqual({ goal: 280, achieved: 280, pct: 100, projection: 280, status: 'met' });
+    expect(branch.sales).toEqual({ goal: 5, achieved: 4, pct: 80, projection: 4, status: 'below' });
+    expect(branch.avg_ticket).toEqual({ goal: 72, achieved: 70, pct: null, projection: null, status: 'near' });
+    expect(branch.items_per_sale).toEqual({ goal: null, achieved: 1.75, pct: null, projection: null, status: null });
+    expect(branch.single_item_pct).toMatchObject({ achieved: 25, status: 'near' });
+    expect(branch.discount_pct).toMatchObject({ achieved: 3.45, status: 'below' });
+    // O realizado de fevereiro é a base de março (faturamento e vendas, a menos dos dias do mês).
+    const base = rowOf(await sheet(), a.branch1).goals;
+    for (const id of ['avg_ticket', 'items_per_sale', 'single_item_pct', 'discount_pct']) expect(branch[id].achieved).toBe(base[id].base);
+    expect(rowOf(data, a.branch1, seller).indicators.revenue).toEqual({ goal: 100, achieved: 180, pct: 180, projection: 180, status: 'met' });
+    // Vendeu sem meta aparece; filial sem venda também, sem médias.
+    expect(rowOf(data, a.branch1, clerk).indicators.revenue).toMatchObject({ goal: null, achieved: 100, status: null });
+    expect(rowOf(data, a.branch2).indicators).toMatchObject({ revenue: { achieved: 0, status: null }, avg_ticket: { achieved: null } });
+
+    // Com vendedor, só as linhas dele; com filial, só ela.
+    expect((await panel({ seller: seller.id })).rows.map((r) => r.seller_id)).toEqual([seller.id]);
+    expect(new Set((await panel({ branch: a.branch1.id })).rows.map((r) => r.branch_id))).toEqual(new Set([a.branch1.id]));
+
+    // Mês que não começou: sem projeção nem situação. Mês atual sem venda: abaixo.
+    const month = async (shift) => (await ownerPool.query("SELECT (date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') + $1::interval)::date::text AS d", [shift])).rows[0].d;
+    const [now, next] = [await month('0 month'), await month('1 month')];
+    for (const m of [now, next]) await save([at(a.branch1, null, 'sales', 10)], a.admin, m);
+    expect(rowOf(await panel({}, a.admin, next), a.branch1).indicators.sales).toEqual({ goal: 10, achieved: 0, pct: 0, projection: null, status: null });
+    expect(rowOf(await panel({}, a.admin, now), a.branch1).indicators.sales).toMatchObject({ goal: 10, achieved: 0, projection: 0, status: 'below' });
+
+    // Margem só para quem vê o custo; sem permissão e outro grupo não veem.
+    expect(branch).toHaveProperty('margin_pct');
+    expect(rowOf(await panel({}, manager), a.branch1).indicators).not.toHaveProperty('margin_pct');
+    await expect(panel({}, seller)).rejects.toSatisfy(hasCode('FA002'));
+    expect((await panel({}, b.admin)).rows.some((r) => r.branch_id === a.branch1.id)).toBe(false);
+    await expect(panel({ branch: a.branch1.id }, b.admin)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(panel({ seller: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+    await expect(panel({}, a.admin, null)).rejects.toSatisfy(hasCode('FA620'));
+  });
+
   it('permissões: rede só com todas as filiais, margem só com o custo, outro grupo não vê nem grava', async () => {
     await expect(growth({ network: { revenue: 1 } }, manager)).rejects.toSatisfy(hasCode('FA002'));
     await expect(growth({ base: 'last_year' }, manager)).rejects.toSatisfy(hasCode('FA002'));

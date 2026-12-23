@@ -138,6 +138,10 @@ describe('painel contra o banco real', () => {
     expect(((await post({ branchId: CENTRO, month, amount: '15000.50' }).expect(200)).body as Json).id).toEqual(expect.any(String));
     const goals = (await get(`/admin/dashboard/goals?month=${month}&branch=${CENTRO}`).expect(200)).body as Json;
     expect(goals).toMatchObject({ month: `${month}-01`, total: { goal: 15000.5, achieved: expect.any(Number) }, branches: [{ goal: 15000.5, can_manage: true }] });
+    const indicators = (await get(`/admin/dashboard/goal-indicators?month=${month}&branch=${CENTRO}`).expect(200)).body as Json;
+    expect(indicators.rows[0]).toMatchObject({ branch_id: CENTRO, seller_id: null, indicators: { revenue: { goal: 15000.5, achieved: expect.any(Number) }, avg_ticket: expect.any(Object) } });
+    expect(((await get('/admin/dashboard/goal-indicators?month=2026-1').expect(422)).body as Json).code).toBe('FA005');
+    await get(`/admin/dashboard/goal-indicators?month=${month}`, false).expect(401);
     expect(((await post({ branchId: CENTRO, month, amount: null }).expect(200)).body as Json).id).toBeNull();
     expect(((await get(`/admin/dashboard/goals?month=${month}&branch=${CENTRO}`).expect(200)).body as Json).total.goal).toBeNull();
     expect(((await get('/admin/dashboard/goals?month=2026-1').expect(422)).body as Json).code).toBe('FA005');
