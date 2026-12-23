@@ -38,7 +38,7 @@ import { WhatsappService } from './whatsapp/whatsapp.service.js';
 import { ProductAbcController } from './catalog/product-abc.controller.js';
 import { PurchaseOrdersController } from './purchases/purchase-orders.controller.js';
 import { PurchaseRequestsController } from './purchases/purchase-requests.controller.js';
-import { PurchaseSuggestionController } from './purchases/purchase-suggestion.controller.js';
+import { PURCHASE_SUGGESTION_CONTENT_TYPE, PurchaseSuggestionController } from './purchases/purchase-suggestion.controller.js';
 import { SuppliersController } from './purchases/suppliers.controller.js';
 import { AllExceptionsFilter } from './observability/all-exceptions.filter.js';
 import { AppLogger, createPinoLogger } from './observability/app-logger.js';
@@ -353,6 +353,13 @@ export class AppModule implements NestModule {
       .forRoutes(
         { path: 'admin/payable-import', method: RequestMethod.POST },
         { path: 'admin/payable-import/preview', method: RequestMethod.POST },
+      );
+    // Os filtros da sugestão de compra e os pedidos gravados a partir dela.
+    consumer
+      .apply(express.json({ type: PURCHASE_SUGGESTION_CONTENT_TYPE, limit: '2mb' }))
+      .forRoutes(
+        { path: 'admin/purchase-suggestion/list', method: RequestMethod.POST },
+        { path: 'admin/purchase-orders/batch', method: RequestMethod.POST },
       );
     // As mudanças da planilha de produtos (até 500 de uma vez).
     consumer

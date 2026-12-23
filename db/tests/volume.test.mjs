@@ -171,6 +171,24 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     await asWorker('dashboard', 'SELECT app.refresh_dashboard()');
   }, 60_000);
 
+  it('sugestão de compra: todos os produtos em duas filiais, também no pior caminho', async () => {
+    const live = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT).length;
+    await ownerPool.query(
+      'INSERT INTO product_stock_level (economic_group_id, branch_id, product_id, minimum, maximum) SELECT $1, b, p, 5, 10 FROM unnest($2::uuid[]) b CROSS JOIN unnest($3::uuid[]) p',
+      [a.group.id, [a.branch1.id, a.branch2.id], products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT)]);
+    for (const plan of [() => {}, worstPlan]) {
+      for (const basis of ['minimum', 'sales', 'all']) {
+        const [{ r }] = await asUser(a.admin, 'SELECT app.purchase_suggestion_list($1::jsonb) AS r', [JSON.stringify({ branches: [a.branch1.id, a.branch2.id], basis })], plan);
+        if (basis !== 'sales') {
+          expect(r.total).toBeGreaterThanOrEqual(live * 2);
+          expect(r.lines).toHaveLength(1000);
+        }
+      }
+      const [{ o }] = await asUser(a.admin, 'SELECT app.purchase_suggestion_options() AS o', [], plan);
+      expect(o.manufacturers.length).toBeGreaterThan(0);
+    }
+  }, 120_000);
+
   it('plaquinhas: lista e conferência com 9999 na filial', async () => {
     await ownerPool.query(
       "INSERT INTO quote_card (economic_group_id, branch_id, number, seen_at) SELECT $1, $2, n, now() - interval '30 days' FROM generate_series(1, 9999) n",
