@@ -14,6 +14,7 @@ import '../display/display_server.dart';
 import 'display_settings.dart';
 import 'pos_controller.dart';
 import 'pos_screen.dart';
+import '../core/device_label.dart';
 import 'print_share_setup.dart';
 import 'receipt.dart';
 import 'shared_printer.dart';
@@ -126,8 +127,8 @@ class PdvHome extends StatelessWidget {
                 database: database,
                 secrets: secrets!,
                 terminalName: terminal.terminalNumber == null
-                    ? Platform.localHostname
-                    : 'PDV ${terminal.terminalNumber} (${Platform.localHostname})',
+                    ? deviceLabel()
+                    : 'PDV ${terminal.terminalNumber} (${deviceLabel()})',
                 connect: printShareConnect,
               );
               if (!saved) return;
