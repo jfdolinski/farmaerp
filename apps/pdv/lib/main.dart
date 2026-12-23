@@ -13,6 +13,7 @@ import 'core/app_environment.dart';
 import 'core/device_label.dart';
 import 'core/quiet_keyboard.dart';
 import 'ui/keyboard_button.dart';
+import 'ui/pdv_scroll_behavior.dart';
 import 'core/error_display.dart';
 import 'core/local_logger.dart';
 import 'core/secret_store.dart';
@@ -467,6 +468,7 @@ class FarmaErpPdvApp extends StatelessWidget {
       title: 'Suri PDV',
       debugShowCheckedModeBanner: false,
       theme: settings?.theme(),
+      scrollBehavior: const PdvScrollBehavior(),
       // Calendário, dicas e textos prontos do Material em português.
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
 import '../local/local_database.dart';
@@ -162,6 +163,11 @@ class DisplaySettings extends ChangeNotifier {
     final scheme = ColorScheme.fromSeed(seedColor: tone);
     final base = ThemeData(
       fontFamily: family.isEmpty ? null : family,
+      // Medidas do Windows em todo aparelho: sozinho, o Flutter deixaria botões, listas e campos mais
+      // altos no Android, e as telas perderiam o arranjo.
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      splashFactory: InkRipple.splashFactory,
       colorScheme: scheme,
       appBarTheme: AppBarTheme(backgroundColor: tone, foregroundColor: onTone(tone)),
       cardTheme: cardThemeFor(scheme),
@@ -193,8 +199,10 @@ class DisplaySettings extends ChangeNotifier {
   /// Aplica o tamanho escolhido sobre o tamanho do sistema.
   Widget apply(BuildContext context, Widget child) {
     final media = MediaQuery.of(context);
+    // No Android a letra grande do aparelho quebraria as telas: vale só o tamanho escolhido no PDV.
+    final system = defaultTargetPlatform == TargetPlatform.android ? 1.0 : media.textScaler.scale(1);
     return MediaQuery(
-      data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * _scale)),
+      data: media.copyWith(textScaler: TextScaler.linear(system * _scale)),
       child: child,
     );
   }
