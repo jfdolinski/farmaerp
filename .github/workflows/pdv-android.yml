@@ -77,12 +77,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          trap 'echo "--- emulador"; tail -30 emulator.log' ERR
           image='system-images;android-34;google_apis;x86_64'
-          (yes || true) | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null
+          (yes || true) | "$tools/sdkmanager" --install "$image" emulator platform-tools | tail -3
           echo no | "$tools/avdmanager" create avd -n pdv -k "$image" -d pixel_tablet
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           export PATH=$PATH:$ANDROID_HOME/platform-tools
           nohup "$ANDROID_HOME/emulator/emulator" -avd pdv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 adb wait-for-device
+          sleep 15; tail -15 emulator.log
+          timeout 180 adb wait-for-device
           timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           adb install build/app/outputs/flutter-apk/app-release.apk
           adb logcat -c
