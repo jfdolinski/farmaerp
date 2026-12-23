@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'core/app_environment.dart';
+import 'core/device_label.dart';
 import 'core/error_display.dart';
 import 'core/local_logger.dart';
 import 'core/secret_store.dart';
@@ -235,7 +236,7 @@ Future<void> main() async {
       }
     },
     platform: Platform.operatingSystem,
-    deviceName: Platform.localHostname,
+    deviceName: deviceLabel(),
     appVersion: _appVersion,
     logger: logger,
   );
@@ -464,7 +465,9 @@ class FarmaErpPdvApp extends StatelessWidget {
         final ready = updateReady;
         final banner = ready == null ? tables : UpdateBanner(readyVersion: ready, child: tables);
         // Tela pequena: o PDV inteiro é reduzido por igual até caber (ver FitScreen).
-        final content = FitScreen(child: banner);
+        final fitted = FitScreen(child: banner);
+        // Android: a barra de status e os botões do sistema ficam fora da tela do PDV.
+        final content = Platform.isAndroid ? ColoredBox(color: Colors.black, child: SafeArea(child: fitted)) : fitted;
         return settings == null ? content : settings.apply(context, content);
       },
       // O X da janela pergunta antes de fechar o PDV.

@@ -15,12 +15,14 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Identidade do app no aparelho. Nunca mude: com outro nome o Android instala outro app, sem o
+        // pareamento e sem o banco local.
         applicationId = "br.com.farmaerp.farmaerp_pdv"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        // Fixo: a partir do 37 o Android pede permissão para falar com a rede local (Suri Impressão e tablet).
+        targetSdk = 36
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -31,8 +33,7 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Só para testes. A chave definitiva vem na etapa de publicação do APK.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
