@@ -142,7 +142,7 @@ describe('lançamento ao salvar', () => {
   it('segue a permissão de quem salva, e a geração de uma só não é liberada', async () => {
     await asUser(clerk.id, async (client) => {
       await expectCode(client, () => program(client), 'FA002');
-      await expectCode(client, () => client.query('SELECT app.generate_schedule_expenses(NULL::expense_schedule, CURRENT_DATE)'), '42501');
+      await expect(client.query('SELECT app.generate_schedule_expenses(NULL::expense_schedule, CURRENT_DATE)')).rejects.toMatchObject({ code: '42501' });
     });
   });
 });
