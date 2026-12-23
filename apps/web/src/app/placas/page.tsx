@@ -5,8 +5,8 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
-import { NewCardsForm, type QuoteCard } from "./ui";
-import { CardTable } from "./list";
+import { CardBoard } from "./list";
+import { CheckForm, NewCardsForm, type QuoteCard } from "./ui";
 
 export const metadata: Metadata = { title: "Plaquinhas · Suri" };
 
@@ -52,9 +52,9 @@ async function QuoteCardsData({ user, search }: { user: CurrentUser; search: { f
     <>
       <h1>Plaquinhas</h1>
       <p className={styles.hint}>
-        Cartões numerados que o balconista entrega ao cliente com o <Link href="/orcamentos">orçamento</Link>; no caixa, o número puxa o
-        orçamento. Com alguma plaquinha cadastrada, o PDV da loja só aceita as ligadas. Uma plaquinha fica presa a um orçamento aberto
-        até a venda ser concluída.
+        Lance aqui as plaquinhas que a loja tem, para controlar quantas estão disponíveis, em uso ou perdidas. O balconista entrega a
+        plaquinha ao cliente com o <Link href="/orcamentos">orçamento</Link>, e ela volta quando o caixa conclui a venda. Se o orçamento
+        vence sem virar venda, ela aparece em Não voltaram.
       </p>
       {!branches.ok && <ErrorNotice error={branches.error} />}
       {list.length > 1 && (
@@ -74,18 +74,23 @@ async function QuoteCardsData({ user, search }: { user: CurrentUser; search: { f
       )}
       {branch && (
         <section className={styles.card}>
+          <h2>Lançar plaquinhas</h2>
           <NewCardsForm key={branch.id} branchId={branch.id} />
         </section>
       )}
       {cards && !cards.ok && <ErrorNotice error={cards.error} />}
-      {cards?.ok && (
+      {cards?.ok && cards.data.length === 0 && (
         <section className={styles.card}>
-          {cards.data.length === 0 ? (
-            <p>Nenhuma plaquinha cadastrada nesta filial. O PDV aceita qualquer número de 1 a 9999 até a primeira ser cadastrada.</p>
-          ) : (
-            <CardTable rows={cards.data} userId={user.userId} resetKey={branch?.id ?? ""} />
-          )}
+          <p>
+            Nenhuma plaquinha lançada nesta filial. Até lançar a primeira, o PDV aceita qualquer número de 1 a 9999; depois, só as lançadas.
+            Lance todas de uma vez.
+          </p>
         </section>
+      )}
+      {branch && cards?.ok && cards.data.length > 0 && (
+        <CardBoard key={branch.id} rows={cards.data} userId={user.userId}>
+          <CheckForm branchId={branch.id} />
+        </CardBoard>
       )}
     </>
   );

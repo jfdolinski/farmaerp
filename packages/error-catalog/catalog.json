@@ -8124,5 +8124,28 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA400": {
+    "message": "A situação ou a observação da plaquinha é inválida.",
+    "action": "Escolha na loja, perdida ou danificada, com uma observação de até 200 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "quote_card_condition_check",
+      "quote_card_condition_active_check",
+      "quote_card_condition_note_check",
+      "quote_card_event_kind_check",
+      "quote_card_event_note_check",
+      "quote_card_event_id_uuid_v7_check"
+    ]
+  },
+  "FA411": {
+    "message": "A lista de plaquinhas da conferência é inválida.",
+    "action": "Digite os números separados por vírgula ou em faixas, de 1 a 9999. Ex.: 1-30, 32, 35.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

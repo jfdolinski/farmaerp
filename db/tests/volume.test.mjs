@@ -171,6 +171,25 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     await asWorker('dashboard', 'SELECT app.refresh_dashboard()');
   }, 60_000);
 
+  it('plaquinhas: lista e conferência com 9999 na filial', async () => {
+    await ownerPool.query(
+      "INSERT INTO quote_card (economic_group_id, branch_id, number, seen_at) SELECT $1, $2, n, now() - interval '30 days' FROM generate_series(1, 9999) n",
+      [a.group.id, a.branch1.id]);
+    // Cada plaquinha com três orçamentos antigos, já vencidos.
+    await ownerPool.query(
+      `INSERT INTO quote (economic_group_id, branch_id, terminal_id, number, code, seller_id, card_number, status, quoted_at, expires_at, subtotal, discount_total, total)
+       SELECT $1, $2, $3, n, 'O1-' || lpad(n::text, 6, '0'), $4, 1 + n % 9999, 'expired', now() - (1 + n % 20) * interval '1 day' - interval '1 hour',
+              now() - (1 + n % 20) * interval '1 day', 10, 0, 10 FROM generate_series(1, 29997) n`,
+      [a.group.id, a.branch1.id, a.terminal1.id, a.admin.id]);
+    const [{ list }] = await asUser(a.admin, 'SELECT app.quote_cards($1) AS list', [a.branch1.id]);
+    expect(list.filter((c) => c.state === 'not_returned')).toHaveLength(9999);
+    const typed = Array.from({ length: 5000 }, (_, n) => n + 1);
+    const [{ preview }] = await asUser(a.admin, 'SELECT app.preview_quote_card_check($1, $2) AS preview', [a.branch1.id, typed]);
+    expect(preview.missing).toHaveLength(4999);
+    const [{ done }] = await asUser(a.admin, 'SELECT app.confirm_quote_card_check($1, $2, $3) AS done', [a.branch1.id, typed, preview.missing.map((m) => m.id)]);
+    expect(done).toEqual({ checked: 5000, lost: 4999 });
+  }, 120_000);
+
   it('metas automáticas: 100 vendedores e 6 mil vendas na base', async () => {
     const own = async (sql, params) => (await ownerPool.query(sql, params)).rows;
     const [{ id: role }] = await own("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'BALCONISTA'", [a.group.id]);

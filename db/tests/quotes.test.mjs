@@ -535,6 +535,103 @@ describe('cadastro das plaquinhas', () => {
     await expect(ownerPool.query('UPDATE quote_card SET number = 9013 WHERE id = $1', [first.id])).rejects.toThrow();
   });
 
+  const state = async (from, to, user = a.admin) =>
+    (await cards(user)).filter((c) => c.number >= from && c.number <= to).map((c) => [c.number, c.state]);
+  const mark = (user, id, condition, note = null) =>
+    committed(user, (c) => c.query('SELECT app.set_quote_card_condition($1, $2, $3)', [id, condition, note]));
+  const history = async (id, user = a.admin) => (await readAs(user, 'SELECT app.quote_card_history($1) AS r', [id]))[0].r;
+  /** A plaquinha já existia quando o orçamento de dias atrás foi feito. */
+  const oldCards = (from, to) =>
+    ownerPool.query("UPDATE quote_card SET seen_at = now() - interval '10 days' WHERE branch_id = $1 AND number BETWEEN $2 AND $3 AND deleted_at IS NULL", [a.branch1.id, from, to]);
+
+  it('situação: disponível, em uso, não voltou (orçamento vencido) até dizer que está na loja', async () => {
+    await create(a.admin, 9020, 9023);
+    await oldCards(9020, 9022);
+    expect(codes(await push([
+      ['quote', quote({ card_number: 9020 })],
+      ['quote', quote({ card_number: 9021, quoted_at: iso(-3 * DAY) })],
+      // Vencido de antes de a plaquinha ser cadastrada: não conta.
+      ['quote', quote({ card_number: 9023, quoted_at: iso(-3 * DAY) })],
+    ]))).toEqual([['applied', null], ['applied', null], ['applied', null]]);
+    expect(await state(9020, 9023)).toEqual([[9020, 'in_use'], [9021, 'not_returned'], [9022, 'available'], [9023, 'available']]);
+    const late = (await cards(a.admin)).find((c) => c.number === 9021);
+    expect(late.open_quote).toMatchObject({ code: expect.stringMatching(/^O/), seller_name: clerk.name });
+    await mark(a.admin, late.id, 'ok');
+    const back = (await cards(a.admin)).find((c) => c.number === 9021);
+    expect([back.state, back.open_quote]).toEqual(['available', null]);
+    expect((await history(late.id)).map((e) => e.kind)).toEqual(['checked', 'checked', 'registered']);
+    // Saiu de novo em outro orçamento.
+    await push([['quote', quote({ card_number: 9021 })]]);
+    expect(await state(9021, 9021)).toEqual([[9021, 'in_use']]);
+  });
+
+  it('perdida e danificada: param de descer para o PDV, com quem marcou, observação e histórico', async () => {
+    await create(a.admin, 9030, 9031);
+    const [lost, damaged] = (await cards(a.admin)).filter((c) => c.number >= 9030 && c.number <= 9031);
+    await push([['quote', quote({ card_number: 9030 })]]);
+    const before = (await cards(a.admin)).find((c) => c.number === 9030);
+    await mark(a.admin, lost.id, 'lost', '  Cliente levou ');
+    await mark(a.admin, damaged.id, 'damaged');
+    const now = (await cards(a.admin)).filter((c) => c.number >= 9030 && c.number <= 9031);
+    expect(now.map((c) => [c.state, c.active, c.note, c.marked_by])).toEqual([
+      ['lost', false, 'Cliente levou', a.admin.name], ['damaged', false, null, a.admin.name],
+    ]);
+    expect(now[0].marked_at).not.toBeNull();
+    expect((await fiscalCards()).active.map((c) => c.number)).not.toEqual(expect.arrayContaining([9030]));
+    expect((await fiscalCards()).active.map((c) => c.number)).not.toEqual(expect.arrayContaining([9031]));
+    expect((await history(lost.id))[0]).toMatchObject({ kind: 'lost', note: 'Cliente levou', user_name: a.admin.name, quote_code: before.open_quote.code });
+    // Apareceu: volta para o PDV.
+    await mark(a.admin, lost.id, 'ok');
+    expect((await history(lost.id)).map((e) => e.kind)).toEqual(['found', 'lost', 'registered']);
+    expect((await fiscalCards()).active.map((c) => c.number)).toContain(9030);
+    // Ligar pela alteração simples também tira a marca.
+    await update(a.admin, damaged.id, null, true);
+    expect(await state(9031, 9031)).toEqual([[9031, 'available']]);
+
+    for (const [condition, note] of [[null, null], ['sumiu', null], ['lost', 'x'.repeat(201)]]) {
+      await expect(mark(a.admin, lost.id, condition, note)).rejects.toSatisfy(hasCode('FA400'));
+    }
+    await expect(mark(a.oneBranchUser, lost.id, 'lost')).rejects.toSatisfy(hasCode('FA002'));
+    await expect(mark(b.admin, lost.id, 'lost')).rejects.toSatisfy(hasCode('FA006'));
+    await expect(history(lost.id, b.admin)).rejects.toSatisfy(hasCode('FA006'));
+    await expect(history(lost.id, a.oneBranchUser)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(ownerPool.query("UPDATE quote_card_event SET note = 'x' WHERE quote_card_id = $1", [lost.id])).rejects.toSatisfy(hasCode('FA107'));
+  });
+
+  it('conferência: aponta as que faltam sem as em uso, e só marca as mostradas depois de confirmar', async () => {
+    await create(a.admin, 9040, 9046);
+    await oldCards(9040, 9046);
+    const mine = (await cards(a.admin)).filter((c) => c.number >= 9040 && c.number <= 9046);
+    const id = (n) => mine.find((c) => c.number === n).id;
+    await push([['quote', quote({ card_number: 9041 })], ['quote', quote({ card_number: 9042, quoted_at: iso(-3 * DAY) })]]);
+    await mark(a.admin, id(9043), 'lost');
+    await mark(a.admin, id(9044), 'damaged');
+    const typed = [9040, 9040, 9043, 9044, 9999];
+    const preview = async (user, numbers) => (await readAs(user, 'SELECT app.preview_quote_card_check($1, $2) AS r', [a.branch1.id, numbers]))[0].r;
+    const confirm = (user, numbers, missing) =>
+      committed(user, async (c) => (await c.query('SELECT app.confirm_quote_card_check($1, $2, $3) AS r', [a.branch1.id, numbers, missing])).rows[0].r);
+    const seen = await preview(a.admin, typed);
+    expect(seen).toMatchObject({ present: 3, found: [9043], out_of_use: [9044], unknown: [9999] });
+    const missing = seen.missing.filter((m) => m.number >= 9040 && m.number <= 9046);
+    expect(missing.map((m) => m.number)).toEqual([9042, 9045, 9046]);
+    // Só conferir não marca nenhuma como perdida.
+    expect(await confirm(a.admin, [9040], [])).toEqual({ checked: 1, lost: 0 });
+    // Em uso ou vista nunca vira perdida, mesmo se vier na lista.
+    expect(await confirm(a.admin, typed, [id(9040), id(9041), id(9042), id(9045)])).toEqual({ checked: 3, lost: 2 });
+    expect(await state(9040, 9046)).toEqual([
+      [9040, 'available'], [9041, 'in_use'], [9042, 'lost'], [9043, 'available'], [9044, 'damaged'], [9045, 'lost'], [9046, 'available'],
+    ]);
+    expect((await history(id(9045)))[0]).toMatchObject({ kind: 'lost', note: 'Não estava na conferência.' });
+
+    for (const numbers of [null, [], [0], [10000], [1, null]]) {
+      await expect(preview(a.admin, numbers)).rejects.toSatisfy(hasCode('FA411'));
+      await expect(confirm(a.admin, numbers, [])).rejects.toSatisfy(hasCode('FA411'));
+    }
+    await expect(preview(a.oneBranchUser, [1])).rejects.toSatisfy(hasCode('FA002'));
+    await expect(confirm(a.oneBranchUser, [1], [])).rejects.toSatisfy(hasCode('FA002'));
+    await expect(confirm(b.admin, [1], [])).rejects.toSatisfy(hasCode('FA006'));
+  });
+
   it('descem para o PDV da filial só as ativas, e se a filial tem plaquinhas cadastradas', async () => {
     const down = await fiscalCards();
     expect(down.registered).toBe(true);

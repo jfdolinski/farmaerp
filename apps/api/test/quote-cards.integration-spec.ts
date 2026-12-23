@@ -63,4 +63,33 @@ describe('plaquinhas do orçamento contra o banco real', () => {
     expect(codeOf(await call('get', '/admin/quote-cards?filial=nada').expect(422))).toBe('FA005');
     expect(codeOf(await call('get', `/admin/quote-cards?filial=${branch}`, OPERATOR).expect(403))).toBe('FA002');
   });
+
+  it('marca perdida e na loja, confere e mostra o histórico', async () => {
+    const branch = ((await call('get', '/admin/branches').expect(200)).body as Json[])[0].id as string;
+    const from = 1000 + randomInt(3900);
+    await call('post', '/admin/quote-cards').send({ branch_id: branch, from, to: from + 1 }).expect(201);
+    const mine = async () => ((await call('get', `/admin/quote-cards?filial=${branch}`).expect(200)).body as Json[])
+      .filter((c) => c.number === from || c.number === from + 1);
+    const [first, second] = await mine();
+    expect([first.state, second.state]).toEqual(['available', 'available']);
+
+    await call('put', `/admin/quote-cards/${first.id}/condition`).send({ condition: 'lost', note: 'Cliente levou' }).expect(200);
+    expect((await mine())[0]).toMatchObject({ state: 'lost', active: false, note: 'Cliente levou' });
+    const preview = (await call('post', '/admin/quote-cards/check/preview').send({ branch_id: branch, numbers: [from] }).expect(200)).body as Json;
+    expect(preview).toMatchObject({ present: 1, found: [from], unknown: [] });
+    expect((preview.missing as Json[]).map((m) => m.number)).toContain(from + 1);
+    expect((await call('post', '/admin/quote-cards/check').send({ branch_id: branch, numbers: [from], missing: [second.id] }).expect(200)).body)
+      .toEqual({ checked: 1, lost: 1 });
+    expect((await mine()).map((c) => c.state)).toEqual(['available', 'lost']);
+    const history = (await call('get', `/admin/quote-cards/${first.id}/history`).expect(200)).body as Json[];
+    expect(history.map((e) => e.kind)).toEqual(['found', 'lost', 'registered']);
+
+    for (const body of [{ condition: 'sumiu' }, { condition: 1 }, { condition: 'lost', note: 'x'.repeat(201) }]) {
+      expect(codeOf(await call('put', `/admin/quote-cards/${first.id}/condition`).send(body).expect(422)), JSON.stringify(body)).toBe('FA400');
+    }
+    for (const numbers of [undefined, [], ['1'], [0], [1.5]]) {
+      expect(codeOf(await call('post', '/admin/quote-cards/check/preview').send({ branch_id: branch, numbers }).expect(422)), JSON.stringify(numbers)).toBe('FA411');
+    }
+    expect(codeOf(await call('put', `/admin/quote-cards/${first.id}/condition`, OPERATOR).send({ condition: 'lost' }).expect(403))).toBe('FA002');
+  });
 });

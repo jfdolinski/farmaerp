@@ -1372,6 +1372,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Tente de novo. Se continuar, baixe o PDV pelo QR Code de Terminais na retaguarda e instale por cima.',
     retryable: true,
   ),
+  'FA400': ErrorCatalogEntry(
+    code: 'FA400',
+    message: 'A situação ou a observação da plaquinha é inválida.',
+    action: 'Escolha na loja, perdida ou danificada, com uma observação de até 200 letras.',
+    retryable: false,
+  ),
   'FA401': ErrorCatalogEntry(
     code: 'FA401',
     message: 'E-mail ou senha incorretos.',
@@ -1430,6 +1436,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     code: 'FA410',
     message: 'Os dados de acesso são inválidos.',
     action: 'Atualize o sistema e tente novamente.',
+    retryable: false,
+  ),
+  'FA411': ErrorCatalogEntry(
+    code: 'FA411',
+    message: 'A lista de plaquinhas da conferência é inválida.',
+    action: 'Digite os números separados por vírgula ou em faixas, de 1 a 9999. Ex.: 1-30, 32, 35.',
     retryable: false,
   ),
   'FA501': ErrorCatalogEntry(
