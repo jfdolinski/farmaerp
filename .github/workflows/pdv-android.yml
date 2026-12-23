@@ -94,6 +94,8 @@ jobs:
           timeout 180 adb wait-for-device
           timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           adb install build/app/outputs/flutter-apk/app-release.apk
+          # Sem o aviso do Android sobre a tela inteira, que cobriria a conferência.
+          adb shell settings put secure immersive_mode_confirmations confirmed
           adb logcat -c
           mkdir -p tela
           adb shell am start -W -n "$APP/.MainActivity"
@@ -117,7 +119,7 @@ jobs:
           echo "processo: $first e $second"
           test -n "$first" && test "$first" = "$second"
           if grep -qE 'FATAL EXCEPTION|E flutter' tela/logcat.txt; then exit 1; fi
-          test -s tela/textos.txt
+          grep -q 'TERMINAL' tela/textos.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
