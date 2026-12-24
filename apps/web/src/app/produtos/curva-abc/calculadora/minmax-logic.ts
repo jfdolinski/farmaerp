@@ -228,20 +228,43 @@ export function savedText(minimum: number | null, maximum: number | null, locked
   return `${decimal(minimum, 0)} a ${decimal(maximum, 0)}${locked ? " (travado)" : ""}`;
 }
 
-/** Confere o mínimo e o máximo digitados para travar; devolve os números ou o que falta arrumar. */
-export function parseLock(minimum: string, maximum: string): { minimum: number; maximum: number } | { problem: string } {
-  if (!/^\d{1,7}$/.test(minimum.trim()) || !/^\d{1,7}$/.test(maximum.trim())) {
-    return { problem: "Informe o mínimo e o máximo em números inteiros, de 0 a 9.999.999." };
-  }
-  if (Number(minimum) > Number(maximum)) return { problem: "O mínimo não pode passar do máximo." };
-  return { minimum: Number(minimum), maximum: Number(maximum) };
-}
-
 export const REASON_LABELS: Record<string, string> = { save: "gravado", routine: "rotina", lock: "travado", unlock: "destravado", shelf: "faceamento e financiamento" };
 
+/** Faceamento e financiamento de uma filial, como estão nos campos (validade vazia: não vence). */
+export interface ShelfFields {
+  facing: string;
+  facingUntil: string;
+  financing: string;
+  financingUntil: string;
+}
+export interface ShelfItem {
+  facing: number;
+  facingUntil: string | null;
+  financing: number;
+  financingUntil: string | null;
+}
+
 /** Confere o faceamento e o financiamento digitados (vazio vale zero). */
-export function parseShelf(financing: string, facing: string): { financing: number; facing: number } | { problem: string } {
-  const values = [financing, facing].map((value) => value.trim() || "0");
-  if (values.some((value) => !/^\d{1,7}$/.test(value))) return { problem: "Informe o faceamento e o financiamento em números inteiros, de 0 a 9.999.999." };
-  return { financing: Number(values[0]), facing: Number(values[1]) };
+export function parseShelf(fields: ShelfFields): ShelfItem | { problem: string } {
+  const [facing, financing] = [fields.facing, fields.financing].map((value) => value.trim() || "0");
+  if ([facing, financing].some((value) => !/^\d{1,7}$/.test(value))) return { problem: "Informe o faceamento e o financiamento em números inteiros, de 0 a 9.999.999." };
+  const dates = [fields.facingUntil, fields.financingUntil].filter(Boolean);
+  if (dates.some((value) => !/^20\d{2}-\d{2}-\d{2}$/.test(value))) return { problem: "Informe a validade com o ano completo, como 31/12/2027." };
+  return { facing: Number(facing), facingUntil: fields.facingUntil || null, financing: Number(financing), financingUntil: fields.financingUntil || null };
+}
+
+/** As filiais que mudaram, prontas para gravar, ou o que falta arrumar (com o nome da filial). */
+export function shelfChanges(
+  rows: ({ branch_id: string; branch_name: string } & { saved: ShelfFields })[],
+  drafts: Record<string, ShelfFields>,
+): { changes: { branchId: string; branchName: string; item: ShelfItem }[] } | { problem: string } {
+  const changes = [];
+  for (const row of rows) {
+    const draft = drafts[row.branch_id];
+    if (!draft) continue;
+    const item = parseShelf(draft);
+    if ("problem" in item) return { problem: `${row.branch_name}: ${item.problem}` };
+    if (JSON.stringify(item) !== JSON.stringify(parseShelf(row.saved))) changes.push({ branchId: row.branch_id, branchName: row.branch_name, item });
+  }
+  return { changes };
 }

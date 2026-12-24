@@ -395,6 +395,48 @@ describe('sugestão de compra com filtros', () => {
     expect(row(await list(), prod)).toMatchObject({ financing: 15, facing: 6 });
   });
 
+  it('validade do faceamento e do financiamento: vencido conta como zero, hoje ainda vale', async () => {
+    const item = await product('Com validade');
+    const day = async (offset) => (await ownerPool.query(
+      "SELECT to_char((now() AT TIME ZONE 'America/Sao_Paulo')::date + $1::integer, 'YYYY-MM-DD') AS d", [offset])).rows[0].d;
+    const [yesterday, today, tomorrow] = await Promise.all([day(-1), day(0), day(1)]);
+    const save = (values, branch = a.branch1.id) => run(a.admin, async (client) =>
+      (await client.query('SELECT app.set_stock_shelf($1, $2::jsonb) AS n', [branch, JSON.stringify([{ productId: item.id, financing: 0, facing: 0, ...values }])])).rows[0].n);
+    const level = async (branch = a.branch1.id) => run(a.admin, async (client) =>
+      (await client.query('SELECT * FROM app.product_stock_levels($1)', [item.id])).rows.find((line) => line.branch_id === branch));
+    const line = async () => row(await list({ basis: 'all' }), item);
+
+    expect(await save({ facing: 6, financing: 20, financingUntil: today })).toBe(1);
+    expect(await line()).toMatchObject({ facing: 6, financing: 20, decidedBy: 'financing' });
+    // Só a data mudou: grava e entra no histórico.
+    expect(await save({ facing: 6, financing: 20, financingUntil: yesterday })).toBe(1);
+    expect(await line()).toMatchObject({ facing: 6, financing: 0, decidedBy: 'facing' });
+    const saved = await level();
+    expect(saved).toMatchObject({ financing: 20, financing_until: yesterday, financing_expired: true, facing_until: null, facing_expired: false, abc_curve: null });
+    expect(saved.history[0]).toMatchObject({ reason: 'shelf', fromFinancingUntil: today, toFinancingUntil: yesterday, fromFacingUntil: null });
+    // Sem a chave a validade fica (a lista das configurações não manda); igual não grava; nula limpa.
+    expect(await save({ facing: 7, financing: 20 })).toBe(1);
+    expect((await level()).financing_until).toBe(yesterday);
+    expect(await save({ facing: 7, financing: 20, financingUntil: yesterday, facingUntil: null })).toBe(0);
+    expect(await save({ facing: 7, financing: 20, financingUntil: null, facingUntil: yesterday })).toBe(1);
+    expect(await level()).toMatchObject({ financing_until: null, facing_until: yesterday, facing_expired: true });
+    expect(await line()).toMatchObject({ facing: 0, financing: 20 });
+    const shelves = await run(a.admin, async (client) =>
+      (await client.query('SELECT app.stock_shelf_products($1, $2::jsonb) AS r', [a.branch1.id, JSON.stringify({ filled: true })])).rows[0].r);
+    expect(shelves.products.find((found) => found.id === item.id)).toMatchObject({ facing: 7, facingUntil: yesterday, facingExpired: true, financingExpired: false });
+    for (const wrong of ['2026-02-30', '24/12/2026', 5, '1999-01-01']) {
+      await expect(save({ facingUntil: wrong })).rejects.toSatisfy(hasCode('FA412'));
+    }
+
+    // Sobra em outra filial: o financiamento só segura o estoque de lá enquanto vale.
+    await receive(item, 30, a.branch2.id);
+    await ownerPool.query('INSERT INTO product_stock_level (economic_group_id, branch_id, product_id, minimum, maximum, financing, financing_until) VALUES ($1, $2, $3, 1, 5, 28, $4)',
+      [a.group.id, a.branch2.id, item.id, tomorrow]);
+    expect((await line()).surplus).toEqual([expect.objectContaining({ branchId: a.branch2.id, quantity: 2 })]);
+    await save({ financing: 28, financingUntil: yesterday }, a.branch2.id);
+    expect((await line()).surplus).toEqual([expect.objectContaining({ branchId: a.branch2.id, quantity: 25 })]);
+  });
+
   it('opções: só o que tem produto, com o caminho da subcategoria', async () => {
     const result = await options();
     expect(result.categories).toEqual([expect.objectContaining({ id: leaf, products: 2, path: expect.stringMatching(/ › /) })]);

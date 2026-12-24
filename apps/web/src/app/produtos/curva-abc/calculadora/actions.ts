@@ -138,14 +138,10 @@ export async function saveMinMaxSettings(
   return result.ok ? minMaxSettings(branchId) : averageFailure(result.error);
 }
 
-/** Trava o mínimo e o máximo do produto na filial ou, sem valores, destrava. */
-export async function lockProductStockLevel(
-  branchId: string,
-  productId: string,
-  lock: { minimum: number; maximum: number } | null,
-): Promise<LockResult> {
+/** Destrava o mínimo e o máximo travados à mão no passado: voltam a valer os da conta. */
+export async function unlockProductStockLevel(branchId: string, productId: string): Promise<LockResult> {
   const path = `/admin/product-abc/stock-levels/${encodeURIComponent(branchId)}/${encodeURIComponent(productId)}`;
-  const result = await apiFetch(path, { method: "PUT", body: { lock } });
+  const result = await apiFetch(path, { method: "PUT", body: { lock: null } });
   if (!result.ok) return averageFailure(result.error);
   revalidatePath(`/produtos/${productId}`);
   return { ok: true };
@@ -154,7 +150,7 @@ export async function lockProductStockLevel(
 /** Grava o faceamento e o financiamento de um ou mais produtos na filial (tudo ou nada). */
 export async function saveStockShelf(
   branchId: string,
-  items: { productId: string; financing: number; facing: number }[],
+  items: { productId: string; financing: number; facing: number; financingUntil?: string | null; facingUntil?: string | null }[],
 ): Promise<LockResult> {
   const result = await apiFetch(`/admin/product-abc/stock-shelf/${encodeURIComponent(branchId)}`, { method: "PUT", body: { items } });
   if (!result.ok) return averageFailure(result.error);

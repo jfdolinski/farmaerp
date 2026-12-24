@@ -19,7 +19,7 @@ import {
 import { PriceSheet } from "../price-sheet";
 import { BarcodeRow, BarcodeTable, EditProductForm, ProductStructure, ProductValues } from "../ui";
 import { BatchTrackingRow, TrackingRow } from "../../estoque/ui";
-import { StockLevel, type StockLevelRow } from "../curva-abc/calculadora/stock-level";
+import { StockLevels, type StockLevelRow } from "../curva-abc/calculadora/stock-level";
 import { PriceHistory, type PriceHistoryRow } from "../price-history";
 import type { Pricing } from "../pricing-ui";
 import { BalanceRow, dayText, quantityText } from "../../estoque/format";
@@ -700,21 +700,11 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               <section className={styles.card}>
                 <h2>Mínimo, máximo, faceamento e financiamento</h2>
                 {!stockLevels.ok && <ErrorNotice error={stockLevels.error} />}
-                {stockLevels.ok && (
-                  <ul className={styles.bullets}>
-                    {stockLevels.data.map((row) => (
-                      <StockLevel
-                        key={`${row.branch_id}:${row.minimum}:${row.maximum}:${row.facing}:${row.financing}:${row.locked}:${row.history.length}`}
-                        productId={product.id}
-                        row={row}
-                      />
-                    ))}
-                  </ul>
-                )}
+                {stockLevels.ok && <StockLevels productId={product.id} rows={stockLevels.data} />}
                 <p className={styles.hint}>
-                  O mínimo e o máximo vêm da conta da filial (média limpa × dias de cobertura da curva). Travado à mão, o produto
-                  não é alterado pela conta. Faceamento é a quantidade para a prateleira não ficar vazia; financiamento, a que você quer ter pela
-                  condição do fornecedor. Na sugestão de compra vale o maior dos quatro. <Link href="/produtos/configuracoes-estoque?aba=minmax">Ver a conta nas configurações de estoque</Link>
+                  O mínimo e o máximo vêm da conta da filial (média limpa × dias de cobertura da curva) e não são digitados. Faceamento é a quantidade para a prateleira não ficar vazia; financiamento, a que você quer ter pela
+                  condição do fornecedor. Na sugestão de compra vale o maior dos quatro. A validade é o último dia em que o valor
+                  conta; sem data, não vence, e depois dela conta como zero. <Link href="/produtos/configuracoes-estoque?aba=minmax">Ver a conta nas configurações de estoque</Link>
                 </p>
               </section>
             )}

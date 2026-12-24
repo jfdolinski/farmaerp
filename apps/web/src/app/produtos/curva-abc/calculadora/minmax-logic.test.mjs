@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeSummary, daysText, DEFAULT_COVERAGE, draftOf, minMaxSteps, parseCoverage, parseLock, savedText, stockText } from "./minmax-logic.ts";
+import { changeSummary, daysText, DEFAULT_COVERAGE, draftOf, minMaxSteps, parseCoverage, savedText, stockText } from "./minmax-logic.ts";
 
 const product = (extra) => ({
   id: "p", code: 1, name: "Produto", path: "Dep › Cat › Sub", curve: "A", average: 90, daysSource: "group", minDays: 5, maxDays: 10,
@@ -54,22 +54,28 @@ test("changeSummary: a prévia e o resultado da gravação em palavras", () => {
   assert.match(changeSummary(change({ locked: 1 }), false), /1 produto travado fica como está\.$/);
 });
 
-test("savedText e parseLock", () => {
+test("savedText", () => {
   assert.equal(savedText(15, 30, false), "15 a 30");
   assert.equal(savedText(1500, 3000, true), "1.500 a 3.000 (travado)");
   assert.equal(savedText(null, null, false), "—");
-  assert.deepEqual(parseLock(" 5 ", "10"), { minimum: 5, maximum: 10 });
-  assert.deepEqual(parseLock("0", "0"), { minimum: 0, maximum: 0 });
-  assert.match(parseLock("", "10").problem, /inteiros/);
-  assert.match(parseLock("1,5", "10").problem, /inteiros/);
-  assert.match(parseLock("11", "10").problem, /não pode passar/);
 });
 
 test("faceamento e financiamento: vazio vale zero, só número inteiro", async () => {
   const { parseShelf } = await import("./minmax-logic.ts");
-  assert.deepEqual(parseShelf("", " 6 "), { financing: 0, facing: 6 });
-  assert.match(parseShelf("1,5", "2").problem, /inteiros/);
-  assert.match(parseShelf("-1", "2").problem, /inteiros/);
+  const fields = (extra) => ({ facing: "", facingUntil: "", financing: "", financingUntil: "", ...extra });
+  assert.deepEqual(parseShelf(fields({ facing: " 6 ", facingUntil: "2027-01-31" })), { facing: 6, facingUntil: "2027-01-31", financing: 0, financingUntil: null });
+  assert.match(parseShelf(fields({ financing: "1,5" })).problem, /inteiros/);
+  assert.match(parseShelf(fields({ facing: "-1" })).problem, /inteiros/);
+  assert.match(parseShelf(fields({ facingUntil: "0027-01-31" })).problem, /ano completo/);
+});
+
+test("faceamento e financiamento: grava só as filiais que mudaram", async () => {
+  const { shelfChanges } = await import("./minmax-logic.ts");
+  const saved = { facing: "6", facingUntil: "", financing: "0", financingUntil: "" };
+  const rows = ["A", "B", "C"].map((name) => ({ branch_id: name, branch_name: `LOJA ${name}`, saved }));
+  const found = shelfChanges(rows, { A: { ...saved, financing: "" }, B: { ...saved, facingUntil: "2027-01-31" } });
+  assert.deepEqual(found.changes.map((change) => [change.branchId, change.item.facingUntil]), [["B", "2027-01-31"]]);
+  assert.match(shelfChanges(rows, { C: { ...saved, facing: "x" } }).problem, /^LOJA C: /);
 });
 
 test("motivos de produto sem mínimo e máximo, com o que fazer", async () => {

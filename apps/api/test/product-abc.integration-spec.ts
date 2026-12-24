@@ -220,7 +220,13 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect(filled).toMatchObject({ canManage: true, products: expect.arrayContaining([expect.objectContaining({ id: product, financing: 15, facing: 6 })]) });
     expect(((await call('get', `${shelf}?q=${encodeURIComponent('nada com este nome')}`).expect(200)).body as Json)).toMatchObject({ total: 0, products: [] });
     expect(codeOf(await call('get', `${shelf}?category=x`).expect(422))).toBe('FA005');
-    expect((await call('put', shelf).send({ items: [{ productId: product, financing: 0, facing: 0 }] }).expect(200)).body).toEqual({ changed: 1 });
+    const dated = { productId: product, financing: 15, facing: 6, financingUntil: '2030-01-31', facingUntil: null };
+    expect((await call('put', shelf).send({ items: [dated] }).expect(200)).body).toEqual({ changed: 1 });
+    levels = (await call('get', `/admin/product-abc/stock-levels/${product}`).expect(200)).body as Json[];
+    expect(levels.find((row) => row.branch_id === BRANCH_CENTRO)).toMatchObject({ financing_until: '2030-01-31', facing_until: null, financing_expired: false });
+    expect(codeOf(await call('put', shelf).send({ items: [{ ...dated, facingUntil: '31/01/2030' }] }).expect(422))).toBe('FA412');
+    expect(codeOf(await call('put', shelf).send({ items: [{ ...dated, facingUntil: '2030-02-31' }] }).expect(422))).toBe('FA412');
+    expect((await call('put', shelf).send({ items: [{ productId: product, financing: 0, facing: 0, financingUntil: null }] }).expect(200)).body).toEqual({ changed: 1 });
     expect(codeOf(await call('put', shelf).send({ items: [] }).expect(422))).toBe('FA412');
     expect(codeOf(await call('put', shelf).send({ items: [{ productId: product, financing: 1.5, facing: 0 }] }).expect(422))).toBe('FA412');
     expect(codeOf(await call('put', shelf, OPERATOR).send({ items: [{ productId: product, financing: 1, facing: 0 }] }).expect(403))).toBe('FA002');
