@@ -401,6 +401,16 @@ describe('produtos contra o banco real', () => {
       expect(units).toContainEqual({ code: 'KG', name: 'Quilograma', fractional: true });
       expect(categories.find((row) => row.id === leaf)).toMatchObject({ name: newName.toUpperCase(), level: 3, parent_id: category });
 
+      // Intervalo de alteração de preço: grava, tira e recusa pela metade, invertido ou sem permissão.
+      const range = `/admin/product-categories/${department}/price-range`;
+      await call('patch', range).send({ min: -2.5, max: 0.1 }).expect(200);
+      const ranged = (await call('get', '/admin/product-structure').expect(200)).body as { categories: Json[] };
+      expect(ranged.categories.find((row) => row.id === department)).toMatchObject({ price_change_min: -2.5, price_change_max: 0.1 });
+      for (const body of [{ min: 1 }, { min: 2, max: 1 }]) expect(codeOf(await call('patch', range).send(body).expect(422))).toBe('FA414');
+      expect(codeOf(await call('patch', range).send({ min: '1', max: 2 }).expect(422))).toBe('FA005');
+      expect(codeOf(await call('patch', range, MANAGER).send({ min: 1, max: 2 }).expect(403))).toBe('FA002');
+      await call('patch', range).send({}).expect(200);
+
       const blocked = await call('post', `/admin/product-categories/${department}/delete`).expect(409);
       expect(codeOf(blocked)).toBe('FA105');
       await call('post', `/admin/product-categories/${leaf}/delete`).expect(200);

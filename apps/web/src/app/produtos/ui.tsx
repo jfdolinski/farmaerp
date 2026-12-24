@@ -16,16 +16,20 @@ import {
   createEntry,
   createProduct,
   ProductFormState,
+  saveCategoryPriceRange,
   updateProduct,
 } from "./actions";
 import styles from "../terminais/page.module.css";
-import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
+import { formatDecimalOnBlur, QUANTITY, SIGNED_MONEY } from "../shell/decimal-field";
 
 export interface CategoryRow {
   id: string;
   parent_id: string | null;
   level: number;
   name: string;
+  /** Intervalo de alteração de preço, em reais; vazio usa o do nível de cima. */
+  price_change_min?: number | null;
+  price_change_max?: number | null;
 }
 
 export interface GroupRow {
@@ -733,6 +737,53 @@ export function EntryRow({
       {inactive && <p className={styles.warning}>{inactive}</p>}
       <ErrorNotice error={state.error} />
     </form>
+  );
+}
+
+const rangeText = (min: number, max: number) =>
+  [min, max].map((value) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })).join(" a ");
+
+/** Intervalo de alteração de preço de um nível da estrutura; vazio, vale o do nível de cima. */
+export function PriceRangeForm({ category, inherited, canManage }: { category: CategoryRow; inherited: CategoryRow | null; canManage: boolean }) {
+  const [state, action, pending] = useActionState<ProductFormState, FormData>(saveCategoryPriceRange, {});
+  const { price_change_min: min, price_change_max: max } = category;
+  const own = min != null && max != null;
+  const above = inherited?.price_change_min != null && inherited.price_change_max != null
+    ? `usa o de ${inherited.name}, ${rangeText(inherited.price_change_min, inherited.price_change_max)}` : "não definido";
+  const summary = `Intervalo de preço: ${own ? rangeText(min, max) : above}`;
+  if (!canManage) return own ? <p className={styles.hint}>{summary}</p> : null;
+  const field = (value: number | null | undefined) => (value == null ? "" : value.toFixed(2).replace(".", ","));
+  return (
+    <details>
+      <summary>{summary}</summary>
+      <form action={action} onSubmit={keepValues(action)} className={styles.stack}>
+        <input type="hidden" name="id" value={category.id} />
+        <div className={styles.inline}>
+          <label>
+            De (R$)
+            <input key={`min-${min}`} name="min" inputMode="text" size={9} maxLength={12} placeholder="-2,50" defaultValue={field(min)} onBlur={formatDecimalOnBlur(SIGNED_MONEY)} />
+          </label>
+          <label>
+            Até (R$)
+            <input key={`max-${max}`} name="max" inputMode="text" size={9} maxLength={12} placeholder="0,10" defaultValue={field(max)} onBlur={formatDecimalOnBlur(SIGNED_MONEY)} />
+          </label>
+          <button type="submit" disabled={pending}>
+            {pending ? "Salvando..." : "Salvar intervalo"}
+          </button>
+        </div>
+        {state.problem && (
+          <p className={styles.error} role="alert">
+            {state.problem}
+          </p>
+        )}
+        {state.done && (
+          <p className={styles.success} role="status">
+            Intervalo salvo.
+          </p>
+        )}
+        <ErrorNotice error={state.error} />
+      </form>
+    </details>
   );
 }
 

@@ -163,6 +163,12 @@ function details(item: ExternalItem): MappedItem['details'] {
     if (value) out[field] = value.slice(0, MAX_DETAIL);
   }
   if (typeof item.is_medicine === 'boolean') out.is_medicine = item.is_medicine;
+  // Princípios ativos com o número da DCB, para a aba Medicamento (o nome junto já vai em activeIngredient).
+  const dcb = list(item.actives)
+    .map(record)
+    .filter((active) => text(active.code) && text(active.name))
+    .map((active) => `${text(active.code)} · ${text(active.name)}`);
+  if (dcb.length) out.med_dcb = dcb.join('; ').slice(0, MAX_DETAIL);
   const taxClass = record(item.tax_class);
   const code = text(taxClass.code);
   const name = text(taxClass.name);

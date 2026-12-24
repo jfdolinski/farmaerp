@@ -1,7 +1,7 @@
 // Formatação dos campos com decimal ao sair do campo. Roda com `npm test -w apps/web`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COORDINATE, COST, formatDecimalText, MONEY, PERCENT_4, QUANTITY } from "./decimal-field.ts";
+import { COORDINATE, COST, formatDecimalText, MONEY, PERCENT_4, QUANTITY, SIGNED_MONEY } from "./decimal-field.ts";
 
 test("dinheiro: vírgula e duas casas, sem milhar", () => {
   assert.equal(formatDecimalText("10", MONEY), "10,00");
@@ -45,6 +45,12 @@ test("quantidade e fracionamento: só as casas digitadas, até 3", () => {
   assert.equal(formatDecimalText("2.5", QUANTITY), "2,5");
   assert.equal(formatDecimalText("1.000,250", QUANTITY), "1000,250");
   assert.equal(formatDecimalText("2,5555", QUANTITY), "2,5555");
+});
+
+test("diferença em dinheiro aceita o sinal", () => {
+  assert.equal(formatDecimalText("-2,5", SIGNED_MONEY), "-2,50");
+  assert.equal(formatDecimalText("0.1", SIGNED_MONEY), "0,10");
+  assert.equal(formatDecimalText("-1,234", SIGNED_MONEY), "-1,234");
 });
 
 test("coordenada aceita o sinal", () => {

@@ -8170,5 +8170,15 @@
     "dbConstraints": [
       "product_group_responsible_check"
     ]
+  },
+  "FA414": {
+    "message": "O intervalo de preço é inválido.",
+    "action": "Preencha os dois valores, do menor para o maior, ou deixe os dois vazios para não usar o intervalo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_category_price_range_check"
+    ]
   }
 }

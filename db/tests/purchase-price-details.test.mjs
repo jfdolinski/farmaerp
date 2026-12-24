@@ -212,3 +212,47 @@ describe('Respeita PMC fora do cadastro', () => {
     });
   });
 });
+
+describe('intervalo de alteração de preço', () => {
+  it('vale o nível mais específico, com os limites incluídos; decidido sai do intervalo; vazio não descarta', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const category = async (parent, name) =>
+        (await client.query('SELECT app.create_product_category($1, $2) AS id', [parent, `${name} ${randomInt(1e9)}`])).rows[0].id;
+      const range = (id, min, max) => client.query('SELECT app.set_category_price_range($1, $2, $3)', [id, min, max]);
+      const department = await category(null, 'Departamento');
+      const middle = await category(department, 'Categoria');
+      const sub = await category(middle, 'Subcategoria');
+      const prod = await product(client, { categoryId: sub });
+      await enter(client, prod, { value: 20 });
+      await client.query('SELECT app.set_product_price($1, NULL, 20, $2)', [prod.id, 'Tabela']);
+      const invoice = await enter(client, prod, { value: 22 });
+      const row = async () => (await screen(client, invoice)).items[0];
+      const first = await row();
+      expect(first).toMatchObject({ in_range: false, price_range: null });
+      const difference = Math.round((first.suggested_price - first.network_price) * 100) / 100;
+      expect(difference).not.toBe(0);
+
+      // O do departamento vale para o produto; o limite conta.
+      await range(department, difference, difference);
+      expect(await row()).toMatchObject({ in_range: true, price_range: { min: difference, max: difference } });
+      // O da categoria vence o do departamento, e o da subcategoria vence os dois.
+      await range(middle, difference + 0.01, difference + 5);
+      expect((await row()).in_range).toBe(false);
+      await range(sub, difference - 1, difference + 1);
+      expect((await row()).in_range).toBe(true);
+      // Vazio volta a usar o do nível de cima.
+      await range(sub, null, null);
+      expect(await row()).toMatchObject({ in_range: false, price_range: { min: Math.round((difference + 0.01) * 100) / 100 } });
+      // O preço da rede não mudou e o produto ainda pode ser aplicado; decidido, sai da lista.
+      expect((await row()).network_price).toBe(first.network_price);
+      await client.query('SELECT app.apply_purchase_prices($1, $2::jsonb)', [invoice, JSON.stringify([{ product_id: prod.id, price: 21 }])]);
+      expect(await screen(client, invoice)).toMatchObject({ applied: 1, items: [] });
+      await expectCode(client, () => range(sub, 1, null), 'FA414');
+      await expectCode(client, () => range(sub, 2, 1), 'FA414');
+    });
+    const other = await asUser(b.admin.id, async (client) =>
+      (await client.query('SELECT app.create_product_category(NULL, $1) AS id', [`Outro ${randomInt(1e9)}`])).rows[0].id);
+    await asUser(a.admin.id, (client) => expectCode(client, () => client.query('SELECT app.set_category_price_range($1, 0, 1)', [other]), 'FA006'));
+    await asUser(viewer.id, (client) => expectCode(client, () => client.query('SELECT app.set_category_price_range($1, 0, 1)', [other]), 'FA002'));
+  });
+});

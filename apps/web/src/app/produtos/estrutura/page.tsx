@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../../app-header";
 import { ErrorNotice } from "../../error-notice";
-import { AddEntryForm, CategoryRow, EntryRow, GroupRow, ProductStructure } from "../ui";
+import { AddEntryForm, CategoryRow, EntryRow, GroupRow, PriceRangeForm, ProductStructure } from "../ui";
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 
@@ -57,17 +57,27 @@ function CategoryBranch({
   category,
   categories,
   canManage,
+  inherited = null,
 }: {
   category: CategoryRow;
   categories: CategoryRow[];
   canManage: boolean;
+  /** O nível de cima cujo intervalo de preço vale aqui. */
+  inherited?: CategoryRow | null;
 }) {
   const children = categories.filter((item) => item.parent_id === category.id);
   return (
     <div className={styles.device}>
       <EntryRow entity="category" id={category.id} name={category.name} canManage={canManage} />
+      <PriceRangeForm category={category} inherited={inherited} canManage={canManage} />
       {children.map((child) => (
-        <CategoryBranch key={child.id} category={child} categories={categories} canManage={canManage} />
+        <CategoryBranch
+          key={child.id}
+          category={child}
+          categories={categories}
+          canManage={canManage}
+          inherited={category.price_change_min == null ? inherited : category}
+        />
       ))}
       {canManage && category.level < 3 && (
         <AddEntryForm
@@ -139,6 +149,11 @@ async function StructureData({ searchParams, user }: { searchParams: SearchParam
         {tab === "categorias" && (
           <section className={styles.card}>
             <h2>Departamentos, categorias e subcategorias</h2>
+            <p className={styles.hint}>
+              Intervalo de preço: na entrada de mercadoria, o produto cuja diferença entre o preço sugerido e o preço da rede cair no
+              intervalo (por exemplo, de R$ -2,50 a R$ 0,10) fica com o preço de hoje e sai da atualização de preços. Vale o do nível mais
+              específico preenchido; vazio em todos, nada é descartado.
+            </p>
             {structure.categories
               .filter((category) => category.level === 1)
               .map((department) => (

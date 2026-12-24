@@ -18,6 +18,8 @@ export interface DecimalPlaces {
 }
 
 export const MONEY: DecimalPlaces = { min: 2, max: 2 };
+/** Diferença em dinheiro: aceita o sinal de menos. */
+export const SIGNED_MONEY: DecimalPlaces = { min: 2, max: 2, signed: true };
 export const PERCENT: DecimalPlaces = { min: 2, max: 2 };
 /** Percentual que aceita até 4 casas (regras de produto). */
 export const PERCENT_4: DecimalPlaces = { min: 2, max: 4 };

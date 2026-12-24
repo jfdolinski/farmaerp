@@ -76,6 +76,9 @@ export interface PriceItem {
   entered_at: string;
   promotions: Promotion[];
   decision: Decision | null;
+  /** Intervalo de alteração de preço da estrutura; dentro dele e sem decisão, o preço de hoje fica. */
+  price_range?: { min: number; max: number; category: string } | null;
+  in_range?: boolean;
   family: null | { id: string; name: string; products: FamilyProduct[] };
   /** Na tela de pendências: a nota de onde veio. */
   invoice_id?: string;
@@ -184,39 +187,71 @@ function CancelSchedule({ invoiceId, productId, back }: { invoiceId: string; pro
   );
 }
 
-/**
- * Tabela de decisão de preços (na aba da nota e na tela de pendências). Margem e preço se recalculam
- * como no cadastro do produto; editar marca a linha. Só as linhas marcadas são aplicadas, agendadas
- * ou descartadas; as outras continuam pendentes.
- */
-export function PriceDecisions({
-  invoiceId,
-  items,
-  canApply,
-  today,
-  back,
-  competitors = null,
-  showInvoice = false,
-}: {
+type DecisionProps = {
   /** Nota da aba; na tela de pendências cada item traz a sua. */
   invoiceId: string | null;
   items: PriceItem[];
+  /** Todos os itens da tela: um produto pode passar de uma lista para a outra depois de gravar. */
+  seed?: PriceItem[];
   canApply: boolean;
   today: string;
   back: string;
   competitors?: ApiResult<CompetitorResult> | null;
   showInvoice?: boolean;
-}) {
+};
+
+/** A decisão de preços com os produtos dentro do intervalo da estrutura separados, numa linha recolhida. */
+export function PriceDecisions({ items, ...props }: Omit<DecisionProps, "seed">) {
+  const inside = items.filter((item) => item.in_range);
+  const outside = items.filter((item) => !item.in_range);
+  return (
+    <div className={styles.stack}>
+      {outside.length > 0 && <DecisionTable {...props} items={outside} seed={items} />}
+      {inside.length > 0 && (
+        <>
+          {outside.length === 0 && <p className={styles.hint}>Nenhum produto fora do intervalo de alteração de preço.</p>}
+          <details>
+            <summary>
+              {inside.length} {inside.length === 1 ? "produto" : "produtos"} dentro do intervalo de alteração de preço
+            </summary>
+            <p className={styles.hint}>
+              A diferença entre o preço sugerido e o da rede está no intervalo cadastrado em Estrutura de produtos: eles ficam com o preço de
+              hoje. Para mudar algum mesmo assim, marque e aplique aqui.
+            </p>
+            <DecisionTable {...props} items={inside} seed={items} />
+          </details>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Tabela de decisão de preços (na aba da nota e na tela de pendências). Margem e preço se recalculam
+ * como no cadastro do produto; editar marca a linha. Só as linhas marcadas são aplicadas, agendadas
+ * ou descartadas; as outras continuam pendentes.
+ */
+function DecisionTable({
+  invoiceId,
+  items,
+  seed = items,
+  canApply,
+  today,
+  back,
+  competitors = null,
+  showInvoice = false,
+}: DecisionProps) {
   const [state, action, pending] = useActionState<PricesState, FormData>(decidePrices, {});
   const open = items.filter((item) => item.decision?.status !== "scheduled");
   const scheduled = items.filter((item) => item.decision?.status === "scheduled");
   const keyOf = (item: PriceItem) => `${item.invoice_id ?? invoiceId}:${item.product_id}`;
+  const initial = seed.filter((item) => item.decision?.status !== "scheduled");
   const [prices, setPrices] = useState<Record<string, string>>(() =>
-    Object.fromEntries(open.map((item) => [keyOf(item), fieldText(item.suggested_price ?? item.network_price)])),
+    Object.fromEntries(initial.map((item) => [keyOf(item), fieldText(item.suggested_price ?? item.network_price)])),
   );
   const [margins, setMargins] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      open.map((item) => {
+      initial.map((item) => {
         const price = item.suggested_price ?? item.network_price;
         const margin = item.margin_percent ?? (price !== null && price > 0 ? marginFor(item.entry_cost, price) : null);
         return [keyOf(item), fieldText(margin)];
@@ -225,7 +260,7 @@ export function PriceDecisions({
   );
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [families, setFamilies] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(open.filter((item) => item.family).map((item) => [keyOf(item), true])),
+    Object.fromEntries(initial.filter((item) => item.family).map((item) => [keyOf(item), true])),
   );
   // Markup (sobre o custo): a mesma conta da margem vista pelo custo; só a margem é gravada.
   const [markups, setMarkups] = useState<Record<string, string>>(() =>

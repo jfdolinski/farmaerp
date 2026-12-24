@@ -41,6 +41,7 @@ import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
 import { CatalogControl, CatalogState } from "../catalog-control";
 import { CatalogDetails, CatalogDetailsList } from "../catalog-details";
+import { isMedicine, MedicineCard } from "./medicine";
 import { CloneProductButton } from "../clone";
 import { COMPETITOR_PERMISSION, CompetitorResult, CompetitorTable } from "../competitor-prices";
 
@@ -131,6 +132,8 @@ export default function ProductPage({ params, searchParams }: { params: Params; 
   );
 }
 
+const MEDICINE_TAB: TabItem = { id: "medicamento", label: "Medicamento" };
+
 const EMPTY_STRUCTURE: ProductStructure = {
   categories: [],
   groups: [],
@@ -184,8 +187,9 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     ...(canSeeCompetitors ? [{ id: "concorrencia", label: "Concorrência" }] : []),
     { id: "auditoria", label: "Auditoria" },
   ];
-  const tab = activeTab(tabs, aba);
-  const needsStructure = tab === "cadastro" || tab === "codigos";
+  // A aba Medicamento só existe para medicamento, o que só se sabe com o produto carregado.
+  let tab = activeTab([...tabs, MEDICINE_TAB], aba);
+  const needsStructure = tab === "cadastro" || tab === "codigos" || tab === MEDICINE_TAB.id;
 
   const [productResult, structureResult, taxResult, serviceTaxResult] = await Promise.all([
     apiFetch<ProductDetail>(`/admin/products/${encodeURIComponent(id)}`),
@@ -204,6 +208,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     );
   }
   const product = productResult.data;
+  if (isMedicine(product)) tabs.splice(1, 0, MEDICINE_TAB);
+  else if (tab === MEDICINE_TAB.id) tab = "cadastro";
   const structure = structureResult?.ok ? structureResult.data : EMPTY_STRUCTURE;
   const productPath = encodeURIComponent(id);
   // O histórico vem do mais novo para o mais antigo: o primeiro sem filial é o preço da rede.
@@ -758,6 +764,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               ))}
           </>
         )}
+
+        {tab === MEDICINE_TAB.id && <MedicineCard product={product} />}
 
         {tab === "fornecedores" && productSuppliers && (
           <section className={styles.card}>
