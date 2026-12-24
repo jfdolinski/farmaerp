@@ -528,6 +528,7 @@
       "routine_run_id_uuid_v7_check",
       "weather_station_id_uuid_v7_check",
       "weather_day_id_uuid_v7_check",
+      "weather_archive_load_id_uuid_v7_check",
       "branch_whatsapp_id_uuid_v7_check",
       "whatsapp_blocked_number_id_uuid_v7_check",
       "whatsapp_message_id_uuid_v7_check",
@@ -8253,7 +8254,9 @@
       "weather_day_temp_min_check",
       "weather_day_temp_avg_check",
       "weather_day_temp_max_check",
-      "weather_day_measure_check"
+      "weather_day_measure_check",
+      "weather_archive_load_year_check",
+      "weather_archive_load_etag_check"
     ]
   }
 }

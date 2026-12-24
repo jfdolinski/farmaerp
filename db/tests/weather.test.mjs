@@ -158,6 +158,28 @@ describe('clima por filial', () => {
     expect(other.sources).toEqual([]);
   });
 
+  it('pacote anual: pede só as estações que ainda não leram esta versão', async () => {
+    const wantedOf = async (year, etag) =>
+      (await asWorker('weather', 'SELECT app.weather_archive_wanted($1, $2) AS x', [year, etag])).filter((c) => c.startsWith(`T${run}`));
+    const done = (year, station, etag) => asWorker('weather', 'SELECT app.weather_archive_done($1, $2, $3) AS x', [year, station, etag]);
+    expect(await wantedOf(2026, 'v1')).toEqual([code('A'), code('B'), code('C')]);
+    await done(2026, code('A'), 'v1');
+    await done(2026, code('A'), 'v1'); // repetir não duplica
+    expect(await wantedOf(2026, 'v1')).toEqual([code('B'), code('C')]);
+    // Outro ano e outra versão do mesmo ano pedem a estação de novo.
+    expect(await wantedOf(2025, 'v1')).toEqual([code('A'), code('B'), code('C')]);
+    expect(await wantedOf(2026, 'v2')).toEqual([code('A'), code('B'), code('C')]);
+    await done(2026, code('A'), 'v2');
+    expect(await wantedOf(2026, 'v2')).toEqual([code('B'), code('C')]);
+    const rows = (await ownerPool.query(
+      'SELECT l.year, l.etag, l.version::int AS version FROM weather_archive_load l JOIN weather_station s ON s.id = l.weather_station_id WHERE s.code = $1', [code('A')])).rows;
+    expect(rows).toEqual([{ year: 2026, etag: 'v2', version: 2 }]);
+    await expect(asUser(a.admin, "SELECT app.weather_archive_wanted(2026, 'v1') AS x")).rejects.toSatisfy(hasCode('FA002'));
+    await expect(done(2026, 'NAOEXISTE', 'v1')).rejects.toSatisfy(hasCode('FA006'));
+    await expect(done(1990, code('A'), 'v1')).rejects.toSatisfy(hasCode('FA005'));
+    await expect(done(2026, code('A'), '')).rejects.toSatisfy(hasCode('FA005'));
+  });
+
   it('estação que saiu da lista ou entrou em pane deixa de ser usada, sem perder o histórico', async () => {
     const list = stations().filter((s) => s.code !== code('A')).map((s) => (s.code === code('B') ? { ...s, operating: false } : s));
     expect(await putStations(list)).toEqual({ read: 60, changed: 2 });

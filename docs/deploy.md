@@ -312,14 +312,16 @@ Sem `CATALOG_URL`, a ligação fica desligada e as telas avisam. Cada chamada co
 
 ## Ligar o clima das filiais (INMET)
 
-O painel mostra a chuva e a temperatura de cada dia sob as vendas por dia. Os dados vêm das estações automáticas do INMET (`apitempo.inmet.gov.br`): uma vez ao dia, de madrugada, a rotina **Clima das filiais** busca a lista de estações e os dias que faltam (o INMET entrega os últimos 90) das estações mais próximas de cada filial. Acompanhe em `/plataforma/rotinas`.
+O painel mostra a chuva e a temperatura de cada dia sob as vendas por dia e o quadro "Clima e vendas". Os dados vêm das estações automáticas do INMET, pela rotina **Clima das filiais**, uma vez ao dia, de madrugada (acompanhe em `/plataforma/rotinas`). Ela usa duas fontes:
 
-1. Peça o token da API ao INMET, por e-mail, em `cadastro.act@inmet.gov.br` (informe nome, instituição e a finalidade).
-2. No serviço `api`, em **Ambiente**, inclua `INMET_TOKEN` com o token e implante a API. O token é segredo: fica só no EasyPanel.
-3. Cada filial precisa da **localização** (latitude e longitude) no cadastro, a mesma do ponto pelo celular. Filial sem localização aparece no painel como "sem clima".
-4. Em `/plataforma/rotinas`, use **Executar agora** na rotina Clima das filiais para a primeira carga (90 dias).
+- **Pacotes anuais abertos** (`portal.inmet.gov.br/dadoshistoricos`, sem token): um ZIP por ano com todas as estações (cerca de 90 MB), que o INMET republica de tempos em tempos, em geral uma vez por mês. A rotina só baixa quando o pacote mudou ou quando uma filial passou a usar uma estação nova, e grava os últimos 400 dias. É o histórico; os dias mais recentes ficam faltando até a próxima publicação do INMET.
+- **API com token** (`apitempo.inmet.gov.br`): os dias recentes, até ontem (o INMET entrega os últimos 90). Só roda com `INMET_TOKEN`.
 
-Sem `INMET_TOKEN`, a rotina fica desligada: nada sai para o INMET e ela aparece em `/plataforma/rotinas` como atrasada, sem execuções, até o token ser configurado. O clima vale por estação: a filial usa a estação operante mais próxima (até 3, a no máximo 150 km) e, em cada dia, a mais próxima que tem dado. `WEATHER_WORKER=off` desliga a rotina.
+1. Cada filial precisa da **localização** (latitude e longitude) no cadastro, a mesma do ponto pelo celular. Filial sem localização aparece no painel como "sem clima".
+2. Em `/plataforma/rotinas`, use **Executar agora** na rotina Clima das filiais para a primeira carga (leva cerca de um minuto por ano baixado).
+3. Para ter o clima até ontem, peça o token da API ao INMET, por e-mail, em `cadastro.act@inmet.gov.br` (informe nome, instituição e a finalidade). No serviço `api`, em **Ambiente**, inclua `INMET_TOKEN` com o token e implante a API. O token é segredo: fica só no EasyPanel.
+
+Sem `INMET_TOKEN`, a rotina roda só com os pacotes anuais. O clima vale por estação: a filial usa a estação operante mais próxima (até 3, a no máximo 150 km) e, em cada dia, a mais próxima que tem dado. O servidor da API precisa alcançar `portal.inmet.gov.br` e de espaço temporário em disco para o pacote, apagado ao fim da leitura. `WEATHER_WORKER=off` desliga a rotina.
 
 ## Ligar o cadastro da tela de entrada ("Cadastre-se")
 
