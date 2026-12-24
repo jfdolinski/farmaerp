@@ -33,6 +33,7 @@ CREATE POLICY stock_coverage_default_select ON stock_coverage_default FOR SELECT
   USING (economic_group_id = (SELECT app.current_user_group()));
 CREATE VIEW v_stock_coverage_default WITH (security_invoker = true) AS
   SELECT * FROM stock_coverage_default WHERE deleted_at IS NULL;
+GRANT SELECT ON stock_coverage_default, v_stock_coverage_default TO farmaerp_app;
 
 -- Os dias padrão do grupo; sem cadastro, os de sempre.
 CREATE FUNCTION app.stock_coverage_default(p_group_id uuid) RETURNS jsonb
