@@ -6,10 +6,11 @@ import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../../../error-notice";
 import { DAY_MODES, dayText, decimal, WEEK_FIELDS } from "../format";
 import type { ProductAbcSettingRow } from "../ui";
-import { fillStockCoverage, previewStockMinMax, saveMinMaxSettings, saveStockCoverage, saveStockMinMax, simulateStockMinMax } from "./actions";
+import { fillStockCoverage, previewStockMinMax, saveCoverageDefault, saveMinMaxSettings, saveStockCoverage, saveStockMinMax, simulateStockMinMax } from "./actions";
 import { type AverageInput, averageInputProblem } from "./average-logic";
 import {
   COVERAGE_FIELDS,
+  type CoverageDays,
   type CoverageDraft,
   type CoverageList,
   daysText,
@@ -326,7 +327,7 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
   const [scope, setScope] = useState<"group" | "branch">(list.canManageGroup ? "group" : "branch");
   // Só os campos que a pessoa alterou em cada linha; o resto vem do que está gravado.
   const [drafts, setDrafts] = useState<Record<string, Partial<CoverageDraft>>>({});
-  const [standard, setStandard] = useState<CoverageDraft>(() => draftOf(DEFAULT_COVERAGE));
+  const [standard, setStandard] = useState<CoverageDraft>(() => draftOf(list.standard ?? DEFAULT_COVERAGE));
   const [filter, setFilter] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -338,6 +339,8 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
   const rows = list.rules.filter((rule) => wanted === "" || rule.path.toLocaleLowerCase("pt-BR").includes(wanted));
   const shown = rows.slice(0, 200);
   const missing = list.rules.filter((rule) => rule.group === null).length;
+  const savedStandard = draftOf(list.standard ?? DEFAULT_COVERAGE);
+  const standardChanged = COVERAGE_FIELDS.some((field) => standard[field].trim() !== savedStandard[field]);
   const key = (categoryId: string) => `${scope}:${categoryId}`;
 
   const run = (work: () => ReturnType<typeof saveStockCoverage>, done: (filled?: number) => string, clear?: string) => {
@@ -370,15 +373,20 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
       () => (scope === "branch" ? `${path} voltou a usar os dias da rede em ${branchName}.` : `${path} ficou sem dias na rede.`),
       key(categoryId),
     );
-  const fill = () => {
+  const withStandard = (work: (days: CoverageDays) => ReturnType<typeof saveStockCoverage>, done: (filled?: number) => string) => {
     const parsed = parseCoverage(standard);
     if ("problem" in parsed) {
       setMessage(null);
       setProblem(`Padrão: ${parsed.problem}`);
       return;
     }
-    run(
-      () => fillStockCoverage(branchId, parsed.days),
+    run(() => work(parsed.days), done);
+  };
+  const saveStandard = () =>
+    withStandard((days) => saveCoverageDefault(branchId, days), () => "Padrão gravado: as próximas subcategorias já nascem com estes dias. As que já existem não mudaram.");
+  const fill = () => {
+    withStandard(
+      (days) => fillStockCoverage(branchId, days),
       (filled) => (filled === 1 ? "1 subcategoria preenchida com o padrão." : `${filled ?? 0} subcategorias preenchidas com o padrão.`),
     );
   };
@@ -414,6 +422,7 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
       {scope === "group" && list.canManageGroup && (
         <div className={base.stack}>
           <p className={base.hint}>
+            Toda subcategoria nova já é criada com o padrão abaixo.{" "}
             {missing === 0
               ? "Todas as subcategorias já têm dias na rede."
               : `${missing} ${missing === 1 ? "subcategoria ainda não tem" : "subcategorias ainda não têm"} dias na rede. Preencha todas de uma vez com o padrão abaixo.`}
@@ -431,7 +440,7 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
               </thead>
               <tbody>
                 <tr>
-                  <td>Dias para as subcategorias vazias</td>
+                  <td>Dias das subcategorias novas</td>
                   {COVERAGE_FIELDS.map((field, index) => (
                     <td key={field}>
                       <input
@@ -445,6 +454,9 @@ function CoverageEditor({ branchId, branchName, list, onChange }: EditorProps) {
                     </td>
                   ))}
                   <td>
+                    <button type="button" disabled={pending || !standardChanged} onClick={saveStandard}>
+                      Salvar padrão
+                    </button>{" "}
                     <button type="button" disabled={pending || missing === 0} onClick={fill}>
                       Preencher as vazias com o padrão
                     </button>

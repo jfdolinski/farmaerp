@@ -57,6 +57,10 @@ function cutData(body: Record<string, unknown>): Record<string, number> {
 
 /** Dias de cobertura das quatro curvas (mínimo e máximo). O banco confere os intervalos e a ordem. */
 const COVERAGE = ['aMin', 'aMax', 'bMin', 'bMax', 'cMin', 'cMax', 'dMin', 'dMax'] as const;
+/** Tipos de mudança da auditoria do estoque do produto. */
+const AUDIT_TYPES = ['curve', 'minimum', 'maximum', 'average', 'facing', 'financing', 'lock'];
+const AUDIT_PER_PAGE = 50;
+
 function coverageDays(raw: unknown): Record<string, number> {
   const body = asBody(raw);
   const data: Record<string, number> = {};
@@ -329,6 +333,23 @@ export class ProductAbcController {
     }));
   }
 
+  /** Tudo o que mudou no estoque do produto (curva, mínimo, máximo, média, faceamento e financiamento), por páginas. */
+  @Get('stock-audit/:productId')
+  stockAudit(@Param('productId') id: string, @Query('branch') branch?: string, @Query('type') type?: string, @Query('page') page?: string) {
+    const productId = requireUuid(id);
+    const branchId = branch === undefined || branch === '' ? null : requireUuid(branch);
+    if (type !== undefined && type !== '' && !AUDIT_TYPES.includes(type)) throw new AppError('FA005');
+    if (page !== undefined && !/^[1-9]\d{0,5}$/.test(page)) throw new AppError('FA005');
+    const offset = (Number(page ?? 1) - 1) * AUDIT_PER_PAGE;
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ r: Record<string, unknown> }>(
+        'SELECT app.product_stock_audit($1, $2, $3, $4, $5) AS r',
+        [productId, branchId, type || null, offset, AUDIT_PER_PAGE],
+      );
+      return { ...rows[0].r, perPage: AUDIT_PER_PAGE };
+    });
+  }
+
   /** Subcategorias com os dias de cobertura da rede e os da filial. */
   @Get('coverage/:branchId')
   coverage(@Param('branchId') branchId: string) {
@@ -349,6 +370,15 @@ export class ProductAbcController {
         filled: (await client.query<{ n: number }>('SELECT app.fill_stock_coverage_rules($1::jsonb) AS n', [days === null ? null : JSON.stringify(days)])).rows[0].n,
       }),
     );
+  }
+
+  /** Dias padrão da rede: os que toda subcategoria nova recebe. Não muda as que já existem. */
+  @Put('coverage-default')
+  @HttpCode(200)
+  async saveCoverageDefault(@RequestBody() rawBody: unknown) {
+    const days = coverageDays(asBody(rawBody).days);
+    await this.database.withContext((client) => client.query('SELECT app.set_stock_coverage_default($1::jsonb)', [JSON.stringify(days)]));
+    return { ok: true };
   }
 
   /** Dias de cobertura da subcategoria: da rede (sem filial) ou a exceção da filial. Sem dias, tira o cadastro. */

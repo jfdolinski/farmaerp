@@ -92,6 +92,12 @@ export async function saveStockCoverage(branchId: string, categoryId: string, sc
   return coverageList(branchId);
 }
 
+/** Grava os dias padrão da rede, que as subcategorias novas recebem. Não muda as que já existem. */
+export async function saveCoverageDefault(branchId: string, days: CoverageDays): Promise<CoverageResult> {
+  const result = await apiFetch("/admin/product-abc/coverage-default", { method: "PUT", body: { days } });
+  return result.ok ? coverageList(branchId) : averageFailure(result.error);
+}
+
 /** Dá os dias informados a toda subcategoria da rede que ainda não tem dias. Devolve a lista atualizada. */
 export async function fillStockCoverage(branchId: string, days: CoverageDays): Promise<CoverageResult> {
   const result = await apiFetch<{ filled: number }>("/admin/product-abc/coverage/fill", { method: "POST", body: { days } });

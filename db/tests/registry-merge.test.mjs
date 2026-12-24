@@ -87,6 +87,8 @@ describe('categorias', () => {
     const gonePainDrop = await category(gonePain, 'Gotas');
     const goneOnly = await category(gone, `Só no que sai ${tag()}`);
     const goneOnlySub = await category(goneOnly, 'Comprimidos');
+    // Dias próprios na subcategoria que sai: a criada na mescla fica com eles, não com o padrão.
+    await ownerPool.query('UPDATE stock_coverage_rule SET a_min_days = 3 WHERE category_id = $1 AND deleted_at IS NULL', [gonePainDrop]);
     const p1 = await product({ categoryId: gonePainTab });
     const p2 = await product({ categoryId: goneOnlySub });
     const p3 = await product({ categoryId: gonePainDrop });
@@ -107,6 +109,7 @@ describe('categorias', () => {
     // foram recriadas lá.
     expect((await row('product', p1)).category_id).toBe(keepPainTab);
     const drops = await row('product_category', (await row('product', p3)).category_id);
+    expect((await ownerPool.query('SELECT a_min_days FROM stock_coverage_rule WHERE category_id = $1 AND deleted_at IS NULL', [drops.id])).rows).toEqual([{ a_min_days: 3 }]);
     expect(drops).toMatchObject({ name: 'GOTAS', parent_id: keepPain, deleted_at: null });
     const moved = await row('product_category', (await row('product', p2)).category_id);
     expect(moved).toMatchObject({ name: 'COMPRIMIDOS', level: 3, deleted_at: null });

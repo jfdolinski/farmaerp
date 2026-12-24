@@ -34,6 +34,8 @@ import { ProductGallery, ProductImage } from "../images";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { MOVEMENT_LABELS } from "../../estoque/format";
 import { MovementList, type ProductMovements } from "./movements";
+import { StockAuditList, type StockAudit } from "./stock-audit";
+import { AUDIT_TYPES } from "../curva-abc/calculadora/stock-audit-logic";
 import { CatalogSearchButton } from "../catalog-search";
 import search from "../catalog-search.module.css";
 import { CatalogAudit, CatalogEvent } from "../catalog-audit";
@@ -255,7 +257,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   if (linkNow?.ok && linkNow.data.reason === "linked_now") redirect(path);
   const linkReason = linkNow?.ok ? catalogLinkReasonText(linkNow.data) : null;
   const movementBranch = typeof filial === "string" && /^[0-9a-f-]{36}$/i.test(filial) ? filial : "";
-  const movementType = typeof tipo === "string" && tipo in MOVEMENT_LABELS ? tipo : "";
+  const movementType = typeof tipo === "string" && Object.hasOwn(tab === "estoque" ? AUDIT_TYPES : MOVEMENT_LABELS, tipo) ? tipo : "";
   const movementPage = typeof pagina === "string" && /^[1-9]\d{0,5}$/.test(pagina) ? Number(pagina) : 1;
   const movementQuery = new URLSearchParams({ page: String(movementPage) });
   if (movementBranch) movementQuery.set("branch", movementBranch);
@@ -267,6 +269,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
           apiFetch<{ id: string; name: string }[]>("/admin/branches"),
         ])
       : [null, null];
+  const stockAudit =
+    tab === "estoque" ? await apiFetch<StockAudit>(`/admin/product-abc/stock-audit/${productPath}?${movementQuery.toString()}`, { timeoutMs: 30_000 }) : null;
   // Preços da concorrência: sempre na hora, no Catálogo (nada fica guardado).
   const competitors =
     tab === "concorrencia" && canSeeCompetitors
@@ -679,15 +683,6 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                         {row.branch_name}: <strong>{row.curve ? `curva ${row.curve}` : "sem curva"}</strong> (média de{" "}
                         {decimal(row.monthly_average)} por mês: {decimal(row.quantity, 3)} em {decimal(row.working_days, 1)} dias úteis,
                         calculado em {dateText(row.calculated_at)})
-                        {row.history.length > 1 && (
-                          <small>
-                            {" "}
-                            · mudanças:{" "}
-                            {row.history
-                              .map((entry) => `${dateText(entry.occurredAt)} ${entry.from ?? "sem curva"} → ${entry.to ?? "sem curva"}`)
-                              .join("; ")}
-                          </small>
-                        )}
                       </li>
                     ))}
                   </ul>
@@ -747,6 +742,20 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 </p>
               </section>
             )}
+
+            {stockAudit &&
+              (stockAudit.ok ? (
+                <StockAuditList
+                  data={stockAudit.data}
+                  page={movementPage}
+                  base={path}
+                  branches={stockLevels?.ok ? stockLevels.data.map((row) => ({ id: row.branch_id, name: row.branch_name })) : []}
+                  branch={movementBranch}
+                  type={movementType}
+                />
+              ) : (
+                <ErrorNotice error={stockAudit.error} />
+              ))}
           </>
         )}
 
