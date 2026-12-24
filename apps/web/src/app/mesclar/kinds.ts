@@ -7,6 +7,7 @@ export const MERGE_KINDS = [
   { value: "pricing", label: "Grupos de preço" },
   { value: "price_family", label: "Famílias de preço" },
   { value: "commission", label: "Grupos de comissão" },
+  { value: "purchase", label: "Grupos de compra" },
   { value: "customer_group", label: "Grupos de clientes" },
 ] as const;
 

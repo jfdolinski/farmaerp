@@ -1450,6 +1450,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe números inteiros de 0 a 9.999.999, até 500 produtos por vez.',
     retryable: false,
   ),
+  'FA413': ErrorCatalogEntry(
+    code: 'FA413',
+    message: 'Escolha o responsável pelo grupo de compra.',
+    action: 'Selecione um usuário ativo da rede e salve de novo.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

@@ -37,6 +37,7 @@ const SORTS = [
   'price_family',
   'pricing_group',
   'commission_group',
+  'purchase_group',
   'kind',
   'unit',
   'fraction',

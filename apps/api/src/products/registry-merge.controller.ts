@@ -4,7 +4,7 @@ import { asBody } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
-const KINDS = ['department', 'category', 'subcategory', 'commission', 'pricing', 'price_family', 'customer_group', 'manufacturer'];
+const KINDS = ['department', 'category', 'subcategory', 'commission', 'pricing', 'price_family', 'purchase', 'customer_group', 'manufacturer'];
 
 /** Tipo, quem fica e quem sai. As regras (mesmo tipo, mesmo grupo) ficam no banco (FA300). */
 function choice(rawBody: unknown): [string, string, string[]] {

@@ -414,6 +414,21 @@ describe('produtos contra o banco real', () => {
       expect(codeOf(blocked)).toBe('FA105');
     });
 
+    it('grupo de compra: exige o responsável e vai para o produto', async () => {
+      const structure = async () => (await call('get', '/admin/product-structure').expect(200)).body as { groups: Json[]; people: Json[]; responsibles: Json[] };
+      const [person] = (await structure()).people;
+      expect(Object.keys(person).sort()).toEqual(['id', 'name']);
+      expect(codeOf(await call('post', '/admin/product-groups').send({ kind: 'purchase', name: name() }).expect(422))).toBe('FA413');
+      const group = (await call('post', '/admin/product-groups').send({ kind: 'purchase', name: name(), responsibleUserId: person.id }).expect(201)).body as { id: string };
+      expect((await structure()).responsibles).toContainEqual({ groupId: group.id, userId: person.id, name: person.name, active: true });
+      const newName = name();
+      await call('patch', `/admin/product-groups/${group.id}`).send({ name: newName, responsibleUserId: person.id }).expect(200);
+      expect(codeOf(await call('patch', `/admin/product-groups/${group.id}`).send({ name: newName, responsibleUserId: null }).expect(422))).toBe('FA413');
+      expect((await structure()).groups).toContainEqual({ id: group.id, kind: 'purchase', name: newName.toUpperCase() });
+      await newProduct({ purchaseGroupId: group.id });
+      expect(codeOf(await call('post', `/admin/product-groups/${group.id}/delete`).expect(409))).toBe('FA105');
+    });
+
     it('canal: cria, renomeia e exclui', async () => {
       const channel = (await call('post', '/admin/sales-channels').send({ name: name() }).expect(201)).body as { id: string };
       await call('patch', `/admin/sales-channels/${channel.id}`).send({ name: name() }).expect(200);

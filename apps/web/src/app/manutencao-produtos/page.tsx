@@ -66,6 +66,7 @@ async function SheetData({ user }: { user: CurrentUser }) {
     priceFamilyId: groupsOf("price_family"),
     pricingGroupId: groupsOf("pricing"),
     commissionGroupId: groupsOf("commission"),
+    purchaseGroupId: groupsOf("purchase"),
     kind: PRODUCT_KINDS.map(({ value, label }) => ({ value, label })),
     // A célula mostra a sigla, como no cadastro; o nome da unidade também é aceito.
     unit: units.map((unit) => ({ value: unit.code, label: unit.code, aliases: [unit.name] })),

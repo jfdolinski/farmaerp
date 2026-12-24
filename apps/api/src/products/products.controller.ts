@@ -146,6 +146,8 @@ const productData = (body: Body) => ({
   commissionGroupId: optionalUuid(body, 'commissionGroupId'),
   pricingGroupId: optionalUuid(body, 'pricingGroupId'),
   priceFamilyId: optionalUuid(body, 'priceFamilyId'),
+  // Só quando veio: quem não conhece o campo não apaga o grupo de compra.
+  ...(body.purchaseGroupId === undefined ? {} : { purchaseGroupId: optionalUuid(body, 'purchaseGroupId') }),
   usesPmc: optionalBoolean(body, 'usesPmc'),
   onlineSaleBlocked: optionalBoolean(body, 'onlineSaleBlocked'),
   fractionQuantity: optionalFraction(body, 'fractionQuantity'),
@@ -233,7 +235,7 @@ export class ProductsController {
     return this.database.withContext(async (client) => {
       const { rows } = await client.query(
         `SELECT p.id, p.code, p.display_name, p.catalog_product_id, p.own_manufacturer, p.category_id,
-                p.commission_group_id, p.pricing_group_id, p.price_family_id, p.uses_pmc,
+                p.commission_group_id, p.pricing_group_id, p.price_family_id, p.purchase_group_id, p.uses_pmc,
                 p.online_sale_blocked, p.fraction_quantity, p.unit, p.kind,
                 app.product_kind_locked(p.id) AS kind_locked,
                 cp.name AS catalog_name, cp.active_ingredient, m.name AS catalog_manufacturer,
@@ -736,6 +738,10 @@ export class ProductsController {
       const groups = await client.query(
         'SELECT id, kind, name FROM v_product_group ORDER BY kind, name',
       );
+      // Os responsáveis dos grupos de compra e quem pode ser escolhido (vazio para quem não cadastra).
+      const purchase = await client.query<{ r: { responsibles: unknown[]; people: unknown[] } }>(
+        'SELECT app.purchase_group_people() AS r',
+      );
       const channels = await client.query(
         'SELECT id, name FROM v_sales_channel ORDER BY name',
       );
@@ -746,6 +752,7 @@ export class ProductsController {
         groups: groups.rows,
         channels: channels.rows,
         units: units.rows,
+        ...purchase.rows[0].r,
       };
     });
   }
@@ -776,6 +783,12 @@ export class ProductsController {
   @Post('product-groups')
   createGroup(@RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
+    if (body.kind === 'purchase') {
+      return this.create('SELECT app.save_purchase_group(NULL, $1, $2) AS id', [
+        requireText(body, 'name', 100),
+        optionalUuid(body, 'responsibleUserId'),
+      ]);
+    }
     return this.create('SELECT app.create_product_group($1, $2) AS id', [
       requireText(body, 'kind', 20),
       requireText(body, 'name', 100),
@@ -784,9 +797,18 @@ export class ProductsController {
 
   @Patch('product-groups/:id')
   renameGroup(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    // Grupo de compra: o nome e o responsável vão juntos.
+    if (body.responsibleUserId !== undefined) {
+      return this.call('SELECT app.save_purchase_group($1, $2, $3)', [
+        requireUuid(id),
+        requireText(body, 'name', 100),
+        optionalUuid(body, 'responsibleUserId'),
+      ]);
+    }
     return this.call('SELECT app.rename_product_group($1, $2)', [
       requireUuid(id),
-      requireText(asBody(rawBody), 'name', 100),
+      requireText(body, 'name', 100),
     ]);
   }
 

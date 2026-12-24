@@ -31,7 +31,7 @@ export interface BranchOption extends Option {
 }
 
 /** As caixas de filtro, na ordem da tela (a filial é à parte: não reduz as outras). */
-export const PICKS = ["curves", "departments", "categoryGroups", "categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
+export const PICKS = ["curves", "purchaseGroups", "departments", "categoryGroups", "categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
 export type PickField = (typeof PICKS)[number];
 
 /** A subcategoria, com a categoria e o departamento dela. */
@@ -48,10 +48,19 @@ export const CURVES: Option[] = [
 ];
 
 /**
- * [produtos, subcategoria, fabricante, comissão, precificação, família, [fornecedores], [curvas]]: posições nas
- * listas. Cada curva é a posição da filial × 4 + a posição da letra; filial que não aparece está sem curva.
+ * [produtos, subcategoria, fabricante, comissão, precificação, família, [fornecedores], [curvas], grupo de compra]:
+ * posições nas listas. Cada curva é a posição da filial × 4 + a posição da letra; filial que não aparece está sem curva.
  */
-export type Combo = [number, number | null, number | null, number | null, number | null, number | null, number[], number[]];
+export type Combo = [number, number | null, number | null, number | null, number | null, number | null, number[], number[], number | null];
+
+/** O grupo de compra, com o usuário responsável por ele. */
+export interface PurchaseGroupOption extends Option {
+  responsible: string;
+  responsibleActive: boolean;
+}
+
+/** O responsável como a tela mostra; avisa quando o usuário foi desativado. */
+export const responsibleText = (group: PurchaseGroupOption) => `${group.responsible}${group.responsibleActive ? "" : " (inativo)"}`;
 
 export interface SuggestionOptions {
   branches: BranchOption[];
@@ -60,6 +69,7 @@ export interface SuggestionOptions {
   commissionGroups: Option[];
   pricingGroups: Option[];
   priceFamilies: Option[];
+  purchaseGroups: PurchaseGroupOption[];
   suppliers: Option[];
   combos: Combo[];
 }
@@ -117,12 +127,12 @@ export function buildFacets(options: SuggestionOptions, branches: string[]): Fac
   const departments = uniq(options.categories.flatMap((row) => (row.departmentId ? [{ id: row.departmentId, name: row.departmentName ?? "" }] : [])));
   const categoryGroups = uniq(options.categories.flatMap((row) => (row.groupId ? [{ id: row.groupId, name: row.groupName ?? "", path: row.departmentName }] : [])));
   const at = (list: Option[], position: number | null) => (position === null || !list[position] ? [] : [list[position].id]);
-  const rows = options.combos.map(([products, category, manufacturer, commission, pricing, family, suppliers, curves]): Facet => {
+  const rows = options.combos.map(([products, category, manufacturer, commission, pricing, family, suppliers, curves, purchase]): Facet => {
     const sub = category === null ? undefined : options.categories[category];
     return {
       products,
       ids: {
-        curves: curvesOf(curves), departments: sub?.departmentId ? [sub.departmentId] : [], categoryGroups: sub?.groupId ? [sub.groupId] : [], categories: sub ? [sub.id] : [],
+        curves: curvesOf(curves), purchaseGroups: at(options.purchaseGroups, purchase), departments: sub?.departmentId ? [sub.departmentId] : [], categoryGroups: sub?.groupId ? [sub.groupId] : [], categories: sub ? [sub.id] : [],
         manufacturers: at(options.manufacturers, manufacturer), commissionGroups: at(options.commissionGroups, commission),
         pricingGroups: at(options.pricingGroups, pricing), priceFamilies: at(options.priceFamilies, family),
         suppliers: suppliers.flatMap((position) => at(options.suppliers, position)),
@@ -131,7 +141,7 @@ export function buildFacets(options: SuggestionOptions, branches: string[]): Fac
   });
   return {
     options: {
-      curves: CURVES, departments, categoryGroups, categories: options.categories, manufacturers: options.manufacturers, commissionGroups: options.commissionGroups,
+      curves: CURVES, purchaseGroups: options.purchaseGroups.map((row) => ({ ...row, path: `Responsável: ${responsibleText(row)}` })), departments, categoryGroups, categories: options.categories, manufacturers: options.manufacturers, commissionGroups: options.commissionGroups,
       pricingGroups: options.pricingGroups, priceFamilies: options.priceFamilies, suppliers: options.suppliers,
     },
     rows,
@@ -256,6 +266,7 @@ export interface SuggestionLine {
   barcode: string | null;
   /** Subcategoria; o departamento e a categoria saem dela. */
   categoryId: string | null;
+  purchaseGroupId: string | null;
   manufacturer: string | null;
   curve: string | null;
   stock: number;

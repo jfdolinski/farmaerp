@@ -38,6 +38,7 @@ const productBody = (form: FormData) => ({
   commissionGroupId: optional(form, "commissionGroupId"),
   pricingGroupId: optional(form, "pricingGroupId"),
   priceFamilyId: optional(form, "priceFamilyId"),
+  purchaseGroupId: optional(form, "purchaseGroupId"),
   usesPmc: checked(form, "usesPmc"),
   onlineSaleBlocked: checked(form, "onlineSaleBlocked"),
   fractionQuantity: fraction(form, "fractionQuantity"),
@@ -237,6 +238,9 @@ const ENTITY_PATHS: Record<string, string> = {
   channel: "sales-channels",
 };
 
+/** O responsável, só nos grupos de compra. */
+const responsible = (form: FormData) => (form.has("responsibleUserId") ? { responsibleUserId: optional(form, "responsibleUserId") } : {});
+
 const entityPath = (form: FormData) => ENTITY_PATHS[text(form, "entity")];
 
 export async function createEntry(
@@ -251,6 +255,7 @@ export async function createEntry(
       name: text(form, "name"),
       parentId: optional(form, "parentId"),
       kind: optional(form, "kind"),
+      ...responsible(form),
     },
   });
   if (!result.ok) return handleFailure(result.error, "/produtos/estrutura");
@@ -270,7 +275,7 @@ export async function changeEntry(
       ? await apiFetch(`/admin/${path}/${id}/delete`, { method: "POST" })
       : await apiFetch(`/admin/${path}/${id}`, {
           method: "PATCH",
-          body: { name: text(form, "name") },
+          body: { name: text(form, "name"), ...responsible(form) },
         });
   if (!result.ok) return handleFailure(result.error, "/produtos/estrutura");
   refresh();

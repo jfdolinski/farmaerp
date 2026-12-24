@@ -16,6 +16,7 @@ export interface SheetRow {
   price_family_id: string | null;
   pricing_group_id: string | null;
   commission_group_id: string | null;
+  purchase_group_id: string | null;
   kind: string;
   kind_locked: boolean;
   unit: string;
@@ -45,6 +46,7 @@ export type Field =
   | "priceFamilyId"
   | "pricingGroupId"
   | "commissionGroupId"
+  | "purchaseGroupId"
   | "kind"
   | "unit"
   | "fractionQuantity"
@@ -107,6 +109,7 @@ export const COLUMNS: Column[] = [
   { id: "priceFamily", label: "Família de preço", width: 170, field: "priceFamilyId", type: "list", sort: "price_family" },
   { id: "pricingGroup", label: "Grupo de precificação", width: 170, field: "pricingGroupId", type: "list", sort: "pricing_group" },
   { id: "commissionGroup", label: "Grupo de comissão", width: 170, field: "commissionGroupId", type: "list", sort: "commission_group" },
+  { id: "purchaseGroup", label: "Grupo de compra", width: 170, field: "purchaseGroupId", type: "list", sort: "purchase_group" },
   { id: "kind", label: "Tipo", width: 160, field: "kind", type: "list", required: true, sort: "kind" },
   { id: "unit", label: "Unidade", width: 90, field: "unit", type: "list", required: true, sort: "unit" },
   { id: "fraction", label: "Fracionamento", width: 112, field: "fractionQuantity", type: "quantity", required: true, numeric: true, sort: "fraction" },
@@ -133,6 +136,7 @@ const BASE: Record<Field, (row: SheetRow) => Value> = {
   priceFamilyId: (row) => row.price_family_id,
   pricingGroupId: (row) => row.pricing_group_id,
   commissionGroupId: (row) => row.commission_group_id,
+  purchaseGroupId: (row) => row.purchase_group_id,
   kind: (row) => row.kind,
   unit: (row) => row.unit,
   fractionQuantity: (row) => row.fraction_quantity,
