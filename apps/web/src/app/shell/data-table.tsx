@@ -3,6 +3,10 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import styles from "./data-table.module.css";
 import {
+  alignColumn,
+  alignOf,
+  COLUMN_ALIGNS,
+  type ColumnAlign,
   defaultPrefs,
   moveColumn,
   onScrollbar,
@@ -92,9 +96,27 @@ function PencilIcon() {
   );
 }
 
+const ALIGN_LABELS: Record<ColumnAlign, string> = { left: "à esquerda", center: "centralizado", right: "à direita" };
+/** Início de cada linha do desenho: três linhas de tamanhos diferentes, encostadas no lado escolhido. */
+const ALIGN_LINES: Record<ColumnAlign, [number, number][]> = {
+  left: [[3, 14], [3, 8], [3, 11]],
+  center: [[3, 14], [6, 8], [4.5, 11]],
+  right: [[3, 14], [9, 8], [6, 11]],
+};
+
+function AlignIcon({ align }: { align: ColumnAlign }) {
+  return (
+    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+      {ALIGN_LINES[align].map(([x, width], index) => (
+        <rect key={index} x={x} y={4 + index * 5} width={width} height="2" rx="1" fill="currentColor" />
+      ))}
+    </svg>
+  );
+}
+
 /**
  * Tabela das listas da retaguarda: uma pesquisa para todas as colunas, ordem pelo título, páginas
- * (10 por padrão) e o editor de colunas (lápis) para ordenar e ocultar. O que a pessoa escolhe fica
+ * (10 por padrão) e o editor de colunas (lápis) para ordenar, ocultar e alinhar. O que a pessoa escolhe fica
  * guardado no navegador, por pessoa ([storageKey] já deve trazer quem é).
  */
 export function DataTable<Row>({
@@ -111,6 +133,8 @@ export function DataTable<Row>({
   itemLabel = ["item", "itens"],
   selection,
   rowTone,
+  activeRow,
+  onRowFocus,
 }: {
   rows: Row[];
   columns: DataTableColumn<Row>[];
@@ -126,8 +150,12 @@ export function DataTable<Row>({
   emptyText?: string;
   itemLabel?: [string, string];
   selection?: DataTableSelection<Row>;
-  /** Cor da linha inteira ("warning" para o que pede atenção). */
-  rowTone?: (row: Row) => "warning" | undefined;
+  /** Cor da linha inteira ("warning" para o que pede atenção; "up" e "down" para preço que sobe e que baixa). */
+  rowTone?: (row: Row) => "warning" | "up" | "down" | undefined;
+  /** Linha em foco (a chave dela): fica marcada na lateral. */
+  activeRow?: string;
+  /** Clicou na linha ou entrou num campo dela. */
+  onRowFocus?: (row: Row) => void;
 }) {
   const [stored, store] = useStoredValue(storageKey);
   const prefs = useMemo(() => parsePrefs(stored, columns), [stored, columns]);
@@ -238,7 +266,7 @@ export function DataTable<Row>({
             ref={pencilRef}
             className={styles.pencil}
             aria-label="Editar colunas"
-            title="Editar colunas: ordenar e ocultar"
+            title="Editar colunas: ordenar, ocultar e alinhar"
             aria-expanded={editing}
             aria-controls={editorId}
             onClick={() => setEditing(!editing)}
@@ -261,7 +289,7 @@ export function DataTable<Row>({
         >
           <div className={styles.editorHead}>
             <strong>Colunas</strong>
-            <span>Marque as que aparecem; arraste ou use as setas para mudar a ordem.</span>
+            <span>Marque as que aparecem, escolha o lado do texto e arraste ou use as setas para mudar a ordem.</span>
           </div>
           <ol className={styles.columnList}>
             {prefs.order.map((id, index) => {
@@ -291,6 +319,20 @@ export function DataTable<Row>({
                     <input type="checkbox" checked={shownColumn} onChange={() => savePrefs(toggleColumn(prefs, id))} />
                     {labelOf(id)}
                   </label>
+                  <span className={styles.aligns} role="group" aria-label={`Alinhamento de ${labelOf(id)}`}>
+                    {COLUMN_ALIGNS.map((align) => (
+                      <button
+                        key={align}
+                        type="button"
+                        aria-label={`${labelOf(id)} ${ALIGN_LABELS[align]}`}
+                        title={`Texto ${ALIGN_LABELS[align]}`}
+                        aria-pressed={alignOf(prefs, id) === align}
+                        onClick={() => savePrefs(alignColumn(prefs, id, align))}
+                      >
+                        <AlignIcon align={align} />
+                      </button>
+                    ))}
+                  </span>
                   <button
                     type="button"
                     aria-label={`Subir ${labelOf(id)}`}
@@ -351,7 +393,7 @@ export function DataTable<Row>({
                 </th>
               )}
               {visible.map((column) => (
-                <th key={column.id} data-num={column.numeric ? "" : undefined} aria-sort={sort.id === column.id ? (sort.desc ? "descending" : "ascending") : undefined}>
+                <th key={column.id} data-num={column.numeric ? "" : undefined} data-align={prefs.align[column.id]} aria-sort={sort.id === column.id ? (sort.desc ? "descending" : "ascending") : undefined}>
                   <button type="button" className={styles.sort} aria-pressed={sort.id === column.id} onClick={() => toggleSort(column.id)}>
                     {column.label}
                     {sort.id === column.id ? (sort.desc ? " ▼" : " ▲") : ""}
@@ -372,7 +414,16 @@ export function DataTable<Row>({
                 className={onRowClick ? styles.row : undefined}
                 data-tone={rowTone?.(row)}
                 data-selected={selection?.selected.has(rowKey(row)) ? "" : undefined}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                data-active={activeRow !== undefined && activeRow === rowKey(row) ? "" : undefined}
+                onFocus={onRowFocus ? () => onRowFocus(row) : undefined}
+                onClick={
+                  onRowClick || onRowFocus
+                    ? () => {
+                        onRowFocus?.(row);
+                        onRowClick?.(row);
+                      }
+                    : undefined
+                }
               >
                 {selection && (
                   <td className={styles.selectCell}>
@@ -388,7 +439,7 @@ export function DataTable<Row>({
                   </td>
                 )}
                 {visible.map((column) => (
-                  <td key={column.id} data-num={column.numeric ? "" : undefined}>
+                  <td key={column.id} data-num={column.numeric ? "" : undefined} data-align={prefs.align[column.id]}>
                     {column.render ? column.render(row) : column.text(row)}
                   </td>
                 ))}

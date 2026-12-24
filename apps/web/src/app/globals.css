@@ -140,8 +140,16 @@ table {
  * botões). As telas com estilo próprio repetem o text-align; aqui ficam os elementos dentro da célula.
  * Listas, textos recebidos e formulários abertos dentro da linha continuam à esquerda, para ler melhor.
  */
+/*
+ * A primeira linha de cada célula fica na mesma altura em toda a linha da tabela: a informação a mais
+ * (texto pequeno, aviso, botão) desce sem tirar o campo do lugar. Só imagem fica no meio.
+ */
 :where(th, td) {
   text-align: center;
+  vertical-align: baseline;
+}
+
+:where(td):has(> img, > a > img, > canvas) {
   vertical-align: middle;
 }
 

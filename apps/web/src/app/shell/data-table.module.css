@@ -66,7 +66,7 @@
   /* Título e rodapé fixos; só a lista rola, dentro do painel. */
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px;
-  width: min(360px, 100%);
+  width: min(440px, 100%);
   max-height: min(60vh, 520px);
   overflow: hidden;
   padding: 14px;
@@ -111,7 +111,7 @@
 
 .columnItem {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
@@ -129,6 +129,34 @@
 .columnItem button {
   padding: 2px 8px;
   font-size: 0.8125rem;
+}
+
+.aligns {
+  display: inline-flex;
+}
+
+.columnItem .aligns button {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px 6px;
+  border-radius: 0;
+}
+
+.columnItem .aligns button:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.columnItem .aligns button:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.columnItem .aligns button + button {
+  border-left: 0;
+}
+
+.columnItem .aligns button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--surface);
 }
 
 .grip {
@@ -174,6 +202,25 @@
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   text-align: center;
+}
+
+/* Lado escolhido no editor de colunas: o texto, os campos e o que fica lado a lado na célula. */
+.table [data-align="left"],
+.table td[data-align="left"] :is(input, select) {
+  text-align: left;
+}
+
+.table [data-align="right"],
+.table td[data-align="right"] :is(input, select) {
+  text-align: right;
+}
+
+.table td[data-align="left"] :is(div, form, span, p, fieldset, label) {
+  justify-content: flex-start;
+}
+
+.table td[data-align="right"] :is(div, form, span, p, fieldset, label) {
+  justify-content: flex-end;
 }
 
 .table tbody tr:last-child td {
@@ -234,6 +281,20 @@
 /* Linha que pede atenção (título vencido) e linha marcada. */
 .table tbody tr[data-tone="warning"] td {
   background: var(--danger-bg);
+}
+
+/* Preço novo acima (vermelho) ou abaixo (azul) do de hoje. */
+.table tbody tr[data-tone="up"] td {
+  background: var(--danger-bg);
+}
+
+.table tbody tr[data-tone="down"] td {
+  background: var(--info-bg);
+}
+
+/* Linha em foco: a faixa na lateral, sem mudar a cor da linha. */
+.table tbody tr[data-active] td:first-child {
+  box-shadow: inset 3px 0 0 var(--brand);
 }
 
 .table tbody tr[data-selected] td {

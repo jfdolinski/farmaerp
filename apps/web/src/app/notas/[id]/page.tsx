@@ -587,7 +587,7 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
         {tab === "confirmacao" && confirmation && <OperationConfirmationSection invoiceId={invoice.id} confirmation={confirmation} />}
         {tab === "pagar" && payable && <PayableSection invoiceId={invoice.id} payable={payable} checkedIn={checkedIn} />}
         {tab === "pagar" && !payableResult.ok && <ErrorNotice error={payableResult.error} />}
-        {tab === "precos" && prices && <PricesSection invoiceId={invoice.id} update={prices} competitors={competitors} />}
+        {tab === "precos" && prices && <PricesSection invoiceId={invoice.id} update={prices} competitors={competitors} userId={user.userId} />}
         {tab === "precos" && !pricesResult.ok && <ErrorNotice error={pricesResult.error} />}
         {tab === "auditoria" && <AuditSection audit={invoice.audit} />}
       </Tabs>

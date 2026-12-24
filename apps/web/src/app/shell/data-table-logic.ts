@@ -15,6 +15,10 @@ export interface TableColumn<Row> {
   hidden?: boolean;
 }
 
+/** Alinhamento do texto da coluna; o padrão é centralizado. */
+export type ColumnAlign = "left" | "center" | "right";
+export const COLUMN_ALIGNS: readonly ColumnAlign[] = ["left", "center", "right"];
+
 /** Preferências guardadas no navegador, por pessoa e por tabela. */
 export interface TablePrefs {
   /** Notas por página; 0 = todas. */
@@ -23,6 +27,8 @@ export interface TablePrefs {
   order: string[];
   /** Colunas que a pessoa ocultou. */
   hidden: string[];
+  /** Colunas que a pessoa alinhou à esquerda ou à direita. */
+  align: Record<string, ColumnAlign>;
 }
 
 /** Opções de quantidade por página; 0 = todas. */
@@ -37,7 +43,7 @@ const bare = (value: string) => value.replace(/[.\-/]/g, "");
 
 /** Preferências padrão das colunas: a ordem da tela e as que começam ocultas. */
 export function defaultPrefs<Row>(columns: TableColumn<Row>[]): TablePrefs {
-  return { pageSize: DEFAULT_PAGE_SIZE, order: columns.map((c) => c.id), hidden: columns.filter((c) => c.hidden).map((c) => c.id) };
+  return { pageSize: DEFAULT_PAGE_SIZE, order: columns.map((c) => c.id), hidden: columns.filter((c) => c.hidden).map((c) => c.id), align: {} };
 }
 
 /**
@@ -67,7 +73,13 @@ export function parsePrefs<Row>(raw: string | null, columns: TableColumn<Row>[])
   const hidden = savedHidden
     ? [...savedHidden, ...base.hidden.filter((id) => !known.has(id) && !savedHidden.includes(id))]
     : base.hidden;
-  return keepOneVisible({ pageSize, order, hidden });
+  const savedAlign = typeof record.align === "object" && record.align !== null ? (record.align as Record<string, unknown>) : {};
+  const align: Record<string, ColumnAlign> = {};
+  for (const id of base.order) {
+    const value = savedAlign[id];
+    if (value === "left" || value === "right") align[id] = value;
+  }
+  return keepOneVisible({ pageSize, order, hidden, align });
 }
 
 /** Pelo menos uma coluna fica à vista. */
@@ -88,6 +100,16 @@ export function toggleColumn(prefs: TablePrefs, id: string): TablePrefs {
   const visible = prefs.order.filter((o) => !prefs.hidden.includes(o));
   if (visible.length <= 1) return prefs;
   return { ...prefs, hidden: [...prefs.hidden, id] };
+}
+
+export const alignOf = (prefs: TablePrefs, id: string): ColumnAlign => prefs.align[id] ?? "center";
+
+/** Alinha o texto da coluna; centralizado é o padrão e não fica guardado. */
+export function alignColumn(prefs: TablePrefs, id: string, value: ColumnAlign): TablePrefs {
+  const align = { ...prefs.align };
+  if (value === "center") delete align[id];
+  else align[id] = value;
+  return { ...prefs, align };
 }
 
 /** Leva a coluna para a posição de outra (arrastar) ou um passo para cima/baixo (setas). */

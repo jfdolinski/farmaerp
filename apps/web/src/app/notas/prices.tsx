@@ -6,6 +6,7 @@ import { ErrorNotice } from "../error-notice";
 import { CompetitorResult, CompetitorTable } from "../produtos/competitor-prices";
 import { marginFromMarkup, markupFromMargin, markupFromPrice, priceFromMarkup } from "../produtos/markup";
 import { UsesPmcToggle } from "../produtos/uses-pmc";
+import { DataTable, type DataTableColumn } from "../shell/data-table";
 import { type DecimalPlaces, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
 import styles from "../terminais/page.module.css";
 import { dateTimeText, dayText, moneyText, percentText } from "./format";
@@ -119,9 +120,9 @@ const priceFor = (cost: number, margin: number) => Math.round((cost / (1 - margi
 const marginFor = (cost: number, price: number) => Math.round((1 - cost / price) * 10000) / 100;
 
 /** Cor da linha, marcada ou não: vermelha quando o preço novo sobe sobre o da rede hoje, azul quando baixa. */
-function rowTone(current: number | null, next: number | null): React.CSSProperties | undefined {
+function rowTone(current: number | null, next: number | null): "up" | "down" | undefined {
   if (current === null || next === null || next === current) return undefined;
-  return next < current ? { background: "var(--info-bg)" } : { background: "var(--danger-bg)" };
+  return next < current ? "down" : "up";
 }
 
 /** Variação do preço novo sobre o da rede hoje, em %; vazia sem preço hoje. */
@@ -196,6 +197,8 @@ type DecisionProps = {
   canApply: boolean;
   today: string;
   back: string;
+  /** As colunas escolhidas ficam guardadas no navegador por pessoa. */
+  userId: string;
   competitors?: ApiResult<CompetitorResult> | null;
   showInvoice?: boolean;
 };
@@ -238,6 +241,7 @@ function DecisionTable({
   canApply,
   today,
   back,
+  userId,
   competitors = null,
   showInvoice = false,
 }: DecisionProps) {
@@ -273,6 +277,8 @@ function DecisionTable({
   );
   const [closing, setClosing] = useState<Record<string, boolean>>({});
   const [scheduleFor, setScheduleFor] = useState("");
+  // Produto em foco (clicado ou com o cursor num campo dele): é o da tabela da concorrência.
+  const [focused, setFocused] = useState<string | null>(null);
 
   const changePrice = (item: PriceItem, value: string) => {
     const key = keyOf(item);
@@ -340,168 +346,234 @@ function DecisionTable({
     return next.toISOString().slice(0, 10);
   })();
 
+  const nextOf = (item: PriceItem) => parseNumber(prices[keyOf(item)] ?? "");
+  const current = open.find((item) => keyOf(item) === focused) ?? open[0];
+  const summaryOf = (item: PriceItem) => {
+    const entry = competitors?.ok ? competitors.data.items.find((found) => found.product_id === item.product_id) : undefined;
+    return entry?.city ?? entry?.all ?? null;
+  };
+  const money = (value: number | null, empty = "—") => (value === null ? empty : moneyText(value));
+  // A ordem pelo título usa o que veio da nota, não o que está sendo digitado: a linha não foge do cursor.
+  const columns: DataTableColumn<PriceItem>[] = [
+    {
+      id: "product",
+      label: "Produto",
+      text: (item) => [item.product_code, item.product_name, item.xml_name, item.barcode, item.supplier_code].filter(Boolean).join(" "),
+      sort: (item) => item.product_name,
+      render: (item) => (
+        <div style={{ minWidth: "18rem", maxWidth: "26rem", marginInline: "auto", whiteSpace: "normal" }}>
+          {item.product_code} · {item.product_name}
+          <small>No XML: {item.xml_name}</small>
+          <small>
+            Código de barras {item.barcode ?? "—"} · no fornecedor {item.supplier_code} · fracionamento {fractionText(item.fraction)}
+          </small>
+          {item.decision?.status === "failed" && (
+            <small className={styles.warning}>O agendamento não foi aplicado: {item.decision.message}</small>
+          )}
+        </div>
+      ),
+    },
+    ...(showInvoice
+      ? [
+          {
+            id: "invoice",
+            label: "Nota",
+            text: (item: PriceItem) => `${item.invoice_number}/${item.invoice_series} ${item.supplier_name} ${item.branch_name}`,
+            sort: (item: PriceItem) => item.invoice_number ?? 0,
+            render: (item: PriceItem) => (
+              <>
+                <a href={`/notas/${item.invoice_id}?aba=precos`}>
+                  {item.invoice_number}/{item.invoice_series}
+                </a>
+                <small>
+                  {item.supplier_name} · {item.branch_name}
+                </small>
+              </>
+            ),
+          },
+        ]
+      : []),
+    { id: "previous_cost", label: "Custo antes", numeric: true, text: (item) => costText(item.previous_cost), sort: (item) => item.previous_cost ?? 0 },
+    { id: "entry_cost", label: "Custo da entrada", numeric: true, text: (item) => costText(item.entry_cost), sort: (item) => item.entry_cost },
+    {
+      id: "margin",
+      label: "Margem (%)",
+      numeric: true,
+      text: (item) => margins[keyOf(item)] ?? "",
+      sort: (item) => item.margin_percent ?? 0,
+      render: (item) => (
+        <>
+          <input
+            inputMode="decimal"
+            size={6}
+            style={{ width: "5rem" }}
+            value={margins[keyOf(item)] ?? ""}
+            disabled={!canApply}
+            aria-label={`Margem de ${item.product_name}`}
+            onChange={(e) => changeMargin(item, e.target.value)}
+            onBlur={() => formatField(setMargins, margins, item, PERCENT)}
+          />
+          {item.margin_source && <small>{MARGIN_SOURCE[item.margin_source]}</small>}
+        </>
+      ),
+    },
+    {
+      id: "markup",
+      label: "Markup (%)",
+      numeric: true,
+      text: (item) => markups[keyOf(item)] ?? "",
+      sort: (item) => item.margin_percent ?? 0,
+      render: (item) => (
+        <input
+          inputMode="decimal"
+          size={6}
+          style={{ width: "5rem" }}
+          value={markups[keyOf(item)] ?? ""}
+          disabled={!canApply}
+          aria-label={`Markup de ${item.product_name}`}
+          onChange={(e) => changeMarkup(item, e.target.value)}
+          onBlur={() => formatField(setMarkups, markups, item, PERCENT)}
+        />
+      ),
+    },
+    {
+      id: "network_price",
+      label: "Preço da rede hoje",
+      numeric: true,
+      text: (item) => money(item.network_price, "sem preço"),
+      sort: (item) => item.network_price ?? 0,
+    },
+    {
+      id: "new_price",
+      label: "Preço novo da rede",
+      numeric: true,
+      text: (item) => prices[keyOf(item)] ?? "",
+      sort: (item) => item.suggested_price ?? item.network_price ?? 0,
+      render: (item) => {
+        const next = nextOf(item);
+        return (
+          <>
+            <input
+              inputMode="decimal"
+              size={9}
+              style={{ width: "6.5rem" }}
+              value={prices[keyOf(item)] ?? ""}
+              disabled={!canApply}
+              aria-label={`Preço novo de ${item.product_name}`}
+              onChange={(e) => changePrice(item, e.target.value)}
+              onBlur={() => formatField(setPrices, prices, item, MONEY)}
+            />{" "}
+            <button
+              type="button"
+              title="Manter o preço da rede de hoje"
+              aria-label={`Manter o preço da rede de hoje de ${item.product_name}`}
+              disabled={!canApply || item.network_price === null}
+              onClick={() => item.network_price !== null && changePrice(item, fieldText(item.network_price))}
+            >
+              Manter
+            </button>
+            {item.suggested_price === null && <small>Sem margem para sugerir</small>}
+            {item.pmc !== null && next !== null && next > item.pmc && (
+              <small className={styles.warning}>{item.uses_pmc ? "Acima do PMC: com Respeita PMC, não vai gravar" : "Acima do PMC"}</small>
+            )}
+          </>
+        );
+      },
+    },
+    {
+      id: "change",
+      label: "Variação",
+      numeric: true,
+      text: (item) => {
+        const change = variation(item.network_price, nextOf(item));
+        return change === null ? "" : percentText(change);
+      },
+      sort: (item) => variation(item.network_price, item.suggested_price ?? item.network_price) ?? 0,
+    },
+    {
+      id: "promotions",
+      label: "Promoção na entrada",
+      text: (item) => item.promotions.map((promotion) => `${promotion.name} ${promotionText(promotion)}`).join(" ") || "—",
+      sort: (item) => item.promotions[0]?.name ?? "",
+      render: (item) =>
+        item.promotions.length === 0
+          ? "—"
+          : item.promotions.map((promotion) => (
+              <div key={promotion.id}>
+                {promotion.name}
+                <small>
+                  {promotionText(promotion)}, {untilText(promotion.valid_to)}
+                  {promotion.branch_only ? " (só nesta filial)" : ""}
+                </small>
+              </div>
+            )),
+    },
+    { id: "factory_price", label: "Preço fábrica", numeric: true, text: (item) => money(item.factory_price), sort: (item) => item.factory_price ?? 0 },
+    { id: "pmc", label: "PMC", numeric: true, text: (item) => money(item.pmc), sort: (item) => item.pmc ?? 0 },
+    {
+      id: "uses_pmc",
+      label: "Respeita PMC",
+      text: () => "",
+      sort: (item) => (item.uses_pmc ? 0 : 1),
+      render: (item) => <UsesPmcToggle productId={item.product_id} initial={item.uses_pmc} disabled={!canApply} back={back} label="Respeita" compact />,
+    },
+    ...(competitors
+      ? [
+          {
+            id: "competitors",
+            label: "Concorrência",
+            text: (item: PriceItem) => (summaryOf(item) ? "" : "Sem preços"),
+            sort: (item: PriceItem) => summaryOf(item)?.min ?? 0,
+            render: (item: PriceItem) => (competitors.ok ? <CompetitorCell result={competitors.data} productId={item.product_id} /> : "—"),
+          },
+        ]
+      : []),
+    {
+      id: "family",
+      label: "Família de preço",
+      text: (item) => item.family?.name ?? "—",
+      sort: (item) => item.family?.name ?? "",
+      render: (item) =>
+        item.family ? (
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={families[keyOf(item)] ?? false}
+              disabled={!canApply}
+              onChange={(e) => setFamilies({ ...families, [keyOf(item)]: e.target.checked })}
+            />
+            {item.family.name} ({item.family.products.length})
+          </label>
+        ) : (
+          "—"
+        ),
+    },
+  ];
+
   return (
     <div className={styles.stack}>
       {open.length > 0 && (
         <form action={action} onKeyDown={blockEnter} className={styles.stack}>
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="choices" value={JSON.stringify(choices)} />
-          <div className={styles.tableWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Marcar</th>
-                  <th>Produto</th>
-                  {showInvoice && <th>Nota</th>}
-                  <th>Custo antes</th>
-                  <th>Custo da entrada</th>
-                  <th>Margem (%)</th>
-                  <th>Markup (%)</th>
-                  <th>Preço da rede hoje</th>
-                  <th>Preço novo da rede</th>
-                  <th>Variação</th>
-                  <th>Promoção na entrada</th>
-                  <th>Preço fábrica</th>
-                  <th>PMC</th>
-                  {competitors && <th>Concorrência</th>}
-                  <th>Família de preço</th>
-                </tr>
-              </thead>
-              <tbody>
-                {open.map((item) => {
-                  const key = keyOf(item);
-                  const next = parseNumber(prices[key] ?? "");
-                  const change = variation(item.network_price, next);
-                  return (
-                    <tr key={key} style={rowTone(item.network_price, next)}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={chosen[key] ?? false}
-                          disabled={!canApply}
-                          aria-label={`Marcar ${item.product_name}`}
-                          onChange={(e) => setChosen({ ...chosen, [key]: e.target.checked })}
-                        />
-                      </td>
-                      <td>
-                        {item.product_code} · {item.product_name}
-                        <small>No XML: {item.xml_name}</small>
-                        <small>
-                          Código de barras {item.barcode ?? "—"} · no fornecedor {item.supplier_code} · fracionamento{" "}
-                          {fractionText(item.fraction)}
-                        </small>
-                        {item.decision?.status === "failed" && (
-                          <small className={styles.warning}>O agendamento não foi aplicado: {item.decision.message}</small>
-                        )}
-                      </td>
-                      {showInvoice && (
-                        <td>
-                          <a href={`/notas/${item.invoice_id}?aba=precos`}>
-                            {item.invoice_number}/{item.invoice_series}
-                          </a>
-                          <small>
-                            {item.supplier_name} · {item.branch_name}
-                          </small>
-                        </td>
-                      )}
-                      <td>{costText(item.previous_cost)}</td>
-                      <td>{costText(item.entry_cost)}</td>
-                      <td>
-                        <input
-                          inputMode="decimal"
-                          size={6}
-                          style={{ width: "5rem" }}
-                          value={margins[key] ?? ""}
-                          disabled={!canApply}
-                          aria-label={`Margem de ${item.product_name}`}
-                          onChange={(e) => changeMargin(item, e.target.value)}
-                          onBlur={() => formatField(setMargins, margins, item, PERCENT)}
-                        />
-                        {item.margin_source && <small>{MARGIN_SOURCE[item.margin_source]}</small>}
-                      </td>
-                      <td>
-                        <input
-                          inputMode="decimal"
-                          size={6}
-                          style={{ width: "5rem" }}
-                          value={markups[key] ?? ""}
-                          disabled={!canApply}
-                          aria-label={`Markup de ${item.product_name}`}
-                          onChange={(e) => changeMarkup(item, e.target.value)}
-                          onBlur={() => formatField(setMarkups, markups, item, PERCENT)}
-                        />
-                      </td>
-                      <td>{item.network_price === null ? "sem preço" : moneyText(item.network_price)}</td>
-                      <td>
-                        <input
-                          inputMode="decimal"
-                          size={9}
-                          style={{ width: "6.5rem" }}
-                          value={prices[key] ?? ""}
-                          disabled={!canApply}
-                          aria-label={`Preço novo de ${item.product_name}`}
-                          onChange={(e) => changePrice(item, e.target.value)}
-                          onBlur={() => formatField(setPrices, prices, item, MONEY)}
-                        />{" "}
-                        <button
-                          type="button"
-                          title="Manter o preço da rede de hoje"
-                          aria-label={`Manter o preço da rede de hoje de ${item.product_name}`}
-                          disabled={!canApply || item.network_price === null}
-                          onClick={() => item.network_price !== null && changePrice(item, fieldText(item.network_price))}
-                        >
-                          Manter
-                        </button>
-                        {item.suggested_price === null && <small>Sem margem para sugerir</small>}
-                        {item.pmc !== null && next !== null && next > item.pmc && (
-                          <small className={styles.warning}>
-                            {item.uses_pmc ? "Acima do PMC: com Respeita PMC, não vai gravar" : "Acima do PMC"}
-                          </small>
-                        )}
-                      </td>
-                      <td style={{ whiteSpace: "nowrap" }}>{change === null ? "" : percentText(change)}</td>
-                      <td>
-                        {item.promotions.length === 0
-                          ? "—"
-                          : item.promotions.map((promotion) => (
-                              <div key={promotion.id}>
-                                {promotion.name}
-                                <small>
-                                  {promotionText(promotion)}, {untilText(promotion.valid_to)}
-                                  {promotion.branch_only ? " (só nesta filial)" : ""}
-                                </small>
-                              </div>
-                            ))}
-                      </td>
-                      <td>{item.factory_price === null ? "—" : moneyText(item.factory_price)}</td>
-                      <td>
-                        {item.pmc === null ? "—" : moneyText(item.pmc)}
-                        <UsesPmcToggle productId={item.product_id} initial={item.uses_pmc} disabled={!canApply} back={back} compact />
-                      </td>
-                      {competitors && (
-                        <td>{competitors.ok ? <CompetitorCell result={competitors.data} productId={item.product_id} /> : "—"}</td>
-                      )}
-                      <td>
-                        {item.family ? (
-                          <label className={styles.check}>
-                            <input
-                              type="checkbox"
-                              checked={families[key] ?? false}
-                              disabled={!canApply}
-                              onChange={(e) => setFamilies({ ...families, [key]: e.target.checked })}
-                            />
-                            {item.family.name} ({item.family.products.length})
-                          </label>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={open}
+            columns={columns}
+            storageKey={`suri.tabela.precos-da-entrada.${userId}`}
+            rowKey={keyOf}
+            defaultSort={{ id: "", desc: false }}
+            itemLabel={["produto", "produtos"]}
+            emptyText="Nenhum produto."
+            selection={{
+              selected: new Set(picked.map(keyOf)),
+              onChange: (next) => setChosen(Object.fromEntries([...next].map((key) => [key, true]))),
+              canSelect: () => canApply,
+              label: (item) => item.product_name,
+            }}
+            rowTone={(item) => rowTone(item.network_price, nextOf(item))}
+            activeRow={competitors && current ? keyOf(current) : undefined}
+            onRowFocus={competitors ? (item) => setFocused(keyOf(item)) : undefined}
+          />
 
           {competitors && (
             <>
@@ -509,19 +581,22 @@ function DecisionTable({
               {competitors.ok ? (
                 <>
                   <p className={styles.hint}>
-                    Vendas da concorrência guardadas no Catálogo, consultadas agora. As da cidade da filial desta nota vêm primeiro.
+                    Do produto em foco na tabela de cima: clique na linha ou num campo para trocar. Vendas guardadas no Catálogo, consultadas
+                    agora; as da cidade da filial desta nota vêm primeiro.
                   </p>
-                  {open.map((item) => (
-                    <details key={keyOf(item)}>
-                      <summary>
-                        {item.product_code} · {item.product_name}
-                      </summary>
+                  {current && (
+                    <>
+                      <p aria-live="polite">
+                        <strong>
+                          {current.product_code} · {current.product_name}
+                        </strong>
+                      </p>
                       <CompetitorTable
-                        item={competitors.data.items.find((entry) => entry.product_id === item.product_id)}
+                        item={competitors.data.items.find((entry) => entry.product_id === current.product_id)}
                         city={competitors.data.city}
                       />
-                    </details>
-                  ))}
+                    </>
+                  )}
                 </>
               ) : (
                 <ErrorNotice error={competitors.error} />
@@ -718,10 +793,12 @@ function DecisionTable({
 export function PricesSection({
   invoiceId,
   update,
+  userId,
   competitors = null,
 }: {
   invoiceId: string;
   update: PriceUpdate;
+  userId: string;
   /** Preços da concorrência (do Catálogo, na hora); null quando o usuário não vê. */
   competitors?: ApiResult<CompetitorResult> | null;
 }) {
@@ -771,6 +848,7 @@ export function PricesSection({
             canApply={update.can_apply}
             today={update.today}
             back={`/notas/${invoiceId}?aba=precos`}
+            userId={userId}
             competitors={competitors}
           />
         </>
