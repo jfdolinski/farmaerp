@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  filterKey, filterProblem, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, NO_ADJUSTMENTS, packText, quantityOf, quantityProblem,
-  requestTags, requestText, searchOptions, selectShown, suggestionCsv, suggestionSteps, supplierOf,
+  applyPick, buildFacets, filterKey, filterProblem, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, NO_ADJUSTMENTS, packText, quantityOf, quantityProblem,
+  requestFilters, requestTags, requestText, searchOptions, selectShown, suggestionCsv, suggestionSteps, supplierOf, visibleOptions,
 } from "./logic.ts";
 
 const one = { id: "s1", name: "Distribuidora Um", code: "UM-1", pack: 10, packs: 2, suggested: 20 };
@@ -39,10 +39,65 @@ test("o que impede de ver a lista, e quando ela ainda vale", () => {
   assert.equal(filterProblem({ ...filters, branches: [] }, branches), "Marque pelo menos uma filial.");
   assert.match(filterProblem({ ...filters, basis: "sales", branches: ["b1", "b2"] }, branches), /vendas de Norte/);
   assert.equal(filterProblem({ ...filters, branches: ["b1", "b2"] }, branches), null);
-  assert.match(filterProblem({ ...filters, from: "2026-12-24" }, branches), /maior que a final/);
-  assert.match(filterProblem({ ...filters, to: "" }, branches), /duas datas/);
+  const sales = { ...filters, basis: "sales" };
+  assert.match(filterProblem({ ...sales, from: "2026-12-24" }, branches), /maior que a final/);
+  assert.match(filterProblem({ ...sales, to: "" }, branches), /duas datas/);
+  assert.notEqual(filterKey(sales), filterKey({ ...sales, from: "2026-12-01" }));
+  // Fora da base das vendas as datas nem aparecem: não travam nem mudam a lista.
+  assert.equal(filterProblem({ ...filters, to: "" }, branches), null);
+  assert.equal(filterKey(filters), filterKey({ ...filters, from: "2026-12-01" }));
   assert.equal(filterKey({ ...filters, suppliers: ["x", "y"] }), filterKey({ ...filters, suppliers: ["y", "x"], q: " " }));
   assert.notEqual(filterKey(filters), filterKey({ ...filters, suppliers: ["x"] }));
+});
+
+const sub = (id, name, groupId, groupName, departmentId, departmentName) => ({ id, name, path: `${departmentName} › ${groupName}`, groupId, groupName, departmentId, departmentName });
+const facetOptions = {
+  branches,
+  categories: [sub("dor", "Analgésicos", "g1", "Dor", "med", "Medicamentos"), sub("febre", "Antitérmicos", "g1", "Dor", "med", "Medicamentos"), sub("cabelo", "Xampu", "g2", "Cabelos", "perf", "Perfumaria")],
+  manufacturers: [{ id: "ache", name: "Aché" }, { id: "loreal", name: "L'Oréal" }],
+  commissionGroups: [{ id: "c1", name: "Comissão" }], pricingGroups: [], priceFamilies: [],
+  suppliers: [{ id: "s1", name: "Um" }, { id: "s2", name: "Dois" }],
+  combos: [[5, 0, 0, 0, null, null, [0, 1]], [3, 1, 0, null, null, null, []], [2, 2, 1, null, null, null, [1]], [4, null, null, null, null, null, []]],
+};
+
+test("caixas: uma reduz as outras ao que existe junto", () => {
+  const facets = buildFacets(facetOptions);
+  const filters = initialFilters(branches, "b1", "2026-12-23");
+  const show = (marked) => visibleOptions(facets, { ...filters, ...marked });
+  const ids = (rows) => rows.map((row) => `${row.id}:${row.products}`);
+  assert.equal(show({}).products, 14);
+  assert.deepEqual(ids(show({}).options.departments), ["med:8", "perf:2"]);
+  assert.deepEqual(ids(show({}).options.categoryGroups), ["g2:2", "g1:8"]);
+  const medicines = show({ departments: ["med"] });
+  assert.equal(medicines.products, 8);
+  // A própria caixa continua com todos os departamentos; as outras, só com o que tem no marcado.
+  assert.deepEqual(ids(medicines.options.departments), ["med:8", "perf:2"]);
+  assert.deepEqual(ids(medicines.options.categories), ["dor:5", "febre:3"]);
+  assert.deepEqual(ids(medicines.options.manufacturers), ["ache:8"]);
+  assert.deepEqual(ids(medicines.options.suppliers), ["s1:5", "s2:5"]);
+  assert.deepEqual(ids(show({ departments: ["med"], suppliers: ["s2"] }).options.categories), ["dor:5"]);
+  // Marcado que deixou de existir junto fica à vista, com zero, para poder desmarcar.
+  assert.deepEqual(ids(show({ categoryGroups: ["g2"], commissionGroups: ["c1"] }).options.manufacturers), []);
+  assert.deepEqual(ids(show({ categoryGroups: ["g2"], commissionGroups: ["c1"] }).options.commissionGroups), ["c1:0"]);
+});
+
+test("caixas: trocar o departamento desmarca o que era do outro", () => {
+  const facets = buildFacets(facetOptions);
+  const filters = { ...initialFilters(branches, "b1", "2026-12-23"), departments: ["med"], categories: ["dor"], manufacturers: ["ache"], suppliers: ["s1", "s2"] };
+  const moved = applyPick(facets, filters, "departments", ["perf"]);
+  assert.deepEqual([moved.departments, moved.categories, moved.manufacturers, moved.suppliers], [["perf"], [], [], ["s2"]]);
+  assert.deepEqual(applyPick(facets, filters, "departments", []).categories, ["dor"]);
+});
+
+test("pedido para a API: departamento e categoria viram subcategorias, e as datas só valem nas vendas", () => {
+  const filters = { ...initialFilters(branches, "b1", "2026-12-23"), from: "2026-12-23" };
+  const sent = requestFilters({ ...filters, departments: ["med"] }, facetOptions, "2026-12-23");
+  assert.deepEqual(sent.categories, ["dor", "febre"]);
+  assert.equal("departments" in sent || "categoryGroups" in sent, false);
+  assert.deepEqual([sent.from, sent.to], ["2026-11-24", "2026-12-23"]);
+  assert.deepEqual(requestFilters({ ...filters, categoryGroups: ["g1"], categories: ["febre"] }, facetOptions, "2026-12-23").categories, ["febre"]);
+  assert.deepEqual(requestFilters(filters, facetOptions, "2026-12-23").categories, []);
+  assert.equal(requestFilters({ ...filters, basis: "sales" }, facetOptions, "2026-12-23").from, "2026-12-23");
 });
 
 test("quantidade: a digitada quando serve; senão a sugerida do fornecedor escolhido", () => {

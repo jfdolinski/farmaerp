@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
+import { DataTable, type DataTableColumn } from "../shell/data-table";
+import { dateColumn, numberColumn, textColumn } from "../shell/data-table-columns";
 import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
 import shell from "../shell/shell.module.css";
 import base from "../terminais/page.module.css";
@@ -11,9 +13,9 @@ import table from "../produtos/curva-abc/calculadora/calculator.module.css";
 import { loadSuggestion, saveSupplierOrders } from "./actions";
 import { BasisPick, PickBox } from "./boxes";
 import {
-  type Adjustments, BASES, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
-  money, NO_ADJUSTMENTS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestTags, requestText, type Suggestion,
-  suggestionCsv, type SuggestionLine, type SuggestionOptions, suggestionSteps, type SupplierGroup, supplierOf,
+  type Adjustments, applyPick, BASES, buildFacets, type CategoryOption, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
+  money, NO_ADJUSTMENTS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestFilters, requestTags, requestText, type Suggestion,
+  suggestionCsv, type SuggestionLine, type SuggestionOptions, suggestionSteps, type SupplierGroup, supplierOf, visibleOptions,
 } from "./logic";
 import styles from "./suggestion.module.css";
 
@@ -25,7 +27,7 @@ interface Saved {
 }
 
 const TITLES: Record<PickField, string> = {
-  categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
+  departments: "Departamento", categoryGroups: "Categoria", categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
   pricingGroups: "Grupo de precificação", priceFamilies: "Grupo de preço (família)", suppliers: "Fornecedor",
 };
 
@@ -47,7 +49,7 @@ function download(name: string | undefined, content: string) {
  * A sugestão em três abas: Filtros, Produtos e Pedidos. As abas são da própria tela (não do endereço)
  * porque a lista carregada e as quantidades digitadas valem para as três.
  */
-export function PurchaseSuggestion({ options, branchId, today }: { options: SuggestionOptions; branchId?: string; today: string }) {
+export function PurchaseSuggestion({ options, branchId, today, userId }: { options: SuggestionOptions; branchId?: string; today: string; userId: string }) {
   const [tab, setTab] = useState<Tab>("filtros");
   const [filters, setFilters] = useState<Filters>(() => initialFilters(options.branches, branchId, today));
   const [loaded, setLoaded] = useState<{ filters: Filters; key: string; data: Suggestion } | null>(null);
@@ -58,7 +60,10 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
   const [error, setError] = useState<ApiError>();
   const [loading, start] = useTransition();
 
-  const problem = filterProblem(filters, options.branches);
+  const facets = useMemo(() => buildFacets(options), [options]);
+  const shown = useMemo(() => visibleOptions(facets, filters), [facets, filters]);
+  const picked = PICKS.some((pick) => filters[pick].length > 0);
+  const problem = filterProblem(filters, options.branches) ?? (picked && shown.products === 0 ? "Nenhum produto tem tudo o que está marcado nas caixas." : null);
   const changed = hasAdjustments(adjustments, ordered);
   const fresh = loaded !== null && loaded.key === filterKey(filters);
 
@@ -72,7 +77,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
   const load = (target: Tab) =>
     start(async () => {
       setAsking(null);
-      const result = await loadSuggestion(filters);
+      const result = await loadSuggestion(requestFilters(filters, options, today));
       if (!result.ok) {
         setError(result.error);
         setTab("filtros");
@@ -112,7 +117,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
     { id: "produtos", label: "Produtos", count: fresh ? loaded.data.products : undefined },
     { id: "pedidos", label: "Pedidos", count: fresh ? orders : undefined },
   ];
-  const filtered = PICKS.some((pick) => filters[pick].length > 0) || filters.q !== "";
+  const filtered = picked || filters.q !== "";
 
   return (
     <div className={shell.tabs} data-tabs="">
@@ -142,14 +147,18 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
           <h2>Base da compra</h2>
           <BasisPick value={filters.basis} onChange={(basis) => set({ basis })} />
           <div className={base.inline}>
-            <label>
-              Vendas de
-              <input type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => set({ from: event.target.value })} />
-            </label>
-            <label>
-              até
-              <input type="date" value={filters.to} min={filters.from || undefined} max={today} onChange={(event) => set({ to: event.target.value })} />
-            </label>
+            {filters.basis === "sales" && (
+              <>
+                <label>
+                  Vendas de
+                  <input type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => set({ from: event.target.value })} />
+                </label>
+                <label>
+                  até
+                  <input type="date" value={filters.to} min={filters.from || undefined} max={today} onChange={(event) => set({ to: event.target.value })} />
+                </label>
+              </>
+            )}
             <label className={styles.search}>
               Buscar produto
               <input
@@ -165,7 +174,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
             </label>
           </div>
           <p className={base.hint}>
-            O período aparece na coluna Vendido e só muda a quantidade na base Vendas no período. As encomendas de clientes somam em qualquer base.
+            {filters.basis !== "sales" && "A coluna Vendido mostra os últimos 30 dias. "}As encomendas de clientes somam em qualquer base.
           </p>
         </section>
         <div className={styles.boxes}>
@@ -174,15 +183,19 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
             <PickBox
               key={pick}
               title={TITLES[pick]}
-              options={options[pick]}
+              options={shown.options[pick]}
               picked={filters[pick]}
-              onChange={(picked) => set({ [pick]: picked })}
+              onChange={(marked) => {
+                setAsking(null);
+                setFilters((previous) => applyPick(facets, previous, pick, marked));
+              }}
               empty={pick === "suppliers" ? "Nenhum produto tem código de fornecedor cadastrado." : undefined}
             />
           ))}
         </div>
         <p className={base.hint}>
-          Nada marcado em uma caixa não filtra por ela. Fornecedor traz só os produtos com o código dele cadastrado.
+          Nada marcado em uma caixa não filtra por ela. O que você marca em uma caixa reduz as outras ao que existe junto. Fornecedor traz só os
+          produtos com o código dele cadastrado.
         </p>
         <ErrorNotice error={error} />
         <div className={styles.foot}>
@@ -209,7 +222,7 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
                 {loading ? "Buscando os produtos..." : "Ver produtos"}
               </button>
               {filtered && (
-                <button type="button" onClick={() => set({ q: "", categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [] })}>
+                <button type="button" onClick={() => set({ q: "", departments: [], categoryGroups: [], categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [] })}>
                   Limpar filtros
                 </button>
               )}
@@ -228,6 +241,8 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
           <Products
             key={`${loaded.key}:${loaded.data.total}`}
             data={loaded.data}
+            categories={options.categories}
+            userId={userId}
             groups={groups}
             adjustments={adjustments}
             ordered={ordered}
@@ -292,6 +307,8 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
 
 interface ProductsProps {
   data: Suggestion;
+  categories: CategoryOption[];
+  userId: string;
   groups: SupplierGroup[];
   adjustments: Adjustments;
   ordered: Record<string, true>;
@@ -300,13 +317,17 @@ interface ProductsProps {
   onOrders: () => void;
 }
 
-function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onOrders }: ProductsProps) {
+function Products({ data, categories, userId, groups, adjustments, ordered, onAdjust, onFilters, onOrders }: ProductsProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [onlyAsked, setOnlyAsked] = useState(false);
 
   const asked = (line: SuggestionLine) => line.customerOrders > 0 || line.notes > 0;
   const flagged = data.lines.filter(asked).length;
-  const kept = data.lines.filter((line) => !adjustments.removed[lineKey(line)] && (!onlyAsked || asked(line)));
+  const kept = useMemo(
+    () => data.lines.filter((line) => !adjustments.removed[lineKey(line)] && (!onlyAsked || line.customerOrders > 0 || line.notes > 0)),
+    [data.lines, adjustments.removed, onlyAsked],
+  );
+  const columns = useMemo(() => productColumns(categories, adjustments, ordered, setSelected, onAdjust), [categories, adjustments, ordered, onAdjust]);
   const removed = data.lines.filter((line) => adjustments.removed[lineKey(line)]);
   const chosen = data.lines.find((line) => lineKey(line) === selected) ?? null;
   const buying = groups.reduce((sum, group) => sum + group.lines.length, 0);
@@ -377,49 +398,16 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
 
       {chosen && <Steps line={chosen} data={data} adjustments={adjustments} onClose={() => setSelected(null)} />}
 
-      <section className={base.card}>
-        <div className={base.tableWrap}>
-          <table>
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Produto</th>
-                <th>Filial</th>
-                <th>Curva</th>
-                <th>Vendido</th>
-                <th>Estoque</th>
-                <th>A caminho</th>
-                <th>Mínimo</th>
-                <th>Máximo</th>
-                <th>Sugerido</th>
-                <th>Comprar (un)</th>
-                <th>Fornecedor</th>
-                <th>Último custo</th>
-                <th>Total</th>
-                <th>Sobra em outra filial</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {kept.map((line) => {
-                const key = lineKey(line);
-                return (
-                  <ProductRow
-                    key={key}
-                    line={line}
-                    typed={adjustments.quantities[key]}
-                    supplierId={adjustments.suppliers[key]}
-                    selected={key === selected}
-                    done={ordered[key] === true}
-                    onSelect={setSelected}
-                    onAdjust={onAdjust}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <DataTable
+        rows={kept}
+        columns={columns}
+        storageKey={`suri.tabela.sugestao-de-compra.${userId}`}
+        rowKey={lineKey}
+        defaultSort={{ id: "product", desc: false }}
+        resetKey={String(onlyAsked)}
+        itemLabel={["linha", "linhas"]}
+        emptyText="Todos os produtos foram tirados da lista."
+      />
 
       {removed.length > 0 && (
         <section className={base.card}>
@@ -440,118 +428,162 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
   );
 }
 
-interface RowProps {
-  line: SuggestionLine;
-  typed: string | undefined;
-  /** Fornecedor trocado na tela; vazio quando vale o que veio. */
-  supplierId: string | undefined;
-  selected: boolean;
-  done: boolean;
-  onSelect: (key: string) => void;
-  onAdjust: ProductsProps["onAdjust"];
-}
+const tagText = (line: SuggestionLine, tag: string) => (tag === "Encomenda" ? `Encomenda: ${number(line.requested)} un` : tag);
 
-/** Uma linha da lista. São até 1.000: só redesenha a que mudou, senão digitar fica lento. */
-const ProductRow = memo(function ProductRow({ line, typed, supplierId, selected, done, onSelect, onAdjust }: RowProps) {
-  const key = lineKey(line);
-  const own: Adjustments = {
-    quantities: typed === undefined ? {} : { [key]: typed }, suppliers: supplierId === undefined ? {} : { [key]: supplierId }, removed: {},
-  };
-  const quantity = quantityOf(line, own);
-  const pack = packOf(line, own);
-  const problem = quantityProblem(typed);
-  const supplier = supplierOf(line, own);
-  const sum = lineTotal(line, quantity);
-  const setQuantity = (value: string) => onAdjust((previous) => ({ ...previous, quantities: { ...previous.quantities, [key]: value } }));
-  const setSupplier = (value: string) => onAdjust((previous) => ({ ...previous, suppliers: { ...previous.suppliers, [key]: value } }));
-  return (
-    <tr className={selected ? table.selected : done ? styles.done : undefined}>
-      <td>{line.code}</td>
-      <td className={styles.product}>
-        <button type="button" className={table.pick} aria-pressed={selected} onClick={() => onSelect(key)}>
-          {line.name}
-        </button>
-        {requestTags(line).map((tag) => (
-          <span
-            key={tag}
-            style={{ marginLeft: 6 }}
-            className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : table.status}
-            title={line.requests.map((request) => requestText(request)).join("; ")}
-          >
-            {tag === "Encomenda" ? `Encomenda: ${number(line.requested)} un` : tag}
-          </span>
-        ))}
-        {problem && (
-          <small className={base.warning} role="alert">
-            {problem}
-          </small>
-        )}
-      </td>
-      <td>{line.branchName}</td>
-      <td>{line.curve ?? "—"}</td>
-      <td className={table.number}>{line.sold === null ? "—" : number(line.sold)}</td>
-      <td className={table.number}>{number(line.stock)}</td>
-      <td className={table.number}>
-        {line.incoming === 0 ? "—" : number(line.incoming)}
-        {line.drafted > 0 && <small>{number(line.drafted)} em rascunho</small>}
-      </td>
-      <td className={table.number}>
-        {number(line.minimum)}
-        {line.locked && " (travado)"}
-      </td>
-      <td className={table.number}>{number(line.maximum)}</td>
-      <td className={styles.suggested}>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
-      <td className={table.quantity}>
-        {done ? (
-          number(quantity)
-        ) : (
-          <input
-            aria-label={`Quantidade a comprar de ${line.name} para ${line.branchName}`}
-            inputMode="decimal"
-            maxLength={11}
-            placeholder={number(pack.suggested)}
-            value={typed ?? ""}
-            onChange={(event) => setQuantity(event.target.value)}
-            onBlur={() => {
-              const text = formatDecimalText(typed ?? "", QUANTITY);
-              if (text !== (typed ?? "")) setQuantity(text);
-            }}
+/** Todas as colunas da lista. O que a pessoa ajustou entra na conta, na ordem e na pesquisa. */
+function productColumns(
+  categories: CategoryOption[], adjustments: Adjustments, ordered: Record<string, true>,
+  onSelect: (key: string) => void, onAdjust: ProductsProps["onAdjust"],
+): DataTableColumn<SuggestionLine>[] {
+  const known = new Map(categories.map((row) => [row.id, row]));
+  const category = (line: SuggestionLine) => (line.categoryId === null ? undefined : known.get(line.categoryId));
+  const surplus = (line: SuggestionLine) => line.surplus.reduce((sum, row) => sum + row.quantity, 0);
+  return [
+    numberColumn("code", "Código", (line) => line.code, String),
+    {
+      ...textColumn<SuggestionLine>("product", "Produto", (line) => [line.name, ...requestTags(line).map((tag) => tagText(line, tag))].join(" ")),
+      render: (line) => (
+        <>
+          <button type="button" className={table.pick} onClick={() => onSelect(lineKey(line))}>
+            {line.name}
+          </button>
+          {requestTags(line).map((tag) => (
+            <span
+              key={tag}
+              style={{ marginLeft: 6 }}
+              className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : table.status}
+              title={line.requests.map((request) => requestText(request)).join("; ")}
+            >
+              {tagText(line, tag)}
+            </span>
+          ))}
+        </>
+      ),
+    },
+    textColumn("branch", "Filial", (line) => line.branchName),
+    textColumn("curve", "Curva", (line) => line.curve),
+    numberColumn("sold", "Vendido", (line) => line.sold, number),
+    numberColumn("stock", "Estoque", (line) => line.stock, number),
+    numberColumn("incoming", "A caminho", (line) => line.incoming, number),
+    numberColumn("minimum", "Mínimo", (line) => line.minimum, number),
+    numberColumn("maximum", "Máximo", (line) => line.maximum, number),
+    {
+      id: "suggested", label: "Sugerido", numeric: true,
+      text: (line) => {
+        const { suggested, pack } = packOf(line, adjustments);
+        return suggested === 0 ? "0" : packText(suggested, pack);
+      },
+      sort: (line) => packOf(line, adjustments).suggested,
+    },
+    {
+      ...numberColumn<SuggestionLine>("quantity", "Comprar (un)", (line) => quantityOf(line, adjustments), number),
+      render: (line) => {
+        const key = lineKey(line);
+        const typed = adjustments.quantities[key] ?? "";
+        if (ordered[key]) return number(quantityOf(line, adjustments));
+        return (
+          <QuantityInput
+            // Desfazer os ajustes ou trocar o valor por fora recomeça o campo.
+            key={typed}
+            label={`Quantidade a comprar de ${line.name} para ${line.branchName}`}
+            typed={typed}
+            suggested={packOf(line, adjustments).suggested}
+            onChange={(value) => onAdjust((previous) => ({ ...previous, quantities: { ...previous.quantities, [key]: value } }))}
           />
-        )}
-      </td>
-      <td className={styles.supplier}>
-        {done || line.suppliers.length === 0 || (line.suppliers.length === 1 && supplier) ? (
-          (supplier?.name ?? "Sem fornecedor")
-        ) : (
-          <select
-            aria-label={`Fornecedor de ${line.name} para ${line.branchName}`}
-            value={supplier?.id ?? ""}
-            onChange={(event) => setSupplier(event.target.value)}
-          >
-            {line.supplierId === null && <option value="">Sem fornecedor</option>}
-            {line.suppliers.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </td>
-      <td className={table.number}>{line.lastCost === null ? "—" : money(line.lastCost)}</td>
-      <td className={table.number}>{sum === null || quantity === 0 ? "—" : money(sum)}</td>
-      <td>{line.surplus.length === 0 ? "—" : line.surplus.map((row) => `${row.branchName}: ${number(row.quantity)}`).join("; ")}</td>
-      <td>
-        {done ? (
+        );
+      },
+    },
+    {
+      ...textColumn<SuggestionLine>("supplier", "Fornecedor", (line) => supplierOf(line, adjustments)?.name ?? "Sem fornecedor"),
+      render: (line) => {
+        const key = lineKey(line);
+        const supplier = supplierOf(line, adjustments);
+        if (ordered[key] || line.suppliers.length === 0 || (line.suppliers.length === 1 && supplier)) return supplier?.name ?? "Sem fornecedor";
+        return (
+          <span className={styles.supplier}>
+            <select
+              aria-label={`Fornecedor de ${line.name} para ${line.branchName}`}
+              value={supplier?.id ?? ""}
+              onChange={(event) => {
+                const id = event.target.value;
+                onAdjust((previous) => ({ ...previous, suppliers: { ...previous.suppliers, [key]: id } }));
+              }}
+            >
+              {line.supplierId === null && <option value="">Sem fornecedor</option>}
+              {line.suppliers.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </span>
+        );
+      },
+    },
+    numberColumn("lastCost", "Último custo", (line) => line.lastCost, money),
+    numberColumn("total", "Total", (line) => lineTotal(line, quantityOf(line, adjustments)), money),
+    {
+      id: "remove", label: "Pedido",
+      text: (line) => (ordered[lineKey(line)] ? "Pedido gravado" : ""),
+      sort: (line) => (ordered[lineKey(line)] ? 1 : 0),
+      render: (line) =>
+        ordered[lineKey(line)] ? (
           <span className={`${base.badge} ${base.active}`}>Pedido gravado</span>
         ) : (
-          <button type="button" onClick={() => onAdjust((previous) => ({ ...previous, removed: { ...previous.removed, [key]: true } }))}>
+          <button type="button" onClick={() => onAdjust((previous) => ({ ...previous, removed: { ...previous.removed, [lineKey(line)]: true } }))}>
             Tirar
           </button>
-        )}
-      </td>
-    </tr>
+        ),
+    },
+    numberColumn("requested", "Encomendado", (line) => line.requested, number),
+    numberColumn("drafted", "Em rascunho", (line) => line.drafted, number),
+    {
+      ...numberColumn<SuggestionLine>("surplus", "Sobra em outra filial", surplus, number),
+      text: (line) => line.surplus.map((row) => `${row.branchName}: ${number(row.quantity)}`).join("; "),
+    },
+    textColumn("locked", "Mín. e máx. travados", (line) => (line.locked ? "Sim" : "Não")),
+    textColumn("barcode", "Código de barras", (line) => line.barcode),
+    textColumn("supplierCode", "Código no fornecedor", (line) => supplierOf(line, adjustments)?.code),
+    textColumn("department", "Departamento", (line) => category(line)?.departmentName),
+    textColumn("categoryGroup", "Categoria", (line) => category(line)?.groupName),
+    textColumn("category", "Subcategoria", (line) => category(line)?.name),
+    textColumn("manufacturer", "Fabricante", (line) => line.manufacturer),
+    textColumn("lastSupplier", "Último fornecedor", (line) => line.lastSupplierName),
+    dateColumn("lastPurchase", "Última compra", (line) => line.lastPurchaseAt, day),
+  ];
+}
+
+/** A quantidade vale ao sair do campo (ou com Enter): se a lista está em ordem por ela, a linha não foge enquanto se digita. */
+function QuantityInput({ label, typed, suggested, onChange }: { label: string; typed: string; suggested: number; onChange: (value: string) => void }) {
+  const [text, setText] = useState(typed);
+  const problem = quantityProblem(text);
+  return (
+    <span className={table.quantity}>
+      <input
+        aria-label={label}
+        aria-invalid={problem !== null || undefined}
+        inputMode="decimal"
+        maxLength={11}
+        placeholder={number(suggested)}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+        onBlur={() => {
+          const value = formatDecimalText(text, QUANTITY);
+          setText(value);
+          if (value !== typed) onChange(value);
+        }}
+      />
+      {problem && (
+        <small className={base.warning} role="alert">
+          {problem}
+        </small>
+      )}
+    </span>
   );
-});
+}
 
 function Steps({ line, data, adjustments, onClose }: { line: SuggestionLine; data: Suggestion; adjustments: Adjustments; onClose: () => void }) {
   return (

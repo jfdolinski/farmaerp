@@ -151,10 +151,6 @@
   max-width: 220px;
 }
 
-.done td {
-  color: var(--muted);
-}
-
 /* O botão de ver a lista fica sempre à mão, embaixo das caixas. */
 .foot {
   position: sticky;
@@ -213,14 +209,6 @@ button.tab[aria-selected="true"] {
 .search {
   flex: 1 1 280px;
   max-width: 420px;
-}
-
-.product {
-  min-width: 230px;
-}
-
-.suggested {
-  white-space: nowrap;
 }
 
 .items {
