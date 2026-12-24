@@ -323,6 +323,10 @@ O painel mostra a chuva e a temperatura de cada dia sob as vendas por dia e o qu
 
 Sem `INMET_TOKEN`, a rotina roda só com os pacotes anuais. O clima vale por estação: a filial usa a estação operante mais próxima (até 3, a no máximo 150 km) e, em cada dia, a mais próxima que tem dado. O servidor da API precisa alcançar `portal.inmet.gov.br` e de espaço temporário em disco para o pacote, apagado ao fim da leitura. `WEATHER_WORKER=off` desliga a rotina.
 
+## Exportação de XML (Fiscal › Exportar XML)
+
+Não precisa de configuração. Os arquivos gerados ficam por 7 dias em `xml-export`, dentro do volume da importação de notas (`/data/imports`, o mesmo de [Atualizar para a importação de notas](#atualizar-para-a-importação-de-notas)); a rotina **Exportação de XML** apaga os vencidos sozinha. Sem esse volume, os arquivos vão para a pasta temporária do servidor e somem a cada publicação da API: a tela avisa para pedir a exportação de novo. `XML_EXPORT_DIR` troca a pasta e `XML_EXPORT_WORKER=off` desliga a rotina. Quem exporta precisa da permissão **Exportar os XML das notas** no perfil (o Administrador já tem).
+
 ## Ligar o cadastro da tela de entrada ("Cadastre-se")
 
 A tela de entrada tem o link "Cadastre-se". Quando o CNPJ informado é de uma filial cliente, o e-mail de finalizar sai pela conta de e-mail dessa filial.

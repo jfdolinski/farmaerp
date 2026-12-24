@@ -1,0 +1,24 @@
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 4px 16px;
+}
+
+.kindHint {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}

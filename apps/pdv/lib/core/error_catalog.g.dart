@@ -1492,6 +1492,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A rotina tenta de novo sozinha. Se continuar, informe o código ao suporte.',
     retryable: true,
   ),
+  'FA420': ErrorCatalogEntry(
+    code: 'FA420',
+    message: 'Você já tem uma exportação de XML em andamento.',
+    action: 'Aguarde a exportação atual terminar e peça a próxima.',
+    retryable: false,
+  ),
+  'FA421': ErrorCatalogEntry(
+    code: 'FA421',
+    message: 'O arquivo desta exportação não está mais disponível.',
+    action: 'Peça a exportação de novo: o arquivo fica disponível por 7 dias.',
+    retryable: false,
+  ),
+  'FA422': ErrorCatalogEntry(
+    code: 'FA422',
+    message: 'A exportação de XML não pôde ser concluída.',
+    action: 'Peça a exportação de novo. Se continuar, informe o código ao suporte.',
+    retryable: true,
+  ),
+  'FA423': ErrorCatalogEntry(
+    code: 'FA423',
+    message: 'A exportação de XML está indisponível neste servidor.',
+    action: 'Informe o código ao suporte: falta espaço ou pasta para gravar o arquivo.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
