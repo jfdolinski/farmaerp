@@ -63,6 +63,20 @@ function shelfColumns(canManage: boolean, drafts: ShelfDrafts, onDrafts: Dispatc
       );
     },
   });
+  // A validade é trocada no cadastro do produto; aqui só aparece.
+  const until = (field: ShelfField): DataTableColumn<ShelfProduct> => ({
+    ...textColumn<ShelfProduct>(`${field}Until`, `Validade do ${FIELD_LABELS[field].toLowerCase()}`, (row) => row[`${field}Until`]),
+    render: (row) => {
+      const date = row[`${field}Until`];
+      if (!date) return "";
+      return (
+        <>
+          {date.split("-").reverse().join("/")}
+          {row[`${field}Expired`] && <small className={base.warning}>Vencido: conta como zero</small>}
+        </>
+      );
+    },
+  });
   return [
     numberColumn("code", "Código", (row) => row.code, String),
     { ...textColumn<ShelfProduct>("name", "Produto", (row) => row.name), render: (row) => <Link href={`/produtos/${row.id}?aba=estoque`}>{row.name}</Link> },
@@ -71,7 +85,9 @@ function shelfColumns(canManage: boolean, drafts: ShelfDrafts, onDrafts: Dispatc
     numberColumn("minimum", "Mínimo", (row) => row.minimum, quantity),
     numberColumn("maximum", "Máximo", (row) => row.maximum, quantity),
     editable("facing"),
+    until("facing"),
     editable("financing"),
+    until("financing"),
     textColumn("changed", "Alterado", (row) => (drafts[row.id] ? "Sim" : "")),
     textColumn("department", "Departamento", (row) => row.department),
     textColumn("category", "Categoria", (row) => row.category),

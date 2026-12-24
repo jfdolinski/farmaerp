@@ -131,3 +131,40 @@
   min-width: 0;
   text-align: right;
 }
+
+/* Mínimo, máximo, faceamento e financiamento do produto: a filial fica parada ao rolar para o lado. */
+.levels td:first-child,
+.levels th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+}
+
+.levels thead th:first-child {
+  z-index: 3;
+}
+
+.levels tbody td:first-child {
+  z-index: 1;
+}
+
+/* min-width: a tabela rola na própria caixa e não alarga a página no celular. */
+.levelsForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.levels input {
+  min-width: 0;
+}
+
+.levels input[inputmode="numeric"] {
+  width: 6.5rem;
+  text-align: right;
+}
+
+.levels input[type="date"] {
+  width: 10rem;
+}

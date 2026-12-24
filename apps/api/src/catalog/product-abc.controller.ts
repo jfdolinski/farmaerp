@@ -300,7 +300,10 @@ export class ProductAbcController {
     );
   }
 
-  /** Grava o faceamento e o financiamento de até 500 produtos da filial: [{productId, financing, facing}], tudo ou nada. */
+  /**
+   * Grava o faceamento e o financiamento de até 500 produtos da filial, tudo ou nada: [{productId, financing, facing,
+   * financingUntil?, facingUntil?}]. Sem a chave da validade, fica a gravada; nula, não vence.
+   */
   @Put('stock-shelf/:branchId')
   @HttpCode(200)
   async saveStockShelf(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
@@ -311,9 +314,15 @@ export class ProductAbcController {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 9999999) throw new AppError('FA412');
       return value;
     };
+    const until = (item: Record<string, unknown>, key: string) => {
+      const value = item[key];
+      if (value === undefined) return {};
+      if (value !== null && (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))) throw new AppError('FA412');
+      return { [key]: value };
+    };
     const data = items.map((raw) => {
       const item = asBody(raw);
-      return { productId: requireUuid(item.productId), financing: amount(item.financing), facing: amount(item.facing) };
+      return { productId: requireUuid(item.productId), financing: amount(item.financing), facing: amount(item.facing), ...until(item, 'financingUntil'), ...until(item, 'facingUntil') };
     });
     return this.database.withContext(async (client) => ({
       changed: (await client.query<{ n: number }>('SELECT app.set_stock_shelf($1, $2::jsonb) AS n', [branch, JSON.stringify(data)])).rows[0].n,

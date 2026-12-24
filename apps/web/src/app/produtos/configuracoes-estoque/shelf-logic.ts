@@ -13,6 +13,11 @@ export interface ShelfProduct {
   locked: boolean;
   financing: number;
   facing: number;
+  /** Último dia em que valem (aaaa-mm-dd); nulo não vence. Ausentes na API anterior. */
+  financingUntil?: string | null;
+  facingUntil?: string | null;
+  financingExpired?: boolean;
+  facingExpired?: boolean;
   stock: number;
 }
 
