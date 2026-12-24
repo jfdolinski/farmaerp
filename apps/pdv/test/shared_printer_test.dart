@@ -44,7 +44,10 @@ class _Host implements PrintShareHost {
   @override
   Future<void> addKey(PrintKey key, String terminalName) async => keys[key.id] = key.secret;
   @override
-  Future<void> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async => jobs.add((printer.id, type, data.length));
+  Future<QueueJob?> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async {
+    jobs.add((printer.id, type, data.length));
+    return null;
+  }
 }
 
 /// PDF de reserva: só conta.

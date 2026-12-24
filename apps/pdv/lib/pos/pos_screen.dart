@@ -351,13 +351,22 @@ class PosScreen extends StatelessWidget {
               const SizedBox(width: 8),
             ],
           ),
-          body: controller.quoteMode
-              ? _SaleView(controller: controller, online: online)
-              : switch ((operator, controller.session)) {
-            (null, _) => _LoginView(controller: controller, face: face, image: loginImage),
-            (_, null) => _OpenShiftView(controller: controller),
-            _ => _SaleView(controller: controller, online: online),
-          },
+          body: Column(
+            children: [
+              // Comprovante parado na impressora: em todas as telas do caixa, até na de entrada.
+              if (controller.printAlert case final alert?) _PrintAlert(controller: controller, alert: alert),
+              Expanded(
+                key: const Key('pos-body'),
+                child: controller.quoteMode
+                    ? _SaleView(controller: controller, online: online)
+                    : switch ((operator, controller.session)) {
+                        (null, _) => _LoginView(controller: controller, face: face, image: loginImage),
+                        (_, null) => _OpenShiftView(controller: controller),
+                        _ => _SaleView(controller: controller, online: online),
+                      },
+              ),
+            ],
+          ),
           bottomNavigationBar: login ? null : PosStatusBar(controller: controller, online: online, appVersion: appVersion),
           ),
         );
@@ -571,6 +580,60 @@ class _ExpiredPinFormState extends State<_ExpiredPinForm> {
         const SizedBox(height: 8),
         TextButton(onPressed: controller.busy ? null : controller.cancelPinChange, child: const Text('Voltar')),
       ],
+    );
+  }
+}
+
+/// Faixa do comprovante parado na fila. Não pega o foco: o leitor continua no campo do produto.
+class _PrintAlert extends StatelessWidget {
+  const _PrintAlert({required this.controller, required this.alert});
+
+  final PosController controller;
+  final ErrorDisplay alert;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = TextStyle(color: colors.onErrorContainer);
+    return TextFieldTapRegion(
+      child: ExcludeFocus(
+        child: Material(
+          key: const Key('print-alert'),
+          color: colors.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                Icon(Icons.print_disabled_outlined, color: colors.onErrorContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(alert.message, style: text.copyWith(fontWeight: FontWeight.bold)),
+                      Text('${alert.action} ${alert.reference}', style: text),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FilledButton.icon(
+                  key: const Key('print-alert-retry'),
+                  onPressed: controller.retryingPrints ? null : controller.retryStuckPrints,
+                  icon: const Icon(Icons.print),
+                  label: const Text('Reimprimir'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  key: const Key('print-alert-done'),
+                  onPressed: controller.retryingPrints ? null : controller.dismissStuckPrints,
+                  child: const Text('Já saiu'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

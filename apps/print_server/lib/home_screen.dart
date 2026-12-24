@@ -313,8 +313,8 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(width: 110, child: Text(_moment(job.at))),
             Expanded(child: Text('${job.terminal} → ${job.printer} (${job.type == JobType.pdf ? 'PDF' : 'cupom'})')),
             Text(
-              job.failure ?? 'Impresso',
-              style: TextStyle(color: job.failure == null ? Tones.ok : Tones.error, fontWeight: FontWeight.w600),
+              job.label,
+              style: TextStyle(color: job.problem ? Tones.error : Tones.ok, fontWeight: FontWeight.w600),
             ),
           ],
         ),

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
 import 'protocol.dart';
+import 'queue.dart';
 
 /// O que o servidor precisa do Suri Impressão: impressoras, chaves dos PDVs e a impressão em si.
 abstract class PrintShareHost {
@@ -27,8 +28,9 @@ abstract class PrintShareHost {
   /// Guarda o PDV que acabou de parear.
   Future<void> addKey(PrintKey key, String terminalName);
 
-  /// Manda o trabalho à impressora. Falha com [PrintFailure] para o PDV saber o motivo.
-  Future<void> print(SharedPrinter printer, JobType type, Uint8List data, String keyId);
+  /// Manda o trabalho à impressora. Falha com [PrintFailure] para o PDV saber o motivo. Devolve o
+  /// trabalho para o PDV acompanhar na fila, quando dá (a bobina; o PDF sai por outro programa).
+  Future<QueueJob?> print(SharedPrinter printer, JobType type, Uint8List data, String keyId);
 }
 
 /// Impressão recusada pela impressora ou pelo Windows (sem papel, fila parada, desligada).
@@ -48,6 +50,15 @@ class _Pairing {
   final List<int> clientPublic;
   final List<int> serverPublic;
   final DateTime expires;
+}
+
+/// Trabalho que um PDV pode acompanhar e tirar da fila: só o próprio PDV que mandou.
+class _Tracked {
+  const _Tracked(this.keyId, this.job, this.at);
+
+  final String keyId;
+  final QueueJob job;
+  final DateTime at;
 }
 
 class _Reply {
@@ -73,6 +84,11 @@ class PrintShareServer {
   HttpServer? _server;
   final _pairings = <String, _Pairing>{};
   final _seen = <String, DateTime>{};
+  final _jobs = <String, _Tracked>{};
+
+  /// Tempo em que o PDV ainda pode perguntar por um trabalho, e quantos ficam guardados.
+  static const _jobLife = Duration(hours: 12);
+  static const _maxJobs = 500;
   var _wrongCodes = 0;
   DateTime? _lockedUntil;
 
@@ -143,10 +159,30 @@ class PrintShareServer {
       if (printer == null) return const _Reply(404, {'error': 'printer_missing'});
       if (printer.kind != type.printerKind) return const _Reply(422, {'error': 'wrong_kind'});
       if (body.isEmpty) throw const FormatException('trabalho vazio');
-      await host.print(printer, type, body, keyId);
-      return const _Reply(200, {'printed': true});
+      final job = await host.print(printer, type, body, keyId);
+      return _Reply(200, {'printed': true, if (job != null) 'job': _track(keyId, job)});
+    }
+    if (path == '/v1/job' || path == '/v1/job/cancel') {
+      final tracked = _jobs[request.uri.queryParameters['job']];
+      if (tracked == null || tracked.keyId != keyId) return const _Reply(404, {'error': 'job_missing'});
+      if (method == 'GET' && path == '/v1/job') {
+        final reading = await tracked.job.read();
+        return _Reply(200, {'state': reading.state.name, 'reason': reading.reason?.name});
+      }
+      if (method == 'POST' && path == '/v1/job/cancel') return _Reply(200, {'canceled': await tracked.job.cancel()});
     }
     return const _Reply(404, {'error': 'not_found'});
+  }
+
+  String _track(String keyId, QueueJob job) {
+    final now = _clock();
+    _jobs.removeWhere((_, tracked) => now.difference(tracked.at) > _jobLife);
+    while (_jobs.length >= _maxJobs) {
+      _jobs.remove(_jobs.keys.first);
+    }
+    final token = randomToken(12);
+    _jobs[token] = _Tracked(keyId, job, now);
+    return token;
   }
 
   // ---- Pareamento ----

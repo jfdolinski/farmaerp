@@ -2,6 +2,8 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:print_share/print_share.dart';
+import 'package:print_share/windows.dart';
 import 'package:win32/win32.dart';
 
 import 'receipt.dart';
@@ -24,7 +26,7 @@ List<String> windowsPrinters() {
 }
 
 /// Manda os comandos ESC/POS direto para a fila da impressora térmica (tipo RAW).
-class WindowsEscPosPrinter implements ReceiptPrinter {
+class WindowsEscPosPrinter implements QueuedReceiptPrinter {
   WindowsEscPosPrinter(this.printerName);
 
   final String printerName;
@@ -33,9 +35,12 @@ class WindowsEscPosPrinter implements ReceiptPrinter {
   String get description => printerName;
 
   @override
-  Future<void> print(String saleCode, List<ReceiptLine> lines) async {
+  Future<void> print(String saleCode, List<ReceiptLine> lines) => printQueued(saleCode, lines);
+
+  @override
+  Future<QueueJob?> printQueued(String saleCode, List<ReceiptLine> lines) async {
     final data = await escPosWithImages(lines);
-    using((arena) {
+    final id = using((arena) {
       final handlePointer = arena<Pointer>();
       if (!OpenPrinter(printerName.toPcwstr(allocator: arena), handlePointer, null).value) {
         throw StateError('Impressora não encontrada: $printerName');
@@ -47,7 +52,8 @@ class WindowsEscPosPrinter implements ReceiptPrinter {
           ..pDocName = PWSTR('Venda $saleCode'.toNativeUtf16(allocator: arena))
           ..pOutputFile = PWSTR(nullptr)
           ..pDatatype = PWSTR('RAW'.toNativeUtf16(allocator: arena));
-        if (StartDocPrinter(handle, 1, info) == 0) throw StateError('Falha ao abrir o trabalho de impressão');
+        final job = StartDocPrinter(handle, 1, info);
+        if (job == 0) throw StateError('Falha ao abrir o trabalho de impressão');
         try {
           if (!StartPagePrinter(handle)) throw StateError('Falha ao abrir a página');
           final bytes = arena<Uint8>(data.length);
@@ -57,6 +63,7 @@ class WindowsEscPosPrinter implements ReceiptPrinter {
             throw StateError('A impressora não recebeu o comprovante inteiro');
           }
           EndPagePrinter(handle);
+          return job;
         } finally {
           EndDocPrinter(handle);
         }
@@ -64,5 +71,6 @@ class WindowsEscPosPrinter implements ReceiptPrinter {
         ClosePrinter(handle);
       }
     });
+    return WindowsQueueJob(printerName, id);
   }
 }

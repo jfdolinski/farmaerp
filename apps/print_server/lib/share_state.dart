@@ -43,7 +43,7 @@ class PairedTerminal {
 
 /// Trabalho recebido, para a lista da tela. Sem conteúdo do trabalho, só o tamanho.
 class JobRecord {
-  const JobRecord({required this.at, required this.terminal, required this.printer, required this.type, required this.bytes, this.failure});
+  JobRecord({required this.at, required this.terminal, required this.printer, required this.type, required this.bytes, this.failure});
 
   final DateTime at;
   final String terminal;
@@ -51,8 +51,25 @@ class JobRecord {
   final JobType type;
   final int bytes;
 
-  /// Motivo da falha (vazio: impresso).
+  /// Motivo da falha (vazio: a fila do Windows aceitou).
   final String? failure;
+
+  /// Como o trabalho terminou na fila (vazio: ainda acompanhando, ou não dá para acompanhar).
+  QueueOutcome? outcome;
+  QueueReason? reason;
+
+  /// Texto da lista.
+  String get label =>
+      failure ??
+      switch (outcome) {
+        QueueOutcome.left => 'Saiu da fila',
+        QueueOutcome.removed => 'Tirado da fila',
+        QueueOutcome.stuck => 'Parado na fila${reason == null ? '' : ': ${reason!.label}'}',
+        QueueOutcome.unconfirmed || null => 'Enviado à fila',
+      };
+
+  /// Não saiu (ou está parado).
+  bool get problem => failure != null || outcome == QueueOutcome.stuck;
 }
 
 /// Nomes comuns de impressora térmica: a primeira escolha do tipo, que a pessoa pode trocar.
@@ -187,15 +204,16 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
   }
 
   @override
-  Future<void> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async {
+  Future<QueueJob?> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async {
     final entry = entries.firstWhere((item) => item.id == printer.id);
     final terminal = terminals.where((item) => item.id == keyId).firstOrNull;
     final at = _clock();
     String? failure;
+    QueueJob? queued;
     try {
       final document = 'Suri ${terminal?.name ?? 'PDV'}';
       if (type == JobType.escpos) {
-        await system.printRaw(entry.windowsName, data, document);
+        queued = await system.printRaw(entry.windowsName, data, document);
       } else {
         await system.printPdf(entry.windowsName, data, document);
       }
@@ -206,7 +224,9 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
       failure = 'O Windows não conseguiu imprimir.';
       throw PrintFailure(failure);
     } finally {
-      jobs.insert(0, JobRecord(at: at, terminal: terminal?.name ?? '?', printer: entry.label, type: type, bytes: data.length, failure: failure));
+      final record = JobRecord(at: at, terminal: terminal?.name ?? '?', printer: entry.label, type: type, bytes: data.length, failure: failure);
+      jobs.insert(0, record);
+      if (queued != null) _watch(queued, record);
       if (jobs.length > 100) jobs.removeLast();
       final previous = terminal?.lastUsedAt;
       terminal?.lastUsedAt = at;
@@ -214,5 +234,28 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
       // O último uso só vai ao arquivo de hora em hora, para não gravar a cada cupom.
       if (terminal != null && (previous == null || at.difference(previous) > const Duration(hours: 1))) await save();
     }
+    return queued;
+  }
+
+  final _watches = <QueueWatch>{};
+
+  void _watch(QueueJob job, JobRecord record) {
+    late final QueueWatch watch;
+    watch = QueueWatch(job, onChange: (outcome, reason) {
+      record
+        ..outcome = outcome
+        ..reason = reason;
+      if (outcome != QueueOutcome.stuck) _watches.remove(watch);
+      notifyListeners();
+    });
+    _watches.add(watch);
+  }
+
+  @override
+  void dispose() {
+    for (final watch in _watches) {
+      watch.close();
+    }
+    super.dispose();
   }
 }

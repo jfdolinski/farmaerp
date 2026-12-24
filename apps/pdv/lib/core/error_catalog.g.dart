@@ -1462,6 +1462,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Preencha os dois valores, do menor para o maior, ou deixe os dois vazios para não usar o intervalo.',
     retryable: false,
   ),
+  'FA415': ErrorCatalogEntry(
+    code: 'FA415',
+    message: 'O comprovante está parado na fila da impressora.',
+    action: 'Confira o papel, a tampa e se a impressora está ligada. Se ele não sair, toque em Reimprimir; se já está na mão, toque em Já saiu.',
+    retryable: true,
+  ),
+  'FA416': ErrorCatalogEntry(
+    code: 'FA416',
+    message: 'O comprovante parado não pôde ser tirado da fila.',
+    action: 'Para não saírem dois, ele não foi reimpresso. Confira a impressora: o comprovante sai quando ela voltar.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
