@@ -290,12 +290,20 @@ describe('sugestão de compra com filtros', () => {
   it('opções: só o que tem produto, com o caminho da subcategoria', async () => {
     const result = await options();
     expect(result.categories).toEqual([expect.objectContaining({ id: leaf, products: 2, path: expect.stringMatching(/ › /) })]);
+    expect(result.categories[0]).toMatchObject({ name: expect.stringMatching(/^analgésicos$/i), groupName: expect.stringMatching(/^dor$/i), departmentName: expect.stringMatching(/^medicamentos$/i), groupId: expect.any(String), departmentId: expect.any(String) });
     expect(result.commissionGroups).toEqual([expect.objectContaining({ id: commission, products: 1 })]);
     expect(result.pricingGroups.map((g) => g.id)).toEqual([pricing]);
     expect(result.priceFamilies.map((g) => g.id)).toEqual([family]);
     expect(result.manufacturers).toEqual([expect.objectContaining({ products: 2 })]);
     expect(result.suppliers.map((s) => [s.id, s.products])).toEqual([[alfa, 3], [beta, 1]]);
     expect(result.branches.map((x) => x.id)).toEqual(expect.arrayContaining([a.branch1.id, a.branch2.id]));
+    // As combinações: cada produto conta uma vez, com as posições nas listas.
+    const total = Number((await ownerPool.query('SELECT count(*) FROM product WHERE economic_group_id = $1 AND deleted_at IS NULL AND app.kind_has_stock(kind)', [a.group.id])).rows[0].count);
+    expect(result.combos.reduce((sum, combo) => sum + combo[0], 0)).toBe(total);
+    expect(result.combos).toContainEqual([1, 0, 0, 0, null, null, [0, 1]]);
+    expect(result.combos).toContainEqual([1, 0, 0, null, 0, 0, [0]]);
+    // A linha leva a subcategoria e o fabricante para as colunas.
+    expect(row(await list(), low)).toMatchObject({ categoryId: leaf, manufacturer: expect.stringMatching(/^laboratório ágil$/i) });
     // A chave do fabricante devolvida serve de filtro.
     expect(ids(await list({ basis: 'all', manufacturers: [result.manufacturers[0].id] }))).toEqual(sorted(low, middle));
   });

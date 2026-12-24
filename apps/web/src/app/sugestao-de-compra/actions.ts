@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, type ApiError } from "@/lib/api";
-import type { Filters, Suggestion } from "./logic";
+import type { RequestFilters, Suggestion } from "./logic";
 
 const PATH = "/sugestao-de-compra";
 /** Tipo próprio da API: "Selecionar todos" numa caixa grande passa do limite comum do corpo. */
@@ -17,7 +17,7 @@ function failure(error: ApiError): { ok: false; error: ApiError } {
 }
 
 /** Os produtos a comprar pela base e pelos filtros marcados. */
-export async function loadSuggestion(filters: Filters): Promise<Result<Suggestion>> {
+export async function loadSuggestion(filters: RequestFilters): Promise<Result<Suggestion>> {
   const result = await apiFetch<Suggestion>("/admin/purchase-suggestion/list", { method: "POST", bulk: { type: CONTENT_TYPE, body: filters }, timeoutMs: 60_000 });
   return result.ok ? { ok: true, data: result.data } : failure(result.error);
 }

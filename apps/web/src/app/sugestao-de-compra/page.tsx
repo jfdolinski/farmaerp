@@ -58,7 +58,7 @@ async function Data({ searchParams, user }: { searchParams: Search; user: Curren
   return (
     <>
       {header}
-      {options.ok ? <PurchaseSuggestion key={filial} options={options.data} branchId={filial} today={today} /> : <ErrorNotice error={options.error} />}
+      {options.ok ? <PurchaseSuggestion key={filial} options={options.data} branchId={filial} today={today} userId={user.userId} /> : <ErrorNotice error={options.error} />}
     </>
   );
 }

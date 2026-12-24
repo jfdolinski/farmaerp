@@ -30,10 +30,31 @@ export interface BranchOption extends Option {
   canSeeSales: boolean;
 }
 
-export const PICKS = ["categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
+/** As caixas de filtro, na ordem da tela (a filial é à parte: não reduz as outras). */
+export const PICKS = ["departments", "categoryGroups", "categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
 export type PickField = (typeof PICKS)[number];
 
-export type SuggestionOptions = { branches: BranchOption[] } & Record<PickField, Option[]>;
+/** A subcategoria, com a categoria e o departamento dela. */
+export interface CategoryOption extends Option {
+  groupId: string | null;
+  groupName: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+}
+
+/** [produtos, subcategoria, fabricante, comissão, precificação, família, [fornecedores]]: posições nas listas. */
+export type Combo = [number, number | null, number | null, number | null, number | null, number | null, number[]];
+
+export interface SuggestionOptions {
+  branches: BranchOption[];
+  categories: CategoryOption[];
+  manufacturers: Option[];
+  commissionGroups: Option[];
+  pricingGroups: Option[];
+  priceFamilies: Option[];
+  suppliers: Option[];
+  combos: Combo[];
+}
 
 export interface Filters extends Record<PickField, string[]> {
   branches: string[];
@@ -43,16 +64,117 @@ export interface Filters extends Record<PickField, string[]> {
   q: string;
 }
 
+/** O período de sempre: 30 dias contando hoje. */
+export function defaultPeriod(today: string): { from: string; to: string } {
+  const from = new Date(`${today}T00:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - 29);
+  return { from: from.toISOString().slice(0, 10), to: today };
+}
+
 /** Os filtros ao abrir: a filial do endereço (ou a primeira), abaixo do mínimo e os últimos 30 dias. */
 export function initialFilters(branches: Option[], requested: string | undefined, today: string): Filters {
   const branch = branches.find((row) => row.id === requested) ?? branches[0];
-  const from = new Date(`${today}T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - 29);
   return {
-    branches: branch ? [branch.id] : [], basis: "minimum", from: from.toISOString().slice(0, 10), to: today, q: "",
-    categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [],
+    branches: branch ? [branch.id] : [], basis: "minimum", ...defaultPeriod(today), q: "",
+    departments: [], categoryGroups: [], categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [],
   };
 }
+
+/** Uma combinação com os ids de cada caixa (vazio quando o produto não tem aquele cadastro). */
+interface Facet {
+  products: number;
+  ids: Record<PickField, string[]>;
+}
+
+export interface Facets {
+  options: Record<PickField, Option[]>;
+  rows: Facet[];
+}
+
+/** Prepara as caixas: departamento e categoria saem das subcategorias, e cada combinação ganha os ids. */
+export function buildFacets(options: SuggestionOptions): Facets {
+  const uniq = (rows: Option[]) => [...new Map(rows.map((row) => [row.id, row])).values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id));
+  const departments = uniq(options.categories.flatMap((row) => (row.departmentId ? [{ id: row.departmentId, name: row.departmentName ?? "" }] : [])));
+  const categoryGroups = uniq(options.categories.flatMap((row) => (row.groupId ? [{ id: row.groupId, name: row.groupName ?? "", path: row.departmentName }] : [])));
+  const at = (list: Option[], position: number | null) => (position === null || !list[position] ? [] : [list[position].id]);
+  const rows = options.combos.map(([products, category, manufacturer, commission, pricing, family, suppliers]): Facet => {
+    const sub = category === null ? undefined : options.categories[category];
+    return {
+      products,
+      ids: {
+        departments: sub?.departmentId ? [sub.departmentId] : [], categoryGroups: sub?.groupId ? [sub.groupId] : [], categories: sub ? [sub.id] : [],
+        manufacturers: at(options.manufacturers, manufacturer), commissionGroups: at(options.commissionGroups, commission),
+        pricingGroups: at(options.pricingGroups, pricing), priceFamilies: at(options.priceFamilies, family),
+        suppliers: suppliers.flatMap((position) => at(options.suppliers, position)),
+      },
+    };
+  });
+  return {
+    options: {
+      departments, categoryGroups, categories: options.categories, manufacturers: options.manufacturers, commissionGroups: options.commissionGroups,
+      pricingGroups: options.pricingGroups, priceFamilies: options.priceFamilies, suppliers: options.suppliers,
+    },
+    rows,
+  };
+}
+
+/**
+ * O que cada caixa mostra, com quantos produtos: só o que existe junto com o marcado nas OUTRAS caixas.
+ * O já marcado continua à vista, para poder desmarcar. `products` é quantos produtos servem a todas.
+ */
+export function visibleOptions(facets: Facets, filters: Filters): { products: number; options: Record<PickField, Option[]> } {
+  const marked = PICKS.map((pick) => new Set(filters[pick]));
+  const counts = PICKS.map(() => new Map<string, number>());
+  let products = 0;
+  for (const row of facets.rows) {
+    // Falhou em duas caixas: não conta para nenhuma. Falhou em uma: conta só para ela.
+    let failed = -1;
+    let fails = 0;
+    for (let i = 0; i < PICKS.length && fails < 2; i += 1) {
+      if (marked[i].size > 0 && !row.ids[PICKS[i]].some((id) => marked[i].has(id))) {
+        failed = i;
+        fails += 1;
+      }
+    }
+    if (fails > 1) continue;
+    if (fails === 0) products += row.products;
+    for (let i = 0; i < PICKS.length; i += 1) {
+      if (fails === 1 && i !== failed) continue;
+      for (const id of row.ids[PICKS[i]]) counts[i].set(id, (counts[i].get(id) ?? 0) + row.products);
+    }
+  }
+  const options = Object.fromEntries(PICKS.map((pick, i) => [
+    pick,
+    facets.options[pick].filter((option) => counts[i].has(option.id) || marked[i].has(option.id)).map((option) => ({ ...option, products: counts[i].get(option.id) ?? 0 })),
+  ])) as Record<PickField, Option[]>;
+  return { products, options };
+}
+
+/** Marca uma caixa e desmarca nas outras o que não existe junto com ela (trocou o departamento, saem as categorias do outro). */
+export function applyPick(facets: Facets, filters: Filters, field: PickField, picked: string[]): Filters {
+  const next: Filters = { ...filters, [field]: picked };
+  if (picked.length === 0) return next;
+  const marked = new Set(picked);
+  const together = facets.rows.filter((row) => row.ids[field].some((id) => marked.has(id)));
+  for (const pick of PICKS) {
+    if (pick === field || next[pick].length === 0) continue;
+    const known = new Set(together.flatMap((row) => row.ids[pick]));
+    next[pick] = next[pick].filter((id) => known.has(id));
+  }
+  return next;
+}
+
+/** Os filtros como a API recebe: departamento e categoria viram as subcategorias deles, e as datas só valem na base das vendas. */
+export function requestFilters(filters: Filters, options: SuggestionOptions, today: string) {
+  const { departments, categoryGroups, ...rest } = filters;
+  const inside = (list: string[], id: string | null) => list.length === 0 || (id !== null && list.includes(id));
+  const categories =
+    departments.length === 0 && categoryGroups.length === 0
+      ? filters.categories
+      : options.categories.filter((row) => inside(departments, row.departmentId) && inside(categoryGroups, row.groupId) && inside(filters.categories, row.id)).map((row) => row.id);
+  return { ...rest, ...(filters.basis === "sales" ? {} : defaultPeriod(today)), categories };
+}
+export type RequestFilters = ReturnType<typeof requestFilters>;
 
 /** Os itens da caixa que a pesquisa mostra, sem diferenciar acento nem maiúscula. */
 export function searchOptions<T extends Option>(options: T[], query: string): T[] {
@@ -76,6 +198,7 @@ export function filterProblem(filters: Filters, branches: BranchOption[]): strin
     const hidden = branches.filter((row) => filters.branches.includes(row.id) && !row.canSeeSales).map((row) => row.name);
     if (hidden.length > 0) return `Você não vê as vendas de ${hidden.join(", ")}. Desmarque ou escolha outra base.`;
   }
+  if (filters.basis !== "sales") return null;
   if (!filters.from || !filters.to) return "Informe as duas datas do período.";
   if (filters.from > filters.to) return "A data inicial do período é maior que a final.";
   return null;
@@ -84,7 +207,7 @@ export function filterProblem(filters: Filters, branches: BranchOption[]): strin
 /** Os mesmos filtros, na mesma ordem: diz se a lista carregada ainda vale. */
 export function filterKey(filters: Filters): string {
   const sorted = Object.fromEntries(PICKS.map((pick) => [pick, [...filters[pick]].sort()]));
-  return JSON.stringify([[...filters.branches].sort(), filters.basis, filters.from, filters.to, filters.q.trim(), sorted]);
+  return JSON.stringify([[...filters.branches].sort(), filters.basis, ...(filters.basis === "sales" ? [filters.from, filters.to] : []), filters.q.trim(), sorted]);
 }
 
 /** Um fornecedor que serve para a linha, com a embalagem e a quantidade dele. */
@@ -105,6 +228,9 @@ export interface SuggestionLine {
   code: number;
   name: string;
   barcode: string | null;
+  /** Subcategoria; o departamento e a categoria saem dela. */
+  categoryId: string | null;
+  manufacturer: string | null;
   curve: string | null;
   stock: number;
   incoming: number;
@@ -114,7 +240,6 @@ export interface SuggestionLine {
   drafted: number;
   /** Vendido no período; vazio para quem não vê as vendas da filial. */
   sold: number | null;
-  /** Vazios: produto sem mínimo e máximo gravados na filial. */
   /** Zero quando a filial não tem mínimo e máximo calculados. */
   minimum: number;
   maximum: number;

@@ -116,7 +116,7 @@ describe('fornecedores contra o banco real', () => {
     const options = (await call('get', '/admin/purchase-suggestion/options').expect(200)).body as Json;
     const branches = options.branches as Json[];
     expect(branches.find((row) => row.id === BRANCH)).toMatchObject({ canOrder: true, canSeeSales: true });
-    for (const field of ['categories', 'manufacturers', 'commissionGroups', 'pricingGroups', 'priceFamilies', 'suppliers']) {
+    for (const field of ['categories', 'manufacturers', 'commissionGroups', 'pricingGroups', 'priceFamilies', 'suppliers', 'combos']) {
       expect(Array.isArray(options[field])).toBe(true);
     }
     const list = (body: Json, email = ADMIN) => call('post', '/admin/purchase-suggestion/list', email).send(body);
