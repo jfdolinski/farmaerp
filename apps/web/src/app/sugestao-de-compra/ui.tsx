@@ -14,7 +14,7 @@ import { loadSuggestion, saveSupplierOrders } from "./actions";
 import { BasisPick, PickBox } from "./boxes";
 import {
   type Adjustments, applyPick, BASES, buildFacets, type CategoryOption, DECIDED_LABELS, type DecidedBy, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
-  money, NO_ADJUSTMENTS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestFilters, requestTags, requestText, type Suggestion,
+  money, NO_ADJUSTMENTS, NO_PICKS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestFilters, requestTags, requestText, type Suggestion,
   suggestionCsv, type SuggestionLine, type SuggestionOptions, suggestionSteps, type SupplierGroup, supplierOf, visibleOptions,
 } from "./logic";
 import styles from "./suggestion.module.css";
@@ -27,7 +27,7 @@ interface Saved {
 }
 
 const TITLES: Record<PickField, string> = {
-  departments: "Departamento", categoryGroups: "Categoria", categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
+  curves: "Curva ABC", departments: "Departamento", categoryGroups: "Categoria", categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
   pricingGroups: "Grupo de precificação", priceFamilies: "Grupo de preço (família)", suppliers: "Fornecedor",
 };
 
@@ -60,7 +60,7 @@ export function PurchaseSuggestion({ options, branchId, today, userId }: { optio
   const [error, setError] = useState<ApiError>();
   const [loading, start] = useTransition();
 
-  const facets = useMemo(() => buildFacets(options), [options]);
+  const facets = useMemo(() => buildFacets(options, filters.branches), [options, filters.branches]);
   const shown = useMemo(() => visibleOptions(facets, filters), [facets, filters]);
   const picked = PICKS.some((pick) => filters[pick].length > 0);
   const problem = filterProblem(filters, options.branches) ?? (picked && shown.products === 0 ? "Nenhum produto tem tudo o que está marcado nas caixas." : null);
@@ -173,6 +173,10 @@ export function PurchaseSuggestion({ options, branchId, today, userId }: { optio
               />
             </label>
           </div>
+          <label className={base.check}>
+            <input type="checkbox" checked={filters.ignoreNegative} onChange={(event) => set({ ignoreNegative: event.target.checked })} />
+            Desconsiderar estoque negativo (conta como zero)
+          </label>
           <p className={base.hint}>
             {filters.basis !== "sales" && "A coluna Vendido mostra os últimos 30 dias. "}As encomendas de clientes somam em qualquer base.
           </p>
@@ -194,7 +198,7 @@ export function PurchaseSuggestion({ options, branchId, today, userId }: { optio
           ))}
         </div>
         <p className={base.hint}>
-          Nada marcado em uma caixa não filtra por ela. O que você marca em uma caixa reduz as outras ao que existe junto. Fornecedor traz só os
+          Nada marcado em uma caixa não filtra por ela. O que você marca em uma caixa reduz as outras ao que existe junto. A curva ABC é a de cada filial marcada. Fornecedor traz só os
           produtos com o código dele cadastrado.
         </p>
         <ErrorNotice error={error} />
@@ -222,7 +226,7 @@ export function PurchaseSuggestion({ options, branchId, today, userId }: { optio
                 {loading ? "Buscando os produtos..." : "Ver produtos"}
               </button>
               {filtered && (
-                <button type="button" onClick={() => set({ q: "", departments: [], categoryGroups: [], categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [] })}>
+                <button type="button" onClick={() => set({ q: "", ...NO_PICKS })}>
                   Limpar filtros
                 </button>
               )}
@@ -609,7 +613,7 @@ function Steps({ line, data, adjustments, onClose }: { line: SuggestionLine; dat
       <h2>
         A conta de {line.name}, {line.branchName}
       </h2>
-      {suggestionSteps(line, data.basis, packOf(line, adjustments)).map((step) => (
+      {suggestionSteps(line, data.basis, packOf(line, adjustments), data.ignoreNegative).map((step) => (
         <div key={step.label} className={base.stack}>
           <span className={base.hint}>{step.label}</span>
           <p className={table.formula}>{step.formula}</p>

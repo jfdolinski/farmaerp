@@ -288,6 +288,56 @@ describe('sugestão de compra com filtros', () => {
     expect(row(await list({ basis: 'sales', from: older, to: today }), still)).toMatchObject({ sold: 4, needed: 4, decidedBy: 'sold' });
   });
 
+  it('desconsiderar o negativo: conta como zero nas quatro bases, e a coluna continua com o valor real', async () => {
+    const [empty, filled] = await Promise.all(['Negativo zerado', 'Negativo com máximo'].map((name) => product(name)));
+    for (const prod of [empty, filled]) {
+      await ownerPool.query(
+        `INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, reason, occurred_at, negative_allowed_by)
+         VALUES ($1, $2, $3, 'adjustment', -8, 'teste do negativo', now(), $4)`, [a.group.id, a.branch1.id, prod.id, a.admin.id]);
+    }
+    await level(filled, 2, 5);
+    await sold(empty, 3, 1);
+    const normal = await list();
+    expect(normal.ignoreNegative).toBe(false);
+    expect(row(normal, empty)).toMatchObject({ needed: 8, decidedBy: 'stock' });
+    expect(row(normal, filled)).toMatchObject({ needed: 13 });
+    for (const basis of ['minimum', 'maximum', 'all']) {
+      const result = await list({ basis, ignoreNegative: true });
+      expect(result.ignoreNegative).toBe(true);
+      expect(row(result, filled)).toMatchObject({ stock: -8, needed: 5, decidedBy: 'maximum' });
+      if (basis === 'all') expect(row(result, empty)).toMatchObject({ stock: -8, needed: 0, decidedBy: null });
+      else expect(row(result, empty)).toBeUndefined();
+    }
+    // Nas vendas: sem a opção vale o maior (8 para zerar); com ela, só o vendido.
+    expect(row(await list({ basis: 'sales' }), empty)).toMatchObject({ needed: 8, decidedBy: 'stock' });
+    expect(row(await list({ basis: 'sales', ignoreNegative: true }), empty)).toMatchObject({ needed: 3, decidedBy: 'sold' });
+  });
+
+  it('curva ABC: vale a de cada filial, na lista e nas combinações das caixas', async () => {
+    const prod = await product('Com curva');
+    for (const [branch, curve] of [[a.branch1.id, 'A'], [a.branch2.id, 'C']]) {
+      await ownerPool.query(
+        'INSERT INTO product_abc (economic_group_id, branch_id, product_id, curve, quantity, working_days, monthly_average, calculated_at) VALUES ($1, $2, $3, $4, 1, 30, 1, now())',
+        [a.group.id, branch, prod.id, curve]);
+    }
+    const both = (curves) => list({ basis: 'all', branches: [a.branch1.id, a.branch2.id], curves });
+    const onlyA = await both(['A']);
+    expect(onlyA).toMatchObject({ total: 1, products: 1 });
+    expect(row(onlyA, prod)).toMatchObject({ curve: 'A' });
+    expect(row(await both(['C']), prod, a.branch2.id)).toMatchObject({ curve: 'C' });
+    expect((await both(['A', 'C'])).total).toBe(2);
+    expect((await both(['B'])).total).toBe(0);
+    const none = await both(['none']);
+    expect(ids(none)).toContain(bare.id);
+    expect(ids(none)).not.toContain(prod.id);
+    expect((await both([])).total).toBe(none.total + 2);
+    // Posição da filial × 4 + a letra.
+    const { branches, combos } = await options();
+    const at = (branch, letter) => branches.findIndex((x) => x.id === branch) * 4 + letter;
+    expect(combos.filter((combo) => combo[7].length > 0).map((combo) => [combo[0], combo[7]]))
+      .toEqual([[1, [at(a.branch1.id, 0), at(a.branch2.id, 2)].sort((x, y) => x - y)]]);
+  });
+
   it('faceamento e financiamento: vale o maior dos quatro, com quem decidiu', async () => {
     const shelf = (items, user = a.admin) => run(user, async (client) =>
       (await client.query('SELECT app.set_stock_shelf($1, $2::jsonb) AS n', [a.branch1.id, JSON.stringify(items)])).rows[0].n);
@@ -358,8 +408,8 @@ describe('sugestão de compra com filtros', () => {
     // As combinações: cada produto conta uma vez, com as posições nas listas.
     const total = Number((await ownerPool.query('SELECT count(*) FROM product WHERE economic_group_id = $1 AND deleted_at IS NULL AND app.kind_has_stock(kind)', [a.group.id])).rows[0].count);
     expect(result.combos.reduce((sum, combo) => sum + combo[0], 0)).toBe(total);
-    expect(result.combos).toContainEqual([1, 0, 0, 0, null, null, [0, 1]]);
-    expect(result.combos).toContainEqual([1, 0, 0, null, 0, 0, [0]]);
+    expect(result.combos).toContainEqual([1, 0, 0, 0, null, null, [0, 1], []]);
+    expect(result.combos).toContainEqual([1, 0, 0, null, 0, 0, [0], []]);
     // A linha leva a subcategoria e o fabricante para as colunas.
     expect(row(await list(), low)).toMatchObject({ categoryId: leaf, manufacturer: expect.stringMatching(/^laboratório ágil$/i) });
     // A chave do fabricante devolvida serve de filtro.

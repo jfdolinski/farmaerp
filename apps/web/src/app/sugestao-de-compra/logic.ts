@@ -31,7 +31,7 @@ export interface BranchOption extends Option {
 }
 
 /** As caixas de filtro, na ordem da tela (a filial é à parte: não reduz as outras). */
-export const PICKS = ["departments", "categoryGroups", "categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
+export const PICKS = ["curves", "departments", "categoryGroups", "categories", "manufacturers", "commissionGroups", "pricingGroups", "priceFamilies", "suppliers"] as const;
 export type PickField = (typeof PICKS)[number];
 
 /** A subcategoria, com a categoria e o departamento dela. */
@@ -42,8 +42,16 @@ export interface CategoryOption extends Option {
   departmentName: string | null;
 }
 
-/** [produtos, subcategoria, fabricante, comissão, precificação, família, [fornecedores]]: posições nas listas. */
-export type Combo = [number, number | null, number | null, number | null, number | null, number | null, number[]];
+/** As curvas, na ordem da caixa. "none" são os produtos sem curva na filial. */
+export const CURVES: Option[] = [
+  { id: "A", name: "Curva A" }, { id: "B", name: "Curva B" }, { id: "C", name: "Curva C" }, { id: "D", name: "Curva D" }, { id: "none", name: "Sem curva" },
+];
+
+/**
+ * [produtos, subcategoria, fabricante, comissão, precificação, família, [fornecedores], [curvas]]: posições nas
+ * listas. Cada curva é a posição da filial × 4 + a posição da letra; filial que não aparece está sem curva.
+ */
+export type Combo = [number, number | null, number | null, number | null, number | null, number | null, number[], number[]];
 
 export interface SuggestionOptions {
   branches: BranchOption[];
@@ -62,6 +70,8 @@ export interface Filters extends Record<PickField, string[]> {
   from: string;
   to: string;
   q: string;
+  /** O estoque negativo conta como zero na conta. */
+  ignoreNegative: boolean;
 }
 
 /** O período de sempre: 30 dias contando hoje. */
@@ -71,12 +81,14 @@ export function defaultPeriod(today: string): { from: string; to: string } {
   return { from: from.toISOString().slice(0, 10), to: today };
 }
 
+/** Nada marcado em nenhuma caixa. */
+export const NO_PICKS = Object.fromEntries(PICKS.map((pick) => [pick, [] as string[]])) as Record<PickField, string[]>;
+
 /** Os filtros ao abrir: a filial do endereço (ou a primeira), abaixo do mínimo e os últimos 30 dias. */
 export function initialFilters(branches: Option[], requested: string | undefined, today: string): Filters {
   const branch = branches.find((row) => row.id === requested) ?? branches[0];
   return {
-    branches: branch ? [branch.id] : [], basis: "minimum", ...defaultPeriod(today), q: "",
-    departments: [], categoryGroups: [], categories: [], manufacturers: [], commissionGroups: [], pricingGroups: [], priceFamilies: [], suppliers: [],
+    branches: branch ? [branch.id] : [], basis: "minimum", ...defaultPeriod(today), q: "", ignoreNegative: false, ...NO_PICKS,
   };
 }
 
@@ -91,18 +103,26 @@ export interface Facets {
   rows: Facet[];
 }
 
-/** Prepara as caixas: departamento e categoria saem das subcategorias, e cada combinação ganha os ids. */
-export function buildFacets(options: SuggestionOptions): Facets {
+/**
+ * Prepara as caixas: departamento e categoria saem das subcategorias, e cada combinação ganha os ids. A
+ * curva é a das filiais marcadas: o mesmo produto pode ser A numa e C em outra.
+ */
+export function buildFacets(options: SuggestionOptions, branches: string[]): Facets {
+  const positions = options.branches.flatMap((row, position) => (branches.includes(row.id) ? [position] : []));
+  const curvesOf = (codes: number[]) => {
+    const letters = new Map(codes.map((code) => [Math.floor(code / 4), CURVES[code % 4].id]));
+    return [...new Set(positions.map((position) => letters.get(position) ?? "none"))];
+  };
   const uniq = (rows: Option[]) => [...new Map(rows.map((row) => [row.id, row])).values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id));
   const departments = uniq(options.categories.flatMap((row) => (row.departmentId ? [{ id: row.departmentId, name: row.departmentName ?? "" }] : [])));
   const categoryGroups = uniq(options.categories.flatMap((row) => (row.groupId ? [{ id: row.groupId, name: row.groupName ?? "", path: row.departmentName }] : [])));
   const at = (list: Option[], position: number | null) => (position === null || !list[position] ? [] : [list[position].id]);
-  const rows = options.combos.map(([products, category, manufacturer, commission, pricing, family, suppliers]): Facet => {
+  const rows = options.combos.map(([products, category, manufacturer, commission, pricing, family, suppliers, curves]): Facet => {
     const sub = category === null ? undefined : options.categories[category];
     return {
       products,
       ids: {
-        departments: sub?.departmentId ? [sub.departmentId] : [], categoryGroups: sub?.groupId ? [sub.groupId] : [], categories: sub ? [sub.id] : [],
+        curves: curvesOf(curves), departments: sub?.departmentId ? [sub.departmentId] : [], categoryGroups: sub?.groupId ? [sub.groupId] : [], categories: sub ? [sub.id] : [],
         manufacturers: at(options.manufacturers, manufacturer), commissionGroups: at(options.commissionGroups, commission),
         pricingGroups: at(options.pricingGroups, pricing), priceFamilies: at(options.priceFamilies, family),
         suppliers: suppliers.flatMap((position) => at(options.suppliers, position)),
@@ -111,7 +131,7 @@ export function buildFacets(options: SuggestionOptions): Facets {
   });
   return {
     options: {
-      departments, categoryGroups, categories: options.categories, manufacturers: options.manufacturers, commissionGroups: options.commissionGroups,
+      curves: CURVES, departments, categoryGroups, categories: options.categories, manufacturers: options.manufacturers, commissionGroups: options.commissionGroups,
       pricingGroups: options.pricingGroups, priceFamilies: options.priceFamilies, suppliers: options.suppliers,
     },
     rows,
@@ -207,7 +227,7 @@ export function filterProblem(filters: Filters, branches: BranchOption[]): strin
 /** Os mesmos filtros, na mesma ordem: diz se a lista carregada ainda vale. */
 export function filterKey(filters: Filters): string {
   const sorted = Object.fromEntries(PICKS.map((pick) => [pick, [...filters[pick]].sort()]));
-  return JSON.stringify([[...filters.branches].sort(), filters.basis, ...(filters.basis === "sales" ? [filters.from, filters.to] : []), filters.q.trim(), sorted]);
+  return JSON.stringify([[...filters.branches].sort(), filters.basis, ...(filters.basis === "sales" ? [filters.from, filters.to] : []), filters.q.trim(), filters.ignoreNegative, sorted]);
 }
 
 /** Um fornecedor que serve para a linha, com a embalagem e a quantidade dele. */
@@ -292,6 +312,7 @@ export interface Suggestion {
   basis: Basis;
   from: string;
   to: string;
+  ignoreNegative: boolean;
   /** Linhas e produtos que os filtros acharam; a tela recebe no máximo 1.000 linhas. */
   total: number;
   products: number;
@@ -428,10 +449,12 @@ export function requestText(request: SuggestionRequest): string {
 }
 
 /** A conta da linha, por extenso, conforme a base da lista. */
-export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pack: number; packs: number; suggested: number } = line): { label: string; formula: string }[] {
-  const available = line.stock + line.incoming;
+export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pack: number; packs: number; suggested: number } = line, ignoreNegative = false): { label: string; formula: string }[] {
+  const ignored = ignoreNegative && line.stock < 0;
+  const stock = ignored ? 0 : line.stock;
+  const available = stock + line.incoming;
   const steps = [
-    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
+    { label: "Estoque disponível", formula: `${decimal(stock)} em estoque${ignored ? ` (${decimal(line.stock)} conta como zero)` : ""} + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
   ];
   const values = `mínimo ${decimal(line.minimum)}, máximo ${decimal(line.maximum)}, faceamento ${decimal(line.facing)} e financiamento ${decimal(line.financing)}`;
   if (line.decidedBy === "stock") {
