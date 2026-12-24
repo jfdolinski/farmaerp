@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comparison, presets } from "./format.ts";
+import { comparison, presets, weatherText } from "./format.ts";
 
 const preset = (today, id) => {
   const found = presets(today).find((p) => p.id === id);
@@ -27,4 +27,11 @@ test("comparação do endereço: sem escolha, mesmo dia da semana até a mesma h
   assert.deepEqual(comparison({ comp: "dia" }), { compare: "month_day", cut: true });
   assert.deepEqual(comparison({ comp: "anterior" }), { compare: "previous", cut: true });
   assert.deepEqual(comparison({ comp: "outra" }), { compare: "weekday", cut: true });
+});
+
+test("clima do dia em texto", () => {
+  assert.equal(weatherText({ rain_mm: 12.4, temp_min: 16.6, temp_avg: 20, temp_max: 27.5 }), "chuva de 12,4 mm, 17° a 28°");
+  assert.equal(weatherText({ rain_mm: 0, temp_min: null, temp_avg: 21.2, temp_max: 30 }), "sem chuva, máxima de 30°");
+  assert.equal(weatherText({ rain_mm: null, temp_min: null, temp_avg: 18.5, temp_max: null }), "média de 19°");
+  assert.equal(weatherText({ rain_mm: null, temp_min: null, temp_avg: null, temp_max: null }), "sem medida");
 });

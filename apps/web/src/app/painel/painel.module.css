@@ -654,3 +654,60 @@ a.preset {
 .calendarDay[data-tone="none"] {
   opacity: 0.5;
 }
+
+/* Clima sob o gráfico de vendas por dia. */
+.weather {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.weatherTitle {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.weatherLegend {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.weatherLegend span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 2px;
+  background: var(--info);
+}
+
+.weatherLegend span + span::before {
+  width: 14px;
+  height: 0;
+  vertical-align: middle;
+  border-radius: 0;
+  border-top: 2px solid var(--warning);
+  background: none;
+}
+
+.rainBar {
+  fill: var(--info);
+}
+
+.tempLine {
+  fill: none;
+  stroke: var(--warning);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.tempDot {
+  fill: var(--warning);
+}

@@ -11,7 +11,7 @@ import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, comparison, todayInBrazil } from "./painel/format";
-import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard } from "./painel/types";
+import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard, Weather } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · Suri" };
@@ -105,13 +105,17 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
   const insightsQuery = new URLSearchParams(query);
   for (const key of ["compare", "cut", "supplier"]) insightsQuery.delete(key);
   if (params.lojas === "1") query.set("same_stores", "1");
-  const [result, insights, pace, calendar, alerts] = await Promise.all([
+  const weatherQuery = new URLSearchParams({ from: query.get("from") ?? "", to: query.get("to") ?? "" });
+  if (query.get("branch")) weatherQuery.set("branch", query.get("branch") ?? "");
+  const [result, insights, pace, calendar, alerts, weather] = await Promise.all([
     apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 }),
     apiFetch<Insights>(`/admin/dashboard/insights?${insightsQuery.toString()}`, { timeoutMs: 30_000 }),
     query.get("to") === today ? apiFetch<Pace>(`/admin/dashboard/pace?${paceQuery.toString()}`, { timeoutMs: 30_000 }) : null,
     // Calendário da farmácia (filial, vendedor e origem) e alertas de hoje.
     apiFetch<Calendar>(`/admin/dashboard/calendar?${paceQuery.toString()}`, { timeoutMs: 30_000 }),
     apiFetch<SalesAlerts>("/sales-alerts/mine"),
+    // Clima do período (INMET), para ler junto das vendas por dia.
+    apiFetch<Weather>(`/admin/dashboard/weather?${weatherQuery.toString()}`, { timeoutMs: 15_000 }),
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/");
   return result.ok ? (
@@ -121,6 +125,7 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
       insights={insights.ok ? insights.data : null}
       calendar={calendar.ok ? calendar.data : null}
       alerts={alerts.ok ? alerts.data : null}
+      weather={weather.ok ? weather.data : null}
       params={params}
       today={today}
     />

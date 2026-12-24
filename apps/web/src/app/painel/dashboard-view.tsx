@@ -19,9 +19,10 @@ import {
   presets,
 } from "./format";
 import { AlertsView, CalendarView } from "./calendar-view";
+import { WeatherView } from "./weather-view";
 import { InsightsView, WhyView } from "./insights-view";
 import { PaceView } from "./pace-view";
-import { Calendar, Dashboard, Extremes, FilterParam, FILTERS, Insights, Pace, Row, SalesAlerts, SellerRow } from "./types";
+import { Calendar, Dashboard, Extremes, FilterParam, FILTERS, Insights, Pace, Row, SalesAlerts, SellerRow, Weather } from "./types";
 
 type Params = Record<string, string>;
 type Tone = "good" | "bad" | "flat";
@@ -394,6 +395,7 @@ export function DashboardView({
   pace,
   insights,
   calendar,
+  weather,
   alerts,
   params,
   today,
@@ -402,6 +404,7 @@ export function DashboardView({
   pace: Pace | null;
   insights: Insights | null;
   calendar: Calendar | null;
+  weather: Weather | null;
   alerts: SalesAlerts | null;
   params: Params;
   today: string;
@@ -620,6 +623,7 @@ export function DashboardView({
               </div>
             </div>
             <LineChart label="Vendas por dia, período e anterior" points={daily.map((d) => ({ day: d.day, current: d.revenue, previous: d.previous_revenue }))} />
+            {weather && <WeatherView weather={weather} days={daily.map((d) => d.day)} />}
           </section>
         )}
         {data.can_purchases && (

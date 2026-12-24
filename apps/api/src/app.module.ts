@@ -104,6 +104,7 @@ import { DashboardController, DashboardRefreshService, SalesAlertsController } f
 import { PdvHabitsRefreshService } from './terminals/pdv-habits.js';
 import { GoalGrowthController } from './goals/goal-growth.controller.js';
 import { GoalGrowthService } from './goals/goal-growth.service.js';
+import { WeatherService } from './weather/weather.service.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
 import { AttendanceController, StaffAttendanceController } from './staff/attendance.controller.js';
 import { GoodsReceiptController, StaffGoodsReceiptController } from './staff/goods-receipt.controller.js';
@@ -289,6 +290,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     WhatsappService,
     AbcService,
     GoalGrowthService,
+    WeatherService,
     ExpenseScheduleService,
     PriceScheduleService,
     PurchaseContentService,
