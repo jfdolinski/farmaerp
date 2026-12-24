@@ -9,11 +9,11 @@ export interface MedicineData {
   catalog_details: Details;
 }
 
-/** Medicamento: o que o Catálogo marca assim ou que tem registro, lista de controle ou dado de medicamento. */
+/** Medicamento: o que o Catálogo marca assim ou, sem a marca, o que tem registro, lista de controle ou dado de medicamento. */
 export function isMedicine(product: MedicineData): boolean {
   const details = product.catalog_details ?? {};
+  if (typeof details.is_medicine === "boolean") return details.is_medicine;
   return (
-    details.is_medicine === true ||
     [product.active_ingredient, product.ms_registration, product.controlled_class].some(Boolean) ||
     Object.keys(details).some((field) => field.startsWith("med_"))
   );

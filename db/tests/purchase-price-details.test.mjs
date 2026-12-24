@@ -240,14 +240,13 @@ describe('intervalo de alteração de preço', () => {
       expect((await row()).in_range).toBe(false);
       await range(sub, difference - 1, difference + 1);
       expect((await row()).in_range).toBe(true);
+      // Vazio volta a usar o do nível de cima.
+      await range(sub, null, null);
+      expect(await row()).toMatchObject({ in_range: false, price_range: { min: Math.round((difference + 0.01) * 100) / 100 } });
       // O preço da rede não mudou e o produto ainda pode ser aplicado; decidido, sai da lista.
       expect((await row()).network_price).toBe(first.network_price);
       await client.query('SELECT app.apply_purchase_prices($1, $2::jsonb)', [invoice, JSON.stringify([{ product_id: prod.id, price: 21 }])]);
       expect(await screen(client, invoice)).toMatchObject({ applied: 1, items: [] });
-      // Vazio volta a usar o do nível de cima.
-      await range(sub, null, null);
-      expect((await client.query('SELECT price_min::float8 AS min FROM app.category_price_range($1)', [sub])).rows).toEqual([{ min: Math.round((difference + 0.01) * 100) / 100 }]);
-
       await expectCode(client, () => range(sub, 1, null), 'FA414');
       await expectCode(client, () => range(sub, 2, 1), 'FA414');
     });

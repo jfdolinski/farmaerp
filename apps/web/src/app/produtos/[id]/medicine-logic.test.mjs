@@ -8,6 +8,7 @@ test("a aba só aparece para medicamento", () => {
   assert.equal(isMedicine(none), false);
   assert.equal(isMedicine({ ...none, catalog_details: { is_medicine: false, unit: "UN" } }), false);
   assert.equal(isMedicine({ ...none, catalog_details: { is_medicine: true } }), true);
+  assert.equal(isMedicine({ ...none, ms_registration: "2.0001.0001", catalog_details: { is_medicine: false } }), false);
   assert.equal(isMedicine({ ...none, ms_registration: "1.0300.0085" }), true);
   assert.equal(isMedicine({ ...none, catalog_details: { med_stripe: "Vermelha" } }), true);
 });
