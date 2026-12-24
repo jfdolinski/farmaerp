@@ -8,6 +8,7 @@ import { AppError } from '../observability/app-error.js';
 export const PURCHASE_SUGGESTION_CONTENT_TYPE = 'application/vnd.suri.purchase-suggestion+json';
 
 const BASES = ['minimum', 'maximum', 'sales', 'all'];
+const CURVES = ['A', 'B', 'C', 'D', 'none'];
 const MAX_PICKED = 10_000;
 
 function optionalDay(body: Body, field: string): string | null {
@@ -31,6 +32,11 @@ const manufacturer = (value: unknown): string => {
   return value;
 };
 
+const curve = (value: unknown): string => {
+  if (typeof value !== 'string' || !CURVES.includes(value)) throw new AppError('FA005');
+  return value;
+};
+
 /** Filtros da tela no formato do banco. Lista vazia não filtra; filial é obrigatória. */
 export function parseSuggestionFilters(raw: unknown): string {
   const body = asBody(raw);
@@ -38,11 +44,13 @@ export function parseSuggestionFilters(raw: unknown): string {
   if (branches.length === 0) throw new AppError('FA005');
   const basis = body.basis ?? 'minimum';
   if (typeof basis !== 'string' || !BASES.includes(basis)) throw new AppError('FA005');
+  const ignoreNegative = body.ignoreNegative ?? false;
+  if (typeof ignoreNegative !== 'boolean') throw new AppError('FA005');
   const from = optionalDay(body, 'from');
   const to = optionalDay(body, 'to');
   if ((from === null) !== (to === null) || (from !== null && to !== null && from > to)) throw new AppError('FA005');
   return JSON.stringify({
-    branches, basis, from, to, q: optionalText(body, 'q', 100)?.trim() || null,
+    branches, basis, ignoreNegative, curves: picked(body, 'curves', curve), from, to, q: optionalText(body, 'q', 100)?.trim() || null,
     categories: picked(body, 'categories', requireUuid),
     manufacturers: picked(body, 'manufacturers', manufacturer),
     commissionGroups: picked(body, 'commissionGroups', requireUuid),

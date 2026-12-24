@@ -57,11 +57,11 @@ const facetOptions = {
   manufacturers: [{ id: "ache", name: "Aché" }, { id: "loreal", name: "L'Oréal" }],
   commissionGroups: [{ id: "c1", name: "Comissão" }], pricingGroups: [], priceFamilies: [],
   suppliers: [{ id: "s1", name: "Um" }, { id: "s2", name: "Dois" }],
-  combos: [[5, 0, 0, 0, null, null, [0, 1]], [3, 1, 0, null, null, null, []], [2, 2, 1, null, null, null, [1]], [4, null, null, null, null, null, []]],
+  combos: [[5, 0, 0, 0, null, null, [0, 1], [0, 6]], [3, 1, 0, null, null, null, [], []], [2, 2, 1, null, null, null, [1], [2]], [4, null, null, null, null, null, [], []]],
 };
 
 test("caixas: uma reduz as outras ao que existe junto", () => {
-  const facets = buildFacets(facetOptions);
+  const facets = buildFacets(facetOptions, ["b1"]);
   const filters = initialFilters(branches, "b1", "2026-12-23");
   const show = (marked) => visibleOptions(facets, { ...filters, ...marked });
   const ids = (rows) => rows.map((row) => `${row.id}:${row.products}`);
@@ -81,8 +81,31 @@ test("caixas: uma reduz as outras ao que existe junto", () => {
   assert.deepEqual(ids(show({ categoryGroups: ["g2"], commissionGroups: ["c1"] }).options.commissionGroups), ["c1:0"]);
 });
 
+test("curva ABC: a das filiais marcadas, reduzindo as outras caixas", () => {
+  const filters = initialFilters(branches, "b1", "2026-12-23");
+  const show = (marked, extra = {}) => visibleOptions(buildFacets(facetOptions, marked), { ...filters, branches: marked, ...extra });
+  const ids = (rows) => rows.map((row) => `${row.id}:${row.products}`);
+  assert.deepEqual(ids(show(["b1"]).options.curves), ["A:5", "C:2", "none:7"]);
+  assert.deepEqual(ids(show(["b2"]).options.curves), ["C:5", "none:9"]);
+  // Duas filiais: o produto aparece nas curvas das duas.
+  assert.deepEqual(ids(show(["b1", "b2"]).options.curves), ["A:5", "C:7", "none:9"]);
+  const a = show(["b1"], { curves: ["A"] });
+  assert.equal(a.products, 5);
+  assert.deepEqual(ids(a.options.departments), ["med:5"]);
+  assert.deepEqual(requestFilters({ ...filters, curves: ["A", "none"], ignoreNegative: true }, facetOptions, "2026-12-23").curves, ["A", "none"]);
+  assert.notEqual(filterKey(filters), filterKey({ ...filters, ignoreNegative: true }));
+});
+
+test("conta com o negativo desconsiderado: mostra que contou como zero", () => {
+  const row = line({ stock: -8, incoming: 0, minimum: 2, maximum: 5, baseNeeded: 5, needed: 5 });
+  const steps = suggestionSteps(row, "minimum", undefined, true);
+  assert.equal(steps[0].formula, "0 em estoque (-8 conta como zero) + 0 a caminho = 0");
+  assert.equal(steps.find((step) => step.label === "Quanto falta").formula, "5 − 0 = 5");
+  assert.equal(suggestionSteps(row, "minimum")[0].formula, "-8 em estoque + 0 a caminho = -8");
+});
+
 test("caixas: trocar o departamento desmarca o que era do outro", () => {
-  const facets = buildFacets(facetOptions);
+  const facets = buildFacets(facetOptions, ["b1"]);
   const filters = { ...initialFilters(branches, "b1", "2026-12-23"), departments: ["med"], categories: ["dor"], manufacturers: ["ache"], suppliers: ["s1", "s2"] };
   const moved = applyPick(facets, filters, "departments", ["perf"]);
   assert.deepEqual([moved.departments, moved.categories, moved.manufacturers, moved.suppliers], [["perf"], [], [], ["s2"]]);

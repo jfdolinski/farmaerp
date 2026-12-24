@@ -124,12 +124,15 @@ describe('fornecedores contra o banco real', () => {
     expect((all.lines as Json[]).some((row) => row.productId === DIPIRONA && row.branchId === BRANCH)).toBe(true);
     for (const basis of ['minimum', 'maximum', 'sales']) await list({ branches: [BRANCH], basis }).expect(200);
     await list({ branches: [BRANCH], basis: 'sales', from: '2026-11-01', to: '2026-11-30' }).expect(200);
+    const curves = (await list({ branches: [BRANCH], basis: 'all', curves: ['A', 'none'], ignoreNegative: true }).expect(200)).body as Json;
+    expect(curves.ignoreNegative).toBe(true);
     // "Selecionar todos" numa caixa grande passa do limite padrão do corpo.
     const many = Array.from({ length: 4000 }, () => randomUUID());
     const big = (await call('post', '/admin/purchase-suggestion/list').set('Content-Type', 'application/vnd.suri.purchase-suggestion+json')
       .send(JSON.stringify({ branches: [BRANCH], basis: 'all', categories: many })).expect(200)).body as Json;
     expect(big.lines).toEqual([]);
     for (const bad of [{}, { branches: [] }, { branches: ['x'] }, { branches: [BRANCH], basis: 'outra' }, { branches: [BRANCH], suppliers: ['none'] },
+      { branches: [BRANCH], curves: ['E'] }, { branches: [BRANCH], ignoreNegative: 'sim' },
       { branches: [BRANCH], from: '2026-11-01' }, { branches: [BRANCH], from: '2026-11-30', to: '2026-11-01' }, { branches: [BRANCH], from: '2026-02-31', to: '2026-03-01' }]) {
       expect(codeOf(await list(bad).expect(422))).toBe('FA005');
     }
