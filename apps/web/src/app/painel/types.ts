@@ -348,3 +348,23 @@ export interface SalesAlerts {
   today: string;
   alerts: { id: string; branch_id: string; branch: string; day: string; hour: number; so_far: number; expected: number; pct: number }[];
 }
+
+/** Clima do período nas filiais do filtro (app.dashboard_weather; dados do INMET). */
+export interface WeatherDay {
+  day: string;
+  rain_mm: number | null;
+  temp_min: number | null;
+  temp_avg: number | null;
+  temp_max: number | null;
+  /** Quantas filiais entraram na média do dia. */
+  branches: number;
+}
+export interface Weather {
+  from: string;
+  to: string;
+  days: WeatherDay[];
+  /** A estação mais próxima de cada filial com clima. */
+  sources: { branch_id: string; branch: string; station: string; state: string | null; distance_km: number }[];
+  /** Filiais sem clima: sem localização no cadastro (location) ou sem estação a 150 km (station). */
+  missing: { branch_id: string; branch: string; reason: "location" | "station" }[];
+}

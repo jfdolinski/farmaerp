@@ -260,6 +260,18 @@ export class DashboardController {
     );
   }
 
+  /** Clima de cada dia do período nas filiais do filtro (INMET) e as filiais sem clima. */
+  @Get('weather')
+  weather(@Query('from') from?: string, @Query('to') to?: string, @Query('branch') branch?: string) {
+    if (!from || !to || !DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(`${from}T00:00:00Z`)) || Number.isNaN(Date.parse(`${to}T00:00:00Z`))) {
+      throw new AppError('FA005');
+    }
+    const filters = { branch: optionalUuid(branch) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_weather($1::date, $2::date, $3::jsonb) AS x', [from, to, JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
   /** Ritmo do dia (hoje sobre a faixa dos dias iguais) e projeção de fechamento do dia e do mês. */
   @Get('pace')
   pace(@Query('branch') branch?: string, @Query('seller') seller?: string, @Query('origin') origin?: string) {

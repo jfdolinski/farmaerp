@@ -24,6 +24,8 @@ export default defineConfig({
       PBM_WORKER: 'off',
       MAIL_WORKER: 'off',
       TASK_WORKER: 'off',
+      // Nunca consulta o INMET de verdade: o teste do clima usa um falso.
+      WEATHER_WORKER: 'off',
       DB_NAME: 'farmaerp_integration',
       TERMINAL_TOKEN_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres',
       FISCAL_ENCRYPTION_KEY: 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=',

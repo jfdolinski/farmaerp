@@ -1486,6 +1486,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Confira os prazos em dias (do menor para o maior, até 365), a forma principal, o desconto e a taxa de boleto.',
     retryable: false,
   ),
+  'FA419': ErrorCatalogEntry(
+    code: 'FA419',
+    message: 'O clima não pôde ser gravado.',
+    action: 'A rotina tenta de novo sozinha. Se continuar, informe o código ao suporte.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

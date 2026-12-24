@@ -94,3 +94,15 @@ export function ago(iso: string | null, now = Date.now()): string {
   const hours = Math.round(minutes / 60);
   return `há ${hours} ${hours === 1 ? "hora" : "horas"}`;
 }
+
+/** Clima de um dia em texto: "chuva de 12,4 mm, 17° a 28°". Sem medida, "sem medida". */
+export function weatherText(day: { rain_mm: number | null; temp_min: number | null; temp_max: number | null; temp_avg: number | null }): string {
+  const degrees = (value: number) => `${Math.round(value)}°`;
+  const parts: string[] = [];
+  if (day.rain_mm !== null) parts.push(day.rain_mm >= 0.1 ? `chuva de ${decimal(day.rain_mm)} mm` : "sem chuva");
+  if (day.temp_min !== null && day.temp_max !== null) parts.push(`${degrees(day.temp_min)} a ${degrees(day.temp_max)}`);
+  else if (day.temp_max !== null) parts.push(`máxima de ${degrees(day.temp_max)}`);
+  else if (day.temp_avg !== null) parts.push(`média de ${degrees(day.temp_avg)}`);
+  else if (day.temp_min !== null) parts.push(`mínima de ${degrees(day.temp_min)}`);
+  return parts.length > 0 ? parts.join(", ") : "sem medida";
+}

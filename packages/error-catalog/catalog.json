@@ -526,6 +526,8 @@
       "product_network_status_id_uuid_v7_check",
       "routine_id_uuid_v7_check",
       "routine_run_id_uuid_v7_check",
+      "weather_station_id_uuid_v7_check",
+      "weather_day_id_uuid_v7_check",
       "branch_whatsapp_id_uuid_v7_check",
       "whatsapp_blocked_number_id_uuid_v7_check",
       "whatsapp_message_id_uuid_v7_check",
@@ -8135,7 +8137,8 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
-  },
+  }
+,
   "FA400": {
     "message": "A situação ou a observação da plaquinha é inválida.",
     "action": "Escolha na loja, perdida ou danificada, com uma observação de até 200 letras.",
@@ -8232,6 +8235,25 @@
       "supplier_finance_removed_check",
       "supplier_finance_network_key",
       "supplier_finance_branch_key"
+    ]
+  },
+  "FA419": {
+    "message": "O clima não pôde ser gravado.",
+    "action": "A rotina tenta de novo sozinha. Se continuar, informe o código ao suporte.",
+    "httpStatus": 500,
+    "severity": "error",
+    "retryable": true,
+    "dbConstraints": [
+      "weather_station_code_check",
+      "weather_station_name_check",
+      "weather_station_state_check",
+      "weather_station_latitude_check",
+      "weather_station_longitude_check",
+      "weather_day_rain_mm_check",
+      "weather_day_temp_min_check",
+      "weather_day_temp_avg_check",
+      "weather_day_temp_max_check",
+      "weather_day_measure_check"
     ]
   }
 }

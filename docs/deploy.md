@@ -310,6 +310,17 @@ O Catálogo do Suri é uma cópia do serviço catalogo-produtos. Cada filial é 
 
 Sem `CATALOG_URL`, a ligação fica desligada e as telas avisam. Cada chamada com a chave conta na cobrança da filial no Catálogo: a verificação horária só baixa de novo quando o catálogo mudou (ETag), e as imagens (que não pedem chave) vêm só dos itens vinculados a algum produto. Trocar a `FISCAL_ENCRYPTION_KEY` obriga a cadastrar as chaves de novo. `CATALOG_WORKER=off` desliga só a rotina horária.
 
+## Ligar o clima das filiais (INMET)
+
+O painel mostra a chuva e a temperatura de cada dia sob as vendas por dia. Os dados vêm das estações automáticas do INMET (`apitempo.inmet.gov.br`): uma vez ao dia, de madrugada, a rotina **Clima das filiais** busca a lista de estações e os dias que faltam (o INMET entrega os últimos 90) das estações mais próximas de cada filial. Acompanhe em `/plataforma/rotinas`.
+
+1. Peça o token da API ao INMET, por e-mail, em `cadastro.act@inmet.gov.br` (informe nome, instituição e a finalidade).
+2. No serviço `api`, em **Ambiente**, inclua `INMET_TOKEN` com o token e implante a API. O token é segredo: fica só no EasyPanel.
+3. Cada filial precisa da **localização** (latitude e longitude) no cadastro, a mesma do ponto pelo celular. Filial sem localização aparece no painel como "sem clima".
+4. Em `/plataforma/rotinas`, use **Executar agora** na rotina Clima das filiais para a primeira carga (90 dias).
+
+Sem `INMET_TOKEN`, a rotina tenta o endereço aberto do INMET; se ele recusar, a rotina aparece com falha e a mensagem "INMET pede token". O clima vale por estação: a filial usa a estação operante mais próxima (até 3, a no máximo 150 km) e, em cada dia, a mais próxima que tem dado. `WEATHER_WORKER=off` desliga a rotina.
+
 ## Ligar o cadastro da tela de entrada ("Cadastre-se")
 
 A tela de entrada tem o link "Cadastre-se". Quando o CNPJ informado é de uma filial cliente, o e-mail de finalizar sai pela conta de e-mail dessa filial.
