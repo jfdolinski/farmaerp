@@ -105,6 +105,8 @@ import { PdvHabitsRefreshService } from './terminals/pdv-habits.js';
 import { GoalGrowthController } from './goals/goal-growth.controller.js';
 import { GoalGrowthService } from './goals/goal-growth.service.js';
 import { WeatherService } from './weather/weather.service.js';
+import { AccountantController } from './accountant/accountant.controller.js';
+import { AccountantService } from './accountant/accountant.service.js';
 import { XmlExportController } from './xml-export/xml-export.controller.js';
 import { XmlExportService } from './xml-export/xml-export.service.js';
 import { SalesTargetsController } from './goals/sales-targets.controller.js';
@@ -280,6 +282,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     RegistryMergeController,
     ImportsController,
     XmlExportController,
+    AccountantController,
     PlatformImportsController,
     ImportIssuersController,
     SyncConflictsController,
@@ -295,6 +298,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     GoalGrowthService,
     WeatherService,
     XmlExportService,
+    AccountantService,
     ExpenseScheduleService,
     PriceScheduleService,
     PurchaseContentService,

@@ -11,6 +11,8 @@ export const ROUTINES: Record<string, { name: string; about: string }> = {
   whatsapp_notices: { name: "WhatsApp: avisos do crediário", about: "Põe na fila os avisos de vencimento e de atraso do dia." },
   sales_goals: { name: "Metas automáticas", about: "Cria as metas do mês pelo crescimento padrão e refaz as automáticas até o dia 3." },
   weather: { name: "Clima das filiais", about: "Busca no INMET a chuva e a temperatura dos dias que faltam, para o painel: o histórico pelos pacotes anuais abertos e os dias recentes com o token." },
+  accountant_xml: { name: "Envio de XML ao contador", about: "No dia configurado em cada empresa, prepara o envio dos XML do mês anterior ao contador." },
+  accountant_mail: { name: "E-mail ao contador", about: "Envia ao contador os arquivos de XML prontos, um e-mail por parte." },
   xml_export: { name: "Exportação de XML", about: "Monta em segundo plano os arquivos de XML pedidos em Fiscal › Exportar XML." },
   catalog_requests: { name: "Catálogo: produtos pedidos", about: "Atualiza o produto de nota importada ou que voltou ao estoque." },
   sale_mail: { name: "E-mail de venda", about: "Envia a nota da venda ao cliente." },

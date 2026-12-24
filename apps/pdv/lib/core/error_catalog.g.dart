@@ -1516,6 +1516,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Informe o código ao suporte: falta espaço ou pasta para gravar o arquivo.',
     retryable: true,
   ),
+  'FA424': ErrorCatalogEntry(
+    code: 'FA424',
+    message: 'O cadastro do contador não pôde ser gravado.',
+    action: 'Confira os dados e tente de novo. Se continuar, informe o código ao suporte.',
+    retryable: false,
+  ),
+  'FA425': ErrorCatalogEntry(
+    code: 'FA425',
+    message: 'Informe ao menos um e-mail válido do contador.',
+    action: 'Digite de um a cinco e-mails, um por linha, e confira se estão completos.',
+    retryable: false,
+  ),
+  'FA426': ErrorCatalogEntry(
+    code: 'FA426',
+    message: 'A empresa não tem filial com e-mail configurado para enviar.',
+    action: 'Em Administração › E-mail das filiais, salve a conta de e-mail de uma filial desta empresa, com a senha.',
+    retryable: false,
+  ),
+  'FA427': ErrorCatalogEntry(
+    code: 'FA427',
+    message: 'Já existe um envio deste mês ao contador em andamento.',
+    action: 'Aguarde o envio atual terminar; ele aparece na lista de envios.',
+    retryable: false,
+  ),
+  'FA428': ErrorCatalogEntry(
+    code: 'FA428',
+    message: 'Cadastre o contador da empresa antes de enviar.',
+    action: 'Preencha o nome e o e-mail do contador e salve.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

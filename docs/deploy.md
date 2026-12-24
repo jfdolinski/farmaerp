@@ -327,6 +327,16 @@ Sem `INMET_TOKEN`, a rotina roda só com os pacotes anuais. O clima vale por est
 
 Não precisa de configuração. Os arquivos gerados ficam por 7 dias em `xml-export`, dentro do volume da importação de notas (`/data/imports`, o mesmo de [Atualizar para a importação de notas](#atualizar-para-a-importação-de-notas)); a rotina **Exportação de XML** apaga os vencidos sozinha. Sem esse volume, os arquivos vão para a pasta temporária do servidor e somem a cada publicação da API: a tela avisa para pedir a exportação de novo. `XML_EXPORT_DIR` troca a pasta e `XML_EXPORT_WORKER=off` desliga a rotina. Quem exporta precisa da permissão **Exportar os XML das notas** no perfil (o Administrador já tem).
 
+### Envio automático ao contador (Fiscal › Contador)
+
+Também não precisa de configuração no servidor. Para funcionar:
+
+1. Em **Administração › E-mail das filiais**, salve a conta e a senha de app do e-mail de pelo menos uma filial de cada empresa (é por ela que o e-mail sai).
+2. Em **Fiscal › Contador**, cadastre o contador, marque o envio automático e escolha o dia.
+3. Dê a permissão **Cadastrar o contador e enviar os XML a ele** a quem cuida disso (o Administrador já tem).
+
+O envio usa os arquivos da exportação de XML: sem o volume `/data/imports`, uma publicação da API no meio de um envio faz o arquivo sumir e o envio falha com o aviso para enviar de novo. As rotinas **Envio de XML ao contador** (04:40) e **E-mail ao contador** aparecem em Plataforma › Rotinas; `MAIL_WORKER=off` desliga as duas junto com os outros e-mails.
+
 ## Ligar o cadastro da tela de entrada ("Cadastre-se")
 
 A tela de entrada tem o link "Cadastre-se". Quando o CNPJ informado é de uma filial cliente, o e-mail de finalizar sai pela conta de e-mail dessa filial.
