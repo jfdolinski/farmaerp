@@ -25,7 +25,7 @@ async function run(user, sql, params = []) {
 const save = (id, name, responsible, user = a.admin) => run(user, 'SELECT app.save_purchase_group($1, $2, $3)', [id, name, responsible]);
 const person = async (name = `Pessoa ${tag()}`, extra = {}) => {
   const { rows: [row] } = await ownerPool.query(
-    'INSERT INTO user_account (economic_group_id, name, is_active) VALUES ($1, $2, $3) RETURNING *', [a.group.id, name, extra.active ?? true]);
+    'INSERT INTO user_account (economic_group_id, name, is_active, platform_user_id) VALUES ($1, $2, $3, $4) RETURNING *', [a.group.id, name, extra.active ?? true, extra.platform ?? null]);
   return row;
 };
 const create = (data = {}, user = a.admin) => run(user, 'SELECT app.create_product($1::jsonb)', [JSON.stringify({
@@ -42,8 +42,7 @@ describe('grupo de compra', () => {
   it('só grava com um usuário ativo da mesma rede', async () => {
     const ana = await person();
     const inactive = await person(undefined, { active: false });
-    const support = await person();
-    await ownerPool.query('UPDATE user_account SET platform_user_id = $2 WHERE id = $1', [support.id, b.admin.id]);
+    const support = await person(undefined, { platform: b.admin.id });
     for (const wrong of [null, inactive.id, support.id, b.admin.id]) {
       await expect(save(null, `G ${tag()}`, wrong)).rejects.toSatisfy(hasCode('FA413'));
     }
