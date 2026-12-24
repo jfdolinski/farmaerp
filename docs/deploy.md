@@ -319,7 +319,7 @@ O painel mostra a chuva e a temperatura de cada dia sob as vendas por dia. Os da
 3. Cada filial precisa da **localização** (latitude e longitude) no cadastro, a mesma do ponto pelo celular. Filial sem localização aparece no painel como "sem clima".
 4. Em `/plataforma/rotinas`, use **Executar agora** na rotina Clima das filiais para a primeira carga (90 dias).
 
-Sem `INMET_TOKEN`, a rotina tenta o endereço aberto do INMET; se ele recusar, a rotina aparece com falha e a mensagem "INMET pede token". O clima vale por estação: a filial usa a estação operante mais próxima (até 3, a no máximo 150 km) e, em cada dia, a mais próxima que tem dado. `WEATHER_WORKER=off` desliga a rotina.
+Sem `INMET_TOKEN`, a rotina fica desligada: nada sai para o INMET e ela aparece em `/plataforma/rotinas` como atrasada, sem execuções, até o token ser configurado. O clima vale por estação: a filial usa a estação operante mais próxima (até 3, a no máximo 150 km) e, em cada dia, a mais próxima que tem dado. `WEATHER_WORKER=off` desliga a rotina.
 
 ## Ligar o cadastro da tela de entrada ("Cadastre-se")
 

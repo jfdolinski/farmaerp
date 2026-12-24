@@ -30,8 +30,8 @@ class InmetError extends Error {
  * e os dias que faltam das estações em uso pelas filiais, e grava pelo banco (app.weather_put_stations,
  * app.weather_wanted, app.weather_put_days). O painel lê por app.dashboard_weather.
  *
- * INMET_TOKEN: token pedido ao INMET (sem ele, tenta o endereço aberto). INMET_URL troca o endereço
- * (testes). WEATHER_WORKER=off desliga a rotina.
+ * INMET_TOKEN: token pedido ao INMET; sem ele a rotina não é ligada (nada sai para o INMET).
+ * INMET_URL troca o endereço (testes). WEATHER_WORKER=off desliga a rotina.
  */
 @Injectable()
 export class WeatherService implements OnApplicationBootstrap {
@@ -49,7 +49,8 @@ export class WeatherService implements OnApplicationBootstrap {
   ) {}
 
   onApplicationBootstrap(): void {
-    if (process.env.WEATHER_WORKER === 'off') return;
+    // Sem o token o INMET recusa os dados diários: a rotina fica desligada até INMET_TOKEN ser configurado.
+    if (process.env.WEATHER_WORKER === 'off' || !this.token) return;
     this.routines.register('weather', async () => (await this.tick()) ?? undefined);
   }
 
