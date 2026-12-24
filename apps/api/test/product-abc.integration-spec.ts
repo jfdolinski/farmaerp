@@ -178,9 +178,11 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect((below.products as Json[]).every((row) => row.status === 'below' && (row.stock as number) < (row.minimum as number))).toBe(true);
 
     // Padrão da rede: grava, aparece na lista e só quem configura a rede muda.
+    await call('put', '/admin/product-abc/coverage-default').send({ days: { ...DAYS, dMax: 40 } }).expect(200);
+    list = (await call('get', `/admin/product-abc/coverage/${BRANCH_CENTRO}`).expect(200)).body as Json;
+    expect(list.standard).toEqual({ ...DAYS, dMax: 40 });
     await call('put', '/admin/product-abc/coverage-default').send({ days: DAYS }).expect(200);
-    expect(list.standard).toEqual(DAYS);
-    expect(codeOf(await call('put', '/admin/product-abc/coverage-default').send({}).expect(422))).toBe('FA254');
+    expect(codeOf(await call('put', '/admin/product-abc/coverage-default').send({ days: { aMin: 1 } }).expect(422))).toBe('FA254');
     expect(codeOf(await call('put', '/admin/product-abc/coverage-default', OPERATOR).send({ days: DAYS }).expect(403))).toBe('FA002');
     expect(codeOf(await call('put', coverage).send({ days: { ...DAYS, aMin: 11 } }).expect(422))).toBe('FA254');
     expect(codeOf(await call('put', coverage).send({ days: { ...DAYS, dMax: 2.5 } }).expect(422))).toBe('FA254');
