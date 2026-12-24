@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../../../error-notice";
@@ -15,6 +16,7 @@ import {
   DEFAULT_COVERAGE,
   changeSummary,
   draftOf,
+  gapLines,
   type MinMaxChange,
   type MinMaxSettings,
   type MinMaxSimulation,
@@ -92,6 +94,8 @@ export function MinMaxCalculator({ setting, yesterday, coverage, saved }: Props)
 
   return (
     <>
+      <GapsNotice branchId={setting.branch_id} branchName={setting.branch_name} gaps={saved.gaps} />
+
       <SaveSection setting={setting} saved={saved} onSaved={() => result && simulate(input, status)} />
 
       <CoverageEditor branchId={setting.branch_id} branchName={setting.branch_name} list={list} onChange={setList} />
@@ -546,6 +550,31 @@ interface SaveProps {
   setting: ProductAbcSettingRow;
   saved: MinMaxSettings;
   onSaved: () => void;
+}
+
+/** Aviso com os motivos de haver produto sem mínimo e máximo. Some quando não falta nada. */
+function GapsNotice({ branchId, branchName, gaps }: { branchId: string; branchName: string; gaps: MinMaxSettings["gaps"] }) {
+  const lines = gapLines(gaps);
+  if (lines.length === 0) return null;
+  return (
+    <section className={base.card} aria-label="Produtos sem mínimo e máximo">
+      <h2>Produtos que ficam sem mínimo e máximo em {branchName}</h2>
+      <ul className={base.bullets}>
+        {lines.map((line) => (
+          <li key={line.id}>
+            <strong className={line.id === "curve" && gaps.curveRan ? undefined : base.warning}>{line.text}.</strong> {line.action}{" "}
+            {line.id === "category" && <Link href="/manutencao-produtos">Abrir a Manutenção de produtos</Link>}
+            {line.id === "curve" && <Link href={`/produtos/configuracoes-estoque?filial=${branchId}`}>Ver a curva ABC</Link>}
+          </li>
+        ))}
+      </ul>
+      <p className={base.hint}>
+        {gaps.ready === 0
+          ? "Nenhum produto tem tudo para a conta ainda: resolva os pontos acima antes de gravar."
+          : `${decimal(gaps.ready, 0)} ${gaps.ready === 1 ? "produto tem" : "produtos têm"} tudo para a conta. Depois de acertar os outros, confira o que muda e grave.`}
+      </p>
+    </section>
+  );
 }
 
 /** Grava o mínimo e o máximo nos produtos da filial, com os parâmetros oficiais dela. */

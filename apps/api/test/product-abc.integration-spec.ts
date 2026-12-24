@@ -193,7 +193,7 @@ describe('curva ABC de produtos contra o banco real', () => {
     const settings = `/admin/product-abc/minmax-settings/${BRANCH_CENTRO}`;
     const GOOD = { sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false };
     await call('put', settings).send(GOOD).expect(200);
-    expect((await call('get', settings).expect(200)).body).toMatchObject({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false, canManage: true, saved: expect.any(Number) });
+    expect((await call('get', settings).expect(200)).body).toMatchObject({ sensitivity: 3, floor: 10, minSales: 5, autoEnabled: false, canManage: true, saved: expect.any(Number), gaps: { noCurve: expect.any(Number), noCategory: expect.any(Number), noDays: expect.any(Number), ready: expect.any(Number), curveRan: expect.any(Boolean) } });
     const preview = (await call('post', `/admin/product-abc/minmax-preview/${BRANCH_CENTRO}`).expect(200)).body as Json;
     expect(preview).toMatchObject({ total: expect.any(Number), changed: expect.any(Number), up: expect.any(Number), down: expect.any(Number), locked: expect.any(Number) });
     const saved = (await call('post', `/admin/product-abc/minmax-save/${BRANCH_CENTRO}`).expect(200)).body as Json;

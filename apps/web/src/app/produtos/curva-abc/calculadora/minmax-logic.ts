@@ -154,6 +154,41 @@ export interface MinMaxSettings {
   canManage: boolean;
   saved: number;
   locked: number;
+  gaps: MinMaxGaps;
+}
+
+/** Produtos ativos da filial pelo motivo de ficarem sem mínimo e máximo; "ready" são os que têm tudo para a conta. */
+export interface MinMaxGaps {
+  noCurve: number;
+  noCategory: number;
+  noDays: number;
+  ready: number;
+  /** A curva ABC da filial já foi calculada alguma vez. */
+  curveRan: boolean;
+}
+
+export interface GapLine {
+  id: "days" | "category" | "curve";
+  /** Quantos e por quê. */
+  text: string;
+  /** O que fazer. */
+  action: string;
+}
+
+/** Os motivos de haver produto sem mínimo e máximo, com o que fazer: primeiro os que se resolvem na tela. */
+export function gapLines(gaps: MinMaxGaps): GapLine[] {
+  const count = (value: number) => `${decimal(value, 0)} ${value === 1 ? "produto" : "produtos"}`;
+  const lines: GapLine[] = [];
+  if (gaps.noDays > 0) lines.push({ id: "days", text: `${count(gaps.noDays)} em subcategoria sem dias de cobertura`, action: "Cadastre os dias na tabela abaixo." });
+  if (gaps.noCategory > 0) lines.push({ id: "category", text: `${count(gaps.noCategory)} sem subcategoria no cadastro`, action: "Escolha a subcategoria na Manutenção de produtos." });
+  if (gaps.noCurve > 0) {
+    lines.push(
+      gaps.curveRan
+        ? { id: "curve", text: `${count(gaps.noCurve)} sem curva ABC`, action: "Venderam pouco ou nada no período: ganham curva no recálculo depois de vender." }
+        : { id: "curve", text: `${count(gaps.noCurve)} sem curva ABC`, action: "A curva desta filial ainda não foi calculada: use Recalcular agora na aba Curva ABC." },
+    );
+  }
+  return lines;
 }
 
 /** O que a gravação mudaria (ou mudou). */
