@@ -530,6 +530,8 @@
       "weather_day_id_uuid_v7_check",
       "weather_archive_load_id_uuid_v7_check",
       "xml_export_id_uuid_v7_check",
+      "accountant_id_uuid_v7_check",
+      "accountant_dispatch_id_uuid_v7_check",
       "branch_whatsapp_id_uuid_v7_check",
       "whatsapp_blocked_number_id_uuid_v7_check",
       "whatsapp_message_id_uuid_v7_check",
@@ -8303,6 +8305,63 @@
     "httpStatus": 503,
     "severity": "error",
     "retryable": true,
+    "dbConstraints": []
+  },
+  "FA424": {
+    "message": "O cadastro do contador não pôde ser gravado.",
+    "action": "Confira os dados e tente de novo. Se continuar, informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "accountant_name_check",
+      "accountant_document_check",
+      "accountant_crc_check",
+      "accountant_phone_check",
+      "accountant_emails_check",
+      "accountant_send_day_check",
+      "accountant_kinds_check",
+      "accountant_dispatch_period_check",
+      "accountant_dispatch_trigger_check",
+      "accountant_dispatch_status_check",
+      "accountant_dispatch_to_check",
+      "accountant_dispatch_attempts_check",
+      "accountant_dispatch_parts_sent_check",
+      "accountant_dispatch_error_check",
+      "accountant_dispatch_finished_check",
+      "accountant_dispatch_requester_check"
+    ]
+  },
+  "FA425": {
+    "message": "Informe ao menos um e-mail válido do contador.",
+    "action": "Digite de um a cinco e-mails, um por linha, e confira se estão completos.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA426": {
+    "message": "A empresa não tem filial com e-mail configurado para enviar.",
+    "action": "Em Administração › E-mail das filiais, salve a conta de e-mail de uma filial desta empresa, com a senha.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA427": {
+    "message": "Já existe um envio deste mês ao contador em andamento.",
+    "action": "Aguarde o envio atual terminar; ele aparece na lista de envios.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA428": {
+    "message": "Cadastre o contador da empresa antes de enviar.",
+    "action": "Preencha o nome e o e-mail do contador e salve.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
     "dbConstraints": []
   }
 }

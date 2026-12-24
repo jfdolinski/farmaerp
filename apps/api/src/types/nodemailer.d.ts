@@ -2,13 +2,15 @@
 declare module 'nodemailer' {
   export interface MailAttachment {
     filename: string;
-    content: Buffer;
+    /** O conteúdo na memória ou, para arquivo grande, o caminho no disco (lido aos poucos). */
+    content?: Buffer;
+    path?: string;
     contentType?: string;
   }
 
   export interface MailOptions {
     from: string;
-    to: string;
+    to: string | string[];
     subject: string;
     text: string;
     attachments?: MailAttachment[];
