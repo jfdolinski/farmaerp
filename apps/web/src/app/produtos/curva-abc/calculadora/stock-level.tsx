@@ -4,7 +4,8 @@ import { type FormEvent, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../../../error-notice";
 import { saveStockShelf, unlockProductStockLevel } from "./actions";
-import { REASON_LABELS, savedText, shelfChanges, type ShelfFields } from "./minmax-logic";
+import { savedText, shelfChanges, type ShelfFields } from "./minmax-logic";
+import { dailyAverage, stockDays } from "./stock-audit-logic";
 import table from "./calculator.module.css";
 import base from "../../../terminais/page.module.css";
 
@@ -34,28 +35,14 @@ export interface StockLevelRow {
   calculated_at: string | null;
   stock: string;
   can_manage: boolean;
-  history: { fromMinimum: number | null; fromMaximum: number | null; toMinimum: number | null; toMaximum: number | null; reason: string; occurredAt: string;
-    fromFinancing: number | null; toFinancing: number | null; fromFacing: number | null; toFacing: number | null;
-    fromFinancingUntil?: string | null; toFinancingUntil?: string | null; fromFacingUntil?: string | null; toFacingUntil?: string | null }[];
+  /** Média da curva ABC por mês, usada na filial que ainda não tem a conta do mínimo e máximo. */
+  curve_average?: string | null;
 }
 
 const day = (value: string) => new Date(value).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const quantity = (value: string) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 const dateText = (value: string | null | undefined) => (value ? value.split("-").reverse().join("/") : "sem prazo");
-
-/** O que mudou, por extenso: o mínimo e o máximo ou, na troca da prateleira, o faceamento e o financiamento. */
-function changeText(entry: StockLevelRow["history"][number]): string {
-  if (entry.reason !== "shelf") {
-    return `${savedText(entry.fromMinimum, entry.fromMaximum, false)} → ${savedText(entry.toMinimum, entry.toMaximum, false)} (${REASON_LABELS[entry.reason] ?? entry.reason})`;
-  }
-  return [
-    entry.fromFacing === entry.toFacing ? null : `faceamento ${entry.fromFacing} → ${entry.toFacing}`,
-    entry.fromFinancing === entry.toFinancing ? null : `financiamento ${entry.fromFinancing} → ${entry.toFinancing}`,
-    (entry.fromFacingUntil ?? null) === (entry.toFacingUntil ?? null) ? null : `validade do faceamento ${dateText(entry.fromFacingUntil)} → ${dateText(entry.toFacingUntil)}`,
-    (entry.fromFinancingUntil ?? null) === (entry.toFinancingUntil ?? null) ? null : `validade do financiamento ${dateText(entry.fromFinancingUntil)} → ${dateText(entry.toFinancingUntil)}`,
-  ].filter(Boolean).join(", ");
-}
 
 const savedFields = (row: StockLevelRow): ShelfFields => ({
   facing: String(row.facing),
@@ -65,6 +52,21 @@ const savedFields = (row: StockLevelRow): ShelfFields => ({
 });
 
 const SHELF_LABELS = { facing: "Faceamento", financing: "Financiamento" } as const;
+
+/** Média de venda por dia e quantos dias o estoque de agora dura nela. */
+function SalesCells({ row }: { row: StockLevelRow }) {
+  const daily = dailyAverage(row.average, row.curve_average);
+  const days = stockDays(Number(row.stock), daily?.value);
+  return (
+    <>
+      <td>
+        {daily ? daily.value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) : "—"}
+        {daily?.fromCurve && <small>Média da curva ABC</small>}
+      </td>
+      <td>{days === null ? "—" : days.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</td>
+    </>
+  );
+}
 
 /** Tabela do produto por filial: só o faceamento, o financiamento e as validades são editáveis. */
 export function StockLevels({ productId, rows }: { productId: string; rows: StockLevelRow[] }) {
@@ -149,6 +151,8 @@ export function StockLevels({ productId, rows }: { productId: string; rows: Stoc
             <tr>
               <th>Filial</th>
               <th>Estoque</th>
+              <th>Média diária</th>
+              <th>Dias de estoque</th>
               <th>Curva ABC</th>
               <th>Mínimo</th>
               <th>Máximo</th>
@@ -163,6 +167,7 @@ export function StockLevels({ productId, rows }: { productId: string; rows: Stoc
               <tr key={row.branch_id}>
                 <td>{row.branch_name}</td>
                 <td>{quantity(row.stock)}</td>
+                <SalesCells row={row} />
                 <td>{row.abc_curve ?? "Sem curva"}</td>
                 <td>
                   {quantity(String(row.minimum))}
@@ -204,11 +209,11 @@ export function StockLevels({ productId, rows }: { productId: string; rows: Stoc
         </p>
       )}
       <ErrorNotice error={error} />
-      {rows.some((row) => row.calculated_at || row.history.length > 0) && (
+      {rows.some((row) => row.calculated_at) && (
         <details>
-          <summary>Como foi calculado e últimas mudanças</summary>
+          <summary>Como foi calculado</summary>
           <ul className={base.bullets}>
-            {rows.filter((row) => row.calculated_at || row.history.length > 0).map((row) => (
+            {rows.filter((row) => row.calculated_at).map((row) => (
               <li key={row.branch_id}>
                 {row.branch_name}
                 {row.calculated_at && (
@@ -220,7 +225,6 @@ export function StockLevels({ productId, rows }: { productId: string; rows: Stoc
                       : `${savedText(row.calculated_minimum, row.calculated_maximum, false)} (curva ${row.curve ?? "—"}, ${row.min_days} a ${row.max_days} dias, média limpa de ${quantity(row.average ?? "0")} por mês)`}
                   </small>
                 )}
-                {row.history.length > 0 && <small> · mudanças: {row.history.map((entry) => `${day(entry.occurredAt)} ${changeText(entry)}`).join("; ")}</small>}
               </li>
             ))}
           </ul>

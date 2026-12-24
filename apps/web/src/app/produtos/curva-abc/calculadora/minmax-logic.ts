@@ -11,7 +11,7 @@ export type CoverageField = (typeof COVERAGE_FIELDS)[number];
 export type CoverageDays = Record<CoverageField, number>;
 export type CoverageDraft = Record<CoverageField, string>;
 
-/** O padrão sugerido: o máximo pedido para cada curva e a metade dele como mínimo. */
+/** O padrão de quem ainda não gravou o seu: o máximo pedido para cada curva e a metade dele como mínimo. */
 export const DEFAULT_COVERAGE: CoverageDays = { aMin: 5, aMax: 10, bMin: 8, bMax: 15, cMin: 10, cMax: 20, dMin: 18, dMax: 35 };
 
 export interface CoverageRule {
@@ -24,6 +24,8 @@ export interface CoverageRule {
 export interface CoverageList {
   canManageGroup: boolean;
   canManageBranch: boolean;
+  /** Dias que toda subcategoria nova recebe. */
+  standard?: CoverageDays;
   rules: CoverageRule[];
 }
 
@@ -227,8 +229,6 @@ export function savedText(minimum: number | null, maximum: number | null, locked
   if (minimum === null || maximum === null) return "—";
   return `${decimal(minimum, 0)} a ${decimal(maximum, 0)}${locked ? " (travado)" : ""}`;
 }
-
-export const REASON_LABELS: Record<string, string> = { save: "gravado", routine: "rotina", lock: "travado", unlock: "destravado", shelf: "faceamento e financiamento" };
 
 /** Faceamento e financiamento de uma filial, como estão nos campos (validade vazia: não vence). */
 export interface ShelfFields {

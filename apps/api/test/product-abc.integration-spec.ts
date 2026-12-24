@@ -177,6 +177,13 @@ describe('curva ABC de produtos contra o banco real', () => {
     const below = (await call('post', path).send({ ...TRY, status: 'below' }).expect(200)).body as Json;
     expect((below.products as Json[]).every((row) => row.status === 'below' && (row.stock as number) < (row.minimum as number))).toBe(true);
 
+    // Padrão da rede: grava, aparece na lista e só quem configura a rede muda.
+    await call('put', '/admin/product-abc/coverage-default').send({ days: { ...DAYS, dMax: 40 } }).expect(200);
+    list = (await call('get', `/admin/product-abc/coverage/${BRANCH_CENTRO}`).expect(200)).body as Json;
+    expect(list.standard).toEqual({ ...DAYS, dMax: 40 });
+    await call('put', '/admin/product-abc/coverage-default').send({ days: DAYS }).expect(200);
+    expect(codeOf(await call('put', '/admin/product-abc/coverage-default').send({ days: { aMin: 1 } }).expect(422))).toBe('FA254');
+    expect(codeOf(await call('put', '/admin/product-abc/coverage-default', OPERATOR).send({ days: DAYS }).expect(403))).toBe('FA002');
     expect(codeOf(await call('put', coverage).send({ days: { ...DAYS, aMin: 11 } }).expect(422))).toBe('FA254');
     expect(codeOf(await call('put', coverage).send({ days: { ...DAYS, dMax: 2.5 } }).expect(422))).toBe('FA254');
     expect(codeOf(await call('put', `/admin/product-abc/coverage/${CATEGORY}`).send({ days: DAYS }).expect(422))).toBe('FA254');
@@ -235,6 +242,11 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect(codeOf(await call('put', lock).send({ lock: { minimum: 1 } }).expect(422))).toBe('FA255');
     expect(codeOf(await call('put', settings).send({ ...GOOD, sensitivity: 1 }).expect(422))).toBe('FA253');
     expect(codeOf(await call('put', settings).send({ sensitivity: 3, floor: 10, minSales: 5 }).expect(422))).toBe('FA253');
+    const audit = `/admin/product-abc/stock-audit/${product}`;
+    const changes = (await call('get', `${audit}?branch=${BRANCH_CENTRO}&type=lock`).expect(200)).body as Json;
+    expect(changes).toMatchObject({ perPage: 50 });
+    expect((changes.items as Json[])[0]).toMatchObject({ field: 'lock', from: true, to: false, reason: 'unlock' });
+    for (const query of ['type=nada', 'page=0', 'branch=x']) expect(codeOf(await call('get', `${audit}?${query}`).expect(422))).toBe('FA005');
     expect(codeOf(await call('get', '/admin/product-abc/stock-levels/nada').expect(422))).toBe('FA005');
     expect(codeOf(await call('put', settings, OPERATOR).send(GOOD).expect(403))).toBe('FA002');
     expect(codeOf(await call('post', `/admin/product-abc/minmax-preview/${BRANCH_CENTRO}`, OPERATOR).expect(403))).toBe('FA002');

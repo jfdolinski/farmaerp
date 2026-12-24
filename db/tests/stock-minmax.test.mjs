@@ -86,8 +86,14 @@ const row = (result, product) => result.products.find((item) => item.id === prod
 const setRule = (branch, category, days, user = a.admin) =>
   asUser(user, 'SELECT app.set_stock_coverage_rule($1, $2, $3::jsonb)', [branch, category, days === null ? null : JSON.stringify(days)]);
 const rules = async (user = a.admin, branch = a.branch1.id) => (await asUser(user, 'SELECT app.stock_coverage_rules($1) AS r', [branch]))[0].r;
-const category = async (parent, level, name, group = a.group.id) => (await ownerPool.query(
+const newCategory = async (parent, level, name, group = a.group.id) => (await ownerPool.query(
   'INSERT INTO product_category (economic_group_id, parent_id, level, name) VALUES ($1, $2, $3, $4) RETURNING id', [group, parent, level, `${name} ${tag()}`])).rows[0].id;
+/** Sem os dias padrão, que a subcategoria nova recebe sozinha: os testes escolhem quando ela tem dias. */
+const category = async (...args) => {
+  const id = await newCategory(...args);
+  await ownerPool.query('UPDATE stock_coverage_rule SET deleted_at = now() WHERE category_id = $1', [id]);
+  return id;
+};
 const place = (product, sub) => ownerPool.query('UPDATE product SET category_id = $2 WHERE id = $1', [product, sub]);
 const curve = (product, letter) => ownerPool.query(
   'INSERT INTO product_abc (economic_group_id, branch_id, product_id, curve, quantity, working_days, monthly_average, calculated_at) VALUES ($1, $2, $3, $4, 1, 30, 1, now())',
@@ -164,7 +170,7 @@ describe('dias de cobertura', () => {
     // Tirar a exceção é exclusão lógica.
     await setRule(a.branch1.id, subMain, null);
     expect((await rules()).rules.find((item) => item.categoryId === subMain).branch).toBeNull();
-    const stored = (await ownerPool.query('SELECT branch_id, deleted_at FROM stock_coverage_rule WHERE category_id = $1 ORDER BY created_at', [subMain])).rows;
+    const stored = (await ownerPool.query('SELECT branch_id, deleted_at FROM stock_coverage_rule WHERE category_id = $1 ORDER BY created_at, id OFFSET 1', [subMain])).rows;
     expect(stored).toHaveLength(2);
     expect(stored[0]).toMatchObject({ branch_id: null, deleted_at: null });
     expect(stored[1].deleted_at).not.toBeNull();
@@ -198,6 +204,42 @@ describe('dias de cobertura', () => {
     // A tabela só mostra os dias do próprio grupo.
     const seen = await asUser(b.admin, 'SELECT count(*)::int AS n FROM v_stock_coverage_rule WHERE category_id = $1', [subMain]);
     expect(seen[0].n).toBe(0);
+  });
+});
+
+describe('dias padrão da rede', () => {
+  const standard = async (user = a.admin) => (await rules(user)).standard;
+  const setStandard = (days, user = a.admin) => asUser(user, 'SELECT app.set_stock_coverage_default($1::jsonb)', [JSON.stringify(days)]);
+  const groupDays = async (id) => (await rules()).rules.find((item) => item.categoryId === id).group;
+
+  it('subcategoria nova nasce com o padrão; mudar o padrão não mexe nas que já existem; tirar os dias não volta', async () => {
+    expect(await standard()).toEqual(DAYS);
+    const first = await newCategory(middle, 3, 'Nasce com dias');
+    expect(await groupDays(first)).toEqual(DAYS);
+    const other = { ...DAYS, aMin: 6, aMax: 11 };
+    await setStandard(other);
+    expect(await standard()).toEqual(other);
+    expect(await groupDays(first)).toEqual(DAYS);
+    const second = await newCategory(middle, 3, 'Com o padrão novo');
+    expect(await groupDays(second)).toEqual(other);
+    await setRule(null, second, null);
+    await ownerPool.query("UPDATE product_category SET name = name || ' X' WHERE id = $1", [second]);
+    expect(await groupDays(second)).toBeNull();
+    // "Preencher as vazias" sem dias informados usa o padrão gravado; desfeito para os outros testes.
+    await setRule(null, second, other);
+    // Departamento e categoria não têm dias.
+    const top = await newCategory(null, 1, 'Só departamento');
+    const mid = await newCategory(top, 2, 'Só categoria');
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM stock_coverage_rule WHERE category_id = ANY ($1)', [[top, mid]])).rows[0].n).toBe(0);
+    // Gravar de novo muda o mesmo registro.
+    await setStandard(DAYS);
+    expect((await ownerPool.query('SELECT count(*)::int AS n FROM stock_coverage_default WHERE economic_group_id = $1', [a.group.id])).rows[0].n).toBe(1);
+  });
+
+  it('só quem configura a rede muda o padrão, com dias válidos; o do outro cliente não aparece', async () => {
+    for (const user of [manager, a.oneBranchUser]) await expect(setStandard(DAYS, user)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(setStandard({ ...DAYS, aMin: 11 })).rejects.toSatisfy(hasCode('FA254'));
+    expect((await asUser(b.admin, 'SELECT count(*)::int AS n FROM v_stock_coverage_default'))[0].n).toBe(0);
   });
 });
 
@@ -462,10 +504,48 @@ describe('gravar o mínimo e o máximo (fase 4)', () => {
     expect((await settings(a.admin, a.branch2.id)).gaps).toMatchObject({ curveRan: false, ready: 0 });
   });
 
+  it('auditoria: um registro por campo que mudou, com a média por dia, filtros e só o que a pessoa vê', async () => {
+    const audit = async (branch = null, type = null, offset = 0, limit = 50, user = a.admin, product = pBig) =>
+      (await asUser(user, 'SELECT app.product_stock_audit($1, $2, $3, $4, $5) AS r', [product, branch, type, offset, limit]))[0].r;
+    // Uma venda a mais dentro dos mesmos limites: só a média muda, e isso também fica registrado.
+    const before = await audit(null, 'average');
+    const count = (await events(pBig)).length;
+    await ownerPool.query('UPDATE product_stock_level SET average = average + 3 WHERE branch_id = $1 AND product_id = $2', [a.branch1.id, pBig]);
+    expect(await save()).toMatchObject({ changed: 0 });
+    expect(await events(pBig)).toHaveLength(count + 1);
+    const after = await audit(null, 'average');
+    expect(after.total).toBe(before.total + 1);
+    // 38 ÷ 30 = 1,27 e 35 ÷ 30 = 1,17.
+    expect(after.items[0]).toMatchObject({ field: 'average', from: 1.27, to: 1.17, reason: 'save', author: a.admin.name });
+    expect(await audit(null, 'minimum')).toMatchObject({ total: (await audit()).items.filter((item) => item.field === 'minimum').length });
+    // Gravar de novo sem nada novo não registra.
+    await save();
+    expect((await audit(null, 'average')).total).toBe(after.total);
+    // Faceamento com validade: dois registros do mesmo tipo; páginas sem repetir.
+    await asUser(a.admin, 'SELECT app.set_stock_shelf($1, $2::jsonb)', [a.branch1.id, JSON.stringify([{ productId: pBig, financing: 0, facing: 4, facingUntil: '2030-01-31' }])]);
+    const shelf = await audit(a.branch1.id, 'facing');
+    expect(shelf).toMatchObject({ total: 2, items: [{ field: 'facing', from: 0, to: 4, reason: 'shelf' }, { field: 'facing_until', from: null, to: '2030-01-31' }] });
+    const first = await audit(null, null, 0, 1);
+    const second = await audit(null, null, 1, 1);
+    expect(first.total).toBe((await audit()).total);
+    expect([first.items[0].field, second.items[0].field]).toEqual(['facing', 'facing_until']);
+    // Trava antiga e curva entram; outra filial e outro cliente não veem nada.
+    expect((await audit(null, 'lock', 0, 50, a.admin, pA)).items[0]).toMatchObject({ field: 'lock', from: true, to: false, reason: 'unlock' });
+    await ownerPool.query(
+      "INSERT INTO product_abc_event (economic_group_id, branch_id, product_id, from_curve, to_curve, quantity, working_days, monthly_average, period_days, occurred_at) VALUES ($1, $2, $3, 'B', 'A', 1, 30, 1, 30, now())",
+      [a.group.id, a.branch1.id, pBig]);
+    expect((await audit(null, 'curve')).items[0]).toMatchObject({ field: 'curve', from: 'B', to: 'A', reason: 'curve' });
+    expect(await audit(a.branch2.id)).toEqual({ total: 0, items: [] });
+    expect(await audit(null, null, 0, 50, b.admin)).toEqual({ total: 0, items: [] });
+    await asUser(a.admin, 'SELECT app.set_stock_shelf($1, $2::jsonb)', [a.branch1.id, JSON.stringify([{ productId: pBig, financing: 0, facing: 0, facingUntil: null }])]);
+  });
+
   it('cadastro do produto e lista por curva mostram o gravado', async () => {
     const levels = await asUser(a.admin, 'SELECT * FROM app.product_stock_levels($1)', [pA]);
     const here = levels.find((item) => item.branch_id === a.branch1.id);
     expect(here).toMatchObject({ minimum: 15, maximum: 30, locked: false, curve: 'A', min_days: 5, max_days: 10, can_manage: true });
+    expect(Number(here.average)).toBe(90);
+    expect(Number(here.curve_average)).toBeGreaterThan(0);
     expect(Number(here.stock)).toBe(12);
     expect(here.history[0]).toMatchObject({ reason: 'routine', toMinimum: 15, toMaximum: 30 });
     expect(here.history.length).toBeLessThanOrEqual(10);

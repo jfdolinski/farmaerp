@@ -495,6 +495,7 @@
       "push_notification_id_uuid_v7_check",
       "support_call_id_uuid_v7_check",
       "support_call_signal_id_uuid_v7_check",
+      "stock_coverage_default_id_uuid_v7_check",
       "stock_coverage_rule_id_uuid_v7_check",
       "stock_minmax_setting_id_uuid_v7_check",
       "product_stock_level_id_uuid_v7_check",
@@ -6691,6 +6692,7 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": [
+      "stock_coverage_default_days_check",
       "stock_coverage_rule_days_check"
     ]
   },
