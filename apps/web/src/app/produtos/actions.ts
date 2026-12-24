@@ -3,10 +3,13 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
+import { formatDecimalText, SIGNED_MONEY } from "../shell/decimal-field";
 
 export interface ProductFormState {
   error?: ApiError;
   done?: boolean;
+  /** O que falta arrumar no que foi digitado, conferido antes de enviar. */
+  problem?: string;
 }
 
 const text = (form: FormData, field: string) =>
@@ -277,6 +280,20 @@ export async function changeEntry(
           method: "PATCH",
           body: { name: text(form, "name"), ...responsible(form) },
         });
+  if (!result.ok) return handleFailure(result.error, "/produtos/estrutura");
+  refresh();
+  return { done: true };
+}
+
+/** Grava o intervalo de alteração de preço de um nível da estrutura; os dois campos vazios tiram o intervalo. */
+export async function saveCategoryPriceRange(_previous: ProductFormState, form: FormData): Promise<ProductFormState> {
+  const number = (field: string) => {
+    const raw = formatDecimalText(text(form, field), SIGNED_MONEY);
+    return raw === "" ? null : Number(raw.replace(",", "."));
+  };
+  const [min, max] = [number("min"), number("max")];
+  if (Number.isNaN(min) || Number.isNaN(max)) return { problem: "Digite valores em reais, como -2,50 e 0,10." };
+  const result = await apiFetch(`/admin/product-categories/${encodeURIComponent(text(form, "id"))}/price-range`, { method: "PATCH", body: { min, max } });
   if (!result.ok) return handleFailure(result.error, "/produtos/estrutura");
   refresh();
   return { done: true };

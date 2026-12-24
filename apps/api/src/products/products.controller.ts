@@ -733,7 +733,7 @@ export class ProductsController {
   structure() {
     return this.database.withContext(async (client) => {
       const categories = await client.query(
-        'SELECT id, parent_id, level, name FROM v_product_category ORDER BY level, name',
+        'SELECT id, parent_id, level, name, price_change_min::float8, price_change_max::float8 FROM v_product_category ORDER BY level, name',
       );
       const groups = await client.query(
         'SELECT id, kind, name FROM v_product_group ORDER BY kind, name',
@@ -772,6 +772,14 @@ export class ProductsController {
       requireUuid(id),
       requireText(asBody(rawBody), 'name', 100),
     ]);
+  }
+
+  /** Intervalo de alteração de preço do nível: os dois valores, ou os dois vazios para tirar. */
+  @Patch('product-categories/:id/price-range')
+  setCategoryPriceRange(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const value = (field: string) => (body[field] === undefined || body[field] === null ? null : money(body[field]));
+    return this.call('SELECT app.set_category_price_range($1, $2, $3)', [requireUuid(id), value('min'), value('max')]);
   }
 
   @Post('product-categories/:id/delete')

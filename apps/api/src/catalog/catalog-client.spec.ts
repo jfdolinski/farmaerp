@@ -54,6 +54,9 @@ describe('item do Catálogo', () => {
       description: 'Analgésico', unit: 'CX', gross_weight: '0.05', med_stripe: 'Sem tarja', tax_notes: 'x'.repeat(500),
       is_medicine: true, tax_class: { code: '200028', name: 'Saúde' },
     });
+    // Número da DCB, quando o Catálogo manda; princípio ativo sem número não entra.
+    expect(mapItem({ ...item, actives: [{ code: '03105', name: 'dipirona', concentration: '300 mg' }, { code: '', name: 'cafeína' }, { code: '06566', name: 'orfenadrina' }] }, BASE)?.details)
+      .toEqual({ med_dcb: '03105 · dipirona; 06566 · orfenadrina' });
     expect(mapItem({ ...item, tax_type: 'product' }, BASE)?.taxType).toBe('product');
     expect(mapItem({ ...item, tax_type: 'outro' }, BASE)).toMatchObject({ taxType: null, details: null });
     // Detalhe que muda lá muda a impressão digital (o item é gravado de novo).

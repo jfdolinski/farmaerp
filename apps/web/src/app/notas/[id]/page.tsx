@@ -272,8 +272,9 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
       ? [{
           id: "precos",
           label: "Preços",
-          count: prices.items.length || undefined,
-          attention: prices.can_apply && prices.items.length > 0,
+          // Os que estão no intervalo da estrutura ficam com o preço de hoje: não são pendência.
+          count: prices.items.filter((item) => !item.in_range).length || undefined,
+          attention: prices.can_apply && prices.items.some((item) => !item.in_range),
         }]
       : []),
     { id: "dados", label: "Dados da nota" },
