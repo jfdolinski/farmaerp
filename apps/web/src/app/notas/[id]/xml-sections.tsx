@@ -464,7 +464,7 @@ export function auditText(entry: AuditEntry): string {
       const diff = Number(d.difference ?? 0);
       return `Contas a pagar confirmado: ${text(d.titles)} ${d.titles === 1 ? "título" : "títulos"}, ${moneyText(text(d.payable_total))}${
         diff === 0 ? "" : ` (${moneyText(String(Math.abs(diff)))} ${diff > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`
-      }${d.source === "xml" ? "; títulos do XML" : "; sugerido pelo valor da nota"}${d.edited ? ", ajustados à mão" : ""}`;
+      }${d.source === "xml" ? "; títulos do XML" : d.source === "terms" ? "; parcelas combinadas com o fornecedor" : "; sugerido pelo valor da nota"}${d.edited ? ", ajustados à mão" : ""}`;
     }
     case "item_operation_changed":
       return `Operação do item ${text(d.item_number)}: ${d.operation ? text(d.operation) : "voltou para a automática, pelo CFOP"}`;

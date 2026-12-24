@@ -69,6 +69,23 @@ export interface PayableRow {
   payments: PayablePayment[];
   adjustments: PayableAdjustment[];
   edits: PayableEdit[];
+  /** Fora do combinado com o fornecedor: vence antes (due), taxa maior (fee), outro número de parcelas (count). */
+  terms_issues?: ("due" | "fee" | "count")[];
+  agreed_due_date: string | null;
+  agreed_bank_fee: number | null;
+  /** Parcelas combinadas e as que vieram na nota. */
+  agreed_titles: number | null;
+  confirmed_titles: number | null;
+}
+
+/** O que está fora do combinado, uma frase por motivo. O boleto mesclado não traz os valores: são dos títulos dele. */
+export function termsText(row: PayableRow): string[] {
+  const texts = {
+    due: row.agreed_due_date ? `Vence antes: combinado ${dateText(row.agreed_due_date)}` : "Tem título que vence antes",
+    fee: row.agreed_bank_fee !== null ? `Taxa maior: combinado ${brl(row.agreed_bank_fee)}` : "Tem título com taxa maior",
+    count: row.agreed_titles !== null ? `Parcelas: ${row.confirmed_titles}, combinado ${row.agreed_titles}` : "Tem nota com outro número de parcelas",
+  };
+  return (row.terms_issues ?? []).map((issue) => texts[issue]);
 }
 
 /** Título original de um boleto mesclado, com a nota dele. */

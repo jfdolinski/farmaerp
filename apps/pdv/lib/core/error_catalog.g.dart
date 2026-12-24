@@ -1480,6 +1480,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize o Suri Impressão. Se continuar, avise o suporte.',
     retryable: false,
   ),
+  'FA418': ErrorCatalogEntry(
+    code: 'FA418',
+    message: 'As condições combinadas com o fornecedor são inválidas.',
+    action: 'Confira os prazos em dias (do menor para o maior, até 365), a forma principal, o desconto e a taxa de boleto.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

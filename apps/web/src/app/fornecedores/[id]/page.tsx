@@ -7,6 +7,7 @@ import { ErrorNotice } from "../../error-notice";
 import { WhatsappSendSection } from "../../whatsapp/send";
 import styles from "../../terminais/page.module.css";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
+import { SupplierFinanceSection, type SupplierFinance } from "../finance";
 import { ProductSupplierForm, SupplierForm, SupplierRow } from "../ui";
 
 export const metadata: Metadata = { title: "Fornecedor · Suri" };
@@ -79,9 +80,12 @@ async function SupplierData({ params, searchParams, user }: { params: Params; se
   const supplier = result.data;
   const tabs: TabItem[] = [
     { id: "cadastro", label: "Cadastro" },
+    { id: "financeiro", label: "Financeiro" },
     { id: "produtos", label: "Códigos nos produtos", count: supplier.products.length },
   ];
   const tab = activeTab(tabs, (await searchParams).aba);
+  const finance = tab === "financeiro" ? await apiFetch<SupplierFinance>(`/admin/suppliers/${encodeURIComponent(id)}/finance`) : null;
+  if (finance && !finance.ok) redirectIfNeeded(finance.error, `${path}?aba=financeiro`);
 
   return (
     <>
@@ -101,6 +105,7 @@ async function SupplierData({ params, searchParams, user }: { params: Params; se
             </Suspense>
           </>
         )}
+        {finance && (finance.ok ? <SupplierFinanceSection supplierId={supplier.id} finance={finance.data} /> : <ErrorNotice error={finance.error} />)}
         {tab === "produtos" && (
           <section className={styles.card}>
             <h2>Códigos nos produtos</h2>

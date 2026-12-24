@@ -6,6 +6,7 @@ import styles from "../terminais/page.module.css";
 import { dateText, dayText, moneyText } from "./format";
 import { confirmPayable, PayableState } from "./payable-actions";
 import { formatDecimalText, MONEY } from "../shell/decimal-field";
+import { type Agreement, checkTitles, feeText, optionText, type PaymentOption } from "../fornecedores/terms";
 
 interface Title {
   number: string | null;
@@ -16,6 +17,9 @@ interface Title {
   surcharge?: number;
   bank_fee?: number;
   amount_due?: number;
+  /** Combinado com o fornecedor no dia do lançamento (nos confirmados). */
+  agreed_due_date?: string | null;
+  agreed_bank_fee?: number | null;
 }
 
 export interface Payable {
@@ -25,9 +29,11 @@ export interface Payable {
   excluded_total: number;
   /** Nenhum item gera contas a pagar: a nota é lançada sem título. */
   no_finance: boolean;
-  source: "xml" | "suggested";
+  source: "xml" | "terms" | "suggested";
   content_pending: boolean;
   suggestion: Title[];
+  /** O combinado com o fornecedor, enquanto a nota não foi confirmada. */
+  agreement?: Agreement | null;
   /** Títulos com baixa de uma entrada excluída desta nota: voltam como estão e entram na confirmação. */
   recovered?: (Title & { line: number; paid: number; status: string })[];
   recovered_total?: number;
@@ -40,6 +46,8 @@ export interface Payable {
     payable_total: number;
     invoice_total: number;
     difference: number;
+    /** A forma comparada, a taxa e quantos títulos vieram; vazio sem combinado. */
+    agreed_terms?: (Partial<Pick<PaymentOption, "method" | "days" | "discount_percent">> & { bank_fee?: number; titles: number; branch_exception: boolean }) | null;
     titles: (Title & {
       line: number;
       status: string;
@@ -62,6 +70,7 @@ const STATUS_TEXT: Record<string, string> = { open: "Em aberto", partial: "Parci
 
 const SOURCE_TEXT: Record<Payable["source"], string> = {
   xml: "Títulos das duplicatas do XML da nota.",
+  terms: "O XML não traz duplicatas: as parcelas são as combinadas com o fornecedor (Fornecedor › Financeiro). Confira com o boleto.",
   suggested: "O XML não traz duplicatas: a sugestão é um título com o valor da nota, vencendo na emissão. Confira com o boleto.",
 };
 
@@ -111,7 +120,8 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
   const [state, action, pending] = useActionState<PayableState, FormData>(confirmPayable, {});
   const [rows, setRows] = useState<Row[]>(() =>
     payable.suggestion.map((title, index) => ({
-      key: index, number: title.number ?? "", due: title.due_date, amount: amountInput(title.amount), discount: "", surcharge: "", fee: "",
+      key: index, number: title.number ?? "", due: title.due_date, amount: amountInput(title.amount), discount: "", surcharge: "",
+      fee: title.bank_fee ? amountInput(title.bank_fee) : "",
     })),
   );
   const [nextKey, setNextKey] = useState(rows.length);
@@ -125,6 +135,11 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
   const adjusted = rows.some((row) => [row.discount, row.surcharge, row.fee].some((value) => value.trim() !== ""));
   const difference = (cents(total) - cents(payable.invoice_total)) / 100;
   const percent = payable.invoice_total > 0 ? (difference / payable.invoice_total) * 100 : 0;
+  // O combinado com o fornecedor: só avisa, não impede de lançar.
+  const checked = payable.agreement
+    ? checkTitles(payable.agreement, rows.map((row) => ({ due: row.due, fee: optionalAmount(row.fee) ?? 0 })))
+    : null;
+  const outside = checked !== null && (checked.count !== null || checked.titles.some((title) => title.due !== null || title.fee !== null));
   const shares = useMemo(() => apportion(items, difference), [items, difference]);
   const update = (key: number, field: RowField, value: string) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
@@ -192,6 +207,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                 </td>
                 <td>
                   <input name={`due-${row.key}`} type="date" required value={row.due} onChange={(e) => update(row.key, "due", e.target.value)} />
+                  {checked?.titles[index]?.due && <small className={styles.warning}>combinado {dayText(checked.titles[index].due)}</small>}
                 </td>
                 <td>
                   <input
@@ -217,6 +233,9 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                       onChange={(e) => update(row.key, field, e.target.value)}
                       onBlur={() => update(row.key, field, formatDecimalText(row[field], MONEY))}
                     />
+                    {field === "fee" && checked != null && checked.titles[index]?.fee !== null && (
+                      <small className={styles.warning}>combinado {moneyText(checked.titles[index]?.fee ?? 0)}</small>
+                    )}
                   </td>
                 ))}
                 <td>{dueOf(row) === null ? "—" : moneyText(dueOf(row) ?? 0)}</td>
@@ -253,6 +272,14 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
         </button>
       </div>
 
+      {payable.agreement && checked && (
+        <p className={outside ? styles.warning : styles.success} role="status">
+          Combinado com o fornecedor{payable.agreement.branch_exception && " para esta filial"}:{" "}
+          {[checked.option && optionText(checked.option), feeText(payable.agreement.bank_fee)].filter(Boolean).join("; ")}.{" "}
+          {checked.count !== null && `São ${rows.length} ${rows.length === 1 ? "título" : "títulos"} aqui e ${checked.count} no combinado. `}
+          {outside ? "Os títulos estão fora do combinado: confira com o fornecedor. Dá para lançar assim mesmo." : "Os títulos estão de acordo."}
+        </p>
+      )}
       {adjusted && (
         <p className={styles.hint}>
           Desconto, acréscimo e taxa de boleto mudam só o valor a pagar de cada título: não entram na comparação com a nota nem no custo
@@ -364,6 +391,26 @@ export function PayableSection({
               ` (${moneyText(Math.abs(confirmed.difference))} ${confirmed.difference > 0 ? "acima" : "abaixo"} da nota, rateado no custo)`}
             {confirmed.edited ? "; os títulos foram ajustados à mão." : "."}
           </p>
+          {confirmed.agreed_terms && (
+            <p className={styles.hint}>
+              Combinado com o fornecedor no dia do lançamento:{" "}
+              {[
+                confirmed.agreed_terms.method &&
+                  confirmed.agreed_terms.days &&
+                  optionText({ method: confirmed.agreed_terms.method, days: confirmed.agreed_terms.days, discount_percent: confirmed.agreed_terms.discount_percent ?? 0 }),
+                feeText(confirmed.agreed_terms.bank_fee ?? null),
+              ]
+                .filter(Boolean)
+                .join("; ")}
+              .
+              {confirmed.agreed_terms.days && confirmed.agreed_terms.days.length !== confirmed.agreed_terms.titles && (
+                <span className={styles.warning}>
+                  {" "}
+                  A nota foi lançada com {confirmed.agreed_terms.titles} {confirmed.agreed_terms.titles === 1 ? "título" : "títulos"}.
+                </span>
+              )}
+            </p>
+          )}
           {confirmed.titles.length > 0 && (
           <div className={styles.tableWrap}>
             <table>
@@ -382,9 +429,19 @@ export function PayableSection({
                   <tr key={title.line}>
                     <td>{title.line}</td>
                     <td>{title.number ?? ""}</td>
-                    <td>{dayText(title.due_date)}</td>
+                    <td>
+                      {dayText(title.due_date)}
+                      {title.agreed_due_date && title.due_date < title.agreed_due_date && <small className={styles.warning}>combinado {dayText(title.agreed_due_date)}</small>}
+                    </td>
                     <td>{moneyText(title.amount)}</td>
-                    <td>{moneyText(title.amount_due ?? title.amount)}</td>
+                    <td>
+                      {moneyText(title.amount_due ?? title.amount)}
+                      {title.agreed_bank_fee != null && (title.bank_fee ?? 0) > title.agreed_bank_fee && (
+                        <small className={styles.warning}>
+                          taxa de {moneyText(title.bank_fee ?? 0)}, combinado {moneyText(title.agreed_bank_fee)}
+                        </small>
+                      )}
+                    </td>
                     <td>
                       {STATUS_TEXT[title.status] ?? title.status}
                       {title.recovered && <small className={styles.hint}>Recuperado de uma entrada excluída</small>}
