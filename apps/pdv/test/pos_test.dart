@@ -668,6 +668,10 @@ void main() {
       }
 
       final alert = find.byKey(const Key('print-alert'));
+      List<Map<String, dynamic>> recorded() => [
+        for (final row in database.debugSelect("SELECT payload FROM outbox WHERE kind = 'sale_print' ORDER BY sequence"))
+          jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+      ];
 
       testWidgets('saiu da fila: nenhum aviso', (tester) async {
         await sell(tester);
@@ -701,6 +705,15 @@ void main() {
         queue.jobs.last.reading = const QueueReading(QueueState.left);
         await wait(tester, 4);
         expect(alert, findsNothing);
+        // O que subiu para a venda: parou sem papel, e a reimpressão saiu.
+        final prints = recorded();
+        expect([for (final p in prints) (p['piece'], p['outcome'], p['reason'], p['reprint'])], [
+          ('receipt', 'stuck', 'paper', false),
+          ('receipt', 'left', null, true),
+        ]);
+        expect(prints.first['printer'], 'fila');
+        expect(prints.first['user_id'], operatorId);
+        expect(prints.first['sale_id'], controller.lastSale!.saleId);
       });
 
       testWidgets('não deu para tirar da fila: não reimprime e explica', (tester) async {
@@ -725,6 +738,7 @@ void main() {
         await wait(tester, 6);
         expect(alert, findsNothing);
         expect(queue.events, ['imprime 1-000008']);
+        expect([for (final p in recorded()) p['outcome']], ['stuck', 'confirmed']);
       });
     });
 

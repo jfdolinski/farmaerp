@@ -38,13 +38,16 @@ export class SalesController {
     @Query('to') to?: string,
     @Query('situacao') situation?: string,
     @Query('nota') fiscal?: string,
+    @Query('cupom') print?: string,
   ) {
     // Situação: normal, devolvida em parte, devolvida ou cancelada (vazio: todas).
     if (situation !== undefined && situation !== '' && !SITUATIONS.includes(situation)) throw new AppError('FA005');
     if (fiscal !== undefined && fiscal !== '' && !FISCAL.includes(fiscal)) throw new AppError('FA005');
-    const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to), situation || null, fiscal || null];
+    // Comprovante: unconfirmed (parou na fila, falhou ou ficou sem confirmação) ou todos.
+    if (print !== undefined && print !== '' && print !== 'unconfirmed') throw new AppError('FA005');
+    const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to), situation || null, fiscal || null, print || null];
     return this.database.withContext(
-      async (client) => (await client.query('SELECT * FROM app.list_sales($1, $2, $3, $4, $5)', params)).rows,
+      async (client) => (await client.query('SELECT * FROM app.list_sales($1, $2, $3, $4, $5, $6)', params)).rows,
     );
   }
 
@@ -76,8 +79,11 @@ export class SalesController {
       const taxProblems = await client.query<{ line: number; message: string | null }>('SELECT * FROM app.sale_tax_problems($1)', [saleId]);
       // Margem da venda (só vem para quem pode liberar venda abaixo da margem na filial).
       const margin = await client.query<{ m: unknown }>('SELECT app.sale_margin_detail($1) AS m', [saleId]);
+      // Impressão dos comprovantes, do registro mais novo para o mais antigo.
+      const prints = await client.query<{ p: unknown }>('SELECT app.sale_prints($1) AS p', [saleId]);
       return {
         ...rows[0].detail,
+        prints: prints.rows[0]?.p ?? [],
         margin: margin.rows[0].m,
         nfce: fiscal.rows[0].d,
         email: emails.rows[0].e,

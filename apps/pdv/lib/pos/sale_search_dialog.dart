@@ -52,6 +52,16 @@ String saleStatusLabel(String kind, String? status) {
   };
 }
 
+/// Comprovante sem confirmação de que saiu, em palavras; null quando não há problema (ou registro).
+String? salePrintProblem(Object? outcome) => switch (outcome) {
+  'stuck' => 'parado na fila da impressora',
+  'removed' => 'tirado da fila sem imprimir',
+  'failed' => 'não foi aceito pela impressora',
+  'pdf_fallback' => 'ficou em PDF, sem sair no papel',
+  'unconfirmed' => 'sem confirmação da impressora',
+  _ => null,
+};
+
 /// "Hora" digitada como hhmm ou hh:mm. Null quando não é uma hora.
 ({int hour, int minute})? parseTime(String text) {
   final match = RegExp(r'^(\d{1,2}):?(\d{2})$').firstMatch(text.trim());
@@ -331,6 +341,18 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
         columns: const ['Código', 'Data e hora', 'Tipo', 'Nota', 'Cliente', 'Vendedor', 'Operador', 'Pagamento', 'Total', 'Situação', 'Caixa'],
         numeric: const {8},
         rowKeys: [for (final row in _rows) Key('sales-row-${row['id']}')],
+        // Comprovante não confirmado: o alerta antes do código.
+        cellLeading: (row, column) => column != 0 || salePrintProblem(_rows[row]['print_outcome']) == null
+            ? null
+            : Tooltip(
+                message: 'Comprovante ${salePrintProblem(_rows[row]['print_outcome'])}. Use Reimprimir.',
+                child: Icon(
+                  Icons.print_disabled_outlined,
+                  key: Key('sales-print-${_rows[row]['id']}'),
+                  size: 18,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
         selected: _selected,
         onSelect: _open,
         rows: [
@@ -372,6 +394,8 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
         '${document['model'] == '55' ? 'NF-e' : 'NFC-e'} ${document['series']}/${document['number']}'
             '${document['simulated'] == true ? ' (simulada, não enviada à Sefaz)' : ''} · chave ${document['access_key']}'
             '${document['protocol'] == null ? '' : ' · protocolo ${document['protocol']}'}',
+      if (_selected case final index? when salePrintProblem(_rows[index]['print_outcome']) != null)
+        'Comprovante ${salePrintProblem(_rows[index]['print_outcome'])}',
       if (detail['cancel_reason'] != null) 'Cancelada em ${_dateTime(detail['canceled_at'])}: ${detail['cancel_reason']}',
       if (returns.isNotEmpty) 'Devoluções: ${returns.map((r) => '${r['code']} em ${_dateTime(r['at'])} (${_money(r['total'])})').join(', ')}',
       if (quote && detail['expires_at'] != null) 'Vale até ${_dateTime(detail['expires_at'])}',

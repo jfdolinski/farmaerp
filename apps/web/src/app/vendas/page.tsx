@@ -10,7 +10,7 @@ import { SaleTable, type SaleRow } from "./list";
 export const metadata: Metadata = { title: "Vendas · Suri" };
 
 
-type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string; situacao?: string; nota?: string }>;
+type SearchParams = Promise<{ de?: string; ate?: string; filial?: string; alertas?: string; situacao?: string; nota?: string; cupom?: string }>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
@@ -52,12 +52,14 @@ async function SalesData({ searchParams, user }: { searchParams: SearchParams; u
   const onlyAlerts = params.alertas === "1";
   const situation = typeof params.situacao === "string" && params.situacao in SITUATION_LABELS ? params.situacao : "";
   const fiscal = typeof params.nota === "string" && Object.hasOwn(FISCAL_FILTERS, params.nota) ? params.nota : "";
+  const print = params.cupom === "nao_confirmado";
   const query = new URLSearchParams({
     from,
     to,
     ...(branch ? { branch } : {}),
     ...(situation ? { situacao: situation } : {}),
     ...(fiscal ? { nota: fiscal } : {}),
+    ...(print ? { cupom: "unconfirmed" } : {}),
   });
   const [sales, branches] = await Promise.all([
     apiFetch<SaleRow[]>(`/admin/sales?${query.toString()}`),
@@ -117,6 +119,13 @@ async function SalesData({ searchParams, user }: { searchParams: SearchParams; u
                   {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Cupom
+            <select name="cupom" defaultValue={print ? "nao_confirmado" : ""}>
+              <option value="">Todos</option>
+              <option value="nao_confirmado">Não confirmado</option>
             </select>
           </label>
           <label>

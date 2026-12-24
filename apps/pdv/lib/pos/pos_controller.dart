@@ -67,9 +67,24 @@ class CompletedSale {
   final List<ReceiptLine>? checkCouponLines;
 }
 
+/// De qual venda é o comprovante, para o registro da impressão. Orçamento, sangria, fechamento e QR do
+/// Pix não têm venda e não são registrados.
+class SalePrintRef {
+  const SalePrintRef(this.saleId, this.piece, {this.reprint = false});
+
+  final String saleId;
+
+  /// receipt (comprovante), cashback ou check (cupom de conferência).
+  final String piece;
+  final bool reprint;
+}
+
 /// Comprovante que a fila da impressora aceitou e não andou.
 class StuckPrint {
-  StuckPrint({required this.name, required this.lines, required this.job});
+  StuckPrint({required this.name, required this.lines, required this.job, required this.printer, this.sale});
+
+  final String printer;
+  final SalePrintRef? sale;
 
   final String name;
   final List<ReceiptLine> lines;
@@ -3308,29 +3323,67 @@ class PosController extends ChangeNotifier {
 
   /// Todo comprovante sai por aqui: manda à impressora e, se ela tem fila, acompanha à parte. Volta
   /// assim que a fila aceita, para o caixa nunca esperar a impressora.
-  Future<void> _sendToPrinter(String name, List<ReceiptLine> lines) async {
+  Future<void> _sendToPrinter(String name, List<ReceiptLine> lines, {SalePrintRef? sale}) async {
     final target = printer();
-    if (target is! QueuedReceiptPrinter) return target.print(name, lines);
-    final job = await target.printQueued(name, lines);
-    if (job == null) return;
-    final piece = StuckPrint(name: name, lines: lines, job: job);
+    final description = target.description;
+    final QueueJob? job;
+    try {
+      if (target is! QueuedReceiptPrinter) {
+        await target.print(name, lines);
+        if (target is PdfReceiptPrinter) _recordPrint(sale, 'pdf', printer: 'PDF');
+        return;
+      }
+      job = await target.printQueued(name, lines);
+    } on SharedPrintFallback {
+      _recordPrint(sale, 'pdf_fallback', printer: description);
+      rethrow;
+    } catch (_) {
+      _recordPrint(sale, 'failed', printer: description);
+      rethrow;
+    }
+    if (job == null) return _recordPrint(sale, 'sent', printer: description);
+    final piece = StuckPrint(name: name, lines: lines, job: job, printer: description, sale: sale);
     late final QueueWatch watch;
     watch = QueueWatch(job, onChange: (outcome, reason) {
       if (outcome == QueueOutcome.stuck) {
         piece.reason = reason;
         if (!stuckPrints.contains(piece)) {
           stuckPrints.add(piece);
+          _recordPrint(sale, 'stuck', printer: description, reason: reason);
           logger?.warn('Comprovante parado na fila da impressora', fields: {'error_code': 'FA415', 'name': name, 'reason': ?reason?.name});
         }
       } else {
         _printWatches.remove(watch);
         stuckPrints.remove(piece);
+        _recordPrint(sale, outcome.name, printer: description);
         if (outcome == QueueOutcome.unconfirmed) logger?.info('Impressão sem confirmação da fila', fields: {'name': name});
       }
       _refreshPrintAlert();
     });
     piece._watch = watch;
     _printWatches.add(watch);
+  }
+
+  /// Registra na venda o que aconteceu com o comprovante; sobe com a sincronização. Problema aqui nunca
+  /// atrapalha o caixa.
+  void _recordPrint(SalePrintRef? sale, String outcome, {required String printer, QueueReason? reason}) {
+    if (sale == null) return;
+    try {
+      final now = _clock();
+      database.enqueue('sale_print', {
+        'id': const Uuid().v7(),
+        'sale_id': sale.saleId,
+        'user_id': actor?.id,
+        'piece': sale.piece,
+        'reprint': sale.reprint,
+        'outcome': outcome,
+        'reason': reason?.name,
+        'printer': printer.length > 200 ? printer.substring(0, 200) : printer,
+        'printed_at': now.toUtc().toIso8601String(),
+      }, now: now);
+    } catch (error, stack) {
+      logger?.error('Falha ao registrar a impressão', errorCode: 'FA973', error: error, stackTrace: stack);
+    }
   }
 
   void _refreshPrintAlert({String code = 'FA415'}) {
@@ -3358,7 +3411,10 @@ class PosController extends ChangeNotifier {
   void dismissStuckPrints() {
     if (retryingPrints) return;
     logger?.info('Comprovante parado dado como impresso', fields: {'count': stuckPrints.length});
-    [...stuckPrints].forEach(_forgetStuck);
+    for (final piece in [...stuckPrints]) {
+      _forgetStuck(piece);
+      _recordPrint(piece.sale, 'confirmed', printer: piece.printer);
+    }
     _refreshPrintAlert();
   }
 
@@ -3374,7 +3430,8 @@ class PosController extends ChangeNotifier {
         final canceled = await piece.job.cancel();
         if (!canceled && (await piece.job.read()).state != QueueState.removed) continue;
         _forgetStuck(piece);
-        await _printLines(piece.name, piece.lines);
+        final sale = piece.sale;
+        await _printLines(piece.name, piece.lines, sale: sale == null ? null : SalePrintRef(sale.saleId, sale.piece, reprint: true));
       }
     } finally {
       retryingPrints = false;
@@ -3390,9 +3447,9 @@ class PosController extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> _printLines(String name, List<ReceiptLine> lines) async {
+  Future<void> _printLines(String name, List<ReceiptLine> lines, {SalePrintRef? sale}) async {
     try {
-      await _sendToPrinter(name, lines);
+      await _sendToPrinter(name, lines, sale: sale);
     } catch (error, stack) {
       logger?.error('Falha ao imprimir o comprovante de caixa', errorCode: 'FA973', error: error, stackTrace: stack);
       notice = ErrorDisplay.fromCode('FA973');
@@ -4557,7 +4614,7 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       // A reimpressão repete o comprovante (e o cashback); o cupom de conferência sai pela consulta de vendas.
-      await _print(sale, checkCoupon: false);
+      await _print(sale, checkCoupon: false, reprint: true);
     } finally {
       busy = false;
       notifyListeners();
@@ -4588,7 +4645,7 @@ class PosController extends ChangeNotifier {
         document = centralNfce(central.data!);
       }
       final lines = document.isNfe ? nfeReceiptLines(document) : buildNfceReprint(document, saleCode: saleCode);
-      await _sendToPrinter(saleCode, lines);
+      await _sendToPrinter(saleCode, lines, sale: SalePrintRef(saleId, 'receipt', reprint: true));
       logger?.info('Comprovante reimpresso pela consulta', fields: {'sale_code': saleCode, 'source': local ? 'local' : 'central'});
       return true;
     } on SharedPrintFallback catch (fallback) {
@@ -4620,7 +4677,7 @@ class PosController extends ChangeNotifier {
         return false;
       }
       final lines = buildSaleCheckCoupon(result.data!, deliveryFeeProductId: database.deliveryFeeProductId);
-      await _sendToPrinter('$saleCode-conferencia', lines);
+      await _sendToPrinter('$saleCode-conferencia', lines, sale: SalePrintRef(saleId, 'check', reprint: true));
       logger?.info('Cupom de conferência impresso', fields: {'sale_code': saleCode});
       return true;
     } on SharedPrintFallback catch (fallback) {
@@ -4894,17 +4951,19 @@ class PosController extends ChangeNotifier {
 
   /// Imprime o comprovante com o cashback ([receipt]) e o cupom de conferência ([checkCoupon]). Cada
   /// um sai por si: a falha de um não impede os outros.
-  Future<void> _print(CompletedSale sale, {bool receipt = true, bool checkCoupon = true}) async {
+  Future<void> _print(CompletedSale sale, {bool receipt = true, bool checkCoupon = true, bool reprint = false}) async {
+    final id = sale.saleId;
+    SalePrintRef? ref(String piece) => id == null ? null : SalePrintRef(id, piece, reprint: reprint);
     if (receipt) {
-      await _printPiece(sale, sale.code, sale.lines);
-      if (sale.cashbackLines case final cashback?) await _printPiece(sale, '${sale.code}-cashback', cashback);
+      await _printPiece(sale, sale.code, sale.lines, ref('receipt'));
+      if (sale.cashbackLines case final cashback?) await _printPiece(sale, '${sale.code}-cashback', cashback, ref('cashback'));
     }
-    if (sale.checkCouponLines case final check? when checkCoupon) await _printPiece(sale, '${sale.code}-conferencia', check);
+    if (sale.checkCouponLines case final check? when checkCoupon) await _printPiece(sale, '${sale.code}-conferencia', check, ref('check'));
   }
 
-  Future<void> _printPiece(CompletedSale sale, String name, List<ReceiptLine> lines) async {
+  Future<void> _printPiece(CompletedSale sale, String name, List<ReceiptLine> lines, SalePrintRef? ref) async {
     try {
-      await _sendToPrinter(name, lines);
+      await _sendToPrinter(name, lines, sale: ref);
     } on SharedPrintFallback catch (fallback) {
       // Servidor de impressão da loja fora: o comprovante ficou em PDF.
       logger?.warn('Servidor de impressão não imprimiu o comprovante', fields: {'error_code': fallback.code, 'sale_code': sale.code, 'err': '${fallback.cause}'});

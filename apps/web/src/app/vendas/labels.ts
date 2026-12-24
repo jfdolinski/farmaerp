@@ -158,3 +158,27 @@ export function alertText(kind: string, detail: Record<string, unknown>): string
       return `${label}.`;
   }
 }
+
+/** Situação da impressão de um comprovante. Sair da fila não prova o papel: nenhum texto diz "impresso". */
+export const PRINT_LABELS: Record<string, string> = {
+  left: "Saiu da fila",
+  confirmed: "Saiu, segundo o caixa",
+  sent: "Enviado, sem acompanhamento",
+  pdf: "Em PDF",
+  pdf_fallback: "Não saiu: ficou em PDF",
+  stuck: "Parado na fila",
+  removed: "Tirado da fila",
+  failed: "Recusado pela impressora",
+  unconfirmed: "Sem confirmação",
+};
+/** As que o filtro "Não confirmado" traz (app.print_outcome_problem no banco). */
+export const PRINT_PROBLEMS = new Set(["pdf_fallback", "stuck", "removed", "failed", "unconfirmed"]);
+export const PRINT_REASONS: Record<string, string> = {
+  paper: "sem papel",
+  door: "tampa aberta",
+  jam: "papel enroscado",
+  offline: "impressora desligada ou sem conexão",
+  paused: "impressão em pausa no Windows",
+  attention: "a impressora pede atenção",
+};
+export const PRINT_PIECES: Record<string, string> = { receipt: "Comprovante", cashback: "Cupom do cashback", check: "Cupom de conferência" };
