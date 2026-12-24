@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comparison, presets, weatherText } from "./format.ts";
+import { comparison, effectTone, presets, signedPercent, weatherText } from "./format.ts";
 
 const preset = (today, id) => {
   const found = presets(today).find((p) => p.id === id);
@@ -34,4 +34,15 @@ test("clima do dia em texto", () => {
   assert.equal(weatherText({ rain_mm: 0, temp_min: null, temp_avg: 21.2, temp_max: 30 }), "sem chuva, máxima de 30°");
   assert.equal(weatherText({ rain_mm: null, temp_min: null, temp_avg: 18.5, temp_max: null }), "média de 19°");
   assert.equal(weatherText({ rain_mm: null, temp_min: null, temp_avg: null, temp_max: null }), "sem medida");
+});
+
+test("efeito do clima em % com sinal e tom", () => {
+  assert.equal(signedPercent(12.5), "+12,5%");
+  assert.equal(signedPercent(-20), "-20,0%");
+  assert.equal(signedPercent(0), "0,0%");
+  assert.equal(signedPercent(null), "—");
+  assert.equal(effectTone(12), "good");
+  assert.equal(effectTone(-12), "bad");
+  assert.equal(effectTone(4.9), "flat");
+  assert.equal(effectTone(null), "flat");
 });

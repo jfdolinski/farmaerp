@@ -106,3 +106,14 @@ export function weatherText(day: { rain_mm: number | null; temp_min: number | nu
   else if (day.temp_min !== null) parts.push(`mínima de ${degrees(day.temp_min)}`);
   return parts.length > 0 ? parts.join(", ") : "sem medida";
 }
+
+/** Efeito em % com sinal: "+12,5%", "-20,0%"; sem dado, "—". */
+export function signedPercent(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  const rounded = Math.round(value * 10) / 10;
+  return `${rounded > 0 ? "+" : ""}${decimal(rounded)}%`;
+}
+
+/** Tom de um efeito em %: até 5% para cima ou para baixo é igual. */
+export const effectTone = (value: number | null | undefined): "good" | "bad" | "flat" =>
+  value === null || value === undefined || Math.abs(value) < 5 ? "flat" : value > 0 ? "good" : "bad";

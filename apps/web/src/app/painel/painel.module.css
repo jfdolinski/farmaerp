@@ -711,3 +711,9 @@ a.preset {
 .tempDot {
   fill: var(--warning);
 }
+
+.weatherTables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px 24px;
+}

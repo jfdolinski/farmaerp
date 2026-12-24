@@ -1,6 +1,6 @@
 import styles from "./painel.module.css";
-import { dayMonth, decimal, fullDate, integer, weatherText } from "./format";
-import { Weather, WeatherDay } from "./types";
+import { brl, dayMonth, decimal, effectTone, fullDate, integer, signedPercent, weatherText } from "./format";
+import { Weather, WeatherBand, WeatherDay, WeatherSales } from "./types";
 
 /**
  * Faixa de clima sob o gráfico de vendas por dia: barras de chuva (mm) e linha da temperatura máxima,
@@ -114,5 +114,107 @@ export function WeatherView({ weather, days }: { weather: Weather; days: string[
       )}
       {noStation.length > 0 && <p className={styles.hint}>Sem estação do INMET a até 150 km: {noStation.join(", ")}.</p>}
     </div>
+  );
+}
+
+const BAND_LABELS: Record<string, string> = {
+  dry: "Dia seco (menos de 1 mm)",
+  rain: "Dia de chuva (1 mm ou mais)",
+  heavy: "Chuva forte (10 mm ou mais)",
+  cold: "Frio (máxima abaixo de 18°)",
+  mild: "Ameno (18° a 27°)",
+  hot: "Quente (28° ou mais)",
+};
+
+function Effect({ value }: { value: number | null }) {
+  return (
+    <span className={styles.delta} data-tone={effectTone(value)}>
+      {signedPercent(value)}
+    </span>
+  );
+}
+
+function BandTable<K extends string>({ title, bands }: { title: string; bands: WeatherBand<K>[] }) {
+  return (
+    <table className={styles.table}>
+      <thead>
+        <tr>
+          <th scope="col">{title}</th>
+          <th scope="col">Dias</th>
+          <th scope="col">Venda média do dia</th>
+          <th scope="col">Sobre um dia igual</th>
+        </tr>
+      </thead>
+      <tbody>
+        {bands.map((b) => (
+          <tr key={b.key}>
+            <td>{BAND_LABELS[b.key] ?? b.key}</td>
+            <td>{integer(b.days)}</td>
+            <td>{brl(b.revenue_avg)}</td>
+            <td>{b.pct === null ? <span className={styles.hint}>poucos dias</span> : <Effect value={b.pct} />}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Clima e vendas: quanto a venda muda em dia de chuva, de frio e de calor, no total e por grupo de categoria. */
+export function WeatherSalesView({ data }: { data: WeatherSales }) {
+  // Sem clima nenhum (filial sem localização ou rotina ainda não rodou), o quadro não aparece.
+  if (data.days === 0 || !data.from || !data.to) return null;
+  return (
+    <section className={styles.block}>
+      <div className={styles.blockHead}>
+        <h2>Clima e vendas</h2>
+        <p className={styles.hint}>
+          {data.enough
+            ? `Pelos ${integer(data.days)} dias de venda com clima, de ${dayMonth(data.from)} a ${fullDate(data.to)}. Cada dia é comparado com a média do mesmo dia da semana.`
+            : `Ainda não há histórico bastante: ${integer(data.days)} de 30 dias de venda com clima.`}
+        </p>
+      </div>
+      {data.enough && (
+        <>
+          <div className={styles.weatherTables}>
+            <BandTable title="Chuva" bands={data.rain} />
+            <BandTable title="Temperatura" bands={data.temp} />
+          </div>
+          {data.categories.length > 0 ? (
+            <>
+              <h3 className={styles.weatherTitle}>Categorias que mudam com o clima</h3>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">Categoria</th>
+                    <th scope="col">Chuva, contra dia seco</th>
+                    <th scope="col">Frio, contra dia ameno</th>
+                    <th scope="col">Calor, contra dia ameno</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.categories.map((c) => (
+                    <tr key={c.category_id}>
+                      <td>{c.name}</td>
+                      <td>
+                        <Effect value={c.rain_pct} />
+                      </td>
+                      <td>
+                        <Effect value={c.cold_pct} />
+                      </td>
+                      <td>
+                        <Effect value={c.hot_pct} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className={styles.hint}>Só as categorias com pelo menos 1% da venda e diferença de 15% ou mais. O traço indica poucos dias para comparar.</p>
+            </>
+          ) : (
+            <p className={styles.hint}>Nenhuma categoria muda 15% ou mais com a chuva, o frio ou o calor.</p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

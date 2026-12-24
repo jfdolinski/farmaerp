@@ -125,6 +125,13 @@ describe('clima por filial contra o banco real', () => {
     expect(body.missing).toEqual([]);
   });
 
+  it('clima e vendas: sem histórico bastante, responde vazio; filtro inválido, 422', async () => {
+    await request(app.getHttpServer()).get('/admin/dashboard/weather-sales').set('X-Forwarded-For', ip()).expect(401);
+    const body = (await get(`/admin/dashboard/weather-sales?branch=${CENTRO}`).expect(200)).body as Json;
+    expect(body).toMatchObject({ enough: false, rain: [], temp: [], categories: [] });
+    expect(((await get('/admin/dashboard/weather-sales?origin=outra').expect(422)).body as Json).code).toBe('FA005');
+  });
+
   it('na segunda rodada pede só do último dia gravado menos 2', async () => {
     asked.length = 0;
     await service.tick();

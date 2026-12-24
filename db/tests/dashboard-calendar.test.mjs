@@ -220,6 +220,8 @@ describe('painel: mesmo dia do mês, calendário da farmácia e alerta de desvio
     expect(mine.today).toBe(today);
     expect(mine.alerts).toEqual([{
       id: alerts[0].id, branch_id: a.branch1.id, branch: a.branch1.name, day: today, hour: 15, so_far: 20, expected: 100, pct: -80,
+      // O clima do dia só chega na madrugada seguinte.
+      rain_mm: null, temp_max: null,
     }]);
     // O outro grupo só vê o dele: a filial que vende todo dia e hoje não vendeu nada.
     expect((await myAlerts(b.admin)).alerts).toEqual([

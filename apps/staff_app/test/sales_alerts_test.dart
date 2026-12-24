@@ -52,6 +52,10 @@ void main() {
 
   test('textos do alerta: quanto vendeu, o normal e a distância', () {
     expect(salesAlertDetail(alert('a1', '2026-12-14')), 'R\$ 20,00 até as 15h, contra R\$ 100,00 de um dia igual');
+    // Com o clima do dia: só fala da chuva quando choveu de fato.
+    expect(salesAlertDetail({...alert('a1', '2026-12-14'), 'rain_mm': 22.4, 'temp_max': 19.5}), 'R\$ 20,00 até as 15h, contra R\$ 100,00 de um dia igual. Choveu 22 mm no dia');
+    expect(salesAlertDetail({...alert('a1', '2026-12-14'), 'rain_mm': 0.2, 'temp_max': 30}), 'R\$ 20,00 até as 15h, contra R\$ 100,00 de um dia igual');
+    expect(salesAlertDetail({...alert('a1', '2026-12-14'), 'rain_mm': null}), 'R\$ 20,00 até as 15h, contra R\$ 100,00 de um dia igual');
     expect(salesAlertGap(alert('a1', '2026-12-14')), '80% abaixo do normal');
     expect(salesAlertGap(alert('a1', '2026-12-14', pct: -33.3)), '33,3% abaixo do normal');
   });

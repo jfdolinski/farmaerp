@@ -6,9 +6,14 @@ import 'format.dart';
 import 'schedule.dart';
 import 'screens.dart';
 
-/// "R$ 20,00 até as 15h, contra R$ 100,00 de um dia igual".
-String salesAlertDetail(Map<String, dynamic> alert) =>
-    '${money(alert['so_far'] as num? ?? 0)} até as ${alert['hour']}h, contra ${money(alert['expected'] as num? ?? 0)} de um dia igual';
+/// "R$ 20,00 até as 15h, contra R$ 100,00 de um dia igual"; com chuva no dia, "... Choveu 22 mm no dia".
+/// O clima do dia chega na madrugada seguinte: o alerta de hoje vem sem ele.
+String salesAlertDetail(Map<String, dynamic> alert) {
+  final detail =
+      '${money(alert['so_far'] as num? ?? 0)} até as ${alert['hour']}h, contra ${money(alert['expected'] as num? ?? 0)} de um dia igual';
+  final rain = alert['rain_mm'] as num?;
+  return rain != null && rain >= 1 ? '$detail. Choveu ${rain.round()} mm no dia' : detail;
+}
 
 /// "80% abaixo do normal".
 String salesAlertGap(Map<String, dynamic> alert) => '${percent((alert['pct'] as num? ?? 0).abs())} abaixo do normal';

@@ -11,7 +11,7 @@ import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, comparison, todayInBrazil } from "./painel/format";
-import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard, Weather } from "./painel/types";
+import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard, Weather, WeatherSales } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · Suri" };
@@ -107,7 +107,12 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
   if (params.lojas === "1") query.set("same_stores", "1");
   const weatherQuery = new URLSearchParams({ from: query.get("from") ?? "", to: query.get("to") ?? "" });
   if (query.get("branch")) weatherQuery.set("branch", query.get("branch") ?? "");
-  const [result, insights, pace, calendar, alerts, weather] = await Promise.all([
+  const weatherSalesQuery = new URLSearchParams();
+  for (const key of ["branch", "origin"]) {
+    const value = query.get(key);
+    if (value) weatherSalesQuery.set(key, value);
+  }
+  const [result, insights, pace, calendar, alerts, weather, weatherSales] = await Promise.all([
     apiFetch<Dashboard>(`/admin/dashboard?${query.toString()}`, { timeoutMs: 30_000 }),
     apiFetch<Insights>(`/admin/dashboard/insights?${insightsQuery.toString()}`, { timeoutMs: 30_000 }),
     query.get("to") === today ? apiFetch<Pace>(`/admin/dashboard/pace?${paceQuery.toString()}`, { timeoutMs: 30_000 }) : null,
@@ -116,6 +121,8 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
     apiFetch<SalesAlerts>("/sales-alerts/mine"),
     // Clima do período (INMET), para ler junto das vendas por dia.
     apiFetch<Weather>(`/admin/dashboard/weather?${weatherQuery.toString()}`, { timeoutMs: 15_000 }),
+    // Clima e vendas: filial e origem, por todo o histórico com clima.
+    apiFetch<WeatherSales>(`/admin/dashboard/weather-sales?${weatherSalesQuery.toString()}`, { timeoutMs: 30_000 }),
   ]);
   if (!result.ok) redirectIfNeeded(result.error, "/");
   return result.ok ? (
@@ -126,6 +133,7 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
       calendar={calendar.ok ? calendar.data : null}
       alerts={alerts.ok ? alerts.data : null}
       weather={weather.ok ? weather.data : null}
+      weatherSales={weatherSales.ok ? weatherSales.data : null}
       params={params}
       today={today}
     />

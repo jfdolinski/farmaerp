@@ -22,6 +22,7 @@ export function AlertsView({ alerts, branch }: { alerts: SalesAlerts; branch?: s
         {today.map((a) => (
           <li key={a.id}>
             {a.branch}: {brl(a.so_far)} até as {a.hour}h, contra {brl(a.expected)} de um dia igual ({decimal(a.pct)}%).
+            {a.rain_mm !== null && a.rain_mm !== undefined && a.rain_mm >= 1 ? ` Choveu ${decimal(a.rain_mm)} mm no dia.` : ""}
           </li>
         ))}
       </ul>
