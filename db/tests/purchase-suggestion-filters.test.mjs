@@ -189,7 +189,7 @@ describe('sugestão de compra com filtros', () => {
     expect(ids(all)).toEqual(sorted(low, middle, full, seller, bare));
     expect(row(all, low).suggested).toBe(20);
     expect(row(all, middle).suggested).toBe(0);
-    expect(row(all, seller).sold).toBe(9);
+    expect(row(all, seller)).toMatchObject({ sold: 9, minimum: 0, maximum: 0 });
     expect(all).toMatchObject({ total: 5, products: 5 });
   });
 
@@ -278,6 +278,9 @@ describe('sugestão de compra com filtros', () => {
     const day = await list({ basis: 'sales', from: today, to: today });
     // Sem venda no dia: fora da lista. Vendeu 5 e está em -8: compra 5, não 13.
     expect(row(day, still)).toBeUndefined();
+    // Sem mínimo e máximo calculados: valem zero e não pedem compra, nem com estoque negativo.
+    for (const basis of ['minimum', 'maximum']) expect(row(await list({ basis }), still)).toBeUndefined();
+    expect(row(await list({ basis: 'all' }), still)).toMatchObject({ stock: -3, minimum: 0, maximum: 0, needed: 0 });
     expect(row(day, moved)).toMatchObject({ sold: 5, stock: -8, baseNeeded: 5, needed: 5 });
     // Vendido no período maior: entra, só com o que vendeu.
     const older = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);

@@ -115,8 +115,9 @@ export interface SuggestionLine {
   /** Vendido no período; vazio para quem não vê as vendas da filial. */
   sold: number | null;
   /** Vazios: produto sem mínimo e máximo gravados na filial. */
-  minimum: number | null;
-  maximum: number | null;
+  /** Zero quando a filial não tem mínimo e máximo calculados. */
+  minimum: number;
+  maximum: number;
   locked: boolean;
   /** O que falta pela base escolhida, sem as encomendas. */
   baseNeeded: number;
@@ -303,8 +304,8 @@ export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pa
         ? { label: "Falta para o vendido", formula: `${decimal(line.sold ?? 0)} vendidos no período − ${decimal(available)} = ${decimal(line.baseNeeded)}` }
         : { label: "Vendas no período", formula: `Vendeu ${decimal(line.sold ?? 0)}: o disponível já cobre` },
     );
-  } else if (line.minimum === null || line.maximum === null) {
-    steps.push({ label: "Mínimo e máximo", formula: "Sem mínimo e máximo gravados nesta filial: pela conta não compraria" });
+  } else if (line.maximum === 0) {
+    steps.push({ label: "Mínimo e máximo", formula: "Zero ou sem cálculo nesta filial: pela conta não compraria" });
   } else if (line.baseNeeded > 0) {
     const entry =
       basis === "maximum"

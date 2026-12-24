@@ -102,8 +102,8 @@ test("a conta por extenso muda com a base", () => {
   assert.equal(negative[1].formula, "5 vendidos no período − 0 = 5");
   assert.match(suggestionSteps(line({ baseNeeded: 0, needed: 0 }), "sales")[1].formula, /Vendeu 6: o disponível já cobre/);
   assert.match(suggestionSteps(line({ ordered: 2 }), "all")[0].formula, /pedido enviado/);
-  const plain = suggestionSteps(line({ minimum: null, maximum: null, baseNeeded: 0, needed: 0 }), "all");
-  assert.match(plain[1].formula, /Sem mínimo e máximo/);
+  const plain = suggestionSteps(line({ minimum: 0, maximum: 0, baseNeeded: 0, needed: 0 }), "all");
+  assert.match(plain[1].formula, /Zero ou sem cálculo/);
   assert.equal(plain.at(-1).label, "Quantidade");
   assert.equal(suggestionSteps(line({ baseNeeded: 0, needed: 0, notes: 1 }), "minimum").at(-1).label, "Anotado pela loja");
   assert.equal(suggestionSteps(line({ requested: 4, customerOrders: 1, needed: 22 }), "minimum")[3].formula, "18 + 4 encomendado = 22");

@@ -2,7 +2,8 @@
 
 -- Sugestão de compra, base Vendas no período: produto sem venda no período e com estoque negativo entrava
 -- na lista (0 − (−3) = comprar 3), e com venda a quantidade vinha somada ao negativo. É a função da 0319
--- com a conta dessa base corrigida; o resto não muda.
+-- com a conta dessa base corrigida e, em todas as bases, produto sem mínimo e máximo calculados valendo
+-- zero e zero (pedido de 23/12), que não pedem compra.
 CREATE OR REPLACE FUNCTION app.purchase_suggestion_list(p_filters jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = ''
@@ -71,8 +72,8 @@ BEGIN
   ), facts AS (
     -- Tudo empilhado e somado por filial e produto: uma passada só, sem depender de estatística em dia.
     SELECT f.branch_id, f.product_id, pg_catalog.sum(f.stock) AS stock, pg_catalog.sum(f.incoming) AS incoming,
-           pg_catalog.sum(f.ordered) AS ordered, pg_catalog.sum(f.sold) AS sold, pg_catalog.max(f.minimum) AS minimum,
-           pg_catalog.max(f.maximum) AS maximum, pg_catalog.bool_or(f.locked) AS locked, pg_catalog.bool_or(f.inactive) AS inactive,
+           pg_catalog.sum(f.ordered) AS ordered, pg_catalog.sum(f.sold) AS sold, COALESCE(pg_catalog.max(f.minimum), 0) AS minimum,
+           COALESCE(pg_catalog.max(f.maximum), 0) AS maximum, pg_catalog.bool_or(f.locked) AS locked, pg_catalog.bool_or(f.inactive) AS inactive,
            pg_catalog.sum(f.requested) AS requested, pg_catalog.sum(f.customer_orders) AS customer_orders, pg_catalog.sum(f.notes) AS notes
       FROM (
         SELECT a.id AS branch_id, s.id AS product_id, 0::numeric AS stock, 0::numeric AS incoming, 0::numeric AS ordered, 0::numeric AS sold,
@@ -113,7 +114,8 @@ BEGIN
              -- Só repõe o que vendeu no período; estoque negativo conta como zero, para a dívida antiga não virar compra.
              WHEN v_basis = 'sales' AND f.sold <= 0 THEN 0
              WHEN v_basis = 'sales' THEN GREATEST(f.sold - (GREATEST(f.stock, 0) + f.incoming), 0)
-             WHEN f.minimum IS NULL OR f.maximum IS NULL THEN 0
+             -- Máximo zero (ou sem cálculo) é produto que não se repõe: nem para cobrir estoque negativo.
+             WHEN f.maximum = 0 THEN 0
              WHEN v_basis = 'maximum' OR f.stock + f.incoming <= f.minimum THEN GREATEST(f.maximum - (f.stock + f.incoming), 0)
              ELSE 0
            END AS base_needed

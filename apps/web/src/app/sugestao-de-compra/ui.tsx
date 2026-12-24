@@ -496,10 +496,10 @@ const ProductRow = memo(function ProductRow({ line, typed, supplierId, selected,
         {line.drafted > 0 && <small>{number(line.drafted)} em rascunho</small>}
       </td>
       <td className={table.number}>
-        {line.minimum === null ? "—" : number(line.minimum)}
+        {number(line.minimum)}
         {line.locked && " (travado)"}
       </td>
-      <td className={table.number}>{line.maximum === null ? "—" : number(line.maximum)}</td>
+      <td className={table.number}>{number(line.maximum)}</td>
       <td className={styles.suggested}>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
       <td className={table.quantity}>
         {done ? (
