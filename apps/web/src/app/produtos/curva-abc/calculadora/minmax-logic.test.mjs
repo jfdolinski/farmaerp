@@ -71,3 +71,13 @@ test("faceamento e financiamento: vazio vale zero, só número inteiro", async (
   assert.match(parseShelf("1,5", "2").problem, /inteiros/);
   assert.match(parseShelf("-1", "2").problem, /inteiros/);
 });
+
+test("motivos de produto sem mínimo e máximo, com o que fazer", async () => {
+  const { gapLines } = await import("./minmax-logic.ts");
+  const none = { noCurve: 0, noCategory: 0, noDays: 0, ready: 10, curveRan: true };
+  assert.deepEqual(gapLines(none), []);
+  const lines = gapLines({ ...none, noCurve: 1500, noCategory: 1, noDays: 320 });
+  assert.deepEqual(lines.map((line) => line.text), ["320 produtos em subcategoria sem dias de cobertura", "1 produto sem subcategoria no cadastro", "1.500 produtos sem curva ABC"]);
+  assert.match(lines[2].action, /recálculo depois de vender/);
+  assert.match(gapLines({ ...none, noCurve: 5, curveRan: false })[0].action, /Recalcular agora/);
+});

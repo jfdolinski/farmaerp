@@ -435,6 +435,33 @@ describe('gravar o mínimo e o máximo (fase 4)', () => {
     expect((await ownerPool.query('SELECT count(*)::int AS n FROM product_stock_level WHERE branch_id = $1', [a.branch2.id])).rows[0].n).toBe(0);
   });
 
+  it('motivos de quem fica sem mínimo e máximo: sem curva, sem subcategoria, sem dias', async () => {
+    let before = (await settings()).gaps;
+    const moved = async (expected) => {
+      const now = (await settings()).gaps;
+      const diff = Object.fromEntries(['noCurve', 'noCategory', 'noDays', 'ready'].map((key) => [key, now[key] - before[key]]));
+      expect(diff).toEqual({ noCurve: 0, noCategory: 0, noDays: 0, ready: 0, ...expected });
+      before = now;
+    };
+    const product = await newProduct('Motivo');
+    await moved({ noCurve: 1 });
+    await curve(product, 'B');
+    await moved({ noCurve: -1, noCategory: 1 });
+    const sub = await category(middle, 3, 'Motivo');
+    await place(product, sub);
+    await moved({ noCategory: -1, noDays: 1 });
+    // A exceção só desta filial já basta.
+    await setRule(a.branch1.id, sub, DAYS);
+    await moved({ noDays: -1, ready: 1 });
+    // Travado à mão tem os seus valores: sai da conta.
+    await lock(product, { minimum: 1, maximum: 2 });
+    await moved({ ready: -1 });
+    expect(before.curveRan).toBe(true);
+    // Filial com a curva nunca calculada.
+    await ownerPool.query('UPDATE product_abc_setting SET a_ran_at = NULL WHERE branch_id = $1', [a.branch2.id]);
+    expect((await settings(a.admin, a.branch2.id)).gaps).toMatchObject({ curveRan: false, ready: 0 });
+  });
+
   it('cadastro do produto e lista por curva mostram o gravado', async () => {
     const levels = await asUser(a.admin, 'SELECT * FROM app.product_stock_levels($1)', [pA]);
     const here = levels.find((item) => item.branch_id === a.branch1.id);

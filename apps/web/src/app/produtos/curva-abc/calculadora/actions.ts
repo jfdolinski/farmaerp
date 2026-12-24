@@ -86,13 +86,18 @@ async function coverageList(branchId: string, filled?: number): Promise<Coverage
 export async function saveStockCoverage(branchId: string, categoryId: string, scope: "group" | "branch", days: CoverageDays | null): Promise<CoverageResult> {
   const body = { branchId: scope === "branch" ? branchId : null, days };
   const result = await apiFetch(`/admin/product-abc/coverage/${encodeURIComponent(categoryId)}`, { method: "PUT", body });
-  return result.ok ? coverageList(branchId) : averageFailure(result.error);
+  if (!result.ok) return averageFailure(result.error);
+  // O aviso de quem fica sem mínimo e máximo é refeito com a tela.
+  refresh();
+  return coverageList(branchId);
 }
 
 /** Dá os dias informados a toda subcategoria da rede que ainda não tem dias. Devolve a lista atualizada. */
 export async function fillStockCoverage(branchId: string, days: CoverageDays): Promise<CoverageResult> {
   const result = await apiFetch<{ filled: number }>("/admin/product-abc/coverage/fill", { method: "POST", body: { days } });
-  return result.ok ? coverageList(branchId, result.data.filled) : averageFailure(result.error);
+  if (!result.ok) return averageFailure(result.error);
+  refresh();
+  return coverageList(branchId, result.data.filled);
 }
 
 export type MinMaxChangeResult = { ok: true; data: MinMaxChange; settings?: MinMaxSettings } | { ok: false; error: ApiError };
