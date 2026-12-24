@@ -173,12 +173,7 @@
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  text-align: left;
-}
-
-.table td[data-num],
-.table th[data-num] {
-  text-align: right;
+  text-align: center;
 }
 
 .table tbody tr:last-child td {

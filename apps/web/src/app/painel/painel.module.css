@@ -350,13 +350,12 @@ a.preset {
 .table td {
   padding: 7px 8px;
   border-bottom: 1px solid var(--border);
-  text-align: right;
+  text-align: center;
   white-space: nowrap;
 }
 
 .table th:first-child,
 .table td:first-child {
-  text-align: left;
   white-space: normal;
 }
 

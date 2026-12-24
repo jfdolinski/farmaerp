@@ -2,8 +2,8 @@
 
 .scanBar {
   position: sticky;
-  top: 0;
-  z-index: 1;
+  top: var(--scan-top, 0px);
+  z-index: 4;
   display: grid;
   gap: 6px;
   padding: 12px;
@@ -11,6 +11,30 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-1);
+}
+
+/*
+ * O cabeçalho da tabela trava logo abaixo do campo do leitor (--scan-height, medida pela tela). No
+ * computador a tabela não tem rolagem própria: só o painel da aba rola.
+ */
+.scanArea tbody tr {
+  scroll-margin-top: calc(var(--scan-height, 0px) + 56px);
+}
+
+@media screen and (min-width: 901px) {
+  .scanArea .scanTable {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* O painel da aba tem 16px de respiro no alto: sem descontar, as linhas aparecem acima do campo. */
+  [data-tabs] .scanArea {
+    --scan-top: -16px;
+  }
+
+  .scanArea .scanTable > table > thead {
+    top: calc(var(--scan-height, 0px) + var(--scan-top, 0px));
+  }
 }
 
 .scanBar input {
@@ -75,13 +99,13 @@
 .countInput {
   width: 7em;
   font-size: 1.05rem;
-  text-align: right;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .fractionInput {
   width: 5em;
-  text-align: right;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 

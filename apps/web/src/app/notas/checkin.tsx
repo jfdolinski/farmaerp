@@ -15,6 +15,7 @@ import {
   suggestCheckin,
 } from "./checkin-actions";
 import local from "./checkin.module.css";
+import { useScanBarHeight } from "./scan-bar";
 import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne, refreshSuggested, statusAgainst } from "./checkin-scan";
 import { BatchForm } from "./ui";
 import { dateTimeText, moneyText, quantityText } from "./format";
@@ -123,6 +124,7 @@ function FractionCell({ invoiceId, item, editable }: { invoiceId: string; item: 
  * vêm com as quantidades da nota e o usuário revisa e clica em Finalizar.
  */
 function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin }) {
+  const scanBar = useScanBarHeight();
   const [suggested, setSuggested] = useState<Record<string, number> | null>(null);
   const suggestedRef = useRef<Record<string, number> | null>(null);
   const [state, action, pending] = useActionState<CheckinState, FormData>(async (previous, form) => {
@@ -233,7 +235,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
   };
 
   return (
-    <div className={styles.stack}>
+    <div className={`${styles.stack} ${local.scanArea}`}>
       {checkin.can_fill && (
         <SuggestButton
           label="Sugerir quantidades da nota"
@@ -246,7 +248,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
         />
       )}
       {editable && (
-      <div className={local.scanBar}>
+      <div ref={scanBar} className={local.scanBar}>
         <label>
           Buscar ou passar o código de barras
           <input
@@ -288,7 +290,7 @@ function CountForm({ invoiceId, checkin }: { invoiceId: string; checkin: Checkin
           a divergência.
         </p>
       )}
-      <div className={styles.tableWrap}>
+      <div className={`${styles.tableWrap} ${local.scanTable}`}>
         <table>
           <thead>
             <tr>

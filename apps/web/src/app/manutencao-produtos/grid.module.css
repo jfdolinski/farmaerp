@@ -281,7 +281,7 @@
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 27px;
-  text-align: left;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -342,6 +342,7 @@
   border-bottom: 1px solid var(--border);
   background-color: var(--surface);
   line-height: 27px;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
   user-select: none;
@@ -365,7 +366,6 @@
 }
 
 .numeric {
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
@@ -402,6 +402,7 @@
   outline-offset: -2px;
   box-shadow: none;
   font-size: inherit;
+  text-align: center;
   text-transform: none;
 }
 

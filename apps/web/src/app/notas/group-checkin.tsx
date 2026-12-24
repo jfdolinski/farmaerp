@@ -16,6 +16,7 @@ import {
   suggestCheckin,
 } from "./checkin-actions";
 import local from "./checkin.module.css";
+import { useScanBarHeight } from "./scan-bar";
 import {
   filterItems,
   itemForBarcode,
@@ -189,6 +190,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
   const visible = filterItems(lines, search);
   const idsKey = invoiceIds.join(",");
   // Sugestão pela quantidade das notas (permissão própria): preenche os campos; o usuário revisa e finaliza.
+  const scanBar = useScanBarHeight();
   const [suggested, setSuggested] = useState<Record<string, number> | null>(null);
   const suggestedRef = useRef<Record<string, number> | null>(null);
   const editable = group.can_count || suggested !== null;
@@ -285,7 +287,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
   const recount = group.invoices.some((invoice) => invoice.checkin_status === "divergent");
 
   return (
-    <div className={styles.stack}>
+    <div className={`${styles.stack} ${local.scanArea}`}>
       <p>
         <strong>{group.supplier_name}</strong> · {group.branch_name} · {group.invoices.length} notas
       </p>
@@ -313,7 +315,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
         />
       )}
       {editable && (
-        <div className={local.scanBar}>
+        <div ref={scanBar} className={local.scanBar}>
           <label>
             Buscar ou passar o código de barras
             <input
@@ -341,7 +343,7 @@ export function GroupCheckin({ invoiceIds, group }: { invoiceIds: string[]; grou
         recontagem ou o aceite. Os lotes são informados em cada nota.
       </p>
       {recount && <p className={styles.warning}>Há nota do grupo com contagem que não bateu: os produtos marcados precisam ser contados de novo.</p>}
-      <div className={styles.tableWrap}>
+      <div className={`${styles.tableWrap} ${local.scanTable}`}>
         <table>
           <thead>
             <tr>

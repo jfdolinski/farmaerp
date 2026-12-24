@@ -135,8 +135,8 @@
 .tableWrap td {
   padding: 10px 10px;
   border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .tableWrap th {
@@ -378,6 +378,31 @@ button.danger[type="submit"]:hover:not(:disabled) {
   background: var(--surface);
   border: 1px dashed var(--border);
   border-radius: 6px;
+}
+
+/* Imagem de um lado, dados e botões do outro; no celular, um embaixo do outro. */
+.catalogCard {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.catalogCard > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.catalogCard .gallery {
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .catalogCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .gallery {

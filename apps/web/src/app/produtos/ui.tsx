@@ -491,12 +491,22 @@ export function BarcodeTable({
               <td colSpan={6 + channels.length + (canManage ? 1 : 0)}>Nenhum código de barras cadastrado.</td>
             </tr>
           )}
-          {canManage && <AddBarcodeRow productId={productId} channels={channels} />}
+          {canManage && (
+            <AddBarcodeRow
+              productId={productId}
+              channels={channels}
+              productFraction={barcodes.find((barcode) => !barcode.fraction_quantity)?.effective_fraction ?? null}
+            />
+          )}
         </tbody>
       </table>
     </div>
   );
 }
+
+/** Fracionamento que vale quando o código não tem o próprio, mostrado apagado dentro do campo. */
+const inheritedFraction = (value: BarcodeRow["effective_fraction"] | null) =>
+  value === null ? "Do produto" : `${fractionText(value)} (do produto)`;
 
 /** Marca de sim/não numa célula, para quem só pode ver. */
 const yesNo = (value: boolean) => (value ? "Sim" : "Não");
@@ -549,15 +559,14 @@ function BarcodeTableRow({
             name="fractionQuantity"
             inputMode="decimal"
             onBlur={formatDecimalOnBlur(QUANTITY)}
-            size={6}
-            placeholder="Do produto"
+            size={14}
+            placeholder={inheritedFraction(barcode.effective_fraction)}
             aria-label={`Fracionamento próprio do código ${barcode.code}`}
             defaultValue={fractionText(barcode.fraction_quantity)}
           />
         ) : (
-          fractionText(barcode.fraction_quantity) || "Do produto"
+          fractionText(barcode.fraction_quantity) || inheritedFraction(barcode.effective_fraction)
         )}
-        <small>Em uso: {fractionText(barcode.effective_fraction)}</small>
       </td>
       {canManage && (
         <td>
@@ -586,7 +595,16 @@ function BarcodeTableRow({
 }
 
 /** Última linha da tabela: cadastra um código novo com os mesmos parâmetros das colunas. */
-function AddBarcodeRow({ productId, channels }: { productId: string; channels: ChannelRow[] }) {
+function AddBarcodeRow({
+  productId,
+  channels,
+  productFraction,
+}: {
+  productId: string;
+  channels: ChannelRow[];
+  /** Fracionamento do produto, que vale para o código sem o próprio; vazio quando a tela não sabe. */
+  productFraction: BarcodeRow["effective_fraction"] | null;
+}) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(addBarcode, {});
   const ref = useRef<HTMLFormElement>(null);
   const form = `barcode-new-${productId}`;
@@ -620,8 +638,8 @@ function AddBarcodeRow({ productId, channels }: { productId: string; channels: C
           name="fractionQuantity"
           inputMode="decimal"
           onBlur={formatDecimalOnBlur(QUANTITY)}
-          size={6}
-          placeholder="Do produto"
+          size={14}
+          placeholder={inheritedFraction(productFraction)}
           aria-label="Fracionamento próprio do código novo"
         />
       </td>
