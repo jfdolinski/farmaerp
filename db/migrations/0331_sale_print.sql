@@ -40,7 +40,8 @@ CREATE TRIGGER block_immutable_columns BEFORE UPDATE ON sale_print
     'economic_group_id', 'branch_id', 'terminal_id', 'sale_id', 'user_id', 'piece', 'reprint', 'outcome', 'reason', 'printer', 'printed_at'
   );
 CREATE POLICY sale_print_select ON sale_print FOR SELECT TO farmaerp_app
-  USING (economic_group_id = (SELECT app.current_user_group()) AND app.has_permission('sales.view', branch_id));
+  USING (economic_group_id = (SELECT app.current_user_group())
+         AND branch_id = ANY ((SELECT app.permitted_branch_ids('sales.view'))::uuid[]));
 GRANT SELECT ON sale_print TO farmaerp_app;
 CREATE VIEW v_sale_print WITH (security_invoker = true) AS
   SELECT * FROM sale_print WHERE deleted_at IS NULL;

@@ -731,6 +731,23 @@ void main() {
         expect(queue.jobs, hasLength(1));
       });
 
+      testWidgets('Reimprimir do painel também tira o parado antes; sem conseguir tirar, não manda outro', (tester) async {
+        await sell(tester);
+        await wait(tester, 12);
+        queue.jobs.single.cancelable = false;
+        await tester.tap(find.byKey(const Key('reprint')));
+        await tester.pump();
+        expect(queue.jobs, hasLength(1));
+        expect(controller.notice?.reference, contains('FA416'));
+        queue.jobs.single.cancelable = true;
+        await tester.tap(find.byKey(const Key('reprint')));
+        await tester.pump();
+        expect(queue.events, ['imprime 1-000008', 'tira 1-000008', 'tira 1-000008', 'imprime 1-000008']);
+        expect(alert, findsNothing);
+        queue.jobs.last.reading = const QueueReading(QueueState.left);
+        await wait(tester, 2);
+      });
+
       testWidgets('Já saiu fecha a faixa e não mexe na fila', (tester) async {
         await sell(tester);
         await wait(tester, 12);

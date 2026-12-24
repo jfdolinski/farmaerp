@@ -67,6 +67,11 @@ class CompletedSale {
   final List<ReceiptLine>? checkCouponLines;
 }
 
+/// O mesmo comprovante está parado e não pôde ser tirado da fila: não vai outro.
+class StuckPrintKept implements Exception {
+  const StuckPrintKept();
+}
+
 /// De qual venda é o comprovante, para o registro da impressão. Orçamento, sangria, fechamento e QR do
 /// Pix não têm venda e não são registrados.
 class SalePrintRef {
@@ -3324,6 +3329,17 @@ class PosController extends ChangeNotifier {
   /// Todo comprovante sai por aqui: manda à impressora e, se ela tem fila, acompanha à parte. Volta
   /// assim que a fila aceita, para o caixa nunca esperar a impressora.
   Future<void> _sendToPrinter(String name, List<ReceiptLine> lines, {SalePrintRef? sale}) async {
+    // O mesmo comprovante parado (Reimprimir do painel ou da consulta): sai da fila antes, para não
+    // saírem dois. O nome não serve para comparar: duas sangrias seguidas têm o mesmo.
+    for (final piece in [...stuckPrints]) {
+      final same = sale == null ? identical(piece.lines, lines) : piece.sale?.saleId == sale.saleId && piece.sale?.piece == sale.piece;
+      if (!same) continue;
+      if (!await _takeFromQueue(piece)) {
+        _refreshPrintAlert(code: 'FA416');
+        throw const StuckPrintKept();
+      }
+      _refreshPrintAlert();
+    }
     final target = printer();
     final description = target.description;
     final QueueJob? job;
@@ -3401,6 +3417,15 @@ class PosController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tira o comprovante parado da fila e para de acompanhar. False: continua na fila (ou acabou de sair).
+  Future<bool> _takeFromQueue(StuckPrint piece) async {
+    if (!await piece.job.cancel() && (await piece.job.read()).state != QueueState.removed) return false;
+    _forgetStuck(piece);
+    return true;
+  }
+
+  String _printErrorCode(Object error) => error is StuckPrintKept ? 'FA416' : 'FA973';
+
   void _forgetStuck(StuckPrint piece) {
     piece._watch?.close();
     _printWatches.remove(piece._watch);
@@ -3426,10 +3451,7 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       for (final piece in [...stuckPrints]) {
-        // Quem confere agora é este laço, não o acompanhamento.
-        final canceled = await piece.job.cancel();
-        if (!canceled && (await piece.job.read()).state != QueueState.removed) continue;
-        _forgetStuck(piece);
+        if (!await _takeFromQueue(piece)) continue;
         final sale = piece.sale;
         await _printLines(piece.name, piece.lines, sale: sale == null ? null : SalePrintRef(sale.saleId, sale.piece, reprint: true));
       }
@@ -3451,8 +3473,8 @@ class PosController extends ChangeNotifier {
     try {
       await _sendToPrinter(name, lines, sale: sale);
     } catch (error, stack) {
-      logger?.error('Falha ao imprimir o comprovante de caixa', errorCode: 'FA973', error: error, stackTrace: stack);
-      notice = ErrorDisplay.fromCode('FA973');
+      logger?.error('Falha ao imprimir o comprovante de caixa', errorCode: _printErrorCode(error), error: error, stackTrace: stack);
+      notice = ErrorDisplay.fromCode(_printErrorCode(error));
     }
   }
 
@@ -4653,8 +4675,8 @@ class PosController extends ChangeNotifier {
       notice = ErrorDisplay.fromCode(fallback.code);
       return true;
     } catch (error, stack) {
-      logger?.error('Falha ao imprimir o comprovante', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': saleCode});
-      notice = ErrorDisplay.fromCode('FA973');
+      logger?.error('Falha ao imprimir o comprovante', errorCode: _printErrorCode(error), error: error, stackTrace: stack, fields: {'sale_code': saleCode});
+      notice = ErrorDisplay.fromCode(_printErrorCode(error));
       return false;
     } finally {
       busy = false;
@@ -4685,8 +4707,8 @@ class PosController extends ChangeNotifier {
       notice = ErrorDisplay.fromCode(fallback.code);
       return true;
     } catch (error, stack) {
-      logger?.error('Falha ao imprimir o cupom de conferência', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': saleCode});
-      notice = ErrorDisplay.fromCode('FA973');
+      logger?.error('Falha ao imprimir o cupom de conferência', errorCode: _printErrorCode(error), error: error, stackTrace: stack, fields: {'sale_code': saleCode});
+      notice = ErrorDisplay.fromCode(_printErrorCode(error));
       return false;
     } finally {
       busy = false;
@@ -4708,8 +4730,8 @@ class PosController extends ChangeNotifier {
       notice = ErrorDisplay.fromCode(fallback.code);
       return true;
     } catch (error, stack) {
-      logger?.error('Falha ao imprimir o QR Code do Pix', errorCode: 'FA973', error: error, stackTrace: stack);
-      notice = ErrorDisplay.fromCode('FA973');
+      logger?.error('Falha ao imprimir o QR Code do Pix', errorCode: _printErrorCode(error), error: error, stackTrace: stack);
+      notice = ErrorDisplay.fromCode(_printErrorCode(error));
       return false;
     } finally {
       notifyListeners();
@@ -4969,8 +4991,8 @@ class PosController extends ChangeNotifier {
       logger?.warn('Servidor de impressão não imprimiu o comprovante', fields: {'error_code': fallback.code, 'sale_code': sale.code, 'err': '${fallback.cause}'});
       notice = ErrorDisplay.fromCode(fallback.code);
     } catch (error, stack) {
-      logger?.error('Falha ao imprimir o comprovante', errorCode: 'FA973', error: error, stackTrace: stack, fields: {'sale_code': sale.code});
-      notice = ErrorDisplay.fromCode('FA973');
+      logger?.error('Falha ao imprimir o comprovante', errorCode: _printErrorCode(error), error: error, stackTrace: stack, fields: {'sale_code': sale.code});
+      notice = ErrorDisplay.fromCode(_printErrorCode(error));
     }
   }
 }

@@ -94,7 +94,8 @@ enum QueueOutcome { left, removed, stuck, unconfirmed }
 
 /// Acompanha um trabalho na fila, sem segurar quem imprimiu: confere a cada [step]; se passar de
 /// [limit] ainda na fila, avisa [QueueOutcome.stuck] e segue conferindo mais devagar, para o aviso
-/// sair sozinho quando a impressora voltar. Sem nenhuma resposta até o limite, termina sem confirmação.
+/// sair sozinho quando a impressora voltar. Várias consultas seguidas sem resposta no limite: termina sem
+/// confirmação (uma só não basta, para não esconder um trabalho parado).
 class QueueWatch {
   QueueWatch(
     this.job, {
@@ -113,11 +114,13 @@ class QueueWatch {
   final Duration slowStep;
 
   static const _readTimeout = Duration(seconds: 5);
+  static const _silentReads = 5;
 
   Timer? _timer;
   var _waited = Duration.zero;
   var _closed = false;
   var _stuck = false;
+  var _unknowns = 0;
   QueueReason? _reason;
 
   /// Para de acompanhar, sem avisar mais nada.
@@ -139,6 +142,7 @@ class QueueWatch {
         reading = const QueueReading(QueueState.unknown);
       }
       if (_closed) return;
+      _unknowns = reading.state == QueueState.unknown ? _unknowns + 1 : 0;
       switch (reading.state) {
         case QueueState.left:
           return _finish(QueueOutcome.left);
@@ -148,7 +152,7 @@ class QueueWatch {
           _stuck = true;
           _reason = reading.reason;
           onChange(QueueOutcome.stuck, _reason);
-        case QueueState.unknown when !_stuck && _waited >= limit:
+        case QueueState.unknown when !_stuck && _waited >= limit && _unknowns >= _silentReads:
           return _finish(QueueOutcome.unconfirmed);
         case QueueState.waiting || QueueState.unknown:
           break;
