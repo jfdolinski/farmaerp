@@ -115,8 +115,9 @@ export interface SuggestionLine {
   /** Vendido no período; vazio para quem não vê as vendas da filial. */
   sold: number | null;
   /** Vazios: produto sem mínimo e máximo gravados na filial. */
-  minimum: number | null;
-  maximum: number | null;
+  /** Zero quando a filial não tem mínimo e máximo calculados. */
+  minimum: number;
+  maximum: number;
   locked: boolean;
   /** O que falta pela base escolhida, sem as encomendas. */
   baseNeeded: number;
@@ -291,9 +292,11 @@ export function requestText(request: SuggestionRequest): string {
 
 /** A conta da linha, por extenso, conforme a base da lista. */
 export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pack: number; packs: number; suggested: number } = line): { label: string; formula: string }[] {
-  const available = line.stock + line.incoming;
+  // Pelas vendas, o estoque negativo conta como zero: a dívida antiga não vira compra.
+  const negative = basis === "sales" && line.stock < 0;
+  const available = (negative ? 0 : line.stock) + line.incoming;
   const steps = [
-    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
+    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque${negative ? " (negativo conta como zero)" : ""} + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
   ];
   if (basis === "sales") {
     steps.push(
@@ -301,8 +304,8 @@ export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pa
         ? { label: "Falta para o vendido", formula: `${decimal(line.sold ?? 0)} vendidos no período − ${decimal(available)} = ${decimal(line.baseNeeded)}` }
         : { label: "Vendas no período", formula: `Vendeu ${decimal(line.sold ?? 0)}: o disponível já cobre` },
     );
-  } else if (line.minimum === null || line.maximum === null) {
-    steps.push({ label: "Mínimo e máximo", formula: "Sem mínimo e máximo gravados nesta filial: pela conta não compraria" });
+  } else if (line.maximum === 0) {
+    steps.push({ label: "Mínimo e máximo", formula: "Zero ou sem cálculo nesta filial: pela conta não compraria" });
   } else if (line.baseNeeded > 0) {
     const entry =
       basis === "maximum"

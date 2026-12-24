@@ -189,7 +189,7 @@ describe('sugestão de compra com filtros', () => {
     expect(ids(all)).toEqual(sorted(low, middle, full, seller, bare));
     expect(row(all, low).suggested).toBe(20);
     expect(row(all, middle).suggested).toBe(0);
-    expect(row(all, seller).sold).toBe(9);
+    expect(row(all, seller)).toMatchObject({ sold: 9, minimum: 0, maximum: 0 });
     expect(all).toMatchObject({ total: 5, products: 5 });
   });
 
@@ -263,6 +263,28 @@ describe('sugestão de compra com filtros', () => {
     expect(row(result, low)).toMatchObject({ baseNeeded: 20, requested: 4, customerOrders: 1, needed: 24, suppliers: expect.arrayContaining([expect.objectContaining({ id: beta, suggested: 30 })]) });
     expect(row(await list({ basis: 'sales' }), low)).toMatchObject({ baseNeeded: 0, needed: 4, suppliers: expect.arrayContaining([expect.objectContaining({ id: beta, suggested: 10 })]) });
     expect(row(result, full)).toMatchObject({ notes: 1, needed: 0, suggested: 0, requests: [expect.objectContaining({ kind: 'note' })] });
+  });
+
+  it('base das vendas: estoque negativo não vira compra', async () => {
+    const [still, moved] = await Promise.all(['Negativo parado', 'Negativo vendido'].map((name) => product(name)));
+    for (const [prod, quantity] of [[still, -3], [moved, -8]]) {
+      await ownerPool.query(
+        `INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, reason, occurred_at, negative_allowed_by)
+         VALUES ($1, $2, $3, 'adjustment', $4, 'teste do negativo', now(), $5)`, [a.group.id, a.branch1.id, prod.id, quantity, a.admin.id]);
+    }
+    await sold(moved, 5, 0);
+    await sold(still, 4, 40);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const day = await list({ basis: 'sales', from: today, to: today });
+    // Sem venda no dia: fora da lista. Vendeu 5 e está em -8: compra 5, não 13.
+    expect(row(day, still)).toBeUndefined();
+    // Sem mínimo e máximo calculados: valem zero e não pedem compra, nem com estoque negativo.
+    for (const basis of ['minimum', 'maximum']) expect(row(await list({ basis }), still)).toBeUndefined();
+    expect(row(await list({ basis: 'all' }), still)).toMatchObject({ stock: -3, minimum: 0, maximum: 0, needed: 0 });
+    expect(row(day, moved)).toMatchObject({ sold: 5, stock: -8, baseNeeded: 5, needed: 5 });
+    // Vendido no período maior: entra, só com o que vendeu.
+    const older = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);
+    expect(row(await list({ basis: 'sales', from: older, to: today }), still)).toMatchObject({ sold: 4, needed: 4 });
   });
 
   it('opções: só o que tem produto, com o caminho da subcategoria', async () => {
