@@ -56,6 +56,7 @@ import { TraceMiddleware } from './observability/trace.middleware.js';
 import { StructureController } from './structure/structure.controller.js';
 import { TerminalAdminController } from './terminals/terminal-admin.controller.js';
 import { TerminalDeviceController } from './terminals/terminal-device.controller.js';
+import { PrintServerAdminController, PrintServerIntroductionController, PrintServerSignalController } from './terminals/print-server.controller.js';
 import { SyncConflictsController } from './terminals/sync-conflicts.controller.js';
 import { ControlledController } from './sales/controlled.controller.js';
 import { SngpcController } from './sales/sngpc.controller.js';
@@ -182,6 +183,9 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     LabelsController,
     StructureController,
     TerminalDeviceController,
+    PrintServerIntroductionController,
+    PrintServerSignalController,
+    PrintServerAdminController,
     TerminalSyncController,
     TerminalCustomerPinController,
     TerminalCustomersController,

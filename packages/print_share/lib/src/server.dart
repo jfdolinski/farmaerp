@@ -8,6 +8,18 @@ import 'package:cryptography/cryptography.dart';
 import 'protocol.dart';
 import 'queue.dart';
 
+/// Identidade do Suri Impressão na central: o caixa leva só o resumo da chave, que não serve para mais nada.
+class PrintServerIdentity {
+  const PrintServerIdentity({required this.id, required this.tokenHash, required this.name, required this.version});
+
+  final String id;
+
+  /// SHA-256 da chave, em base64url.
+  final String tokenHash;
+  final String name;
+  final String version;
+}
+
 /// O que o servidor precisa do Suri Impressão: impressoras, chaves dos PDVs e a impressão em si.
 abstract class PrintShareHost {
   /// Nome do computador mostrado ao PDV.
@@ -24,6 +36,9 @@ abstract class PrintShareHost {
 
   /// Segredo do PDV pareado com este id, ou null.
   String? secretOf(String keyId);
+
+  /// Um PDV pareado vai apresentar este computador à central. Null: sem central configurada.
+  Future<({String id, String tokenHash})?> introduce();
 
   /// Guarda o PDV que acabou de parear.
   Future<void> addKey(PrintKey key, String terminalName);
@@ -151,6 +166,11 @@ class PrintShareServer {
 
     if (method == 'GET' && path == '/v1/printers') {
       return _Reply(200, {'printers': [for (final printer in host.printers) printer.toJson()]});
+    }
+    if (method == 'GET' && path == '/v1/identity') {
+      final identity = await host.introduce();
+      if (identity == null) return const _Reply(404, {'error': 'not_found'});
+      return _Reply(200, {'id': identity.id, 'token_hash': identity.tokenHash, 'name': host.name, 'version': host.version});
     }
     if (method == 'POST' && path == '/v1/print') {
       final type = JobType.parse(request.uri.queryParameters['type']);

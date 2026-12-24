@@ -18,6 +18,7 @@ import {
 import styles from "./page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { TerminalTable, type MonitorRow } from "./list";
+import { PrintServerTable, type PrintServerRow } from "./print-servers";
 
 export const metadata: Metadata = { title: "Terminais · Suri" };
 
@@ -58,7 +59,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
   const canBlock = can(user, "terminals.block");
   const canRevoke = can(user, "terminals.revoke");
   const canStructure = can(user, "structure.manage");
-  const [series, terminals, branches, sellers, installer, printServer, android, origin] = await Promise.all([
+  const [series, terminals, branches, sellers, installer, printServer, android, origin, printServers] = await Promise.all([
     apiFetch<TerminalSeries[]>("/admin/fiscal/series"),
     apiFetch<MonitorRow[]>("/admin/terminals"),
     apiFetch<
@@ -83,6 +84,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
     // PDV para Android: sem versão liberada, a API responde FA398 e o QR Code não aparece.
     canRequest ? apiFetch<Installer>("/pdv-android/versao") : null,
     siteOrigin(),
+    canView ? apiFetch<PrintServerRow[]>("/admin/print-servers") : null,
   ]);
   const androidUrl = android?.ok && origin ? `${origin}/pdv-android` : null;
   const androidQr = androidUrl ? await QRCode.toDataURL(androidUrl, { margin: 1, width: 180, errorCorrectionLevel: "M" }) : null;
@@ -196,6 +198,21 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
                 sellers={sellers?.ok ? sellers.data : []}
                 permissions={{ approve: canApprove, block: canBlock, revoke: canRevoke }}
               />
+            )}
+          </section>
+        )}
+
+        {tab === "situacao" && printServers && (
+          <section className={styles.card}>
+            <h2>Suri Impressão</h2>
+            {!printServers.ok && <ErrorNotice error={printServers.error} />}
+            {printServers.ok && printServers.data.length === 0 && (
+              <p className={styles.hint}>
+                Nenhum computador ainda. Ele aparece sozinho quando o Suri Impressão e um caixa que imprime por ele estão nas versões novas e com internet.
+              </p>
+            )}
+            {printServers.ok && printServers.data.length > 0 && (
+              <PrintServerTable rows={printServers.data} userId={user.userId} canRemove={canRevoke} />
             )}
           </section>
         )}

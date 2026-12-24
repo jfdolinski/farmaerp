@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:print_share/print_share.dart' show PrintServerIdentity;
 
 import '../core/local_logger.dart';
 import '../core/trace_id.dart';
@@ -73,6 +74,9 @@ abstract class TerminalApi {
     DateTime? lastSyncAt,
     int? outboxPending,
   });
+
+  /// Apresenta à central o Suri Impressão pareado (só o resumo da chave dele).
+  Future<void> introducePrintServer({required String accessToken, required PrintServerIdentity identity});
 
   /// Sobe um pacote da outbox, em ordem.
   Future<List<PushResult>> push({
@@ -447,6 +451,16 @@ class HttpTerminalApi implements TerminalApi {
       'outboxPending': ?outboxPending,
     }, accessToken: accessToken);
     return json['terminalNumber'] as int?;
+  }
+
+  @override
+  Future<void> introducePrintServer({required String accessToken, required PrintServerIdentity identity}) async {
+    await _post('/terminals/print-server', {
+      'id': identity.id,
+      'tokenHash': identity.tokenHash,
+      'name': identity.name,
+      'appVersion': identity.version,
+    }, accessToken: accessToken);
   }
 
   @override

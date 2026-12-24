@@ -38,6 +38,7 @@ import 'customers/postal_service.dart';
 import 'pos/display_settings.dart';
 import 'pos/pdv_home.dart';
 import 'pos/pos_auth.dart';
+import 'pos/print_server_introduction.dart';
 import 'pos/pos_controller.dart';
 import 'sync/sync_service.dart';
 import 'terminal/terminal_api.dart';
@@ -235,6 +236,12 @@ Future<void> main() async {
     logger: logger,
   );
 
+  final printServer = PrintServerIntroduction(
+    database: database,
+    secrets: store,
+    send: (identity) async => api.introducePrintServer(accessToken: await controller.accessToken(), identity: identity),
+  );
+
   controller = terminal = TerminalController(
     api: api,
     store: store,
@@ -248,6 +255,10 @@ Future<void> main() async {
         await nfceRetransmitter.tick();
         await nfceResend.tick();
       }());
+      // O Suri Impressão pareado aparece em Terminais na retaguarda.
+      unawaited(printServer.tick().catchError((Object error) {
+        logger.warn('Suri Impressão não foi apresentado à central', fields: {'err': error.toString()});
+      }));
       // Com internet: confere se a imagem da tela de entrada mudou.
       unawaited(loginImage.refresh());
       // Ao abrir, a primeira verificação de versão roda aqui, com o terminal já pronto.

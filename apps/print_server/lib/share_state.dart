@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:print_share/print_share.dart';
 
@@ -75,6 +77,20 @@ class JobRecord {
 /// Nomes comuns de impressora térmica: a primeira escolha do tipo, que a pessoa pode trocar.
 final _thermalName = RegExp(r'(t[eé]rmica|thermal|\bpos\b|mp-?\d|tm-?[a-z]?\d|bematech|elgin|daruma|sweda|tanca|i9|i7|jetway|epson tm|80 ?mm|58 ?mm)', caseSensitive: false);
 
+/// UUID v7 (hora e sorteio), a chave primária das tabelas da central.
+String newServerId(DateTime now) {
+  final random = Random.secure();
+  final time = now.millisecondsSinceEpoch;
+  final bytes = [
+    for (var shift = 40; shift >= 0; shift -= 8) (time >> shift) & 0xff,
+    for (var i = 0; i < 10; i++) random.nextInt(256),
+  ];
+  bytes[6] = 0x70 | (bytes[6] & 0x0f);
+  bytes[8] = 0x80 | (bytes[8] & 0x3f);
+  final hex = [for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')].join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
 /// Estado do Suri Impressão: impressoras, PDVs pareados, código de pareamento e o que foi impresso.
 /// Fica num arquivo JSON da pasta de dados; os segredos dos PDVs, protegidos pelo Windows (DPAPI).
 class ShareState extends ChangeNotifier implements PrintShareHost {
@@ -93,6 +109,16 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
   final terminals = <PairedTerminal>[];
   final jobs = <JobRecord>[];
   String _code = newPairingCode();
+
+  /// Identidade na central: criada na primeira vez; a chave nunca sai deste computador para a rede da loja.
+  String _centralId = '';
+  String _centralToken = '';
+  bool _introduced = false;
+
+  /// Algum caixa já apresentou este computador à central.
+  bool get introduced => _introduced;
+  String get centralToken => _centralToken;
+  VoidCallback? onIntroduced;
 
   /// Chamado quando sai um código novo (libera o pareamento travado).
   VoidCallback? onNewCode;
@@ -129,6 +155,16 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
           // Segredo de outro usuário do Windows ou corrompido: o PDV pareia de novo.
         }
       }
+      if (data['central'] case final Map<String, dynamic> central) {
+        try {
+          _centralToken = system.unprotect(central['token'] as String);
+          _centralId = central['id'] as String;
+          _introduced = central['introduced'] == true;
+        } catch (_) {
+          // Chave de outro usuário do Windows: nasce outra identidade, e o caixa apresenta de novo.
+          _centralToken = '';
+        }
+      }
       final code = data['code'] as String?;
       if (code != null && RegExp(r'^\d{6}$').hasMatch(code)) _code = code;
     }
@@ -140,6 +176,8 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
     final temporary = File('${file.path}.tmp');
     await temporary.writeAsString(const JsonEncoder.withIndent('  ').convert({
       'code': _code,
+      if (_centralToken.isNotEmpty)
+        'central': {'id': _centralId, 'token': system.protect(_centralToken), 'introduced': _introduced},
       'printers': [for (final entry in entries) entry.toJson()],
       'terminals': [
         for (final terminal in terminals)
@@ -192,6 +230,21 @@ class ShareState extends ChangeNotifier implements PrintShareHost {
     terminals.remove(terminal);
     notifyListeners();
     await save();
+  }
+
+  @override
+  Future<({String id, String tokenHash})?> introduce() async {
+    var changed = !_introduced;
+    if (_centralToken.isEmpty) {
+      _centralId = newServerId(_clock());
+      _centralToken = randomToken(32);
+      changed = true;
+    }
+    _introduced = true;
+    if (changed) await save();
+    onIntroduced?.call();
+    final digest = await Sha256().hash(utf8.encode(_centralToken));
+    return (id: _centralId, tokenHash: base64UrlEncode(digest.bytes).replaceAll('=', ''));
   }
 
   @override

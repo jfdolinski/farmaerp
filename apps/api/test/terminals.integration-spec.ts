@@ -1,7 +1,7 @@
 // Fluxo completo do terminal contra o banco real, com chaves Ed25519 de verdade.
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { generateKeyPairSync, randomInt, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomInt, sign } from 'node:crypto';
 import { Writable } from 'node:stream';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -475,6 +475,36 @@ describe('terminais contra o banco real', () => {
       expectCode(await send({ methods: ['pin'] }, MANAGER_EMAIL).expect(403), 'FA002');
       for (const bad of [[], ['fingerprint'], 'pin', [1], undefined]) expectCode(await send({ methods: bad }).expect(422), 'FA513');
       expect(await methods()).toEqual(['pin', 'face']);
+    });
+
+    it('Suri Impressão: o caixa apresenta, a chave dele manda o sinal, aparece na lista e pode ser removido', async () => {
+      const device = newDevice();
+      const { terminalId } = await approved(device);
+      const access = await login(device, terminalId);
+      const token = randomBytes(32).toString('base64url');
+      const id = `019a0000-0000-7000-8000-${randomBytes(6).toString('hex')}`;
+      const introduction = { id, tokenHash: createHash('sha256').update(token).digest('base64url'), name: 'BALCAO', appVersion: '0.1.4' };
+      const introduce = (body: Json) => post('/terminals/print-server').set('Authorization', `Bearer ${access}`).send(body);
+      const signal = (key: string, body: Json = { appVersion: '0.1.4', printers: ['Térmica do balcão'] }) =>
+        post('/suri-impressao/sinal').set('Authorization', `Bearer ${key}`).send(body);
+      const listed = async () => ((await admin('get', '/print-servers').expect(200)).body as Json[]).find((row) => row.id === id);
+
+      // Antes de ser apresentado, a chave não vale; sem terminal, ninguém apresenta.
+      expectCode(await signal(token).expect(401), 'FA306');
+      expectCode(await post('/terminals/print-server').send(introduction).expect(401), 'FA306');
+      expectCode(await introduce({ ...introduction, tokenHash: 'x' }).expect(422), 'FA417');
+      await introduce(introduction).expect(200);
+      expect(await listed()).toMatchObject({ name: 'BALCAO', connectivity: 'offline', last_seen_at: null });
+
+      expectCode(await signal(token, { appVersion: '0.1.4', printers: [''] }).expect(422), 'FA417');
+      await signal(token).expect(200);
+      const online = await listed();
+      expect(online).toMatchObject({ connectivity: 'online', printers: ['Térmica do balcão'] });
+      expect(JSON.stringify(online)).not.toContain('token');
+
+      await admin('post', `/print-servers/${id}/remove`).expect(200);
+      expect(await listed()).toBeUndefined();
+      expectCode(await signal(token).expect(401), 'FA306');
     });
 
     it('código errado informa o erro certo', async () => {

@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'caps_finders.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:print_share/print_share.dart' show PrintServerIdentity;
 
 class MemoryStore implements SecretStore {
   final values = <String, String>{};
@@ -32,6 +33,9 @@ class MemoryStore implements SecretStore {
 
 /// API simulada: cada teste define a situação do terminal.
 class FakeApi implements TerminalApi {
+  @override
+  Future<void> introducePrintServer({required String accessToken, required PrintServerIdentity identity}) async {}
+
   @override
   Future<void> saveCustomerPin({required String accessToken, required String customerId, required String operatorId, required String pin}) async =>
       throw const ApiException('FA001');

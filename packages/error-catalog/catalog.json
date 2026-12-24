@@ -393,6 +393,7 @@
       "fiscal_number_void_id_uuid_v7_check",
       "pdv_cart_discard_id_uuid_v7_check",
       "sale_print_id_uuid_v7_check",
+      "print_server_id_uuid_v7_check",
       "import_pending_issuer_id_uuid_v7_check",
       "import_waiting_note_id_uuid_v7_check",
       "abc_curve_setting_id_uuid_v7_check",
@@ -8201,5 +8202,19 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA417": {
+    "message": "O Suri Impressão enviou uma informação fora do formato.",
+    "action": "Atualize o Suri Impressão. Se continuar, avise o suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "print_server_token_hash_key",
+      "print_server_token_hash_check",
+      "print_server_name_check",
+      "print_server_app_version_check",
+      "print_server_printers_check"
+    ]
   }
 }
