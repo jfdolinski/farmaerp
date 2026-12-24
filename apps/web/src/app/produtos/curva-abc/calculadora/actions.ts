@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
 import { parseDecimal } from "../format";
@@ -25,7 +25,7 @@ export async function simulateProductAbc(branchId: string, input: CalculatorInpu
   };
   const result = await apiFetch<Simulation>(`/admin/product-abc/simulate/${encodeURIComponent(branchId)}`, { method: "POST", body });
   if (!result.ok) {
-    if (result.error.code === "FA402") redirect("/login?next=/produtos/curva-abc/calculadora&expired=1");
+    if (result.error.code === "FA402") redirect("/login?next=/produtos/configuracoes-estoque&expired=1");
     if (result.error.code === "FA403") redirect("/trocar-senha");
     return { ok: false, error: result.error };
   }
@@ -45,7 +45,7 @@ const averageBody = (input: AverageInput) => ({
 });
 
 function averageFailure(error: ApiError): { ok: false; error: ApiError } {
-  if (error.code === "FA402") redirect("/login?next=/produtos/curva-abc/calculadora&expired=1");
+  if (error.code === "FA402") redirect("/login?next=/produtos/configuracoes-estoque&expired=1");
   if (error.code === "FA403") redirect("/trocar-senha");
   return { ok: false, error };
 }
@@ -153,6 +153,6 @@ export async function saveStockShelf(
 ): Promise<LockResult> {
   const result = await apiFetch(`/admin/product-abc/stock-shelf/${encodeURIComponent(branchId)}`, { method: "PUT", body: { items } });
   if (!result.ok) return averageFailure(result.error);
-  for (const item of items) revalidatePath(`/produtos/${item.productId}`);
+  refresh();
   return { ok: true };
 }

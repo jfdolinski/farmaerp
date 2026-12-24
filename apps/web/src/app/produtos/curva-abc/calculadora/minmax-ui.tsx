@@ -92,13 +92,19 @@ export function MinMaxCalculator({ setting, yesterday, coverage, saved }: Props)
 
   return (
     <>
+      <SaveSection setting={setting} saved={saved} onSaved={() => result && simulate(input, status)} />
+
+      <CoverageEditor branchId={setting.branch_id} branchName={setting.branch_name} list={list} onChange={setList} />
+
+      <details className={base.reason}>
+        <summary>Simular o mínimo e o máximo com outros parâmetros (não grava nada)</summary>
       <section className={base.card}>
         <h2>Parâmetros da simulação</h2>
         <p className={base.hint}>
           Mínimo = média limpa por dia × dias de mínimo da curva; máximo = média limpa por dia × dias de máximo. A média
-          limpa é a da fase 2 (sem as vendas atípicas e sem os dias sem estoque) dividida por 30; a curva é a gravada em{" "}
-          {setting.branch_name}; os dias vêm da subcategoria do produto, na tabela do fim desta página. A simulação não
-          grava nada; para gravar nos produtos, use “Gravar mínimo e máximo”, mais abaixo.
+          limpa é a da aba Demanda (sem as vendas atípicas e sem os dias sem estoque) dividida por 30; a curva é a gravada em{" "}
+          {setting.branch_name}; os dias vêm da subcategoria do produto, na tabela de dias de cobertura. A simulação não
+          grava nada; para gravar nos produtos, use “Gravar mínimo e máximo”, no começo desta aba.
         </p>
         <form
           className={base.stack}
@@ -299,9 +305,7 @@ export function MinMaxCalculator({ setting, yesterday, coverage, saved }: Props)
         </>
       )}
 
-      <SaveSection setting={setting} saved={saved} onSaved={() => result && simulate(input, status)} />
-
-      <CoverageEditor branchId={setting.branch_id} branchName={setting.branch_name} list={list} onChange={setList} />
+      </details>
     </>
   );
 }
@@ -547,49 +551,26 @@ interface SaveProps {
 /** Grava o mínimo e o máximo nos produtos da filial, com os parâmetros oficiais dela. */
 function SaveSection({ setting, saved, onSaved }: SaveProps) {
   const [current, setCurrent] = useState(saved);
-  const [cut, setCut] = useState({
-    sensitivity: String(saved.sensitivity).replace(".", ","),
-    floor: String(saved.floor),
-    minSales: String(saved.minSales),
-    autoEnabled: saved.autoEnabled,
-  });
+  const [autoEnabled, setAutoEnabled] = useState(saved.autoEnabled);
   const [preview, setPreview] = useState<MinMaxChange | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | undefined>();
   const [pending, startTransition] = useTransition();
 
-  const changeCut = (patch: Partial<typeof cut>) => {
-    setCut((previous) => ({ ...previous, ...patch }));
-    setPreview(null);
-  };
-  const cutProblem = () =>
-    averageInputProblem(
-      { periodDays: "30", endOn: "2000-01-01", calendar: {}, search: "", onlyAffected: false, sensitivity: cut.sensitivity, floor: cut.floor, minSales: cut.minSales },
-      "2000-01-01",
-    );
-  const dirty =
-    Number(cut.sensitivity.trim().replace(",", ".")) !== current.sensitivity ||
-    Number(cut.floor) !== current.floor ||
-    Number(cut.minSales) !== current.minSales ||
-    cut.autoEnabled !== current.autoEnabled;
+  const dirty = autoEnabled !== current.autoEnabled;
   const begin = () => {
-    setProblem(null);
     setMessage(null);
     setError(undefined);
   };
-  const saveCut = () => {
+  const saveAuto = () => {
     begin();
-    const found = cutProblem();
-    if (found) {
-      setProblem(found);
-      return;
-    }
     startTransition(async () => {
-      const response = await saveMinMaxSettings(setting.branch_id, cut);
+      const response = await saveMinMaxSettings(setting.branch_id, {
+        sensitivity: String(current.sensitivity), floor: String(current.floor), minSales: String(current.minSales), autoEnabled,
+      });
       if (response.ok) {
         setCurrent(response.data);
-        setMessage("Parâmetros da gravação salvos.");
+        setMessage(response.data.autoEnabled ? "Rotina ligada." : "Rotina desligada.");
       } else setError(response.error);
     });
   };
@@ -610,7 +591,7 @@ function SaveSection({ setting, saved, onSaved }: SaveProps) {
         setMessage(`Gravado. ${changeSummary(response.data, true)}`);
         if (response.settings) {
           setCurrent(response.settings);
-          setCut((previous) => ({ ...previous, autoEnabled: response.settings?.autoEnabled ?? previous.autoEnabled }));
+          setAutoEnabled(response.settings.autoEnabled);
         }
         onSaved();
       } else setError(response.error);
@@ -621,9 +602,9 @@ function SaveSection({ setting, saved, onSaved }: SaveProps) {
     <section className={base.card}>
       <h2>Gravar mínimo e máximo</h2>
       <p className={base.hint}>
-        Grava o mínimo e o máximo em cada produto de {setting.branch_name}. A gravação não usa os parâmetros de teste acima:
-        usa os oficiais da filial, que são o período de {setting.period_days} dias e o expediente da curva ABC, os dias de
-        cobertura e o corte das vendas atípicas abaixo. Produto travado à mão fica como está.
+        Grava o mínimo e o máximo em cada produto de {setting.branch_name}, com os parâmetros oficiais da filial: o período de{" "}
+        {setting.period_days} dias da curva ABC, o expediente, os dias de cobertura desta aba e o corte das vendas atípicas da aba
+        Demanda. Produto travado à mão fica como está.
       </p>
       <p>
         {current.lastRunAt
@@ -639,33 +620,21 @@ function SaveSection({ setting, saved, onSaved }: SaveProps) {
         <p className={base.hint}>Você não tem permissão para gravar nesta filial.</p>
       ) : (
         <>
-          <div className={styles.fields}>
-            <label>
-              Sensibilidade (vezes o padrão)
-              <input id="save-sensitivity" inputMode="decimal" value={cut.sensitivity} onChange={(event) => changeCut({ sensitivity: event.target.value })} onBlur={() => changeCut({ sensitivity: formatDecimalText(cut.sensitivity, PLAIN) })} />
-            </label>
-            <label>
-              Piso do limite (unidades)
-              <input id="save-floor" inputMode="numeric" value={cut.floor} onChange={(event) => changeCut({ floor: event.target.value })} />
-            </label>
-            <label>
-              Vendas mínimas no período
-              <input id="save-min-sales" inputMode="numeric" value={cut.minSales} onChange={(event) => changeCut({ minSales: event.target.value })} />
-            </label>
+          <div className={base.inline}>
             <label className={base.check}>
-              <input id="save-auto" type="checkbox" checked={cut.autoEnabled} onChange={(event) => changeCut({ autoEnabled: event.target.checked })} />
+              <input id="save-auto" type="checkbox" checked={autoEnabled} onChange={(event) => setAutoEnabled(event.target.checked)} />
               Refazer a cada recálculo da curva
             </label>
           </div>
           <div className={base.inline}>
-            <button type="button" disabled={pending || !dirty} onClick={saveCut}>
-              Salvar parâmetros
+            <button type="button" disabled={pending || !dirty} onClick={saveAuto}>
+              Salvar rotina
             </button>
             <button type="button" disabled={pending || dirty} onClick={check}>
               {pending ? "Aguarde..." : "Conferir o que muda"}
             </button>
           </div>
-          {dirty && <p className={base.hint}>Salve os parâmetros antes de conferir o que muda.</p>}
+          {dirty && <p className={base.hint}>Salve a rotina antes de conferir o que muda.</p>}
         </>
       )}
       {preview && (
@@ -682,11 +651,6 @@ function SaveSection({ setting, saved, onSaved }: SaveProps) {
             </button>
           </div>
         </div>
-      )}
-      {problem && (
-        <p className={base.error} role="alert">
-          {problem}
-        </p>
       )}
       {message && (
         <p className={base.success} role="status">

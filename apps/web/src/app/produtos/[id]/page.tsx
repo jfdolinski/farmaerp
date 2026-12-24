@@ -691,7 +691,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   </ul>
                 )}
                 <p className={styles.hint}>
-                  <Link href="/produtos/curva-abc">Ver a curva ABC da filial</Link>
+                  <Link href="/produtos/configuracoes-estoque">Ver a curva ABC da filial</Link>
                 </p>
               </section>
             )}
@@ -714,7 +714,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 <p className={styles.hint}>
                   O mínimo e o máximo vêm da conta da filial (média limpa × dias de cobertura da curva). Travado à mão, o produto
                   não é alterado pela conta. Faceamento é a quantidade para a prateleira não ficar vazia; financiamento, a que você quer ter pela
-                  condição do fornecedor. Na sugestão de compra vale o maior dos quatro. <Link href="/produtos/curva-abc/calculadora?aba=minmax">Ver a conta na calculadora</Link>
+                  condição do fornecedor. Na sugestão de compra vale o maior dos quatro. <Link href="/produtos/configuracoes-estoque?aba=minmax">Ver a conta nas configurações de estoque</Link>
                 </p>
               </section>
             )}

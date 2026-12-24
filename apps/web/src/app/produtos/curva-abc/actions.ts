@@ -17,7 +17,7 @@ const branchPath = (form: FormData) => encodeURIComponent(text(form, "branchId")
 
 function finish(result: { ok: true } | { ok: false; error: ApiError }): ProductAbcState {
   if (!result.ok) {
-    if (result.error.code === "FA402") redirect("/login?next=/produtos/curva-abc&expired=1");
+    if (result.error.code === "FA402") redirect("/login?next=/produtos/configuracoes-estoque&expired=1");
     if (result.error.code === "FA403") redirect("/trocar-senha");
     return { error: result.error };
   }

@@ -23,6 +23,18 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // A curva ABC e a calculadora viraram abas de Configurações de estoque: os endereços antigos continuam valendo.
+  async redirects() {
+    const destination = "/produtos/configuracoes-estoque";
+    const calculator = "/produtos/curva-abc/calculadora";
+    return [
+      { source: calculator, has: [{ type: "query", key: "aba", value: "media" }], destination: `${destination}?aba=demanda`, permanent: false },
+      { source: calculator, has: [{ type: "query", key: "aba", value: "minmax" }], destination, permanent: false },
+      { source: calculator, destination, permanent: false },
+      { source: "/produtos/curva-abc", has: [{ type: "query", key: "ano" }], destination: `${destination}?aba=expediente`, permanent: false },
+      { source: "/produtos/curva-abc", destination, permanent: false },
+    ];
+  },
   cacheComponents: true,
   // O XML da nota chega por ação do servidor, com até 5 MB.
   experimental: { serverActions: { bodySizeLimit: "6mb" } },

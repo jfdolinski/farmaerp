@@ -318,6 +318,24 @@ describe('sugestão de compra com filtros', () => {
     expect(here.history).toHaveLength(3);
     expect(here.history[0]).toMatchObject({ reason: 'shelf', fromFinancing: 5, toFinancing: 15, fromFacing: 6, toFacing: 6 });
     expect(levels.find((r) => r.branch_id === a.branch2.id)).toMatchObject({ minimum: 0, maximum: 0, financing: 0, facing: 0 });
+    // A lista da tela de configurações: pesquisa, só os preenchidos e categoria em qualquer nível.
+    const shelfList = (filters, user = a.admin) => run(user, async (client) =>
+      (await client.query('SELECT app.stock_shelf_products($1, $2::jsonb) AS r', [a.branch1.id, JSON.stringify(filters)])).rows[0].r);
+    const listed = (result) => result.products.map((r) => r.id).sort();
+    const filled = await shelfList({ filled: true });
+    expect(listed(filled)).toEqual(sorted(prod, only));
+    expect(filled).toMatchObject({ total: 2, canManage: true });
+    expect(filled.products.find((r) => r.id === prod.id)).toMatchObject({ minimum: 2, maximum: 10, financing: 15, facing: 6, stock: 1, curve: null, department: null });
+    expect(listed(await shelfList({ q: only.code }))).toEqual([only.id]);
+    const { rows: [tree] } = await ownerPool.query('SELECT c.parent_id AS category, up.parent_id AS department FROM product_category c JOIN product_category up ON up.id = c.parent_id WHERE c.id = $1', [leaf]);
+    for (const category of [leaf, tree.category, tree.department]) expect(listed(await shelfList({ category }))).toEqual(sorted(low, middle));
+    // Sem filtro: todos os ativos com estoque; bloqueado e serviço ficam de fora, e quem nunca teve valor aparece com zero.
+    const everything = await shelfList({});
+    expect(listed(everything)).not.toContain(blocked.id);
+    expect(listed(everything)).not.toContain(service.id);
+    expect(everything.products.find((r) => r.id === bare.id)).toMatchObject({ minimum: 0, maximum: 0, financing: 0, facing: 0, locked: false });
+    await expect(shelfList({}, manager)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(shelfList({}, b.admin)).rejects.toSatisfy(hasCode('FA002'));
     // Tudo ou nada, e só quem configura a curva ABC da filial.
     for (const bad of [[], [item(-1, 0)], [item(1.5, 0)], [item(0, 10_000_000)], [item(0, 1), item(0, 2)], [item(0, 1), item(0, 1, a.branch1.id)], 'x']) {
       await expect(shelf(bad)).rejects.toSatisfy(hasCode('FA412'));
