@@ -343,7 +343,7 @@ function Products({ data, categories, userId, groups, adjustments, ordered, onAd
         <p>
           Nenhum produto encontrado com estes filtros.
           {(data.basis === "minimum" || data.basis === "maximum") &&
-            " Se os produtos ainda estão com mínimo e máximo zero, grave na Calculadora de estoque ou use a base Vendas no período."}
+            " Se os produtos ainda estão com mínimo e máximo zero, grave em Configurações de estoque, aba Mínimo e máximo, ou use a base Vendas no período."}
         </p>
         <div className={base.inline}>
           <button type="button" onClick={onFilters}>

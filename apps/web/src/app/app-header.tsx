@@ -74,6 +74,7 @@ function menu(user: CurrentUser): NavGroup[] {
         can(user, "products.merge") && { href: "/mesclar", label: "Mesclar cadastros" },
         any("products.view", "labels.manage") && { href: "/etiquetas", label: "Etiquetas" },
         can(user, "stock.view") && { href: "/estoque", label: "Estoque" },
+        can(user, "products.view") && { href: "/produtos/configuracoes-estoque", label: "Configurações de estoque" },
         can(user, "stock.opening") && { href: "/inventario", label: "Inventário" },
         can(user, "stock.sample_schedule") && { href: "/contagem", label: "Contagem por amostra" },
         can(user, "controlled.view") && { href: "/controlados", label: "Controlados" },

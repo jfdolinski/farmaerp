@@ -104,7 +104,7 @@ async function ProductsData({ searchParams, user }: { searchParams: SearchParams
           {canManage && <Link href="/produtos/importar">Importar planilha</Link>}
           {canManage && <RefreshLinkedButton />}
           <Link href="/produtos/estrutura">Estrutura</Link>
-          <Link href="/produtos/curva-abc">Curva ABC</Link>
+          <Link href="/produtos/configuracoes-estoque">Configurações de estoque</Link>
         </div>
       </div>
       <section className={styles.card}>

@@ -286,6 +286,20 @@ export class ProductAbcController {
     return { ok: true };
   }
 
+  /** Produtos ativos da filial com mínimo, máximo, faceamento e financiamento (até 500, por nome). */
+  @Get('stock-shelf/:branchId')
+  stockShelf(@Param('branchId') branchId: string, @Query('q') q: string | undefined, @Query('category') category: string | undefined, @Query('filled') filled: string | undefined) {
+    const branch = requireUuid(branchId);
+    const filters = {
+      q: typeof q === 'string' ? q.slice(0, 100) : null,
+      category: category ? requireUuid(category) : null,
+      filled: filled === '1',
+    };
+    return this.database.withContext(
+      async (client) => (await client.query<{ r: unknown }>('SELECT app.stock_shelf_products($1, $2::jsonb) AS r', [branch, JSON.stringify(filters)])).rows[0].r,
+    );
+  }
+
   /** Grava o faceamento e o financiamento de até 500 produtos da filial: [{productId, financing, facing}], tudo ou nada. */
   @Put('stock-shelf/:branchId')
   @HttpCode(200)

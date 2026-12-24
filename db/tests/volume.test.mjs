@@ -184,6 +184,8 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
           expect(r.lines).toHaveLength(1000);
         }
       }
+      const [{ s }] = await asUser(a.admin, "SELECT app.stock_shelf_products($1, '{}'::jsonb) AS s", [a.branch1.id], plan);
+      expect(s.products).toHaveLength(500);
       const [{ o }] = await asUser(a.admin, 'SELECT app.purchase_suggestion_options() AS o', [], plan);
       expect(o.manufacturers.length).toBeGreaterThan(0);
     }
