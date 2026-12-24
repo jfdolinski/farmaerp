@@ -8147,5 +8147,16 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA412": {
+    "message": "O faceamento ou o financiamento informado é inválido.",
+    "action": "Informe números inteiros de 0 a 9.999.999, até 500 produtos por vez.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_stock_level_financing_check",
+      "product_stock_level_facing_check"
+    ]
   }
 }

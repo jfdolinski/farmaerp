@@ -9,7 +9,7 @@ const one = { id: "s1", name: "Distribuidora Um", code: "UM-1", pack: 10, packs:
 const two = { id: "s2", name: "Atacado Alfa", code: "ALFA-1", pack: 12, packs: 2, suggested: 24 };
 const line = (extra) => ({
   productId: "p1", branchId: "b1", branchName: "Centro", code: 10, name: "Dipirona", barcode: "789", curve: "A", stock: 10, incoming: 2, ordered: 0, drafted: 0,
-  sold: 6, minimum: 15, maximum: 30, locked: false, baseNeeded: 18, requested: 0, customerOrders: 0, notes: 0, requests: [], needed: 18,
+  sold: 6, minimum: 15, maximum: 30, financing: 0, facing: 0, locked: false, decidedBy: "maximum", baseNeeded: 18, requested: 0, customerOrders: 0, notes: 0, requests: [], needed: 18,
   pack: 1, packs: 18, suggested: 18, suppliers: [two, one], supplierId: "s1", lastSupplierName: "Distribuidora Um", lastCost: 10.5,
   lastPurchaseAt: "2026-12-01T12:00:00Z", surplus: [], ...extra,
 });
@@ -144,24 +144,30 @@ test("a conta por extenso muda com a base", () => {
   assert.equal(packText(25, 10), "25 un (fora da caixa de 10)");
   const minimum = suggestionSteps(line(), "minimum", one);
   assert.equal(minimum[0].formula, "10 em estoque + 2 a caminho (nota em conferência) = 12");
-  assert.match(minimum[1].formula, /12 está no mínimo \(15\) ou abaixo dele$/);
-  assert.equal(minimum[2].formula, "30 − 12 = 18");
-  assert.match(minimum[3].formula, /18 ÷ 10 por caixa → 2 cx = 20 un/);
+  assert.match(minimum[1].formula, /^Máximo: 30 \(mínimo 15, máximo 30, faceamento 0 e financiamento 0\)$/);
+  assert.equal(minimum[2].formula, "12 está no mínimo (15) ou abaixo dele");
+  assert.equal(minimum[3].formula, "30 − 12 = 18");
+  assert.match(minimum[4].formula, /18 ÷ 10 por caixa → 2 cx = 20 un/);
   assert.match(suggestionSteps(line({ locked: true }), "minimum")[1].formula, /travados à mão/);
-  assert.match(suggestionSteps(line(), "maximum")[1].formula, /12 está abaixo do máximo \(30\)/);
-  const sales = suggestionSteps(line({ sold: 40, baseNeeded: 28, needed: 28, suggested: 28 }), "sales");
+  assert.equal(suggestionSteps(line(), "maximum")[2].formula, "12 está abaixo de 30");
+  const facing = suggestionSteps(line({ stock: 1, incoming: 0, minimum: 2, maximum: 5, facing: 6, decidedBy: "facing", baseNeeded: 5, needed: 5 }), "minimum");
+  assert.match(facing[1].formula, /^Faceamento: 6 /);
+  assert.equal(facing[2].formula, "1 está no faceamento (6) ou abaixo dele");
+  assert.equal(facing[3].formula, "6 − 1 = 5");
+  const zero = suggestionSteps(line({ stock: -8, incoming: 0, minimum: 0, maximum: 0, decidedBy: "stock", baseNeeded: 8, needed: 8 }), "minimum");
+  assert.deepEqual(zero[1], { label: "Estoque negativo", formula: "Faltam 8 para o estoque voltar a zero" });
+  const sales = suggestionSteps(line({ sold: 40, decidedBy: "sold", baseNeeded: 28, needed: 28, suggested: 28 }), "sales");
   assert.equal(sales[1].formula, "40 vendidos no período − 12 = 28");
   assert.match(sales[2].formula, /Comprado por unidade: 28 un/);
-  const negative = suggestionSteps(line({ stock: -8, incoming: 0, sold: 5, baseNeeded: 5, needed: 5, suggested: 5 }), "sales");
-  assert.match(negative[0].formula, /^-8 em estoque \(negativo conta como zero\) \+ 0 a caminho.* = 0$/);
-  assert.equal(negative[1].formula, "5 vendidos no período − 0 = 5");
-  assert.match(suggestionSteps(line({ baseNeeded: 0, needed: 0 }), "sales")[1].formula, /Vendeu 6: o disponível já cobre/);
+  const negative = suggestionSteps(line({ stock: -3, incoming: 0, sold: 5, decidedBy: "sold", baseNeeded: 5, needed: 5, suggested: 5 }), "sales");
+  assert.equal(negative[1].formula, "5 vendidos no período − 0 (estoque negativo conta como zero) = 5");
+  assert.match(suggestionSteps(line({ decidedBy: null, baseNeeded: 0, needed: 0 }), "sales")[1].formula, /Vendeu 6: o disponível já cobre/);
   assert.match(suggestionSteps(line({ ordered: 2 }), "all")[0].formula, /pedido enviado/);
-  const plain = suggestionSteps(line({ minimum: 0, maximum: 0, baseNeeded: 0, needed: 0 }), "all");
-  assert.match(plain[1].formula, /Zero ou sem cálculo/);
+  const plain = suggestionSteps(line({ minimum: 0, maximum: 0, decidedBy: null, baseNeeded: 0, needed: 0 }), "all");
+  assert.match(plain[1].formula, /^Não compraria agora \(mínimo 0/);
   assert.equal(plain.at(-1).label, "Quantidade");
-  assert.equal(suggestionSteps(line({ baseNeeded: 0, needed: 0, notes: 1 }), "minimum").at(-1).label, "Anotado pela loja");
-  assert.equal(suggestionSteps(line({ requested: 4, customerOrders: 1, needed: 22 }), "minimum")[3].formula, "18 + 4 encomendado = 22");
+  assert.equal(suggestionSteps(line({ decidedBy: null, baseNeeded: 0, needed: 0, notes: 1 }), "minimum").at(-1).label, "Anotado pela loja");
+  assert.equal(suggestionSteps(line({ requested: 4, customerOrders: 1, needed: 22 }), "minimum")[4].formula, "18 + 4 encomendado = 22");
 });
 
 test("encomenda e anotação: selos e texto", () => {

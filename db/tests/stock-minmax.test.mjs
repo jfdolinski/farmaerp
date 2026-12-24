@@ -442,7 +442,7 @@ describe('gravar o mínimo e o máximo (fase 4)', () => {
     expect(Number(here.stock)).toBe(12);
     expect(here.history[0]).toMatchObject({ reason: 'routine', toMinimum: 15, toMaximum: 30 });
     expect(here.history.length).toBeLessThanOrEqual(10);
-    expect(levels.find((item) => item.branch_id === a.branch2.id)).toMatchObject({ minimum: null, locked: false, history: [] });
+    expect(levels.find((item) => item.branch_id === a.branch2.id)).toMatchObject({ minimum: 0, maximum: 0, financing: 0, facing: 0, locked: false, history: [] });
     expect(await asUser(b.admin, 'SELECT * FROM app.product_stock_levels($1)', [pA])).toEqual([]);
     const listed = await asUser(a.admin, 'SELECT * FROM app.product_abc_products($1, $2, NULL)', [a.branch1.id, 'A']);
     const found = listed.find((item) => item.product_id === pA);

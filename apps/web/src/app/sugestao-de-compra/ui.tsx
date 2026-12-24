@@ -13,7 +13,7 @@ import table from "../produtos/curva-abc/calculadora/calculator.module.css";
 import { loadSuggestion, saveSupplierOrders } from "./actions";
 import { BasisPick, PickBox } from "./boxes";
 import {
-  type Adjustments, applyPick, BASES, buildFacets, type CategoryOption, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
+  type Adjustments, applyPick, BASES, buildFacets, type CategoryOption, DECIDED_LABELS, type DecidedBy, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
   money, NO_ADJUSTMENTS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestFilters, requestTags, requestText, type Suggestion,
   suggestionCsv, type SuggestionLine, type SuggestionOptions, suggestionSteps, type SupplierGroup, supplierOf, visibleOptions,
 } from "./logic";
@@ -343,7 +343,7 @@ function Products({ data, categories, userId, groups, adjustments, ordered, onAd
         <p>
           Nenhum produto encontrado com estes filtros.
           {(data.basis === "minimum" || data.basis === "maximum") &&
-            " Se a filial ainda não tem mínimo e máximo gravados, grave na Calculadora de estoque ou use a base Vendas no período."}
+            " Se os produtos ainda estão com mínimo e máximo zero, grave na Calculadora de estoque ou use a base Vendas no período."}
         </p>
         <div className={base.inline}>
           <button type="button" onClick={onFilters}>
@@ -437,6 +437,21 @@ function productColumns(
 ): DataTableColumn<SuggestionLine>[] {
   const known = new Map(categories.map((row) => [row.id, row]));
   const category = (line: SuggestionLine) => (line.categoryId === null ? undefined : known.get(line.categoryId));
+  // Destaca o valor que decidiu a quantidade.
+  const decisive = (id: string, label: string, value: (line: SuggestionLine) => number | null, by: DecidedBy): DataTableColumn<SuggestionLine> => ({
+    ...numberColumn<SuggestionLine>(id, label, value, number),
+    render: (line) => {
+      const amount = value(line);
+      if (amount === null) return "";
+      return line.decidedBy === by ? (
+        <strong className={styles.decided} title="Este valor decidiu a quantidade sugerida">
+          {number(amount)}
+        </strong>
+      ) : (
+        number(amount)
+      );
+    },
+  });
   const surplus = (line: SuggestionLine) => line.surplus.reduce((sum, row) => sum + row.quantity, 0);
   return [
     numberColumn("code", "Código", (line) => line.code, String),
@@ -462,11 +477,14 @@ function productColumns(
     },
     textColumn("branch", "Filial", (line) => line.branchName),
     textColumn("curve", "Curva", (line) => line.curve),
-    numberColumn("sold", "Vendido", (line) => line.sold, number),
-    numberColumn("stock", "Estoque", (line) => line.stock, number),
+    decisive("sold", "Vendido", (line) => line.sold, "sold"),
+    decisive("stock", "Estoque", (line) => line.stock, "stock"),
     numberColumn("incoming", "A caminho", (line) => line.incoming, number),
     numberColumn("minimum", "Mínimo", (line) => line.minimum, number),
-    numberColumn("maximum", "Máximo", (line) => line.maximum, number),
+    decisive("maximum", "Máximo", (line) => line.maximum, "maximum"),
+    decisive("facing", "Faceamento", (line) => line.facing, "facing"),
+    decisive("financing", "Financiamento", (line) => line.financing, "financing"),
+    textColumn("decidedBy", "Quem decidiu", (line) => (line.decidedBy ? DECIDED_LABELS[line.decidedBy] : "")),
     {
       id: "suggested", label: "Sugerido", numeric: true,
       text: (line) => {

@@ -212,6 +212,14 @@ describe('curva ABC de produtos contra o banco real', () => {
     expect(here.locked).toBe(false);
     expect((here.history as Json[])[0]).toMatchObject({ reason: 'unlock', fromMinimum: 3, fromMaximum: 9 });
 
+    const shelf = `/admin/product-abc/stock-shelf/${BRANCH_CENTRO}`;
+    expect((await call('put', shelf).send({ items: [{ productId: product, financing: 15, facing: 6 }] }).expect(200)).body).toEqual({ changed: 1 });
+    levels = (await call('get', `/admin/product-abc/stock-levels/${product}`).expect(200)).body as Json[];
+    expect(levels.find((row) => row.branch_id === BRANCH_CENTRO)).toMatchObject({ financing: 15, facing: 6 });
+    expect((await call('put', shelf).send({ items: [{ productId: product, financing: 0, facing: 0 }] }).expect(200)).body).toEqual({ changed: 1 });
+    expect(codeOf(await call('put', shelf).send({ items: [] }).expect(422))).toBe('FA412');
+    expect(codeOf(await call('put', shelf).send({ items: [{ productId: product, financing: 1.5, facing: 0 }] }).expect(422))).toBe('FA412');
+    expect(codeOf(await call('put', shelf, OPERATOR).send({ items: [{ productId: product, financing: 1, facing: 0 }] }).expect(403))).toBe('FA002');
     expect(codeOf(await call('put', lock).send({ lock: { minimum: 9, maximum: 3 } }).expect(422))).toBe('FA255');
     expect(codeOf(await call('put', lock).send({ lock: { minimum: 1.5, maximum: 3 } }).expect(422))).toBe('FA255');
     expect(codeOf(await call('put', lock).send({ lock: { minimum: 1 } }).expect(422))).toBe('FA255');

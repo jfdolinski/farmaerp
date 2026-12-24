@@ -265,7 +265,7 @@ describe('sugestão de compra com filtros', () => {
     expect(row(result, full)).toMatchObject({ notes: 1, needed: 0, suggested: 0, requests: [expect.objectContaining({ kind: 'note' })] });
   });
 
-  it('base das vendas: estoque negativo não vira compra', async () => {
+  it('estoque negativo: volta a zero; nas vendas, só quem vendeu e vale o maior', async () => {
     const [still, moved] = await Promise.all(['Negativo parado', 'Negativo vendido'].map((name) => product(name)));
     for (const [prod, quantity] of [[still, -3], [moved, -8]]) {
       await ownerPool.query(
@@ -276,15 +276,55 @@ describe('sugestão de compra com filtros', () => {
     await sold(still, 4, 40);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const day = await list({ basis: 'sales', from: today, to: today });
-    // Sem venda no dia: fora da lista. Vendeu 5 e está em -8: compra 5, não 13.
+    // Sem venda no dia: fora da lista. Vendeu 5 e está em -8: vale o maior, 8 para voltar a zero.
     expect(row(day, still)).toBeUndefined();
-    // Sem mínimo e máximo calculados: valem zero e não pedem compra, nem com estoque negativo.
-    for (const basis of ['minimum', 'maximum']) expect(row(await list({ basis }), still)).toBeUndefined();
-    expect(row(await list({ basis: 'all' }), still)).toMatchObject({ stock: -3, minimum: 0, maximum: 0, needed: 0 });
-    expect(row(day, moved)).toMatchObject({ sold: 5, stock: -8, baseNeeded: 5, needed: 5 });
+    expect(row(day, moved)).toMatchObject({ sold: 5, stock: -8, needed: 8, decidedBy: 'stock' });
+    // Tudo zerado e negativo: as outras três listas pedem o que falta para zerar.
+    for (const basis of ['minimum', 'maximum', 'all']) {
+      expect(row(await list({ basis }), still)).toMatchObject({ stock: -3, minimum: 0, maximum: 0, financing: 0, facing: 0, needed: 3, decidedBy: 'stock' });
+    }
     // Vendido no período maior: entra, só com o que vendeu.
     const older = new Date(Date.now() - 50 * 86400000).toISOString().slice(0, 10);
-    expect(row(await list({ basis: 'sales', from: older, to: today }), still)).toMatchObject({ sold: 4, needed: 4 });
+    expect(row(await list({ basis: 'sales', from: older, to: today }), still)).toMatchObject({ sold: 4, needed: 4, decidedBy: 'sold' });
+  });
+
+  it('faceamento e financiamento: vale o maior dos quatro, com quem decidiu', async () => {
+    const shelf = (items, user = a.admin) => run(user, async (client) =>
+      (await client.query('SELECT app.set_stock_shelf($1, $2::jsonb) AS n', [a.branch1.id, JSON.stringify(items)])).rows[0].n);
+    const prod = await product('Prateleira');
+    await receive(prod, 1);
+    await level(prod, 2, 5);
+    const item = (financing, facing, id = prod.id) => ({ productId: id, financing, facing });
+    expect(await shelf([item(0, 6)])).toBe(1);
+    // De novo o mesmo: nada muda e nada vai para o histórico.
+    expect(await shelf([item(0, 6)])).toBe(0);
+    expect(row(await list(), prod)).toMatchObject({ minimum: 2, maximum: 5, facing: 6, needed: 5, decidedBy: 'facing' });
+    await ownerPool.query('UPDATE product_stock_level SET maximum = 10 WHERE product_id = $1', [prod.id]);
+    await shelf([item(5, 6)]);
+    // Financiamento não soma: 10 − 1.
+    expect(row(await list(), prod)).toMatchObject({ needed: 9, decidedBy: 'maximum' });
+    await shelf([item(15, 6)]);
+    expect(row(await list(), prod)).toMatchObject({ needed: 14, decidedBy: 'financing' });
+    // Só financiamento: não está no mínimo, mas está abaixo do maior valor.
+    const only = await product('Só financiamento');
+    await receive(only, 1);
+    expect(await shelf([item(4, 0, only.id), item(15, 6)])).toBe(1);
+    expect(row(await list(), only)).toBeUndefined();
+    expect(row(await list({ basis: 'maximum' }), only)).toMatchObject({ minimum: 0, maximum: 0, needed: 3, decidedBy: 'financing' });
+    // Cadastro do produto: os quatro valores e o histórico; na outra filial, tudo zero.
+    const levels = await run(a.admin, async (client) => (await client.query('SELECT * FROM app.product_stock_levels($1)', [prod.id])).rows);
+    const here = levels.find((r) => r.branch_id === a.branch1.id);
+    expect(here).toMatchObject({ minimum: 2, maximum: 10, financing: 15, facing: 6 });
+    expect(here.history).toHaveLength(3);
+    expect(here.history[0]).toMatchObject({ reason: 'shelf', fromFinancing: 5, toFinancing: 15, fromFacing: 6, toFacing: 6 });
+    expect(levels.find((r) => r.branch_id === a.branch2.id)).toMatchObject({ minimum: 0, maximum: 0, financing: 0, facing: 0 });
+    // Tudo ou nada, e só quem configura a curva ABC da filial.
+    for (const bad of [[], [item(-1, 0)], [item(1.5, 0)], [item(0, 10_000_000)], [item(0, 1), item(0, 2)], [item(0, 1), item(0, 1, a.branch1.id)], 'x']) {
+      await expect(shelf(bad)).rejects.toSatisfy(hasCode('FA412'));
+    }
+    await expect(shelf([item(1, 1)], manager)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(shelf([item(1, 1)], b.admin)).rejects.toSatisfy(hasCode('FA002'));
+    expect(row(await list(), prod)).toMatchObject({ financing: 15, facing: 6 });
   });
 
   it('opções: só o que tem produto, com o caminho da subcategoria', async () => {

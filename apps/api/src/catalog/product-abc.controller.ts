@@ -286,6 +286,26 @@ export class ProductAbcController {
     return { ok: true };
   }
 
+  /** Grava o faceamento e o financiamento de até 500 produtos da filial: [{productId, financing, facing}], tudo ou nada. */
+  @Put('stock-shelf/:branchId')
+  @HttpCode(200)
+  async saveStockShelf(@Param('branchId') branchId: string, @RequestBody() rawBody: unknown) {
+    const branch = requireUuid(branchId);
+    const { items } = asBody(rawBody);
+    if (!Array.isArray(items) || items.length === 0 || items.length > 500) throw new AppError('FA412');
+    const amount = (value: unknown) => {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 9999999) throw new AppError('FA412');
+      return value;
+    };
+    const data = items.map((raw) => {
+      const item = asBody(raw);
+      return { productId: requireUuid(item.productId), financing: amount(item.financing), facing: amount(item.facing) };
+    });
+    return this.database.withContext(async (client) => ({
+      changed: (await client.query<{ n: number }>('SELECT app.set_stock_shelf($1, $2::jsonb) AS n', [branch, JSON.stringify(data)])).rows[0].n,
+    }));
+  }
+
   /** Subcategorias com os dias de cobertura da rede e os da filial. */
   @Get('coverage/:branchId')
   coverage(@Param('branchId') branchId: string) {

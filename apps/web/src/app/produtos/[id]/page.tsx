@@ -698,13 +698,13 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
 
             {stockLevels && (
               <section className={styles.card}>
-                <h2>Estoque mínimo e máximo</h2>
+                <h2>Mínimo, máximo, faceamento e financiamento</h2>
                 {!stockLevels.ok && <ErrorNotice error={stockLevels.error} />}
                 {stockLevels.ok && (
                   <ul className={styles.bullets}>
                     {stockLevels.data.map((row) => (
                       <StockLevel
-                        key={`${row.branch_id}:${row.minimum}:${row.maximum}:${row.locked}:${row.history.length}`}
+                        key={`${row.branch_id}:${row.minimum}:${row.maximum}:${row.facing}:${row.financing}:${row.locked}:${row.history.length}`}
                         productId={product.id}
                         row={row}
                       />
@@ -713,7 +713,8 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                 )}
                 <p className={styles.hint}>
                   O mínimo e o máximo vêm da conta da filial (média limpa × dias de cobertura da curva). Travado à mão, o produto
-                  não é alterado pela conta. <Link href="/produtos/curva-abc/calculadora?aba=minmax">Ver a conta na calculadora</Link>
+                  não é alterado pela conta. Faceamento é a quantidade para a prateleira não ficar vazia; financiamento, a que você quer ter pela
+                  condição do fornecedor. Na sugestão de compra vale o maior dos quatro. <Link href="/produtos/curva-abc/calculadora?aba=minmax">Ver a conta na calculadora</Link>
                 </p>
               </section>
             )}
