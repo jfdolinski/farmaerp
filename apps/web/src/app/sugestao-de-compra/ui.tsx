@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { memo, useEffect, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
@@ -313,8 +313,6 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
   const withoutCost = groups.reduce((sum, group) => sum + group.withoutCost, 0);
   const basis = BASES.find((row) => row.id === data.basis);
 
-  const setQuantity = (key: string, value: string) => onAdjust((previous) => ({ ...previous, quantities: { ...previous.quantities, [key]: value } }));
-  const setSupplier = (key: string, value: string) => onAdjust((previous) => ({ ...previous, suppliers: { ...previous.suppliers, [key]: value } }));
   const setRemoved = (key: string, value: boolean) => onAdjust((previous) => ({ ...previous, removed: { ...previous.removed, [key]: value } }));
 
   if (data.lines.length === 0) {
@@ -404,99 +402,17 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
             <tbody>
               {kept.map((line) => {
                 const key = lineKey(line);
-                const quantity = quantityOf(line, adjustments);
-                const pack = packOf(line, adjustments);
-                const typed = adjustments.quantities[key];
-                const problem = quantityProblem(typed);
-                const supplier = supplierOf(line, adjustments);
-                const done = ordered[key] === true;
-                const sum = lineTotal(line, quantity);
                 return (
-                  <tr key={key} className={key === selected ? table.selected : done ? styles.done : undefined}>
-                    <td>{line.code}</td>
-                    <td className={styles.product}>
-                      <button type="button" className={table.pick} aria-pressed={key === selected} onClick={() => setSelected(key)}>
-                        {line.name}
-                      </button>
-                      {requestTags(line).map((tag) => (
-                        <span
-                          key={tag}
-                          style={{ marginLeft: 6 }}
-                          className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : table.status}
-                          title={line.requests.map((request) => requestText(request)).join("; ")}
-                        >
-                          {tag === "Encomenda" ? `Encomenda: ${number(line.requested)} un` : tag}
-                        </span>
-                      ))}
-                      {problem && (
-                        <small className={base.warning} role="alert">
-                          {problem}
-                        </small>
-                      )}
-                    </td>
-                    <td>{line.branchName}</td>
-                    <td>{line.curve ?? "—"}</td>
-                    <td className={table.number}>{line.sold === null ? "—" : number(line.sold)}</td>
-                    <td className={table.number}>{number(line.stock)}</td>
-                    <td className={table.number}>
-                      {line.incoming === 0 ? "—" : number(line.incoming)}
-                      {line.drafted > 0 && <small>{number(line.drafted)} em rascunho</small>}
-                    </td>
-                    <td className={table.number}>
-                      {line.minimum === null ? "—" : number(line.minimum)}
-                      {line.locked && " (travado)"}
-                    </td>
-                    <td className={table.number}>{line.maximum === null ? "—" : number(line.maximum)}</td>
-                    <td className={styles.suggested}>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
-                    <td className={table.quantity}>
-                      {done ? (
-                        number(quantity)
-                      ) : (
-                        <input
-                          aria-label={`Quantidade a comprar de ${line.name} para ${line.branchName}`}
-                          inputMode="decimal"
-                          maxLength={11}
-                          placeholder={number(pack.suggested)}
-                          value={typed ?? ""}
-                          onChange={(event) => setQuantity(key, event.target.value)}
-                          onBlur={() => {
-                            const text = formatDecimalText(typed ?? "", QUANTITY);
-                            if (text !== (typed ?? "")) setQuantity(key, text);
-                          }}
-                        />
-                      )}
-                    </td>
-                    <td className={styles.supplier}>
-                      {done || line.suppliers.length === 0 || (line.suppliers.length === 1 && supplier) ? (
-                        (supplier?.name ?? "Sem fornecedor")
-                      ) : (
-                        <select
-                          aria-label={`Fornecedor de ${line.name} para ${line.branchName}`}
-                          value={supplier?.id ?? ""}
-                          onChange={(event) => setSupplier(key, event.target.value)}
-                        >
-                          {line.supplierId === null && <option value="">Sem fornecedor</option>}
-                          {line.suppliers.map((row) => (
-                            <option key={row.id} value={row.id}>
-                              {row.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </td>
-                    <td className={table.number}>{line.lastCost === null ? "—" : money(line.lastCost)}</td>
-                    <td className={table.number}>{sum === null || quantity === 0 ? "—" : money(sum)}</td>
-                    <td>{line.surplus.length === 0 ? "—" : line.surplus.map((row) => `${row.branchName}: ${number(row.quantity)}`).join("; ")}</td>
-                    <td>
-                      {done ? (
-                        <span className={`${base.badge} ${base.active}`}>Pedido gravado</span>
-                      ) : (
-                        <button type="button" onClick={() => setRemoved(key, true)}>
-                          Tirar
-                        </button>
-                      )}
-                    </td>
-                  </tr>
+                  <ProductRow
+                    key={key}
+                    line={line}
+                    typed={adjustments.quantities[key]}
+                    supplierId={adjustments.suppliers[key]}
+                    selected={key === selected}
+                    done={ordered[key] === true}
+                    onSelect={setSelected}
+                    onAdjust={onAdjust}
+                  />
                 );
               })}
             </tbody>
@@ -522,6 +438,119 @@ function Products({ data, groups, adjustments, ordered, onAdjust, onFilters, onO
     </>
   );
 }
+
+interface RowProps {
+  line: SuggestionLine;
+  typed: string | undefined;
+  /** Fornecedor trocado na tela; vazio quando vale o que veio. */
+  supplierId: string | undefined;
+  selected: boolean;
+  done: boolean;
+  onSelect: (key: string) => void;
+  onAdjust: ProductsProps["onAdjust"];
+}
+
+/** Uma linha da lista. São até 1.000: só redesenha a que mudou, senão digitar fica lento. */
+const ProductRow = memo(function ProductRow({ line, typed, supplierId, selected, done, onSelect, onAdjust }: RowProps) {
+  const key = lineKey(line);
+  const own: Adjustments = {
+    quantities: typed === undefined ? {} : { [key]: typed }, suppliers: supplierId === undefined ? {} : { [key]: supplierId }, removed: {},
+  };
+  const quantity = quantityOf(line, own);
+  const pack = packOf(line, own);
+  const problem = quantityProblem(typed);
+  const supplier = supplierOf(line, own);
+  const sum = lineTotal(line, quantity);
+  const setQuantity = (value: string) => onAdjust((previous) => ({ ...previous, quantities: { ...previous.quantities, [key]: value } }));
+  const setSupplier = (value: string) => onAdjust((previous) => ({ ...previous, suppliers: { ...previous.suppliers, [key]: value } }));
+  return (
+    <tr className={selected ? table.selected : done ? styles.done : undefined}>
+      <td>{line.code}</td>
+      <td className={styles.product}>
+        <button type="button" className={table.pick} aria-pressed={selected} onClick={() => onSelect(key)}>
+          {line.name}
+        </button>
+        {requestTags(line).map((tag) => (
+          <span
+            key={tag}
+            style={{ marginLeft: 6 }}
+            className={tag === "Encomenda" ? `${base.badge} ${base.pending}` : table.status}
+            title={line.requests.map((request) => requestText(request)).join("; ")}
+          >
+            {tag === "Encomenda" ? `Encomenda: ${number(line.requested)} un` : tag}
+          </span>
+        ))}
+        {problem && (
+          <small className={base.warning} role="alert">
+            {problem}
+          </small>
+        )}
+      </td>
+      <td>{line.branchName}</td>
+      <td>{line.curve ?? "—"}</td>
+      <td className={table.number}>{line.sold === null ? "—" : number(line.sold)}</td>
+      <td className={table.number}>{number(line.stock)}</td>
+      <td className={table.number}>
+        {line.incoming === 0 ? "—" : number(line.incoming)}
+        {line.drafted > 0 && <small>{number(line.drafted)} em rascunho</small>}
+      </td>
+      <td className={table.number}>
+        {line.minimum === null ? "—" : number(line.minimum)}
+        {line.locked && " (travado)"}
+      </td>
+      <td className={table.number}>{line.maximum === null ? "—" : number(line.maximum)}</td>
+      <td className={styles.suggested}>{pack.suggested === 0 ? "—" : packText(pack.suggested, pack.pack)}</td>
+      <td className={table.quantity}>
+        {done ? (
+          number(quantity)
+        ) : (
+          <input
+            aria-label={`Quantidade a comprar de ${line.name} para ${line.branchName}`}
+            inputMode="decimal"
+            maxLength={11}
+            placeholder={number(pack.suggested)}
+            value={typed ?? ""}
+            onChange={(event) => setQuantity(event.target.value)}
+            onBlur={() => {
+              const text = formatDecimalText(typed ?? "", QUANTITY);
+              if (text !== (typed ?? "")) setQuantity(text);
+            }}
+          />
+        )}
+      </td>
+      <td className={styles.supplier}>
+        {done || line.suppliers.length === 0 || (line.suppliers.length === 1 && supplier) ? (
+          (supplier?.name ?? "Sem fornecedor")
+        ) : (
+          <select
+            aria-label={`Fornecedor de ${line.name} para ${line.branchName}`}
+            value={supplier?.id ?? ""}
+            onChange={(event) => setSupplier(event.target.value)}
+          >
+            {line.supplierId === null && <option value="">Sem fornecedor</option>}
+            {line.suppliers.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </td>
+      <td className={table.number}>{line.lastCost === null ? "—" : money(line.lastCost)}</td>
+      <td className={table.number}>{sum === null || quantity === 0 ? "—" : money(sum)}</td>
+      <td>{line.surplus.length === 0 ? "—" : line.surplus.map((row) => `${row.branchName}: ${number(row.quantity)}`).join("; ")}</td>
+      <td>
+        {done ? (
+          <span className={`${base.badge} ${base.active}`}>Pedido gravado</span>
+        ) : (
+          <button type="button" onClick={() => onAdjust((previous) => ({ ...previous, removed: { ...previous.removed, [key]: true } }))}>
+            Tirar
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+});
 
 function Steps({ line, data, adjustments, onClose }: { line: SuggestionLine; data: Suggestion; adjustments: Adjustments; onClose: () => void }) {
   return (
