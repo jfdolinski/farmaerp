@@ -202,4 +202,11 @@ export function parseLock(minimum: string, maximum: string): { minimum: number; 
   return { minimum: Number(minimum), maximum: Number(maximum) };
 }
 
-export const REASON_LABELS: Record<string, string> = { save: "gravado", routine: "rotina", lock: "travado", unlock: "destravado" };
+export const REASON_LABELS: Record<string, string> = { save: "gravado", routine: "rotina", lock: "travado", unlock: "destravado", shelf: "faceamento e financiamento" };
+
+/** Confere o faceamento e o financiamento digitados (vazio vale zero). */
+export function parseShelf(financing: string, facing: string): { financing: number; facing: number } | { problem: string } {
+  const values = [financing, facing].map((value) => value.trim() || "0");
+  if (values.some((value) => !/^\d{1,7}$/.test(value))) return { problem: "Informe o faceamento e o financiamento em números inteiros, de 0 a 9.999.999." };
+  return { financing: Number(values[0]), facing: Number(values[1]) };
+}

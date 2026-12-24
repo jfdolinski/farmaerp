@@ -145,3 +145,14 @@ export async function lockProductStockLevel(
   revalidatePath(`/produtos/${productId}`);
   return { ok: true };
 }
+
+/** Grava o faceamento e o financiamento de um ou mais produtos na filial (tudo ou nada). */
+export async function saveStockShelf(
+  branchId: string,
+  items: { productId: string; financing: number; facing: number }[],
+): Promise<LockResult> {
+  const result = await apiFetch(`/admin/product-abc/stock-shelf/${encodeURIComponent(branchId)}`, { method: "PUT", body: { items } });
+  if (!result.ok) return averageFailure(result.error);
+  for (const item of items) revalidatePath(`/produtos/${item.productId}`);
+  return { ok: true };
+}

@@ -1444,6 +1444,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Digite os números separados por vírgula ou em faixas, de 1 a 9999. Ex.: 1-30, 32, 35.',
     retryable: false,
   ),
+  'FA412': ErrorCatalogEntry(
+    code: 'FA412',
+    message: 'O faceamento ou o financiamento informado é inválido.',
+    action: 'Informe números inteiros de 0 a 9.999.999, até 500 produtos por vez.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

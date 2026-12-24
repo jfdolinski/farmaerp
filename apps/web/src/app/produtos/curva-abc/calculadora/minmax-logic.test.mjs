@@ -64,3 +64,10 @@ test("savedText e parseLock", () => {
   assert.match(parseLock("1,5", "10").problem, /inteiros/);
   assert.match(parseLock("11", "10").problem, /não pode passar/);
 });
+
+test("faceamento e financiamento: vazio vale zero, só número inteiro", async () => {
+  const { parseShelf } = await import("./minmax-logic.ts");
+  assert.deepEqual(parseShelf("", " 6 "), { financing: 0, facing: 6 });
+  assert.match(parseShelf("1,5", "2").problem, /inteiros/);
+  assert.match(parseShelf("-1", "2").problem, /inteiros/);
+});

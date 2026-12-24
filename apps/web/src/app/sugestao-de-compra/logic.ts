@@ -11,8 +11,8 @@ export const money = (value: number) => value.toLocaleString("pt-BR", { style: "
 
 export type Basis = "minimum" | "maximum" | "sales" | "all";
 export const BASES: { id: Basis; label: string; hint: string }[] = [
-  { id: "minimum", label: "Abaixo do mínimo", hint: "Quem está no mínimo ou abaixo dele, até chegar ao máximo." },
-  { id: "maximum", label: "Abaixo do máximo", hint: "Quem está abaixo do máximo, até chegar a ele." },
+  { id: "minimum", label: "Abaixo do mínimo", hint: "Quem está no mínimo (ou no faceamento) ou abaixo dele, até o maior valor." },
+  { id: "maximum", label: "Abaixo do máximo", hint: "Quem está abaixo do maior entre máximo, faceamento e financiamento." },
   { id: "sales", label: "Vendas no período", hint: "O que vendeu no período, menos o estoque e o que já está a caminho." },
   { id: "all", label: "Todos os produtos", hint: "Todos os ativos na filial. Só sugere quantidade para quem está no mínimo; o resto você digita." },
 ];
@@ -220,6 +220,12 @@ export interface LineSupplier {
   suggested: number;
 }
 
+/** De onde veio a quantidade: a coluna que a tela destaca. */
+export type DecidedBy = "maximum" | "facing" | "financing" | "sold" | "stock";
+export const DECIDED_LABELS: Record<DecidedBy, string> = {
+  maximum: "Máximo", facing: "Faceamento", financing: "Financiamento", sold: "Vendido", stock: "Estoque negativo",
+};
+
 /** Um produto em uma filial. */
 export interface SuggestionLine {
   productId: string;
@@ -243,7 +249,13 @@ export interface SuggestionLine {
   /** Zero quando a filial não tem mínimo e máximo calculados. */
   minimum: number;
   maximum: number;
+  /** Quantidade que se quer ter pela condição do fornecedor. */
+  financing: number;
+  /** Quantidade para a prateleira não ficar vazia. */
+  facing: number;
   locked: boolean;
+  /** O valor que decidiu a quantidade; vazio quando a conta não pede compra. */
+  decidedBy: DecidedBy | null;
   /** O que falta pela base escolhida, sem as encomendas. */
   baseNeeded: number;
   /** Quantidade encomendada por clientes, aguardando compra. */
@@ -417,31 +429,34 @@ export function requestText(request: SuggestionRequest): string {
 
 /** A conta da linha, por extenso, conforme a base da lista. */
 export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pack: number; packs: number; suggested: number } = line): { label: string; formula: string }[] {
-  // Pelas vendas, o estoque negativo conta como zero: a dívida antiga não vira compra.
-  const negative = basis === "sales" && line.stock < 0;
-  const available = (negative ? 0 : line.stock) + line.incoming;
+  const available = line.stock + line.incoming;
   const steps = [
-    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque${negative ? " (negativo conta como zero)" : ""} + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
+    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
   ];
-  if (basis === "sales") {
+  const values = `mínimo ${decimal(line.minimum)}, máximo ${decimal(line.maximum)}, faceamento ${decimal(line.facing)} e financiamento ${decimal(line.financing)}`;
+  if (line.decidedBy === "stock") {
+    steps.push({ label: "Estoque negativo", formula: `Faltam ${decimal(line.baseNeeded)} para o estoque voltar a zero` });
+  } else if (basis === "sales") {
+    // O negativo conta como zero ao repor o vendido: a dívida antiga não soma.
+    const covered = Math.max(line.stock, 0) + line.incoming;
     steps.push(
-      line.baseNeeded > 0
-        ? { label: "Falta para o vendido", formula: `${decimal(line.sold ?? 0)} vendidos no período − ${decimal(available)} = ${decimal(line.baseNeeded)}` }
+      line.decidedBy === "sold"
+        ? { label: "Falta para o vendido", formula: `${decimal(line.sold ?? 0)} vendidos no período − ${decimal(covered)}${line.stock < 0 ? " (estoque negativo conta como zero)" : ""} = ${decimal(line.baseNeeded)}` }
         : { label: "Vendas no período", formula: `Vendeu ${decimal(line.sold ?? 0)}: o disponível já cobre` },
     );
-  } else if (line.maximum === 0) {
-    steps.push({ label: "Mínimo e máximo", formula: "Zero ou sem cálculo nesta filial: pela conta não compraria" });
-  } else if (line.baseNeeded > 0) {
-    const entry =
-      basis === "maximum"
-        ? `${decimal(available)} está abaixo do máximo (${decimal(line.maximum)})`
-        : `${decimal(available)} está no mínimo (${decimal(line.minimum)}) ou abaixo dele`;
+  } else if (line.decidedBy !== null) {
+    const entry = Math.max(line.minimum, line.facing);
+    const target = Math.max(line.minimum, line.maximum, line.facing, line.financing);
     steps.push(
-      { label: "Entra na sugestão", formula: `${entry}${line.locked ? "; mínimo e máximo travados à mão" : ""}` },
-      { label: "Falta para o máximo", formula: `${decimal(line.maximum)} − ${decimal(available)} = ${decimal(line.baseNeeded)}` },
+      { label: "Vale o maior", formula: `${DECIDED_LABELS[line.decidedBy]}: ${decimal(target)} (${values})${line.locked ? "; mínimo e máximo travados à mão" : ""}` },
+      {
+        label: "Entra na sugestão",
+        formula: basis === "maximum" ? `${decimal(available)} está abaixo de ${decimal(target)}` : `${decimal(available)} está no ${line.facing > line.minimum ? "faceamento" : "mínimo"} (${decimal(entry)}) ou abaixo dele`,
+      },
+      { label: "Quanto falta", formula: `${decimal(target)} − ${decimal(available)} = ${decimal(line.baseNeeded)}` },
     );
   } else {
-    steps.push({ label: "Mínimo e máximo", formula: `Pelo mínimo (${decimal(line.minimum)}) e máximo (${decimal(line.maximum)}) não compraria agora` });
+    steps.push({ label: "Pela conta", formula: `Não compraria agora (${values})` });
   }
   if (line.requested > 0) {
     steps.push({
