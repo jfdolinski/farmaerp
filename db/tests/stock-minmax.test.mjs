@@ -457,6 +457,8 @@ describe('gravar o mínimo e o máximo (fase 4)', () => {
     await lock(product, { minimum: 1, maximum: 2 });
     await moved({ ready: -1 });
     expect(before.curveRan).toBe(true);
+    // Filial com a curva nunca calculada.
+    await ownerPool.query('UPDATE product_abc_setting SET a_ran_at = NULL WHERE branch_id = $1', [a.branch2.id]);
     expect((await settings(a.admin, a.branch2.id)).gaps).toMatchObject({ curveRan: false, ready: 0 });
   });
 
