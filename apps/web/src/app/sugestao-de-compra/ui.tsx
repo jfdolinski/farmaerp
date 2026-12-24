@@ -106,10 +106,11 @@ export function PurchaseSuggestion({ options, branchId, today }: { options: Sugg
   const waiting = lines.filter((line) => !ordered[lineKey(line)]);
   const groups = groupBySupplier(waiting, adjustments);
   const orders = groups.filter((group) => group.supplierId !== null).reduce((sum, group) => sum + group.orders.length, 0);
+  // Com os filtros mudados, os números da lista anterior enganam: só voltam com a lista nova.
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "filtros", label: "Filtros" },
-    { id: "produtos", label: "Produtos", count: loaded?.data.products },
-    { id: "pedidos", label: "Pedidos", count: loaded ? orders : undefined },
+    { id: "produtos", label: "Produtos", count: fresh ? loaded.data.products : undefined },
+    { id: "pedidos", label: "Pedidos", count: fresh ? orders : undefined },
   ];
   const filtered = PICKS.some((pick) => filters[pick].length > 0) || filters.q !== "";
 

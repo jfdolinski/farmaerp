@@ -97,6 +97,9 @@ test("a conta por extenso muda com a base", () => {
   const sales = suggestionSteps(line({ sold: 40, baseNeeded: 28, needed: 28, suggested: 28 }), "sales");
   assert.equal(sales[1].formula, "40 vendidos no período − 12 = 28");
   assert.match(sales[2].formula, /Comprado por unidade: 28 un/);
+  const negative = suggestionSteps(line({ stock: -8, incoming: 0, sold: 5, baseNeeded: 5, needed: 5, suggested: 5 }), "sales");
+  assert.match(negative[0].formula, /^-8 em estoque \(negativo conta como zero\) \+ 0 a caminho.* = 0$/);
+  assert.equal(negative[1].formula, "5 vendidos no período − 0 = 5");
   assert.match(suggestionSteps(line({ baseNeeded: 0, needed: 0 }), "sales")[1].formula, /Vendeu 6: o disponível já cobre/);
   assert.match(suggestionSteps(line({ ordered: 2 }), "all")[0].formula, /pedido enviado/);
   const plain = suggestionSteps(line({ minimum: null, maximum: null, baseNeeded: 0, needed: 0 }), "all");

@@ -291,9 +291,11 @@ export function requestText(request: SuggestionRequest): string {
 
 /** A conta da linha, por extenso, conforme a base da lista. */
 export function suggestionSteps(line: SuggestionLine, basis: Basis, chosen: { pack: number; packs: number; suggested: number } = line): { label: string; formula: string }[] {
-  const available = line.stock + line.incoming;
+  // Pelas vendas, o estoque negativo conta como zero: a dívida antiga não vira compra.
+  const negative = basis === "sales" && line.stock < 0;
+  const available = (negative ? 0 : line.stock) + line.incoming;
   const steps = [
-    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
+    { label: "Estoque disponível", formula: `${decimal(line.stock)} em estoque${negative ? " (negativo conta como zero)" : ""} + ${decimal(line.incoming)} a caminho${incomingNote(line)} = ${decimal(available)}` },
   ];
   if (basis === "sales") {
     steps.push(
