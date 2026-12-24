@@ -1456,6 +1456,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Selecione um usuário ativo da rede e salve de novo.',
     retryable: false,
   ),
+  'FA414': ErrorCatalogEntry(
+    code: 'FA414',
+    message: 'O intervalo de preço é inválido.',
+    action: 'Preencha os dois valores, do menor para o maior, ou deixe os dois vazios para não usar o intervalo.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
