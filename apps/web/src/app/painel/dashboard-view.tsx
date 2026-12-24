@@ -19,10 +19,10 @@ import {
   presets,
 } from "./format";
 import { AlertsView, CalendarView } from "./calendar-view";
-import { WeatherView } from "./weather-view";
+import { WeatherSalesView, WeatherView } from "./weather-view";
 import { InsightsView, WhyView } from "./insights-view";
 import { PaceView } from "./pace-view";
-import { Calendar, Dashboard, Extremes, FilterParam, FILTERS, Insights, Pace, Row, SalesAlerts, SellerRow, Weather } from "./types";
+import { Calendar, Dashboard, Extremes, FilterParam, FILTERS, Insights, Pace, Row, SalesAlerts, SellerRow, Weather, WeatherSales } from "./types";
 
 type Params = Record<string, string>;
 type Tone = "good" | "bad" | "flat";
@@ -396,6 +396,7 @@ export function DashboardView({
   insights,
   calendar,
   weather,
+  weatherSales,
   alerts,
   params,
   today,
@@ -405,6 +406,7 @@ export function DashboardView({
   insights: Insights | null;
   calendar: Calendar | null;
   weather: Weather | null;
+  weatherSales: WeatherSales | null;
   alerts: SalesAlerts | null;
   params: Params;
   today: string;
@@ -610,6 +612,7 @@ export function DashboardView({
       {data.can_sales && insights && <InsightsView insights={insights} />}
       {data.can_sales && pace && <PaceView pace={pace} />}
       {data.can_sales && calendar && <CalendarView calendar={calendar} />}
+      {data.can_sales && weatherSales && <WeatherSalesView data={weatherSales} />}
       {data.can_sales && data.period.from !== data.period.to && <ExtremesCards current={data.extremes.current} previous={data.extremes.previous} />}
 
       <div className={styles.grid}>

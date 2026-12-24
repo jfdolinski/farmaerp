@@ -346,7 +346,7 @@ export interface Calendar {
 /** Alertas de vendas abaixo do normal para o horário, dos últimos 7 dias (app.my_sales_alerts). */
 export interface SalesAlerts {
   today: string;
-  alerts: { id: string; branch_id: string; branch: string; day: string; hour: number; so_far: number; expected: number; pct: number }[];
+  alerts: { id: string; branch_id: string; branch: string; day: string; hour: number; so_far: number; expected: number; pct: number; rain_mm?: number | null; temp_max?: number | null }[];
 }
 
 /** Clima do período nas filiais do filtro (app.dashboard_weather; dados do INMET). */
@@ -367,4 +367,24 @@ export interface Weather {
   sources: { branch_id: string; branch: string; station: string; state: string | null; distance_km: number }[];
   /** Filiais sem clima: sem localização no cadastro (location) ou sem estação a 150 km (station). */
   missing: { branch_id: string; branch: string; reason: "location" | "station" }[];
+}
+
+/** Um grupo de dias do clima: quantos dias, a venda média do dia e o efeito em % sobre um dia igual da semana (null: menos de 5 dias). */
+export interface WeatherBand<K extends string> {
+  key: K;
+  days: number;
+  revenue_avg: number;
+  pct: number | null;
+}
+/** Clima e vendas (app.dashboard_weather_sales): histórico com clima, até 400 dias. */
+export interface WeatherSales {
+  from: string | null;
+  to: string | null;
+  days: number;
+  /** Pelo menos 30 dias de venda com clima. */
+  enough: boolean;
+  rain: WeatherBand<"dry" | "rain" | "heavy">[];
+  temp: WeatherBand<"cold" | "mild" | "hot">[];
+  /** Grupos de categoria que mudam com o clima: chuva contra seco, frio e calor contra ameno (em %). */
+  categories: { category_id: string; name: string; rain_pct: number | null; cold_pct: number | null; hot_pct: number | null }[];
 }

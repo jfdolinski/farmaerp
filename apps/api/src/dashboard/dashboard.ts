@@ -272,6 +272,15 @@ export class DashboardController {
     );
   }
 
+  /** Clima e vendas: quanto a venda muda em dia de chuva, de frio e de calor, no total e por grupo de categoria. */
+  @Get('weather-sales')
+  weatherSales(@Query('branch') branch?: string, @Query('origin') origin?: string) {
+    const filters = { branch: optionalUuid(branch), origin: optionalOrigin(origin) };
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.dashboard_weather_sales($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
   /** Ritmo do dia (hoje sobre a faixa dos dias iguais) e projeção de fechamento do dia e do mês. */
   @Get('pace')
   pace(@Query('branch') branch?: string, @Query('seller') seller?: string, @Query('origin') origin?: string) {

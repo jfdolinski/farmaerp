@@ -56,6 +56,8 @@ beforeAll(async () => {
   ({ a, b } = await createFixtures());
   today = (await ownerPool.query("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS d")).rows[0].d;
   await ownerPool.query('UPDATE branch SET latitude = -40, longitude = -20, attendance_radius_m = 100 WHERE id = $1', [a.branch1.id]);
+  // Estações de outros testes (ou de rodadas anteriores) saem de cena: a lista nova as desligaria e mudaria a contagem.
+  await ownerPool.query('UPDATE weather_station SET operating = false WHERE operating');
 });
 afterAll(closePools);
 
