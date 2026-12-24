@@ -551,7 +551,7 @@ describe('leitura', () => {
     expect(names(await read({}, { sort: 'kind' }))).toEqual(['TRÊS', 'UM', 'DOIS']);
     // O NCM do Catálogo conta; quem não tem fica no fim.
     expect(names(await read({}, { sort: 'ncm' }))[0]).toBe('TRÊS');
-    for (const sort of ['barcode', 'unit', 'price_family', 'pricing_group', 'commission_group', 'cest', 'fraction', 'pmc', 'online', 'origin']) {
+    for (const sort of ['barcode', 'unit', 'price_family', 'pricing_group', 'commission_group', 'purchase_group', 'cest', 'fraction', 'pmc', 'online', 'origin']) {
       expect((await read({}, { sort })).items, sort).toHaveLength(3);
     }
   });

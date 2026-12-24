@@ -133,7 +133,7 @@ const EMPTY_STRUCTURE: ProductStructure = {
   categories: [],
   groups: [],
   channels: [],
-  units: [{ code: "UN", name: "Unidade", fractional: false }],
+  units: [{ code: "UN", name: "Unidade", fractional: false }], responsibles: [], people: [],
 };
 
 async function ProductContent({ params, searchParams }: { params: Params; searchParams: SearchParams }) {

@@ -34,7 +34,7 @@ const EMPTY_STRUCTURE: ProductStructure = {
   categories: [],
   groups: [],
   channels: [],
-  units: [{ code: "UN", name: "Unidade", fractional: false }],
+  units: [{ code: "UN", name: "Unidade", fractional: false }], responsibles: [], people: [],
 };
 
 const param = (value: string | string[] | undefined) => (typeof value === "string" ? value.trim() : "");

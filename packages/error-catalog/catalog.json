@@ -8158,5 +8158,15 @@
       "product_stock_level_financing_check",
       "product_stock_level_facing_check"
     ]
+  },
+  "FA413": {
+    "message": "Escolha o responsável pelo grupo de compra.",
+    "action": "Selecione um usuário ativo da rede e salve de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_group_responsible_check"
+    ]
   }
 }

@@ -30,8 +30,22 @@ export interface CategoryRow {
 
 export interface GroupRow {
   id: string;
-  kind: "commission" | "pricing" | "price_family";
+  kind: "commission" | "pricing" | "price_family" | "purchase";
   name: string;
+}
+
+/** Quem pode ser responsável por um grupo de compra. */
+export interface PersonOption {
+  id: string;
+  name: string;
+}
+
+/** O responsável de um grupo de compra; inativo quando o usuário foi desativado depois. */
+export interface GroupResponsible {
+  groupId: string;
+  userId: string;
+  name: string;
+  active: boolean;
 }
 
 export interface ChannelRow {
@@ -44,6 +58,8 @@ export interface ProductStructure {
   groups: GroupRow[];
   channels: ChannelRow[];
   units: UnitRow[];
+  responsibles: GroupResponsible[];
+  people: PersonOption[];
 }
 
 /** Unidade de medida da lista fixa do banco. */
@@ -62,6 +78,7 @@ export interface ProductValues {
   commission_group_id?: string | null;
   pricing_group_id?: string | null;
   price_family_id?: string | null;
+  purchase_group_id?: string | null;
   uses_pmc?: boolean;
   online_sale_blocked?: boolean;
   fraction_quantity?: string | number;
@@ -238,6 +255,14 @@ function ProductFields({
           kind="price_family"
           groups={structure.groups}
           value={values.price_family_id}
+          disabled={disabled}
+        />
+        <GroupSelect
+          label="Grupo de compra"
+          name="purchaseGroupId"
+          kind="purchase"
+          groups={structure.groups}
+          value={values.purchase_group_id}
           disabled={disabled}
         />
       </div>
@@ -614,23 +639,50 @@ function AddBarcodeRow({ productId, channels }: { productId: string; channels: C
 }
 
 /** Item da estrutura: renomear e excluir. */
+/** O responsável do grupo de compra: obrigatório, só entre os usuários ativos. */
+function ResponsibleSelect({ people, value, label }: { people: PersonOption[]; value?: string; label: string }) {
+  return (
+    <select name="responsibleUserId" required defaultValue={people.some((person) => person.id === value) ? value : ""} aria-label={label}>
+      <option value="">Escolha o responsável</option>
+      {people.map((person) => (
+        <option key={person.id} value={person.id}>
+          {person.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function EntryRow({
   entity,
   id,
   name,
   canManage,
+  people,
+  responsible,
 }: {
   entity: "category" | "group" | "channel";
   id: string;
   name: string;
   canManage: boolean;
+  /** Só no grupo de compra: quem pode ser o responsável. */
+  people?: PersonOption[];
+  responsible?: GroupResponsible;
 }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(
     changeEntry,
     {},
   );
 
-  if (!canManage) return <p>{name}</p>;
+  const inactive = responsible && !responsible.active ? `${responsible.name} está inativo: escolha outro responsável.` : null;
+  if (!canManage) {
+    return (
+      <p>
+        {name}
+        {responsible && `, responsável: ${responsible.name}${responsible.active ? "" : " (inativo)"}`}
+      </p>
+    );
+  }
 
   return (
     <form action={action} onSubmit={keepValues(action)} className={styles.stack}>
@@ -644,19 +696,23 @@ export function EntryRow({
           defaultValue={name}
           aria-label={`Nome de ${name}`}
         />
+        {people && <ResponsibleSelect people={people} value={responsible?.userId} label={`Responsável por ${name}`} />}
         <button type="submit" name="intent" value="rename" disabled={pending}>
-          Renomear
+          {people ? "Salvar" : "Renomear"}
         </button>
         <button
           type="submit"
           name="intent"
           value="delete"
+          // Sem responsável escolhido ainda dá para excluir.
+          formNoValidate
           className={styles.danger}
           disabled={pending}
         >
           Excluir
         </button>
       </div>
+      {inactive && <p className={styles.warning}>{inactive}</p>}
       <ErrorNotice error={state.error} />
     </form>
   );
@@ -667,11 +723,14 @@ export function AddEntryForm({
   label,
   parentId,
   kind,
+  people,
 }: {
   entity: "category" | "group" | "channel";
   label: string;
   parentId?: string;
   kind?: GroupRow["kind"];
+  /** Só no grupo de compra: quem pode ser o responsável. */
+  people?: PersonOption[];
 }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(
     createEntry,
@@ -689,6 +748,7 @@ export function AddEntryForm({
       {kind && <input type="hidden" name="kind" value={kind} />}
       <div className={styles.inline}>
         <input name="name" required maxLength={100} placeholder={label} aria-label={label} />
+        {people && <ResponsibleSelect people={people} label="Responsável" />}
         <button type="submit" disabled={pending}>
           Adicionar
         </button>

@@ -198,6 +198,7 @@ describe('estrutura', () => {
       'product_group <- product.commission_group_id',
       'product_group <- product.price_family_id',
       'product_group <- product.pricing_group_id',
+      'product_group <- product.purchase_group_id',
       'product_group <- product_rule.product_group_id',
     ]);
   });

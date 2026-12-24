@@ -56,6 +56,7 @@ export function parseSuggestionFilters(raw: unknown): string {
     commissionGroups: picked(body, 'commissionGroups', requireUuid),
     pricingGroups: picked(body, 'pricingGroups', requireUuid),
     priceFamilies: picked(body, 'priceFamilies', requireUuid),
+    purchaseGroups: picked(body, 'purchaseGroups', requireUuid),
     suppliers: picked(body, 'suppliers', requireUuid),
   });
 }

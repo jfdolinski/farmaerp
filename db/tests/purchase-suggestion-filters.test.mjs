@@ -408,8 +408,8 @@ describe('sugestão de compra com filtros', () => {
     // As combinações: cada produto conta uma vez, com as posições nas listas.
     const total = Number((await ownerPool.query('SELECT count(*) FROM product WHERE economic_group_id = $1 AND deleted_at IS NULL AND app.kind_has_stock(kind)', [a.group.id])).rows[0].count);
     expect(result.combos.reduce((sum, combo) => sum + combo[0], 0)).toBe(total);
-    expect(result.combos).toContainEqual([1, 0, 0, 0, null, null, [0, 1], []]);
-    expect(result.combos).toContainEqual([1, 0, 0, null, 0, 0, [0], []]);
+    expect(result.combos).toContainEqual([1, 0, 0, 0, null, null, [0, 1], [], null]);
+    expect(result.combos).toContainEqual([1, 0, 0, null, 0, 0, [0], [], null]);
     // A linha leva a subcategoria e o fabricante para as colunas.
     expect(row(await list(), low)).toMatchObject({ categoryId: leaf, manufacturer: expect.stringMatching(/^laboratório ágil$/i) });
     // A chave do fabricante devolvida serve de filtro.

@@ -34,6 +34,13 @@ const GROUP_KINDS: { kind: GroupRow["kind"]; tab: string; label: string; title: 
     title: "Grupos de preço (famílias)",
     add: "Nova família",
   },
+  {
+    kind: "purchase",
+    tab: "compra",
+    label: "Compra",
+    title: "Grupos de compra",
+    add: "Novo grupo de compra",
+  },
 ];
 
 export default function StructurePage({ searchParams }: { searchParams: SearchParams }) {
@@ -148,12 +155,26 @@ async function StructureData({ searchParams, user }: { searchParams: SearchParam
         {GROUP_KINDS.filter((item) => item.tab === tab).map(({ kind, title, add }) => (
           <section key={kind} className={styles.card}>
             <h2>{title}</h2>
+            {kind === "purchase" && (
+              <p className={styles.hint}>
+                Cada grupo tem um usuário responsável. O grupo e o responsável aparecem na sugestão de compra, como filtro e nas colunas. O produto
+                entra no grupo pelo cadastro ou, vários de uma vez, na <Link href="/manutencao-produtos">Manutenção de produtos</Link>.
+              </p>
+            )}
             {structure.groups
               .filter((group) => group.kind === kind)
               .map((group) => (
-                <EntryRow key={group.id} entity="group" id={group.id} name={group.name} canManage={canManage} />
+                <EntryRow
+                  key={group.id}
+                  entity="group"
+                  id={group.id}
+                  name={group.name}
+                  canManage={canManage}
+                  people={kind === "purchase" ? structure.people : undefined}
+                  responsible={structure.responsibles.find((row) => row.groupId === group.id)}
+                />
               ))}
-            {canManage && <AddEntryForm entity="group" kind={kind} label={add} />}
+            {canManage && <AddEntryForm entity="group" kind={kind} label={add} people={kind === "purchase" ? structure.people : undefined} />}
           </section>
         ))}
         {tab === "canais" && (

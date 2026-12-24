@@ -14,7 +14,7 @@ import { loadSuggestion, saveSupplierOrders } from "./actions";
 import { BasisPick, PickBox } from "./boxes";
 import {
   type Adjustments, applyPick, BASES, buildFacets, type CategoryOption, DECIDED_LABELS, type DecidedBy, filterKey, filterProblem, type Filters, groupBySupplier, groupOrders, hasAdjustments, initialFilters, lineKey, lineTotal,
-  money, NO_ADJUSTMENTS, NO_PICKS, packOf, packText, type PickField, PICKS, quantityOf, quantityProblem, requestFilters, requestTags, requestText, type Suggestion,
+  money, NO_ADJUSTMENTS, NO_PICKS, packOf, packText, type PickField, PICKS, type PurchaseGroupOption, responsibleText, quantityOf, quantityProblem, requestFilters, requestTags, requestText, type Suggestion,
   suggestionCsv, type SuggestionLine, type SuggestionOptions, suggestionSteps, type SupplierGroup, supplierOf, visibleOptions,
 } from "./logic";
 import styles from "./suggestion.module.css";
@@ -27,7 +27,7 @@ interface Saved {
 }
 
 const TITLES: Record<PickField, string> = {
-  curves: "Curva ABC", departments: "Departamento", categoryGroups: "Categoria", categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
+  curves: "Curva ABC", purchaseGroups: "Grupo de compra", departments: "Departamento", categoryGroups: "Categoria", categories: "Subcategoria", manufacturers: "Fabricante", commissionGroups: "Grupo de comissão",
   pricingGroups: "Grupo de precificação", priceFamilies: "Grupo de preço (família)", suppliers: "Fornecedor",
 };
 
@@ -246,6 +246,7 @@ export function PurchaseSuggestion({ options, branchId, today, userId }: { optio
             key={`${loaded.key}:${loaded.data.total}`}
             data={loaded.data}
             categories={options.categories}
+            purchaseGroups={options.purchaseGroups}
             userId={userId}
             groups={groups}
             adjustments={adjustments}
@@ -312,6 +313,7 @@ export function PurchaseSuggestion({ options, branchId, today, userId }: { optio
 interface ProductsProps {
   data: Suggestion;
   categories: CategoryOption[];
+  purchaseGroups: PurchaseGroupOption[];
   userId: string;
   groups: SupplierGroup[];
   adjustments: Adjustments;
@@ -321,7 +323,7 @@ interface ProductsProps {
   onOrders: () => void;
 }
 
-function Products({ data, categories, userId, groups, adjustments, ordered, onAdjust, onFilters, onOrders }: ProductsProps) {
+function Products({ data, categories, purchaseGroups, userId, groups, adjustments, ordered, onAdjust, onFilters, onOrders }: ProductsProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [onlyAsked, setOnlyAsked] = useState(false);
 
@@ -331,7 +333,7 @@ function Products({ data, categories, userId, groups, adjustments, ordered, onAd
     () => data.lines.filter((line) => !adjustments.removed[lineKey(line)] && (!onlyAsked || line.customerOrders > 0 || line.notes > 0)),
     [data.lines, adjustments.removed, onlyAsked],
   );
-  const columns = useMemo(() => productColumns(categories, adjustments, ordered, setSelected, onAdjust), [categories, adjustments, ordered, onAdjust]);
+  const columns = useMemo(() => productColumns(categories, purchaseGroups, adjustments, ordered, setSelected, onAdjust), [categories, purchaseGroups, adjustments, ordered, onAdjust]);
   const removed = data.lines.filter((line) => adjustments.removed[lineKey(line)]);
   const chosen = data.lines.find((line) => lineKey(line) === selected) ?? null;
   const buying = groups.reduce((sum, group) => sum + group.lines.length, 0);
@@ -436,11 +438,13 @@ const tagText = (line: SuggestionLine, tag: string) => (tag === "Encomenda" ? `E
 
 /** Todas as colunas da lista. O que a pessoa ajustou entra na conta, na ordem e na pesquisa. */
 function productColumns(
-  categories: CategoryOption[], adjustments: Adjustments, ordered: Record<string, true>,
+  categories: CategoryOption[], purchaseGroups: PurchaseGroupOption[], adjustments: Adjustments, ordered: Record<string, true>,
   onSelect: (key: string) => void, onAdjust: ProductsProps["onAdjust"],
 ): DataTableColumn<SuggestionLine>[] {
   const known = new Map(categories.map((row) => [row.id, row]));
   const category = (line: SuggestionLine) => (line.categoryId === null ? undefined : known.get(line.categoryId));
+  const buyers = new Map(purchaseGroups.map((row) => [row.id, row]));
+  const buyer = (line: SuggestionLine) => (line.purchaseGroupId === null ? undefined : buyers.get(line.purchaseGroupId));
   // Destaca o valor que decidiu a quantidade.
   const decisive = (id: string, label: string, value: (line: SuggestionLine) => number | null, by: DecidedBy): DataTableColumn<SuggestionLine> => ({
     ...numberColumn<SuggestionLine>(id, label, value, number),
@@ -566,6 +570,8 @@ function productColumns(
     textColumn("locked", "Mín. e máx. travados", (line) => (line.locked ? "Sim" : "Não")),
     textColumn("barcode", "Código de barras", (line) => line.barcode),
     textColumn("supplierCode", "Código no fornecedor", (line) => supplierOf(line, adjustments)?.code),
+    textColumn("purchaseGroup", "Grupo de compra", (line) => buyer(line)?.name),
+    textColumn("responsible", "Responsável", (line) => { const group = buyer(line); return group && responsibleText(group); }),
     textColumn("department", "Departamento", (line) => category(line)?.departmentName),
     textColumn("categoryGroup", "Categoria", (line) => category(line)?.groupName),
     textColumn("category", "Subcategoria", (line) => category(line)?.name),

@@ -56,8 +56,9 @@ const facetOptions = {
   categories: [sub("dor", "Analgésicos", "g1", "Dor", "med", "Medicamentos"), sub("febre", "Antitérmicos", "g1", "Dor", "med", "Medicamentos"), sub("cabelo", "Xampu", "g2", "Cabelos", "perf", "Perfumaria")],
   manufacturers: [{ id: "ache", name: "Aché" }, { id: "loreal", name: "L'Oréal" }],
   commissionGroups: [{ id: "c1", name: "Comissão" }], pricingGroups: [], priceFamilies: [],
+  purchaseGroups: [{ id: "g-ana", name: "Genéricos", responsible: "Ana", responsibleActive: true }, { id: "g-leo", name: "Outros", responsible: "Léo", responsibleActive: false }],
   suppliers: [{ id: "s1", name: "Um" }, { id: "s2", name: "Dois" }],
-  combos: [[5, 0, 0, 0, null, null, [0, 1], [0, 6]], [3, 1, 0, null, null, null, [], []], [2, 2, 1, null, null, null, [1], [2]], [4, null, null, null, null, null, [], []]],
+  combos: [[5, 0, 0, 0, null, null, [0, 1], [0, 6], 0], [3, 1, 0, null, null, null, [], [], 1], [2, 2, 1, null, null, null, [1], [2], null], [4, null, null, null, null, null, [], [], null]],
 };
 
 test("caixas: uma reduz as outras ao que existe junto", () => {
@@ -94,6 +95,16 @@ test("curva ABC: a das filiais marcadas, reduzindo as outras caixas", () => {
   assert.deepEqual(ids(a.options.departments), ["med:5"]);
   assert.deepEqual(requestFilters({ ...filters, curves: ["A", "none"], ignoreNegative: true }, facetOptions, "2026-12-23").curves, ["A", "none"]);
   assert.notEqual(filterKey(filters), filterKey({ ...filters, ignoreNegative: true }));
+});
+
+test("grupo de compra: mostra o responsável, acha por ele e reduz as outras caixas", () => {
+  const filters = initialFilters(branches, "b1", "2026-12-23");
+  const facets = buildFacets(facetOptions, ["b1"]);
+  const { options } = visibleOptions(facets, filters);
+  assert.deepEqual(options.purchaseGroups.map((row) => [row.id, row.products, row.path]), [["g-ana", 5, "Responsável: Ana"], ["g-leo", 3, "Responsável: Léo (inativo)"]]);
+  assert.deepEqual(searchOptions(options.purchaseGroups, "leo").map((row) => row.id), ["g-leo"]);
+  assert.deepEqual(visibleOptions(facets, { ...filters, purchaseGroups: ["g-ana"] }).options.categories.map((row) => row.id), ["dor"]);
+  assert.deepEqual(requestFilters({ ...filters, purchaseGroups: ["g-ana"] }, facetOptions, "2026-12-23").purchaseGroups, ["g-ana"]);
 });
 
 test("conta com o negativo desconsiderado: mostra que contou como zero", () => {
