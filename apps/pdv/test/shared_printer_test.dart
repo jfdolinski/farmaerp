@@ -5,6 +5,7 @@ import 'package:farmaerp_pdv/core/secret_store.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/danfe_printer.dart';
 import 'package:farmaerp_pdv/pos/pdv_home.dart';
+import 'package:farmaerp_pdv/pos/print_server_introduction.dart';
 import 'package:farmaerp_pdv/pos/print_share_setup.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/shared_printer.dart';
@@ -39,6 +40,9 @@ class _Host implements PrintShareHost {
     SharedPrinter(id: 't1', name: 'Térmica do balcão', kind: PrinterKind.thermal),
     SharedPrinter(id: 'a1', name: 'HP do escritório', kind: PrinterKind.a4),
   ];
+  ({String id, String tokenHash})? identity = (id: 'id-1', tokenHash: 'resumo');
+  @override
+  Future<({String id, String tokenHash})?> introduce() async => identity;
   @override
   String? secretOf(String keyId) => keys[keyId];
   @override
@@ -132,6 +136,49 @@ void main() {
       await printer.print('V1', [const ReceiptLine('Teste')]);
       expect(host.jobs.single.$1, 't1');
       expect(host.jobs.single.$2, JobType.escpos);
+    });
+
+    test('apresenta o servidor à central: de meia em meia hora, de novo quando falha e quando o pareamento muda', () async {
+      final sent = <PrintServerIdentity>[];
+      var now = DateTime(2026, 12, 24, 10);
+      Object? failure;
+      final introduction = PrintServerIntroduction(
+        database: database,
+        secrets: store,
+        clock: () => now,
+        send: (identity) async {
+          if (failure case final error?) throw error;
+          sent.add(identity);
+        },
+      );
+      await introduction.tick();
+      await introduction.tick();
+      expect(sent, hasLength(1));
+      expect((sent.single.id, sent.single.tokenHash, sent.single.name, sent.single.version), ('id-1', 'resumo', 'BALCAO', '0.1.0'));
+      now = now.add(const Duration(minutes: 31));
+      failure = StateError('sem internet');
+      await expectLater(introduction.tick(), throwsStateError);
+      failure = null;
+      await introduction.tick();
+      expect(sent, hasLength(1));
+      now = now.add(const Duration(minutes: 6));
+      await introduction.tick();
+      expect(sent, hasLength(2));
+
+      final key = await PrintShareClient(host: '127.0.0.1', port: server.port!).pair('123456', 'PDV 2');
+      await store.write(printShareSecretKey, key.secret);
+      PrintShareSettings(host: '127.0.0.1', port: server.port!, keyId: key.id, server: 'BALCAO').write(database);
+      await introduction.tick();
+      expect(sent, hasLength(3));
+
+      // Suri Impressão antigo (sem identidade) ou caixa sem servidor: nada a mandar.
+      host.identity = null;
+      now = now.add(const Duration(hours: 1));
+      await introduction.tick();
+      PrintShareSettings.clear(database);
+      now = now.add(const Duration(hours: 1));
+      await introduction.tick();
+      expect(sent, hasLength(3));
     });
 
     test('servidor fora: comprovante vai para o PDF e o caixa recebe FA331', () async {

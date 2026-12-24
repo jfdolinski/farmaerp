@@ -159,6 +159,11 @@ export async function setSaleSettings(
   });
 }
 
+/** Tira da lista o computador com o Suri Impressão que saiu de uso. */
+export async function removePrintServer(_previous: ActionState, form: FormData): Promise<ActionState> {
+  return post(`/admin/print-servers/${text(form, "id")}/remove`, {});
+}
+
 export async function changeTerminalStatus(
   _previous: ActionState,
   form: FormData,

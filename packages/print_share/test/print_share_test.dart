@@ -31,6 +31,10 @@ class FakeHost implements PrintShareHost {
   }
 
   QueueJob? queued;
+  ({String id, String tokenHash})? identity;
+
+  @override
+  Future<({String id, String tokenHash})?> introduce() async => identity;
 
   @override
   Future<QueueJob?> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async {

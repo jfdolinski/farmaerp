@@ -1474,6 +1474,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Para não saírem dois, ele não foi reimpresso. Confira a impressora: o comprovante sai quando ela voltar.',
     retryable: true,
   ),
+  'FA417': ErrorCatalogEntry(
+    code: 'FA417',
+    message: 'O Suri Impressão enviou uma informação fora do formato.',
+    action: 'Atualize o Suri Impressão. Se continuar, avise o suporte.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

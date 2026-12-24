@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:print_share/print_share.dart';
 
+import 'central_signal.dart';
 import 'home_screen.dart';
 import 'share_state.dart';
 import 'tray.dart';
@@ -35,6 +36,7 @@ Future<void> main(List<String> args) async {
   } on SocketException {
     startError = 'A porta $printSharePort já está em uso: o Suri Impressão já deve estar aberto neste computador.';
   }
+  if (apiUrl.isNotEmpty) CentralSignal(apiUrl: apiUrl, state: state).start();
   final startup = ValueNotifier(Platform.isWindows && system.startsWithWindows);
   startup.addListener(() => system.startsWithWindows = startup.value);
   final updater = apiUrl.isEmpty

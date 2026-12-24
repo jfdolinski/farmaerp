@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'protocol.dart';
 import 'queue.dart';
+import 'server.dart' show PrintServerIdentity;
 
 /// Por que a conversa com o Suri Impressão falhou. O PDV transforma em mensagem com código.
 enum PrintShareError {
@@ -85,6 +86,23 @@ class PrintShareClient {
   Future<List<SharedPrinter>> printers() async {
     final data = await _send('GET', '/v1/printers', signed: true);
     return [for (final item in data['printers'] as List) SharedPrinter.fromJson((item as Map).cast<String, dynamic>())];
+  }
+
+  /// Identidade para apresentar à central; null quando o Suri Impressão é de versão antiga.
+  Future<PrintServerIdentity?> identity() async {
+    final Map<String, dynamic> data;
+    try {
+      data = await _send('GET', '/v1/identity', signed: true);
+    } on PrintShareException catch (error) {
+      if (error.error == PrintShareError.protocol) return null;
+      rethrow;
+    }
+    return PrintServerIdentity(
+      id: data['id'] as String,
+      tokenHash: data['token_hash'] as String,
+      name: data['name'] as String,
+      version: data['version'] as String,
+    );
   }
 
   /// Devolve o trabalho para acompanhar na fila; null quando o Suri Impressão é de versão antiga.
