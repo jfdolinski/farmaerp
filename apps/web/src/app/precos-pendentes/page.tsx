@@ -71,6 +71,7 @@ async function Data({ user }: { user: CurrentUser }) {
             canApply={result.data.can_apply}
             today={result.data.today}
             back={PATH}
+            userId={user.userId}
             showInvoice
           />
         )}

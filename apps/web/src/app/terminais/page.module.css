@@ -136,7 +136,7 @@
   padding: 10px 10px;
   border-bottom: 1px solid var(--border);
   text-align: center;
-  vertical-align: middle;
+  vertical-align: baseline;
 }
 
 .tableWrap th {

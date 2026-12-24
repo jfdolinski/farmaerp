@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  alignColumn,
+  alignOf,
   defaultPrefs,
   moveColumn,
   onScrollbar,
@@ -88,6 +90,18 @@ test("preferências guardadas: estragadas valem o padrão; coluna que sumiu sai 
   // Tudo oculto no que foi guardado: a primeira volta.
   const none = parsePrefs(JSON.stringify({ order: ["number", "supplier", "cnpj", "key"], hidden: ["number", "supplier", "cnpj", "key"] }), columns);
   assert.deepEqual(visibleColumns(columns, none).map((c) => c.id), ["number"]);
+});
+
+test("alinhamento: esquerda e direita ficam guardados, centralizado é o padrão, lixo é ignorado", () => {
+  const base = defaultPrefs(columns);
+  assert.equal(alignOf(base, "cnpj"), "center");
+  const left = alignColumn(base, "cnpj", "left");
+  assert.equal(alignOf(parsePrefs(JSON.stringify(left), columns), "cnpj"), "left");
+  assert.deepEqual(alignColumn(left, "cnpj", "center").align, {});
+  const odd = parsePrefs(JSON.stringify({ ...base, align: { cnpj: "torto", velha: "left", number: "right" } }), columns);
+  assert.deepEqual(odd.align, { number: "right" });
+  // Preferência guardada antes desta opção continua valendo.
+  assert.deepEqual(parsePrefs(JSON.stringify({ pageSize: 20, order: base.order, hidden: [] }), columns).align, {});
 });
 
 test("barra de rolagem: clique nela não conta como clique fora do editor", () => {
