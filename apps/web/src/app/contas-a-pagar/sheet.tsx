@@ -20,7 +20,7 @@ import {
   unmergeTitle,
 } from "./actions";
 import { amountText } from "./due-ranges";
-import { brl, dateText, METHOD_LABELS, type PayableRow, type PayableTotals, STATUS_LABELS } from "./format";
+import { brl, dateText, METHOD_LABELS, type PayableRow, type PayableTotals, STATUS_LABELS, termsText } from "./format";
 import own from "./sheet.module.css";
 import { AdjustmentList, EditList, PayForm, PaymentList } from "./ui";
 
@@ -819,6 +819,20 @@ export function PayableSheet({
         render: (row) => (
           <span className={`${styles.badge} ${row.status === "paid" ? styles.active : row.overdue ? styles.revoked : styles.pending}`}>{STATUS_LABELS[row.status]}</span>
         ),
+      },
+      {
+        id: "terms",
+        label: "Combinado",
+        text: (row) => termsText(row).join(" "),
+        sort: (row) => termsText(row).length,
+        render: (row) =>
+          termsText(row).length === 0
+            ? "—"
+            : termsText(row).map((text) => (
+                <small key={text} className={styles.warning}>
+                  {text}
+                </small>
+              )),
       },
       { id: "paid_at", label: "Pago em", hidden: true, text: (row) => (row.paid_at ? dateText(row.paid_at) : ""), sort: (row) => row.paid_at ?? "" },
       {

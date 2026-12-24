@@ -2,10 +2,12 @@ import {
   Body as RequestBody,
   Controller,
   Get,
+  HttpCode,
   Inject,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -122,6 +124,45 @@ export class SuppliersController {
   async remove(@Param('id') id: string) {
     const supplierId = requireUuid(id);
     await this.database.withContext((client) => client.query('SELECT app.delete_supplier($1)', [supplierId]));
+    return { status: 'ok' };
+  }
+
+  /** Financeiro do fornecedor: o combinado da rede, as exceções das filiais e o histórico. */
+  @Get('suppliers/:id/finance')
+  finance(@Param('id') id: string) {
+    const supplierId = requireUuid(id);
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.supplier_finance_detail($1) AS x', [supplierId])).rows[0].x,
+    );
+  }
+
+  /** Grava o combinado: branch (vazio: a rede), bankFee (nulo: não combinado) e options [{method, days, discountPercent, main}]. */
+  @Put('suppliers/:id/finance')
+  saveFinance(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const supplierId = requireUuid(id);
+    const body = asBody(rawBody);
+    if (!Array.isArray(body.options) || body.options.length > 10) throw new AppError('FA418');
+    const data = {
+      branch: body.branch === undefined || body.branch === null || body.branch === '' ? null : requireUuid(body.branch),
+      bankFee: body.bankFee ?? null,
+      options: body.options.map((entry) => {
+        const option = asBody(entry);
+        return { method: option.method, days: option.days, discountPercent: option.discountPercent ?? 0, main: option.main ?? false };
+      }),
+    };
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ id: string }>('SELECT app.save_supplier_finance($1, $2::jsonb) AS id', [supplierId, JSON.stringify(data)]);
+      return { id: rows[0].id };
+    });
+  }
+
+  /** Tira a exceção da filial: ela volta a seguir o combinado da rede. */
+  @Post('suppliers/:id/finance/:branch/remove')
+  @HttpCode(200)
+  async removeFinance(@Param('id') id: string, @Param('branch') branch: string) {
+    const supplierId = requireUuid(id);
+    const branchId = requireUuid(branch);
+    await this.database.withContext((client) => client.query('SELECT app.remove_supplier_finance($1, $2)', [supplierId, branchId]));
     return { status: 'ok' };
   }
 

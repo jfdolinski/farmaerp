@@ -132,3 +132,26 @@ export async function changeProductSupplier(_previous: SupplierFormState, form: 
   refresh();
   return { done: true };
 }
+
+export interface FinanceData {
+  /** Vazio: o combinado da rede. */
+  branch: string | null;
+  bankFee: number | null;
+  options: { method: string; days: number[]; discountPercent: number; main: boolean }[];
+}
+
+/** Grava o combinado com o fornecedor, da rede ou de uma filial. */
+export async function saveSupplierFinance(supplierId: string, data: FinanceData): Promise<SupplierFormState> {
+  const result = await apiFetch(`/admin/suppliers/${encodeURIComponent(supplierId)}/finance`, { method: "PUT", body: data });
+  if (!result.ok) return failure(result.error, `/fornecedores/${supplierId}?aba=financeiro`);
+  refresh();
+  return { done: true };
+}
+
+/** Tira a exceção da filial. */
+export async function removeSupplierFinance(supplierId: string, branchId: string): Promise<SupplierFormState> {
+  const result = await apiFetch(`/admin/suppliers/${encodeURIComponent(supplierId)}/finance/${encodeURIComponent(branchId)}/remove`, { method: "POST" });
+  if (!result.ok) return failure(result.error, `/fornecedores/${supplierId}?aba=financeiro`);
+  refresh();
+  return { done: true };
+}

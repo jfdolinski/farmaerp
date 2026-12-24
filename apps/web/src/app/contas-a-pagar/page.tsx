@@ -73,6 +73,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
   // O link antigo (?fornecedor=) continua valendo.
   const suppliers = idList(param("fornecedores") || param("fornecedor"));
   const types = idList(param("tipos"));
+  const terms = param("combinado") === "fora" ? "fora" : "";
   const origin = ORIGINS.some(([id]) => id === param("origem")) ? param("origem") : "";
 
   const query = new URLSearchParams({ status });
@@ -82,6 +83,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
   if (suppliers.length > 0) query.set("suppliers", suppliers.join(","));
   if (types.length > 0) query.set("expenseTypes", types.join(","));
   if (origin) query.set("origin", origin);
+  if (terms) query.set("terms", "off");
   const [result, branches] = await Promise.all([
     apiFetch<PayableList>(`/admin/payables?${query.toString()}`),
     apiFetch<{ id: string; name: string }[]>("/admin/branches"),
@@ -97,6 +99,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
     fornecedores: suppliers.join(","),
     origem: origin,
     tipos: types.join(","),
+    combinado: terms,
   };
   const link = (changes: Partial<typeof current>) => {
     const next = new URLSearchParams({ ...current, ...changes });
@@ -113,7 +116,7 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
   const dated = Boolean(range.from || range.to);
   const active: keyof SheetLinks | null =
     status === "overdue" && !dated ? "overdue" : status === "open" && quick === "hoje" ? "today" : status === "open" && quick === "semana" ? "week" : status === "open" && !dated ? "open" : null;
-  const filtered = Boolean(current.filial || suppliers.length > 0 || types.length > 0 || origin || dated);
+  const filtered = Boolean(current.filial || suppliers.length > 0 || types.length > 0 || origin || terms || dated);
 
   return (
     <>
@@ -178,6 +181,13 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
           </select>
         </label>
         <MultiPick key={`t${current.tipos}`} name="tipos" label="Tipos de despesa" options={result.ok ? result.data.expense_types : []} initial={types} />
+        <label>
+          Combinado
+          <select name="combinado" defaultValue={terms}>
+            <option value="">Todos</option>
+            <option value="fora">Fora do combinado</option>
+          </select>
+        </label>
         <label>
           Período: vencimento de
           <input type="date" name="de" defaultValue={typed.from} />

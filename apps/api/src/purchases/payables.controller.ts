@@ -58,9 +58,12 @@ export class PayablesController {
     @Query('suppliers') suppliers?: string,
     @Query('expenseTypes') expenseTypes?: string,
     @Query('origin') origin?: string,
+    @Query('terms') terms?: string,
   ) {
     if (status !== undefined && status !== '' && !STATUSES.has(status)) throw new AppError('FA005');
     if (origin !== undefined && origin !== '' && !ORIGINS.has(origin)) throw new AppError('FA005');
+    // off: só os títulos fora do combinado com o fornecedor.
+    if (terms !== undefined && terms !== '' && terms !== 'off') throw new AppError('FA005');
     const filters = {
       status: status || undefined,
       branch: branch ? requireUuid(branch) : undefined,
@@ -70,6 +73,7 @@ export class PayablesController {
       suppliers: idList(suppliers),
       expenseTypes: idList(expenseTypes),
       origin: origin || undefined,
+      terms: terms || undefined,
     };
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.payables($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,

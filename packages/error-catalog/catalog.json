@@ -394,6 +394,7 @@
       "pdv_cart_discard_id_uuid_v7_check",
       "sale_print_id_uuid_v7_check",
       "print_server_id_uuid_v7_check",
+      "supplier_finance_id_uuid_v7_check",
       "import_pending_issuer_id_uuid_v7_check",
       "import_waiting_note_id_uuid_v7_check",
       "abc_curve_setting_id_uuid_v7_check",
@@ -5063,6 +5064,8 @@
       "purchase_payable_status_check",
       "purchase_payable_line_key",
       "purchase_payable_confirmation_source_check",
+      "purchase_payable_confirmation_agreed_terms_check",
+      "purchase_payable_agreed_bank_fee_check",
       "purchase_payable_confirmation_invoice_total_check",
       "purchase_payable_confirmation_payable_total_check",
       "purchase_payable_confirmation_invoice_key",
@@ -8215,6 +8218,20 @@
       "print_server_name_check",
       "print_server_app_version_check",
       "print_server_printers_check"
+    ]
+  },
+  "FA418": {
+    "message": "As condições combinadas com o fornecedor são inválidas.",
+    "action": "Confira os prazos em dias (do menor para o maior, até 365), a forma principal, o desconto e a taxa de boleto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "supplier_finance_payment_options_check",
+      "supplier_finance_bank_fee_check",
+      "supplier_finance_removed_check",
+      "supplier_finance_network_key",
+      "supplier_finance_branch_key"
     ]
   }
 }

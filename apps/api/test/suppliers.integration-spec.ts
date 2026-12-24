@@ -87,6 +87,27 @@ describe('fornecedores contra o banco real', () => {
     expect(codeOf(await call('get', '/admin/suppliers?limit=abc').expect(422))).toBe('FA005');
   });
 
+  it('financeiro: grava o combinado da rede e a exceção da filial, com histórico e recusas', async () => {
+    const BRANCH = '019a0000-0000-7000-8000-000000000005';
+    const id = await create();
+    const path = `/admin/suppliers/${id}/finance`;
+    const put = (body: Json, email = ADMIN) =>
+      request(app.getHttpServer()).put(path).set('X-Forwarded-For', newIp()).set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
+    const options = [{ method: 'boleto', days: [28, 35], discountPercent: 2, main: true }];
+    await put({ bankFee: 3.5, options }).expect(200);
+    await put({ branch: BRANCH, bankFee: null, options: [] }).expect(200);
+    const view = (await call('get', path).expect(200)).body as Json;
+    expect(view).toMatchObject({ network: { bank_fee: 3.5, options: [{ days: [28, 35], discount_percent: 2 }] }, exceptions: [{ branch_id: BRANCH, bank_fee: null }] });
+    await call('post', `${path}/${BRANCH}/remove`).expect(200);
+    expect(((await call('get', path).expect(200)).body as Json).history).toHaveLength(3);
+    expect(codeOf(await put({ options: 'x' }).expect(422))).toBe('FA418');
+    expect(codeOf(await put({ options: [{ method: 'boleto', days: [35, 28], main: true }] }).expect(422))).toBe('FA418');
+    expect(codeOf(await put({ branch: 'x', options }).expect(422))).toBe('FA005');
+    expect(codeOf(await put({ options }, OPERATOR).expect(403))).toBe('FA002');
+    await call('get', '/admin/payables?terms=off').expect(200);
+    expect(codeOf(await call('get', '/admin/payables?terms=x').expect(422))).toBe('FA005');
+  });
+
   it('sugestão de compra: lista da filial, filtros e recusas', async () => {
     const BRANCH = '019a0000-0000-7000-8000-000000000005';
     const path = `/admin/purchase-suggestion?branch=${BRANCH}`;
