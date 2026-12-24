@@ -399,45 +399,47 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
             <section className={styles.card}>
               <h2>Dados do Catálogo</h2>
               {product.catalog_product_id ? (
-                <>
+                <div className={styles.catalogCard}>
                   <ProductGallery images={product.images ?? []} name={product.catalog_name ?? product.display_name} />
-                  <p>
-                    <strong>{product.catalog_name}</strong>
-                  </p>
-                  <p className={styles.hint}>
-                    {[
-                      product.active_ingredient,
-                      product.catalog_manufacturer && `Fabricante ${product.catalog_manufacturer}`,
-                      product.catalog_brand && `Marca ${product.catalog_brand}`,
-                      product.catalog_department && `Departamento ${product.catalog_department}`,
-                      product.ms_registration && `MS ${product.ms_registration}`,
-                      product.ncm && `NCM ${product.ncm}`,
-                      product.cest && `CEST ${product.cest}`,
-                      product.controlled_class && controlledLabel(product.controlled_class),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <CatalogDetailsList details={product.catalog_details} service={product.catalog_tax_type === "service"} />
-                  {!detached && <p className={styles.hint}>Estes dados vêm do Catálogo e não são editados pela loja.</p>}
-                  {product.catalog_state && (
-                    <CatalogControl productId={product.id} state={product.catalog_state} canManage={canManage} />
-                  )}
-                  {detached && canManage && !relinking && (
-                    <Link href={`${path}?religar=1`} className={search.openLink}>
-                      Vincular ao Catálogo de novo
-                    </Link>
-                  )}
-                  {relinking && (
-                    <>
-                      <p className={styles.hint}>
-                        Escolha o item do Catálogo. Ao confirmar, os dados e a tributação próprios dão lugar aos do Catálogo.{" "}
-                        <Link href={path}>Desistir</Link>
-                      </p>
-                      {catalogPicker}
-                    </>
-                  )}
-                </>
+                  <div>
+                    <p>
+                      <strong>{product.catalog_name}</strong>
+                    </p>
+                    <p className={styles.hint}>
+                      {[
+                        product.active_ingredient,
+                        product.catalog_manufacturer && `Fabricante ${product.catalog_manufacturer}`,
+                        product.catalog_brand && `Marca ${product.catalog_brand}`,
+                        product.catalog_department && `Departamento ${product.catalog_department}`,
+                        product.ms_registration && `MS ${product.ms_registration}`,
+                        product.ncm && `NCM ${product.ncm}`,
+                        product.cest && `CEST ${product.cest}`,
+                        product.controlled_class && controlledLabel(product.controlled_class),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    <CatalogDetailsList details={product.catalog_details} service={product.catalog_tax_type === "service"} />
+                    {!detached && <p className={styles.hint}>Estes dados vêm do Catálogo e não são editados pela loja.</p>}
+                    {product.catalog_state && (
+                      <CatalogControl productId={product.id} state={product.catalog_state} canManage={canManage} />
+                    )}
+                    {detached && canManage && !relinking && (
+                      <Link href={`${path}?religar=1`} className={search.openLink}>
+                        Vincular ao Catálogo de novo
+                      </Link>
+                    )}
+                    {relinking && (
+                      <>
+                        <p className={styles.hint}>
+                          Escolha o item do Catálogo. Ao confirmar, os dados e a tributação próprios dão lugar aos do Catálogo.{" "}
+                          <Link href={path}>Desistir</Link>
+                        </p>
+                        {catalogPicker}
+                      </>
+                    )}
+                  </div>
+                </div>
               ) : (
                 <>
                   <p className={styles.warning}>

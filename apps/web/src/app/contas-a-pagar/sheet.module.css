@@ -50,7 +50,6 @@ button.cell:focus-visible {
 
 .cellInput[data-kind="money"] {
   width: 7em;
-  text-align: right;
 }
 
 .cellError {
@@ -97,8 +96,8 @@ button.cell:focus-visible {
 
 .partTable th,
 .partTable td {
-  padding: 3px 6px 3px 0;
-  text-align: left;
+  padding: 3px 6px;
+  text-align: center;
 }
 
 .partTable input {

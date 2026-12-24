@@ -136,6 +136,41 @@ table {
 }
 
 /*
+ * Tabelas centralizadas em todas as telas: títulos e conteúdo (textos, números, campos, caixas e
+ * botões). As telas com estilo próprio repetem o text-align; aqui ficam os elementos dentro da célula.
+ * Listas, textos recebidos e formulários abertos dentro da linha continuam à esquerda, para ler melhor.
+ */
+:where(th, td) {
+  text-align: center;
+  vertical-align: middle;
+}
+
+:where(td) :where(input, select) {
+  text-align: center;
+}
+
+:where(td) input[type="date"]::-webkit-datetime-edit {
+  text-align: center;
+}
+
+:where(td, th) :where(div, form, span, p, fieldset) {
+  justify-content: center;
+}
+
+:where(td) > :where(label),
+:where(td) :where(form, div) > :where(label) {
+  align-items: center;
+}
+
+:where(td) :where(img) {
+  margin-inline: auto;
+}
+
+:where(td) :where(ul, ol, pre, dialog, [role="dialog"]) {
+  text-align: start;
+}
+
+/*
  * Nome das colunas sempre à vista: o cabeçalho da tabela gruda no alto ao rolar. As tabelas ficam
  * numa caixa com rolagem própria (.tableWrap das telas, limitada pela altura da janela), porque a
  * rolagem lateral das tabelas largas impede o cabeçalho de grudar na página. Fundo opaco e uma linha

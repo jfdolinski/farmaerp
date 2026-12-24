@@ -410,12 +410,12 @@ export function PriceDecisions({
                         />{" "}
                         <button
                           type="button"
-                          title="Copiar o preço da rede hoje para o preço novo"
-                          aria-label={`Copiar o preço da rede hoje de ${item.product_name}`}
+                          title="Manter o preço da rede de hoje"
+                          aria-label={`Manter o preço da rede de hoje de ${item.product_name}`}
                           disabled={!canApply || item.network_price === null}
                           onClick={() => item.network_price !== null && changePrice(item, fieldText(item.network_price))}
                         >
-                          = hoje
+                          Manter
                         </button>
                         {item.suggested_price === null && <small>Sem margem para sugerir</small>}
                         {item.pmc !== null && next !== null && next > item.pmc && (
@@ -721,8 +721,8 @@ export function PricesSection({
           <p className={styles.hint}>
             Aparecem os produtos cujo custo da entrada ficou diferente do custo da filial. A sugestão é o custo da entrada com a margem
             (preço = custo ÷ (1 − margem), ou custo × (1 + markup)): mudar a margem ou o markup recalcula o preço, e
-            mudar o preço recalcula a margem e o markup; o botão &quot;= hoje&quot; copia o preço da rede de hoje para o
-            preço novo. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; a Variação mostra
+            mudar o preço recalcula a margem e o markup; o botão &quot;Manter&quot; deixa no preço novo o preço
+            da rede de hoje. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; a Variação mostra
             quanto. A Promoção na entrada lista os descontos da tela Descontos que valiam para o produto na filial no dia
             do lançamento da nota. &quot;Respeita PMC&quot; ligado faz o preço acima do PMC ser recusado ao gravar. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
           </p>

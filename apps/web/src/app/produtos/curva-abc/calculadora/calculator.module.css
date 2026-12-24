@@ -52,7 +52,7 @@
 }
 
 .number {
-  text-align: right;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
@@ -93,7 +93,7 @@
   background: none;
   color: var(--link);
   font: inherit;
-  text-align: left;
+  text-align: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -113,7 +113,7 @@
 .days input {
   width: 4.25rem;
   min-width: 0;
-  text-align: right;
+  text-align: center;
 }
 
 .days td,
@@ -129,7 +129,7 @@
 .quantity input {
   width: 6.5rem;
   min-width: 0;
-  text-align: right;
+  text-align: center;
 }
 
 /* Mínimo, máximo, faceamento e financiamento do produto: a filial fica parada ao rolar para o lado. */
@@ -162,7 +162,7 @@
 
 .levels input[inputmode="numeric"] {
   width: 6.5rem;
-  text-align: right;
+  text-align: center;
 }
 
 .levels input[type="date"] {
