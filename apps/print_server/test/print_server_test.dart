@@ -21,10 +21,13 @@ class FakeSystem implements SystemBridge {
   List<String> installedPrinters() => installed;
 
   @override
-  Future<void> printRaw(String printer, Uint8List data, String documentName) async {
+  Future<QueueJob?> printRaw(String printer, Uint8List data, String documentName) async {
     if (failure != null) throw failure!;
     raw.add((printer, data.length));
+    return queued;
   }
+
+  QueueJob? queued;
 
   @override
   Future<void> printPdf(String printer, Uint8List pdf, String documentName) async {
@@ -41,6 +44,13 @@ class FakeSystem implements SystemBridge {
     if (!text.startsWith('protegido:')) throw StateError('DPAPI');
     return text.substring(10).split('').reversed.join();
   }
+}
+
+class _Stuck implements QueueJob {
+  @override
+  Future<QueueReading> read() async => const QueueReading(QueueState.waiting, QueueReason.paper);
+  @override
+  Future<bool> cancel() async => true;
 }
 
 /// O flutter_test troca a rede por uma falsa; o servidor aqui é de verdade, na própria máquina.
@@ -184,6 +194,25 @@ void main() {
       await tester.pump();
       expect(system.raw.single.$1, 'Bematech MP-4200 TH');
       expect(find.text('Teste enviado para Bematech MP-4200 TH.'), findsOneWidget);
+    });
+
+    testWidgets('cupom parado na fila aparece com o motivo', (tester) async {
+      await open(tester);
+      system.queued = _Stuck();
+      await state.print(
+        SharedPrinter(id: entry('Bematech MP-4200 TH').id, name: 'Térmica', kind: PrinterKind.thermal),
+        JobType.escpos,
+        Uint8List.fromList([1]),
+        'k9',
+      );
+      await tester.pump();
+      expect(find.text('Enviado à fila'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      for (var i = 0; i < 20; i += 1) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(find.text('Parado na fila: sem papel'), findsOneWidget);
+      state.dispose();
     });
 
     testWidgets('remove o PDV pareado depois de confirmar', (tester) async {

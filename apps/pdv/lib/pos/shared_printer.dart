@@ -118,7 +118,7 @@ class SharedPrintFallback implements Exception {
 
 /// Comprovante na térmica do servidor de impressão. Se o servidor não imprimir, o comprovante vai
 /// para o PDF e o caixa avisa ([SharedPrintFallback]); a venda nunca para por causa disso.
-class SharedReceiptPrinter implements ReceiptPrinter {
+class SharedReceiptPrinter implements QueuedReceiptPrinter {
   SharedReceiptPrinter({
     required this.settings,
     required this.secrets,
@@ -135,12 +135,15 @@ class SharedReceiptPrinter implements ReceiptPrinter {
   String get description => '${settings.thermalName ?? 'Térmica'} (servidor ${settings.server})';
 
   @override
-  Future<void> print(String saleCode, List<ReceiptLine> lines) async {
+  Future<void> print(String saleCode, List<ReceiptLine> lines) => printQueued(saleCode, lines);
+
+  @override
+  Future<QueueJob?> printQueued(String saleCode, List<ReceiptLine> lines) async {
     try {
       final secret = await secrets.read(printShareSecretKey);
       if (secret == null) throw const PrintShareException(PrintShareError.unauthorized);
       final client = connect(settings.host, settings.port, PrintKey(id: settings.keyId, secret: secret));
-      await client.printEscPos(settings.thermalId!, await escPosWithImages(lines));
+      return await client.printEscPos(settings.thermalId!, await escPosWithImages(lines));
     } on PrintShareException catch (error) {
       await fallback.print(saleCode, lines);
       // Para o operador só importa: PDV ou impressora não aceitos (parear de novo) ou o resto (PDF).

@@ -113,6 +113,44 @@ class FakePrinter implements ReceiptPrinter {
   }
 }
 
+/// Impressora com fila: cada comprovante fica parado sem papel até o teste mudar a leitura.
+class QueuePrinter implements QueuedReceiptPrinter {
+  final jobs = <QueuedPiece>[];
+  final events = <String>[];
+
+  @override
+  String get description => 'fila';
+
+  @override
+  Future<void> print(String saleCode, List<ReceiptLine> lines) => printQueued(saleCode, lines);
+
+  @override
+  Future<QueueJob?> printQueued(String saleCode, List<ReceiptLine> lines) async {
+    events.add('imprime $saleCode');
+    final job = QueuedPiece(this, saleCode);
+    jobs.add(job);
+    return job;
+  }
+}
+
+class QueuedPiece implements QueueJob {
+  QueuedPiece(this.printer, this.name);
+
+  final QueuePrinter printer;
+  final String name;
+  QueueReading reading = const QueueReading(QueueState.waiting, QueueReason.paper);
+  bool cancelable = true;
+
+  @override
+  Future<QueueReading> read() async => reading;
+
+  @override
+  Future<bool> cancel() async {
+    printer.events.add('tira $name');
+    return cancelable;
+  }
+}
+
 void main() {
   setUpAll(() async {
     fastHash = await hashFor('2468');
@@ -604,6 +642,90 @@ void main() {
       await tester.pump();
       expect(findText('O servidor de impressão da loja não imprimiu o comprovante.'), findsOneWidget);
       expect(database.debugSelect('SELECT count(*) AS n FROM sale').first['n'], 1);
+    });
+
+    group('comprovante na fila da impressora', () {
+      late QueuePrinter queue;
+
+      Future<void> sell(WidgetTester tester) async {
+        queue = QueuePrinter();
+        controller.printer = () => queue;
+        await tester.runAsync(() => controller.login('3', '2468'));
+        controller.openShift(0);
+        await pump(tester);
+        controller.scan('7890000000017');
+        controller.startPayment();
+        controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: 1290));
+        // Fora do runAsync: o acompanhamento usa o relógio do teste.
+        await controller.finish();
+        await tester.pump();
+      }
+
+      Future<void> wait(WidgetTester tester, int seconds) async {
+        for (var i = 0; i < seconds * 2; i += 1) {
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+      }
+
+      final alert = find.byKey(const Key('print-alert'));
+
+      testWidgets('saiu da fila: nenhum aviso', (tester) async {
+        await sell(tester);
+        expect(queue.jobs.single.name, '1-000008');
+        queue.jobs.single.reading = const QueueReading(QueueState.left);
+        await wait(tester, 15);
+        expect(alert, findsNothing);
+      });
+
+      testWidgets('parado: a venda termina na hora e a faixa vem em 10 segundos; a impressora volta e ela some', (tester) async {
+        await sell(tester);
+        expect(database.debugSelect('SELECT count(*) AS n FROM sale').first['n'], 1);
+        expect(controller.busy, isFalse);
+        await wait(tester, 8);
+        expect(alert, findsNothing);
+        await wait(tester, 4);
+        expect(alert, findsOneWidget);
+        expect(findText('O comprovante está parado na fila da impressora. Motivo: sem papel.'), findsOneWidget);
+        queue.jobs.single.reading = const QueueReading(QueueState.left);
+        await wait(tester, 4);
+        expect(alert, findsNothing);
+      });
+
+      testWidgets('Reimprimir tira o parado da fila antes de mandar outro', (tester) async {
+        await sell(tester);
+        await wait(tester, 12);
+        await tester.tap(find.byKey(const Key('print-alert-retry')));
+        await tester.pump();
+        expect(queue.events, ['imprime 1-000008', 'tira 1-000008', 'imprime 1-000008']);
+        expect(alert, findsNothing);
+        queue.jobs.last.reading = const QueueReading(QueueState.left);
+        await wait(tester, 4);
+        expect(alert, findsNothing);
+      });
+
+      testWidgets('não deu para tirar da fila: não reimprime e explica', (tester) async {
+        await sell(tester);
+        await wait(tester, 12);
+        queue.jobs.single.cancelable = false;
+        await tester.tap(find.byKey(const Key('print-alert-retry')));
+        await tester.pump();
+        expect(queue.jobs, hasLength(1));
+        expect(findText('O comprovante parado não pôde ser tirado da fila. Motivo: sem papel.'), findsOneWidget);
+        // Saiu enquanto isso: a faixa some sem outro cupom.
+        queue.jobs.single.reading = const QueueReading(QueueState.left);
+        await wait(tester, 4);
+        expect(alert, findsNothing);
+        expect(queue.jobs, hasLength(1));
+      });
+
+      testWidgets('Já saiu fecha a faixa e não mexe na fila', (tester) async {
+        await sell(tester);
+        await wait(tester, 12);
+        await tester.tap(find.byKey(const Key('print-alert-done')));
+        await wait(tester, 6);
+        expect(alert, findsNothing);
+        expect(queue.events, ['imprime 1-000008']);
+      });
     });
 
     testWidgets('PIN errado mostra a mensagem e não entra', (tester) async {

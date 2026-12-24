@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'protocol.dart';
+import 'queue.dart';
 
 /// Por que a conversa com o Suri Impressão falhou. O PDV transforma em mensagem com código.
 enum PrintShareError {
@@ -86,14 +87,18 @@ class PrintShareClient {
     return [for (final item in data['printers'] as List) SharedPrinter.fromJson((item as Map).cast<String, dynamic>())];
   }
 
-  Future<void> printEscPos(String printerId, Uint8List data) => _print(printerId, JobType.escpos, data);
+  /// Devolve o trabalho para acompanhar na fila; null quando o Suri Impressão é de versão antiga.
+  Future<QueueJob?> printEscPos(String printerId, Uint8List data) async {
+    final token = (await _print(printerId, JobType.escpos, data))['job'];
+    return token is String ? _RemoteJob(this, token) : null;
+  }
 
   Future<void> printPdf(String printerId, Uint8List data) => _print(printerId, JobType.pdf, data);
 
-  Future<void> _print(String printerId, JobType type, Uint8List data) async {
+  Future<Map<String, dynamic>> _print(String printerId, JobType type, Uint8List data) async {
     if (data.length > maxJobBytes) throw const PrintShareException(PrintShareError.tooLarge);
     final query = Uri(queryParameters: {'printer': printerId, 'type': type.name}).query;
-    await _send('POST', '/v1/print?$query', bytes: data, signed: true);
+    return _send('POST', '/v1/print?$query', bytes: data, signed: true);
   }
 
   Future<Map<String, dynamic>> _send(String method, String target, {Map<String, Object?>? json, Uint8List? bytes, bool signed = false}) async {
@@ -139,6 +144,36 @@ class PrintShareClient {
       throw const PrintShareException(PrintShareError.offline);
     } finally {
       client.close(force: true);
+    }
+  }
+}
+
+/// Trabalho na fila do Suri Impressão. Falha de rede não é erro do comprovante, que já foi aceito: só
+/// fica sem confirmação.
+class _RemoteJob implements QueueJob {
+  const _RemoteJob(this._client, this._token);
+
+  final PrintShareClient _client;
+  final String _token;
+
+  String get _query => Uri(queryParameters: {'job': _token}).query;
+
+  @override
+  Future<QueueReading> read() async {
+    try {
+      final data = await _client._send('GET', '/v1/job?$_query', signed: true);
+      return QueueReading(QueueState.parse(data['state']), QueueReason.parse(data['reason']));
+    } on PrintShareException {
+      return const QueueReading(QueueState.unknown);
+    }
+  }
+
+  @override
+  Future<bool> cancel() async {
+    try {
+      return (await _client._send('POST', '/v1/job/cancel?$_query', signed: true))['canceled'] == true;
+    } on PrintShareException {
+      return false;
     }
   }
 }

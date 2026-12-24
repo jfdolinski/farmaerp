@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:print_share/print_share.dart';
+import 'package:print_share/windows.dart';
 import 'package:win32/win32.dart';
 
 /// Tudo o que o app pede ao Windows. Separado para os testes trocarem por uma versão falsa.
@@ -12,8 +13,8 @@ abstract class SystemBridge {
   /// Impressoras instaladas (fila de impressão do Windows).
   List<String> installedPrinters();
 
-  /// Comandos da bobina direto na fila da impressora (tipo RAW).
-  Future<void> printRaw(String printer, Uint8List data, String documentName);
+  /// Comandos da bobina direto na fila da impressora (tipo RAW). Devolve o trabalho para acompanhar.
+  Future<QueueJob?> printRaw(String printer, Uint8List data, String documentName);
 
   /// PDF na impressora escolhida, pelo programa de PDF do Windows.
   Future<void> printPdf(String printer, Uint8List pdf, String documentName);
@@ -57,8 +58,8 @@ class WindowsSystem implements SystemBridge {
   }
 
   @override
-  Future<void> printRaw(String printer, Uint8List data, String documentName) async {
-    using((arena) {
+  Future<QueueJob?> printRaw(String printer, Uint8List data, String documentName) async {
+    final id = using((arena) {
       final handlePointer = arena<Pointer>();
       if (!OpenPrinter(printer.toPcwstr(allocator: arena), handlePointer, null).value) {
         throw const PrintFailure('Impressora não encontrada no Windows.');
@@ -70,7 +71,8 @@ class WindowsSystem implements SystemBridge {
           ..pDocName = PWSTR(documentName.toNativeUtf16(allocator: arena))
           ..pOutputFile = PWSTR(nullptr)
           ..pDatatype = PWSTR('RAW'.toNativeUtf16(allocator: arena));
-        if (StartDocPrinter(handle, 1, info) == 0) throw const PrintFailure('A fila da impressora não aceitou o trabalho.');
+        final job = StartDocPrinter(handle, 1, info);
+        if (job == 0) throw const PrintFailure('A fila da impressora não aceitou o trabalho.');
         try {
           if (!StartPagePrinter(handle)) throw const PrintFailure('A fila da impressora não aceitou o trabalho.');
           final bytes = arena<Uint8>(data.length);
@@ -80,6 +82,7 @@ class WindowsSystem implements SystemBridge {
             throw const PrintFailure('A impressora não recebeu o trabalho inteiro.');
           }
           EndPagePrinter(handle);
+          return job;
         } finally {
           EndDocPrinter(handle);
         }
@@ -87,6 +90,7 @@ class WindowsSystem implements SystemBridge {
         ClosePrinter(handle);
       }
     });
+    return WindowsQueueJob(printer, id);
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:print_share/print_share.dart' show QueueJob;
 import 'package:xml/xml.dart';
 
 import '../local/local_database.dart' show LocalNfce;
@@ -821,6 +822,13 @@ abstract class ReceiptPrinter {
   String get description;
 
   Future<void> print(String saleCode, List<ReceiptLine> lines);
+}
+
+/// Impressora que devolve o trabalho mandado, para o caixa acompanhar se ele saiu da fila (a térmica
+/// deste computador e a do Suri Impressão). O PDF não tem fila.
+abstract interface class QueuedReceiptPrinter implements ReceiptPrinter {
+  /// Como o [print], e volta assim que a fila aceita. Null: não dá para acompanhar.
+  Future<QueueJob?> printQueued(String saleCode, List<ReceiptLine> lines);
 }
 
 // Página de código 860 (português) das impressoras térmicas: acentos que a bobina sabe desenhar.

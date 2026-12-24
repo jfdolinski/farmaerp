@@ -30,14 +30,89 @@ class FakeHost implements PrintShareHost {
     names[key.id] = terminalName;
   }
 
+  QueueJob? queued;
+
   @override
-  Future<void> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async {
+  Future<QueueJob?> print(SharedPrinter printer, JobType type, Uint8List data, String keyId) async {
     if (failure != null) throw failure!;
     jobs.add((printer.id, type, data, keyId));
+    return queued;
+  }
+}
+
+class FakeJob implements QueueJob {
+  QueueReading reading = const QueueReading(QueueState.waiting);
+  bool cancelable = true;
+  int canceled = 0;
+
+  @override
+  Future<QueueReading> read() async => reading;
+
+  @override
+  Future<bool> cancel() async {
+    canceled += 1;
+    return cancelable;
   }
 }
 
 void main() {
+  group('fila do Windows', () {
+    test('situações do trabalho e da impressora', () {
+      expect(windowsReading(job: null), const QueueReading(QueueState.left));
+      expect(windowsReading(job: 0x80), const QueueReading(QueueState.left));
+      expect(windowsReading(job: 0x1000 | 0x2000), const QueueReading(QueueState.left));
+      expect(windowsReading(job: 0x4), const QueueReading(QueueState.removed));
+      expect(windowsReading(job: 0x10), const QueueReading(QueueState.waiting));
+      expect(windowsReading(job: 0x40 | 0x2), const QueueReading(QueueState.waiting, QueueReason.paper));
+      expect(windowsReading(job: 0, printer: 0x10), const QueueReading(QueueState.waiting, QueueReason.paper));
+      expect(windowsReading(job: 0, printer: 0x400000), const QueueReading(QueueState.waiting, QueueReason.door));
+      expect(windowsReading(job: 0, attributes: 0x400), const QueueReading(QueueState.waiting, QueueReason.offline));
+      expect(windowsReading(job: 0, printer: 0x1), const QueueReading(QueueState.waiting, QueueReason.paused));
+      expect(windowsReading(job: 0x2), const QueueReading(QueueState.waiting, QueueReason.attention));
+    });
+
+    Future<(FakeJob, List<(QueueOutcome, QueueReason?)>, QueueWatch)> watch(QueueReading first) async {
+      final job = FakeJob()..reading = first;
+      final seen = <(QueueOutcome, QueueReason?)>[];
+      final watch = QueueWatch(
+        job,
+        onChange: (outcome, reason) => seen.add((outcome, reason)),
+        step: const Duration(milliseconds: 10),
+        limit: const Duration(milliseconds: 50),
+        slowStep: const Duration(milliseconds: 10),
+      );
+      addTearDown(watch.close);
+      return (job, seen, watch);
+    }
+
+    Future<void> pause() => Future<void>.delayed(const Duration(milliseconds: 300));
+
+    test('saiu da fila: avisa uma vez', () async {
+      final (_, seen, _) = await watch(const QueueReading(QueueState.left));
+      await pause();
+      expect(seen, [(QueueOutcome.left, null)]);
+    });
+
+    test('parado: avisa com o motivo, muda o motivo e some quando a impressora volta', () async {
+      final (job, seen, _) = await watch(const QueueReading(QueueState.waiting, QueueReason.paper));
+      await pause();
+      job.reading = const QueueReading(QueueState.waiting, QueueReason.door);
+      await pause();
+      job.reading = const QueueReading(QueueState.left);
+      await pause();
+      expect(seen, [(QueueOutcome.stuck, QueueReason.paper), (QueueOutcome.stuck, QueueReason.door), (QueueOutcome.left, null)]);
+    });
+
+    test('sem resposta: termina sem confirmação; fechado não avisa mais', () async {
+      final (_, seen, _) = await watch(const QueueReading(QueueState.unknown));
+      final (_, closed, second) = await watch(const QueueReading(QueueState.waiting));
+      second.close();
+      await pause();
+      expect(seen, [(QueueOutcome.unconfirmed, null)]);
+      expect(closed, isEmpty);
+    });
+  });
+
   late FakeHost host;
   late PrintShareServer server;
   var now = DateTime.utc(2026, 12, 16, 10);
@@ -106,6 +181,32 @@ void main() {
       error = e;
     }
     expect(error, isA<PrintShareException>().having((e) => e.error, 'error', PrintShareError.printFailed).having((e) => e.detail, 'detail', 'Sem papel'));
+  });
+
+  test('acompanha e tira da fila só o trabalho do próprio PDV; servidor fora não vira falha', () async {
+    final pdv = client();
+    await pdv.pair('123456', 'Caixa 2');
+    expect(await pdv.printEscPos('termica', Uint8List.fromList([1])), isNull);
+    final queued = FakeJob()..reading = const QueueReading(QueueState.waiting, QueueReason.paper);
+    host.queued = queued;
+    final job = (await pdv.printEscPos('termica', Uint8List.fromList([1, 2])))!;
+    expect(await job.read(), const QueueReading(QueueState.waiting, QueueReason.paper));
+    expect(await job.cancel(), isTrue);
+    expect(queued.canceled, 1);
+    queued.cancelable = false;
+    now = now.add(const Duration(seconds: 1));
+    expect(await job.cancel(), isFalse);
+
+    // Outro PDV pareado, com o endereço do trabalho do primeiro: não acha.
+    final other = client();
+    await other.pair('123456', 'Caixa 3');
+    pdv.key = other.key;
+    expect((await job.read()).state, QueueState.unknown);
+    expect(await job.cancel(), isFalse);
+    expect(queued.canceled, 2);
+
+    await server.stop();
+    expect((await job.read()).state, QueueState.unknown);
   });
 
   test('PDV removido no Suri Impressão deixa de imprimir; relógio muito diferente também', () async {
