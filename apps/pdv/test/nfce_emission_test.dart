@@ -675,7 +675,7 @@ void main() {
               'truncated': false,
               'rows': [
                 {
-                  'kind': 'sale', 'id': saleId, 'type': 'nfce', 'code': code, 'at': '2026-11-26T18:00:00Z', 'status': 'authorized',
+                  'kind': 'sale', 'id': saleId, 'type': 'nfce', 'code': code, 'at': '2026-11-26T18:00:00Z', 'status': 'authorized', 'print_outcome': 'stuck',
                   'total': 12.9, 'mine': true, 'terminal': 'Caixa 1', 'customer_name': null, 'seller_name': 'Operador Centro',
                   'operator_name': 'Operador Centro', 'payments': ['cash'], 'series': 1, 'number': 42, 'simulated': false,
                 },
@@ -714,6 +714,8 @@ void main() {
         'to': DateTime(2026, 11, 26, 15, 11).toUtc().toIso8601String(),
       });
       expect(find.byKey(Key('sales-row-$saleId')), findsOneWidget);
+      // Comprovante parado: o alerta antes do código.
+      expect(find.byKey(Key('sales-print-$saleId')), findsOneWidget);
       expect(find.text('CAIXA 2'), findsOneWidget);
       expect(find.byKey(const Key('sales-detail')), findsNothing);
       // Os filtros na mesma letra da grade de vendas embaixo.

@@ -14,6 +14,7 @@ import { SaleAuditSection, type AuditEvent } from "./audit";
 import { SaleDeliverySection, type SaleDeliveryInfo } from "./delivery";
 import { NfceResendSection, type NfceResendInfo } from "./nfce-resend";
 import { SaleEmailSection, type SaleEmailInfo } from "./email";
+import { SalePrintsSection, type SalePrint } from "./prints";
 
 export const metadata: Metadata = { title: "Venda · Suri" };
 
@@ -72,6 +73,8 @@ interface SaleDetail {
     emitted_at: string;
     authorized_at: string | null;
   } | null;
+  /** Impressão dos comprovantes, do mais novo para o mais antigo. */
+  prints?: SalePrint[];
   /** Envio da compra ao cliente por e-mail (null quando a pessoa não vê). */
   email: SaleEmailInfo | null;
   /** Entrega pedida no caixa (null: venda sem entrega). */
@@ -278,6 +281,8 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
               </p>
             )}
           </section>
+
+          <SalePrintsSection prints={sale.prints ?? []} />
 
           {sale.delivery && <SaleDeliverySection delivery={sale.delivery} />}
 

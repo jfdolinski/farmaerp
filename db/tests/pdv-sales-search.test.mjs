@@ -454,3 +454,72 @@ describe('consulta de vendas: todas as lojas, reimpressão e cupom de conferênc
     await expect(coupon(uuidV7())).rejects.toSatisfy(hasCode('FA006'));
   });
 });
+
+describe('registro da impressão dos comprovantes', () => {
+  const printed = (saleId, fields = {}) => ({
+    id: uuidV7(), sale_id: saleId, user_id: operator.id, piece: 'receipt', reprint: false, outcome: 'left', reason: null,
+    printer: 'Térmica do balcão', printed_at: new Date(clockMs).toISOString(), ...fields,
+  });
+  const outcomeOf = async (id) => (await asUser(a.admin, 'SELECT id, print_outcome FROM app.list_sales($1)', [a.branch1.id])).find((r) => r.id === id).print_outcome;
+  const unconfirmed = async () =>
+    (await asUser(a.admin, "SELECT id FROM app.list_sales($1, NULL, NULL, NULL, NULL, 'unconfirmed')", [a.branch1.id])).map((r) => r.id);
+
+  it('vale o último registro de cada comprovante; o problema aparece na lista, no filtro e no caixa', async () => {
+    const sale = await newSale();
+    expect(await outcomeOf(sale.id)).toBeNull();
+    expect(await unconfirmed()).not.toContain(sale.id);
+
+    await push(a.terminal1, 'sale_print', printed(sale.id, { outcome: 'stuck', reason: 'paper' }));
+    expect(await outcomeOf(sale.id)).toBe('stuck');
+    expect(await unconfirmed()).toContain(sale.id);
+    const row = (await search(day())).rows.find((r) => r.id === sale.id);
+    expect(row.print_outcome).toBe('stuck');
+
+    // Reimpresso e saiu: deixa de ser problema. O cupom de conferência que falhou volta a ser.
+    await push(a.terminal1, 'sale_print', printed(sale.id, { reprint: true }));
+    expect(await outcomeOf(sale.id)).toBe('left');
+    expect(await unconfirmed()).not.toContain(sale.id);
+    await push(a.terminal1, 'sale_print', printed(sale.id, { piece: 'check', outcome: 'failed' }));
+    expect(await outcomeOf(sale.id)).toBe('failed');
+
+    const [{ p }] = await asUser(a.admin, 'SELECT app.sale_prints($1) AS p', [sale.id]);
+    expect(p.map((r) => [r.piece, r.outcome, r.problem, r.reprint, r.reason])).toEqual([
+      ['check', 'failed', true, false, null],
+      ['receipt', 'left', false, true, null],
+      ['receipt', 'stuck', true, false, 'paper'],
+    ]);
+    expect(p[0]).toMatchObject({ printer: 'Térmica do balcão', by: operator.name });
+  });
+
+  it('reimpressão em outra loja fica com o terminal de lá e aparece na venda; o mesmo registro não repete', async () => {
+    const sale = await newSale();
+    const event = printed(sale.id, { reprint: true });
+    await push(a.terminal2, 'sale_print', event);
+    await push(a.terminal2, 'sale_print', event);
+    const { rows } = await ownerPool.query('SELECT branch_id, terminal_id FROM sale_print WHERE sale_id = $1', [sale.id]);
+    expect(rows).toEqual([{ branch_id: a.terminal2.branch_id, terminal_id: a.terminal2.id }]);
+    const [{ p }] = await asUser(a.admin, 'SELECT app.sale_prints($1) AS p', [sale.id]);
+    expect(p).toHaveLength(1);
+  });
+
+  it('formato errado é conflito; venda que não está na central é ignorada; o registro não muda', async () => {
+    const sale = await newSale();
+    const send = async (payload) => {
+      sequence += 1;
+      const [{ r }] = await asTerminal(a.terminal1, 'SELECT app.pdv_push($1::jsonb) AS r', [JSON.stringify([
+        { id: uuidV7(), sequence: Date.now() * 10 + sequence, kind: 'sale_print', payload },
+      ])]);
+      return r.results[0];
+    };
+    for (const bad of [{ outcome: 'impresso' }, { piece: 'outro' }, { reason: 'sei la' }, { printer: '' }, { reprint: 'sim' }, { printed_at: 'ontem' }]) {
+      expect((await send(printed(sale.id, bad))).status, JSON.stringify(bad)).toBe('conflict');
+    }
+    const lost = printed(uuidV7());
+    expect((await send(lost)).status).toBe('applied');
+    expect((await ownerPool.query('SELECT 1 FROM sale_print WHERE id = $1', [lost.id])).rows).toHaveLength(0);
+
+    const event = printed(sale.id);
+    await push(a.terminal1, 'sale_print', event);
+    await expect(ownerPool.query("UPDATE sale_print SET outcome = 'failed' WHERE id = $1", [event.id])).rejects.toThrow();
+  });
+});

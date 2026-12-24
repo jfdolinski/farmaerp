@@ -8,7 +8,7 @@ import { DataTable, type DataTableColumn } from "../shell/data-table";
 import { dateColumn, numberColumn, textColumn } from "../shell/data-table-columns";
 import { limitSelection } from "../shell/selection-limit";
 import styles from "../terminais/page.module.css";
-import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, SITUATION_LABELS } from "./labels";
+import { brl, dateTimeText, FISCAL_LABELS, PAYMENT_LABELS, PRINT_LABELS, PRINT_PROBLEMS, SITUATION_LABELS } from "./labels";
 import { requestResendMany } from "./resend-actions";
 import { resendSummary, type SaleResendResult, STORE_LIMIT } from "./resend-logic";
 
@@ -31,11 +31,14 @@ export interface SaleRow {
   can_resend: boolean;
   /** Já há um pedido esperando o caixa. */
   resend_requested: boolean;
+  /** Última situação da impressão dos comprovantes (null: nada registrado). */
+  print_outcome: string | null;
 }
 
 const situationText = (row: SaleRow) => (row.situation === "normal" ? "Normal" : (SITUATION_LABELS[row.situation] ?? row.situation));
 const fiscalText = (row: SaleRow) =>
   `${FISCAL_LABELS[row.fiscal_status] ?? row.fiscal_status}${row.resend_requested ? " · reenvio pedido ao caixa" : ""}`;
+const printText = (row: SaleRow) => (row.print_outcome ? (PRINT_LABELS[row.print_outcome] ?? row.print_outcome) : "");
 const alertText = (row: SaleRow) => (row.alert_count === 0 ? "" : row.alert_count === 1 ? "1 alerta" : `${row.alert_count} alertas`);
 
 const COLUMNS: DataTableColumn<SaleRow>[] = [
@@ -53,6 +56,11 @@ const COLUMNS: DataTableColumn<SaleRow>[] = [
     render: (row) => (row.situation === "normal" ? "Normal" : <span className={styles.warning}>{situationText(row)}</span>),
   },
   textColumn("fiscal", "Nota fiscal", fiscalText),
+  {
+    ...textColumn<SaleRow>("print", "Cupom", printText),
+    render: (row) =>
+      row.print_outcome && PRINT_PROBLEMS.has(row.print_outcome) ? <span className={styles.warning}>{printText(row)}</span> : printText(row),
+  },
   {
     id: "alerts",
     label: "Alertas",

@@ -44,9 +44,16 @@ class FakeJob implements QueueJob {
   QueueReading reading = const QueueReading(QueueState.waiting);
   bool cancelable = true;
   int canceled = 0;
+  int reads = 0;
+
+  /// Leituras (a partir da 1ª) que ficam sem resposta.
+  Set<int> unknownReads = {};
 
   @override
-  Future<QueueReading> read() async => reading;
+  Future<QueueReading> read() async {
+    reads += 1;
+    return unknownReads.contains(reads) ? const QueueReading(QueueState.unknown) : reading;
+  }
 
   @override
   Future<bool> cancel() async {
@@ -101,6 +108,13 @@ void main() {
       job.reading = const QueueReading(QueueState.left);
       await pause();
       expect(seen, [(QueueOutcome.stuck, QueueReason.paper), (QueueOutcome.stuck, QueueReason.door), (QueueOutcome.left, null)]);
+    });
+
+    test('uma consulta sem resposta no limite não esconde o trabalho parado', () async {
+      final (job, seen, _) = await watch(const QueueReading(QueueState.waiting));
+      job.unknownReads = {4, 5, 6};
+      await pause();
+      expect(seen, [(QueueOutcome.stuck, null)]);
     });
 
     test('sem resposta: termina sem confirmação; fechado não avisa mais', () async {

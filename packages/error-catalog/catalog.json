@@ -392,6 +392,7 @@
       "fiscal_event_id_uuid_v7_check",
       "fiscal_number_void_id_uuid_v7_check",
       "pdv_cart_discard_id_uuid_v7_check",
+      "sale_print_id_uuid_v7_check",
       "import_pending_issuer_id_uuid_v7_check",
       "import_waiting_note_id_uuid_v7_check",
       "abc_curve_setting_id_uuid_v7_check",
@@ -2801,6 +2802,10 @@
       "pdv_cart_discard_total_check",
       "pdv_cart_discard_alert_check",
       "pdv_cart_discard_self_check",
+      "sale_print_piece_check",
+      "sale_print_outcome_check",
+      "sale_print_reason_check",
+      "sale_print_printer_check",
       "sale_item_pbm_discount_check"
     ]
   },
