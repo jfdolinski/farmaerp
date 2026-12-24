@@ -255,4 +255,34 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     const [{ panel }] = await asUser(a.admin, "SELECT app.dashboard_goal_indicators('2025-02-01', '{}'::jsonb) AS panel");
     expect(panel.rows.filter((r) => r.seller_id && r.indicators.sales.achieved === 60)).toHaveLength(100);
   }, 120_000);
+
+  it('exportação de XML: 30 mil notas de um mês, página a página', async () => {
+    const own = async (sql, params) => (await ownerPool.query(sql, params)).rows;
+    const [{ id: importId }] = await own(
+      "INSERT INTO document_import (economic_group_id, file_name, size_bytes, created_by) VALUES ($1, 'VOLUME.ZIP', 1000, $2) RETURNING id", [a.group.id, a.admin.id]);
+    // Outubro de 2024 tem as notas do mês; em volta dele, mais 30 mil de outros meses, que não entram.
+    await own(
+      `INSERT INTO imported_sale (economic_group_id, branch_id, import_id, access_key, model, series, number, emitted_at, subtotal, discount_total, total, change_amount, xml)
+       SELECT $1, $2, $3, '3524101234567800019965001' || lpad(n::text, 9, '0') || '1' || lpad(n::text, 9, '0'), '65', 1, n,
+              CASE WHEN n <= 30000 THEN timestamptz '2024-10-01T12:00:00Z' + (n % 31) * interval '1 day' ELSE timestamptz '2024-01-01T12:00:00Z' + (n % 270) * interval '1 day' END,
+              10, 0, 10, 0, '<nfeProc>' || repeat('<det>ITEM</det>', 20) || n || '</nfeProc>'
+         FROM generate_series(1, 60000) n`, [a.group.id, a.branch1.id, importId]);
+    const [{ id }] = await asUser(a.admin, "SELECT app.xml_export_request($1, $2, '2024-10-01', '2024-10-31', ARRAY['imported']) AS id", [a.company.id, a.branch1.id]);
+    let job = null;
+    for (let i = 0; i < 50 && job?.id !== id; i += 1) [{ job }] = await asWorker('xml_export', 'SELECT app.xml_export_claim() AS job');
+    expect(job.id).toBe(id);
+    let total = 0;
+    let after = null;
+    for (;;) {
+      // Cada página dentro do limite de tempo, do começo ao fim.
+      const [{ page }] = await asWorker('xml_export', 'SELECT app.xml_export_page($1, $2, $3, 500) AS page', [id, 'imported_sale', after]);
+      total += page.length;
+      if (page.length < 500) break;
+      after = page.at(-1).id;
+    }
+    expect(total).toBe(30000);
+    await asWorker('xml_export', 'SELECT app.xml_export_finish($1, $2, 1, 1)', [id, total]);
+    const [{ list }] = await asUser(a.admin, 'SELECT app.xml_export_list() AS list');
+    expect(list.exports[0]).toMatchObject({ id, status: 'done', documents: 30000 });
+  }, 180_000);
 });

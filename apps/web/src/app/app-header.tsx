@@ -140,6 +140,7 @@ function menu(user: CurrentUser): NavGroup[] {
       links: [
         any("fiscal.view", "fiscal.manage", "fiscal.certificate") && { href: "/fiscal", label: "Fiscal" },
         sales && { href: "/notas-fiscais", label: "Notas fiscais" },
+        can(user, "fiscal.xml_export") && { href: "/exportar-xml", label: "Exportar XML" },
         can(user, "sngpc.manage") && { href: "/sngpc", label: "SNGPC" },
         rules && { href: "/regras", label: "Regras" },
       ],
