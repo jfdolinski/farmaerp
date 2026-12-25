@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./shell.module.css";
+import { useScreenUsage } from "./usage";
 
 export interface TabItem {
   id: string;
@@ -18,6 +19,7 @@ export interface TabItem {
  * aba; o indicador desliza até a aba clicada antes mesmo da tela chegar.
  */
 export function TabBar({ items, active, hrefs }: { items: TabItem[]; active: string; hrefs: string[] }) {
+  useScreenUsage(active);
   const bar = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<{ from: string; to: string } | null>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);

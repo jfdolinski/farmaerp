@@ -7,6 +7,7 @@ import styles from "./shell.module.css";
 import { SuriIcon } from "../brand/suri-mark";
 import { saveFavoriteScreen } from "./favorite-actions";
 import { searchScreens } from "./menu-search";
+import { useScreenUsage } from "./usage";
 
 /** Grupo das telas marcadas com a estrela, no alto do menu. */
 const FAVORITES = "Favoritos";
@@ -73,6 +74,7 @@ export function Sidebar({
   favorites?: string[];
 }) {
   const pathname = usePathname();
+  useScreenUsage();
   const current = groups.find((group) => group.links.some((link) => isActive(pathname, link.href)))?.label;
   const [choices, setChoices] = useState<Record<string, boolean>>(() => ({ ...remembered.groups }));
   const [shownPath, setShownPath] = useState<string | null>(null);

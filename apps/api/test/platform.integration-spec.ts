@@ -147,6 +147,8 @@ describe('plataforma contra o banco real', () => {
     const acting = (await call('get', '/auth/me', admin).expect(200)).body as Json;
     expect(acting).toMatchObject({ platformAdmin: false, viewing: { canChange: true } });
     await call('post', '/admin/users', admin).send({ name: 'BALCONISTA' }).expect(201);
+    // As telas que a plataforma abre dentro do cliente não contam como uso dele.
+    await call('post', '/screen-usage', admin).send({ screen: '/vendas' }).expect(204);
     // O usuário da plataforma não aparece na lista do cliente.
     expect(((await call('get', '/admin/users', admin).expect(200)).body as Json[]).map((u) => u.name).sort()).toEqual(['BALCONISTA', 'DONO']);
     const blocked = async (path: string) => (await call('post', path, admin).send({}).expect(403)).body.code as string;
@@ -163,6 +165,9 @@ describe('plataforma contra o banco real', () => {
       .toEqual({ results: [{ sale_id: outside, sale_code: null, error_code: 'FA006' }] });
     expect((await call('post', `/admin/users/${created.adminId}/temporary-password`, admin).expect(403)).body).toMatchObject({ code: 'FA528' });
     await call('post', '/platform/access/leave', admin).expect(200);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const usage = (await call('get', `/platform/screen-usage?from=${today}&to=${today}`, admin).expect(200)).body as Json;
+    expect((usage.clients as Json[]).find((c) => c.group_id === created.groupId)).toMatchObject({ opened: 0, people: 0 });
 
     // Senha temporária nova do administrador do cliente.
     await call('post', `/platform/access/${created.groupId}/password`, sessions.get(MANAGER)!).expect(403);
