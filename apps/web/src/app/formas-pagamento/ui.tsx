@@ -132,7 +132,7 @@ export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow
           )}
           Faz parte do fechamento do caixa
         </label>
-        <small className={styles.hint}>
+        <small className={styles.hint} style={{ display: "block", textAlign: "left" }}>
           {kind === "cash"
             ? "O dinheiro faz parte sempre, por causa do fundo de troco, das sangrias e dos suprimentos."
             : "Desmarcada, a forma não aparece no fechamento do PDV nem no Fechamento de caixa. Vale para os caixas ainda abertos; os já fechados não mudam. As vendas continuam em Vendas."}
