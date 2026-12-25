@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { counts, repeated, screenPattern, tabCode } from "../../shell/usage-logic.ts";
 import { changeText, everyDay, screenRows } from "./labels.ts";
-import { WEB_SCREENS } from "./screens.ts";
+import { DISPLAY_SCREENS, PDV_SCREENS, SCREENS, STAFF_SCREENS, WEB_SCREENS } from "./screens.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 // Sem sessão, de passagem (só redireciona) ou da própria plataforma: não contam.
@@ -35,6 +35,27 @@ test("os códigos passam na regra do banco (nada de número nem identificador)",
   }
 });
 
+test("toda janela do PDV com nome está no catálogo, e nenhuma sobra", () => {
+  const lib = fileURLToPath(new URL("../../../../../pdv/lib", import.meta.url));
+  const names = new Set();
+  for (const file of readdirSync(lib, { recursive: true }).filter((name) => name.endsWith(".dart"))) {
+    const code = readFileSync(join(lib, file), "utf8");
+    for (const [, text] of code.matchAll(/RouteSettings\(name: ([^)]+)\)/g)) for (const [, name] of text.matchAll(/'([^']+)'/g)) names.add(name);
+  }
+  const usage = readFileSync(join(lib, "core", "screen_usage.dart"), "utf8");
+  // As telas de fundo e as etapas do tablet são escritas em screen_usage.dart.
+  const base = ["entrada", "abertura-caixa", "caixa", "orcamento", "autoatendimento", "pagamento"];
+  for (const name of [...base, ...Object.keys(DISPLAY_SCREENS)]) assert.ok(usage.includes(`'${name}'`), name);
+  assert.deepEqual(Object.keys(PDV_SCREENS).sort(), [...new Set([...names, ...base])].sort());
+  for (const name of Object.keys({ ...PDV_SCREENS, ...DISPLAY_SCREENS })) assert.match(name, /^[a-z]+(-[a-z]+)*$/);
+});
+
+test("toda tela do Suri Equipe está no catálogo, e nenhuma sobra", () => {
+  const lib = fileURLToPath(new URL("../../../../../staff_app/lib", import.meta.url));
+  const names = [...readFileSync(join(lib, "usage.dart"), "utf8").matchAll(/=> '([a-z-]+)'/g)].map(([, name]) => name);
+  assert.deepEqual(Object.keys(STAFF_SCREENS).sort(), ["inicio", ...names].sort());
+});
+
 test("o registro aberto sai do caminho", () => {
   const id = "019a0000-0000-7000-8000-000000000001";
   assert.equal(screenPattern("/", {}), "/");
@@ -58,8 +79,8 @@ test("a plataforma não conta, e a mesma tela montada em seguida conta uma vez",
 
 test("telas: abas juntas na linha da tela, e as que ninguém abriu com zero", () => {
   const item = (screen, tab, opened) => ({ app: "web", screen, tab, opened, clients: 1, people: 2, last_opened_at: "2026-12-25T12:00:00Z" });
-  const rows = screenRows([item("/vendas/[id]", "", 9), item("/vendas/[id]", "resumo", 3), item("/vendas/[id]", "itens", 7), item("/antiga", "", 1)], "", { web: WEB_SCREENS });
-  assert.equal(rows.length, Object.keys(WEB_SCREENS).length + 1);
+  const rows = screenRows([item("/vendas/[id]", "", 9), item("/vendas/[id]", "resumo", 3), item("/vendas/[id]", "itens", 7), item("/antiga", "", 1)], "", SCREENS);
+  assert.equal(rows.length, Object.values(SCREENS).flatMap(Object.keys).length + 1);
   const sale = rows.find((row) => row.path === "/vendas/[id]");
   assert.deepEqual([sale.name, sale.opened, sale.people, sale.tabs], ["Venda", 9, 2, "Itens 7 · Resumo 3"]);
   assert.equal(rows.find((row) => row.path === "/estoque").opened, 0);

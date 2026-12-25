@@ -43,7 +43,7 @@ String _methodLabel(String code) => PaymentMethod.values.firstWhere((m) => m.cod
 /// do Flow, o pagamento combinado e o troco; a baixa (como combinado ou com o que mudou); e os pedidos
 /// do Flow vendidos (pago no Flow ou não). Precisa de internet para a lista.
 Future<void> showDeliveriesDialog(BuildContext context, PosController controller) =>
-    showDialog<void>(context: context, builder: (_) => _DeliveriesDialog(controller: controller));
+    showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'entregas'), builder: (_) => _DeliveriesDialog(controller: controller));
 
 class _DeliveriesDialog extends StatefulWidget {
   const _DeliveriesDialog({required this.controller});
@@ -148,6 +148,7 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
   Future<void> _fixAddress(Map<String, dynamic> item) async {
     final fields = await showDialog<_FixedAddress>(
       context: context,
+      routeSettings: const RouteSettings(name: 'corrigir-endereco'),
       builder: (_) => _FixAddressDialog(controller: widget.controller),
     );
     if (fields == null || !mounted) return;

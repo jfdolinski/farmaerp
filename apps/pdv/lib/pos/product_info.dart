@@ -39,6 +39,7 @@ Future<void> showProductInfo(BuildContext context, PosController controller, Sal
   competitor?.ignore();
   return showDialog<void>(
     context: context,
+    routeSettings: const RouteSettings(name: 'produto'),
     builder: (context) => CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {

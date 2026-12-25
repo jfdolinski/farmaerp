@@ -328,6 +328,16 @@ class FakeApi implements StaffApi {
     if (currentCall?['status'] == 'ringing' || currentCall?['status'] == 'active') currentCall?['status'] = 'ended';
   }
 
+  /// Telas contadas (uso do sistema), fora de [calls]: a contagem não é uma chamada da tela.
+  final screens = <String>[];
+  Object? screenError;
+
+  @override
+  Future<void> recordScreen(String token, String screen) async {
+    if (screenError != null) _fail(screenError!);
+    screens.add(screen);
+  }
+
   Object? pushError;
 
   @override

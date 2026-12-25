@@ -5,6 +5,7 @@ import 'app.dart';
 import 'errors.dart';
 import 'format.dart';
 import 'screens.dart';
+import 'usage.dart';
 
 /// O código como vem da câmera, do leitor ou do teclado: sem espaços.
 String cleanBarcode(String raw) => raw.replaceAll(RegExp(r'\s'), '');
@@ -68,7 +69,7 @@ class _CountingScreenState extends State<CountingScreen> {
   }
 
   Future<void> _open(Map<String, dynamic> count) async {
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SampleCountScreen(controller: controller, count: count)));
+    await Navigator.push(context, screenRoute<void>(SampleCountScreen(controller: controller, count: count)));
     if (mounted) await _load();
   }
 

@@ -8,8 +8,8 @@ import { activeTab, type TabItem, Tabs } from "../../shell/tabs";
 import styles from "../../terminais/page.module.css";
 import facts from "../catalog-sync.module.css";
 import { APP_NAMES, type AppCode, changeText, COUNTED_APPS, everyDay, screenRows, type UsageBoard } from "./labels";
-import { ClientTable, DayTable, ScreenTable } from "./list";
-import { WEB_SCREENS } from "./screens";
+import { BranchTable, ClientTable, DayTable, ScreenTable } from "./list";
+import { SCREENS } from "./screens";
 
 export const metadata: Metadata = { title: "Uso do sistema · Suri" };
 
@@ -138,7 +138,7 @@ async function UsageData({ user, searchParams }: { user: CurrentUser; searchPara
           {result.ok && (
             <p className={styles.hint}>
               {result.data.since
-                ? `Contagem desde ${dayText(result.data.since)}, por enquanto só da retaguarda. `
+                ? `Contagem desde ${dayText(result.data.since)}. O PDV e o Suri Equipe começam a contar quando cada aparelho recebe a versão nova. `
                 : "Nenhuma tela contada ainda. "}
               As telas que você abre dentro de um cliente, pela Plataforma, não entram.
             </p>
@@ -178,7 +178,7 @@ function Panel({
       </>
     );
   }
-  const rows = screenRows(board.screens, app, { web: WEB_SCREENS });
+  const rows = screenRows(board.screens, app, SCREENS);
   if (tab === "telas") {
     const never = rows.filter((row) => row.opened === 0).length;
     return (
@@ -211,9 +211,16 @@ function Panel({
           <dt>Dias com uso</dt>
           <dd>{client.days.toLocaleString("pt-BR")}</dd>
         </div>
+        <div>
+          <dt>Suri Impressão (dias ligado)</dt>
+          <dd>{(client.print_days ?? 0).toLocaleString("pt-BR")}</dd>
+        </div>
       </dl>
       <h3>Telas</h3>
       <ScreenTable rows={rows} userId={user.userId} oneClient resetKey={resetKey} />
+      <h3>PDV por filial</h3>
+      <p className={styles.hint}>A retaguarda não aparece aqui: quem entra nela não escolhe uma filial.</p>
+      <BranchTable rows={board.branches ?? []} userId={user.userId} resetKey={resetKey} />
       <h3>Dia a dia</h3>
       <DayTable days={everyDay(board)} userId={user.userId} resetKey={resetKey} />
     </>

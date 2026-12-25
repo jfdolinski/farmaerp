@@ -1303,6 +1303,9 @@ class CustomerSummary {
 /// Logs que esperam envio além deste número não entram na outbox: ficam só no arquivo local.
 const maxPendingLogs = 5000;
 
+/// Telas diferentes no resumo de uso que espera envio (o máximo que a central aceita num item).
+const maxScreenUsageItems = 300;
+
 /// Item da outbox pronto para subir.
 class OutboxItem {
   const OutboxItem({
@@ -1560,9 +1563,9 @@ class LocalDatabase {
     final hasData = _db.select(
       'SELECT EXISTS (SELECT 1 FROM app_user) OR EXISTS (SELECT 1 FROM product) OR EXISTS (SELECT 1 FROM sale) '
       'OR EXISTS (SELECT 1 FROM cash_session) OR EXISTS (SELECT 1 FROM nfce_document) '
-      "OR EXISTS (SELECT 1 FROM outbox WHERE kind <> 'log') AS v",
+      "OR EXISTS (SELECT 1 FROM outbox WHERE kind NOT IN ('log', 'screen_usage')) AS v",
     ).first['v'] == 1;
-    final pending = _db.select("SELECT count(*) AS n FROM outbox WHERE sent_at IS NULL AND kind <> 'log'").first['n'] as int;
+    final pending = _db.select("SELECT count(*) AS n FROM outbox WHERE sent_at IS NULL AND kind NOT IN ('log', 'screen_usage')").first['n'] as int;
     if (!hasData || (current == null && pending > 0)) {
       _setState('data_terminal_id', terminalId);
       return (binding: TerminalBinding.adopted, archived: 0);
@@ -1585,7 +1588,7 @@ class LocalDatabase {
         }
       }
 
-      archive('outbox', "SELECT * FROM outbox WHERE sent_at IS NULL AND kind <> 'log' ORDER BY sequence");
+      archive('outbox', "SELECT * FROM outbox WHERE sent_at IS NULL AND kind NOT IN ('log', 'screen_usage') ORDER BY sequence");
       archive('nfce_document', 'SELECT * FROM nfce_document ORDER BY emitted_at');
       final tables = _db
           .select("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual')")
@@ -2049,6 +2052,51 @@ class LocalDatabase {
     );
   }
 
+  /// Conta uma tela aberta (uso do sistema). Soma no resumo que espera no banco local: uma linha na
+  /// outbox por tela aberta encheria a fila e a central.
+  void countScreen({required String app, required String screen, String? userId, required DateTime now}) => _transaction(() {
+    final pending = _screenUsage();
+    final items = pending['items']! as List<dynamic>;
+    // O dia do aparelho separa as contagens; a central grava no dia (Brasília) da última abertura.
+    final day = '${now.year}-${now.month}-${now.day}';
+    final last = now.toUtc().toIso8601String();
+    for (final item in items.cast<Map<String, dynamic>>()) {
+      if (item['day'] == day && item['app'] == app && item['screen'] == screen && item['user_id'] == userId) {
+        item['count'] = (item['count'] as int) + 1;
+        item['last'] = last;
+        _setState(_screenUsageKey, jsonEncode(pending));
+        return;
+      }
+    }
+    if (items.length >= maxScreenUsageItems) return;
+    items.add({'day': day, 'app': app, 'screen': screen, 'user_id': userId, 'count': 1, 'last': last});
+    _setState(_screenUsageKey, jsonEncode({'since': pending['since'] ?? last, 'items': items}));
+  });
+
+  /// Fora das opções do aparelho (setting:): trocar de terminal apaga a contagem.
+  static const _screenUsageKey = 'screen_usage';
+
+  Map<String, dynamic> _screenUsage() {
+    final text = _state(_screenUsageKey);
+    return text == null ? {'items': <dynamic>[]} : jsonDecode(text) as Map<String, dynamic>;
+  }
+
+  /// Põe o resumo das telas na outbox quando a contagem mais antiga tem [every]. Devolve se pôs.
+  bool enqueueScreenUsage({required DateTime now, Duration every = const Duration(minutes: 30)}) => _transaction(() {
+    final pending = _screenUsage();
+    final since = DateTime.tryParse(pending['since'] as String? ?? '');
+    // Relógio do aparelho voltado para trás: sobe logo, em vez de esperar o relógio alcançar.
+    if (since == null || (now.difference(since) < every && !since.isAfter(now))) return false;
+    enqueue('screen_usage', {
+      'items': [
+        for (final item in (pending['items'] as List<dynamic>).cast<Map<String, dynamic>>())
+          {for (final entry in item.entries) if (entry.key != 'day') entry.key: entry.value},
+      ],
+    }, now: now);
+    _setState(_screenUsageKey, null);
+    return true;
+  });
+
   /// Quantos itens esperam envio (vai no sinal de vida).
   /// A venda (ou a NFC-e dela) ainda está na fila para a central.
   bool outboxHasSale(String saleId) =>
@@ -2115,7 +2163,7 @@ class LocalDatabase {
         }
         // Logs já entregues saem da fila local depois de 7 dias; o registro fica na central.
         _db.execute(
-          "DELETE FROM outbox WHERE kind = 'log' AND sent_at IS NOT NULL AND sent_at < ?",
+          "DELETE FROM outbox WHERE kind IN ('log', 'screen_usage') AND sent_at IS NOT NULL AND sent_at < ?",
           [now.toUtc().subtract(const Duration(days: 7)).toIso8601String()],
         );
       });

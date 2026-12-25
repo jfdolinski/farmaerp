@@ -7,7 +7,7 @@ import { type AuthenticatedRequest, SessionGuard } from './session.guard.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const APPS = ['web', 'pdv', 'staff', 'display', 'print'];
 
-/** Conta uma tela aberta na retaguarda. Só o código fixo da tela; o banco recusa identificador (FA434). */
+/** Conta uma tela aberta na retaguarda (sem app) ou no Suri Equipe (app staff). Só o código fixo da tela; o banco recusa identificador (FA434). */
 @Controller('screen-usage')
 @UseGuards(SessionGuard)
 export class ScreenUsageController {
@@ -18,10 +18,11 @@ export class ScreenUsageController {
   async record(@RequestBody() rawBody: unknown, @Req() request: AuthenticatedRequest): Promise<void> {
     // Administrador da plataforma dentro de um cliente: não é uso do cliente.
     if (request.sessionUser?.viewing) return;
-    const { screen, tab } = asBody(rawBody);
+    const { screen, tab, app } = asBody(rawBody);
+    if (app !== undefined && app !== 'web' && app !== 'staff') throw new AppError('FA434');
     if (typeof screen !== 'string' || screen.length > 100) throw new AppError('FA434');
     if (tab !== undefined && tab !== null && (typeof tab !== 'string' || tab.length > 40)) throw new AppError('FA434');
-    await this.database.withContext((client) => client.query("SELECT app.record_screen_usage('web', $1, $2)", [screen, tab ?? '']));
+    await this.database.withContext((client) => client.query('SELECT app.record_screen_usage($1, $2, $3)', [app ?? 'web', screen, tab ?? '']));
   }
 }
 

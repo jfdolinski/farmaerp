@@ -17,6 +17,7 @@ import 'ui/keyboard_button.dart';
 import 'ui/pdv_scroll_behavior.dart';
 import 'core/error_display.dart';
 import 'core/local_logger.dart';
+import 'core/screen_usage.dart';
 import 'core/secret_store.dart';
 import 'core/trace_id.dart';
 import 'customers/customer_service.dart';
@@ -388,6 +389,8 @@ Future<void> main() async {
   pos.auth.cameraUnavailable = () => face == null || face.unavailable;
   // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
   final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger, pinApi: _PinApi(api, controller.accessToken), downloadUrl: '${_apiUrl.replaceFirst(RegExp(r'/+$'), '')}/app-cliente');
+  final screenUsage = ScreenUsage(database: database, pos: pos, logger: logger)..start();
+  customerDisplay.onPhase = screenUsage.displayed;
   // O tablet fica com a primeira janela.
   if (firstWindow) {
     unawaited(customerDisplay.start());
@@ -407,6 +410,7 @@ Future<void> main() async {
     updateReady: updates.ready,
     secrets: store,
     keyboard: keyboard,
+    observers: [screenUsage],
   ));
   // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
   // ir direto para o código da entrada (sem precisar clicar).
@@ -455,7 +459,11 @@ class FarmaErpPdvApp extends StatelessWidget {
     this.loginImage,
     this.secrets,
     this.keyboard,
+    this.observers = const [],
   });
+
+  /// Quem acompanha as janelas abertas (uso do sistema).
+  final List<NavigatorObserver> observers;
 
   final TerminalController controller;
 
@@ -494,6 +502,7 @@ class FarmaErpPdvApp extends StatelessWidget {
     Widget app(BuildContext context) => MaterialApp(
       title: 'Suri PDV',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: observers,
       theme: settings?.theme(),
       scrollBehavior: const PdvScrollBehavior(),
       // Calendário, dicas e textos prontos do Material em português.

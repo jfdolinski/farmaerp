@@ -30,7 +30,7 @@ String addressLine(Map<String, Object?> a) {
 /// Endereços (Casa, Trabalho, Outro) e telefones do cliente da venda, para conferir, incluir e
 /// alterar (com internet). Sem a permissão de cadastrar cliente, pede a liberação do supervisor.
 Future<void> showCustomerContactsDialog(BuildContext context, PosController controller, {required String customerId, required String name}) =>
-    showDialog<void>(context: context, builder: (_) => _ContactsDialog(controller: controller, customerId: customerId, name: name));
+    showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'contatos-cliente'), builder: (_) => _ContactsDialog(controller: controller, customerId: customerId, name: name));
 
 class _ContactsDialog extends StatefulWidget {
   const _ContactsDialog({required this.controller, required this.customerId, required this.name});

@@ -19,6 +19,7 @@ Future<void> showCustomerDisplaySettings(BuildContext context, PosController con
     var released = false;
     await showDialog<bool>(
       context: context,
+      routeSettings: const RouteSettings(name: 'liberacao'),
       builder: (_) => ReleaseDialog(
         controller: controller,
         title: 'Tela do cliente',
@@ -30,7 +31,7 @@ Future<void> showCustomerDisplaySettings(BuildContext context, PosController con
     );
     if (!released || !context.mounted) return;
   }
-  await showDialog<void>(context: context, builder: (_) => CustomerDisplayDialog(server: server));
+  await showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'tela-cliente'), builder: (_) => CustomerDisplayDialog(server: server));
   // O QR Code só vale com a janela aberta.
   server.cancelOffer();
 }

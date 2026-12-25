@@ -23,6 +23,7 @@ import 'controlled_mark.dart';
 /// finalizada imprime o cupom de conferência. Só com internet: tudo vem da central.
 Future<void> showSaleSearchDialog(BuildContext context, PosController controller) => showDialog<void>(
   context: context,
+  routeSettings: const RouteSettings(name: 'pesquisa-vendas'),
   builder: (_) => SaleSearchDialog(controller: controller),
 );
 

@@ -100,6 +100,9 @@ abstract class StaffApi {
   /// Avisos com o app fechado: informa o endereço de aviso deste aparelho, preso à sessão.
   Future<void> registerPushDevice(String token, String address);
 
+  /// Conta uma tela aberta (uso do sistema), só com o código dela.
+  Future<void> recordScreen(String token, String screen);
+
   /// Avisos com o app fechado: este aparelho deixa de receber (ao sair do app).
   Future<void> unregisterPushDevice(String token);
 
@@ -333,6 +336,9 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<void> registerPushDevice(String token, String address) => _request('/staff-app/push-device', token: token, body: {'token': address});
+
+  @override
+  Future<void> recordScreen(String token, String screen) => _request('/screen-usage', token: token, body: {'app': 'staff', 'screen': screen});
 
   @override
   Future<void> unregisterPushDevice(String token) => _request('/staff-app/push-device/remove', token: token, body: const {});

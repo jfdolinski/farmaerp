@@ -2845,6 +2845,7 @@ Future<({String printer, int columns})?> choosePrinter(
   var chosen = receiptWidthChoices.contains(columns) ? columns : 48;
   return showDialog<({String printer, int columns})>(
     context: context,
+    routeSettings: const RouteSettings(name: 'impressora'),
     builder: (context) => PdvWindow(
       size: PdvWindowSize.compact,
       title: 'Impressora do comprovante',

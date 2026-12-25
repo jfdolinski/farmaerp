@@ -97,6 +97,13 @@ void main() {
     expect([requests.last.method, requests.last.url.path, requests.last.headers['Authorization']], ['POST', '/staff-app/push-device/remove', 'Bearer abc']);
   });
 
+  test('uso do sistema: manda só o código da tela', () async {
+    answer = (_) => http.Response('', 204);
+    await api.recordScreen('abc', 'escala');
+    expect([requests.last.url.path, requests.last.headers['Authorization'], requests.last.body],
+        ['/screen-usage', 'Bearer abc', '{"app":"staff","screen":"escala"}']);
+  });
+
   test('chamadas: consulta, liga, atende, manda recado e desliga com a sessão', () async {
     answer = (_) => json({'call': null});
     expect(await api.supportCall('abc'), isNull);

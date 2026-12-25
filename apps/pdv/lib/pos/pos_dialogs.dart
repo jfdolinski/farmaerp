@@ -27,7 +27,7 @@ import 'remote_release.dart';
 /// campo que a pessoa mais usa. Abaixo, as últimas 10 vendas do produto: clicar numa repete o percentual
 /// dela. Acima do limite, pede o supervisor na mesma janela.
 Future<void> showDiscountDialog(BuildContext context, PosController controller, CartLine line) {
-  return showDialog<void>(context: context, builder: (_) => _DiscountDialog(controller: controller, line: line));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'desconto'), builder: (_) => _DiscountDialog(controller: controller, line: line));
 }
 
 class _DiscountDialog extends StatefulWidget {
@@ -620,6 +620,7 @@ Future<void> showNetworkStock(BuildContext context, PosController controller, Sa
   if (rows == null || !context.mounted) return;
   await showDialog<void>(
     context: context,
+    routeSettings: const RouteSettings(name: 'estoque-filiais'),
     builder: (context) => PdvWindow(
       key: const Key('network-stock'),
       title: 'Estoque nas filiais',
@@ -656,12 +657,13 @@ Future<void> showCustomerHistoryDialog(BuildContext context, PosController contr
   if (customer == null || service == null) return Future.value();
   return showDialog<void>(
     context: context,
+    routeSettings: const RouteSettings(name: 'extrato-cliente'),
     builder: (_) => CustomerStatement(customer: customer, history: service.history(customer.id)),
   );
 }
 
 Future<void> showCustomerDialog(BuildContext context, PosController controller) {
-  return showDialog<void>(context: context, builder: (_) => _CustomerDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'clientes'), builder: (_) => _CustomerDialog(controller: controller));
 }
 
 class _CustomerDialog extends StatefulWidget {
@@ -1209,6 +1211,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
 Future<bool> showCancelSaleDialog(BuildContext context, PosController controller, {String? saleId, String? saleCode}) async {
   final done = await showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'cancelar-venda'),
     builder: (_) => _CancelSaleDialog(controller: controller, saleId: saleId, saleCode: saleCode),
   );
   return done ?? false;
@@ -1472,6 +1475,7 @@ Future<void> showDiscardCartDialog(BuildContext context, PosController controlle
   final what = controller.quoteMode ? 'o orçamento em andamento' : 'a venda em andamento';
   return showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'liberacao'),
     builder: (_) => ReleaseDialog(
       controller: controller,
       title: controller.discardLabel,
@@ -1499,6 +1503,7 @@ Future<String?> showRegistrationRelease(BuildContext context, PosController cont
   String? released;
   await showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'liberacao'),
     builder: (_) => ReleaseDialog(
       controller: controller,
       title: 'Liberar o cadastro',
@@ -1521,6 +1526,7 @@ Future<void> showStockReleaseDialog(BuildContext context, PosController controll
   final lines = controller.linesNeedingStockRelease;
   return showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'liberacao'),
     builder: (_) => ReleaseDialog(
       controller: controller,
       title: 'Liberar estoque negativo',

@@ -66,7 +66,7 @@ class ControlledPanel extends StatelessWidget {
 Future<void> showControlledDialog(BuildContext context, PosController controller) {
   final pending = controller.pendingControlled;
   if (pending == null) return Future.value();
-  return showDialog<void>(context: context, builder: (_) => _ControlledDialog(controller: controller, pending: pending));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'receita'), builder: (_) => _ControlledDialog(controller: controller, pending: pending));
 }
 
 class _ControlledDialog extends StatefulWidget {

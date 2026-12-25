@@ -15,7 +15,7 @@ import 'remote_release.dart';
 Future<void> showCheckoutQuantityDialog(BuildContext context, PosController controller) {
   if (!controller.cart.checkout || controller.paying) return Future.value();
   controller.clearNotice();
-  return showDialog<void>(context: context, builder: (_) => _CheckoutQuantityDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'conferencia'), builder: (_) => _CheckoutQuantityDialog(controller: controller));
 }
 
 class _CheckoutQuantityDialog extends StatefulWidget {
@@ -118,6 +118,7 @@ Future<void> showCheckoutReleaseDialog(BuildContext context, PosController contr
   final pending = controller.cart.checkoutPending;
   return showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'liberacao'),
     builder: (_) => ReleaseDialog(
       controller: controller,
       title: 'Finalizar sem conferência',

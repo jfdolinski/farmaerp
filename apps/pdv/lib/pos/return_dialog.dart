@@ -19,6 +19,7 @@ Future<void> showReturnDialog(BuildContext context, PosController controller) as
   controller.clearNotice();
   final result = await showDialog<({String id, String code, int totalCents, String destination})>(
     context: context,
+    routeSettings: const RouteSettings(name: 'devolucao'),
     builder: (_) => _ReturnDialog(controller: controller),
   );
   if (result != null && result.destination == 'cash' && context.mounted) {

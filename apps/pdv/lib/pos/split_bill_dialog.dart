@@ -15,7 +15,7 @@ import 'split_bill.dart';
 /// disputar com esta janela).
 Future<void> showSplitBillDialog(BuildContext context, PosController controller) async {
   if (!controller.canSplit || controller.cart.splitCount != null) return;
-  final count = await showDialog<int>(context: context, builder: (_) => _SplitBillDialog(controller: controller));
+  final count = await showDialog<int>(context: context, routeSettings: const RouteSettings(name: 'dividir-conta'), builder: (_) => _SplitBillDialog(controller: controller));
   if (count != null) controller.startSplit(count);
 }
 

@@ -44,6 +44,25 @@ const listed = (userId, id) =>
   asUser(userId, async (client) => (await client.query('SELECT * FROM v_print_server WHERE id = $1', [id])).rows[0]);
 
 describe('Suri Impressão na central', () => {
+  it('o sinal conta o dia ligado uma vez por filial, à parte das telas abertas', async () => {
+    const servers = [newServer(), newServer()];
+    for (const server of servers) {
+      await introduce(a.terminal2, server);
+      await beat(server.hash);
+      await beat(server.hash);
+    }
+    const { rows } = await ownerPool.query("SELECT screen, opened_count, user_id FROM screen_usage WHERE app = 'print' AND branch_id = $1", [a.branch2.id]);
+    expect(rows).toEqual([{ screen: 'ligado', opened_count: 1, user_id: null }]);
+
+    const { rows: [{ id }] } = await ownerPool.query("INSERT INTO user_account (economic_group_id, name) VALUES ($1, 'Plataforma') RETURNING id", [a.group.id]);
+    await ownerPool.query('INSERT INTO platform_admin (user_id) VALUES ($1)', [id]);
+    const board = async (app) => asUser(id, async (client) => (await client.query(
+      "SELECT app.screen_usage_board((now() AT TIME ZONE 'America/Sao_Paulo')::date, (now() AT TIME ZONE 'America/Sao_Paulo')::date, NULL, $1) AS b", [app])).rows[0].b);
+    const mine = (all) => all.clients.find((c) => c.group_id === a.group.id);
+    expect(mine(await board(null))).toMatchObject({ opened: 0, days: 0, last_used_at: null, apps: {}, print_days: 1 });
+    expect(mine(await board('print'))).toMatchObject({ opened: 1, days: 1, print_days: 1 });
+  });
+
   it('apresentado pelo caixa, fica na filial dele; o sinal de vida deixa online; 3 minutos sem sinal, offline', async () => {
     const server = newServer();
     expect(await beat(server.hash)).toBe(false);

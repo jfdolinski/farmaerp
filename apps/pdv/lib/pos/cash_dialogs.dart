@@ -34,6 +34,7 @@ Future<void> showCashMovementDialog(BuildContext context, PosController controll
   controller.clearNotice();
   return showDialog<void>(
     context: context,
+    routeSettings: RouteSettings(name: withdrawal ? 'sangria' : 'suprimento'),
     builder: (_) => _CashMovementDialog(controller: controller, withdrawal: withdrawal, returnCode: returnCode),
   );
 }
@@ -299,7 +300,7 @@ class _CashMovementDialogState extends State<_CashMovementDialog> {
 /// Fechamento com conferência cega: o operador digita o que contou, sem ver o esperado.
 Future<void> showCloseShiftDialog(BuildContext context, PosController controller) {
   controller.clearNotice();
-  return showDialog<void>(context: context, builder: (_) => _CloseShiftDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'fechar-caixa'), builder: (_) => _CloseShiftDialog(controller: controller));
 }
 
 class _CloseShiftDialog extends StatefulWidget {
@@ -343,7 +344,7 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
   }
 
   Future<void> _countCash() async {
-    final counted = await showDialog<Map<int, int>>(context: context, builder: (_) => _CashCountDialog(initial: _breakdown ?? const {}));
+    final counted = await showDialog<Map<int, int>>(context: context, routeSettings: const RouteSettings(name: 'contar-dinheiro'), builder: (_) => _CashCountDialog(initial: _breakdown ?? const {}));
     if (counted == null || !mounted) return;
     setState(() {
       _breakdown = counted;

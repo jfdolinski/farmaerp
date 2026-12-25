@@ -40,7 +40,8 @@ describe('uso do sistema contra o banco real', () => {
   it('conta a tela e a aba; caminho com registro é recusado', async () => {
     await post({ screen: '/vendas' }).expect(204);
     await post({ screen: '/vendas/[id]', tab: 'itens' }).expect(204);
-    for (const body of [{ screen: '/vendas/123' }, { screen: '/vendas', tab: 'Aba 1' }, { screen: 5 }, {}, { screen: `/${'a'.repeat(200)}` }]) {
+    await post({ app: 'staff', screen: 'inicio' }).expect(204);
+    for (const body of [{ screen: '/vendas/123' }, { app: 'pdv', screen: 'caixa' }, { screen: '/vendas', tab: 'Aba 1' }, { screen: 5 }, {}, { screen: `/${'a'.repeat(200)}` }]) {
       expect(((await post(body).expect(422)).body as Json).code, JSON.stringify(body)).toBe('FA434');
     }
     await request(app.getHttpServer()).post('/screen-usage').set('X-Forwarded-For', ip).send({ screen: '/vendas' }).expect(401);

@@ -10,7 +10,7 @@ import 'pos_controller.dart';
 /// e consulta. Os itens aceitos ficam com o preço do programa. Só com internet; sem ela, a venda
 /// segue pelo preço normal.
 Future<void> showPbmDialog(BuildContext context, PosController controller) {
-  return showDialog<void>(context: context, builder: (_) => _PbmDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'pbm'), builder: (_) => _PbmDialog(controller: controller));
 }
 
 class _PbmDialog extends StatefulWidget {

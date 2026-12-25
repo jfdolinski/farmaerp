@@ -395,7 +395,7 @@ final mainActionStyle = ButtonStyle(
 /// da loja (com internet). Mostra os itens de cada um antes de puxar.
 Future<void> showQuoteLookup(BuildContext context, PosController controller) {
   controller.clearNotice();
-  return showDialog<void>(context: context, builder: (_) => _QuoteLookupDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'buscar-orcamento'), builder: (_) => _QuoteLookupDialog(controller: controller));
 }
 
 class _QuoteLookupDialog extends StatefulWidget {
@@ -618,6 +618,7 @@ class _QuoteLookupDialogState extends State<_QuoteLookupDialog> {
 Future<int?> showQuoteCardPicker(BuildContext context, List<({int number, String? label})> cards) {
   return showDialog<int>(
     context: context,
+    routeSettings: const RouteSettings(name: 'plaquinha'),
     builder: (context) => PdvWindow(
       key: const Key('quote-card-picker'),
       title: 'Escolher a plaquinha',

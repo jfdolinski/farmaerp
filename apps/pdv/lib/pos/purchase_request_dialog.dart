@@ -43,7 +43,7 @@ String purchaseRequestSummary(Map<String, dynamic> request) {
 /// para a fila de envio e funciona sem internet; a lista das pendentes e a entrega precisam de internet.
 /// [product] abre a janela com o produto já escolhido.
 Future<void> showPurchaseRequestDialog(BuildContext context, PosController controller, {SaleProduct? product}) =>
-    showDialog<void>(context: context, builder: (_) => _PurchaseRequestDialog(controller: controller, product: product));
+    showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'anotacoes'), builder: (_) => _PurchaseRequestDialog(controller: controller, product: product));
 
 class _PurchaseRequestDialog extends StatefulWidget {
   const _PurchaseRequestDialog({required this.controller, this.product});

@@ -150,6 +150,7 @@ class _FaceLoginPanelState extends State<FaceLoginPanel> {
 Future<void> showFaceEnrollment(BuildContext context, PosController controller, FaceService face) {
   return showDialog<void>(
     context: context,
+    routeSettings: const RouteSettings(name: 'cadastro-rosto'),
     barrierDismissible: false,
     builder: (context) => _FaceEnrollmentDialog(controller: controller, face: face),
   );
@@ -353,6 +354,7 @@ Future<String?> showFaceApproval(BuildContext context, PosController controller)
   if (face == null) return Future.value();
   return showDialog<String>(
     context: context,
+    routeSettings: const RouteSettings(name: 'liberacao-rosto'),
     barrierDismissible: false,
     builder: (context) => _FaceApprovalDialog(controller: controller, face: face),
   );

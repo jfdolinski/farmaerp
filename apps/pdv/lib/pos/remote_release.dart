@@ -46,6 +46,7 @@ class RemoteReleaseButton extends StatelessWidget {
           if (request == null) return;
           final supervisor = await showDialog<LocalUser>(
             context: context,
+            routeSettings: const RouteSettings(name: 'liberacao-distancia'),
             barrierDismissible: false,
             builder: (_) => _RemoteReleaseDialog(controller: controller, ask: request),
           );
