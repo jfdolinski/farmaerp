@@ -150,8 +150,8 @@ export function DataTable<Row>({
   emptyText?: string;
   itemLabel?: [string, string];
   selection?: DataTableSelection<Row>;
-  /** Cor da linha inteira ("warning" para o que pede atenção; "up" e "down" para preço que sobe e que baixa). */
-  rowTone?: (row: Row) => "warning" | "up" | "down" | undefined;
+  /** Cor da linha inteira ("warning" para o que pede atenção; "up" e "down" para preço que sobe e que baixa; "negative" escreve a linha em vermelho). */
+  rowTone?: (row: Row) => "warning" | "up" | "down" | "negative" | undefined;
   /** Linha em foco (a chave dela): fica marcada na lateral. */
   activeRow?: string;
   /** Clicou na linha ou entrou num campo dela. */
