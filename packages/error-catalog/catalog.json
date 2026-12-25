@@ -44,12 +44,7 @@
     "action": "Confira os dados e tente novamente.",
     "httpStatus": 422,
     "severity": "warning",
-    "retryable": false,
-    "dbConstraints": [
-      "cash_session_count_adjusted_check",
-      "cash_session_event_kind_check",
-      "cash_session_event_payment_check"
-    ]
+    "retryable": false
   },
   "FA006": {
     "message": "O recurso solicitado não foi encontrado.",
@@ -2820,7 +2815,9 @@
       "sale_print_reason_check",
       "sale_print_printer_check",
       "sale_item_pbm_discount_check",
-      "cash_session_review_check"
+      "cash_session_review_check",
+      "cash_session_event_kind_check",
+      "cash_session_event_payment_check"
     ]
   },
   "FA963": {
@@ -3129,7 +3126,8 @@
       "cash_session_count_counted_check",
       "cash_session_count_method_key",
       "cash_alert_kind_check",
-      "cash_session_closing_note_check"
+      "cash_session_closing_note_check",
+      "cash_session_count_adjusted_check"
     ]
   },
   "FA996": {

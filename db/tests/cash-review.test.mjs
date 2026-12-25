@@ -45,6 +45,7 @@ async function run(setup, fn) {
     client.release();
   }
 }
+const asUser = (user, fn) => run((c) => setUser(c, user.id), fn);
 const asTerminal = (terminal, fn) => run((c) => setTerminal(c, terminal.id), fn);
 let sequence = 0;
 const push = (terminal, entries) => asTerminal(terminal, async (c) => (await c.query('SELECT app.pdv_push($1::jsonb) AS r', [
