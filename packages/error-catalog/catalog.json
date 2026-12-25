@@ -44,7 +44,8 @@
     "action": "Confira os dados e tente novamente.",
     "httpStatus": 422,
     "severity": "warning",
-    "retryable": false
+    "retryable": false,
+    "dbConstraints": []
   },
   "FA006": {
     "message": "O recurso solicitado não foi encontrado.",
