@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appPool, closePools, createFixtures, ownerPool, setTerminal, setUser } from './helpers.mjs';
 
@@ -9,6 +9,7 @@ let b;
 let platform;
 let sequence = 0;
 
+let clockMs = Date.now();
 function uuidV7() {
   clockMs += 1;
   const bytes = randomBytes(16);
