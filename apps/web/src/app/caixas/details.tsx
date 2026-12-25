@@ -96,8 +96,8 @@ export function SessionDetails({ sessionId, entries, totals, forms, editable, us
           );
         },
       },
-      ...METHODS.map((method) => numberColumn<Entry>(method.id, method.label, (entry) => amountIn(entry, method.id), brl)),
       { ...numberColumn<Entry>("total", "Total", (entry) => (entry.lines.length > 0 ? entry.total : null), brl), render: (entry) => (entry.lines.length > 0 ? <strong>{brl(entry.total)}</strong> : null) },
+      ...METHODS.map((method) => numberColumn<Entry>(method.id, method.label, (entry) => amountIn(entry, method.id), brl)),
       textColumn("person", "Quem fez", (entry) => entry.person_name),
       textColumn("note", "Observação", noteText),
     ],

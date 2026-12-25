@@ -47,7 +47,6 @@ const columnsFor = (href: (id: string) => string): DataTableColumn<SessionRow>[]
   textColumn("terminal", "Terminal", (row) => row.terminal_name),
   textColumn("operator", "Operador", (row) => row.opened_by_name),
   textColumn("situation", "Situação", (row) => SITUATION_TEXT[situationOf(row)]),
-  ...METHODS.map((method) => numberColumn<SessionRow>(method.id, method.label, (row) => row.totals[method.id], brl)),
   { ...numberColumn<SessionRow>("total", "Total", (row) => sumTotals(row.totals), brl), render: (row) => <strong>{brl(sumTotals(row.totals))}</strong> },
   {
     id: "difference",
@@ -64,6 +63,7 @@ const columnsFor = (href: (id: string) => string): DataTableColumn<SessionRow>[]
     sort: (row) => row.alert_count,
     render: (row) => (row.alert_count > 0 ? <span className={styles.warning}>{alertText(row)}</span> : null),
   },
+  ...METHODS.map((method) => numberColumn<SessionRow>(method.id, method.label, (row) => row.totals[method.id], brl)),
   numberColumn("sale_count", "Vendas", (row) => row.sale_count, undefined, { hidden: true }),
   numberColumn("sales_total", "Total vendido", (row) => row.sales_total, brl, { hidden: true }),
   numberColumn("opening_float", "Fundo de troco", (row) => row.opening_float, brl, { hidden: true }),
