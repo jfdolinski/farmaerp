@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../ui/caps.dart';
+import 'money.dart';
 
 /// Seleciona todo o texto do campo: o operador digita por cima, sem apagar.
 void selectAllText(TextEditingController controller) {
@@ -22,6 +23,7 @@ class NumberField extends StatefulWidget {
     this.inputFormatters,
     this.onSubmitted,
     this.onChanged,
+    this.money = false,
   });
 
   final TextEditingController controller;
@@ -30,6 +32,9 @@ class NumberField extends StatefulWidget {
   final bool? enabled;
   final InputDecoration decoration;
   final bool decimal;
+
+  /// Dinheiro: ao sair do campo (Enter, Tab ou mouse), completa as casas decimais.
+  final bool money;
   final bool obscureText;
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onSubmitted;
@@ -60,7 +65,10 @@ class _NumberFieldState extends State<NumberField> {
   }
 
   void _onFocus() {
-    if (!_focus.hasFocus) return;
+    if (!_focus.hasFocus) {
+      if (widget.money) widget.controller.text = formatMoneyInput(widget.controller.text);
+      return;
+    }
     // Depois do quadro: o clique do mouse põe o cursor antes; aqui a seleção vence.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _focus.hasFocus) selectAllText(widget.controller);

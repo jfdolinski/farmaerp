@@ -41,6 +41,8 @@ export async function savePaymentForm(_previous: PaymentFormState, form: FormDat
     asks_authorization: form.get("asks_authorization") === "on",
     auto_print_check_coupon: form.get("auto_print_check_coupon") === "on",
     receipt_print: text(form, "receipt_print") || "automatic",
+    // O dinheiro faz parte do fechamento sempre: a caixinha dele fica travada e não vem no formulário.
+    in_cash_closing: text(form, "kind") === "cash" || form.get("in_cash_closing") === "on",
     fee_percent: numberValue(text(form, "fee_percent")),
     settlement_days: numberValue(text(form, "settlement_days")),
     position: numberValue(text(form, "position")),

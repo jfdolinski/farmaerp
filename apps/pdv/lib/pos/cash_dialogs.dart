@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../face/face_widgets.dart';
 import '../ui/caps.dart';
+import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import '../ui/keys_hint.dart';
 import 'cash.dart';
@@ -316,6 +317,11 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
   final _submitFocus = FocusNode();
   bool _confirming = false;
 
+  /// Contagem por cédulas e moedas; mudou o dinheiro à mão, ela deixa de valer.
+  Map<int, int>? _breakdown;
+
+  List<ClosingMethod> get _methods => closingMethods(widget.controller.database.paymentForms);
+
   @override
   void dispose() {
     for (final field in [..._fields.values, _note]) {
@@ -327,18 +333,63 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
 
   /// Na conferência os campos travam: o foco vai para "Fechar o caixa", e o Enter fecha.
   void _review() {
+    for (final field in _fields.values) {
+      field.text = formatMoneyInput(field.text);
+    }
     setState(() => _confirming = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _submitFocus.requestFocus();
     });
   }
 
-  Map<String, int?> get _counted => {for (final entry in _fields.entries) entry.key: parseCents(entry.value.text)};
+  Future<void> _countCash() async {
+    final counted = await showDialog<Map<int, int>>(context: context, builder: (_) => _CashCountDialog(initial: _breakdown ?? const {}));
+    if (counted == null || !mounted) return;
+    setState(() {
+      _breakdown = counted;
+      _fields['cash']!.text = formatCents(breakdownTotal(counted)).substring(3);
+    });
+  }
+
+  Map<String, int?> get _counted => {for (final item in _methods) item.method: parseCents(formatMoneyInput(_fields[item.method]!.text))};
 
   Future<void> _close() async {
     final navigator = Navigator.of(context);
-    final ok = await widget.controller.closeShift(_counted, note: _note.text);
+    final ok = await widget.controller.closeShift(_counted, note: _note.text, cashBreakdown: _breakdown);
     if (ok) navigator.pop();
+  }
+
+  Widget _methodField(ClosingMethod item) {
+    final cash = item.method == 'cash';
+    final field = NumberField(
+      key: Key('count-${item.method}'),
+      controller: _fields[item.method]!,
+      autofocus: cash,
+      decimal: true,
+      money: true,
+      enabled: !_confirming,
+      inputFormatters: _moneyInput,
+      decoration: InputDecoration(
+        labelText: '${item.label} (R\$)',
+        helperText: item.only == null ? null : 'Some só: ${item.only!.join(', ')}',
+      ),
+      onChanged: (_) => setState(() {
+        if (cash) _breakdown = null;
+      }),
+    );
+    if (!cash) return field;
+    return Row(
+      spacing: 12,
+      children: [
+        Expanded(child: field),
+        OutlinedButton.icon(
+          key: const Key('count-notes'),
+          onPressed: _confirming ? null : _countCash,
+          icon: const Icon(Icons.payments_outlined),
+          label: const Text('Contar cédulas e moedas'),
+        ),
+      ],
+    );
   }
 
   @override
@@ -347,7 +398,9 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        final methods = _methods;
         final counted = _counted;
+        final cards = methods.length > 1;
         final missing = counted.values.any((value) => value == null);
         return PdvWindow(
           key: const Key('close-shift-dialog'),
@@ -360,21 +413,11 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _dialogNotice(context, controller),
-                const Text(
-                  'Conte o dinheiro da gaveta (com o fundo de troco) e some os comprovantes de cartão e PIX. '
+                Text(
+                  'Conte o dinheiro da gaveta (com o fundo de troco)${cards ? ' e some os comprovantes das outras formas' : ''}. '
                   'Informe o que contou: a conferência com o sistema é feita pela gerência. Sem movimento, informe 0.',
                 ),
-                for (final entry in countedMethods.entries)
-                  NumberField(
-                    key: Key('count-${entry.key}'),
-                    controller: _fields[entry.key]!,
-                    autofocus: entry.key == countedMethods.keys.first,
-                    decimal: true,
-                    enabled: !_confirming,
-                    inputFormatters: _moneyInput,
-                    decoration: InputDecoration(labelText: '${entry.value} (R\$)'),
-                    onChanged: (_) => setState(() {}),
-                  ),
+                for (final item in methods) _methodField(item),
                 TextField(
                   key: const Key('count-note'),
                   controller: _note,
@@ -384,7 +427,7 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
                 ),
                 if (_confirming)
                   Text(
-                    'Confira antes de fechar: ${countedMethods.entries.map((e) => '${e.value} ${formatCents(counted[e.key] ?? 0)}').join(' · ')}. '
+                    'Confira antes de fechar: ${methods.map((e) => '${e.label} ${formatCents(counted[e.method] ?? 0)}').join(' · ')}. '
                     'Depois de fechado, o turno não reabre.',
                     key: const Key('close-shift-confirm-text'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
@@ -409,6 +452,97 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Contagem do dinheiro: a quantidade de cada moeda e cédula; o total vai para o campo Dinheiro.
+class _CashCountDialog extends StatefulWidget {
+  const _CashCountDialog({required this.initial});
+
+  final Map<int, int> initial;
+
+  @override
+  State<_CashCountDialog> createState() => _CashCountDialogState();
+}
+
+class _CashCountDialogState extends State<_CashCountDialog> {
+  late final _fields = {
+    for (final cents in [...coinCents, ...noteCents]) cents: TextEditingController(text: widget.initial[cents]?.toString() ?? ''),
+  };
+
+  @override
+  void dispose() {
+    for (final field in _fields.values) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Map<int, int> get _counted => {
+    for (final MapEntry(key: cents, value: field) in _fields.entries)
+      if (int.tryParse(field.text) case final quantity? when quantity > 0) cents: quantity,
+  };
+
+  Widget _column(String title, List<int> values, Map<int, int> counted) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        for (final cents in values)
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: NumberField(
+                  key: Key('count-value-$cents'),
+                  controller: _fields[cents]!,
+                  autofocus: cents == coinCents.first,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+                  decoration: InputDecoration(labelText: 'Quantas de ${formatCents(cents)}'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              SizedBox(
+                width: 120,
+                child: Text(
+                  counted[cents] == null ? '' : formatCents(cents * counted[cents]!),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontFeatures: tabularFigures),
+                ),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final counted = _counted;
+    return PdvWindow(
+      key: const Key('cash-count-dialog'),
+      title: 'Contar cédulas e moedas',
+      status: Text(
+        'Total ${formatCents(breakdownTotal(counted))}',
+        key: const Key('cash-count-total'),
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFeatures: tabularFigures),
+      ),
+      content: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 32,
+        children: [_column('Moedas', coinCents, counted), _column('Cédulas', noteCents, counted)],
+      ),
+      actions: [
+        const KeysHint(),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        FilledButton(
+          key: const Key('cash-count-use'),
+          onPressed: () => Navigator.of(context).pop(_counted),
+          child: const Text('Usar este total'),
+        ),
+      ],
     );
   }
 }

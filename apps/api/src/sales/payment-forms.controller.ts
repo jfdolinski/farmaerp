@@ -18,7 +18,7 @@ const TEXT_FIELDS = ['name', 'kind', 'card_brand'] as const;
 const PIX_FIELDS = ['branch_id', 'pix_key', 'pix_name', 'pix_city'] as const;
 const NUMBER_FIELDS = ['fee_percent', 'settlement_days', 'position'] as const;
 const RECEIPT_PRINT = ['automatic', 'ask', 'none'];
-const BOOLEAN_FIELDS = ['asks_authorization', 'active', 'auto_print_check_coupon'] as const;
+const BOOLEAN_FIELDS = ['asks_authorization', 'active', 'auto_print_check_coupon', 'in_cash_closing'] as const;
 
 /** Só os campos conhecidos, com tamanho e tipo conferidos. As regras ficam no banco (FA016 a FA019). */
 export function paymentFormData(rawBody: unknown): Record<string, unknown> {

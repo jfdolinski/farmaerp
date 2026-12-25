@@ -230,6 +230,7 @@
       "payment_form_settlement_check",
       "payment_form_position_check",
       "payment_form_receipt_print_check",
+      "payment_form_cash_closing_check",
       "payment_form_pix_data_check",
       "payment_form_event_kind_check",
       "payment_form_event_data_check"
@@ -3128,7 +3129,9 @@
       "cash_session_count_method_key",
       "cash_alert_kind_check",
       "cash_session_closing_note_check",
-      "cash_session_count_adjusted_check"
+      "cash_session_count_adjusted_check",
+      "cash_session_count_breakdown_check",
+      "cash_session_outside_check"
     ]
   },
   "FA996": {
@@ -8398,6 +8401,14 @@
     "message": "Este caixa ainda está aberto no PDV.",
     "action": "Espere o operador fechar o caixa e tente de novo.",
     "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA433": {
+    "message": "Esta forma de pagamento não faz parte do fechamento deste caixa.",
+    "action": "Escolha uma forma que faça parte. A opção fica em Formas de pagamento e vale para os caixas ainda abertos.",
+    "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []

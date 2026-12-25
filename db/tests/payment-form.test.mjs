@@ -188,7 +188,7 @@ describe('caixa', () => {
   it('desce para os caixas do grupo; mudança e inativação descem de novo', async () => {
     const id = await save(a.admin, { name: `Débito Elo ${tag()}`, kind: 'debit_card', card_brand: 'Elo', position: 31 });
     const first = await pull(a.terminal1);
-    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('DÉBITO ELO'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false, receipt_print: 'automatic' });
+    expect(formsIn(first).get(id)).toEqual({ name: expect.stringContaining('DÉBITO ELO'), kind: 'debit_card', card_brand: 'Elo', asks_authorization: false, position: 31, auto_print_check_coupon: false, receipt_print: 'automatic', in_cash_closing: true });
     // As 8 padrão descem na carga inicial.
     const standard = ['DINHEIRO', 'CARTÃO DE CRÉDITO', 'CARTÃO DE DÉBITO', 'PIX', 'CONVÊNIO', 'CRÉDITO DE DEVOLUÇÃO', 'CREDIÁRIO', 'CASHBACK'];
     expect([...formsIn(first).values()].filter((f) => standard.includes(f.name)).map((f) => f.name).sort()).toEqual([...standard].sort());
@@ -403,6 +403,29 @@ describe('cupom de conferência automático', () => {
     for (const value of ['sim', 1, null]) {
       await expect(save(a.admin, { name: `INVÁLIDA ${tag()}`, kind: 'cash', auto_print_check_coupon: value }), String(value))
         .rejects.toSatisfy(hasCode('FA017'));
+    }
+  });
+});
+
+describe('forma no fechamento do caixa', () => {
+  it('faz parte por padrão; desmarcada fica na lista, no histórico e desce para o caixa; o dinheiro faz parte sempre', async () => {
+    const id = await save(a.admin, { name: `Fechamento ${tag()}`, kind: 'debit_card', position: 26 });
+    expect(await row(id)).toMatchObject({ in_cash_closing: true });
+    const { name } = await row(id);
+    const first = await pull(a.terminal1);
+    await save(a.admin, { name, kind: 'debit_card', position: 26, in_cash_closing: false }, id);
+    expect((await list(a.admin)).find((f) => f.id === id)).toMatchObject({ in_cash_closing: false });
+    expect((await history(a.admin, id))[0].data).toMatchObject({ in_cash_closing: false });
+    expect(formsIn(await pull(a.terminal1, first.until)).get(id)).toMatchObject({ in_cash_closing: false });
+    // Quem grava sem o campo não muda a opção.
+    await save(a.admin, { name, kind: 'debit_card', position: 27 }, id);
+    expect(await row(id)).toMatchObject({ in_cash_closing: false, position: 27 });
+
+    const cash = await save(a.admin, { name: `Troco ${tag()}`, kind: 'cash', in_cash_closing: false });
+    expect(await row(cash)).toMatchObject({ in_cash_closing: true });
+    await expect(ownerPool.query('UPDATE payment_form SET in_cash_closing = false WHERE id = $1', [cash])).rejects.toThrow(/payment_form_cash_closing_check/);
+    for (const value of ['sim', 1, null]) {
+      await expect(save(a.admin, { name: `INVÁLIDA ${tag()}`, kind: 'pix', in_cash_closing: value }), String(value)).rejects.toSatisfy(hasCode('FA017'));
     }
   });
 });

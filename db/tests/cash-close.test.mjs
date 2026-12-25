@@ -275,7 +275,8 @@ describe('fechamento com conferência cega', () => {
   it('contagem fora do formato é conflito', async () => {
     const session = await openSession();
     const bad = [
-      close(session, {}, { counts: { cash: 1, credit_card: 0, debit_card: 0 } }),
+      // Só o dinheiro é obrigatório: as outras formas podem estar fora do fechamento.
+      close(session, {}, { counts: { credit_card: 0, debit_card: 0, pix: 0 } }),
       close(session, { agreement: 0 }),
       close(session, { cash: -1 }),
       close(session, { cash: '1' }),

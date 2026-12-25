@@ -282,7 +282,7 @@ describe('conferência', () => {
     await expect(counts(session, { cash: 50 }, 'Contei de novo', viewer)).rejects.toSatisfy(hasCode('FA002'));
     await counts(session, { cash: 50, pix: 10 }, 'Contei de novo');
     let info = await detail(session);
-    expect(info.counts[0]).toEqual({ method: 'cash', counted: 50, original: 45, expected: 50, difference: 0 });
+    expect(info.counts[0]).toEqual({ method: 'cash', counted: 50, original: 45, expected: 50, difference: 0, breakdown: null });
     expect(info.alerts).toEqual([]);
     expect(info.history[0]).toMatchObject({ kind: 'count_changed', reason: 'Contei de novo', detail: { cash: { from: 45, to: 50 } } });
     await expect(ownerPool.query('UPDATE cash_session_count SET counted = 1 WHERE cash_session_id = $1', [session])).rejects.toSatisfy(hasCode('FA104'));
@@ -311,5 +311,122 @@ describe('conferência', () => {
     await finish(session);
     expect(await query(viewer, 'SELECT kind FROM v_cash_session_event WHERE cash_session_id = $1', [session])).toEqual([{ kind: 'reviewed' }]);
     expect(await query(b.admin, 'SELECT kind FROM v_cash_session_event WHERE cash_session_id = $1', [session])).toEqual([]);
+  });
+});
+
+describe('formas fora do fechamento', () => {
+  // Cada teste cria as formas dele; no fim, tudo volta a fazer parte.
+  const inside = (ids, value) => ownerPool.query('UPDATE payment_form SET in_cash_closing = $2 WHERE id = ANY ($1)', [ids, value]);
+  const newForm = async (kind) => (await query(a.admin, 'SELECT app.save_payment_form(NULL, $1::jsonb) AS id', [JSON.stringify({ name: `Forma ${tag()}`, kind })]))[0].id;
+  const outside = async (ids, fn) => {
+    await inside(ids, false);
+    try { return await fn(); } finally { await inside(ids, true); }
+  };
+  const closeOnly = (session, values, more = {}) => push(a.terminal1, [['cash_session_close', {
+    cash_session_id: session, closed_by: operator.id, closed_at: iso(), counts: values, note: null, ...more,
+  }]]);
+  const methods = (info) => info.counts.map((c) => c.method);
+
+  it('a venda dividida mostra só a parte controlada, a toda de fora some, e tudo soma igual', async () => {
+    const [visa, elo] = [await form('credit_card'), await newForm('credit_card')];
+    const pix = await form('pix');
+    await outside([elo, pix], async () => {
+      const session = await openSession(100);
+      const split = sale(session, [{ method: 'cash', amount: 50 }, { method: 'pix', amount: 30, payment_form_id: pix }]);
+      const cards = sale(session, [{ method: 'credit_card', amount: 20, payment_form_id: visa }, { method: 'credit_card', amount: 7, payment_form_id: elo }]);
+      const hidden = sale(session, [{ method: 'credit_card', amount: 9, payment_form_id: elo }]);
+      // Sem a forma guardada vale o tipo: o PIX inteiro está de fora.
+      const plainPix = sale(session, [{ method: 'pix', amount: 11 }]);
+      const gone = sale(session, [{ method: 'pix', amount: 12, payment_form_id: pix }]);
+      await apply([['sale', split], ['sale', cards], ['sale', hidden], ['sale', plainPix], ['sale', gone]]);
+      await cancel(gone);
+
+      expect(await expected(session)).toEqual({ cash: 150, credit_card: 20, debit_card: 0 });
+      const info = await detail(session);
+      expect(info.totals).toEqual({ cash: 150, credit_card: 20 });
+      expect(sums(info)).toEqual(info.totals);
+      expect(info.outside_methods).toEqual(['pix']);
+      expect(info.outside_forms.sort()).toEqual([elo, pix].sort());
+      expect(info.entries.filter((e) => e.sale_id).map((e) => e.sale_id).sort()).toEqual([split.id, cards.id].sort());
+      expect(info.entries.find((e) => e.sale_id === split.id)).toMatchObject({ total: 50, lines: [expect.objectContaining({ method: 'cash', amount: 50 })] });
+      const listed = (await query(a.admin, "SELECT * FROM app.list_cash_sessions(NULL, NULL, NULL, 'open')")).find((row) => row.id === session);
+      expect(listed).toMatchObject({ totals: info.totals, outside_methods: ['pix'] });
+
+      // A troca é só entre formas que fazem parte.
+      for (const target of [pix, elo]) {
+        await expect(change(session, 'sale', cards.payments[0].id, { formId: target })).rejects.toSatisfy(hasCode('FA433'));
+      }
+      await expect(change(session, 'sale', cards.payments[1].id, { formId: visa })).rejects.toSatisfy(hasCode('FA433'));
+      await change(session, 'sale', cards.payments[0].id, { formId: await form('debit_card') });
+      expect(await expected(session)).toEqual({ cash: 150, credit_card: 0, debit_card: 20 });
+    });
+  });
+
+  it('ao fechar, o que ficou de fora é gravado: mudar o cadastro depois não mexe no caixa', async () => {
+    const pix = await form('pix');
+    const debit = await form('debit_card');
+    const session = await openSession(0);
+    await apply([['sale', sale(session, [{ method: 'cash', amount: 10 }, { method: 'pix', amount: 5, payment_form_id: pix }, { method: 'debit_card', amount: 4, payment_form_id: debit }])]]);
+    // PDV antigo: manda os quatro valores, e o do tipo de fora é ignorado.
+    await outside([pix], async () => expect(codes(await closeOnly(session, { cash: 10, credit_card: 0, debit_card: 4, pix: 99 }))).toEqual([['applied', null]]));
+    const before = await detail(session);
+    expect(methods(before)).toEqual(['cash', 'credit_card', 'debit_card']);
+    expect(before.alerts).toEqual([]);
+    expect(before.totals).toEqual({ cash: 10, debit_card: 4 });
+    // Agora o PIX voltou a fazer parte e o débito saiu: o caixa fechado continua igual.
+    await outside([debit], async () => expect(await detail(session)).toEqual(before));
+  });
+
+  it('só dinheiro: o PDV manda só o dinheiro e o caixa fecha sem diferença', async () => {
+    const forms = (await ownerPool.query("SELECT id FROM payment_form WHERE economic_group_id = $1 AND kind <> 'cash' AND deleted_at IS NULL", [a.group.id])).rows.map((r) => r.id);
+    await outside(forms, async () => {
+      const session = await openSession(100);
+      const sold = sale(session, [{ method: 'debit_card', amount: 20 }]);
+      await apply([['sale', sold], ['sale_return', refund(session, sold, 20, 'credit')]]);
+      expect(codes(await closeOnly(session, { cash: 100 }))).toEqual([['applied', null]]);
+      const info = await detail(session);
+      expect(methods(info)).toEqual(['cash']);
+      expect(info.totals).toEqual({ cash: 100 });
+      expect(info.entries.map((e) => e.kind)).toEqual(['opening']);
+      expect(info.alerts).toEqual([]);
+    });
+  });
+
+  it('PDV com cadastro antigo: o tipo que não veio fica fora só daquele caixa, sem inventar zero', async () => {
+    const session = await openSession(0);
+    await apply([['sale', sale(session, [{ method: 'cash', amount: 10 }, { method: 'pix', amount: 5 }])]]);
+    expect(codes(await closeOnly(session, { cash: 10, credit_card: 0 }))).toEqual([['applied', null]]);
+    const info = await detail(session);
+    expect(methods(info)).toEqual(['cash', 'credit_card']);
+    expect(info.outside_methods.sort()).toEqual(['debit_card', 'pix']);
+    expect(info.alerts).toEqual([]);
+    // Sem o dinheiro ou com um tipo desconhecido, recusa.
+    const other = await openSession(0);
+    for (const bad of [{ pix: 0 }, { cash: 0, agreement: 0 }, {}]) expect((await closeOnly(other, bad))[0].code).toBe('FA995');
+  });
+
+  it('forma inativa não segura o tipo no fechamento', async () => {
+    const [pix, old] = [await form('pix'), await newForm('pix')];
+    await ownerPool.query('UPDATE payment_form SET active = false WHERE id = $1', [old]);
+    await outside([pix], async () => expect((await detail(await openSession(0))).outside_methods).toEqual(['pix']));
+  });
+});
+
+describe('contagem por cédulas e moedas', () => {
+  const closeCounting = async (cash, breakdown) => {
+    const session = await openSession(0);
+    expect(codes(await push(a.terminal1, [['cash_session_close', {
+      cash_session_id: session, closed_by: operator.id, closed_at: iso(), counts: { cash, credit_card: 0, debit_card: 0, pix: 0 }, note: null, cash_breakdown: breakdown,
+    }]]))).toEqual([['applied', null]]);
+    return (await detail(session)).counts[0];
+  };
+
+  it('fica gravada quando soma o dinheiro informado; fora disso o caixa fecha sem ela', async () => {
+    expect(await closeCounting(102.05, { 5000: 2, 100: 2, 5: 1 })).toMatchObject({ counted: 102.05, breakdown: { 5000: 2, 100: 2, 5: 1 } });
+    for (const bad of [{ 5000: 1 }, { 300: 1 }, { 100: 1.5 }, { 100: '1' }, { 100: 1, 200: 0 }, {}, [], 'x', null]) {
+      expect(await closeCounting(1, bad), JSON.stringify(bad)).toMatchObject({ counted: 1, breakdown: null });
+    }
+    expect((await ownerPool.query('SELECT id FROM cash_session_count WHERE breakdown IS NOT NULL LIMIT 1')).rows).toHaveLength(1);
+    await expect(ownerPool.query("UPDATE cash_session_count SET breakdown = NULL WHERE breakdown IS NOT NULL")).rejects.toSatisfy(hasCode('FA104'));
   });
 });

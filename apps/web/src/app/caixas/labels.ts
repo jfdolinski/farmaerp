@@ -18,6 +18,17 @@ export const METHODS = [
 export const DRAWER_METHODS: readonly string[] = ["cash", "credit_card", "debit_card", "pix"];
 export const methodLabel = (id: string): string => METHODS.find((method) => method.id === id)?.label ?? id;
 
+/** Os tipos que aparecem: fora só o que está fora do fechamento em todos os caixas da tela. */
+export const methodsInside = (sessions: { outside_methods: readonly string[] }[]) =>
+  METHODS.filter((method) => sessions.length === 0 || sessions.some((session) => !session.outside_methods.includes(method.id)));
+
+/** Contagem do dinheiro por cédulas e moedas (valor em centavos: quantidade), da maior para a menor. */
+export const breakdownText = (breakdown: Record<string, number>): string =>
+  Object.entries(breakdown)
+    .sort(([x], [y]) => Number(y) - Number(x))
+    .map(([cents, quantity]) => `${quantity} × ${brl(Number(cents) / 100)}`)
+    .join(" · ");
+
 export type Totals = Partial<Record<string, number>>;
 
 export interface EntryLine {

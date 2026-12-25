@@ -979,6 +979,7 @@ class LocalPaymentForm {
     this.pixCity,
     this.autoPrintCheckCoupon = false,
     this.receiptPrint = ReceiptPrintMode.automatic,
+    this.inCashClosing = true,
   });
 
   factory LocalPaymentForm.fromJson(String id, Map<String, dynamic> data) => LocalPaymentForm(
@@ -993,6 +994,8 @@ class LocalPaymentForm {
     pixCity: data['pix_city'] as String?,
     autoPrintCheckCoupon: data['auto_print_check_coupon'] == true,
     receiptPrint: ReceiptPrintMode.fromCode(data['receipt_print']),
+    // Cópia de antes da opção não traz o campo: faz parte.
+    inCashClosing: data['in_cash_closing'] != false,
   );
 
   final String id;
@@ -1012,6 +1015,9 @@ class LocalPaymentForm {
 
   /// Impressão do cupom ao finalizar a venda paga com esta forma.
   final ReceiptPrintMode receiptPrint;
+
+  /// Faz parte do fechamento do caixa: o operador conta os comprovantes dela.
+  final bool inCashClosing;
 
   bool get pixQrCode => kind == 'pix' && pixKey != null && pixName != null && pixCity != null;
 }
@@ -3415,6 +3421,7 @@ class LocalDatabase {
     required String sessionId,
     required String closedBy,
     required Map<String, int> countedCents,
+    Map<int, int>? cashBreakdown,
     String? note,
     required DateTime now,
   }) => _transaction(() {
@@ -3430,6 +3437,7 @@ class LocalDatabase {
       'closed_at': at,
       'counts': {for (final entry in countedCents.entries) entry.key: entry.value / 100},
       'note': note,
+      if (cashBreakdown != null) 'cash_breakdown': {for (final entry in cashBreakdown.entries) '${entry.key}': entry.value},
     }, now: now);
   });
 
