@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser } from "@/lib/api";
 import { SuriIcon } from "../brand/suri-mark";
 import { ErrorNotice } from "../error-notice";
+import { ScreenUsage } from "../shell/usage";
 import { PriceLookupScreen } from "./ui";
 import styles from "./page.module.css";
 
@@ -21,6 +22,7 @@ const PERMISSIONS = ["prices.lookup", "products.view", "sales.sell"];
 export default function PriceLookupPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className={styles.screen}>
+      <ScreenUsage />
       <Suspense fallback={<p className={styles.choice}>Carregando a consulta...</p>}>
         <Content searchParams={searchParams} />
       </Suspense>

@@ -8412,5 +8412,20 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA434": {
+    "message": "O uso da tela não pôde ser registrado.",
+    "action": "Nada a fazer: a tela continua funcionando. Se aparecer para o operador, informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "screen_usage_id_uuid_v7_check",
+      "screen_usage_app_check",
+      "screen_usage_screen_check",
+      "screen_usage_tab_check",
+      "screen_usage_opened_count_check",
+      "screen_usage_key"
+    ]
   }
 }

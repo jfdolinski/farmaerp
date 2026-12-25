@@ -1576,6 +1576,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha uma forma que faça parte. A opção fica em Formas de pagamento e vale para os caixas ainda abertos.',
     retryable: false,
   ),
+  'FA434': ErrorCatalogEntry(
+    code: 'FA434',
+    message: 'O uso da tela não pôde ser registrado.',
+    action: 'Nada a fazer: a tela continua funcionando. Se aparecer para o operador, informe o código ao suporte.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
