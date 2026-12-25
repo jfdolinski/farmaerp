@@ -296,7 +296,7 @@ describe('retaguarda', () => {
     const session = await openSession(10);
     const released = movement(session, { amount: 200, released_by: supervisor.id });
     await push([['cash_movement', released], ['cash_session_close', close(session, { cash: 0 })]]);
-    const listed = (await readAs(manager, 'SELECT * FROM app.list_cash_sessions($1, NULL, NULL, $2)', [a.branch1.id, 'closed']))
+    const listed = (await readAs(manager, 'SELECT * FROM app.list_cash_sessions($1, NULL, NULL, $2)', [a.branch1.id, 'review']))
       .find((row) => row.id === session);
     expect(listed).toMatchObject({ status: 'closed', alert_count: 1 });
     expect([listed.opening_float, listed.withdrawals, listed.counted_total, listed.difference_total].map(Number)).toEqual([10, 200, 0, 190]);

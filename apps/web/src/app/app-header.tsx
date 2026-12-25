@@ -53,7 +53,6 @@ function menu(user: CurrentUser): NavGroup[] {
       links: [
         any("sales.view", "purchases.view", "stock.view", "credit.view", "payables.pay") && { href: "/", label: "Painel" },
         sales && { href: "/vendas", label: "Vendas" },
-        sales && { href: "/caixas", label: "Caixas" },
         sales && { href: "/orcamentos", label: "Orçamentos" },
         can(user, "sales.quote_cards") && { href: "/placas", label: "Plaquinhas" },
         sales && { href: "/devolucoes", label: "Devoluções" },
@@ -98,6 +97,7 @@ function menu(user: CurrentUser): NavGroup[] {
     {
       label: "Financeiro",
       links: [
+        sales && { href: "/caixas", label: "Fechamento de caixa" },
         any("expenses.view", "expenses.manage") && { href: "/despesas", label: "Despesas" },
         any("purchases.view", "payables.pay", "payables.edit", "payables.delete", "expenses.view", "expenses.manage") && { href: "/contas-a-pagar", label: "Contas a pagar" },
         any("expenses.view", "expenses.manage") && { href: "/faturas-por-email", label: "Faturas por e-mail" },

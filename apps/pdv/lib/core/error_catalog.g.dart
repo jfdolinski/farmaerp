@@ -1546,6 +1546,30 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Preencha o nome e o e-mail do contador e salve.',
     retryable: false,
   ),
+  'FA429': ErrorCatalogEntry(
+    code: 'FA429',
+    message: 'A conferência deste caixa já foi concluída.',
+    action: 'Para mudar alguma coisa, reabra a conferência e informe o motivo.',
+    retryable: false,
+  ),
+  'FA430': ErrorCatalogEntry(
+    code: 'FA430',
+    message: 'Só dá para trocar entre dinheiro, cartão de crédito, cartão de débito e PIX.',
+    action: 'Escolha uma dessas formas. Convênio, crediário, cashback e crédito de devolução mexem na conta do cliente e não são trocados aqui.',
+    retryable: false,
+  ),
+  'FA431': ErrorCatalogEntry(
+    code: 'FA431',
+    message: 'Informe o motivo, com 5 a 300 letras.',
+    action: 'Escreva o motivo da mudança e tente de novo.',
+    retryable: false,
+  ),
+  'FA432': ErrorCatalogEntry(
+    code: 'FA432',
+    message: 'Este caixa ainda está aberto no PDV.',
+    action: 'Espere o operador fechar o caixa e tente de novo.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

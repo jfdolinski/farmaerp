@@ -45,7 +45,11 @@
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
-    "dbConstraints": []
+    "dbConstraints": [
+      "cash_session_count_adjusted_check",
+      "cash_session_event_kind_check",
+      "cash_session_event_payment_check"
+    ]
   },
   "FA006": {
     "message": "O recurso solicitado não foi encontrado.",
@@ -536,7 +540,8 @@
       "whatsapp_blocked_number_id_uuid_v7_check",
       "whatsapp_message_id_uuid_v7_check",
       "branch_whatsapp_notice_id_uuid_v7_check",
-      "catalog_relink_run_id_uuid_v7_check"
+      "catalog_relink_run_id_uuid_v7_check",
+      "cash_session_event_id_uuid_v7_check"
     ]
   },
   "FA107": {
@@ -2814,7 +2819,8 @@
       "sale_print_outcome_check",
       "sale_print_reason_check",
       "sale_print_printer_check",
-      "sale_item_pbm_discount_check"
+      "sale_item_pbm_discount_check",
+      "cash_session_review_check"
     ]
   },
   "FA963": {
@@ -8141,8 +8147,7 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
-  }
-,
+  },
   "FA400": {
     "message": "A situação ou a observação da plaquinha é inválida.",
     "action": "Escolha na loja, perdida ou danificada, com uma observação de até 200 letras.",
@@ -8359,6 +8364,40 @@
   "FA428": {
     "message": "Cadastre o contador da empresa antes de enviar.",
     "action": "Preencha o nome e o e-mail do contador e salve.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA429": {
+    "message": "A conferência deste caixa já foi concluída.",
+    "action": "Para mudar alguma coisa, reabra a conferência e informe o motivo.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA430": {
+    "message": "Só dá para trocar entre dinheiro, cartão de crédito, cartão de débito e PIX.",
+    "action": "Escolha uma dessas formas. Convênio, crediário, cashback e crédito de devolução mexem na conta do cliente e não são trocados aqui.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA431": {
+    "message": "Informe o motivo, com 5 a 300 letras.",
+    "action": "Escreva o motivo da mudança e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "cash_session_event_reason_check"
+    ]
+  },
+  "FA432": {
+    "message": "Este caixa ainda está aberto no PDV.",
+    "action": "Espere o operador fechar o caixa e tente de novo.",
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,

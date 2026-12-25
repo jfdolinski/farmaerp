@@ -494,12 +494,31 @@ describe('descida para o PDV contra o banco real', () => {
     expect(results.map((r) => [r.status, r.code])).toEqual([['applied', null], ['applied', null], ['applied', null], ['conflict', 'FA996']]);
 
     const asManager = (path: string) => request(server()).get(`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(MANAGER_EMAIL)}`);
-    const listed = ((await asManager('/cash-sessions?status=closed').expect(200)).body as Json[]).find((row) => row.id === sessionId);
+    const listed = ((await asManager('/cash-sessions?status=review').expect(200)).body as Json[]).find((row) => row.id === sessionId);
     expect(listed).toMatchObject({ status: 'closed', alert_count: 1 });
     expect(Number(listed!.difference_total)).toBe(-5);
     const detail = (await asManager(`/cash-sessions/${sessionId}`).expect(200)).body as Json;
     expect(detail.counts[0]).toMatchObject({ method: 'cash', counted: 35, expected: 40, difference: -5 });
     expect(detail.movements.map((m: Json) => [m.kind, m.released_by_name]).sort()).toEqual([['supply', null], ['withdrawal', 'GERENTE CENTRO']]);
+    expect(detail.totals.cash).toBe(40);
+
+    // Conferência: o valor informado muda com motivo; concluída, trava; reabre com motivo.
+    const act = (path: string, body: Json, email = ADMIN_EMAIL) => request(server()).post(`/admin/cash-sessions/${sessionId}/${path}`)
+      .set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
+    expect((await act('finish', {}, MANAGER_EMAIL).expect(403)).body).toMatchObject({ code: 'FA002' });
+    expect((await act('counts', { counts: { cash: 40 } }).expect(422)).body).toMatchObject({ code: 'FA431' });
+    expect((await act('counts', { counts: { cash: 'quarenta' }, reason: 'Contei de novo' }).expect(422)).body).toMatchObject({ code: 'FA005' });
+    await act('counts', { counts: { cash: 40 }, reason: 'Contei de novo' }).expect(200);
+    expect((await act('payment', { source: 'nada', paymentId: sessionId }).expect(422)).body).toMatchObject({ code: 'FA005' });
+    expect((await act('payment', { source: 'sale', paymentId: sessionId, formId: sessionId }).expect(404)).body).toMatchObject({ code: 'FA006' });
+    await act('finish', {}).expect(200);
+    expect((await act('finish', {}).expect(409)).body).toMatchObject({ code: 'FA429' });
+    expect((await act('reopen', {}).expect(422)).body).toMatchObject({ code: 'FA431' });
+    await act('reopen', { reason: 'Faltou uma sangria' }).expect(200);
+    const reviewed = (await asManager(`/cash-sessions/${sessionId}`).expect(200)).body as Json;
+    expect(reviewed.counts[0]).toMatchObject({ method: 'cash', counted: 40, original: 35 });
+    expect(reviewed.can_review).toBe(false);
+    expect(reviewed.history.map((h: Json) => h.kind)).toEqual(['reopened', 'reviewed', 'count_changed']);
     const releases = (await asManager('/supervisor-releases?action=cash.withdrawal').expect(200)).body as Json[];
     expect(releases.some((row) => row.reason === 'ENVELOPE DO COFRE')).toBe(true);
     for (const query of ['?status=nada', '?from=ontem', '?branch=x']) {

@@ -1,0 +1,80 @@
+/* Fechamento de caixa: cards por forma de pagamento, a troca da forma na linha e a conferência. */
+
+.panel {
+  display: grid;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.card span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.card strong {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+.card[data-main] {
+  border-color: var(--brand);
+}
+
+.negative {
+  color: var(--danger);
+}
+
+.forms {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.formLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.formLine select {
+  min-width: 150px;
+}
+
+.reason {
+  display: grid;
+  gap: 4px;
+  max-width: 520px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.original {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.counts input {
+  width: 130px;
+  text-align: center;
+}
