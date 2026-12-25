@@ -7,7 +7,7 @@ import { dateColumn, numberColumn, textColumn } from "../shell/data-table-column
 import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import cash from "./caixas.module.css";
-import { differenceText, METHODS, SITUATION_TEXT, situationOf, sumTotals, type Totals } from "./labels";
+import { differenceText, methodsInside, SITUATION_TEXT, situationOf, sumTotals, type Totals } from "./labels";
 
 export interface SessionRow {
   id: string;
@@ -29,12 +29,13 @@ export interface SessionRow {
   difference_total: string | null;
   alert_count: number;
   totals: Totals;
+  outside_methods: string[];
 }
 
 const positive = (value: string) => (Number(value) > 0 ? value : null);
 const alertText = (row: SessionRow) => (row.alert_count === 0 ? "" : row.alert_count === 1 ? "1 alerta" : `${row.alert_count} alertas`);
 
-const columnsFor = (href: (id: string) => string): DataTableColumn<SessionRow>[] => [
+const columnsFor = (href: (id: string) => string, rows: SessionRow[]): DataTableColumn<SessionRow>[] => [
   {
     ...dateColumn<SessionRow>("opened_at", "Abertura", (row) => row.opened_at, dateTimeText),
     render: (row) => (
@@ -63,9 +64,9 @@ const columnsFor = (href: (id: string) => string): DataTableColumn<SessionRow>[]
     sort: (row) => row.alert_count,
     render: (row) => (row.alert_count > 0 ? <span className={styles.warning}>{alertText(row)}</span> : null),
   },
-  ...METHODS.map((method) => numberColumn<SessionRow>(method.id, method.label, (row) => row.totals[method.id], brl)),
+  ...methodsInside(rows).map((method) => numberColumn<SessionRow>(method.id, method.label, (row) => row.totals[method.id], brl)),
   numberColumn("sale_count", "Vendas", (row) => row.sale_count, undefined, { hidden: true }),
-  numberColumn("sales_total", "Total vendido", (row) => row.sales_total, brl, { hidden: true }),
+  numberColumn("sales_total", "Total vendido (todas as formas)", (row) => row.sales_total, brl, { hidden: true }),
   numberColumn("opening_float", "Fundo de troco", (row) => row.opening_float, brl, { hidden: true }),
   numberColumn("withdrawals", "Sangrias", (row) => positive(row.withdrawals), brl, { hidden: true }),
   numberColumn("supplies", "Suprimentos", (row) => positive(row.supplies), brl, { hidden: true }),
@@ -83,7 +84,7 @@ export function SessionTable({ rows, userId, query, selected }: { rows: SessionR
     <div className={cash.panel}>
       <DataTable
         rows={rows}
-        columns={columnsFor(href)}
+        columns={columnsFor(href, rows)}
         storageKey={`suri.tabela.fechamento-caixa.${userId}`}
         rowKey={(row) => row.id}
         defaultSort={{ id: "opened_at", desc: true }}

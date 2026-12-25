@@ -24,6 +24,7 @@ export interface PaymentFormRow {
   pix: PixAccount[];
   auto_print_check_coupon: boolean;
   receipt_print: string;
+  in_cash_closing: boolean;
 }
 
 /** Conta que recebe o Pix por QR Code. Sem filial: a conta padrão de todas as filiais. */
@@ -122,6 +123,21 @@ export function PaymentFormEditor({ row, branches = [] }: { row?: PaymentFormRow
         Imprimir o cupom de conferência automaticamente (sai sempre que a venda for paga com esta forma, mesmo com a opção
         acima em perguntar ou não imprimir)
       </label>
+      <div>
+        <label className={styles.check}>
+          {kind === "cash" ? (
+            <input key="cash" type="checkbox" checked disabled readOnly />
+          ) : (
+            <input key="other" type="checkbox" name="in_cash_closing" defaultChecked={row?.in_cash_closing ?? true} />
+          )}
+          Faz parte do fechamento do caixa
+        </label>
+        <small className={styles.hint}>
+          {kind === "cash"
+            ? "O dinheiro faz parte sempre, por causa do fundo de troco, das sangrias e dos suprimentos."
+            : "Desmarcada, a forma não aparece no fechamento do PDV nem no Fechamento de caixa. Vale para os caixas ainda abertos; os já fechados não mudam. As vendas continuam em Vendas."}
+        </small>
+      </div>
       {kind === "pix" && (
         <label className={styles.check}>
           <input type="checkbox" checked={qrCode} onChange={(event) => setQrCode(event.target.checked)} />

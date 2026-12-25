@@ -9,6 +9,29 @@ const countedMethods = {
   'pix': 'PIX',
 };
 
+/// Uma forma do fechamento: o tipo contado e, quando só parte das formas dele entra, quais somar.
+typedef ClosingMethod = ({String method, String label, List<String>? only});
+
+/// O que o operador conta no fechamento: um tipo sai quando nenhuma forma ativa dele faz parte (a mesma
+/// regra da central). O dinheiro entra sempre; sem o cadastro, valem os quatro tipos.
+List<ClosingMethod> closingMethods(List<LocalPaymentForm> forms) => [
+  for (final MapEntry(key: method, value: label) in countedMethods.entries)
+    if (forms.where((form) => form.kind == method).toList() case final own
+        when method == 'cash' || own.isEmpty || own.any((form) => form.inCashClosing))
+      (
+        method: method,
+        label: label,
+        only: own.every((form) => form.inCashClosing) ? null : [for (final form in own) if (form.inCashClosing) form.name],
+      ),
+];
+
+/// Moedas e cédulas da contagem do dinheiro, em centavos.
+const coinCents = [1, 5, 10, 25, 50, 100];
+const noteCents = [200, 500, 1000, 2000, 5000, 10000, 20000];
+
+/// Soma da contagem (valor em centavos: quantidade).
+int breakdownTotal(Map<int, int> breakdown) => breakdown.entries.fold(0, (sum, entry) => sum + entry.key * entry.value);
+
 /// Limite de sangria da pessoa em centavos: vazio é sem teto (administrador); sem perfil com limite, zero.
 int? withdrawalLimitCents(LocalUser user) {
   if (user.isAdmin) return null;

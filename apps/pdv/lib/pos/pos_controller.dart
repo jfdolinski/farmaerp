@@ -3266,13 +3266,15 @@ class PosController extends ChangeNotifier {
 
   /// Fechamento com conferência cega: o operador informa o que contou de cada forma, sem ver o
   /// esperado. A diferença é calculada na central. Depois do fechamento, volta para a entrada.
-  Future<bool> closeShift(Map<String, int?> countedCents, {String? note}) async {
+  /// [cashBreakdown] é a contagem por cédulas e moedas, que só vai quando soma o dinheiro informado.
+  Future<bool> closeShift(Map<String, int?> countedCents, {String? note, Map<int, int>? cashBreakdown}) async {
     final current = operator;
     final open = session;
     if (current == null || open == null || busy) return false;
+    final closing = closingMethods(database.paymentForms);
     try {
       if (!cart.isEmpty || paying) throw const PosException('FA998');
-      if (countedMethods.keys.any((method) => countedCents[method] == null || countedCents[method]! < 0)) {
+      if (closing.any((item) => countedCents[item.method] == null || countedCents[item.method]! < 0)) {
         throw const PosException('FA997');
       }
       if (note != null && note.trim().length > 500) throw const PosException('FA997');
@@ -3283,12 +3285,14 @@ class PosController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     final now = _clock();
-    final counted = {for (final method in countedMethods.keys) method: countedCents[method]!};
+    final counted = {for (final item in closing) item.method: countedCents[item.method]!};
+    final breakdown = {...?cashBreakdown}..removeWhere((_, quantity) => quantity <= 0);
     final text = note?.trim();
     database.closeSession(
       sessionId: open.id,
       closedBy: current.id,
       countedCents: counted,
+      cashBreakdown: breakdown.isNotEmpty && breakdownTotal(breakdown) == counted['cash'] ? breakdown : null,
       note: text == null || text.isEmpty ? null : text,
       now: now,
     );

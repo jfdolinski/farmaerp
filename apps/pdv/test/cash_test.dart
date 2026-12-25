@@ -1,6 +1,7 @@
 import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/cash.dart';
+import 'package:farmaerp_pdv/pos/money.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
@@ -220,6 +221,90 @@ void main() {
     });
   });
 
+  group('formas no fechamento', () {
+    var version = 100;
+    void forms(List<(String, String, bool?)> rows) => database.applyPage(
+      PullPage(format: 3, until: '${version += 1}', items: [
+        for (final (index, (kind, name, inside)) in rows.indexed)
+          PullItem(type: 'payment_form', id: '019a0000-0000-7000-8000-00000000f${index.toString().padLeft(3, '0')}', data: {
+            'name': name, 'kind': kind, 'position': index, 'in_cash_closing': ?inside,
+          }),
+      ]),
+      now: synced,
+    );
+
+    test('casas decimais ao sair do campo; formatar de novo não muda, e o valor lido é o mesmo', () {
+      for (final (typed, shown) in [
+        ('3213', '3.213,00'), ('12,5', '12,50'), ('12.5', '12,50'), ('0', '0,00'), ('3.213', '3.213,00'),
+        ('1.234,56', '1.234,56'), ('1234567,8', '1.234.567,80'), ('', ''), ('1,234', '1,234'), ('1,2,3', '1,2,3'),
+      ]) {
+        expect(formatMoneyInput(typed), shown, reason: typed);
+        expect(formatMoneyInput(shown), shown, reason: shown);
+      }
+      expect(parseCents(formatMoneyInput('3213')), 321300);
+    });
+
+    test('só as formas marcadas; sem o cadastro ou sem o campo, as quatro', () async {
+      await ready();
+      List<String> methods() => [for (final item in closingMethods(database.paymentForms)) item.method];
+      expect(methods(), ['cash', 'credit_card', 'debit_card', 'pix']);
+      forms([('cash', 'Dinheiro', null), ('credit_card', 'Crédito Visa', true), ('credit_card', 'Crédito Elo', false), ('debit_card', 'Débito', null), ('pix', 'PIX', false)]);
+      expect(methods(), ['cash', 'credit_card', 'debit_card']);
+      expect([for (final item in closingMethods(database.paymentForms)) item.only], [null, ['Crédito Visa'], null]);
+
+      forms([('cash', 'Dinheiro', true), ('credit_card', 'Crédito Visa', false), ('credit_card', 'Crédito Elo', false), ('debit_card', 'Débito', false), ('pix', 'PIX', false)]);
+      expect(await controller.closeShift({'cash': 10250}, cashBreakdown: {5000: 2, 50: 5, 25: 0}), isTrue);
+      expect(outbox('cash_session_close').single, allOf(containsPair('counts', {'cash': 102.5}), containsPair('cash_breakdown', {'5000': 2, '50': 5})));
+      expect(printer.printed['fechamento']!.map((line) => line.text).join('\n'), isNot(contains('Cartão')));
+    });
+
+    test('a contagem que não soma o dinheiro informado não sobe', () async {
+      await ready();
+      expect(await controller.closeShift({'cash': 100, 'credit_card': 0, 'debit_card': 0, 'pix': 0}, cashBreakdown: {5000: 2}), isTrue);
+      expect(outbox('cash_session_close').single.containsKey('cash_breakdown'), isFalse);
+    });
+
+    testWidgets('contar cédulas e moedas preenche o dinheiro; digitar por cima descarta a contagem', (tester) async {
+      await tester.runAsync(ready);
+      forms([('cash', 'Dinheiro', true), ('credit_card', 'Crédito Visa', true), ('credit_card', 'Crédito Elo', false), ('debit_card', 'Débito', false), ('pix', 'PIX', false)]);
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+      await openMenuOf(tester, 'close-shift');
+      await tester.tap(find.byKey(const Key('close-shift')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('count-pix')), findsNothing);
+      expect(findText('Some só: Crédito Visa'), findsOneWidget);
+      String cashText() => tester.widget<EditableText>(find.descendant(of: find.byKey(const Key('count-cash')), matching: find.byType(EditableText))).controller.text;
+
+      Future<void> count(Map<int, String> values) async {
+        await tester.tap(find.byKey(const Key('count-notes')));
+        await tester.pumpAndSettle();
+        for (final entry in values.entries) {
+          await tester.enterText(find.byKey(Key('count-value-${entry.key}')), entry.value);
+        }
+        await tester.pump();
+      }
+
+      await count({25: '8', 5000: '2'});
+      expect(findText('Total R\$ 102,00'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cash-count-use')));
+      await tester.pumpAndSettle();
+      expect(cashText(), '102,00');
+      // Reabrir a contagem traz as quantidades; ao digitar o total à mão, começa do zero.
+      await count(const {});
+      expect(findText('Total R\$ 102,00'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(cashText(), '102,00');
+      await tester.enterText(find.byKey(const Key('count-cash')), '3213');
+      await tester.enterText(find.byKey(const Key('count-credit_card')), '12,5');
+      await tester.pump();
+      expect(cashText(), '3.213,00');
+      await count(const {});
+      expect(findText('Total R\$ 0,00'), findsOneWidget);
+    });
+  });
+
   group('fechamento cego', () {
     test('exige todas as formas, sobe só o contado e volta para a entrada', () async {
       await ready();
@@ -330,7 +415,8 @@ void main() {
       await tester.pumpAndSettle();
       final submit = find.byKey(const Key('close-shift-submit'));
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      for (final (method, value) in [('cash', '1100'), ('credit_card', '0'), ('debit_card', '0'), ('pix', '0')]) {
+      // O esperado é 1.100,00: o operador digita outro valor, e o esperado não pode aparecer.
+      for (final (method, value) in [('cash', '1095'), ('credit_card', '0'), ('debit_card', '0'), ('pix', '0')]) {
         await tester.enterText(find.byKey(Key('count-$method')), value);
       }
       await tester.pump();
@@ -338,7 +424,7 @@ void main() {
       await tester.tap(submit);
       await tester.pump();
       expect(find.byKey(const Key('close-shift-confirm-text')), findsOneWidget);
-      expect(findTextContaining('Dinheiro R\$ 1.100,00'), findsOneWidget);
+      expect(findTextContaining('Dinheiro R\$ 1.095,00'), findsOneWidget);
       await tester.tap(submit);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await tester.pumpAndSettle();

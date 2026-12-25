@@ -28,6 +28,14 @@ int? parseCents(String text) {
   return reais * 100 + centavos;
 }
 
+/// Valor digitado com as casas decimais, para o campo ao sair dele: 3213 vira 3.213,00 e 12,5 vira
+/// 12,50. O que não é um valor fica como está, para o campo continuar pedindo.
+String formatMoneyInput(String text) {
+  final thousands = RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(text.trim());
+  final cents = parseCents(thousands ? text.replaceAll('.', '') : text);
+  return cents == null ? text : formatCents(cents).substring(3);
+}
+
 /// Quantidade em milésimos: 1, 2,5 ou 0,25.
 int? parseMilli(String text) {
   final clean = text.trim().replaceAll(',', '.');

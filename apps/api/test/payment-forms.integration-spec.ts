@@ -72,6 +72,9 @@ describe('formas de pagamento contra o banco real', () => {
     expect(await listed()).toMatchObject({ auto_print_check_coupon: true });
     await call('put', `/admin/payment-forms/${id}`).send({ ...data, auto_print_check_coupon: false }).expect(200);
     expect(await listed()).toMatchObject({ auto_print_check_coupon: false });
+    await call('put', `/admin/payment-forms/${id}`).send({ ...data, in_cash_closing: false }).expect(200);
+    expect(await listed()).toMatchObject({ in_cash_closing: false });
+    await call('put', `/admin/payment-forms/${id}`).send({ ...data, in_cash_closing: true }).expect(200);
     expect(codeOf(await call('put', `/admin/payment-forms/${id}`).send({ ...data, auto_print_check_coupon: 'sim' }).expect(422))).toBe('FA017');
   });
 

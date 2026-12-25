@@ -8,7 +8,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { changeCounts, finishReview, reopenReview, type CashActionState } from "./actions";
 import cash from "./caixas.module.css";
-import { differenceText, historyText, methodLabel, parseMoney, type HistoryEvent, type Situation } from "./labels";
+import { breakdownText, differenceText, historyText, methodLabel, parseMoney, type HistoryEvent, type Situation } from "./labels";
 
 export interface CountRow {
   method: string;
@@ -16,6 +16,8 @@ export interface CountRow {
   original: number | null;
   expected: number;
   difference: number | null;
+  /** Quantidade de cada cédula e moeda (valor em centavos), quando o operador contou assim. */
+  breakdown: Record<string, number> | null;
 }
 
 const field = (value: number | null) => (value ?? 0).toFixed(2).replace(".", ",");
@@ -37,6 +39,7 @@ export function InformedValues({ sessionId, counts, situation, canReview, alerts
   const [error, setError] = useState<ApiError>();
   const [pending, start] = useTransition();
   const closed = situation !== "open";
+  const breakdown = counts.find((row) => row.breakdown)?.breakdown;
   const editing = mode === "edit" && situation === "review";
 
   const open = (next: "edit" | "reopen") => {
@@ -123,6 +126,7 @@ export function InformedValues({ sessionId, counts, situation, canReview, alerts
             </tbody>
           </table>
         </div>
+        {breakdown && <p>Contagem do dinheiro pelo operador: {breakdownText(breakdown)}</p>}
         {closingNote && <p>Observação do operador: {closingNote}</p>}
 
         {canReview && situation === "review" && mode === "view" && (

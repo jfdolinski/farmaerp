@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountIn, differenceText, historyText, isReturn, lineText, noteText, parseMoney, situationOf, sumTotals } from "./labels.ts";
+import { amountIn, breakdownText, differenceText, historyText, isReturn, lineText, methodsInside, noteText, parseMoney, situationOf, sumTotals } from "./labels.ts";
 
 const plain = (text) => text.replace(/\u00a0/g, " ");
 const line = (method, amount, more = {}) => ({ source: "sale", payment_id: "p", method, amount, form_id: null, form_name: null, card_brand: null, ...more });
@@ -21,6 +21,18 @@ test("soma a venda na coluna de cada forma, sem erro de centavo; sem a forma, fi
   assert.equal(amountIn(sale, "pix"), 5);
   assert.equal(amountIn(sale, "agreement"), null);
   assert.equal(sumTotals({ cash: 0.1, pix: 0.2, return_credit: -0.3 }), 0);
+});
+
+test("colunas: some só o tipo que está fora do fechamento em todos os caixas", () => {
+  const ids = (...outside) => methodsInside(outside.map((outside_methods) => ({ outside_methods }))).map((method) => method.id);
+  assert.equal(ids().length, 8);
+  assert.deepEqual(ids(["pix", "cashback"]).includes("pix"), false);
+  assert.equal(ids(["pix"], []).includes("pix"), true);
+  assert.equal(ids(["pix"], ["pix", "debit_card"]).includes("pix"), false);
+});
+
+test("contagem do dinheiro: da maior para a menor", () => {
+  assert.equal(plain(breakdownText({ 25: 8, 5000: 2, 100: 1 })), "2 × R$ 50,00 · 1 × R$ 1,00 · 8 × R$ 0,25");
 });
 
 test("só a devolução ao cliente fica em vermelho; a sangria não", () => {

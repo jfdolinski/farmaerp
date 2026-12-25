@@ -10,7 +10,7 @@ import styles from "../terminais/page.module.css";
 import { brl, dateTimeText } from "../vendas/labels";
 import { changePayment } from "./actions";
 import cash from "./caixas.module.css";
-import { amountIn, DRAWER_METHODS, type Entry, type EntryLine, isReturn, kindText, lineText, methodLabel, METHODS, noteText, sumTotals, type Totals } from "./labels";
+import { amountIn, DRAWER_METHODS, type Entry, type EntryLine, isReturn, kindText, lineText, methodLabel, methodsInside, noteText, sumTotals, type Totals } from "./labels";
 
 export interface PaymentForm {
   id: string;
@@ -19,10 +19,10 @@ export interface PaymentForm {
 }
 
 /** Forma de um pagamento: troca na hora entre as formas que passam pela gaveta. */
-function FormPicker({ sessionId, line, forms, onError }: { sessionId: string; line: EntryLine; forms: PaymentForm[]; onError: (error?: ApiError) => void }) {
+function FormPicker({ sessionId, line, forms, methods, onError }: { sessionId: string; line: EntryLine; forms: PaymentForm[]; methods: string[]; onError: (error?: ApiError) => void }) {
   const [pending, start] = useTransition();
   const sale = line.source === "sale";
-  const options = sale ? forms.map((form) => ({ id: form.id, name: form.name })) : DRAWER_METHODS.map((id) => ({ id, name: methodLabel(id) }));
+  const options = sale ? forms.map((form) => ({ id: form.id, name: form.name })) : methods.map((id) => ({ id, name: methodLabel(id) }));
   const value = sale ? (line.form_id ?? "") : line.method;
   // Venda antiga (sem a forma guardada) ou forma desativada: aparece como está, sem poder ser escolhida de novo.
   const missing = !options.some((option) => option.id === value);
@@ -54,15 +54,18 @@ function FormPicker({ sessionId, line, forms, onError }: { sessionId: string; li
 }
 
 /** Tudo o que passou pelo caixa, em ordem de horário, com a soma de cada forma nos cards. */
-export function SessionDetails({ sessionId, entries, totals, forms, editable, userId }: {
+export function SessionDetails({ sessionId, entries, totals, forms, outsideMethods, editable, userId }: {
   sessionId: string;
   entries: Entry[];
   totals: Totals;
+  /** Só as que fazem parte do fechamento deste caixa. */
   forms: PaymentForm[];
+  outsideMethods: string[];
   editable: boolean;
   userId: string;
 }) {
   const [error, setError] = useState<ApiError>();
+  const methods = useMemo(() => methodsInside([{ outside_methods: outsideMethods }]), [outsideMethods]);
   const columns = useMemo<DataTableColumn<Entry>[]>(
     () => [
       dateColumn("moved_at", "Horário", (entry) => entry.moved_at, dateTimeText),
@@ -85,7 +88,7 @@ export function SessionDetails({ sessionId, entries, totals, forms, editable, us
               {paid.map((line) => (
                 <span key={line.payment_id} className={cash.formLine}>
                   {editable && !entry.canceled && DRAWER_METHODS.includes(line.method) ? (
-                    <FormPicker sessionId={sessionId} line={line} forms={forms} onError={setError} />
+                    <FormPicker sessionId={sessionId} line={line} forms={forms} methods={methods.map((method) => method.id).filter((id) => DRAWER_METHODS.includes(id))} onError={setError} />
                   ) : (
                     lineText(line)
                   )}
@@ -97,13 +100,13 @@ export function SessionDetails({ sessionId, entries, totals, forms, editable, us
         },
       },
       { ...numberColumn<Entry>("total", "Total", (entry) => (entry.lines.length > 0 ? entry.total : null), brl), render: (entry) => (entry.lines.length > 0 ? <strong>{brl(entry.total)}</strong> : null) },
-      ...METHODS.map((method) => numberColumn<Entry>(method.id, method.label, (entry) => amountIn(entry, method.id), brl)),
+      ...methods.map((method) => numberColumn<Entry>(method.id, method.label, (entry) => amountIn(entry, method.id), brl)),
       textColumn("person", "Quem fez", (entry) => entry.person_name),
       textColumn("note", "Observação", noteText),
     ],
-    [sessionId, forms, editable],
+    [sessionId, forms, methods, editable],
   );
-  const cards = METHODS.filter((method) => DRAWER_METHODS.includes(method.id) || (totals[method.id] ?? 0) !== 0);
+  const cards = methods.filter((method) => DRAWER_METHODS.includes(method.id) || (totals[method.id] ?? 0) !== 0);
   const total = sumTotals(totals);
   return (
     <div className={cash.panel}>

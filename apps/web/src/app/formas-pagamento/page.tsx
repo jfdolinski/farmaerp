@@ -16,7 +16,7 @@ type SearchParams = Promise<{ inativas?: string; historico?: string }>;
 
 interface HistoryRow {
   kind: "created" | "changed" | "activated" | "deactivated";
-  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[]; auto_print_check_coupon?: boolean; receipt_print?: string };
+  data: { name: string; kind: string; card_brand: string | null; fee_percent: number; settlement_days: number; position: number; pix?: { branch_name: string | null; pix_name: string }[]; auto_print_check_coupon?: boolean; receipt_print?: string; in_cash_closing?: boolean };
   user_name: string | null;
   at: string;
 }
@@ -127,6 +127,7 @@ async function PaymentFormsData({ searchParams, user }: { searchParams: SearchPa
                           ? ` · QR Code Pix: ${event.data.pix.map((p) => `${p.branch_name ?? "todas as filiais"} (${p.pix_name})`).join(", ")}`
                           : ""}
                         {event.data.auto_print_check_coupon ? " · imprime o cupom de conferência" : ""}
+                        {event.data.in_cash_closing === false ? " · fora do fechamento do caixa" : ""}
                         {event.data.receipt_print && event.data.receipt_print !== "automatic"
                           ? ` · cupom: ${receiptPrintLabel(event.data.receipt_print).toLowerCase()}`
                           : ""}

@@ -31,6 +31,7 @@ export function PaymentFormTable({
     textColumn("authorization", "Autorização", (row) => (row.asks_authorization ? "Pede" : "")),
     textColumn("receipt_print", "Impressão do cupom", (row) => receiptPrintLabel(row.receipt_print)),
     textColumn("check_coupon", "Cupom de conferência", (row) => (row.auto_print_check_coupon ? "Imprime" : "")),
+    textColumn("cash_closing", "Fechamento do caixa", (row) => (row.in_cash_closing ? "Faz parte" : "Fora")),
     numberColumn("fee", "Taxa", (row) => row.fee_percent, (value) => `${percentText(value)}%`),
     numberColumn("settlement_days", "Dias para receber", (row) => row.settlement_days),
     textColumn("status", "Situação", (row) => (row.active ? "Ativa" : "Inativa")),

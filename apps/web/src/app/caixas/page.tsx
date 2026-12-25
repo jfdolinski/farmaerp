@@ -40,6 +40,8 @@ interface SessionDetail {
   reviewed_by_name: string | null;
   can_review: boolean;
   totals: Totals;
+  outside_forms: string[];
+  outside_methods: string[];
   counts: CountRow[];
   entries: Entry[];
   alerts: CashAlert[];
@@ -214,7 +216,8 @@ async function SessionTab({ id, tab, user }: { id: string; tab: string; user: Cu
           sessionId={session.id}
           entries={session.entries}
           totals={session.totals}
-          forms={forms?.ok ? forms.data.filter((form) => DRAWER_METHODS.includes(form.kind)) : []}
+          forms={forms?.ok ? forms.data.filter((form) => DRAWER_METHODS.includes(form.kind) && !session.outside_methods.includes(form.kind) && !session.outside_forms.includes(form.id)) : []}
+          outsideMethods={session.outside_methods}
           editable={session.can_review && situation !== "closed"}
           userId={user.userId}
         />

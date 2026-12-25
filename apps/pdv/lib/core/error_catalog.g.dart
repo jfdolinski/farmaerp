@@ -1570,6 +1570,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Espere o operador fechar o caixa e tente de novo.',
     retryable: false,
   ),
+  'FA433': ErrorCatalogEntry(
+    code: 'FA433',
+    message: 'Esta forma de pagamento não faz parte do fechamento deste caixa.',
+    action: 'Escolha uma forma que faça parte. A opção fica em Formas de pagamento e vale para os caixas ainda abertos.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
