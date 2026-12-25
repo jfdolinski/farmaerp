@@ -238,9 +238,10 @@ $$;
 -- ===== Extrato do caixa =====
 
 -- O que fica fora do fechamento deste caixa: as formas e os tipos inteiros. Aberto, vale o cadastro de
--- agora; fechado, o que foi gravado ao fechar (vazio nos caixas de antes desta versão).
+-- agora; fechado, o que foi gravado ao fechar (vazio nos caixas de antes desta versão). ROWS 1: sem
+-- ele o banco supõe 1.000 linhas e lê as tabelas de venda inteiras em vez de usar os índices.
 CREATE FUNCTION app.cash_session_outside(p_session_id uuid) RETURNS TABLE (forms uuid[], methods text[])
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE sql STABLE SECURITY DEFINER ROWS 1
 SET search_path = ''
 AS $$
   SELECT COALESCE(cs.outside_form_ids, CASE WHEN cs.status = 'open' THEN live.forms END, '{}'::uuid[]),
