@@ -4,7 +4,7 @@ import Link from "next/link";
 import { DataTable, type DataTableColumn } from "../../shell/data-table";
 import { dateColumn, numberColumn, textColumn } from "../../shell/data-table-columns";
 import styles from "../../terminais/page.module.css";
-import { APP_NAMES, changeText, type ClientUsage, COUNTED_APPS, type ScreenRow, type UsageBoard } from "./labels";
+import { APP_NAMES, type BranchUsage, changeText, type ClientUsage, COUNTED_APPS, type ScreenRow, type UsageBoard } from "./labels";
 
 type UsageDay = UsageBoard["days"][number];
 
@@ -68,6 +68,29 @@ export function ScreenTable({ rows, userId, oneClient = false, resetKey }: { row
       resetKey={resetKey}
       itemLabel={["tela", "telas"]}
       emptyText="Nenhuma tela."
+    />
+  );
+}
+
+/** O PDV e a tela do cliente em cada filial. */
+export function BranchTable({ rows, userId, resetKey }: { rows: BranchUsage[]; userId: string; resetKey: string }) {
+  return (
+    <DataTable
+      rows={rows}
+      columns={[
+        textColumn<BranchUsage>("branch", "Filial", (row) => row.name),
+        textColumn<BranchUsage>("app", "Aplicativo", (row) => APP_NAMES[row.app]),
+        numberColumn<BranchUsage>("opened", "Telas abertas", (row) => row.opened),
+        numberColumn<BranchUsage>("people", "Pessoas", (row) => row.people),
+        numberColumn<BranchUsage>("days", "Dias com uso", (row) => row.days),
+        dateColumn<BranchUsage>("last", "Último uso", (row) => row.last_opened_at, when),
+      ]}
+      storageKey={`suri.tabela.uso.filiais.${userId}`}
+      rowKey={(row) => `${row.branch_id}|${row.app}`}
+      defaultSort={{ id: "branch", desc: false }}
+      resetKey={resetKey}
+      itemLabel={["linha", "linhas"]}
+      emptyText="Nenhum uso do PDV no período."
     />
   );
 }

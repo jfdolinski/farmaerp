@@ -22,7 +22,7 @@ import 'pos_controller.dart';
 Future<void> showDeliveryDialog(BuildContext context, PosController controller) {
   if (!controller.canDeliver) return Future.value();
   controller.clearNotice();
-  return showDialog<void>(context: context, builder: (_) => _DeliveryDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'entrega'), builder: (_) => _DeliveryDialog(controller: controller));
 }
 
 class _DeliveryDialog extends StatefulWidget {

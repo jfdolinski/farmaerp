@@ -20,6 +20,7 @@ Future<void> showCustomerEditDialog(BuildContext context, PosController controll
   }
   await showDialog<void>(
     context: context,
+    routeSettings: const RouteSettings(name: 'editar-cliente'),
     builder: (_) => _EditDialog(controller: controller, customerId: customerId, authorizedBy: authorizedBy),
   );
 }

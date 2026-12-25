@@ -10,7 +10,7 @@ import 'pos_controller.dart';
 /// hora a versão liberada para o terminal.
 Future<void> showUpdateDialog(BuildContext context, PosController controller) {
   controller.clearNotice();
-  return showDialog<void>(context: context, builder: (_) => _UpdateDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'atualizacao'), builder: (_) => _UpdateDialog(controller: controller));
 }
 
 class _UpdateDialog extends StatefulWidget {

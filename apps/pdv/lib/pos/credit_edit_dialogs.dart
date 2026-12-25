@@ -53,6 +53,7 @@ Future<({bool go, String? by})> _release(BuildContext context, PosController con
   String? released;
   await showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'liberacao'),
     builder: (_) => ReleaseDialog(
       controller: controller,
       title: 'Liberar $what',
@@ -153,6 +154,7 @@ Future<bool> showCreditDueDateDialog(
 }) async =>
     await showDialog<bool>(
       context: context,
+      routeSettings: const RouteSettings(name: 'vencimento-crediario'),
       builder: (_) => _DueDateDialog(controller: controller, info: info, checked: checked, partial: partial),
     ) ??
     false;
@@ -249,6 +251,7 @@ Future<bool> showCreditRenegotiationDialog(
 }) async =>
     await showDialog<bool>(
       context: context,
+      routeSettings: const RouteSettings(name: 'reparcelamento'),
       builder: (_) => _RenegotiationDialog(controller: controller, info: info, checked: checked, partial: partial),
     ) ??
     false;
@@ -433,6 +436,7 @@ class _RenegotiationDialogState extends _EditState<_RenegotiationDialog> {
 Future<bool> showCreditDebitDialog(BuildContext context, PosController controller, CreditCustomerInfo info) async =>
     await showDialog<bool>(
       context: context,
+      routeSettings: const RouteSettings(name: 'debito-avulso'),
       builder: (_) => _DebitDialog(controller: controller, info: info),
     ) ??
     false;

@@ -223,6 +223,7 @@ class DisplaySettings extends ChangeNotifier {
 Future<void> showDisplaySettings(BuildContext context, DisplaySettings settings) {
   return showDialog<void>(
     context: context,
+    routeSettings: const RouteSettings(name: 'aparencia'),
     builder: (context) => ListenableBuilder(
       listenable: settings,
       builder: (context, _) => PdvWindow(

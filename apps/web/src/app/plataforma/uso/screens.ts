@@ -2,7 +2,9 @@
  * Telas da retaguarda que contam em Uso do sistema, com o nome e as abas. É daqui que saem as telas
  * que ninguém abriu. Página nova entra aqui: o teste (labels.test.mjs) falha se faltar.
  */
-export const WEB_SCREENS: Record<string, { name: string; tabs?: Record<string, string> }> = {
+type Screens = Record<string, { name: string; tabs?: Record<string, string> }>;
+
+export const WEB_SCREENS: Screens = {
   "/": { name: "Painel", tabs: { vendas: "Vendas e compras", metas: "Metas e horários", estoque: "Estoque", clientes: "Clientes", financeiro: "Financeiro" } },
   "/anotacoes-e-encomendas": { name: "Anotações e encomendas" },
   "/cadastro-de-metas": { name: "Cadastro de metas", tabs: { metas: "Metas do mês", crescimento: "Crescimento padrão" } },
@@ -102,3 +104,66 @@ export const WEB_SCREENS: Record<string, { name: string; tabs?: Record<string, s
   "/vendas/[id]": { name: "Venda", tabs: { resumo: "Resumo", itens: "Itens", pagamento: "Pagamento", devolucoes: "Devoluções", auditoria: "Auditoria" } },
   "/whatsapp": { name: "WhatsApp", tabs: { numero: "Número", automaticas: "Mensagens automáticas", mensagens: "Mensagens", bloqueados: "Não enviar para" } },
 };
+
+/** PDV: as telas de fundo e as janelas com nome (routeSettings). O teste confere com o código do PDV. */
+export const PDV_SCREENS: Screens = {
+  entrada: { name: "Entrada do operador" },
+  "abertura-caixa": { name: "Abertura do caixa" },
+  caixa: { name: "Caixa" },
+  orcamento: { name: "Orçamento" },
+  autoatendimento: { name: "Autoatendimento" },
+  pagamento: { name: "Pagamento" },
+  amortizacao: { name: "Amortização do crediário" },
+  anotacoes: { name: "Anotações e encomendas" },
+  aparencia: { name: "Aparência do PDV" },
+  atualizacao: { name: "Atualizar o PDV" },
+  "buscar-orcamento": { name: "Buscar orçamento" },
+  "cadastro-rosto": { name: "Cadastro do rosto" },
+  "cancelar-pedido": { name: "Cancelar pedido na separação" },
+  "cancelar-venda": { name: "Cancelar venda" },
+  clientes: { name: "Clientes" },
+  conferencia: { name: "Conferência dos produtos" },
+  "contar-dinheiro": { name: "Contar cédulas e moedas" },
+  "contatos-cliente": { name: "Contatos do cliente" },
+  "corrigir-endereco": { name: "Corrigir endereço da entrega" },
+  "cpf-na-nota": { name: "CPF na nota" },
+  "debito-avulso": { name: "Débito avulso no crediário" },
+  desconto: { name: "Desconto" },
+  devolucao: { name: "Devolução" },
+  "dividir-conta": { name: "Dividir a conta" },
+  "editar-cliente": { name: "Editar cliente" },
+  entrega: { name: "Entrega da venda" },
+  entregas: { name: "Entregas" },
+  "estoque-filiais": { name: "Estoque nas filiais" },
+  "extrato-cliente": { name: "Extrato do cliente" },
+  "fechar-caixa": { name: "Fechar o caixa" },
+  impressora: { name: "Impressora do comprovante" },
+  liberacao: { name: "Liberação do gerente" },
+  "liberacao-crediario": { name: "Liberação do crediário" },
+  "liberacao-distancia": { name: "Liberação à distância" },
+  "liberacao-rosto": { name: "Liberação pelo rosto" },
+  "pagamento-crediario": { name: "Pagamento do crediário" },
+  pbm: { name: "PBM" },
+  "pesquisa-vendas": { name: "Pesquisa de vendas" },
+  plaquinha: { name: "Escolher a plaquinha" },
+  produto: { name: "Informações do produto" },
+  "recebimento-crediario": { name: "Recebimento do crediário" },
+  receita: { name: "Receita do controlado" },
+  reparcelamento: { name: "Reparcelamento do crediário" },
+  sangria: { name: "Sangria" },
+  separacao: { name: "Separação de pedidos" },
+  suprimento: { name: "Suprimento" },
+  "suri-impressao": { name: "Ligação com o Suri Impressão" },
+  "tela-cliente": { name: "Ligar a tela do cliente" },
+  "vencimento-crediario": { name: "Mudar vencimento do crediário" },
+};
+
+/** Tela do cliente: as etapas mostradas no tablet. */
+export const DISPLAY_SCREENS: Screens = {
+  espera: { name: "Espera" },
+  venda: { name: "Venda em andamento" },
+  pagamento: { name: "Pagamento" },
+  concluida: { name: "Venda concluída" },
+};
+
+export const SCREENS = { web: WEB_SCREENS, pdv: PDV_SCREENS, display: DISPLAY_SCREENS };

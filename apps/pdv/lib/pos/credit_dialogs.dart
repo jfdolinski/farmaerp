@@ -46,7 +46,7 @@ Widget _notice(BuildContext context, PosController controller) {
 /// para as formas de pagamento. Sai o comprovante.
 Future<void> showCreditReceiptDialog(BuildContext context, PosController controller) {
   controller.clearNotice();
-  return showDialog<void>(context: context, builder: (_) => _CreditReceiptDialog(controller: controller));
+  return showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'recebimento-crediario'), builder: (_) => _CreditReceiptDialog(controller: controller));
 }
 
 class _CreditReceiptDialog extends StatefulWidget {
@@ -461,6 +461,7 @@ Future<bool> showCreditPaymentDialog(
 ) async =>
     await showDialog<bool>(
       context: context,
+      routeSettings: const RouteSettings(name: 'pagamento-crediario'),
       builder: (_) => _CreditPaymentDialog(controller: controller, info: info, picks: picks),
     ) ??
     false;
@@ -565,6 +566,7 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
     final ask = controller.creditAbatementAsk(kinds, plan);
     await showDialog<bool>(
       context: context,
+      routeSettings: const RouteSettings(name: 'liberacao'),
       builder: (_) => ReleaseDialog(
         controller: controller,
         title: 'Liberar abatimento do crediário',
@@ -720,6 +722,7 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
     if (_paidCents < due) {
       final confirmed = await showDialog<bool>(
         context: context,
+        routeSettings: const RouteSettings(name: 'amortizacao'),
         builder: (_) => _AmortizationDialog(info: _info, plan: _planFor(_paidCents), today: widget.controller.creditToday),
       );
       if (confirmed != true || !mounted) return;
@@ -1070,7 +1073,7 @@ Future<({String supervisorId, String supervisorName, String reason})?> showCredi
   int amountCents,
 ) {
   controller.clearNotice();
-  return showDialog(context: context, builder: (_) => _CreditReleaseDialog(controller: controller, amountCents: amountCents));
+  return showDialog(context: context, routeSettings: const RouteSettings(name: 'liberacao-crediario'), builder: (_) => _CreditReleaseDialog(controller: controller, amountCents: amountCents));
 }
 
 class _CreditReleaseDialog extends StatefulWidget {

@@ -11,7 +11,7 @@ import 'receipt.dart' show formatInvoiceDocument;
 /// CPF ou CNPJ na nota (programas estaduais de cidadania fiscal, como o Nota Paraná: a loja oferece
 /// e o consumidor escolhe). [asking]: aberta sozinha no pagamento; Enter vazio ou Esc seguem sem.
 Future<void> showInvoiceDocumentDialog(BuildContext context, PosController controller, {bool asking = false}) =>
-    showDialog<void>(context: context, builder: (_) => InvoiceDocumentDialog(controller: controller, asking: asking));
+    showDialog<void>(context: context, routeSettings: const RouteSettings(name: 'cpf-na-nota'), builder: (_) => InvoiceDocumentDialog(controller: controller, asking: asking));
 
 /// Botão da venda: mostra o documento que vai na nota e abre a janela (F1).
 class InvoiceDocumentButton extends StatelessWidget {

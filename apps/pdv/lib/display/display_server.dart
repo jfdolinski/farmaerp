@@ -58,6 +58,9 @@ class DisplayServer extends ChangeNotifier {
   /// Endereço do app do tablet, para o QR Code de baixar (null: sem esse passo).
   final String? downloadUrl;
 
+  /// Etapa mostrada no tablet, para o uso do sistema.
+  void Function(DisplayPhase phase)? onPhase;
+
   /// Sem ele, o tablet não pede CPF nem PIN.
   final CustomerPinApi? pinApi;
 
@@ -482,9 +485,11 @@ class DisplayServer extends ChangeNotifier {
         _again = false;
         final tablet = _tablet;
         if (tablet == null) break;
-        final state = displayStateOf(
+        final shown = displayStateOf(
           controller, done: _done, customerRef: _customerRef, step: _step, canIdentify: _canIdentify, appUrl: downloadUrl ?? '', canInvoiceDocument: _canInvoiceDocument,
-        ).toJson();
+        );
+        onPhase?.call(shown.phase);
+        final state = shown.toJson();
         final text = jsonEncode(state);
         if (text == _lastSent) break;
         _lastSent = text;

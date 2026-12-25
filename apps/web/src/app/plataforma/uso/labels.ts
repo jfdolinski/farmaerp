@@ -9,7 +9,7 @@ export const APP_NAMES: Record<AppCode, string> = {
   print: "Suri Impressão",
 };
 /** Aplicativos que já contam o uso. Os outros entram nas próximas entregas. */
-export const COUNTED_APPS: AppCode[] = ["web"];
+export const COUNTED_APPS: AppCode[] = ["web", "pdv", "display"];
 
 export interface ClientUsage {
   group_id: string;
@@ -31,6 +31,15 @@ export interface RawScreen {
   people: number;
   last_opened_at: string;
 }
+export interface BranchUsage {
+  branch_id: string;
+  name: string;
+  app: AppCode;
+  opened: number;
+  people: number;
+  days: number;
+  last_opened_at: string;
+}
 export interface UsageBoard {
   from: string;
   to: string;
@@ -40,6 +49,8 @@ export interface UsageBoard {
   clients: ClientUsage[];
   screens: RawScreen[];
   days: { day: string; opened: number; people: number }[];
+  /** Com o cliente escolhido: PDV e tela do cliente por filial. A API anterior não manda. */
+  branches?: BranchUsage[];
 }
 export interface ScreenRow {
   key: string;

@@ -20,6 +20,7 @@ Future<bool> showPrintShareSetup(
 }) async {
   final saved = await showDialog<bool>(
     context: context,
+    routeSettings: const RouteSettings(name: 'suri-impressao'),
     builder: (context) => _PrintShareSetup(database: database, secrets: secrets, terminalName: terminalName, connect: connect),
   );
   return saved ?? false;

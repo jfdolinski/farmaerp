@@ -19,6 +19,7 @@ import 'controlled_mark.dart';
 /// internet: tudo vem da central. A conferência fica neste terminal até concluir.
 Future<void> showSeparationDialog(BuildContext context, PosController controller) => showDialog<void>(
   context: context,
+  routeSettings: const RouteSettings(name: 'separacao'),
   builder: (_) => SeparationDialog(controller: controller),
 );
 
@@ -258,6 +259,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
       final pending = [for (final line in work.kept) if (line.uncheckedMilli > 0) line];
       final released = await showDialog<bool>(
         context: context,
+        routeSettings: const RouteSettings(name: 'liberacao'),
         builder: (_) => ReleaseDialog(
           controller: _controller,
           title: 'Concluir sem conferência',
@@ -312,7 +314,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
   }
 
   Future<void> _cancel() async {
-    final reason = await showDialog<String>(context: context, builder: (_) => const _CancelDialog());
+    final reason = await showDialog<String>(context: context, routeSettings: const RouteSettings(name: 'cancelar-pedido'), builder: (_) => const _CancelDialog());
     if (reason == null || !mounted) return;
     await _post('cancel', {'reason': reason}, 'Pedido ${_detail!['code']} cancelado. A plataforma é avisada.');
   }
