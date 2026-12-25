@@ -185,6 +185,8 @@ describe('extrato do caixa', () => {
     await close(first);
     const second = await openSession(0);
     const delivery = (await ownerPool.query('SELECT id FROM sale_delivery WHERE sale_id = $1', [sold.id])).rows[0].id;
+    // Outro turno conclui só depois de iniciar a baixa com a central, como faz o PDV.
+    await asTerminal(a.terminal1, (c) => c.query('SELECT app.pdv_delivery_claim($1, $2)', [delivery, second]));
     await apply([['delivery_settlement', {
       sale_delivery_id: delivery, cash_session_id: second, operator_id: operator.id, settled_at: iso(), receipts: [{ method: 'cash', amount: '13.00' }, { method: 'pix', amount: '10.00' }],
     }]]);
@@ -282,7 +284,7 @@ describe('conferência', () => {
     let info = await detail(session);
     expect(info.counts[0]).toEqual({ method: 'cash', counted: 50, original: 45, expected: 50, difference: 0 });
     expect(info.alerts).toEqual([]);
-    expect(info.history[0]).toMatchObject({ kind: 'count_changed', reason: 'CONTEI DE NOVO', detail: { cash: { from: 45, to: 50 } } });
+    expect(info.history[0]).toMatchObject({ kind: 'count_changed', reason: 'Contei de novo', detail: { cash: { from: 45, to: 50 } } });
     await expect(ownerPool.query('UPDATE cash_session_count SET counted = 1 WHERE cash_session_id = $1', [session])).rejects.toSatisfy(hasCode('FA104'));
 
     await expect(finish(session, viewer)).rejects.toSatisfy(hasCode('FA002'));
