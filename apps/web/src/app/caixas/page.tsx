@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
@@ -77,6 +78,8 @@ async function CashClosingData({ searchParams, user }: { searchParams: SearchPar
     );
   }
   const params = await searchParams;
+  // As datas do filtro partem de hoje: a tela é sempre montada na hora.
+  await connection();
   const filters = {
     situacao: (typeof params.situacao === "string" && params.situacao in STATUS ? params.situacao : "abertos") as StatusKey,
     de: typeof params.de === "string" && DAY.test(params.de) ? params.de : day(30),

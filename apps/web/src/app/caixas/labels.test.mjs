@@ -28,8 +28,8 @@ test("só a devolução ao cliente fica em vermelho; a sangria não", () => {
 });
 
 test("nome da forma: a cadastrada, com a bandeira só quando falta", () => {
-  assert.equal(lineText(line("credit_card", 1)), "Cartão de crédito");
-  assert.equal(lineText(line("credit_card", 1, { card_brand: "VISA" })), "Cartão de crédito VISA");
+  assert.equal(lineText(line("credit_card", 1)), "Crédito");
+  assert.equal(lineText(line("credit_card", 1, { card_brand: "VISA" })), "Crédito VISA");
   assert.equal(lineText(line("credit_card", 1, { form_name: "Crédito Visa", card_brand: "VISA" })), "Crédito Visa");
 });
 

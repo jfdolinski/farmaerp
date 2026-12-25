@@ -5,8 +5,8 @@ const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency"
 /** Os tipos de pagamento, na ordem das colunas e dos cards. */
 export const METHODS = [
   { id: "cash", label: "Dinheiro" },
-  { id: "credit_card", label: "Cartão de crédito" },
-  { id: "debit_card", label: "Cartão de débito" },
+  { id: "credit_card", label: "Crédito" },
+  { id: "debit_card", label: "Débito" },
   { id: "pix", label: "PIX" },
   { id: "agreement", label: "Convênio" },
   { id: "store_credit", label: "Crediário" },
