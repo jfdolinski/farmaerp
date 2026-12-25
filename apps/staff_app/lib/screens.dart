@@ -11,6 +11,7 @@ import 'receiving.dart';
 import 'releases.dart';
 import 'sales_alerts.dart';
 import 'support.dart';
+import 'usage.dart';
 
 /// Marca no alto das telas de entrada.
 class Brand extends StatelessWidget {
@@ -449,7 +450,7 @@ class HomeScreen extends StatelessWidget {
     final user = controller.user!;
     final manager = user.can('sales.view') || user.can('goals.manage');
     final commissions = user.can('commissions.view');
-    void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    void open(Widget screen) => Navigator.of(context).push(screenRoute<void>(screen));
     Widget shortcut(String key, IconData icon, String title, String subtitle, Widget screen) => Card(
       child: ListTile(
         key: Key(key),
@@ -922,8 +923,8 @@ class _CommissionsScreenState extends State<CommissionsScreen> {
                       title: Text(seller['name'] as String? ?? 'Vendedor'),
                       subtitle: Text('Vendido: ${money(seller['sold'] as num? ?? 0)} · Devolvido: ${money(seller['returned'] as num? ?? 0)}'),
                       trailing: Text(money(seller['commission'] as num? ?? 0), style: Theme.of(context).textTheme.titleMedium),
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => StatementScreen(controller: controller, sellerId: seller['seller_id'] as String, month: _month),
+                      onTap: () => Navigator.of(context).push(screenRoute<void>(
+                        StatementScreen(controller: controller, sellerId: seller['seller_id'] as String, month: _month),
                       )),
                     ),
                   ),

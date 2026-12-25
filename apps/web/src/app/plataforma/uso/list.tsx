@@ -27,6 +27,7 @@ export function ClientTable({ board, userId, detailHref }: { board: UsageBoard; 
     ...(COUNTED_APPS.length > 1
       ? COUNTED_APPS.map((app) => numberColumn<ClientUsage>(`app_${app}`, APP_NAMES[app], (row) => row.apps[app] ?? 0))
       : []),
+    numberColumn("print_days", "Suri Impressão (dias ligado)", (row) => row.print_days ?? 0),
     numberColumn("previous", "No período anterior", (row) => row.previous_opened),
     {
       ...textColumn<ClientUsage>("change", "Comparação", change),

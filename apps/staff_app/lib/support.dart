@@ -9,6 +9,7 @@ import 'errors.dart';
 import 'format.dart';
 import 'media.dart';
 import 'screens.dart';
+import 'usage.dart';
 
 /// De quanto em quanto tempo a conversa aberta busca mensagens novas.
 Duration supportPollInterval = const Duration(seconds: 4);
@@ -91,7 +92,7 @@ class _SupportScreenState extends State<SupportScreen> {
   /// Liga para quem está atendendo a conversa. Na volta, a linha da chamada já está na conversa.
   Future<void> _call({required bool video}) async {
     final session = CallSession.outgoing(controller, video: video, peerName: _attendant);
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CallScreen(session: session)));
+    await Navigator.of(context).push(screenRoute<void>(CallScreen(session: session)));
     if (mounted) unawaited(_refresh());
   }
 

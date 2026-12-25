@@ -19,6 +19,7 @@ import 'session.dart';
 import 'support.dart';
 import 'tasks.dart';
 import 'updater.dart';
+import 'usage.dart';
 
 /// Em que ponto o app está.
 enum Stage { loading, offline, updateRequired, login, changePassword, home }
@@ -607,6 +608,13 @@ class AppController extends ChangeNotifier {
     return token == null ? null : api.taskAttachment(token, fileId: fileId, kind: kind);
   }
 
+  /// Conta uma tela aberta (uso do sistema). Sem internet ou com a sessão vencida, não conta: nada
+  /// aqui chega à pessoa nem muda a tela.
+  void countScreen(String screen) {
+    final token = _token;
+    if (token != null) api.recordScreen(token, screen).ignore();
+  }
+
   /// Chamada de uma tela à central com a sessão atual. Sessão vencida ou senha a trocar levam para
   /// a tela certa; o erro segue para a tela mostrar.
   Future<T> call<T>(Future<T> Function(String token) request) async {
@@ -641,6 +649,8 @@ class StaffApp extends StatefulWidget {
 
 class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
+  late final _usage = UsageObserver(widget.controller.countScreen);
+  bool _atHome = false;
 
   @override
   void initState() {
@@ -674,6 +684,10 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
   /// Saiu do início (sessão vencida, sair): as telas abertas por cima fecham.
   void _onChange() {
     final controller = widget.controller;
+    // O início não é uma rota: conta quando a pessoa chega nele, ao abrir o app ou entrar.
+    final home = controller.stage == Stage.home;
+    if (home && !_atHome) controller.countScreen('inicio');
+    _atHome = home;
     if (controller.stage != Stage.home) {
       _navigator.currentState?.popUntil((route) => route.isFirst);
       return;
@@ -692,12 +706,12 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
     };
     if (screen != null && controller.activeCall == null) {
       navigator.popUntil((route) => route.isFirst);
-      navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
+      navigator.push(screenRoute<void>(screen));
     }
     // O suporte está chamando: a tela de atender abre por cima do que estiver aberto.
     final incoming = controller.takeIncomingCall();
     if (incoming != null) {
-      navigator.push(MaterialPageRoute<void>(builder: (_) => CallScreen(session: CallSession.incoming(controller, incoming))));
+      navigator.push(screenRoute<void>(CallScreen(session: CallSession.incoming(controller, incoming))));
     }
   }
 
@@ -706,6 +720,7 @@ class _StaffAppState extends State<StaffApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'Suri Equipe',
       navigatorKey: _navigator,
+      navigatorObservers: [_usage],
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: suriOrange, primary: suriOrange),

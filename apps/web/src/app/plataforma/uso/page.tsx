@@ -138,7 +138,7 @@ async function UsageData({ user, searchParams }: { user: CurrentUser; searchPara
           {result.ok && (
             <p className={styles.hint}>
               {result.data.since
-                ? `Contagem desde ${dayText(result.data.since)}: retaguarda, PDV e tela do cliente. O PDV começa a contar quando o terminal recebe a versão nova. `
+                ? `Contagem desde ${dayText(result.data.since)}. O PDV e o Suri Equipe começam a contar quando cada aparelho recebe a versão nova. `
                 : "Nenhuma tela contada ainda. "}
               As telas que você abre dentro de um cliente, pela Plataforma, não entram.
             </p>
@@ -210,6 +210,10 @@ function Panel({
         <div>
           <dt>Dias com uso</dt>
           <dd>{client.days.toLocaleString("pt-BR")}</dd>
+        </div>
+        <div>
+          <dt>Suri Impressão (dias ligado)</dt>
+          <dd>{(client.print_days ?? 0).toLocaleString("pt-BR")}</dd>
         </div>
       </dl>
       <h3>Telas</h3>

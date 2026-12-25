@@ -166,4 +166,24 @@ export const DISPLAY_SCREENS: Screens = {
   concluida: { name: "Venda concluída" },
 };
 
-export const SCREENS = { web: WEB_SCREENS, pdv: PDV_SCREENS, display: DISPLAY_SCREENS };
+/** Suri Equipe: os códigos de apps/staff_app/lib/usage.dart. O teste confere. */
+export const STAFF_SCREENS: Screens = {
+  inicio: { name: "Início" },
+  metas: { name: "Metas" },
+  comissoes: { name: "Comissões" },
+  "extrato-comissoes": { name: "Extrato de comissões" },
+  comparecimento: { name: "Comparecimento" },
+  tarefas: { name: "Tarefas" },
+  tarefa: { name: "Tarefa" },
+  "ranking-tarefas": { name: "Ranking das tarefas" },
+  escala: { name: "Minha escala" },
+  "alertas-vendas": { name: "Alertas de vendas" },
+  "receber-notas": { name: "Receber notas" },
+  contagem: { name: "Contagem de estoque" },
+  "contagem-amostra": { name: "Contar os produtos da amostra" },
+  suporte: { name: "Suporte" },
+  chamada: { name: "Chamada do suporte" },
+  liberacoes: { name: "Liberações" },
+};
+
+export const SCREENS = { web: WEB_SCREENS, pdv: PDV_SCREENS, display: DISPLAY_SCREENS, staff: STAFF_SCREENS };

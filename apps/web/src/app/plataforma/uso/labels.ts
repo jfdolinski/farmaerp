@@ -8,8 +8,8 @@ export const APP_NAMES: Record<AppCode, string> = {
   display: "Tela do cliente",
   print: "Suri Impressão",
 };
-/** Aplicativos que já contam o uso. Os outros entram nas próximas entregas. */
-export const COUNTED_APPS: AppCode[] = ["web", "pdv", "display"];
+/** Aplicativos com telas contadas. O Suri Impressão tem uma tela só: dele, contam os dias ligado. */
+export const COUNTED_APPS: AppCode[] = ["web", "pdv", "staff", "display"];
 
 export interface ClientUsage {
   group_id: string;
@@ -20,6 +20,8 @@ export interface ClientUsage {
   opened: number;
   previous_opened: number;
   apps: Partial<Record<AppCode, number>>;
+  /** Dias em que o Suri Impressão ficou ligado. A API anterior não manda. */
+  print_days?: number;
 }
 export interface RawScreen {
   app: AppCode;

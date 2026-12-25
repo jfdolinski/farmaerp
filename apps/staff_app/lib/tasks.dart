@@ -7,6 +7,7 @@ import 'errors.dart';
 import 'format.dart';
 import 'media.dart';
 import 'screens.dart';
+import 'usage.dart';
 
 /// "4,5" ou "4.5" → 4.5; vazio → nulo (sem resposta). Outra coisa não é número: devolve [double.nan].
 num? parseTaskNumber(String text) {
@@ -114,7 +115,7 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Future<void> _execute(Map<String, dynamic> task) async {
-    final finished = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => TaskScreen(controller: controller, task: task)));
+    final finished = await Navigator.push<bool>(context, screenRoute<bool>(TaskScreen(controller: controller, task: task)));
     if (!mounted) return;
     if (finished == true) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tarefa finalizada.')));
     await _load(quiet: true);
@@ -248,7 +249,7 @@ class _TasksScreenState extends State<TasksScreen> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 key: const Key('tasks-ranking'),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TaskRankingScreen(controller: controller))),
+                onPressed: () => Navigator.push(context, screenRoute<void>(TaskRankingScreen(controller: controller))),
                 icon: const Icon(Icons.emoji_events_outlined),
                 label: const Text('Ver o ranking da equipe'),
               ),
