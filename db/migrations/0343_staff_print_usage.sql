@@ -41,7 +41,7 @@ AS $$
 DECLARE
   previous_from date;
   -- O Suri Impressão ligado não é gente usando: sem filtro, fica fora das telas, dos dias e da última vez.
-  apps text[] := CASE WHEN p_app IS NULL THEN ARRAY['web', 'pdv', 'staff', 'display'] ELSE ARRAY[p_app] END;
+  v_apps text[] := CASE WHEN p_app IS NULL THEN ARRAY['web', 'pdv', 'staff', 'display'] ELSE ARRAY[p_app] END;
 BEGIN
   PERFORM app.require_platform_admin();
   IF p_from IS NULL OR p_to IS NULL OR p_to < p_from OR p_to - p_from > 366
@@ -53,7 +53,7 @@ BEGIN
     WITH used AS MATERIALIZED (
       SELECT u.economic_group_id, u.branch_id, u.usage_day, u.app, u.screen, u.tab, u.user_id, u.opened_count, u.last_opened_at
         FROM public.screen_usage u
-       WHERE u.usage_day BETWEEN p_from AND p_to AND u.deleted_at IS NULL AND u.app = ANY (apps)
+       WHERE u.usage_day BETWEEN p_from AND p_to AND u.deleted_at IS NULL AND u.app = ANY (v_apps)
     ), by_app AS (
       SELECT x.economic_group_id, pg_catalog.jsonb_object_agg(x.app, x.opened) AS apps
         FROM (SELECT u.economic_group_id, u.app, pg_catalog.sum(u.opened_count) AS opened
@@ -66,7 +66,7 @@ BEGIN
     ), previous AS (
       SELECT u.economic_group_id, pg_catalog.sum(u.opened_count) AS opened
         FROM public.screen_usage u
-       WHERE u.usage_day BETWEEN previous_from AND p_from - 1 AND u.tab = '' AND u.deleted_at IS NULL AND u.app = ANY (apps)
+       WHERE u.usage_day BETWEEN previous_from AND p_from - 1 AND u.tab = '' AND u.deleted_at IS NULL AND u.app = ANY (v_apps)
        GROUP BY 1
     )
     SELECT pg_catalog.jsonb_build_object(
@@ -82,9 +82,9 @@ BEGIN
                  'name', g.name,
                  -- A última vez não depende do período: mostra há quanto tempo o cliente não usa.
                  'last_used_at', (SELECT pg_catalog.max(u.last_opened_at) FROM public.screen_usage u
-                                   WHERE u.economic_group_id = g.id AND u.deleted_at IS NULL AND u.app = ANY (apps)
+                                   WHERE u.economic_group_id = g.id AND u.deleted_at IS NULL AND u.app = ANY (v_apps)
                                      AND u.usage_day = (SELECT pg_catalog.max(d.usage_day) FROM public.screen_usage d
-                                                         WHERE d.economic_group_id = g.id AND d.deleted_at IS NULL AND d.app = ANY (apps))),
+                                                         WHERE d.economic_group_id = g.id AND d.deleted_at IS NULL AND d.app = ANY (v_apps))),
                  'days', COALESCE(t.days, 0),
                  'people', COALESCE(t.people, 0),
                  'opened', COALESCE(t.opened, 0),

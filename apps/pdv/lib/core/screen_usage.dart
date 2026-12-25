@@ -90,7 +90,8 @@ class ScreenUsage extends NavigatorObserver {
 
   void _count(String app, String screen) {
     try {
-      database.countScreen(app: app, screen: screen, userId: pos.actor?.id, now: _clock());
+      // Quem vê a tela do cliente é o cliente: não conta como pessoa da equipe.
+      database.countScreen(app: app, screen: screen, userId: app == 'display' ? null : pos.actor?.id, now: _clock());
     } catch (error) {
       _warn(error);
     }
