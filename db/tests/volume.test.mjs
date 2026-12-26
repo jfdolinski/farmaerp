@@ -372,6 +372,9 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     expect(panel.cards.for_entry).toBeGreaterThanOrEqual(120);
     expect(panel.rows.length).toBeGreaterThan(2500);
     expect(panel.rows.length).toBeLessThan(4000);
+    // Preços pendentes com as 12 mil notas no período: só as notas que mudaram custo são montadas.
+    const [{ p: later }] = await asUser(a.admin, 'SELECT app.pending_purchase_prices() AS p', [], worstPlan);
+    expect(later.items.length).toBe(pending.items.length - 1);
     const [{ panel: one }] = await asUser(a.admin, 'SELECT app.purchase_entry_panel($1) AS panel', [a.branch2.id], worstPlan);
     expect(one.rows.every((row) => row.branch_id === a.branch2.id)).toBe(true);
   }, 240_000);
