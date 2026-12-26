@@ -18,6 +18,10 @@ export class DatabaseService implements OnModuleDestroy {
     password: process.env.FARMAERP_APP_PASSWORD,
     connectionTimeoutMillis: 3000,
     max: poolMax(),
+    // Sem JIT: as consultas das telas são curtas, mas o custo estimado delas é alto (funções em
+    // junções) e o PostgreSQL gastava até 1,3 s compilando cada uma antes de rodar em milissegundos
+    // (medição da entrada de mercadoria, 26/12/2026). DB_JIT=on volta ao padrão do servidor.
+    ...(process.env.DB_JIT === 'on' ? {} : { options: '-c jit=off' }),
     // Transação aberta e parada não segura a conexão para sempre.
     idle_in_transaction_session_timeout: idleTransactionTimeoutMs() || undefined,
   });

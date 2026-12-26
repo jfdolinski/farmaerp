@@ -430,6 +430,7 @@ O seed se recusa a rodar em produção, e a senha de exemplo existe só em desen
 - **Variáveis no build:** o EasyPanel repassa as variáveis como argumentos de build. Os Dockerfiles não as declaram, para que não fiquem gravadas na imagem. Não acrescente `ARG` com segredos.
 - **Capacidade:** a VPS atual tem 1 núcleo e 3,8 GB de memória e é compartilhada com o `etiquetas-saas`. Serve para homologação, mas a produção da rede deve ter uma VPS própria.
 - **Credenciais iniciais:** `BOOTSTRAP_ADMIN_PASSWORD` só serve para o primeiro acesso, porque a troca é obrigatória. Se o e-mail já tiver acesso, a variável é ignorada e nunca sobrescreve a senha.
+- **JIT do PostgreSQL:** a API abre as conexões com `jit=off`, porque o banco gastava até 1,3 s compilando as consultas grandes das telas (entrada de mercadoria, preços) antes de rodá-las em milissegundos; numa VPS de 1 núcleo pesa ainda mais. Não precisa mexer no serviço do PostgreSQL. `DB_JIT=on` na API volta ao padrão do servidor, se um dia um relatório pesado precisar.
 - **Uma instância:** o limite de tentativas fica em memória, então a API deve rodar com uma única réplica por enquanto.
 
 ## Problemas comuns

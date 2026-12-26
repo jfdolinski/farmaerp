@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useActionState, useState } from "react";
+import { type KeyboardEvent, useActionState, useMemo, useState } from "react";
 import type { ApiResult } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { CompetitorResult, CompetitorTable } from "../produtos/competitor-prices";
@@ -11,6 +11,7 @@ import { type DecimalPlaces, formatDecimalText, MONEY, PERCENT } from "../shell/
 import styles from "../terminais/page.module.css";
 import { dateTimeText, dayText, moneyText, percentText } from "./format";
 import { cancelPriceSchedule, decidePrices, PricesState } from "./prices-actions";
+import { type PriceFamilies, type PriceItemData, relatedFamilies, withFamilies } from "./price-family";
 
 interface PriceException {
   branch_id: string;
@@ -80,7 +81,8 @@ export interface PriceItem {
   /** Intervalo de alteração de preço da estrutura; dentro dele e sem decisão, o preço de hoje fica. */
   price_range?: { min: number; max: number; category: string } | null;
   in_range?: boolean;
-  family: null | { id: string; name: string; products: FamilyProduct[] };
+  /** Os outros produtos da família de preço (sem o da linha), montados na tela a partir de `families`. */
+  family: null | { id: string; name: string; key: string; products: FamilyProduct[] };
   /** Na tela de pendências: a nota de onde veio. */
   invoice_id?: string;
   invoice_number?: number;
@@ -97,7 +99,8 @@ export interface PriceUpdate {
   today: string;
   applied: number;
   discarded: number;
-  items: PriceItem[];
+  items: PriceItemData[];
+  families?: PriceFamilies;
 }
 
 const MARGIN_SOURCE: Record<string, string> = {
@@ -204,7 +207,12 @@ type DecisionProps = {
 };
 
 /** A decisão de preços com os produtos dentro do intervalo da estrutura separados, numa linha recolhida. */
-export function PriceDecisions({ items, ...props }: Omit<DecisionProps, "seed">) {
+export function PriceDecisions({
+  items: data,
+  families,
+  ...props
+}: Omit<DecisionProps, "seed" | "items"> & { items: PriceItemData[]; families?: PriceFamilies }) {
+  const items = useMemo(() => withFamilies(data, families), [data, families]);
   const inside = items.filter((item) => item.in_range);
   const outside = items.filter((item) => !item.in_range);
   return (
@@ -657,36 +665,41 @@ function DecisionTable({
             <>
               <h3>Produtos relacionados pela família de preço</h3>
               <p className={styles.hint}>
-                Com a família marcada na tabela de cima, estes produtos ganham o mesmo preço novo (menos os que têm PMC).
+                Com a família marcada na tabela de cima, estes produtos ganham o mesmo preço novo (menos os que têm PMC). Cada produto
+                aparece uma vez; os que já estão na tabela de cima não se repetem aqui.
               </p>
               <div className={styles.tableWrap}>
                 <table>
                   <thead>
                     <tr>
                       <th>Família</th>
-                      <th>Produto</th>
                       <th>Relacionado</th>
                       <th>Preço da rede hoje</th>
                       <th>Fica com</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {withFamily.flatMap((item) =>
-                      item.family!.products.map((related) => {
-                        const next = parseNumber(prices[keyOf(item)] ?? "");
-                        return (
-                          <tr key={`${keyOf(item)}-${related.product_id}`}>
-                            <td>{item.family!.name}</td>
-                            <td>{item.product_name}</td>
-                            <td>
-                              {related.product_code} · {related.product_name}
-                            </td>
-                            <td>{related.network_price === null ? "sem preço" : moneyText(related.network_price)}</td>
-                            <td>{related.has_pmc ? "Tem PMC: não muda" : next === null ? "—" : moneyText(next)}</td>
-                          </tr>
-                        );
-                      }),
-                    )}
+                    {relatedFamilies(withFamily).flatMap((group) => {
+                      const next = [
+                        ...new Set(
+                          group.items
+                            .filter((item) => families[keyOf(item)])
+                            .map((item) => parseNumber(prices[keyOf(item)] ?? ""))
+                            .filter((price): price is number => price !== null),
+                        ),
+                      ];
+                      const result = next.length === 0 ? "—" : next.length === 1 ? moneyText(next[0]) : "preços diferentes nesta lista";
+                      return group.products.map((related) => (
+                        <tr key={`${group.key}-${related.product_id}`}>
+                          <td>{group.name}</td>
+                          <td>
+                            {related.product_code} · {related.product_name}
+                          </td>
+                          <td>{related.network_price === null ? "sem preço" : moneyText(related.network_price)}</td>
+                          <td>{related.has_pmc ? "Tem PMC: não muda" : result}</td>
+                        </tr>
+                      ));
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -845,6 +858,7 @@ export function PricesSection({
           <PriceDecisions
             invoiceId={invoiceId}
             items={update.items}
+            families={update.families}
             canApply={update.can_apply}
             today={update.today}
             back={`/notas/${invoiceId}?aba=precos`}
