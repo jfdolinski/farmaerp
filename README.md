@@ -1,7 +1,7 @@
 # Suri
 
 ERP para farmácia com PDV híbrido offline-first, retaguarda web e API de integrações.
-A referência do projeto é o [docs/base.md](docs/base.md).
+A referência do projeto é o [docs/base.md](docs/base.md); o histórico por setor está em [docs/modulos/](docs/modulos/README.md).
 
 ## Marca
 
