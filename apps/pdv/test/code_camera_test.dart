@@ -94,6 +94,7 @@ void main() {
     await tester.tap(find.byKey(const Key('scan-camera-close')));
     await tester.pumpAndSettle();
     expect(codes, isEmpty);
+    expect(camera.closes, 1);
   });
 
   testWidgets('uma câmera só: abre sem perguntar e sem botão de trocar', (tester) async {
@@ -136,7 +137,8 @@ void main() {
     camera.found = const [];
     await tester.tap(find.byKey(const Key('scan-camera-retry')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('scan-camera-error')), findsOneWidget);
+    expect(findTextContaining('Nenhuma câmera foi encontrada'), findsOneWidget);
+    expect(failures, ['FA439', 'FA440']);
 
     camera.found = const [(id: 'back', label: 'Traseira'), (id: 'front', label: 'Frontal')];
     await tester.tap(find.byKey(const Key('scan-camera-retry')));

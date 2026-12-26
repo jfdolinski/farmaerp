@@ -15,6 +15,9 @@ abstract class CodeCamera {
 
   /// Sinal de que leu.
   void signalRead();
+
+  /// A janela da câmera fechou, com ou sem leitura.
+  void closed();
 }
 
 /// Leitura pela câmera disponível para as telas: a câmera do aparelho e a escolha guardada nele.

@@ -27,6 +27,10 @@ class MobileCodeCamera implements CodeCamera {
     unawaited(_channel.invokeMethod<void>('beep').catchError((Object _) {}));
     unawaited(HapticFeedback.mediumImpact());
   }
+
+  /// A própria imagem solta a câmera ao sair da tela.
+  @override
+  void closed() {}
 }
 
 class _MobileView extends StatefulWidget {

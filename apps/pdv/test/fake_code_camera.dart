@@ -7,6 +7,7 @@ class FakeCodeCamera implements CodeCamera {
 
   List<CameraOption> found;
   int signals = 0;
+  int closes = 0;
 
   /// Câmera na tela agora.
   String? showing;
@@ -26,4 +27,7 @@ class FakeCodeCamera implements CodeCamera {
 
   @override
   void signalRead() => signals += 1;
+
+  @override
+  void closed() => closes += 1;
 }

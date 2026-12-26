@@ -1612,6 +1612,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Permita o uso da câmera nas configurações do aparelho, confira se outro programa não está usando a câmera e tente de novo. Se preferir, digite o código ou use o leitor.',
     retryable: true,
   ),
+  'FA440': ErrorCatalogEntry(
+    code: 'FA440',
+    message: 'Nenhuma câmera foi encontrada neste computador.',
+    action: 'Ligue uma câmera e tente de novo, ou digite o código ou use o leitor.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
