@@ -1169,9 +1169,14 @@ describe('atualização de preços depois da entrada', () => {
       // A: sem margem no cadastro, 50% (R$ 20 sobre R$ 10); custo 12 → R$ 24,00, sobe.
       expect(s.items[0]).toMatchObject({
         product_id: prodA.id, entry_cost: 12, previous_cost: 10, current_price: 20, margin_percent: 50, margin_source: 'current', suggested_price: 24,
-        family: { id: family },
+        family: { id: family, key: `${family}:${a.branch1.id}` },
       });
-      expect(s.items[0].family.products).toEqual(expect.arrayContaining([
+      // Os produtos da família vêm uma vez só, fora das linhas (com o da própria linha junto).
+      expect(s.items[0].family).not.toHaveProperty('products');
+      expect(Object.keys(s.families)).toEqual([s.items[0].family.key]);
+      expect(s.families[s.items[0].family.key]).toHaveLength(3);
+      expect(s.families[s.items[0].family.key]).toEqual(expect.arrayContaining([
+        expect.objectContaining({ product_id: prodA.id }),
         expect.objectContaining({ product_id: sibling.id, current_price: 19, has_pmc: false }),
         expect.objectContaining({ product_id: siblingPmc.id, current_price: 18, has_pmc: true }),
       ]));
@@ -1270,9 +1275,10 @@ describe('atualização de preços: preço específico de filial', () => {
       const second = await enter(client, close, 10);
       const one = (await screen(client, first)).items[0];
       expect(one).toMatchObject({ network_price: 20, current_price: 20, exceptions: [{ branch_id: a.branch2.id, branch_name: a.branch2.name, price: 17 }] });
-      const two = (await screen(client, second)).items[0];
+      const twoScreen = await screen(client, second);
+      const two = twoScreen.items[0];
       expect(two).toMatchObject({ network_price: 20, current_price: 19, exceptions: [{ branch_id: a.branch1.id, price: 19 }] });
-      expect(two.family.products[0]).toMatchObject({ product_id: relative.id, network_price: 20, exceptions: [{ branch_id: a.branch2.id, price: 18 }] });
+      expect(twoScreen.families[two.family.key].find((member) => member.product_id === relative.id)).toMatchObject({ product_id: relative.id, network_price: 20, exceptions: [{ branch_id: a.branch2.id, price: 18 }] });
 
       await expectCode(client, () => apply(client, first, [{ product_id: keep.id, price: 25, close_exceptions: 'sim' }]), 'FA637');
       // Mantém: a rede muda, a filial 2 continua com o preço dela.

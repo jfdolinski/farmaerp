@@ -1,6 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, closePools, createFixtures, ownerPool, setUser } from './helpers.mjs';
+import { appPool, branchCnpj, closePools, createFixtures, ownerPool, postInvoice, randomRoot, setUser } from './helpers.mjs';
 
 // Rotinas que mexem em muitos registros, com milhares de produtos e cadastros "sujos", como os de uma
 // loja de verdade: fabricante próprio, código interno, código repetido no Catálogo, item pendente,
@@ -285,4 +285,94 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     const [{ list }] = await asUser(a.admin, 'SELECT app.xml_export_list() AS list');
     expect(list.exports[0]).toMatchObject({ id, status: 'done', documents: 30000 });
   }, 180_000);
+
+  it('entrada de mercadoria: nota de 300 itens da mesma família de preço e um ano de notas no painel', async () => {
+    // Chave de acesso com o dígito certo (modelo 55, série 1).
+    const accessKey = (emitter, number) => {
+      const base = `352611${emitter}55001${String(number).padStart(9, '0')}1${String(randomInt(10_000_000, 99_999_999))}`;
+      let total = 0;
+      let weight = 2;
+      for (let i = base.length - 1; i >= 0; i -= 1) {
+        total += (base.charCodeAt(i) - 48) * weight;
+        weight = weight === 9 ? 2 : weight + 1;
+      }
+      return `${base}${total % 11 < 2 ? 0 : 11 - (total % 11)}`;
+    };
+    const emitter = branchCnpj(randomRoot(), 1);
+    // 300 produtos de cadastro normal, todos na mesma família de preço (como fica quando a pessoa
+    // duplica o cadastro na entrada: a cópia entra na família da origem).
+    const positions = products.map((_, n) => n).filter((n) => kindOf(n) >= 5).slice(0, 300);
+    const [{ family }] = await asUser(a.admin, "SELECT app.create_product_group('price_family', $1) AS family", [`Família volume ${randomInt(1e9)}`]);
+    await ownerPool.query('UPDATE product SET price_family_id = $1 WHERE id = ANY ($2)', [family, positions.map((n) => products[n])]);
+    const number = randomInt(1, 999_999_999);
+    const data = {
+      accessKey: accessKey(emitter, number), series: 1, number, issuedAt: '2026-11-20T10:00:00-03:00', operationType: 1,
+      purpose: 1, environment: 2, protocolNumber: '135260000000001', authorizedAt: '2026-11-20T10:00:05-03:00',
+      destCnpj: a.branch1.cnpj, emitter: { cnpj: emitter, legalName: 'DISTRIBUIDORA VOLUME LTDA', state: 'SP' },
+      totals: { products: (300 * 21).toFixed(2), invoice: (300 * 21).toFixed(2) },
+      items: positions.map((n, index) => ({
+        number: index + 1, supplierCode: `VOL-${n}`, barcode: gtin(n), description: `ITEM VOLUME ${n}`, ncm: '30049099',
+        cfop: '6102', unit: 'CX', quantity: '2.0000', unitPrice: '10.5', productsValue: '21.00', batches: [],
+      })),
+    };
+    const xml = '<nfeProc>volume</nfeProc>';
+    // Importar, conferir e lançar: cada passo dentro do limite de tempo.
+    const client = await appPool.connect();
+    let id;
+    try {
+      await client.query('BEGIN');
+      await setUser(client, a.admin.id);
+      await client.query("SELECT set_config('statement_timeout', $1, true)", [String(LIMIT_MS)]);
+      ({ rows: [{ id }] } = await client.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, true) AS id', [
+        JSON.stringify(data), xml, createHash('sha256').update(xml).digest('hex')]));
+      await postInvoice(client, id);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    // O que a tela da nota carrega, cada consulta dentro do limite.
+    const [{ n: items }] = await asUser(a.admin, 'SELECT count(*)::int AS n FROM app.purchase_invoice_items($1)', [id]);
+    expect(items).toBe(300);
+    await asUser(a.admin, 'SELECT * FROM app.purchase_invoice_posting($1)', [id]);
+    await asUser(a.admin, 'SELECT app.purchase_checkin($1), app.purchase_payable($1), app.purchase_invoice_operations($1), app.purchase_invoice_extra($1)', [id]);
+    // Preços: os 300 produtos entram (primeira entrada) e a família vem uma vez só. Repetida em cada
+    // linha, a resposta passava de 17 MB e do tempo limite da retaguarda.
+    const [{ p: prices }] = await asUser(a.admin, 'SELECT app.purchase_price_update($1) AS p', [id]);
+    expect(prices.items).toHaveLength(300);
+    expect(prices.items[0].family).toEqual({ id: family, name: expect.any(String), key: `${family}:${a.branch1.id}` });
+    expect(Object.keys(prices.families)).toEqual([`${family}:${a.branch1.id}`]);
+    expect(prices.families[`${family}:${a.branch1.id}`]).toHaveLength(300);
+    expect(JSON.stringify(prices).length).toBeLessThan(1_000_000);
+    const [{ p: pending }] = await asUser(a.admin, 'SELECT app.pending_purchase_prices() AS p');
+    expect(pending.items.length).toBeGreaterThanOrEqual(300);
+    expect(JSON.stringify(pending).length).toBeLessThan(1_500_000);
+    // Aplicar um preço na família inteira: os 300 produtos, lidos do cadastro.
+    const [{ r }] = await asUser(a.admin, 'SELECT app.apply_purchase_prices($1, $2::jsonb) AS r',
+      [id, JSON.stringify([{ product_id: prices.items[0].product_id, price: 19.9, family: true }])]);
+    expect(r.applied).toBe(300);
+
+    // Painel da entrada com um ano de notas nas duas filiais (12 mil; perto de 3 mil nos últimos 90 dias).
+    const [{ id: supplier }] = (await ownerPool.query('SELECT supplier_id AS id FROM purchase_invoice WHERE id = $1', [id])).rows;
+    const keys = Array.from({ length: 12_000 }, (_, n) => accessKey(emitter, 500_000 + n));
+    await ownerPool.query(
+      `INSERT INTO purchase_invoice (economic_group_id, branch_id, supplier_id, access_key, series, number, issued_at, operation_type, purpose,
+                                     environment, protocol_number, authorized_at, emitter_cnpj, emitter_name, products_total, invoice_total,
+                                     status, confirmation, confirmed_at, created_at)
+       SELECT $1, CASE WHEN u.n % 2 = 0 THEN $2::uuid ELSE $3::uuid END, $4, u.key, 1, 500000 + u.n, now() - (u.n % 365) * interval '1 day', 1, 1,
+              2, '135260000000001', now() - (u.n % 365) * interval '1 day', $5, 'DISTRIBUIDORA VOLUME LTDA', 100, 100,
+              CASE WHEN u.n % 100 = 0 THEN 'review' ELSE 'posted' END, 'confirmed', now(), now() - (u.n % 365) * interval '1 day'
+         FROM unnest($6::text[]) WITH ORDINALITY u (key, n)`, [a.group.id, a.branch1.id, a.branch2.id, supplier, emitter, keys]);
+    await ownerPool.query('ANALYZE purchase_invoice');
+    const [{ panel }] = await asUser(a.admin, 'SELECT app.purchase_entry_panel(NULL) AS panel');
+    // As notas em revisão aparecem todas; das outras, só as dos últimos 90 dias.
+    expect(panel.cards.for_entry).toBeGreaterThanOrEqual(120);
+    expect(panel.rows.length).toBeGreaterThan(2500);
+    expect(panel.rows.length).toBeLessThan(4000);
+    const [{ panel: one }] = await asUser(a.admin, 'SELECT app.purchase_entry_panel($1) AS panel', [a.branch2.id], worstPlan);
+    expect(one.rows.every((row) => row.branch_id === a.branch2.id)).toBe(true);
+  }, 240_000);
 });

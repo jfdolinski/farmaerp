@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
-import { PriceDecisions, type PriceItem } from "../notas/prices";
+import { type PriceFamilies, type PriceItemData } from "../notas/price-family";
+import { PriceDecisions } from "../notas/prices";
 import styles from "../terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Preços pendentes · Suri" };
@@ -13,7 +14,8 @@ const PATH = "/precos-pendentes";
 interface Pending {
   can_apply: boolean;
   today: string;
-  items: PriceItem[];
+  items: PriceItemData[];
+  families?: PriceFamilies;
 }
 
 export default function PendingPricesPage() {
@@ -68,6 +70,7 @@ async function Data({ user }: { user: CurrentUser }) {
           <PriceDecisions
             invoiceId={null}
             items={result.data.items}
+            families={result.data.families}
             canApply={result.data.can_apply}
             today={result.data.today}
             back={PATH}

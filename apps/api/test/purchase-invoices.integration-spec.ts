@@ -5,6 +5,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { DatabaseService } from './../src/database.service.js';
 import { CorrectionMailService } from './../src/mail/correction-mail.service.js';
 import { close, fakeSmtp, listen } from './fake-mail.js';
 import { buildNfe, testCnpj, testGtin } from './nfe-fixture.js';
@@ -60,6 +61,12 @@ describe('notas de compra contra o banco real', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('as conexões da API não usam o JIT do PostgreSQL', async () => {
+    // Com o JIT, as consultas desta tela gastavam até 1,3 s compilando antes de rodar em milissegundos.
+    const jit = await app.get(DatabaseService).withContext(async (client) => (await client.query<{ jit: string }>('SHOW jit')).rows[0].jit, { worker: 'mail' });
+    expect(jit).toBe('off');
   });
 
   it('sem sessão, responde 401', async () => {
@@ -195,6 +202,14 @@ describe('notas de compra contra o banco real', () => {
     await call('post', `/admin/purchase-invoices/${id}/payable`).send({}).expect(200);
     const screen = (await call('get', `/admin/purchase-invoices/${id}/prices`).expect(200)).body as Json;
     expect(screen).toMatchObject({ posted: true, can_apply: true, items: [{ product_id: linked, entry_cost: 10, margin_percent: 50, suggested_price: 20 }] });
+    // A família de preço (a cópia entra na da origem) vem uma vez, fora das linhas, com o produto da linha junto.
+    const familyKey = screen.items[0].family?.key as string | undefined;
+    if (familyKey) {
+      expect(screen.items[0].family).not.toHaveProperty('products');
+      expect((screen.families[familyKey] as Json[]).map((member) => member.product_id)).toContain(linked);
+    } else {
+      expect(screen.families).toEqual({});
+    }
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: 'x' }).expect(422))).toBe('FA637');
     // Agenda para amanhã (data inválida recusa), cancela e aplica agora: só o enviado.
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 21.5 }], scheduleFor: '31/12/2026' }).expect(422))).toBe('FA637');
