@@ -92,6 +92,7 @@ export function ReasonInput({
   style,
   resetOn,
   noPreset = false,
+  keepOnReset = false,
 }: {
   place: ReasonPlaceCode;
   name?: string;
@@ -115,6 +116,8 @@ export function ReasonInput({
   resetOn?: unknown;
   /** Alterando algo que já existe: o motivo vazio continua vazio. */
   noPreset?: boolean;
+  /** Não limpa quando o formulário termina: recusado pela Sefaz, o motivo continua lá para tentar de novo. */
+  keepOnReset?: boolean;
 }) {
   const item: ReasonPlace = REASON_PLACES[place];
   const options = useReasons(item.platform ?? false);
@@ -140,9 +143,10 @@ export function ReasonInput({
   }
   useEffect(() => {
     const owner = hidden.current?.form;
-    owner?.addEventListener("reset", restart);
-    return () => owner?.removeEventListener("reset", restart);
-  }, [restart]);
+    const onReset = () => (keepOnReset ? setRound((n) => n + 1) : restart());
+    owner?.addEventListener("reset", onReset);
+    return () => owner?.removeEventListener("reset", onReset);
+  }, [restart, keepOnReset]);
   useEffect(() => {
     if (!controlled) onValue?.(current);
   }, [controlled, current, onValue]);

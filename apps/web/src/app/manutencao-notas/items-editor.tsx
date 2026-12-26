@@ -274,6 +274,8 @@ export function ItemsEditor({
             <label>
               Motivo da alteração ({changedCount} {changedCount === 1 ? "item" : "itens"})
               <ReasonInput place="purchase.fraction"
+                // Se a gravação falhar, o motivo volta como estava.
+                defaultValue={reason}
                 autoFocus
                 required
                 size={50}

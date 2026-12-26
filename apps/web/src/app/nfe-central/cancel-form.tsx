@@ -39,6 +39,7 @@ export function CentralCancelForm({ id, until, next }: { id: string; until: stri
         <label>
           Motivo do cancelamento (vai para a Sefaz)
           <ReasonInput place="nfe.cancel"
+            keepOnReset
             required
             rows={2}
             onValue={setReason}

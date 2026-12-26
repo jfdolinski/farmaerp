@@ -120,6 +120,7 @@ export function CancelForm({ id, until, model }: { id: string; until: string; mo
       <label>
         Motivo do cancelamento (vai para a Sefaz)
         <ReasonInput place="nfce.cancel"
+          keepOnReset
           required
           rows={2}
           onValue={setReason}
@@ -197,6 +198,7 @@ export function VoidForm({
         <label>
           Motivo (vai para a Sefaz)
           <ReasonInput place="fiscal.void"
+            keepOnReset
             required
             size={36}
             onValue={setReason}
