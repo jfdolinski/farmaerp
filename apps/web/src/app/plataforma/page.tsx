@@ -16,6 +16,7 @@ import { type ImportRow, RUNNING } from "../importacoes/labels";
 import { ImportList } from "../importacoes/list";
 import { AutoRefresh, ImportUploader } from "../importacoes/ui";
 import { TenantTable, type TenantRow } from "./lists";
+import { ReasonsPanel } from "../motivos-padrao/panel";
 
 export const metadata: Metadata = { title: "Plataforma · Suri" };
 
@@ -24,7 +25,7 @@ const dateText = (value: string) => new Date(value).toLocaleDateString("pt-BR", 
 /** CNPJ com a pontuação; o alfanumérico tem letras nas 12 primeiras posições. */
 const formatCnpj = (value: string) => value.replace(/^([0-9A-Z]{2})([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 
-type SearchParams = Promise<{ aba?: string | string[]; cliente?: string | string[] }>;
+type SearchParams = Promise<{ aba?: string | string[]; cliente?: string | string[]; editar?: string | string[] }>;
 
 export default function PlatformPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -84,6 +85,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
     { id: "importacao", label: "Importação de XML" },
     { id: "catalogo", label: "Catálogo" },
     { id: "responsavel", label: "Responsável técnico" },
+    { id: "motivos", label: "Motivos padrão" },
   ];
   const tab = activeTab(tabs, params.aba);
   // Importação de XML: o cliente escolhido na lista (depende da lista de clientes).
@@ -236,6 +238,9 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
               <ErrorNotice error={catalogSync.error} />
             </section>
           )
+        )}
+        {tab === "motivos" && (
+          <ReasonsPanel platform base="/plataforma?aba=motivos" editing={typeof params.editar === "string" ? params.editar : undefined} userId={user.userId} />
         )}
         {tab === "responsavel" && responsible && (
           responsible.ok ? (

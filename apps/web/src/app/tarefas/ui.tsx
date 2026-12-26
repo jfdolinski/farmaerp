@@ -10,6 +10,7 @@ import {
   FILE_LABELS, FILE_RULES, MAX_FILES, missingRequired, sizeText, starsText, UNIT_OPTIONS, WEEKDAYS,
   type FileKind, type FrequencyUnit, type ItemKind, type Routine, type RoutineList, type Task,
 } from "./format";
+import { ReasonInput } from "../shell/reason-input";
 
 /** Busca as tarefas novas de tempos em tempos, sem perder o que está sendo preenchido. */
 export function AutoRefresh({ seconds = 60 }: { seconds?: number }) {
@@ -228,7 +229,7 @@ export function CancelTaskForm({ task }: { task: Task }) {
         <input type="hidden" name="id" value={task.id} />
         <label>
           Motivo
-          <input name="reason" required minLength={3} maxLength={500} />
+          <ReasonInput place="task.cancel" required />
         </label>
         <button type="submit" disabled={pending}>
           {pending ? "Cancelando..." : "Confirmar cancelamento"}

@@ -8456,5 +8456,28 @@
       "customer_social_handle_check",
       "customer_social_handle_key"
     ]
+  },
+  "FA437": {
+    "message": "Já existe um motivo padrão com este texto.",
+    "action": "Procure o motivo na lista, inclusive entre os desativados, e altere as telas dele.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "standard_reason_key"
+    ]
+  },
+  "FA438": {
+    "message": "Os dados do motivo padrão são inválidos.",
+    "action": "Escreva o motivo com 3 a 255 letras e marque pelo menos uma tela.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "standard_reason_id_uuid_v7_check",
+      "standard_reason_text_check",
+      "standard_reason_places_check",
+      "standard_reason_default_places_check"
+    ]
   }
 }

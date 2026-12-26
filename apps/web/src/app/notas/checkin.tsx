@@ -20,6 +20,7 @@ import { filterItems, itemForBarcode, looksLikeBarcode, parseQuantity, plusOne, 
 import { BatchForm } from "./ui";
 import { dateTimeText, moneyText, quantityText } from "./format";
 import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface CheckinItem {
   item_id: string;
@@ -463,7 +464,7 @@ function AcceptForm({ invoiceId }: { invoiceId: string }) {
       </p>
       <label>
         Motivo
-        <textarea name="reason" required maxLength={500} rows={2} placeholder="Ex.: faltaram 2 caixas na entrega; motorista ciente" />
+        <ReasonInput place="purchase.checkin_accept" required rows={2} placeholder="Ex.: faltaram 2 caixas na entrega; motorista ciente" />
       </label>
       <div>
         <button type="submit" disabled={pending}>

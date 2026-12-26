@@ -7,6 +7,7 @@ import { changeRule, createRule, RuleFormState } from "./actions";
 import { dayInput, LEVELS } from "./format";
 import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, PERCENT_4 } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface RuleTypeOption {
   code: string;
@@ -96,7 +97,7 @@ function EditableFields({ rule }: { rule?: RuleRow }) {
       </label>
       <label>
         Motivo
-        <input name="reason" maxLength={500} size={30} defaultValue={rule?.reason ?? ""} />
+        <ReasonInput place="rule.edit" noPreset={rule !== undefined} size={30} defaultValue={rule?.reason ?? ""} />
       </label>
     </>
   );

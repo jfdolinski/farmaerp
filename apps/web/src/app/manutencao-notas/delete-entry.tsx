@@ -7,6 +7,7 @@ import styles from "../notas/entrada.module.css";
 import own from "./delete-entry.module.css";
 import { dayText, moneyText } from "../notas/format";
 import { deleteEntry, type DeletePreview, loadDeletePreview } from "./actions";
+import { ReasonInput } from "../shell/reason-input";
 
 const STATUS_TEXT: Record<string, string> = { partial: "Baixa parcial", paid: "Pago" };
 
@@ -57,7 +58,7 @@ export function DeleteEntry({
       if (result?.error) setError(result.error);
     });
   };
-  const noEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+  const noEnter = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
       confirm();
@@ -138,14 +139,12 @@ export function DeleteEntry({
               {preview.can_delete && (
                 <label>
                   Motivo
-                  <input
+                  <ReasonInput place="purchase.entry_delete"
                     autoFocus
                     required
-                    maxLength={500}
-                    value={reason}
                     disabled={pending}
                     onKeyDown={noEnter}
-                    onChange={(event) => setReason(event.target.value)}
+                    onValue={setReason}
                   />
                 </label>
               )}

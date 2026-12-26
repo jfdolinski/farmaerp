@@ -66,6 +66,7 @@ import {
   type SheetPrefs,
   type SheetRow,
 } from "./sheet-logic";
+import { ReasonInput } from "../shell/reason-input";
 
 const ROW = 28;
 const NUMBER_WIDTH = 56;
@@ -1598,7 +1599,7 @@ function SaveDialog({
         {(prices.length > 0 || statuses.length > 0) && (
           <label>
             {statuses.length > 0 ? "Motivo (obrigatório para mudar o status)" : "Motivo (opcional)"}
-            <input name="reason" type="text" required={statuses.length > 0} maxLength={500} autoComplete="off" />
+            <ReasonInput place="product.sheet" required={statuses.length > 0} />
           </label>
         )}
         <ErrorNotice error={error} />

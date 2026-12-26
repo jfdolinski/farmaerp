@@ -8,6 +8,7 @@ import styles from "../../terminais/page.module.css";
 import { emitReturnNfe, ItemFormState, returnToSupplier } from "../actions";
 import { dateTimeText, dayText, moneyText, quantityText } from "../format";
 import { formatDecimalText, QUANTITY } from "../../shell/decimal-field";
+import { ReasonInput } from "../../shell/reason-input";
 
 export interface ReturnBatch {
   batch_id: string | null;
@@ -325,7 +326,7 @@ export function ReturnsSection({
             )}
             <label>
               Motivo
-              <input name="reason" required maxLength={500} size={40} />
+              <ReasonInput place="purchase.return" required size={40} />
             </label>
             <div>
               <button type="submit" className={styles.danger} disabled={pending}>

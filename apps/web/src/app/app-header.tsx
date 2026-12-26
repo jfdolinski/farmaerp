@@ -6,6 +6,7 @@ import { buildStamp } from "./build-stamp";
 import { OnboardingNotice } from "./implantacao-de-filiais/notice";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
+import { ReasonScope } from "./shell/reason-input";
 
 /** Menu da retaguarda. Cada link continua liberado pela permissão do perfil, como antes. */
 /**
@@ -158,6 +159,7 @@ function menu(user: CurrentUser): NavGroup[] {
         can(user, "attendance.view") && { href: "/comparecimento", label: "Comparecimento" },
         any("roles.manage", "roles.assign") && { href: "/perfis", label: "Perfis" },
         can(user, "releases.view") && { href: "/liberacoes", label: "Liberações" },
+        can(user, "reasons.manage") && { href: "/motivos-padrao", label: "Motivos padrão" },
         any(
           "releases.view",
           "sales.zero_stock_release",
@@ -264,7 +266,9 @@ export function Shell({ user, loading, children }: { user: CurrentUser; loading:
   return (
     <>
       <AppHeader user={user} />
-      <Suspense fallback={loading}>{children}</Suspense>
+      <ReasonScope id={`${user.userId}:${user.viewing?.groupName ?? ""}:${user.viewing?.endsAt ?? ""}`}>
+        <Suspense fallback={loading}>{children}</Suspense>
+      </ReasonScope>
     </>
   );
 }

@@ -17,6 +17,7 @@ import { DISCOUNT_KINDS, PAYMENT_METHODS, promotionDefaults } from "./format";
 import { ProductPromotions } from "./product-promotions";
 import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, MONEY, PERCENT_4, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 const CATEGORY_LEVEL: Record<string, number> = { department: 1, category: 2, subcategory: 3 };
 const GROUP_KIND: Record<string, string> = {
@@ -227,7 +228,7 @@ export function CreateDiscountForm({
             </label>
             <label>
               Motivo (opcional)
-              <input name="reason" maxLength={500} size={30} />
+              <ReasonInput place="discount.create" size={30} />
             </label>
             <button type="submit" disabled={pending}>
               Criar desconto

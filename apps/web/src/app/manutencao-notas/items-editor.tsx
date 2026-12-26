@@ -10,6 +10,7 @@ import { saveFractions } from "./actions";
 import own from "./delete-entry.module.css";
 import { fractionChanges, fractionInput, parseFraction, stockAfter } from "./fraction-edit";
 import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface MaintenanceItem {
   id: string;
@@ -44,7 +45,7 @@ const localError = (code: string, message: string, action: string): ApiError => 
 });
 
 /** Enter num campo da edição não envia nada: salvar é só pelo botão. */
-const noEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+const noEnter = (event: KeyboardEvent<HTMLElement>) => {
   if (event.key === "Enter") event.preventDefault();
 };
 
@@ -272,15 +273,15 @@ export function ItemsEditor({
           {asking && (
             <label>
               Motivo da alteração ({changedCount} {changedCount === 1 ? "item" : "itens"})
-              <input
+              <ReasonInput place="purchase.fraction"
+                // Se a gravação falhar, o motivo volta como estava.
+                defaultValue={reason}
                 autoFocus
                 required
-                maxLength={500}
                 size={50}
-                value={reason}
                 disabled={pending}
                 onKeyDown={noEnter}
-                onChange={(event) => setReason(event.target.value)}
+                onValue={setReason}
               />
             </label>
           )}

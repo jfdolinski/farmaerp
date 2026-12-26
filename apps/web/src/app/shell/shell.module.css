@@ -583,8 +583,15 @@
     animation: panel-in var(--normal) var(--ease);
   }
 
+  /* O botão Menu fica fixo no alto: a barra acompanha, para a tela rolar por baixo e não atrás dele. */
   .topbar {
-    padding-left: 88px;
+    position: sticky;
+    top: var(--banner-height, 0px);
+    z-index: 15;
+    min-height: 54px;
+    margin: 0 -16px;
+    padding: 0 16px 0 104px;
+    background: var(--background);
   }
 
   .collapseMenu {

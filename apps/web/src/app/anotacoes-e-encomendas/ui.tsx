@@ -10,6 +10,7 @@ import {
 import { type PurchaseRequest, requestBody, type RequestKind } from "./logic";
 import base from "../terminais/page.module.css";
 import { formatDecimalText, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 /** Busca e escolha de um produto ou de um cliente. */
 function Picker({ label, placeholder, chosen, onChoose, search, minLength = 1 }: {
@@ -235,7 +236,7 @@ export function RequestActions({ request }: { request: PurchaseRequest }) {
         <div className={base.inline}>
           <label>
             Motivo
-            <input value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} aria-label={`Motivo para dispensar ${request.name}`} />
+            <ReasonInput place="request.dismiss" onValue={setReason} ariaLabel={`Motivo para dispensar ${request.name}`} />
           </label>
           <button type="button" disabled={pending || reason.trim() === ""} onClick={() => run(() => dismissPurchaseRequest(request.id, reason))}>
             Confirmar

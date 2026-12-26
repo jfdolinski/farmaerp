@@ -10,6 +10,7 @@ import {
   type TaxKind, toCents, toCentsOrZero, toHundredths, toRate,
 } from "./format";
 import { type DecimalPlaces, formatDecimalOnBlur, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -360,7 +361,7 @@ export function CancelExpenseForm({ row }: { row: ExpenseRow }) {
       <input type="hidden" name="id" value={row.id} />
       <label>
         Motivo do cancelamento
-        <input name="reason" required minLength={5} maxLength={300} size={30} />
+        <ReasonInput place="expense.cancel" required size={30} />
       </label>
       <button type="submit" disabled={pending}>
         {pending ? "Cancelando..." : "Confirmar cancelamento"}

@@ -5,6 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import { BranchFields } from "../empresas/ui";
 import { createTenant, decideIssuer, enterTenant, IssuerDecisionState, resetTenantPassword, TenantPasswordState, TenantState } from "./actions";
 import styles from "../terminais/page.module.css";
+import { ReasonInput } from "../shell/reason-input";
 
 /** Entrar no cliente (ver ou alterar) e senha nova do administrador dele. */
 export function TenantActions({ groupId, name }: { groupId: string; name: string }) {
@@ -31,7 +32,7 @@ export function TenantActions({ groupId, name }: { groupId: string; name: string
           </p>
           <label>
             Motivo
-            <input name="reason" required minLength={5} maxLength={200} placeholder="Configuração inicial" />
+            <ReasonInput place="platform.enter" required placeholder="Configuração inicial" />
           </label>
           <button type="submit" disabled={changing}>
             {changing ? "Entrando..." : "Entrar para alterar"}

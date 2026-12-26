@@ -11,6 +11,7 @@ import { REGION_LABELS, STATUS_LABELS } from "./commercial-format";
 import { keepValues } from "../shell/keep-values";
 import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface BranchRow {
   branch_id: string;
@@ -157,7 +158,7 @@ export function ReactivateForm({
         </label>
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="product.status" required />
         </label>
         <label>
           Sua senha

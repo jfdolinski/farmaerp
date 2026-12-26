@@ -11,6 +11,7 @@ import {
   resendDocument,
   voidRange,
 } from "./actions";
+import { ReasonInput } from "../shell/reason-input";
 
 const STATUS_AFTER: Record<string, string> = {
   authorized: "A nota está autorizada.",
@@ -118,15 +119,11 @@ export function CancelForm({ id, until, model }: { id: string; until: string; mo
       <input type="hidden" name="id" value={id} />
       <label>
         Motivo do cancelamento (vai para a Sefaz)
-        <textarea
-          name="reason"
+        <ReasonInput place="nfce.cancel"
+          keepOnReset
           required
-          minLength={15}
-          maxLength={255}
           rows={2}
-          cols={50}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          onValue={setReason}
         />
       </label>
       <p className={styles.hint}>
@@ -200,14 +197,11 @@ export function VoidForm({
         </label>
         <label>
           Motivo (vai para a Sefaz)
-          <input
-            name="reason"
+          <ReasonInput place="fiscal.void"
+            keepOnReset
             required
-            minLength={15}
-            maxLength={255}
             size={36}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
+            onValue={setReason}
           />
         </label>
       </div>

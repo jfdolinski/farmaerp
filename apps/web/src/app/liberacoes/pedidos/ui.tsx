@@ -5,6 +5,7 @@ import { useActionState, useEffect, useState } from "react";
 import { ErrorNotice } from "../../error-notice";
 import styles from "../../terminais/page.module.css";
 import { answerRequest, type AnswerState } from "./actions";
+import { ReasonInput } from "../../shell/reason-input";
 
 /** Busca os pedidos de novo a cada 5 segundos, enquanto a tela está aberta e visível. */
 export function AutoRefresh() {
@@ -51,7 +52,7 @@ export function AnswerForm({ id, coversLimit }: { id: string; coversLimit: boole
       </label>
       <label>
         Motivo (para recusar)
-        <input type="text" name="reason" maxLength={500} />
+        <ReasonInput place="release.deny" />
       </label>
       <button type="submit" name="decision" value="approve" disabled={pending || !coversLimit}>
         Liberar
