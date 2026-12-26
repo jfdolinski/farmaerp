@@ -41,3 +41,19 @@ export class PlatformUsageController {
     );
   }
 }
+
+/** Plataforma › Consultas lentas: rotas que passaram do limite, por cliente. Só o administrador da plataforma (o banco confere). */
+@Controller('platform/slow-requests')
+@UseGuards(SessionGuard)
+export class PlatformSlowRequestsController {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+
+  @Get()
+  board(@Query('from') from?: string, @Query('to') to?: string, @Query('groupId') groupId?: string) {
+    if (!DATE.test(from ?? '') || !DATE.test(to ?? '')) throw new AppError('FA005');
+    const params = [from, to, groupId ? requireUuid(groupId) : null];
+    return this.database.withContext(
+      async (client) => (await client.query('SELECT app.slow_request_board($1::date, $2::date, $3) AS b', params)).rows[0].b,
+    );
+  }
+}

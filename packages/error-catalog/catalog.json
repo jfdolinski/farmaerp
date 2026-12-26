@@ -8427,5 +8427,21 @@
       "screen_usage_opened_count_check",
       "screen_usage_key"
     ]
+  },
+  "FA435": {
+    "message": "O tempo da requisição não pôde ser registrado.",
+    "action": "Nada a fazer: a tela continua funcionando. Se aparecer para o operador, informe o código ao suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "slow_request_id_uuid_v7_check",
+      "slow_request_method_check",
+      "slow_request_route_check",
+      "slow_request_request_count_check",
+      "slow_request_total_ms_check",
+      "slow_request_max_ms_check",
+      "slow_request_key"
+    ]
   }
 }

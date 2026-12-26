@@ -106,6 +106,7 @@ async function PlatformData({ searchParams, user }: { searchParams: SearchParams
           <Link href="/plataforma/versoes">Versões do PDV</Link>
           <Link href="/plataforma/rotinas">Rotinas</Link>
           <Link href="/plataforma/uso">Uso do sistema</Link>
+          <Link href="/plataforma/lentidao">Consultas lentas</Link>
         </nav>
       </div>
       {security.ok && security.data.exampleSecrets.length > 0 && (
