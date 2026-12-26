@@ -22,6 +22,13 @@ export const REASON_PLACES = {
   "nfce.cancel": place("Vendas e fiscal", "Cancelar NFC-e", 15, 255),
   "nfe.cancel": place("Vendas e fiscal", "Cancelar NF-e", 15, 255),
   "fiscal.void": place("Vendas e fiscal", "Inutilizar numeração", 15, 255),
+  "sale.return": place("Caixa (PDV)", "Devolução"),
+  "cash.withdrawal": place("Caixa (PDV)", "Sangria"),
+  "cash.supply": place("Caixa (PDV)", "Suprimento"),
+  "discount.release": place("Caixa (PDV)", "Liberar desconto"),
+  "credit.release": place("Caixa (PDV)", "Liberar o crediário"),
+  "controlled.pending": place("Caixa (PDV)", "Controlado sem saldo em lote"),
+  "separation.cancel": place("Caixa (PDV)", "Cancelar pedido na separação", 3, 500),
   "release.deny": place("Vendas e fiscal", "Recusar pedido de liberação", 1, 500, { noDefault: true }),
   "discount.create": place("Vendas e fiscal", "Criar desconto"),
   "discount.promotions": place("Vendas e fiscal", "Promoções do produto", 1, 500, { noDefault: true }),
@@ -83,12 +90,9 @@ export function placeGroups(platform: boolean): { group: string; places: { code:
   return groups;
 }
 
-/** Nomes das telas para a lista. Os códigos do PDV ainda não têm nome aqui: aparecem juntos. */
-export function placeNames(codes: string[]): string[] {
-  if (codes.includes(ALL_PLACES)) return ["Todas as telas"];
-  const known = entries.filter(([code]) => codes.includes(code)).map(([, item]) => item.name);
-  return codes.some((code) => !(code in REASON_PLACES)) ? [...known, "Telas do PDV (em breve)"] : known;
-}
+/** Nomes das telas para a lista. Código que esta versão não conhece fica de fora. */
+export const placeNames = (codes: string[]): string[] =>
+  codes.includes(ALL_PLACES) ? ["Todas as telas"] : entries.filter(([code]) => codes.includes(code)).map(([, item]) => item.name);
 
 export interface ReasonOption {
   reason: string;

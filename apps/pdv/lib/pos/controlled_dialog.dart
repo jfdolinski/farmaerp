@@ -15,6 +15,7 @@ import 'cart.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 import 'pos_dialogs.dart' show showRegistrationRelease;
+import 'reason_field.dart';
 
 /// Ao finalizar, um controlado da venda sem receita: preencher, voltar aos itens ou tirar da venda.
 class ControlledPanel extends StatelessWidget {
@@ -758,15 +759,14 @@ class _ControlledDialogState extends State<_ControlledDialog> {
                         'e do comprador são completados depois, na retaguarda, para o SNGPC. Guarde a receita.',
                       ),
                       const SizedBox(height: 8),
-                      TextField(
-                        key: const Key('rx-pending-reason'),
+                      ReasonField(
+                        pos: widget.controller,
+                        place: 'controlled.pending',
+                        fieldKey: const Key('rx-pending-reason'),
                         controller: _reason,
                         focusNode: _reasonFocus,
-                        maxLength: 500,
-                        decoration: InputDecoration(
-                          labelText: 'Motivo (por exemplo, nota de entrada ainda não lançada)',
-                          errorText: _tried && _reason.text.trim().isEmpty ? 'Informe o motivo' : null,
-                        ),
+                        label: 'Motivo (por exemplo, nota de entrada ainda não lançada)',
+                        errorText: _tried && _reason.text.trim().isEmpty ? 'Informe o motivo' : null,
                       ),
                     ],
                   ),

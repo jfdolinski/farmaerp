@@ -61,6 +61,9 @@ abstract class StaffApi {
   /// Pedidos de liberação que a pessoa pode responder (pending) e os respondidos recentes (recent).
   Future<Map<String, dynamic>> releaseRequests(String token);
 
+  /// Motivos padrão das telas (`reason`, `places` e `default_places`).
+  Future<List<Map<String, dynamic>>> standardReasons(String token);
+
   /// Responde um pedido, confirmando com a senha ou com a chave do aparelho autorizado.
   Future<void> answerRelease(String token, String id, {required bool approve, String? reason, String? password, String? deviceId, String? deviceKey});
 
@@ -283,6 +286,13 @@ class HttpStaffApi implements StaffApi {
 
   @override
   Future<Map<String, dynamic>> releaseRequests(String token) => _map('/admin/release-requests', token: token);
+
+  @override
+  Future<List<Map<String, dynamic>>> standardReasons(String token) async {
+    final json = await _request('/admin/standard-reasons/options', token: token);
+    if (json is! List) throw AppFailure.unexpected;
+    return json.whereType<Map<String, dynamic>>().toList();
+  }
 
   @override
   Future<void> answerRelease(String token, String id, {required bool approve, String? reason, String? password, String? deviceId, String? deviceKey}) =>

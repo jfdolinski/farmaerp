@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'errors.dart';
 import 'format.dart';
+import 'reason_field.dart';
 import 'screens.dart';
 
 /// Tempo que resta até [expiresAt], como "4:32"; vencido vira "0:00".
@@ -117,7 +118,7 @@ class _ReleasesScreenState extends State<ReleasesScreen> {
     final id = request['id'] as String;
     String? reason;
     if (!approve) {
-      reason = await showDialog<String>(context: context, builder: (_) => const _ReasonDialog());
+      reason = await showDialog<String>(context: context, builder: (_) => _ReasonDialog(app: controller));
       if (reason == null) return;
     }
     setState(() => _answering = id);
@@ -347,7 +348,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
 /// Motivo da recusa (obrigatório): é o que o caixa vê.
 class _ReasonDialog extends StatefulWidget {
-  const _ReasonDialog();
+  const _ReasonDialog({required this.app});
+
+  final AppController app;
 
   @override
   State<_ReasonDialog> createState() => _ReasonDialogState();
@@ -373,14 +376,12 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Recusar o pedido'),
-      content: TextField(
-        key: const Key('deny-reason'),
+      content: ReasonField(
+        app: widget.app,
+        place: 'release.deny',
+        fieldKey: const Key('deny-reason'),
         controller: _reason,
-        autofocus: true,
-        maxLength: 500,
-        maxLines: 3,
-        minLines: 1,
-        decoration: InputDecoration(labelText: 'Motivo', errorText: _missing ? 'Diga o motivo: é o que o caixa vai ver.' : null),
+        errorText: _missing ? 'Diga o motivo: é o que o caixa vai ver.' : null,
       ),
       actions: [
         TextButton(key: const Key('deny-cancel'), onPressed: () => Navigator.pop(context), child: const Text('Voltar')),

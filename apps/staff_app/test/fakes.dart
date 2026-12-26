@@ -49,6 +49,8 @@ class FakeApi implements StaffApi {
   // Liberações: as consultas não entram em [calls] (o app consulta sozinho de tempos em tempos).
   Map<String, dynamic> releases = {'pending': [], 'recent': []};
   Object? releasesError;
+  List<Map<String, dynamic>> reasons = const [];
+  Object? reasonsError;
   Object? answerError;
   Object? registerError;
   Object? revokeError;
@@ -139,6 +141,9 @@ class FakeApi implements StaffApi {
     releaseQueries++;
     return releasesError == null ? releases : _fail(releasesError!);
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> standardReasons(String token) async => reasonsError == null ? reasons : _fail(reasonsError!);
 
   @override
   Future<void> answerRelease(String token, String id, {required bool approve, String? reason, String? password, String? deviceId, String? deviceKey}) async {

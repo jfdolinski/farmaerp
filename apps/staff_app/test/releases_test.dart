@@ -156,6 +156,42 @@ void main() {
     expect(find.text('Pedido recusado.'), findsOneWidget);
   });
 
+  testWidgets('recusar já vem com o motivo padrão e oferece os outros', (tester) async {
+    api.reasons = [
+      {'reason': 'FORA DA POLÍTICA DA LOJA', 'places': ['release.deny'], 'default_places': ['release.deny']},
+      {'reason': 'FALE COM O GERENTE', 'places': ['*'], 'default_places': <String>[]},
+      {'reason': 'PRODUTO VENCIDO', 'places': ['stock.movement'], 'default_places': <String>[]},
+    ];
+    api.releases = {'pending': [pendingRequest()], 'recent': []};
+    await openReleases(tester);
+    await tester.tap(find.byKey(const Key('release-deny-$requestId')));
+    await tester.pumpAndSettle();
+    String typed() => tester.widget<TextField>(find.byKey(const Key('deny-reason'))).controller!.text;
+    expect(typed(), 'FORA DA POLÍTICA DA LOJA');
+    await tester.tap(find.byKey(const Key('deny-reason')));
+    await tester.pumpAndSettle();
+    expect(find.text('PRODUTO VENCIDO'), findsNothing);
+    await tester.tap(find.text('FALE COM O GERENTE'));
+    await tester.pumpAndSettle();
+    expect(typed(), 'FALE COM O GERENTE');
+    await tester.tap(find.byKey(const Key('deny-submit')));
+    await tester.pumpAndSettle();
+    await typePassword(tester);
+    expect(api.answers.single, containsPair('reason', 'FALE COM O GERENTE'));
+  });
+
+  testWidgets('sem os motivos da central, recusar é só digitar', (tester) async {
+    api.reasonsError = AppFailure.unexpected;
+    api.releases = {'pending': [pendingRequest()], 'recent': []};
+    await openReleases(tester);
+    await tester.tap(find.byKey(const Key('release-deny-$requestId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('deny-reason')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reason-option-other')), findsNothing);
+    expect(find.text('Diga o motivo: é o que o caixa vai ver.'), findsNothing);
+  });
+
   testWidgets('limite que não cobre o valor: só dá para recusar', (tester) async {
     api.releases = {'pending': [pendingRequest(covers: false)], 'recent': []};
     await openReleases(tester);

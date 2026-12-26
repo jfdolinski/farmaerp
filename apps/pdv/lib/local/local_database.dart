@@ -3016,6 +3016,23 @@ class LocalDatabase {
     ];
   }
 
+  /// Motivos padrão da tela [place] (código igual ao da retaguarda), do tamanho que ela aceita, e o que já
+  /// vem marcado nela. Central antiga não manda: lista vazia, e o campo é só de digitar.
+  ({List<String> texts, String? preset}) standardReasonsFor(String place, {int minLength = 1, int maxLength = 500}) {
+    final texts = <String>[];
+    String? preset;
+    for (final item in ((fiscal?['reasons'] as List?) ?? const []).whereType<Map>()) {
+      final reason = item['reason'];
+      final places = item['places'];
+      if (reason is! String || reason.length < minLength || reason.length > maxLength) continue;
+      if (places is! List || !(places.contains('*') || places.contains(place))) continue;
+      texts.add(reason);
+      final defaults = item['default_places'];
+      if (defaults is List && defaults.contains(place)) preset = reason;
+    }
+    return (texts: texts, preset: preset);
+  }
+
   /// Dias de validade do orçamento (0: até o fim do dia).
   int get quoteValidityDays => (fiscal?['quote_validity_days'] as num?)?.toInt() ?? 0;
 

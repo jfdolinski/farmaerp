@@ -24,6 +24,7 @@ import 'pix.dart';
 import 'pos_controller.dart';
 import 'pos_dialogs.dart' show ReleaseDialog;
 import 'remote_release.dart';
+import 'reason_field.dart';
 
 final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(13)];
 
@@ -1213,11 +1214,12 @@ class _CreditReleaseDialogState extends State<_CreditReleaseDialog> {
               ),
             ],
           ),
-          TextField(
-            key: const Key('credit-release-reason'),
+          ReasonField(
+            pos: widget.controller,
+            place: 'credit.release',
+            fieldKey: const Key('credit-release-reason'),
             controller: _reason,
-            maxLength: 500,
-            decoration: const InputDecoration(labelText: 'Motivo (opcional)'),
+            label: 'Motivo (opcional)',
           ),
           FaceApproveButton(
             controller: widget.controller,
