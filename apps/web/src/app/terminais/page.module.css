@@ -497,3 +497,14 @@ button.danger[type="submit"]:hover:not(:disabled) {
   flex: 1 1 260px;
   margin: 0;
 }
+
+/* Texto comprido dentro da tabela: quebra a linha em vez de alargar a coluna (cada mudança da versão começa
+   numa linha). O lado do texto segue o da coluna. */
+.wrapCell {
+  /* A linha da tabela alinha pela primeira linha do texto, não pela última. */
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 44ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
