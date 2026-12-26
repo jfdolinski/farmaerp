@@ -14,6 +14,8 @@ class ScanIcon extends StatelessWidget {
 
   final ValueChanged<String> onCode;
   final bool enabled;
+
+  /// O que aparece no lugar do botão quando não há câmera.
   final IconData icon;
 
   /// Botão de leitura para um campo que não tem ícone: nulo onde não há câmera.
@@ -28,7 +30,7 @@ class ScanIcon extends StatelessWidget {
       child: IconButton(
         key: const Key('scan-camera'),
         tooltip: 'Ler com a câmera',
-        icon: Icon(icon),
+        icon: const Icon(Icons.qr_code_scanner),
         onPressed: enabled
             ? () async {
                 final code = await showCodeCamera(context);

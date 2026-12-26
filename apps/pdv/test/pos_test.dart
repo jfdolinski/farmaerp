@@ -557,6 +557,11 @@ void main() {
       // "soro" sugeria o Soro Fisiológico: vale o código lido, não o marcado na lista.
       await tester.enterText(find.byKey(const Key('scan-field')), 'soro');
       await tester.pump(const Duration(milliseconds: 250));
+      // 1 + 2 = as 3 unidades em estoque (mais que isso abriria o aviso de estoque).
+      await read('3*7890000000017');
+      expect(controller.pendingZeroStock, isNotNull);
+      controller.cancelZeroStock();
+      await tester.pumpAndSettle();
       await read('2*7890000000017');
       expect(controller.cart.lines.every((line) => line.product.code == 1), isTrue);
       expect(controller.cart.lines.fold(0, (sum, line) => sum + line.quantityMilli), 3000);

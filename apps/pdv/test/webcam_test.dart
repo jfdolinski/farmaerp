@@ -182,15 +182,19 @@ void main() {
   });
 
   group('rosto empresta a câmera', () {
-    test('ligada: solta, não reabre enquanto emprestada e liga de novo na volta', () async {
+    test('ligada: solta; quem pede o rosto nesse meio tempo espera a câmera voltar', () async {
       final face = FaceService(camera: FakeCamera.new, engine: () async => FakeEngine(const []));
       await face.start();
       expect(face.ready, isTrue);
       await face.lendCamera();
       expect(face.camera, isNull);
-      expect(await face.start(), isFalse);
+      var answered = false;
+      final asked = face.start().whenComplete(() => answered = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(answered, isFalse);
       expect(face.unavailable, isFalse);
       await face.returnCamera();
+      expect(await asked, isTrue);
       expect(face.ready, isTrue);
     });
 

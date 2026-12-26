@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'face_camera.dart';
@@ -40,8 +42,8 @@ class FaceService extends ChangeNotifier {
   bool _starting = false;
   Future<bool>? _start;
 
-  /// Emprestada para ler códigos: o rosto não abre a câmera até ela voltar.
-  bool _lent = false;
+  /// Emprestada para ler códigos: o rosto espera ela voltar para abrir.
+  Completer<void>? _loan;
   bool _wasOn = false;
 
   /// A última tentativa de abrir a câmera ou o motor falhou.
@@ -52,14 +54,17 @@ class FaceService extends ChangeNotifier {
 
   Future<bool> start() async {
     if (ready) return true;
-    if (_starting || _lent) return false;
+    // A janela do código acabou de fechar: a câmera volta em instantes.
+    await _loan?.future;
+    if (ready) return true;
+    if (_starting) return _start!;
     return _start = _open();
   }
 
   /// Solta a câmera para outra tela usar (só um pode abrir a câmera de cada vez).
   Future<void> lendCamera() async {
-    if (_lent) return;
-    _lent = true;
+    if (_loan != null) return;
+    _loan = Completer();
     if (_starting) await _start;
     _wasOn = camera != null;
     if (_wasOn) await _releaseCamera();
@@ -67,8 +72,10 @@ class FaceService extends ChangeNotifier {
 
   /// A câmera voltou: se estava ligada, liga de novo para a próxima leitura não esperar.
   Future<void> returnCamera() async {
-    if (!_lent) return;
-    _lent = false;
+    final loan = _loan;
+    if (loan == null) return;
+    _loan = null;
+    loan.complete();
     if (_wasOn) await start();
   }
 
