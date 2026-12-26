@@ -38,6 +38,11 @@ class FaceService extends ChangeNotifier {
   FaceCamera? camera;
   FaceEngine? engine;
   bool _starting = false;
+  Future<bool>? _start;
+
+  /// Emprestada para ler códigos: o rosto não abre a câmera até ela voltar.
+  bool _lent = false;
+  bool _wasOn = false;
 
   /// A última tentativa de abrir a câmera ou o motor falhou.
   bool unavailable = false;
@@ -47,7 +52,27 @@ class FaceService extends ChangeNotifier {
 
   Future<bool> start() async {
     if (ready) return true;
-    if (_starting) return false;
+    if (_starting || _lent) return false;
+    return _start = _open();
+  }
+
+  /// Solta a câmera para outra tela usar (só um pode abrir a câmera de cada vez).
+  Future<void> lendCamera() async {
+    if (_lent) return;
+    _lent = true;
+    if (_starting) await _start;
+    _wasOn = camera != null;
+    if (_wasOn) await _releaseCamera();
+  }
+
+  /// A câmera voltou: se estava ligada, liga de novo para a próxima leitura não esperar.
+  Future<void> returnCamera() async {
+    if (!_lent) return;
+    _lent = false;
+    if (_wasOn) await start();
+  }
+
+  Future<bool> _open() async {
     _starting = true;
     try {
       engine ??= await _engineFactory();

@@ -8487,5 +8487,13 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA440": {
+    "message": "Nenhuma câmera foi encontrada neste computador.",
+    "action": "Ligue uma câmera e tente de novo, ou digite o código ou use o leitor.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

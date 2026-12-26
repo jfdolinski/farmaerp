@@ -24,6 +24,7 @@ import 'customers/customer_service.dart';
 import 'face/face_camera.dart';
 import 'scan/code_camera.dart';
 import 'scan/mobile_code_camera.dart';
+import 'scan/webcam_code_camera.dart';
 import 'face/face_engine.dart';
 import 'face/face_service.dart';
 import 'fiscal/nfce_credentials.dart';
@@ -413,7 +414,11 @@ Future<void> main() async {
     secrets: store,
     keyboard: keyboard,
     observers: [screenUsage],
-    codeCamera: Platform.isAndroid ? const MobileCodeCamera() : null,
+    codeCamera: Platform.isAndroid
+        ? const MobileCodeCamera()
+        : Platform.isWindows
+        ? WebcamCodeCamera(device: LiteWebcamDevice(), lend: face?.lendCamera, giveBack: face?.returnCamera)
+        : null,
   ));
   // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
   // ir direto para o código da entrada (sem precisar clicar).

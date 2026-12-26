@@ -61,12 +61,19 @@ class _CodeCameraDialog extends StatefulWidget {
 }
 
 class _CodeCameraDialogState extends State<_CodeCameraDialog> {
-  static const _failure = 'FA439';
+  /// A câmera existe, mas não abriu ou parou.
+  static const _broken = 'FA439';
+
+  /// O aparelho não tem câmera.
+  static const _missing = 'FA440';
 
   /// Nulo: ainda procurando as câmeras.
   List<CameraOption>? _cameras;
   String? _chosen;
-  bool _failed = false;
+
+  /// Código do erro na tela.
+  String? _failure;
+  bool get _failed => _failure != null;
   bool _done = false;
 
   @override
@@ -75,12 +82,18 @@ class _CodeCameraDialogState extends State<_CodeCameraDialog> {
     unawaited(_find());
   }
 
+  @override
+  void dispose() {
+    super.dispose();
+    widget.scope.camera.closed();
+  }
+
   Future<void> _find() async {
     List<CameraOption> cameras;
     try {
       cameras = await widget.scope.camera.cameras();
     } on Object {
-      cameras = const [];
+      return _fail(_broken);
     }
     if (!mounted) return;
     final saved = _chosen ?? widget.scope.savedChoice();
@@ -92,22 +105,22 @@ class _CodeCameraDialogState extends State<_CodeCameraDialog> {
           : cameras.any((camera) => camera.id == saved)
           ? saved
           : null;
-      _failed = false;
+      _failure = null;
     });
-    if (cameras.isEmpty) _fail();
+    if (cameras.isEmpty) _fail(_missing);
   }
 
-  void _fail() {
+  void _fail(String code) {
     if (!mounted || _failed || _done) return;
-    widget.scope.onFailure?.call(_failure);
-    setState(() => _failed = true);
+    widget.scope.onFailure?.call(code);
+    setState(() => _failure = code);
   }
 
   void _choose(String id) {
     widget.scope.onChoice(id);
     setState(() {
       _chosen = id;
-      _failed = false;
+      _failure = null;
     });
   }
 
@@ -119,7 +132,7 @@ class _CodeCameraDialogState extends State<_CodeCameraDialog> {
     } else {
       setState(() {
         _chosen = null;
-        _failed = false;
+        _failure = null;
       });
     }
   }
@@ -151,7 +164,7 @@ class _CodeCameraDialogState extends State<_CodeCameraDialog> {
               borderRadius: BorderRadius.circular(12),
               child: ColoredBox(
                 color: Colors.black,
-                child: widget.scope.camera.view(id: chosen, onCode: _read, onFailure: _fail),
+                child: widget.scope.camera.view(id: chosen, onCode: _read, onFailure: () => _fail(_broken)),
               ),
             ),
       actions: [
@@ -169,7 +182,7 @@ class _CodeCameraDialogState extends State<_CodeCameraDialog> {
   }
 
   Widget _message() {
-    final display = ErrorDisplay.fromCode(_failure);
+    final display = ErrorDisplay.fromCode(_failure!);
     return Center(
       child: Text('${display.message} ${display.action}', key: const Key('scan-camera-error'), textAlign: TextAlign.center),
     );
