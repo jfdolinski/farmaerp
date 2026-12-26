@@ -21,6 +21,7 @@ import {
   lookupPairing,
 } from "./actions";
 import styles from "./page.module.css";
+import { ReasonInput } from "../shell/reason-input";
 
 const REFRESH_INTERVAL_MS = 30_000;
 const PLATFORM_LABELS: Record<string, string> = {
@@ -282,7 +283,7 @@ export function ReasonAction({
         )}
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="terminal.action" required />
         </label>
         <button
           type="submit"

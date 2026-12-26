@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { cancelInvoice, closeInvoice, InvoiceState, payInvoice, setClosingDay } from "./actions";
 import styles from "../terminais/page.module.css";
+import { ReasonInput } from "../shell/reason-input";
 
 function Saved({ state }: { state: InvoiceState }) {
   return (
@@ -82,7 +83,7 @@ export function CancelInvoiceForm({ invoiceId }: { invoiceId: string }) {
         <input type="hidden" name="invoiceId" value={invoiceId} />
         <label>
           Motivo
-          <input name="reason" maxLength={500} required size={40} />
+          <ReasonInput place="agreement.invoice_cancel" required size={40} />
         </label>
         <button type="submit" disabled={pending}>
           Cancelar fatura

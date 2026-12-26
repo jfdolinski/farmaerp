@@ -1594,6 +1594,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha a rede e informe o número ou nickname, com até 100 letras, sem repetir.',
     retryable: false,
   ),
+  'FA437': ErrorCatalogEntry(
+    code: 'FA437',
+    message: 'Já existe um motivo padrão com este texto.',
+    action: 'Procure o motivo na lista, inclusive entre os desativados, e altere as telas dele.',
+    retryable: false,
+  ),
+  'FA438': ErrorCatalogEntry(
+    code: 'FA438',
+    message: 'Os dados do motivo padrão são inválidos.',
+    action: 'Escreva o motivo com 3 a 255 letras e marque pelo menos uma tela.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

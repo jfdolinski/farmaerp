@@ -5,6 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import { remaining } from "../notas-fiscais/ui";
 import styles from "../terminais/page.module.css";
 import { cancelCentralNfe, type CentralCancelState } from "./actions";
+import { ReasonInput } from "../shell/reason-input";
 
 /**
  * Cancelar a NF-e emitida pela central (devolução ou transferência): motivo de 15 a 255 letras, até
@@ -37,15 +38,10 @@ export function CentralCancelForm({ id, until, next }: { id: string; until: stri
         <input type="hidden" name="next" value={next} />
         <label>
           Motivo do cancelamento (vai para a Sefaz)
-          <textarea
-            name="reason"
+          <ReasonInput place="nfe.cancel"
             required
-            minLength={15}
-            maxLength={255}
             rows={2}
-            cols={40}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
+            onValue={setReason}
           />
         </label>
         <p className={styles.hint}>

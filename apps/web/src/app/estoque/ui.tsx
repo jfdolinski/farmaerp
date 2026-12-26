@@ -13,6 +13,7 @@ import {
 import { BalanceRow } from "./format";
 import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface BranchOption {
   id: string;
@@ -133,7 +134,7 @@ export function MovementForm({
         )}
         <label>
           Motivo
-          <input name="reason" required maxLength={500} size={30} />
+          <ReasonInput place="stock.movement" required size={30} />
         </label>
         <button type="submit" disabled={pending}>
           Registrar
@@ -157,7 +158,7 @@ export function MovementForm({
             </label>
             <label>
               Motivo da liberação
-              <input name="releaseReason" required maxLength={500} size={30} />
+              <ReasonInput place="stock.release" name="releaseReason" required size={30} />
             </label>
             <button type="submit" disabled={pending}>
               Liberar e registrar
@@ -202,7 +203,7 @@ export function EditBatchForm({ row }: { row: BalanceRow }) {
         </label>
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="stock.batch" required />
         </label>
         <button type="submit" disabled={pending}>
           Salvar lote
@@ -223,7 +224,7 @@ export function ReverseForm({ id }: { id: string }) {
         <input type="hidden" name="id" value={id} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="stock.reverse" required />
         </label>
         <button type="submit" className={styles.danger} disabled={pending}>
           Confirmar estorno

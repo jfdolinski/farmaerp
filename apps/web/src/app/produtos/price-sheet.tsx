@@ -11,6 +11,7 @@ import type { BranchRow } from "./commercial-ui";
 import type { Pricing } from "./pricing-ui";
 import { marginFromMarkup, markupFromMargin, markupFromPrice, priceFromMarkup } from "./markup";
 import { UsesPmcToggle } from "./uses-pmc";
+import { ReasonInput } from "../shell/reason-input";
 
 const STATUS_STYLES: Record<string, string> = {
   active: styles.active,
@@ -311,7 +312,7 @@ export function PriceSheet({
             </label>
             <label>
               Motivo
-              <input name="reason" required maxLength={500} size={40} />
+              <ReasonInput place="product.status" required size={40} />
             </label>
             <button type="submit" disabled={statusPending}>
               Aplicar às linhas marcadas
@@ -387,13 +388,18 @@ function StatusCell({
   );
 }
 
-/** Motivo da mudança, que vai para o histórico. Fica vazio de novo depois de salvar. */
+/** Motivo da mudança, que vai para o histórico. Volta ao começo depois de salvar. */
 function ReasonField({ form, label, done }: { form: string; label: string; done: ProductFormState }) {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (done.done && !done.error && input.current) input.current.value = "";
-  }, [done]);
-  return <input ref={input} form={form} name="reason" maxLength={200} size={18} style={REASON_FIELD} aria-label={label} />;
+  return (
+    <ReasonInput
+      place="product.price"
+      form={form}
+      size={18}
+      style={REASON_FIELD}
+      ariaLabel={label}
+      resetOn={done.done && !done.error ? done : undefined}
+    />
+  );
 }
 
 function NetworkRow({

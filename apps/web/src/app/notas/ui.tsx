@@ -26,6 +26,7 @@ import {
   searchProducts,
 } from "./actions";
 import { formatDecimalOnBlur, formatDecimalText, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 const MAX_FILES = 20;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -318,7 +319,7 @@ export function DiscardForm({ invoiceId }: { invoiceId: string }) {
         <input type="hidden" name="id" value={invoiceId} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} size={40} />
+          <ReasonInput place="purchase.discard" required size={40} />
         </label>
         <p className={styles.hint}>
           A nota sai da lista e a chave fica livre para importar de novo. O XML continua guardado.
@@ -387,7 +388,7 @@ export function ReverseForm({ invoiceId, canNegative }: { invoiceId: string; can
         <input type="hidden" name="id" value={invoiceId} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} size={40} />
+          <ReasonInput place="purchase.reverse" required size={40} />
         </label>
         <p className={styles.hint}>
           Tira do estoque tudo o que esta nota pôs e refaz o custo médio. A nota volta para a conferência.{" "}
@@ -421,7 +422,7 @@ export function CancelForm({ invoiceId, posted, canNegative }: { invoiceId: stri
         <input type="hidden" name="id" value={invoiceId} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} size={40} />
+          <ReasonInput place="purchase.cancel" required size={40} />
         </label>
         <p className={styles.hint}>
           {posted
@@ -478,7 +479,7 @@ export function FractionForm({
         )}
         <label>
           Motivo
-          <input name="reason" required maxLength={500} size={40} />
+          <ReasonInput place="purchase.fraction" required size={40} />
         </label>
         <p className={styles.hint}>
           A diferença entra ou sai do estoque nos mesmos lotes, o custo do item e o custo médio são refeitos, e as
@@ -595,7 +596,7 @@ export function ReleaseCostForm({ itemId, invoiceId }: { itemId: string; invoice
         <input type="hidden" name="invoiceId" value={invoiceId} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} size={40} />
+          <ReasonInput place="purchase.cost_release" required size={40} />
         </label>
         <label>
           Sua senha

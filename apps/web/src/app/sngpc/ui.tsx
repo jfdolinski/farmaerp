@@ -28,6 +28,7 @@ import {
 } from "./format";
 import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 function Saved({ state }: { state: SngpcState }) {
   return (
@@ -157,7 +158,7 @@ function DisregardForm({ row }: { row: SngpcMovement }) {
       <input type="hidden" name="movementId" value={row.id} />
       <label>
         Motivo para deixar fora do SNGPC
-        <input name="reason" maxLength={500} required size={36} />
+        <ReasonInput place="sngpc.disregard" required size={36} />
       </label>
       <button type="submit" disabled={pending}>
         Deixar fora

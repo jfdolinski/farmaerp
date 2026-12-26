@@ -12,6 +12,7 @@ import {
 import { promotionDefaults, promotionFinalPrice, readDecimal } from "./format";
 import styles from "../terminais/page.module.css";
 import { formatDecimalText, MONEY, PERCENT_4 } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 /** Campos pré-preenchidos de cada linha: ao mudar um, a tela pergunta se muda em todas. */
 type Shared = {
@@ -409,16 +410,13 @@ export function ProductPromotions({
                       />
                     </td>
                     <td>
-                      <input
+                      <ReasonInput
+                        place="discount.promotions"
                         value={row.reason}
-                        maxLength={500}
                         size={Math.max(24, row.reason.length + 2)}
-                        aria-label="Motivo"
-                        onChange={(event) =>
-                          update(row.key, { reason: event.target.value })
-                        }
-                        onBlur={(event) => {
-                          const value = event.target.value;
+                        ariaLabel="Motivo"
+                        onValue={(reason) => update(row.key, { reason })}
+                        onCommit={(value) => {
                           if (
                             rows.length > 1 &&
                             rows.some(

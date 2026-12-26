@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { CorrectionActionState, dismissCorrection, requestCorrection, sendCorrectionWhatsapp, setCorrectionDays } from "./correction-actions";
+import { ReasonInput } from "../shell/reason-input";
 
 /** Pendência de carta de correção da nota, como a API devolve. */
 export interface PurchaseCorrection {
@@ -91,7 +92,7 @@ export function DismissCorrectionForm({ invoiceId }: { invoiceId: string }) {
         <input type="hidden" name="invoiceId" value={invoiceId} />
         <label>
           Motivo (por exemplo, o contador disse que não precisa)
-          <input name="reason" required minLength={5} maxLength={255} size={50} />
+          <ReasonInput place="purchase.correction_dismiss" required size={50} />
         </label>
         <div className={styles.inline}>
           <button type="submit" disabled={pending}>

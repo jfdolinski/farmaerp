@@ -12,6 +12,7 @@ import { DataTable, type DataTableColumn, useStoredValue } from "../shell/data-t
 import styles from "./entrada.module.css";
 import { GROUP_MAX, groupProblem, type InvoiceVolumes, keyOf, volumesComparison } from "./checkin-group";
 import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, dateTimeText, moneyText, STATUS_LABELS } from "./format";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface PanelRow {
   id: string;
@@ -238,7 +239,7 @@ function DiscardDialog({ row, onClose, onDone }: { row: PanelRow; onClose: () =>
         <input type="hidden" name="title" value={title} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} autoFocus />
+          <ReasonInput place="purchase.remove" required autoFocus />
         </label>
         <p className={styles.dialogHint}>
           A nota sai da entrada de mercadoria. O XML continua guardado e ela pode ser importada de novo depois, pelo XML

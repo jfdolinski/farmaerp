@@ -63,6 +63,7 @@ export const WEB_SCREENS: Screens = {
   "/metas": { name: "Metas" },
   "/minha-conta": { name: "Minha conta" },
   "/nfe-correcao/[kind]/[id]": { name: "Carta de correção" },
+  "/motivos-padrao": { name: "Motivos padrão" },
   "/notas": { name: "Entrada de mercadoria", tabs: { notas: "Entrada", ciencia: "Aguardando ciência", correcoes: "Cartas de correção", recebimentos: "Recebidas na loja" } },
   "/notas-fiscais": { name: "Notas fiscais" },
   "/notas-fiscais/inutilizacao": { name: "Inutilização de numeração" },

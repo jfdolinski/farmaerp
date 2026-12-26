@@ -126,6 +126,7 @@ import { HealthProfessionalsController } from './sales/health-professionals.cont
 import { FavoriteScreensController } from './auth/favorite-screens.controller.js';
 import { PlatformSlowRequestsController, PlatformUsageController, ScreenUsageController } from './auth/screen-usage.controller.js';
 import { PaymentFormsController } from './sales/payment-forms.controller.js';
+import { PlatformStandardReasonsController, StandardReasonsController } from './structure/standard-reasons.controller.js';
 import { QuoteCardsController } from './sales/quote-cards.controller.js';
 import { RegistryMergeController } from './products/registry-merge.controller.js';
 import { ImportIssuersController } from './imports/import-issuers.controller.js';
@@ -282,6 +283,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     HealthProfessionalsController,
     FavoriteScreensController,
     PaymentFormsController,
+    StandardReasonsController,
+    PlatformStandardReasonsController,
     QuoteCardsController,
     RegistryMergeController,
     ImportsController,

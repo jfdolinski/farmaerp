@@ -5,6 +5,7 @@ import { ErrorNotice } from "../error-notice";
 import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
 import { addDebit, changeDueDate, CreditState, renegotiate } from "./actions";
 import styles from "../terminais/page.module.css";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface OpenInstallment {
   id: string;
@@ -82,7 +83,7 @@ function DueDateForm({ item, customerId, today }: { item: OpenInstallment; custo
         </label>
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="credit.due_date" required />
         </label>
         <button type="submit" disabled={pending}>
           Salvar vencimento
@@ -224,7 +225,7 @@ function RenegotiationForm({
       <div className={styles.inline}>
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="credit.renegotiate" required />
         </label>
         <button type="submit" disabled={pending}>
           Reparcelar
@@ -254,7 +255,7 @@ export function DebitForm({ accountId, customerId, today }: { accountId: string;
         </label>
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="credit.debit" required />
         </label>
         <button type="submit" disabled={pending}>
           Lançar débito

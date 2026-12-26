@@ -239,6 +239,12 @@
   margin-top: 8px;
 }
 
+/* Dentro da tabela o texto não quebra; o aviso do formulário precisa quebrar para caber no celular. */
+.reason .rowForm p {
+  max-width: min(44ch, 70vw);
+  white-space: normal;
+}
+
 button.danger,
 button.danger[type="submit"] {
   border-color: var(--danger);

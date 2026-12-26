@@ -9,6 +9,7 @@ import { brl, dateTimeText } from "../vendas/labels";
 import { changeCounts, finishReview, reopenReview, type CashActionState } from "./actions";
 import cash from "./caixas.module.css";
 import { breakdownText, differenceText, historyText, methodLabel, parseMoney, type HistoryEvent, type Situation } from "./labels";
+import { ReasonInput } from "../shell/reason-input";
 
 export interface CountRow {
   method: string;
@@ -57,10 +58,10 @@ export function InformedValues({ sessionId, counts, situation, canReview, alerts
     });
   const bad = (row: CountRow) => parseMoney(values[row.method] ?? "") === null;
   const goodReason = reason.trim().length >= 5;
-  const reasonField = (label: string) => (
+  const reasonField = (label: string, place: "cash.informed" | "cash.reopen") => (
     <label className={cash.reason}>
       {label}
-      <input value={reason} onChange={(event) => setReason(event.target.value)} minLength={5} maxLength={300} required />
+      <ReasonInput place={place} onValue={setReason} required />
     </label>
   );
 
@@ -148,7 +149,7 @@ export function InformedValues({ sessionId, counts, situation, canReview, alerts
               run(() => changeCounts(sessionId, next, reason.trim()));
             }}
           >
-            {reasonField("Motivo da alteração")}
+            {reasonField("Motivo da alteração", "cash.informed")}
             <div className={cash.buttons}>
               <button type="submit" disabled={pending || !goodReason || counts.some(bad)}>
                 {pending ? "Gravando..." : "Gravar valores"}
@@ -174,7 +175,7 @@ export function InformedValues({ sessionId, counts, situation, canReview, alerts
               run(() => reopenReview(sessionId, reason.trim()));
             }}
           >
-            {reasonField("Motivo da reabertura")}
+            {reasonField("Motivo da reabertura", "cash.reopen")}
             <div className={cash.buttons}>
               <button type="submit" disabled={pending || !goodReason}>
                 {pending ? "Reabrindo..." : "Reabrir"}

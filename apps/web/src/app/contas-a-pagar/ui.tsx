@@ -6,6 +6,7 @@ import styles from "../terminais/page.module.css";
 import { type PayableState, payTitle, reversePayment } from "./actions";
 import { adjustmentsText, brl, dateText, METHOD_LABELS, PayablePayment, PayableRow } from "./format";
 import { formatDecimalOnBlur, MONEY } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 /** Baixa do título: já vem com o saldo (do valor a pagar) e a data de hoje. */
 export function PayForm({ row, today }: { row: PayableRow; today: string }) {
@@ -73,7 +74,7 @@ function ReverseForm({ payment }: { payment: PayablePayment }) {
       <input type="hidden" name="id" value={payment.id} />
       <label>
         Motivo do estorno
-        <input name="reason" required minLength={5} maxLength={300} size={30} />
+        <ReasonInput place="payable.reversal" required size={30} />
       </label>
       <button type="submit" disabled={pending}>
         {pending ? "Estornando..." : "Confirmar estorno"}

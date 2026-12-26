@@ -23,6 +23,7 @@ import { amountText } from "./due-ranges";
 import { brl, dateText, METHOD_LABELS, type PayableRow, type PayableTotals, STATUS_LABELS, termsText } from "./format";
 import own from "./sheet.module.css";
 import { AdjustmentList, EditList, PayForm, PaymentList } from "./ui";
+import { ReasonInput } from "../shell/reason-input";
 
 const money = (value: number) => value.toFixed(2).replace(".", ",");
 const titleName = (row: PayableRow) => `título ${row.number ?? row.line} de ${row.supplier_name}`;
@@ -175,7 +176,7 @@ function AmountDialog({ row, onClose }: { row: PayableRow; onClose: () => void }
         </label>
         <label>
           Motivo
-          <input name="reason" required minLength={5} maxLength={300} />
+          <ReasonInput place="payable.change" required />
         </label>
         <p className={cards.dialogHint}>O valor deixa de ser o {row.is_import ? "do arquivo importado" : "da nota"}. A mudança fica no histórico do título, com o motivo e quem fez.</p>
         {error && <ErrorNotice error={error} />}
@@ -323,7 +324,7 @@ function DeleteDialog({ rows, onClose, onDone }: { rows: PayableRow[]; onClose: 
         </p>
         <label>
           Motivo
-          <input name="reason" required minLength={5} maxLength={300} />
+          <ReasonInput place="payable.delete" required />
         </label>
         {state.error && <ErrorNotice error={state.error} />}
         {state.failed && (

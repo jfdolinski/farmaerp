@@ -9,6 +9,7 @@ import styles from "../terminais/page.module.css";
 import { type ExemptionState, setExemption } from "./actions";
 import { expenseDetail, nextMonth, type OnboardingBranch, type OnboardingExpense, STATUS_LABEL } from "./logic";
 import own from "./onboarding.module.css";
+import { ReasonInput } from "../shell/reason-input";
 
 const TONE: Record<OnboardingExpense["status"], string> = {
   current: styles.active,
@@ -111,7 +112,7 @@ function ExpenseItem({ branch, item, options, month }: { branch: OnboardingBranc
               {hidden}
               <label>
                 Motivo
-                <input name="reason" required maxLength={200} autoFocus placeholder="Ex.: imóvel próprio" />
+                <ReasonInput place="onboarding.exempt" required autoFocus placeholder="Ex.: imóvel próprio" />
               </label>
               {state.error && <ErrorNotice error={state.error} />}
               <div className={dialogs.dialogActions}>

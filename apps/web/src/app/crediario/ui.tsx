@@ -13,6 +13,7 @@ import {
 } from "./actions";
 import styles from "../terminais/page.module.css";
 import { formatDecimalOnBlur, MONEY, PERCENT, PLAIN } from "../shell/decimal-field";
+import { ReasonInput } from "../shell/reason-input";
 
 const moneyText = (value: number) => value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const numberText = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
@@ -58,7 +59,7 @@ export function OpenCreditForm({
         </label>
         <label>
           Observação
-          <input name="reason" maxLength={500} placeholder="Opcional" />
+          <ReasonInput place="credit.open" placeholder="Opcional" />
         </label>
         <button type="submit" disabled={pending}>
           Abrir crediário
@@ -87,7 +88,7 @@ export function LimitForm({ accountId, customerId, current, suggested }: { accou
         </label>
         <label>
           Motivo
-          <input name="reason" required maxLength={500} placeholder={`Sugerido hoje: R$ ${moneyText(suggested)}`} />
+          <ReasonInput place="credit.limit" required placeholder={`Sugerido hoje: R$ ${moneyText(suggested)}`} />
         </label>
         <button type="submit" disabled={pending}>
           Salvar limite
@@ -110,7 +111,7 @@ export function StatusForm({ accountId, customerId, status }: { accountId: strin
         <input type="hidden" name="back" value={`/clientes/${customerId}`} />
         <label>
           Motivo
-          <input name="reason" required maxLength={500} />
+          <ReasonInput place="credit.status" required />
         </label>
         <button type="submit" disabled={pending}>
           {next === "blocked" ? "Bloquear" : "Liberar"}

@@ -7,6 +7,7 @@ import { dateColumn, numberColumn, textColumn } from "../shell/data-table-column
 import styles from "../terminais/page.module.css";
 import { blockNumber, cancelMessage, unblockNumber, type WhatsappState } from "./actions";
 import { failureText, MESSAGE_KIND, MESSAGE_STATUS, phoneText, type BlockedNumber, type WhatsappMessage } from "./labels";
+import { ReasonInput } from "../shell/reason-input";
 
 const when = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -111,7 +112,7 @@ export function BlockForm() {
         </label>
         <label>
           Motivo (opcional)
-          <input name="reason" maxLength={200} />
+          <ReasonInput place="whatsapp.optout" />
         </label>
       </div>
       <button type="submit" disabled={pending}>
