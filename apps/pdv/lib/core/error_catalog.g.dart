@@ -1606,6 +1606,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escreva o motivo com 3 a 255 letras e marque pelo menos uma tela.',
     retryable: false,
   ),
+  'FA439': ErrorCatalogEntry(
+    code: 'FA439',
+    message: 'A câmera não abriu.',
+    action: 'Permita o uso da câmera nas configurações do aparelho, confira se outro programa não está usando a câmera e tente de novo. Se preferir, digite o código ou use o leitor.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

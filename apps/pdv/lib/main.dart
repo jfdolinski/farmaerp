@@ -22,6 +22,8 @@ import 'core/secret_store.dart';
 import 'core/trace_id.dart';
 import 'customers/customer_service.dart';
 import 'face/face_camera.dart';
+import 'scan/code_camera.dart';
+import 'scan/mobile_code_camera.dart';
 import 'face/face_engine.dart';
 import 'face/face_service.dart';
 import 'fiscal/nfce_credentials.dart';
@@ -411,6 +413,7 @@ Future<void> main() async {
     secrets: store,
     keyboard: keyboard,
     observers: [screenUsage],
+    codeCamera: Platform.isAndroid ? const MobileCodeCamera() : null,
   ));
   // A janela aparece no primeiro quadro; logo depois ela pede para vir para a frente, para o teclado
   // ir direto para o código da entrada (sem precisar clicar).
@@ -459,6 +462,7 @@ class FarmaErpPdvApp extends StatelessWidget {
     this.loginImage,
     this.secrets,
     this.keyboard,
+    this.codeCamera,
     this.observers = const [],
   });
 
@@ -496,6 +500,9 @@ class FarmaErpPdvApp extends StatelessWidget {
   /// Teclado da tela aberto só pelo botão (Android).
   final QuietKeyboard? keyboard;
 
+  /// Câmera que lê códigos no lugar do leitor, quando o aparelho tem uma.
+  final CodeCamera? codeCamera;
+
   @override
   Widget build(BuildContext context) {
     final settings = display;
@@ -510,7 +517,17 @@ class FarmaErpPdvApp extends StatelessWidget {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) {
-        final base = child ?? const SizedBox.shrink();
+        final screen = child ?? const SizedBox.shrink();
+        final reader = codeCamera;
+        final base = reader == null
+            ? screen
+            : CodeCameraScope(
+                camera: reader,
+                savedChoice: () => database?.setting(CodeCameraScope.setting),
+                onChoice: (id) => database?.setSetting(CodeCameraScope.setting, id),
+                onFailure: (code) => pos?.logger?.warn('A câmera do leitor não abriu', fields: {'error_code': code}),
+                child: screen,
+              );
         final layouts = tableLayouts;
         final tables = layouts == null ? base : PdvTableLayouts(store: layouts, child: base);
         final ready = updateReady;

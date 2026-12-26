@@ -1,8 +1,12 @@
 package br.com.farmaerp.farmaerp_pdv
 
 import android.content.Intent
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -32,6 +36,22 @@ class MainActivity : FlutterActivity() {
     // Atualização: o PDV baixa e confere o APK (UpdateService); aqui só se abre a instalação do Android.
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Bipe da leitura pela câmera, no volume de mídia do aparelho.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.farmaerp.farmaerp_pdv/scan")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "beep") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 90)
+                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+                    Handler(Looper.getMainLooper()).postDelayed({ tone.release() }, 300)
+                } catch (error: RuntimeException) {
+                    // Aparelho sem som livre: a leitura vale do mesmo jeito.
+                }
+                result.success(null)
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.farmaerp.farmaerp_pdv/update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {

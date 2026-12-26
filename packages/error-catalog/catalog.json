@@ -8479,5 +8479,13 @@
       "standard_reason_places_check",
       "standard_reason_default_places_check"
     ]
+  },
+  "FA439": {
+    "message": "A câmera não abriu.",
+    "action": "Permita o uso da câmera nas configurações do aparelho, confira se outro programa não está usando a câmera e tente de novo. Se preferir, digite o código ou use o leitor.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

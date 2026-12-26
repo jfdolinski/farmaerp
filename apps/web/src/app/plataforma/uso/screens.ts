@@ -139,6 +139,7 @@ export const PDV_SCREENS: Screens = {
   "extrato-cliente": { name: "Extrato do cliente" },
   "fechar-caixa": { name: "Fechar o caixa" },
   impressora: { name: "Impressora do comprovante" },
+  "ler-camera": { name: "Ler código com a câmera" },
   liberacao: { name: "Liberação do gerente" },
   "liberacao-crediario": { name: "Liberação do crediário" },
   "liberacao-distancia": { name: "Liberação à distância" },
