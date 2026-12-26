@@ -14,10 +14,14 @@ CREATE TABLE standard_reason (
   places text[] NOT NULL CONSTRAINT standard_reason_places_check CHECK (
     pg_catalog.cardinality(places) BETWEEN 1 AND 200
     AND pg_catalog.array_position(places, NULL) IS NULL
+    -- Um código por posição, sem espaço dentro.
+    AND pg_catalog.string_to_array(pg_catalog.array_to_string(places, ' '), ' ') = places
     AND pg_catalog.array_to_string(places, ' ') ~ '^(\*|[a-z_]+(\.[a-z_]+)*( [a-z_]+(\.[a-z_]+)*)*)$'),
   default_places text[] NOT NULL DEFAULT '{}' CONSTRAINT standard_reason_default_places_check CHECK (
     pg_catalog.cardinality(default_places) <= 200
     AND pg_catalog.array_position(default_places, NULL) IS NULL
+    -- Um código por posição, sem espaço dentro.
+    AND pg_catalog.string_to_array(pg_catalog.array_to_string(default_places, ' '), ' ') = default_places
     AND pg_catalog.array_to_string(default_places, ' ') ~ '^([a-z_]+(\.[a-z_]+)*( [a-z_]+(\.[a-z_]+)*)*)?$'
     AND (places = ARRAY['*'] OR default_places <@ places)),
   active boolean NOT NULL DEFAULT true,
