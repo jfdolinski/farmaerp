@@ -9,6 +9,7 @@ import 'cash_dialogs.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'reason_field.dart';
 import 'remote_release.dart';
 import 'receipt.dart';
 import 'controlled_mark.dart';
@@ -244,12 +245,13 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                       ),
                     ),
                   Text('Total da devolução: ${formatCents(preview)}', key: const Key('return-total')),
-                  TextField(
-                    key: const Key('return-reason'),
+                  ReasonField(
+                    pos: widget.controller,
+                    place: 'sale.return',
+                    fieldKey: const Key('return-reason'),
                     controller: _reason,
                     focusNode: _reasonFocus,
-                    maxLength: 500,
-                    decoration: const InputDecoration(labelText: 'Motivo (por exemplo, produto com defeito)'),
+                    label: 'Motivo (por exemplo, produto com defeito)',
                   ),
                   const Text('Para onde vai o valor?', style: TextStyle(fontWeight: FontWeight.bold)),
                   RadioGroup<String>(

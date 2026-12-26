@@ -10,6 +10,7 @@ import 'cash.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'reason_field.dart';
 import 'remote_release.dart';
 
 final _moneyInput = [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(13)];
@@ -182,7 +183,7 @@ class _CashMovementDialogState extends State<_CashMovementDialog> {
                           _forReturn = value.first;
                           _refund = null;
                           _amount.clear();
-                          _reason.clear();
+                          _reason.text = _forReturn ? '' : controller.database.standardReasonsFor('cash.withdrawal').preset ?? '';
                         });
                         WidgetsBinding.instance.addPostFrameCallback(
                           (_) => (_forReturn ? _documentFocus : _amountFocus).requestFocus(),
@@ -214,14 +215,15 @@ class _CashMovementDialogState extends State<_CashMovementDialog> {
               inputFormatters: _moneyInput,
               decoration: const InputDecoration(labelText: 'Valor (R\$)'),
             ),
-            TextField(
-              key: const Key('cash-reason'),
+            ReasonField(
+              pos: controller,
+              place: widget.withdrawal ? 'cash.withdrawal' : 'cash.supply',
+              fieldKey: const Key('cash-reason'),
               controller: _reason,
               focusNode: _reasonFocus,
               onSubmitted: (_) => _confirm(),
               enabled: !_needsRelease && !_forReturn,
-              maxLength: 500,
-              decoration: InputDecoration(labelText: widget.withdrawal ? 'Motivo (por exemplo, envelope do cofre)' : 'Motivo'),
+              label: widget.withdrawal ? 'Motivo (por exemplo, envelope do cofre)' : 'Motivo',
             ),
             if (_needsRelease) ...[
               Text(

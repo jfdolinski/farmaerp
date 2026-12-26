@@ -9,6 +9,7 @@ import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'reason_field.dart';
 import 'remote_release.dart';
 import 'pos_dialogs.dart' show ReleaseDialog;
 import 'separation_work.dart';
@@ -314,7 +315,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
   }
 
   Future<void> _cancel() async {
-    final reason = await showDialog<String>(context: context, routeSettings: const RouteSettings(name: 'cancelar-pedido'), builder: (_) => const _CancelDialog());
+    final reason = await showDialog<String>(context: context, routeSettings: const RouteSettings(name: 'cancelar-pedido'), builder: (_) => _CancelDialog(controller: widget.controller));
     if (reason == null || !mounted) return;
     await _post('cancel', {'reason': reason}, 'Pedido ${_detail!['code']} cancelado. A plataforma é avisada.');
   }
@@ -679,7 +680,9 @@ class _QuantityDialogState extends State<_QuantityDialog> {
 
 /// Motivo do cancelamento do pedido (vai para a plataforma e pode ser mostrado ao cliente).
 class _CancelDialog extends StatefulWidget {
-  const _CancelDialog();
+  const _CancelDialog({required this.controller});
+
+  final PosController controller;
 
   @override
   State<_CancelDialog> createState() => _CancelDialogState();
@@ -711,12 +714,14 @@ class _CancelDialogState extends State<_CancelDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text('O pedido é cancelado e a plataforma é avisada. O motivo pode aparecer para o cliente.'),
-          TextField(
-            key: const Key('separation-cancel-reason'),
+          ReasonField(
+            pos: widget.controller,
+            place: 'separation.cancel',
+            fieldKey: const Key('separation-cancel-reason'),
             controller: _reason,
             autofocus: true,
-            maxLength: 500,
-            decoration: const InputDecoration(labelText: 'Motivo (por exemplo, produto em falta)'),
+            minLength: 3,
+            label: 'Motivo (por exemplo, produto em falta)',
             onSubmitted: (_) => _confirm(),
           ),
         ],

@@ -381,6 +381,27 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Motivos padrão da tela [place] e o que já vem marcado nela. A central não respondeu: nenhum, e o
+  /// campo é só de digitar.
+  Future<({List<String> texts, String? preset})> standardReasons(String place, {int maxLength = 500}) async {
+    final texts = <String>[];
+    String? preset;
+    try {
+      for (final item in await call(api.standardReasons)) {
+        final reason = item['reason'];
+        final places = item['places'];
+        if (reason is! String || reason.length > maxLength) continue;
+        if (places is! List || !(places.contains('*') || places.contains(place))) continue;
+        texts.add(reason);
+        final defaults = item['default_places'];
+        if (defaults is List && defaults.contains(place)) preset = reason;
+      }
+    } on AppFailure {
+      return (texts: const <String>[], preset: null);
+    }
+    return (texts: texts, preset: preset);
+  }
+
   /// Responde um pedido de liberação. Com [password], confirma pela senha; sem ela, pela digital
   /// ou rosto deste aparelho.
   Future<void> answerRelease(String id, {required bool approve, String? reason, String? password}) async {

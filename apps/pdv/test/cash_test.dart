@@ -28,7 +28,7 @@ PullItem user(String id, int code, String name, Map<String, Object?> limits, {bo
   'code': code, 'name': name, 'is_admin': admin, 'roles': const [], 'permissions': const ['sales.sell'], 'limits': limits, 'pin_hash': pin,
 });
 
-LocalDatabase seeded() {
+LocalDatabase seeded({List<Map<String, Object?>>? reasons}) {
   final database = LocalDatabase.inMemory();
   database.applyPage(
     PullPage(format: 3, until: '10', items: [
@@ -38,6 +38,7 @@ LocalDatabase seeded() {
         'series': const [],
         'last_sale_number': null,
         'fixed_seller_id': operatorId,
+        'reasons': ?reasons,
       }),
       user(operatorId, 3, 'Operador Centro', const {'cash_withdrawal': 100}),
       user(supervisorId, 4, 'Supervisora Bia', const {'cash_withdrawal': 500}),
@@ -64,6 +65,15 @@ void main() {
   late PosController controller;
   late int shiftClosedCalls;
 
+  PosController newController() => PosController(
+    database: database,
+    auth: PosAuth(database: database, clock: () => now),
+    printer: () => printer,
+    terminalNumber: () => 1,
+    clock: () => now,
+    onShiftClosed: () async => shiftClosedCalls += 1,
+  );
+
   setUpAll(() async {
     pin = await hashFor('2468');
   });
@@ -73,14 +83,7 @@ void main() {
     printer = FakePrinter();
     now = synced.add(const Duration(minutes: 5));
     shiftClosedCalls = 0;
-    controller = PosController(
-      database: database,
-      auth: PosAuth(database: database, clock: () => now),
-      printer: () => printer,
-      terminalNumber: () => 1,
-      clock: () => now,
-      onShiftClosed: () async => shiftClosedCalls += 1,
-    );
+    controller = newController();
   });
   tearDown(() => database.close());
 
@@ -352,6 +355,68 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
     }
+
+    testWidgets('motivo padrão: já vem preenchido, a lista troca e outro dá para digitar', (tester) async {
+      database = seeded(reasons: const [
+        {'reason': 'ENVELOPE DO COFRE', 'places': ['cash.withdrawal'], 'default_places': ['cash.withdrawal']},
+        {'reason': 'DEPÓSITO NO BANCO', 'places': ['*'], 'default_places': <String>[]},
+        {'reason': 'PRODUTO COM DEFEITO', 'places': ['sale.return'], 'default_places': ['sale.return']},
+      ]);
+      controller = newController();
+      await tester.runAsync(ready);
+      await pump(tester);
+      await openMenuOf(tester, 'cash-withdrawal');
+      await tester.tap(find.byKey(const Key('cash-withdrawal')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('cash-reason'));
+      String typed() => tester.widget<TextField>(field).controller!.text;
+      expect(typed(), 'ENVELOPE DO COFRE');
+
+      // Tocar abre a lista só desta tela.
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(findText('PRODUTO COM DEFEITO'), findsNothing);
+      await tester.tap(find.byKey(const Key('reason-option-1')));
+      await tester.pumpAndSettle();
+      expect(typed(), 'DEPÓSITO NO BANCO');
+      expect(find.byKey(const Key('reason-option-1')), findsNothing);
+
+      // Pelo teclado: seta para baixo abre, Enter escolhe.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(typed(), 'ENVELOPE DO COFRE');
+
+      // Outro motivo: limpa e deixa digitar.
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reason-option-other')));
+      await tester.pumpAndSettle();
+      expect(typed(), '');
+      await tester.enterText(field, 'Troco para o vizinho');
+      expect(typed(), 'TROCO PARA O VIZINHO');
+
+      // Devolução preenche o próprio motivo; voltando à sangria comum, volta o padrão.
+      await tester.tap(findText('Devolução'));
+      await tester.pumpAndSettle();
+      expect(typed(), '');
+      await tester.tap(findText('Sangria comum'));
+      await tester.pumpAndSettle();
+      expect(typed(), 'ENVELOPE DO COFRE');
+    });
+
+    test('motivos da tela: só os dela e do tamanho que ela aceita', () {
+      final db = seeded(reasons: const [
+        {'reason': 'CURTO', 'places': ['*'], 'default_places': ['nfce.cancel']},
+        {'reason': 'CLIENTE DESISTIU DA COMPRA', 'places': ['nfce.cancel'], 'default_places': <String>[]},
+      ]);
+      final cancel = db.standardReasonsFor('nfce.cancel', minLength: 15, maxLength: 255);
+      expect(cancel.texts, ['CLIENTE DESISTIU DA COMPRA']);
+      expect(cancel.preset, isNull);
+      expect(db.standardReasonsFor('cash.supply').texts, ['CURTO']);
+      expect(seeded().standardReasonsFor('cash.supply').texts, isEmpty);
+    });
 
     testWidgets('sangria acima do limite pede quem libere na mesma janela', (tester) async {
       await tester.runAsync(ready);

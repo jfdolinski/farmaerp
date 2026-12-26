@@ -10,6 +10,7 @@ import 'credit_receipt.dart';
 import 'money.dart';
 import 'pos_controller.dart';
 import 'pos_dialogs.dart' show ReleaseDialog;
+import 'reason_field.dart';
 
 // Ações do crediário no recebimento (com internet): alterar o vencimento de uma parcela, reparcelar
 // as parcelas marcadas e lançar um débito avulso. Cada uma tem a permissão dela; sem a permissão, um
@@ -228,11 +229,11 @@ class _DueDateDialogState extends _EditState<_DueDateDialog> {
         onChanged: (value) => setState(() => _installmentId = value),
       ),
       DateField(key: const Key('credit-due-date'), controller: _due, label: 'Novo vencimento'),
-      TextField(
-        key: const Key('credit-due-reason'),
+      ReasonField(
+        pos: controller,
+        place: 'credit.due_date',
+        fieldKey: const Key('credit-due-reason'),
         controller: _reason,
-        maxLength: 500,
-        decoration: const InputDecoration(labelText: 'Motivo'),
       ),
       const Text('Multa e juros passam a contar do novo vencimento.'),
       if (widget.partial) const Text(_wholeInstallment, key: Key('credit-whole-installment')),
@@ -421,11 +422,11 @@ class _RenegotiationDialogState extends _EditState<_RenegotiationDialog> {
           '${difference == 0 ? '' : ' (${difference > 0 ? 'acima' : 'abaixo'} do total de hoje em ${formatCents(difference.abs())})'}',
           key: const Key('credit-renegotiate-sum'),
         ),
-        TextField(
-          key: const Key('credit-renegotiate-reason'),
+        ReasonField(
+          pos: controller,
+          place: 'credit.renegotiate',
+          fieldKey: const Key('credit-renegotiate-reason'),
           controller: _reason,
-          maxLength: 500,
-          decoration: const InputDecoration(labelText: 'Motivo'),
         ),
       ],
     );
@@ -493,11 +494,11 @@ class _DebitDialogState extends _EditState<_DebitDialog> {
         decoration: const InputDecoration(labelText: 'Valor (R\$)'),
       ),
       DateField(key: const Key('credit-debit-due'), controller: _due, label: 'Vencimento'),
-      TextField(
-        key: const Key('credit-debit-reason'),
+      ReasonField(
+        pos: controller,
+        place: 'credit.debit',
+        fieldKey: const Key('credit-debit-reason'),
         controller: _reason,
-        maxLength: 500,
-        decoration: const InputDecoration(labelText: 'Motivo'),
       ),
       const Text('Vira uma parcela nova no crediário do cliente, recebida no caixa como as outras.'),
     ],

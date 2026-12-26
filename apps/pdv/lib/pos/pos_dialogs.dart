@@ -21,6 +21,7 @@ import 'discount.dart';
 import 'focus_kit.dart';
 import 'money.dart';
 import 'pos_controller.dart';
+import 'reason_field.dart';
 import 'remote_release.dart';
 
 /// Desconto no item: percentual, valor ou preço final, ligados (digitar num atualiza os outros). Abre no
@@ -330,7 +331,12 @@ class _DiscountDialogState extends State<_DiscountDialog> {
                 _apply();
               },
             ),
-            TextField(key: const Key('release-reason'), controller: _reason, decoration: const InputDecoration(labelText: 'Motivo')),
+            ReasonField(
+              pos: widget.controller,
+              place: 'discount.release',
+              fieldKey: const Key('release-reason'),
+              controller: _reason,
+            ),
             RemoteReleaseButton(controller: widget.controller, ask: _remoteAsk, onApproved: _apply),
           ],
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, key: const Key('discount-error'))),
@@ -1290,12 +1296,15 @@ class _CancelSaleDialogState extends State<_CancelSaleDialog> {
         children: [
           Text('A ${(document?.isNfe ?? false) ? 'NF-e' : 'NFC-e'} é cancelada na Sefaz e a venda é desfeita '
               '(estoque, pagamentos, cashback e crediário). Precisa de internet e da liberação de um supervisor.'),
-          TextField(
-            key: const Key('cancel-reason'),
+          ReasonField(
+            pos: widget.controller,
+            place: 'nfce.cancel',
+            fieldKey: const Key('cancel-reason'),
             controller: _reason,
             autofocus: true,
+            minLength: 15,
             maxLength: 255,
-            decoration: const InputDecoration(labelText: 'Motivo (mínimo 15 letras)'),
+            label: 'Motivo (mínimo 15 letras)',
             onSubmitted: (_) => _codeFocus.requestFocus(),
           ),
           TextField(

@@ -189,6 +189,22 @@ describe('descida incremental', () => {
     expect(await pullPage(a.terminal1, { cursor: ahead })).toMatchObject({ until: ahead, items: [], next: null });
   });
 
+  it('motivos padrão: mudou o cadastro, a configuração desce de novo com os ativos do grupo', async () => {
+    const start = (await pullAll(a.terminal1)).until;
+    const reason = `MOTIVO ${tag().toUpperCase()}`;
+    const save = (id, active) => committed(a.admin, async (client) => (await client.query(
+      'SELECT app.save_standard_reason(false, $1, $2::jsonb) AS id',
+      [id, JSON.stringify({ reason, places: ['cash.withdrawal'], defaultPlaces: [], active })],
+    )).rows[0].id);
+    const id = await save(null, true);
+    const first = await pullAll(a.terminal1, start);
+    expect(first.get('fiscal', a.branch1.id).reasons).toContainEqual({ reason, places: ['cash.withdrawal'], default_places: [] });
+    expect((await pullAll(b.terminal1)).get('fiscal', b.branch1.id).reasons.some((item) => item.reason === reason)).toBe(false);
+    await save(id, false);
+    const second = await pullAll(a.terminal1, first.until);
+    expect(second.get('fiscal', a.branch1.id).reasons.some((item) => item.reason === reason)).toBe(false);
+  });
+
   it('preço da loja desce só para ela; preço da rede desce para todas', async () => {
     const product = await newProduct(a);
     const start1 = (await pullAll(a.terminal1)).until;
