@@ -49,11 +49,11 @@ const COLUMNS: DataTableColumn<ReleaseRow>[] = [
     ...textColumn<ReleaseRow>("version", "Versão", (row) => [row.app_version, appText(row), row.notes].filter(Boolean).join(" ")),
     sort: (row) => row.app_version,
     render: (row) => (
-      <>
+      <div className={styles.wrapCell}>
         {row.app_version}
         <small>{appText(row)}</small>
         {row.notes && <small>{row.notes}</small>}
-      </>
+      </div>
     ),
   },
   {
@@ -73,7 +73,7 @@ const COLUMNS: DataTableColumn<ReleaseRow>[] = [
     text: (row) => (row.app === "pdv" ? `${row.terminals_on} nesta versão` : (DOWNLOAD[row.app] ?? "")),
     sort: (row) => row.terminals_on,
     render: (row) => (
-      <>
+      <div className={styles.wrapCell}>
         {row.app === "pdv" ? (
           <>
             {row.terminals_on} nesta versão
@@ -83,7 +83,7 @@ const COLUMNS: DataTableColumn<ReleaseRow>[] = [
           (DOWNLOAD[row.app] ?? "")
         )}
         {row.rolled_back > 0 && <small className={styles.warning}>{row.rolled_back} voltaram à versão anterior</small>}
-      </>
+      </div>
     ),
   },
   {
