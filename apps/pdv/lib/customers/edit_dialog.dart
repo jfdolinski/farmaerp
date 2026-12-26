@@ -44,6 +44,9 @@ class _EditDialogState extends State<_EditDialog> {
   final _email = TextEditingController();
   final _birth = TextEditingController();
   int? _ieIndicator;
+
+  /// Forma de pagamento padrão (vazia: nenhuma).
+  String? _paymentFormId;
   bool _company = false;
 
   /// Consentimentos: null enquanto a central não responde (ou sem internet).
@@ -69,6 +72,7 @@ class _EditDialogState extends State<_EditDialog> {
     _tradeName.text = record['trade_name'] as String? ?? '';
     _stateRegistration.text = record['state_registration'] as String? ?? '';
     _ieIndicator = record['ie_indicator'] as int?;
+    _paymentFormId = record['default_payment_form_id'] as String?;
     _email.text = record['email'] as String? ?? '';
     final birth = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(record['birth_date'] as String? ?? '');
     if (birth != null) _birth.text = '${birth[3]}/${birth[2]}/${birth[1]}';
@@ -146,6 +150,7 @@ class _EditDialogState extends State<_EditDialog> {
           'ieIndicator': _ieIndicator?.toString(),
         } else
           'birthDate': birth == null ? null : '${birth.year}-${two(birth.month)}-${two(birth.day)}',
+        'defaultPaymentFormId': _paymentFormId,
         // Sem a resposta da central, os consentimentos ficam como estão.
         if (consents != null)
           'consents': {
@@ -231,6 +236,19 @@ class _EditDialogState extends State<_EditDialog> {
                     onChanged: (_) => _tried ? setState(() {}) : null,
                   ),
                 ],
+                DropdownButtonFormField<String?>(
+                  key: const Key('customer-edit-payment-form'),
+                  initialValue: _paymentFormId,
+                  decoration: const InputDecoration(labelText: 'Forma de pagamento padrão'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Sem forma padrão')),
+                    for (final form in widget.controller.database.paymentForms) DropdownMenuItem(value: form.id, child: Text(form.name)),
+                    // Desativada na retaguarda: continua no cadastro até alguém trocar.
+                    if (_paymentFormId != null && widget.controller.database.paymentForms.every((form) => form.id != _paymentFormId))
+                      DropdownMenuItem(value: _paymentFormId, child: const Text('Forma desativada')),
+                  ],
+                  onChanged: (value) => setState(() => _paymentFormId = value),
+                ),
                 if (_loading)
                   const Text('Buscando os consentimentos do cliente...', key: Key('customer-edit-loading'))
                 else if (_consents != null) ...[
@@ -251,7 +269,7 @@ class _EditDialogState extends State<_EditDialog> {
                 ? null
                 : () => showCustomerContactsDialog(context, widget.controller, customerId: widget.customerId, name: name),
             icon: const Icon(Icons.home_work_outlined),
-            label: const Text('Endereços e telefones'),
+            label: const Text('Endereços, telefones e redes sociais'),
           ),
         if (_found)
           FilledButton(

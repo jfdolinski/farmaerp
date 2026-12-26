@@ -554,6 +554,21 @@ void main() {
       expect((api.savedContacts.last['data']! as Map)['number'], '4133334444');
       expect(findTextContaining('(41) 3333-4444'), findsOneWidget);
 
+      // Rede social: vazia não grava; o nickname vai como foi digitado.
+      expect(find.byKey(const Key('contacts-no-social')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('contacts-add-social')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('contacts-save')));
+      await tester.pumpAndSettle();
+      expect(findText('Informe o número ou nickname'), findsOneWidget);
+      expect(api.savedContacts.last, containsPair('kind', 'phone'));
+      await tester.enterText(find.byKey(const Key('contacts-social-handle')), '@Maria.Silva');
+      await tester.tap(find.byKey(const Key('contacts-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(api.savedContacts.last, allOf(containsPair('kind', 'social'), containsPair('data', {'network': 'instagram', 'handle': '@Maria.Silva'})));
+      expect(findText('@Maria.Silva'), findsOneWidget);
+
       await tester.tap(find.byKey(const Key('contacts-add-address')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('contacts-address-postalCode')), '99999999');
@@ -628,6 +643,7 @@ void main() {
         containsPair('customerId', id),
         containsPair('name', 'MARIA CORRIGIDA'),
         containsPair('email', 'maria@exemplo.test'),
+        containsPair('defaultPaymentFormId', null),
         containsPair('consents', {'cashback': true, 'marketing': true, 'purchaseEmail': false, 'whatsapp': false}),
       ));
       expect(controller.cart.customer!.name, 'MARIA CORRIGIDA');

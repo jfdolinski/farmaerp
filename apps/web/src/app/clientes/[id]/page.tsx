@@ -176,7 +176,7 @@ async function CustomerData({ params, searchParams, user }: { params: Params; se
             </Suspense>
 
             <section className={styles.card}>
-              <h2>Endereços e telefones</h2>
+              <h2>Endereços, telefones e redes sociais</h2>
               <p className={styles.hint}>
                 O principal de cada lista vai para a nota e aparece primeiro na entrega. Digite o CEP para preencher o endereço.
               </p>

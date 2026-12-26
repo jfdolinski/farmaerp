@@ -299,10 +299,15 @@ List<ReceiptLine> buildReceipt({
         ReceiptLine('  Recebido ${formatCents(payment.receivedCents!)} · troco ${formatCents(payment.splitChangeCents)}'),
       if (payment.agreementRegistration != null) ReceiptLine('  Matrícula ${payment.agreementRegistration}'),
       for (final installment in payment.installments ?? const <ScheduledInstallment>[])
-        ReceiptLine(_twoColumns(
-          '  ${installment.number}/${payment.installments!.length} vence ${_brDay(installment.dueDate)}',
-          formatCents(installment.amountCents),
-        )),
+        // Vencimento em letra branca no fundo preto, na largura do cupom.
+        ReceiptLine(
+          _twoColumns(
+            ' ${installment.number}/${payment.installments!.length}  VENCE ${_brDay(installment.dueDate)}',
+            '${formatCents(installment.amountCents)} ',
+          ),
+          bold: true,
+          inverse: true,
+        ),
       if (payment.dependentName != null) ReceiptLine('  Comprado por ${payment.dependentName}'),
       if (payment.creditRelease != null) ReceiptLine('  Liberado por ${payment.creditRelease!.supervisorName}'),
     ],
@@ -324,7 +329,8 @@ List<ReceiptLine> buildReceipt({
       const ReceiptLine('______________________________', center: true),
       ReceiptLine(customer?.name ?? 'Cliente', center: true),
       const ReceiptLine('Reconheço a compra no crediário.', center: true),
-      const ReceiptLine(''),
+      // Lido em Receber crediário: abre as parcelas desta venda.
+      ReceiptLine.barcode(saleCode),
     ],
     if (nfce != null && nfce.isNfe) ...nfeReceiptLines(nfce)
     else if (nfce != null && nfce.printable) ...nfceReceiptLines(nfce)

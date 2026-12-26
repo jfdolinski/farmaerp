@@ -131,6 +131,22 @@ export const phoneData = (body: Body) => {
   };
 };
 
+const SOCIAL_NETWORKS = new Set(['instagram', 'facebook', 'whatsapp', 'telegram', 'tiktok', 'other']);
+/** Rede social do cliente: a rede e o número ou nickname, como a pessoa digitou. */
+export const socialData = (body: Body) => {
+  const network = optionalText(body, 'network', 20);
+  if (network === null || !SOCIAL_NETWORKS.has(network)) throw new AppError('FA436');
+  const handle = body.handle;
+  if (typeof handle !== 'string' || handle.trim() === '' || handle.length > 100) throw new AppError('FA436');
+  return { network, handle };
+};
+/** Forma de pagamento padrão: só quando vem no pedido (vazio tira). */
+export const defaultPaymentForm = (body: Body): { defaultPaymentFormId?: string | null } => {
+  const value = body.defaultPaymentFormId;
+  if (value === undefined) return {};
+  return { defaultPaymentFormId: value === null || value === '' ? null : requireUuid(value) };
+};
+
 const dependentData = (body: Body) => ({
   name: optionalText(body, 'name', 150),
   relationship: optionalText(body, 'relationship', 20),
@@ -141,7 +157,7 @@ const dependentData = (body: Body) => ({
 // Datas como texto, para o dia não mudar conforme o fuso do servidor.
 const CUSTOMER_COLUMNS = `id, code, person_type, document, name, trade_name, birth_date::text AS birth_date,
   phone, email, postal_code, street, street_number, complement, district, city, city_code, state::text AS state,
-  state_registration, ie_indicator, customer_group_id`;
+  state_registration, ie_indicator, customer_group_id, default_payment_form_id`;
 
 /** Clientes. As regras e as permissões ficam no banco; o log nunca recebe os dados deles. */
 @Controller('admin/customers')
@@ -241,8 +257,16 @@ export class CustomersController {
           LIMIT 50`,
         [customerId],
       );
+      // Formas ativas (e a do cliente, mesmo desativada), para escolher a padrão.
+      const forms = await client.query(
+        `SELECT id, name, active FROM v_payment_form
+          WHERE active OR id = (SELECT default_payment_form_id FROM v_customer WHERE id = $1)
+          ORDER BY position, name`,
+        [customerId],
+      );
       return {
         ...rows[0],
+        payment_forms: forms.rows,
         dependents: dependents.rows,
         agreements: agreements.rows,
         consents: consents.rows,
@@ -267,7 +291,7 @@ export class CustomersController {
   async update(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const customerId = requireUuid(id);
     const body = asBody(rawBody);
-    const data: Record<string, unknown> = customerData(body);
+    const data: Record<string, unknown> = { ...customerData(body), ...defaultPaymentForm(body) };
     for (const key of CONTACT_KEYS) if (!(key in body)) delete data[key];
     await this.database.withContext((client) =>
       client.query('SELECT app.update_customer($1, $2::jsonb)', [customerId, JSON.stringify(data)]),
@@ -306,6 +330,22 @@ export class CustomersController {
     return this.saveContact('phone', requireUuid(id), requireUuid(contactId), rawBody);
   }
 
+  @Post(':id/socials')
+  addSocial(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    return this.saveContact('social', requireUuid(id), null, rawBody);
+  }
+
+  @Put(':id/socials/:contactId')
+  updateSocial(@Param('id') id: string, @Param('contactId') contactId: string, @RequestBody() rawBody: unknown) {
+    return this.saveContact('social', requireUuid(id), requireUuid(contactId), rawBody);
+  }
+
+  @Delete(':id/socials/:contactId')
+  @HttpCode(200)
+  removeSocial(@Param('contactId') contactId: string) {
+    return this.removeContact('social', requireUuid(contactId));
+  }
+
   @Delete(':id/addresses/:contactId')
   @HttpCode(200)
   removeAddress(@Param('contactId') contactId: string) {
@@ -318,16 +358,20 @@ export class CustomersController {
     return this.removeContact('phone', requireUuid(contactId));
   }
 
-  private saveContact(kind: 'address' | 'phone', customerId: string, contactId: string | null, rawBody: unknown) {
-    const data = kind === 'address' ? addressData(asBody(rawBody)) : phoneData(asBody(rawBody));
-    const fn = kind === 'address' ? 'app.save_customer_address' : 'app.save_customer_phone';
+  private saveContact(kind: 'address' | 'phone' | 'social', customerId: string, contactId: string | null, rawBody: unknown) {
+    const { parse, fn } = {
+      address: { parse: addressData, fn: 'app.save_customer_address' },
+      phone: { parse: phoneData, fn: 'app.save_customer_phone' },
+      social: { parse: socialData, fn: 'app.save_customer_social' },
+    }[kind];
+    const data = parse(asBody(rawBody));
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ id: string }>(`SELECT ${fn}($1, $2, $3::jsonb) AS id`, [customerId, contactId, JSON.stringify(data)]);
       return { id: rows[0].id };
     });
   }
 
-  private async removeContact(kind: 'address' | 'phone', contactId: string) {
+  private async removeContact(kind: 'address' | 'phone' | 'social', contactId: string) {
     await this.database.withContext((client) => client.query('SELECT app.remove_customer_contact($1, $2)', [kind, contactId]));
     return { status: 'ok' };
   }

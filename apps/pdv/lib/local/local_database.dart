@@ -833,6 +833,13 @@ const _migrations = <String>[
   ALTER TABLE customer ADD COLUMN whatsapp_phone_end TEXT;
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Forma de pagamento padrão e redes sociais do cliente. A cópia é refeita na próxima descida para
+  // trazer as dos clientes que já estavam aqui.
+  '''
+  ALTER TABLE customer ADD COLUMN default_payment_form_id TEXT;
+  ALTER TABLE customer ADD COLUMN socials TEXT NOT NULL DEFAULT '[]';
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -2174,6 +2181,7 @@ class LocalDatabase {
       'street', 'street_number', 'complement', 'district', 'city', 'city_code', 'state', 'agreements',
       'customer_group_id', 'credit', 'abc_curve', 'state_registration', 'ie_indicator', 'purchase_email_to',
       'addresses', 'phones', 'prescribers', 'whatsapp_phone_end',
+      'default_payment_form_id', 'socials',
     ];
     final search = normalizeSearch('${data['name'] ?? ''} ${data['trade_name'] ?? ''}');
     _db.execute(
@@ -2183,7 +2191,7 @@ class LocalDatabase {
       [
         id,
         for (final c in columns)
-          c == 'agreements' || c == 'addresses' || c == 'phones' || c == 'prescribers'
+          c == 'agreements' || c == 'addresses' || c == 'phones' || c == 'prescribers' || c == 'socials'
               ? jsonEncode(data[c] ?? const [])
               : c == 'credit'
               ? (data[c] == null ? null : jsonEncode(data[c]))
@@ -2208,6 +2216,7 @@ class LocalDatabase {
     row['addresses'] = jsonDecode(row['addresses'] as String? ?? '[]');
     row['phones'] = jsonDecode(row['phones'] as String? ?? '[]');
     row['prescribers'] = jsonDecode(row['prescribers'] as String? ?? '[]');
+    row['socials'] = jsonDecode(row['socials'] as String? ?? '[]');
     return row;
   }
 
@@ -3345,6 +3354,30 @@ class LocalDatabase {
       ],
     );
     return [for (final row in rows) (id: uuidText(row['id'] as List<int>), name: row['name'] as String, code: row['code'] as int)];
+  }
+
+  /// Vendas com este código que têm crediário de algum cliente guardado aqui (o código repete entre
+  /// lojas: o número do terminal é da filial). Vale a venda com parcela em aberto que a central mandou e
+  /// a deste terminal, mesmo antes de subir. Só lê os clientes que citam o código.
+  List<({String customerId, String saleId})> creditSalesByCode(String code) {
+    final found = <({String customerId, String saleId})>{};
+    final rows = _db.select(
+      r"SELECT c.id, json_extract(s.value, '$.sale_id') AS sale_id FROM customer c, json_each(c.credit, '$.sales') s "
+      r"WHERE c.credit IS NOT NULL AND instr(c.credit, ?) > 0 AND json_extract(s.value, '$.code') = ? ORDER BY c.name, c.id",
+      [code, code],
+    );
+    for (final row in rows) {
+      found.add((customerId: uuidText(row['id'] as List<int>), saleId: row['sale_id'] as String));
+    }
+    final local = _db.select(
+      'SELECT s.id, s.customer_id FROM sale s JOIN customer c ON c.id = s.customer_id '
+      'WHERE s.code = ? AND s.deleted_at IS NULL AND c.credit IS NOT NULL',
+      [code],
+    );
+    for (final row in local) {
+      found.add((customerId: uuidText(row['customer_id'] as List<int>), saleId: uuidText(row['id'] as List<int>)));
+    }
+    return found.toList();
   }
 
   /// Vendas no convênio deste cliente que a central ainda não devolveu no "usado": na fila, ou já

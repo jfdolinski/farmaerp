@@ -40,6 +40,9 @@ export interface CustomerValues {
   state?: string | null;
   state_registration?: string | null;
   ie_indicator?: number | null;
+  default_payment_form_id?: string | null;
+  /** Formas para escolher (as ativas e a do cliente). Só na ficha. */
+  payment_forms?: { id: string; name: string; active: boolean }[];
 }
 
 export interface AgreementRow {
@@ -532,6 +535,22 @@ export function EditCustomerForm({
         disabled={!canManage}
         withContacts={false}
       />
+      {values.payment_forms && (
+        <div className={styles.inline}>
+          <label>
+            Forma de pagamento padrão
+            <select name="defaultPaymentFormId" defaultValue={values.default_payment_form_id ?? ""} disabled={!canManage}>
+              <option value="">Sem forma padrão</option>
+              {values.payment_forms.map((form) => (
+                <option key={form.id} value={form.id}>
+                  {form.active ? form.name : `${form.name} (desativada)`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className={styles.hint}>Já vem marcada no caixa. Ao abrir o crediário, vira Crediário se estiver vazia.</p>
+        </div>
+      )}
       {canManage && (
         <div>
           <button type="submit" disabled={pending}>

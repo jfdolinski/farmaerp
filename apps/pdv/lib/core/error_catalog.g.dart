@@ -1588,6 +1588,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Nada a fazer: a tela continua funcionando. Se aparecer para o operador, informe o código ao suporte.',
     retryable: false,
   ),
+  'FA436': ErrorCatalogEntry(
+    code: 'FA436',
+    message: 'A rede social do cliente é inválida ou já está no cadastro.',
+    action: 'Escolha a rede e informe o número ou nickname, com até 100 letras, sem repetir.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

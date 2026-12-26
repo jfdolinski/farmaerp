@@ -8443,5 +8443,18 @@
       "slow_request_max_ms_check",
       "slow_request_key"
     ]
+  },
+  "FA436": {
+    "message": "A rede social do cliente é inválida ou já está no cadastro.",
+    "action": "Escolha a rede e informe o número ou nickname, com até 100 letras, sem repetir.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "customer_social_id_uuid_v7_check",
+      "customer_social_network_check",
+      "customer_social_handle_check",
+      "customer_social_handle_key"
+    ]
   }
 }

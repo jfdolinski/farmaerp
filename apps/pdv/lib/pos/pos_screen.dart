@@ -2006,18 +2006,36 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     return turn == null ? null : '${turn.of}-${turn.person}';
   }
 
-  /// Com o cadastro, começa na forma que a pessoa mais usa (a primeira da ordem de uso). Sem uso nos
+  /// Forma padrão do cadastro do cliente, se puder ser usada agora: crediário bloqueado, atrasado ou
+  /// sem limite não serve.
+  LocalPaymentForm? _customerForm(List<LocalPaymentForm> forms, Cart cart) {
+    final id = cart.customer?.defaultPaymentFormId;
+    if (id == null) return null;
+    final form = forms.where((f) => f.id == id).firstOrNull;
+    if (form == null || form.kind != PaymentMethod.storeCredit.code) return form;
+    final credit = widget.controller.saleCredit;
+    final free = credit == null ? 0 : credit.availableCents - widget.controller.creditInCartCents;
+    return cart.customer!.credit!.blocked || credit == null || credit.blockedByOverdue || free <= 0 ? null : form;
+  }
+
+  /// Cliente da venda na última escolha automática: identificado com o pagamento já aberto, a forma
+  /// padrão dele entra (se nada foi lançado ainda).
+  String? _formCustomerId;
+
+  /// A forma padrão do cliente vem primeiro. Sem ela: com o cadastro, começa na forma que a pessoa mais usa (a primeira da ordem de uso). Sem uso nos
   /// últimos 30 dias, na primeira de dinheiro (ou na primeira que vale para esta venda).
   void _pickDefaultForm() {
     final cart = widget.controller.cart;
+    _formCustomerId = cart.customer?.id;
     final forms = [
       for (final form in widget.controller.paymentForms)
         if (_available(PaymentMethod.values.firstWhere((m) => m.code == form.kind), cart)) form,
     ];
     if (forms.isNotEmpty) {
-      _pickForm(widget.controller.hasPaymentHabit
-          ? forms.first
-          : forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first));
+      _pickForm(_customerForm(forms, cart) ??
+          (widget.controller.hasPaymentHabit
+              ? forms.first
+              : forms.firstWhere((f) => f.kind == PaymentMethod.cash.code, orElse: () => forms.first)));
     }
   }
 
@@ -2025,7 +2043,10 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   /// na forma de sempre, com o valor da parte dela.
   void _onController() {
     final key = _currentSplitKey();
-    if (key == _splitKey || !mounted) return;
+    if (!mounted) return;
+    final cart = widget.controller.cart;
+    final identified = cart.customer?.id != _formCustomerId && cart.customer?.defaultPaymentFormId != null && cart.payments.isEmpty;
+    if (key == _splitKey && !identified) return;
     _splitKey = key;
     setState(() {
       _pickDefaultForm();

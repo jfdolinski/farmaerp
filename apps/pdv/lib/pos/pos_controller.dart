@@ -3661,11 +3661,11 @@ class PosController extends ChangeNotifier {
   }
 
   /// Endereços e telefones do cliente guardados aqui (o principal primeiro).
-  ({List<Map<String, Object?>> addresses, List<Map<String, Object?>> phones}) customerContacts(String customerId) {
+  ({List<Map<String, Object?>> addresses, List<Map<String, Object?>> phones, List<Map<String, Object?>> socials}) customerContacts(String customerId) {
     final saved = database.customerById(customerId);
     List<Map<String, Object?>> list(String key) =>
         [for (final item in (saved?[key] as List?) ?? const []) (item as Map).cast<String, Object?>()];
-    return (addresses: list('addresses'), phones: list('phones'));
+    return (addresses: list('addresses'), phones: list('phones'), socials: list('socials'));
   }
 
   /// Busca os dados públicos do CNPJ para o cadastro de pessoa jurídica (com internet). Devolve os

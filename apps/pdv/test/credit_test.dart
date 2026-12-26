@@ -8,6 +8,7 @@ import 'package:farmaerp_pdv/pos/credit_receipt.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
+import 'package:farmaerp_pdv/pos/receipt.dart' show receiptBodyWidth;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:farmaerp_pdv/terminal/terminal_api.dart';
@@ -180,9 +181,19 @@ void main() {
     expect(payment['release'], {'supervisor_id': managerId, 'reason': 'Cliente antigo'});
     final printed = printer.printed[controller.lastSale!.code]!.map((line) => line.text).join('\n');
     expect(printed, contains('Crediário 2x'));
-    expect(printed, contains('1/2 vence 10/12/2026'));
+    expect(printed, contains('1/2  VENCE 10/12/2026'));
     expect(printed, contains('Comprado por Filha'));
     expect(printed, contains('Reconheço a compra no crediário.'));
+    // Vencimentos em letra branca no fundo preto, de ponta a ponta, e o código de barras da venda.
+    final lines = printer.printed[controller.lastSale!.code]!;
+    final due = lines.where((line) => line.inverse).toList();
+    expect(due.map((line) => line.text.trim().split(' ').first), ['1/2', '2/2']);
+    expect(due.every((line) => line.bold && line.text.length == receiptBodyWidth), isTrue);
+    expect(lines.where((line) => line.barcode).map((line) => line.text), [controller.lastSale!.code]);
+
+    // A promissória recém-impressa já acha a venda, mesmo antes de subir.
+    expect(database.creditSalesByCode(controller.lastSale!.code).single.customerId, customerId);
+    expect(database.creditSalesByCode('9-000001'), isEmpty);
 
     // A venda ainda não subiu: o disponível já desconta.
     await sellItems(5);
@@ -990,6 +1001,42 @@ void main() {
     await tester.tap(find.byKey(const Key('credit-customer-1')));
     await tester.pumpAndSettle();
     expect(findText('Receber crediário de Cliente Demonstração'), findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('tela: o número da venda (leitor ou digitado) abre o cliente com só as parcelas dela marcadas', (tester) async {
+    start(receivable());
+    await tester.runAsync(() async {
+      await controller.login('3', '2468');
+      controller.openShift(10000);
+    });
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await tester.tap(find.byKey(const Key('credit-receipt-open')));
+    await tester.pumpAndSettle();
+    Future<void> search(String code) async {
+      await tester.enterText(find.byKey(const Key('credit-search')), code);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    // Venda que não está aqui: avisa sem sair da busca.
+    await search('1-000999');
+    expect(find.byKey(const Key('credit-search-error')), findsOneWidget);
+    expect(findTextContaining('1-000999'), findsWidgets);
+
+    await search('1-000102');
+    expect(findText('Receber crediário de Cliente Demonstração'), findsOneWidget);
+    final selected = find.byKey(const Key('credit-figure-selected'));
+    expect(find.descendant(of: selected, matching: findText(r'R$ 30,00')), findsOneWidget);
+
+    // A sincronização não remarca as outras; marcar mais uma parcela soma à da venda.
+    controller.clearNotice();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: selected, matching: findText(r'R$ 30,00')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('credit-check-0')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: selected, matching: findText(r'R$ 81,17')), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
 }
