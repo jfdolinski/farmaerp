@@ -1,7 +1,8 @@
 # Suri
 
 ERP para farmácia com PDV híbrido offline-first, retaguarda web e API de integrações.
-Documento de referência obrigatório: docs/base.md. Siga-o em todas as decisões.
+Documento de referência obrigatório: docs/base.md (etapas e regras gerais). Siga-o em todas as decisões.
+O histórico do que já foi feito fica em docs/modulos/, um arquivo por setor (índice em docs/modulos/README.md): antes de mexer num setor, leia o arquivo dele.
 
 ## Stack
 - PDV: Flutter (Windows, Linux, Android), banco local SQLite enxuto
@@ -16,7 +17,7 @@ Documento de referência obrigatório: docs/base.md. Siga-o em todas as decisõe
 - apps/web      → Next.js
 - db/           → migrations, triggers, procedures, views (versionados)
 - packages/     → pacotes compartilhados (catálogo de erros)
-- docs/         → documentação do projeto
+- docs/         → documentação do projeto (base.md, modulos/ por setor, deploy.md)
 
 ## Regras inegociáveis
 - Regras de negócio e conformidade ficam no banco (triggers, procedures, views), não na aplicação.
@@ -54,6 +55,7 @@ Documento de referência obrigatório: docs/base.md. Siga-o em todas as decisõe
 - Antes de codar, apresentar o plano e aguardar aprovação.
 - Escrever testes para triggers, procedures e sincronização.
 - Rotina que mexe em muitos registros entra em db/tests/volume.test.mjs (milhares de produtos, cadastros sujos) antes de publicar.
-- Ao terminar uma etapa, resumir o que foi feito e o que ficou pendente.
+- Ao terminar uma etapa, resumir o que foi feito e o que ficou pendente, e registrar a entrega no arquivo do setor em docs/modulos/ (não no base.md).
+- Lentidão numa tela: medir com o agente performance-tester antes de mudar; segurança, com o security-tester.
 - Idioma: código e nomes de tabela em inglês; comentários, documentação e mensagens ao usuário em português.
 - Ambiente de desenvolvimento: Windows 11, PowerShell.
