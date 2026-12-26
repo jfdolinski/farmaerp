@@ -2021,12 +2021,14 @@ class _PaymentPanelState extends State<_PaymentPanel> {
   /// Cliente da venda na última escolha automática: identificado com o pagamento já aberto, a forma
   /// padrão dele entra (se nada foi lançado ainda).
   String? _formCustomerId;
+  bool _formFromCustomer = false;
 
   /// A forma padrão do cliente vem primeiro. Sem ela: com o cadastro, começa na forma que a pessoa mais usa (a primeira da ordem de uso). Sem uso nos
   /// últimos 30 dias, na primeira de dinheiro (ou na primeira que vale para esta venda).
   void _pickDefaultForm() {
     final cart = widget.controller.cart;
     _formCustomerId = cart.customer?.id;
+    _formFromCustomer = cart.customer?.defaultPaymentFormId != null;
     final forms = [
       for (final form in widget.controller.paymentForms)
         if (_available(PaymentMethod.values.firstWhere((m) => m.code == form.kind), cart)) form,
@@ -2045,7 +2047,9 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     final key = _currentSplitKey();
     if (!mounted) return;
     final cart = widget.controller.cart;
-    final identified = cart.customer?.id != _formCustomerId && cart.customer?.defaultPaymentFormId != null && cart.payments.isEmpty;
+    final identified = cart.customer?.id != _formCustomerId &&
+        (_formFromCustomer || cart.customer?.defaultPaymentFormId != null) &&
+        cart.payments.isEmpty;
     if (key == _splitKey && !identified) return;
     _splitKey = key;
     setState(() {

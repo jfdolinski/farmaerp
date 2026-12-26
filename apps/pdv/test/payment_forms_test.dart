@@ -214,6 +214,16 @@ void main() {
       expect(selected(tester, cash), isTrue);
     });
 
+    testWidgets('trocado por um cliente sem forma padrão, volta para a regra de sempre', (tester) async {
+      controller.cart.customer = withDefault(visa);
+      await paying(tester);
+      expect(selected(tester, visa), isTrue);
+      controller.cart.customer = const SaleCustomer(id: '019a0000-0000-7000-8000-0000000000c9', name: 'Outra pessoa', code: 10);
+      controller.clearNotice();
+      await tester.pump();
+      expect(selected(tester, cash), isTrue);
+    });
+
     testWidgets('a forma mais usada que não vale para esta venda (crediário sem conta) cede para a próxima', (tester) async {
       habits({'payment_order': [storeCredit, visa]});
       await paying(tester);

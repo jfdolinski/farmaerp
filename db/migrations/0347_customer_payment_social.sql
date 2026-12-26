@@ -34,8 +34,9 @@ CREATE TRIGGER guard_customer_payment_form BEFORE UPDATE OF default_payment_form
   FOR EACH ROW WHEN (NEW.default_payment_form_id IS NOT NULL AND NEW.default_payment_form_id IS DISTINCT FROM OLD.default_payment_form_id)
   EXECUTE FUNCTION app.guard_customer_payment_form();
 
--- Crediário como forma padrão, só de quem está sem forma. Cadastro antigo que hoje não passaria nas
--- regras do cliente fica como está: nunca impede abrir o crediário. Verdadeiro: preencheu.
+-- Crediário como forma padrão, só de quem está sem forma. É só uma sugestão para o caixa: qualquer erro
+-- (ex.: cadastro antigo que hoje não passaria nas regras do cliente) vira aviso no log e nunca impede
+-- abrir ou importar o crediário. Verdadeiro: preencheu.
 CREATE FUNCTION app.default_customer_to_credit(p_customer_id uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
@@ -50,8 +51,8 @@ BEGIN
      AND EXISTS (SELECT 1 FROM public.payment_form f
                   WHERE f.economic_group_id = c.economic_group_id AND f.kind = 'store_credit' AND f.active AND f.deleted_at IS NULL);
   RETURN FOUND;
-EXCEPTION WHEN check_violation OR SQLSTATE 'FA904' THEN
-  RAISE WARNING 'Cliente % ficou sem a forma de pagamento padrão: o cadastro precisa de correção.', p_customer_id;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'Cliente % ficou sem a forma de pagamento padrão (%).', p_customer_id, SQLSTATE;
   RETURN false;
 END;
 $$;

@@ -643,10 +643,29 @@ void main() {
         containsPair('customerId', id),
         containsPair('name', 'MARIA CORRIGIDA'),
         containsPair('email', 'maria@exemplo.test'),
-        containsPair('defaultPaymentFormId', null),
+        // Sem mexer na forma padrão, ela não vai: a central mantém a que tem.
+        isNot(contains('defaultPaymentFormId')),
         containsPair('consents', {'cashback': true, 'marketing': true, 'purchaseEmail': false, 'whatsapp': false}),
       ));
       expect(controller.cart.customer!.name, 'MARIA CORRIGIDA');
+
+      // Forma de pagamento padrão escolhida aqui vai para a central.
+      const pix = '019a0000-0000-7000-8000-0000000000f4';
+      database.applyPage(const PullPage(format: 3, until: '99', items: [
+        PullItem(type: 'payment_form', id: pix, data: {'name': 'Pix da loja', 'kind': 'pix', 'card_brand': null, 'asks_authorization': false, 'position': 1}),
+      ]), now: DateTime.now().toUtc());
+      await tester.tap(find.byKey(const Key('customer-edit-open')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('customer-edit-payment-form')));
+      await tester.tap(find.byKey(const Key('customer-edit-payment-form')));
+      await tester.pumpAndSettle();
+      await tester.tap(findText('Pix da loja').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('customer-edit-save')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(api.updatedCustomers.last, containsPair('defaultPaymentFormId', pix));
     });
 
     testWidgets('cliente: pessoa jurídica pelo CNPJ da busca, com os dados da Receita, inscrição e endereço completo', (tester) async {

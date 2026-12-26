@@ -47,6 +47,9 @@ class _EditDialogState extends State<_EditDialog> {
 
   /// Forma de pagamento padrão (vazia: nenhuma).
   String? _paymentFormId;
+
+  /// Só vai para a central se a pessoa trocou aqui: a cópia local pode ainda não ter a forma.
+  bool _paymentFormChanged = false;
   bool _company = false;
 
   /// Consentimentos: null enquanto a central não responde (ou sem internet).
@@ -150,7 +153,7 @@ class _EditDialogState extends State<_EditDialog> {
           'ieIndicator': _ieIndicator?.toString(),
         } else
           'birthDate': birth == null ? null : '${birth.year}-${two(birth.month)}-${two(birth.day)}',
-        'defaultPaymentFormId': _paymentFormId,
+        if (_paymentFormChanged) 'defaultPaymentFormId': _paymentFormId,
         // Sem a resposta da central, os consentimentos ficam como estão.
         if (consents != null)
           'consents': {
@@ -247,7 +250,10 @@ class _EditDialogState extends State<_EditDialog> {
                     if (_paymentFormId != null && widget.controller.database.paymentForms.every((form) => form.id != _paymentFormId))
                       DropdownMenuItem(value: _paymentFormId, child: const Text('Forma desativada')),
                   ],
-                  onChanged: (value) => setState(() => _paymentFormId = value),
+                  onChanged: (value) => setState(() {
+                    _paymentFormId = value;
+                    _paymentFormChanged = true;
+                  }),
                 ),
                 if (_loading)
                   const Text('Buscando os consentimentos do cliente...', key: Key('customer-edit-loading'))
