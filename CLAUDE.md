@@ -55,6 +55,7 @@ O histórico do que já foi feito fica em docs/modulos/, um arquivo por setor (�
 - Antes de codar, apresentar o plano e aguardar aprovação.
 - Escrever testes para triggers, procedures e sincronização.
 - Rotina que mexe em muitos registros entra em db/tests/volume.test.mjs (milhares de produtos, cadastros sujos) antes de publicar.
+- Tela pesada (lista grande, muitas consultas) entra em apps/api/test/screen-budget.integration-spec.ts: até 2 s e 2 MB por consulta, com volume.
 - Ao terminar uma etapa, resumir o que foi feito e o que ficou pendente, e registrar a entrega no arquivo do setor em docs/modulos/ (não no base.md).
 - Lentidão numa tela: medir com o agente performance-tester antes de mudar; segurança, com o security-tester.
 - Idioma: código e nomes de tabela em inglês; comentários, documentação e mensagens ao usuário em português.

@@ -1582,6 +1582,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Nada a fazer: a tela continua funcionando. Se aparecer para o operador, informe o código ao suporte.',
     retryable: false,
   ),
+  'FA435': ErrorCatalogEntry(
+    code: 'FA435',
+    message: 'O tempo da requisição não pôde ser registrado.',
+    action: 'Nada a fazer: a tela continua funcionando. Se aparecer para o operador, informe o código ao suporte.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

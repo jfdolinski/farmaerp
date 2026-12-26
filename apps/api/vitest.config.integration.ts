@@ -27,6 +27,8 @@ export default defineConfig({
       // Nunca consulta o INMET de verdade: o teste do clima usa um falso.
       WEATHER_WORKER: 'off',
       XML_EXPORT_WORKER: 'off',
+      // A contagem de requisições lentas grava depois da resposta: só o teste dela liga.
+      SLOW_REQUEST_MS: '0',
       DB_NAME: 'farmaerp_integration',
       TERMINAL_TOKEN_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres',
       FISCAL_ENCRYPTION_KEY: 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=',
