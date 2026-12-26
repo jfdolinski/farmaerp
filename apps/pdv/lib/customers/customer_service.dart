@@ -215,7 +215,11 @@ class CustomerService {
       data: data,
     );
     database.saveCustomer(item);
-    logger?.info(kind == 'address' ? 'Endereço do cliente gravado no caixa' : 'Telefone do cliente gravado no caixa');
+    logger?.info(switch (kind) {
+      'address' => 'Endereço do cliente gravado no caixa',
+      'social' => 'Rede social do cliente gravada no caixa',
+      _ => 'Telefone do cliente gravado no caixa',
+    });
     return database.customerById(customerId) ?? (throw const ApiException('FA006'));
   }
 

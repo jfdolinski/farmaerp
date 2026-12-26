@@ -113,7 +113,7 @@ describe('endereços e telefones do cliente', () => {
 
   it('o primeiro endereço e telefone já são os principais; alterar mantém o principal; o cadastro antigo só mexe no que vem', async () => {
     const id = await newCustomer();
-    expect(await contacts(id)).toEqual({ addresses: [], phones: [] });
+    expect(await contacts(id)).toEqual({ addresses: [], phones: [], socials: [] });
     const first = await saveAddress(id, home());
     expect((await contacts(id)).addresses[0]).toMatchObject({ id: first, is_primary: true, street: 'RUA DAS FLORES', state: 'PR', postal_code: '80010000', reference: 'PORTÃO AZUL' });
     expect(await row(id)).toMatchObject({ street: 'RUA DAS FLORES', city: 'CURITIBA', city_code: '4106902' });

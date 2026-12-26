@@ -78,7 +78,11 @@ const customerBody = (form: FormData) => ({
   state: present(form, "state"),
   stateRegistration: optional(form, "stateRegistration"),
   ieIndicator: optional(form, "ieIndicator"),
+  // Vazio tira a forma padrão; sem o campo na tela, fica como está.
+  defaultPaymentFormId: form.has("defaultPaymentFormId") ? text(form, "defaultPaymentFormId") : undefined,
 });
+
+const CONTACT_PATHS: Record<string, string> = { phone: "phones", social: "socials", address: "addresses" };
 
 export async function createCustomer(
   _previous: CustomerFormState,
@@ -203,7 +207,7 @@ export async function recordConsent(
 /** Endereço ou telefone do cliente: inclui (sem contactId) ou altera. */
 export async function saveCustomerContact(_previous: CustomerFormState, form: FormData): Promise<CustomerFormState> {
   const id = encodeURIComponent(text(form, "customerId"));
-  const kind = text(form, "kind") === "phone" ? "phones" : "addresses";
+  const kind = CONTACT_PATHS[text(form, "kind")] ?? "addresses";
   const contactId = text(form, "contactId");
   const body =
     kind === "phones"
@@ -213,6 +217,8 @@ export async function saveCustomerContact(_previous: CustomerFormState, form: Fo
           whatsapp: form.get("whatsapp") === "on",
           isPrimary: form.get("isPrimary") === "on",
         }
+      : kind === "socials"
+      ? { network: optional(form, "network"), handle: optional(form, "handle") }
       : {
           label: optional(form, "label"),
           postalCode: optional(form, "postalCode"),
@@ -236,7 +242,7 @@ export async function saveCustomerContact(_previous: CustomerFormState, form: Fo
 /** Tira o endereço ou o telefone (o próximo vira principal, se era o principal). */
 export async function removeCustomerContact(_previous: CustomerFormState, form: FormData): Promise<CustomerFormState> {
   const id = encodeURIComponent(text(form, "customerId"));
-  const kind = text(form, "kind") === "phone" ? "phones" : "addresses";
+  const kind = CONTACT_PATHS[text(form, "kind")] ?? "addresses";
   const contactId = encodeURIComponent(text(form, "contactId"));
   const result = await apiFetch(`/admin/customers/${id}/${kind}/${contactId}`, { method: "DELETE" });
   if (!result.ok) return handleFailure(result.error, `/clientes/${id}`);

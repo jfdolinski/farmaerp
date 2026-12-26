@@ -505,16 +505,17 @@ class FakeApi implements TerminalApi {
     if (createFailure != null) throw createFailure!;
     savedContacts.add({'customerId': customerId, 'operatorId': operatorId, 'kind': kind, 'contactId': contactId, 'data': data});
     final current = Map<String, dynamic>.from(customerData[customerId] ?? {'name': 'Cliente', 'person_type': 'individual'});
-    final key = kind == 'address' ? 'addresses' : 'phones';
+    final key = kind == 'address' ? 'addresses' : kind == 'social' ? 'socials' : 'phones';
     final list = [for (final item in (current[key] as List? ?? const [])) Map<String, dynamic>.from(item as Map)];
     final saved = {
       'id': contactId ?? '019a0000-0000-7000-8000-00000000a${list.length.toString().padLeft(3, '0')}',
-      'is_primary': list.isEmpty || data['isPrimary'] == true,
+      if (kind != 'social') 'is_primary': list.isEmpty || data['isPrimary'] == true,
       if (kind == 'address') ...{
         'label': data['label'], 'postal_code': data['postalCode'], 'street': data['street'], 'street_number': data['streetNumber'],
         'complement': data['complement'], 'district': data['district'], 'city': data['city'], 'city_code': data['cityCode'],
         'state': data['state'], 'reference': data['reference'],
-      } else ...{'label': data['label'], 'number': data['number'], 'whatsapp': data['whatsapp'] == true},
+      } else if (kind == 'social') ...{'network': data['network'], 'handle': data['handle']}
+      else ...{'label': data['label'], 'number': data['number'], 'whatsapp': data['whatsapp'] == true},
     };
     if (saved['is_primary'] == true) {
       for (final item in list) {

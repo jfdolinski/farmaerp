@@ -168,6 +168,62 @@ void main() {
       expect(tester.widget<ChoiceChip>(find.byKey(const Key('form-$cash'))).selected, isTrue);
     });
 
+    SaleCustomer withDefault(String formId, {String status = 'active', num limit = 100}) => SaleCustomer.fromData('019a0000-0000-7000-8000-0000000000c1', {
+      'name': 'Cliente', 'code': 9, 'default_payment_form_id': formId,
+      'credit': {
+        'account_id': '019a0000-0000-7000-8000-0000000000c2', 'status': status, 'credit_limit': limit,
+        'terms': {'due_mode': 'closing', 'closing_day': 25, 'due_day': 10, 'interval_days': 30, 'own': false},
+        'policy': {'late_fee_percent': 2, 'monthly_interest_percent': 1, 'max_installments': 3, 'block_after_days': 30},
+        'installments': const [], 'dependents': const [],
+      },
+    });
+    bool selected(WidgetTester tester, String id) => tester.widget<ChoiceChip>(find.byKey(Key('form-$id'))).selected;
+
+    testWidgets('a forma padrão do cliente vem marcada, na frente da mais usada pela pessoa', (tester) async {
+      habits({'payment_order': [pixPos, visa]});
+      controller.cart.customer = withDefault(storeCredit);
+      await paying(tester);
+      expect(selected(tester, storeCredit), isTrue);
+    });
+
+    testWidgets('crediário bloqueado ou sem limite: vale a regra de sempre', (tester) async {
+      habits({'payment_order': [pixPos, visa]});
+      controller.cart.customer = withDefault(storeCredit, status: 'blocked');
+      await paying(tester);
+      expect(selected(tester, pixPos), isTrue);
+    });
+
+    testWidgets('sem limite livre no crediário, começa na mais usada', (tester) async {
+      habits({'payment_order': [pixPos, visa]});
+      controller.cart.customer = withDefault(storeCredit, limit: 0);
+      await paying(tester);
+      expect(selected(tester, pixPos), isTrue);
+    });
+
+    testWidgets('cliente identificado com o pagamento aberto: a forma padrão entra uma vez, e a troca à mão fica', (tester) async {
+      await paying(tester);
+      expect(selected(tester, cash), isTrue);
+      controller.cart.customer = withDefault(visa);
+      controller.clearNotice();
+      await tester.pump();
+      expect(selected(tester, visa), isTrue);
+      await tester.tap(find.byKey(const Key('form-$cash')));
+      await tester.pump();
+      controller.clearNotice();
+      await tester.pump();
+      expect(selected(tester, cash), isTrue);
+    });
+
+    testWidgets('trocado por um cliente sem forma padrão, volta para a regra de sempre', (tester) async {
+      controller.cart.customer = withDefault(visa);
+      await paying(tester);
+      expect(selected(tester, visa), isTrue);
+      controller.cart.customer = const SaleCustomer(id: '019a0000-0000-7000-8000-0000000000c9', name: 'Outra pessoa', code: 10);
+      controller.clearNotice();
+      await tester.pump();
+      expect(selected(tester, cash), isTrue);
+    });
+
     testWidgets('a forma mais usada que não vale para esta venda (crediário sem conta) cede para a próxima', (tester) async {
       habits({'payment_order': [storeCredit, visa]});
       await paying(tester);

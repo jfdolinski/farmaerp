@@ -11,7 +11,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { asBody, optionalText, requireUuid } from '../common/parse.js';
 import { dayText, renegotiationData } from '../customers/credit.controller.js';
-import { addressData, isValidCnpj, phoneData } from '../customers/customers.controller.js';
+import { addressData, defaultPaymentForm, isValidCnpj, phoneData, socialData } from '../customers/customers.controller.js';
 import { lookupCnpj } from '../customers/cnpj-lookup.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -104,8 +104,9 @@ export class TerminalCustomersController {
     const customerId = requireUuid(id);
     const operatorId = requireUuid(body.operatorId);
     const contactId = body.contactId === undefined || body.contactId === null ? null : requireUuid(body.contactId);
-    if (body.kind !== 'address' && body.kind !== 'phone') throw new AppError('FA005');
-    const data = body.kind === 'address' ? addressData(asBody(body.data)) : phoneData(asBody(body.data));
+    if (body.kind !== 'address' && body.kind !== 'phone' && body.kind !== 'social') throw new AppError('FA005');
+    const parse = { address: addressData, phone: phoneData, social: socialData }[body.kind];
+    const data = parse(asBody(body.data));
     return this.database.withContext(async (client) => {
       const { rows } = await client.query<{ result: unknown }>('SELECT app.pdv_save_customer_contact($1, $2, $3, $4, $5::jsonb) AS result', [
         operatorId,
@@ -157,6 +158,7 @@ export class TerminalCustomersController {
       stateRegistration: text('stateRegistration', 20),
       ieIndicator: text('ieIndicator', 1),
       consents: decided,
+      ...defaultPaymentForm(body),
     };
     if (data.birthDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate)) throw new AppError('FA904');
     return this.database.withContext(async (client) => {

@@ -66,6 +66,12 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   /// Produtos desmarcados (CreditReceiptLine.key): todos vêm marcados; os das parcelas novas
   /// (reparcelamento, débito) também.
   final _unchecked = <String>{};
+
+  /// Venda lida na promissória: só as parcelas dela vêm marcadas (nulo: todas).
+  String? _saleId;
+
+  /// Clientes com a venda digitada, quando o número existe em mais de uma loja.
+  List<({String customerId, String saleId})> _saleMatches = const [];
   String? _error;
 
   /// O que a tela mostra do cliente, montado uma vez por versão do cliente (o controller devolve o
@@ -83,7 +89,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   /// Produtos marcados: os que podem ser recebidos e não foram desmarcados.
   Set<String> get _checked => {
     for (final line in _lines)
-      if (!line.state.pending && !_unchecked.contains(line.key)) line.key,
+      if (!line.state.pending && !_unchecked.contains(line.key) && (_saleId == null || line.state.saleId == _saleId)) line.key,
   };
 
   /// Parcelas com algum produto marcado, para as ações que valem para a parcela inteira.
@@ -98,6 +104,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   /// Marcar um produto marca todos os da mesma nota e parcela; desmarcar tira só ele.
   void _toggle(CreditReceiptLine line) => setState(() {
     _error = null;
+    _keepOnlySale();
     if (_unchecked.contains(line.key)) {
       _unchecked.removeAll([for (final other in _lines) if (other.installmentId == line.installmentId) other.key]);
     } else {
@@ -118,9 +125,51 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
     super.dispose();
   }
 
-  void _choose(String customerId) {
+  /// Ao marcar ou desmarcar à mão, a escolha da venda vira a lista de desmarcados e segue normal.
+  void _keepOnlySale() {
+    final sale = _saleId;
+    if (sale == null) return;
+    _saleId = null;
+    _unchecked.addAll([for (final line in _lines) if (line.state.saleId != sale) line.key]);
+  }
+
+  /// Número de venda (2-000123) no campo de busca.
+  static final _saleCode = RegExp(r'^\d+-\d{6,}$');
+
+  void _onSearch(String text) => setState(() {
+    _error = null;
+    final code = text.trim();
+    _saleMatches = _saleCode.hasMatch(code) ? widget.controller.database.creditSalesByCode(code) : const [];
+  });
+
+  /// Enter (ou o leitor): a venda abre o cliente dela; o nome ou código, o único da lista.
+  void _submitSearch(List<CreditCustomerInfo> customers) {
+    final code = _search.text.trim();
+    if (!_saleCode.hasMatch(code)) {
+      if (customers.length == 1) _choose(customers.single.id);
+      return;
+    }
+    _onSearch(code);
+    // Só as que ainda têm parcela em aberto.
+    final open = [
+      for (final match in _saleMatches)
+        if (widget.controller.creditCustomerInfo(match.customerId)?.account.installments.any((item) => item.saleId == match.saleId) ?? false) match,
+    ];
+    if (open.length == 1) {
+      _choose(open.single.customerId, saleId: open.single.saleId);
+    } else if (open.isEmpty) {
+      setState(() => _error = 'A venda $code não tem parcela em aberto neste terminal. Ela pode já estar quitada ou não ser do crediário.');
+    } else {
+      setState(() => _error = 'A venda $code existe em mais de uma loja. Escolha o cliente.');
+    }
+  }
+
+  void _choose(String customerId, {String? saleId}) {
     setState(() {
       _customerId = customerId;
+      _saleId = saleId;
+      _saleMatches = const [];
+      _search.clear();
       _unchecked.clear();
       _error = null;
     });
@@ -143,7 +192,12 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
 
   Widget _customerList(PosController controller) {
     final today = controller.creditToday;
-    final customers = controller.creditReceiptCustomers(_search.text);
+    final bySale = _saleCode.hasMatch(_search.text.trim());
+    final customers = bySale
+        ? [for (final id in {for (final match in _saleMatches) match.customerId}) ?controller.creditCustomerInfo(id)]
+        : controller.creditReceiptCustomers(_search.text);
+    void choose(String id) =>
+        _choose(id, saleId: bySale ? _saleMatches.where((match) => match.customerId == id).firstOrNull?.saleId : null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
@@ -152,12 +206,18 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
           key: const Key('credit-search'),
           controller: _search,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Cliente (nome ou código)'),
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) {
-            if (customers.length == 1) _choose(customers.single.id);
-          },
+          decoration: const InputDecoration(labelText: 'Cliente (nome ou código) ou número da venda'),
+          onChanged: _onSearch,
+          onSubmitted: (_) => _submitSearch(customers),
         ),
+        if (_error != null)
+          Container(
+            key: const Key('credit-search-error'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Text(_error!),
+          ),
         Expanded(
           child: PdvTable(
             key: const Key('credit-customers'),
@@ -169,7 +229,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
             columns: const ['Código', 'Nome', 'CPF/CNPJ', 'Idade', 'Telefone', 'Endereço', 'Curva ABC', 'Grupo', 'Em aberto', 'Score', 'Situação'],
             numeric: const {0, 3, 8, 9},
             rowKeys: [for (final info in customers) Key('credit-customer-${info.code}')],
-            onSelect: (row) => _choose(customers[row].id),
+            onSelect: (row) => choose(customers[row].id),
             rows: [
               for (final info in customers)
                 () {
@@ -345,6 +405,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
   /// Marca todas (as que podem ser recebidas) ou desmarca todas.
   void _checkAll(bool all) => setState(() {
     _error = null;
+    _saleId = null;
     _unchecked.clear();
     if (!all) _unchecked.addAll([for (final line in _lines) line.key]);
   });
@@ -398,6 +459,7 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
                   key: const Key('credit-other-customer'),
                   onPressed: () => setState(() {
                     _customerId = null;
+                    _saleId = null;
                     _unchecked.clear();
                     _error = null;
                   }),

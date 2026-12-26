@@ -285,6 +285,7 @@ class SaleCustomer {
     this.whatsappPhoneEnd,
     this.phone,
     this.address,
+    this.defaultPaymentFormId,
   });
 
   /// Cliente a partir do cadastro como a central manda (e o banco local guarda).
@@ -302,6 +303,7 @@ class SaleCustomer {
     whatsappPhoneEnd: data['whatsapp_phone_end'] as String?,
     phone: data['phone'] as String?,
     address: SaleCustomer.addressOf(data),
+    defaultPaymentFormId: data['default_payment_form_id'] as String?,
   );
 
   /// Endereço do cadastro numa linha (rua, número, complemento, bairro, cidade/UF), para a entrega.
@@ -345,6 +347,9 @@ class SaleCustomer {
   /// Telefone e endereço do cadastro: preenchem a entrega.
   final String? phone;
   final String? address;
+
+  /// Forma de pagamento padrão do cadastro: já vem marcada no pagamento.
+  final String? defaultPaymentFormId;
 }
 
 /// Formas da entrega.

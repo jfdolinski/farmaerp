@@ -107,6 +107,29 @@ describe('endereços, telefones e CEP contra o banco real', () => {
     expect(contacts.addresses.map((a: Json) => [a.street, a.is_primary])).toEqual([['RUA A', true]]);
     expect(contacts.phones).toHaveLength(1);
 
+    // Redes sociais: como foi digitado; repetida, vazia e rede desconhecida não entram.
+    const social = ((await call('post', `/admin/customers/${id}/socials`).send({ network: 'instagram', handle: '@Maria.Silva' }).expect(201)).body as Json).id as string;
+    await call('put', `/admin/customers/${id}/socials/${social}`).send({ network: 'tiktok', handle: 'maria' }).expect(200);
+    const socials = async () => ((await call('get', `/admin/customers/${id}/contacts`).expect(200)).body as Json).socials;
+    expect(await socials()).toEqual([{ id: social, network: 'tiktok', handle: 'maria' }]);
+    expect(codeOf(await call('post', `/admin/customers/${id}/socials`).send({ network: 'tiktok', handle: 'MARIA' }).expect(422))).toBe('FA436');
+    expect(codeOf(await call('post', `/admin/customers/${id}/socials`).send({ network: 'orkut', handle: 'x' }).expect(422))).toBe('FA436');
+    expect(codeOf(await call('post', `/admin/customers/${id}/socials`).send({ network: 'other', handle: ' ' }).expect(422))).toBe('FA436');
+    await call('delete', `/admin/customers/${id}/socials/${social}`).expect(200);
+    expect(await socials()).toEqual([]);
+
+    // Forma de pagamento padrão: a ficha traz as formas; sem o campo no pedido, fica como está.
+    const pix = (detail.payment_forms as Json[]).find((form) => form.name.toLowerCase() === 'pix')!.id as string;
+    const save = (data: Json) =>
+      call('patch', `/admin/customers/${id}`).send({ personType: 'individual', document: detail.document, name: 'Outro Nome', ...data }).expect(200);
+    const preferred = async () => ((await call('get', `/admin/customers/${id}`).expect(200)).body as Json).default_payment_form_id;
+    await save({ defaultPaymentFormId: pix });
+    expect(await preferred()).toBe(pix);
+    await save({});
+    expect(await preferred()).toBe(pix);
+    await save({ defaultPaymentFormId: '' });
+    expect(await preferred()).toBeNull();
+
     // Tipo desconhecido, telefone inválido, sem permissão e id que não existe.
     expect(codeOf(await call('post', `/admin/customers/${id}/addresses`).send({ label: 'praia', street: 'X', city: 'Y', state: 'PR' }).expect(422))).toBe('FA676');
     expect(codeOf(await call('post', `/admin/customers/${id}/phones`).send({ number: '12' }).expect(422))).toBe('FA677');

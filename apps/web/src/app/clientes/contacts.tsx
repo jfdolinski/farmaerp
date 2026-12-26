@@ -29,13 +29,30 @@ export interface CustomerPhone {
   is_primary: boolean;
 }
 
+export interface CustomerSocial {
+  id: string;
+  network: "instagram" | "facebook" | "whatsapp" | "telegram" | "tiktok" | "other";
+  handle: string;
+}
+
 export interface CustomerContacts {
   addresses: CustomerAddress[];
   phones: CustomerPhone[];
+  /** A API anterior não manda. */
+  socials?: CustomerSocial[];
 }
 
 const ADDRESS_LABELS: Record<CustomerAddress["label"], string> = { home: "Casa", work: "Trabalho", other: "Outro" };
 const PHONE_LABELS: Record<CustomerPhone["label"], string> = { mobile: "Celular", home: "Casa", work: "Trabalho", other: "Outro" };
+
+const NETWORKS: Record<CustomerSocial["network"], string> = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  whatsapp: "WhatsApp",
+  telegram: "Telegram",
+  tiktok: "TikTok",
+  other: "Outra",
+};
 
 /** (41) 99999-0000 ou (41) 3333-4444. */
 export function phoneText(digits: string): string {
@@ -65,6 +82,7 @@ export function CustomerContactsSection({
   canManage: boolean;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
+  const socials = contacts.socials ?? [];
   return (
     <div className={styles.stack}>
       <h3>Endereços</h3>
@@ -128,6 +146,35 @@ export function CustomerContactsSection({
           <div>
             <button type="button" onClick={() => setEditing("new-phone")}>
               Incluir telefone
+            </button>
+          </div>
+        ))}
+
+      <h3>Redes sociais</h3>
+      {socials.length === 0 && <p className={styles.hint}>Nenhuma rede social cadastrada.</p>}
+      <ul className={styles.stack}>
+        {socials.map((social) => (
+          <li key={social.id}>
+            <strong>{NETWORKS[social.network]}</strong> {social.handle}
+            {canManage && editing !== social.id && (
+              <div className={styles.inline}>
+                <button type="button" onClick={() => setEditing(social.id)}>
+                  Alterar
+                </button>
+                <RemoveButton customerId={customerId} kind="social" contactId={social.id} />
+              </div>
+            )}
+            {canManage && editing === social.id && <SocialForm customerId={customerId} social={social} onDone={() => setEditing(null)} />}
+          </li>
+        ))}
+      </ul>
+      {canManage &&
+        (editing === "new-social" ? (
+          <SocialForm customerId={customerId} onDone={() => setEditing(null)} />
+        ) : (
+          <div>
+            <button type="button" onClick={() => setEditing("new-social")}>
+              Incluir rede social
             </button>
           </div>
         ))}
@@ -223,7 +270,46 @@ function PhoneForm({ customerId, phone, onDone }: { customerId: string; phone?: 
   );
 }
 
-function RemoveButton({ customerId, kind, contactId }: { customerId: string; kind: "address" | "phone"; contactId: string }) {
+function SocialForm({ customerId, social, onDone }: { customerId: string; social?: CustomerSocial; onDone: () => void }) {
+  const [state, action, pending] = useActionState<CustomerFormState, FormData>(saveCustomerContact, {});
+  useEffect(() => {
+    if (state.done) onDone();
+  }, [state, onDone]);
+  return (
+    <form action={action} className={styles.stack}>
+      <input type="hidden" name="customerId" value={customerId} />
+      <input type="hidden" name="kind" value="social" />
+      {social && <input type="hidden" name="contactId" value={social.id} />}
+      <div className={styles.inline}>
+        <label>
+          Rede
+          <select name="network" defaultValue={social?.network ?? "instagram"}>
+            {Object.entries(NETWORKS).map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Número ou nickname
+          <input name="handle" defaultValue={social?.handle ?? ""} maxLength={100} size={30} required />
+        </label>
+      </div>
+      <ErrorNotice error={state.error} />
+      <div className={styles.inline}>
+        <button type="submit" disabled={pending}>
+          {pending ? "Salvando..." : "Salvar rede social"}
+        </button>
+        <button type="button" onClick={onDone}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RemoveButton({ customerId, kind, contactId }: { customerId: string; kind: "address" | "phone" | "social"; contactId: string }) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(removeCustomerContact, {});
   return (
     <form action={action}>
