@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'display_settings.dart';
 
 import '../face/face_widgets.dart';
+import '../scan/scan_dialog.dart';
 import '../ui/caps.dart';
 import '../ui/glow_border.dart';
 import '../ui/pdv_motion.dart';
@@ -518,8 +519,16 @@ class _QuoteLookupDialogState extends State<_QuoteLookupDialog> {
                         key: const Key('quote-key'),
                         controller: _key,
                         autofocus: true,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Plaquinha, código do cupom ou do Flow, vendedor ou cliente',
+                          // O código lido é procurado inteiro: nunca puxa o marcado na lista.
+                          prefixIcon: ScanIcon.orNull(
+                            context,
+                            onCode: (code) {
+                              _key.text = code;
+                              _load(code);
+                            },
+                          ),
                           helperText: 'A lista filtra enquanto digita; Enter puxa o marcado.',
                         ),
                         onChanged: (_) => setState(() => _highlight = 0),

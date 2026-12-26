@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
 import '../local/local_database.dart';
+import '../scan/scan_dialog.dart';
 import '../ui/caps.dart';
 import '../ui/keys_hint.dart';
 import '../ui/pdv_window.dart';
@@ -271,7 +272,17 @@ class _PurchaseRequestDialogState extends State<_PurchaseRequestDialog> {
             focusNode: _searchFocus,
             decoration: InputDecoration(
               labelText: 'Produto: código de barras, código ou nome',
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: ScanIcon(
+                icon: Icons.search,
+                onCode: (code) {
+                  _search.text = code;
+                  setState(() {
+                    _results = const [];
+                    _highlight = -1;
+                  });
+                  _submitSearch();
+                },
+              ),
               errorText: _tried ? 'Escolha o produto' : null,
             ),
             onChanged: _onSearch,

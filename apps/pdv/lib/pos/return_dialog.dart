@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../face/face_widgets.dart';
+import '../scan/scan_dialog.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_window.dart';
 import '../ui/keys_hint.dart';
@@ -186,8 +187,15 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                         controller: _sale,
                         focusNode: _saleFocus,
                         autofocus: true,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Código da venda (no comprovante, por exemplo 3-000123)',
+                          prefixIcon: ScanIcon.orNull(
+                            context,
+                            onCode: (code) {
+                              _sale.text = code;
+                              _search();
+                            },
+                          ),
                         ),
                         onSubmitted: (_) => _search(),
                       ),

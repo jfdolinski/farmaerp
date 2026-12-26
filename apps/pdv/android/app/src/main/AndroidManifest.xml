@@ -3,8 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Atualização: abre a instalação do APK baixado da central (o Android pede a confirmação). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- A biblioteca da câmera pede a permissão, mas o rosto só funciona no Windows: no Android não é usada. -->
-    <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
+    <!-- Leitura de códigos pela câmera. O Android pergunta no primeiro uso; sem câmera, o PDV instala do mesmo jeito. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required"/>
     <application
         android:label="Suri PDV"
         android:name="${applicationName}"

@@ -11,6 +11,7 @@ import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/shared_printer.dart';
+import 'package:farmaerp_pdv/scan/code_camera.dart';
 import 'package:farmaerp_pdv/ui/cart_watermark.dart';
 import 'package:farmaerp_pdv/ui/pdv_theme.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:print_share/print_share.dart';
 
 import 'caps_finders.dart';
+import 'fake_code_camera.dart';
 
 // Hash gerado pela API (Node) para o PIN 2468 do seed: o PDV precisa conferir o mesmo formato.
 const nodeHash2468 = r'pbkdf2-sha256$210000$DAwMDAwMDAwMDAwMDAwMDA==$0Y+4ZaPrEpWxpjCyiyQsgVU97GA29jxTLVuoyG8WNgc=';
@@ -529,6 +531,42 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       expect(boxes(tester), controller.cart.lines.length);
+    });
+
+    testWidgets('câmera: o código lido entra como o do leitor, uma vez, mesmo com um nome digitado no campo', (tester) async {
+      final camera = FakeCodeCamera();
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => CodeCameraScope(camera: camera, savedChoice: () => 'back', onChoice: (_) {}, child: child!),
+        home: PosScreen(controller: controller),
+      ));
+      await openShift(tester);
+      Future<void> read(String code) async {
+        await tester.tap(find.byKey(const Key('scan-camera')));
+        await tester.pumpAndSettle();
+        camera
+          ..read(code)
+          ..read(code);
+        await tester.pumpAndSettle();
+      }
+
+      await read('7890000000017');
+      expect(controller.cart.lines.single.product.code, 1);
+      expect(controller.cart.lines.single.quantityMilli, 1000);
+
+      // "soro" sugeria o Soro Fisiológico: vale o código lido, não o marcado na lista.
+      await tester.enterText(find.byKey(const Key('scan-field')), 'soro');
+      await tester.pump(const Duration(milliseconds: 250));
+      await read('2*7890000000017');
+      expect(controller.cart.lines.every((line) => line.product.code == 1), isTrue);
+      expect(controller.cart.lines.fold(0, (sum, line) => sum + line.quantityMilli), 3000);
+      expect(tester.widget<TextField>(find.byKey(const Key('scan-field'))).controller!.text, isEmpty);
+
+      // Código que não é de produto não puxa a sugestão que estava na tela.
+      await tester.enterText(find.byKey(const Key('scan-field')), 'soro');
+      await tester.pump(const Duration(milliseconds: 250));
+      await read('HTTPS://EXEMPLO.TEST/QR');
+      expect(controller.cart.lines.every((line) => line.product.code == 1), isTrue);
     });
 
     testWidgets('entra, abre o caixa, vende com troco e imprime', (tester) async {

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../core/error_display.dart';
 import '../face/face_widgets.dart';
 import '../local/local_database.dart' show LocalPaymentForm;
+import '../scan/scan_dialog.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_window.dart';
 import '../ui/keys_hint.dart';
@@ -207,7 +208,18 @@ class _CreditReceiptDialogState extends State<_CreditReceiptDialog> {
           key: const Key('credit-search'),
           controller: _search,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Cliente (nome ou código) ou número da venda'),
+          decoration: InputDecoration(
+            labelText: 'Cliente (nome ou código) ou número da venda',
+            prefixIcon: ScanIcon.orNull(
+              context,
+              onCode: (code) {
+                _search.text = code;
+                _onSearch(code);
+                // Só a venda da promissória abre direto; outro código filtra a lista.
+                if (_saleCode.hasMatch(code)) _submitSearch(const []);
+              },
+            ),
+          ),
           onChanged: _onSearch,
           onSubmitted: (_) => _submitSearch(customers),
         ),

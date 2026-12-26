@@ -16,6 +16,7 @@ import '../ui/login_image.dart';
 import '../ui/pdv_motion.dart';
 import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
+import '../scan/scan_dialog.dart';
 import '../ui/qr_code.dart';
 import '../ui/window_chrome.dart';
 import '../customers/contacts_dialog.dart';
@@ -1191,6 +1192,13 @@ class _SaleViewState extends State<_SaleView> {
     controller.clearNotice();
   }
 
+  /// Código lido pela câmera: entra como o do leitor, sem levar em conta o que estava digitado.
+  void _cameraScan(String code) {
+    _closeSuggestions();
+    _scan.text = code;
+    _submitScan();
+  }
+
   void _submitScan() {
     _typing?.cancel();
     final results = controller.results;
@@ -1319,6 +1327,7 @@ class _SaleViewState extends State<_SaleView> {
                 controlledFocus: _controlledFocus,
                 highlight: _highlight,
                 onScan: _submitScan,
+                onCameraScan: _cameraScan,
                 onTyping: _onTyping,
                 onMove: _moveHighlight,
                 onClose: _closeSuggestions,
@@ -1368,6 +1377,7 @@ class _ItemsPanel extends StatelessWidget {
     required this.controlledFocus,
     required this.highlight,
     required this.onScan,
+    required this.onCameraScan,
     required this.onTyping,
     required this.onMove,
     required this.onClose,
@@ -1382,6 +1392,7 @@ class _ItemsPanel extends StatelessWidget {
   final FocusNode controlledFocus;
   final int highlight;
   final VoidCallback onScan;
+  final ValueChanged<String> onCameraScan;
   final ValueChanged<String> onTyping;
   final ValueChanged<int> onMove;
   final VoidCallback onClose;
@@ -1437,10 +1448,13 @@ class _ItemsPanel extends StatelessWidget {
             controller: scan,
             focusNode: scanFocus,
             enabled: !controller.paying && !controller.cart.locked && (!controller.quoteMode || controller.seller != null),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Código de barras, código do produto ou nome (F2)',
               helperText: 'Digite partes do nome separadas por espaço: "dip 500" acha Dipirona Sódica 500 mg.',
-              prefixIcon: Icon(Icons.qr_code_scanner),
+              prefixIcon: ScanIcon(
+                onCode: onCameraScan,
+                enabled: !controller.paying && !controller.cart.locked && (!controller.quoteMode || controller.seller != null),
+              ),
             ),
             onChanged: onTyping,
             onSubmitted: (_) => onScan(),

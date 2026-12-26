@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
+import '../scan/scan_dialog.dart';
 import '../ui/caps.dart';
 import '../ui/keys_hint.dart';
 import '../ui/pdv_window.dart';
@@ -96,7 +97,16 @@ class _CheckoutQuantityDialogState extends State<_CheckoutQuantityDialog> {
                 controller: _code,
                 focusNode: _codeFocus,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: 'Código de barras ou código do produto'),
+                decoration: InputDecoration(
+                  labelText: 'Código de barras ou código do produto',
+                  prefixIcon: ScanIcon.orNull(
+                    context,
+                    onCode: (code) {
+                      _code.text = code;
+                      _confirm();
+                    },
+                  ),
+                ),
                 onSubmitted: (_) => _confirm(),
               ),
             ],
