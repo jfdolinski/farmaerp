@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setUser, submitFullCount } from './helpers.mjs';
+import { boleto } from './payment-codes.mjs';
 
 // Desconto, acréscimo e taxa de boleto dos títulos a pagar (0265): no lançamento da nota e da
 // despesa, o valor a pagar, a baixa até ele, o ajuste depois (só sem baixa) e o histórico.
@@ -127,6 +128,32 @@ describe('ajustes no lançamento', () => {
       expect(view.confirmed.payable_total).toBe(100);
       const row = (await list(client, { status: 'all' })).rows.find((r) => r.id === first.id);
       expect(row).toMatchObject({ amount: 60, amount_due: 61.99, balance: 61.99, discount: 2.5, surcharge: 1, bank_fee: 3.49, can_adjust: true, adjustments: [] });
+    });
+  });
+
+  it('código de barras dos títulos da nota: guarda, mostra, e o que não confere ou se repete é recusado', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const id = await reviewInvoice(client);
+      const [one, two] = [1, 2].map(() => boleto({ amount: 50, due: dayOffset(10), free: String(randomInt(1e12)) }));
+      const lines = (first, second) => [{ due_date: dayOffset(10), amount: 50, barcode: first }, { due_date: dayOffset(40), amount: 50, barcode: second }];
+      await expectCode(client, () => confirm(client, id, lines('123', null)), 'FA443');
+      await client.query('SAVEPOINT s');
+      await expect(confirm(client, id, lines(one.line, one.barcode))).rejects.toMatchObject({ code: '23505', constraint: 'purchase_payable_barcode_key' });
+      await client.query('ROLLBACK TO s');
+      await confirm(client, id, lines(one.line, two.barcode));
+      expect((await titlesOf(client, 'invoice_id', id)).map((t) => t.barcode)).toEqual([one.barcode, two.barcode]);
+      const view = (await client.query('SELECT app.purchase_payable($1) AS p', [id])).rows[0].p;
+      expect(view.confirmed.titles.map((t) => t.barcode)).toEqual([one.line, two.line]);
+    });
+  });
+
+  it('informar só o código não conta como título ajustado à mão', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const id = await reviewInvoice(client);
+      const { suggestion } = (await client.query('SELECT app.purchase_payable($1) AS p', [id])).rows[0].p;
+      const code = boleto({ amount: 100, free: String(randomInt(1e12)) });
+      await confirm(client, id, suggestion.map((title) => ({ ...title, barcode: code.barcode })));
+      expect((await client.query('SELECT app.purchase_payable($1) AS p', [id])).rows[0].p.confirmed).toMatchObject({ edited: false, titles: [{ barcode: code.line }] });
     });
   });
 

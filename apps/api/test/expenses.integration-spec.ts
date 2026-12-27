@@ -198,6 +198,17 @@ describe('despesas contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ installments: [{ ...installments[0], barcode: '123' }] })).expect(422))).toBe('FA443');
     for (const bad of ['', null, 123, '1'.repeat(47), '1'.repeat(300)]) expect(codeOf(await read(bad).expect(422))).toBe('FA443');
     expect(codeOf(await read(barcode, OPERATOR).expect(403))).toBe('FA002');
+
+    // No título já lançado: a lista traz a linha digitável, e a edição troca, recusa o repetido e tira.
+    const other = ((await call('post', '/admin/expenses').send(expense()).expect(201)).body as Json).id as string;
+    const payables = async () => ((await call('get', '/admin/payables?status=all').expect(200)).body as Json).rows as Json[];
+    const used = (await payables()).find((row) => row.barcode === found.line)!;
+    const empty = (await payables()).find((row) => row.expense_id === other)!;
+    expect(empty.barcode).toBeNull();
+    expect(codeOf(await call('patch', `/admin/payables/${empty.id as string}`).send({ barcode }).expect(409))).toBe('FA444');
+    expect(codeOf(await call('patch', `/admin/payables/${empty.id as string}`).send({ barcode: '123' }).expect(422))).toBe('FA443');
+    await call('patch', `/admin/payables/${used.id as string}`).send({ barcode: null }).expect(200);
+    expect((await call('patch', `/admin/payables/${empty.id as string}`).send({ barcode }).expect(200)).body).toMatchObject({ barcode: found.line });
     await request(app.getHttpServer()).post('/admin/payables/code').set('X-Forwarded-For', newIp()).send({ code: barcode }).expect(401);
   });
 
