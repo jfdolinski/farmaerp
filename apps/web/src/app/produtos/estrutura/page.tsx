@@ -152,7 +152,7 @@ async function StructureData({ searchParams, user }: { searchParams: SearchParam
             <p className={styles.hint}>
               Intervalo de preço: na entrada de mercadoria, o produto cuja diferença entre o preço sugerido e o preço da rede cair no
               intervalo (por exemplo, de R$ -2,50 a R$ 0,10) fica com o preço de hoje e sai da atualização de preços. Vale o do nível mais
-              específico preenchido; vazio em todos, nada é descartado.
+              específico preenchido; vazio em todos, só sai da lista o produto sem diferença de preço.
             </p>
             {structure.categories
               .filter((category) => category.level === 1)
