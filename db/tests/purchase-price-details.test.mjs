@@ -214,6 +214,21 @@ describe('Respeita PMC fora do cadastro', () => {
 });
 
 describe('intervalo de alteração de preço', () => {
+  it('sem margem para sugerir, não há diferença: sai da lista, a menos que o preço não passe do custo', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      const setPrice = (price) => client.query('SELECT app.set_product_price($1, NULL, $2, $3)', [prod.id, price, 'Tabela']);
+      // Primeira entrada e sem margem no cadastro: não há de onde sugerir. O custo unitário é 10.
+      const invoice = await enter(client, prod, { value: 20 });
+      const row = async () => (await screen(client, invoice)).items[0];
+      expect(await row()).toMatchObject({ network_price: null, suggested_price: null, in_range: false });
+      await setPrice(15);
+      expect(await row()).toMatchObject({ network_price: 15, suggested_price: null, price_range: null, in_range: true });
+      await setPrice(9);
+      expect(await row()).toMatchObject({ network_price: 9, suggested_price: null, in_range: false });
+    });
+  });
+
   it('vale o nível mais específico, com os limites incluídos; decidido sai do intervalo; vazio não descarta', async () => {
     await asUser(a.admin.id, async (client) => {
       const category = async (parent, name) =>

@@ -78,8 +78,9 @@ export interface PriceItem {
   entered_at: string;
   promotions: Promotion[];
   decision: Decision | null;
-  /** Intervalo de alteração de preço da estrutura; dentro dele e sem decisão, o preço de hoje fica. */
+  /** Intervalo de alteração de preço da estrutura. */
   price_range?: { min: number; max: number; category: string } | null;
+  /** Sem decisão e dentro do intervalo, ou sem diferença de preço: fica recolhido, com o preço de hoje. */
   in_range?: boolean;
   /** Os outros produtos da família de preço (sem o da linha), montados na tela a partir de `families`. */
   family: null | { id: string; name: string; key: string; products: FamilyProduct[] };
@@ -206,7 +207,7 @@ type DecisionProps = {
   showInvoice?: boolean;
 };
 
-/** A decisão de preços com os produtos dentro do intervalo da estrutura separados, numa linha recolhida. */
+/** A decisão de preços com os produtos sem mudança (dentro do intervalo ou sem diferença) separados, numa linha recolhida. */
 export function PriceDecisions({
   items: data,
   families,
@@ -220,14 +221,14 @@ export function PriceDecisions({
       {outside.length > 0 && <DecisionTable {...props} items={outside} seed={items} />}
       {inside.length > 0 && (
         <>
-          {outside.length === 0 && <p className={styles.hint}>Nenhum produto fora do intervalo de alteração de preço.</p>}
+          {outside.length === 0 && <p className={styles.hint}>Nenhum produto com preço para decidir.</p>}
           <details>
             <summary>
-              {inside.length} {inside.length === 1 ? "produto" : "produtos"} dentro do intervalo de alteração de preço
+              {inside.length} {inside.length === 1 ? "produto" : "produtos"} que {inside.length === 1 ? "fica" : "ficam"} com o preço de hoje
             </summary>
             <p className={styles.hint}>
-              A diferença entre o preço sugerido e o da rede está no intervalo cadastrado em Estrutura de produtos: eles ficam com o preço de
-              hoje. Para mudar algum mesmo assim, marque e aplique aqui.
+              A diferença entre o preço sugerido e o da rede está no intervalo cadastrado em Estrutura de produtos, ou não há diferença (por
+              exemplo, produto sem margem para sugerir preço). Para mudar algum mesmo assim, marque e aplique aqui.
             </p>
             <DecisionTable {...props} items={inside} seed={items} />
           </details>
