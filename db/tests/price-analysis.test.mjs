@@ -73,7 +73,9 @@ describe('análise de preço', () => {
     expect(mine[0]).toMatchObject({ name: expect.stringMatching(/an[aá]lise com estoque/i), stock: 7, price: 19.9, cost: null, margin: null, curve: null });
     expect(mine[0].barcode).toMatch(/^789\d{10}$/);
     expect(first).toMatchObject({ branch_id: a.branch1.id, can_see_cost: true });
-    expect(first.branches.map((b) => b.id).sort()).toEqual([a.branch1.id, a.branch2.id].sort());
+    expect(first.branches.map((b) => b.id).sort()).toEqual((await ownerPool.query(
+      "SELECT b.id FROM branch b JOIN company c ON c.id = b.company_id WHERE c.economic_group_id = $1 AND b.deleted_at IS NULL", [a.group.id],
+    )).rows.map((b) => b.id).sort());
     const second = await analysis(a.admin, a.branch2);
     expect(second.rows.map((row) => row.id)).toContain(ids.elsewhere);
     expect(second.rows.map((row) => row.id)).not.toContain(ids.sold);
