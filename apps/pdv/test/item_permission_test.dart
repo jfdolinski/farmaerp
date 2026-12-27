@@ -131,7 +131,8 @@ void main() {
     expect(changes().single, allOf(containsPair('screen', 'self_service'), containsPair('user_id', bossId), containsPair('authorized_by', null)));
   });
 
-  test('controlado: "Não vender" e receita com menos do que estava na venda seguem as permissões', () async {
+  /// Dois Clonazepam na venda, com o operador sem as permissões, já esperando a receita.
+  Future<void> startControlled() async {
     database = rx.seeded();
     database.applyPage(PullPage(format: 3, until: '12', items: [
       base.user(base.operatorId, 3, 'Operador', const ['sales.sell']),
@@ -151,6 +152,10 @@ void main() {
     controller.setQuantity(controller.cart.lines.single, 2000);
     controller.startPayment();
     expect(controller.pendingControlled, isNotNull);
+  }
+
+  test('controlado: "Não vender" e receita com menos do que estava na venda seguem as permissões', () async {
+    await startControlled();
     final batch = controller.controlledBatches(controller.pendingControlled!.product).firstWhere((batch) => batch.availableMilli >= 1000);
     expect(await controller.releaseControlled(form: rx.filled(), batchId: batch.id, quantityMilli: 1000), isFalse);
     expect(noticeCode(), 'FA757');
@@ -161,6 +166,55 @@ void main() {
     controller.dropControlled(releasedBy: boss);
     expect(controller.cart.isEmpty, isTrue);
     expect(changes().single, allOf(containsPair('action', 'remove'), containsPair('authorized_by', bossId)));
+  });
+
+  test('controlado: com a liberação, a receita sai com menos e a redução é registrada', () async {
+    await startControlled();
+    final boss = await controller.authorizeItemChange(ItemChange.reduce, '22', '2468');
+    final batch = controller.controlledBatches(controller.pendingControlled!.product).first;
+    expect(await controller.releaseControlledBatches(form: rx.filled(), allocations: [(batch: batch, quantityMilli: 1000)], reducedBy: boss), isTrue);
+    expect(controller.cart.lines.single.quantityMilli, 1000);
+    expect(changes().single, allOf([
+      containsPair('action', 'reduce'), containsPair('previous_quantity', 2.0), containsPair('quantity', 1.0),
+      containsPair('user_id', base.operatorId), containsPair('authorized_by', bossId),
+    ]));
+  });
+
+  testWidgets('janela da receita: vender menos pede o supervisor e segue para o pagamento', (tester) async {
+    await tester.runAsync(startControlled);
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('controlled-open')));
+    await tester.pumpAndSettle();
+    const fields = {
+      'number': 'SP-123456', 'date': '20/11/2026', 'prescriberName': 'Dra. Fictícia', 'prescriberNumber': '123456',
+      'prescriberState': 'SP', 'buyerName': 'Comprador Fictício', 'buyerDocument': '123456789', 'buyerIssuer': 'SSP', 'buyerState': 'SP',
+    };
+    for (final entry in fields.entries) {
+      await tester.enterText(find.byKey(Key('rx-${entry.key}')), entry.value);
+    }
+    await tester.enterText(find.byKey(const Key('rx-quantity')), '1');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('rx-next')));
+    await tester.pumpAndSettle();
+    // Desistir da liberação volta para a receita, sem mudar a venda.
+    await tester.tap(find.byKey(const Key('rx-release')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reduce-less')), findsNothing);
+    await tester.tap(find.byKey(const Key('release-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('controlled-dialog')), findsOneWidget);
+    expect(controller.cart.lines.single.quantityMilli, 2000);
+    await tester.tap(find.byKey(const Key('rx-release')));
+    await tester.pumpAndSettle();
+    await release(tester, '22');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('controlled-dialog')), findsNothing);
+    expect([controller.cart.lines.single.quantityMilli, controller.paying], [1000, true]);
+    expect(changes().single, allOf(containsPair('action', 'reduce'), containsPair('authorized_by', bossId)));
   });
 
   testWidgets('tela: a lixeira pede o supervisor; Voltar não tira nada', (tester) async {
