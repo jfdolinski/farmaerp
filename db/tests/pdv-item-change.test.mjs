@@ -56,6 +56,13 @@ async function personWith(roleName) {
   return user;
 }
 
+/** EAN-13 interno, com o dígito verificador certo. */
+function barcode() {
+  const body = `200${String(randomInt(1e9)).padStart(9, '0')}`;
+  const total = [...body].reduce((sum, digit, index) => sum + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return `${body}${(10 - (total % 10)) % 10}`;
+}
+
 let productA;
 let productB;
 const CODES = ['pdv.sale_item_reduce', 'pdv.sale_item_remove', 'pdv.self_service_item_reduce', 'pdv.self_service_item_remove'];
@@ -79,7 +86,7 @@ beforeAll(async () => {
       );
       await client.query(
         'INSERT INTO product_barcode (economic_group_id, product_id, code, is_primary, is_internal) VALUES ($1, $2, $3, true, true)',
-        [group, row.id, `T${randomInt(1e9)}`],
+        [group, row.id, barcode()],
       );
       await client.query('COMMIT');
       return row.id;
