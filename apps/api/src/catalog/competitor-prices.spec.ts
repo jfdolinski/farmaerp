@@ -1,4 +1,4 @@
-import { arrangePrices, competitorProduct } from './competitor-prices.js';
+import { arrangePrices, competitorProduct, digestPrices } from './competitor-prices.js';
 
 const sale = (price: unknown, city: string, extra: Record<string, unknown> = {}) => ({
   price,
@@ -44,6 +44,22 @@ describe('preços da concorrência', () => {
       [10, 'PR', true],
       [11, '', true],
       [9, 'SP', false],
+    ]);
+  });
+
+  it('resumo da análise: só quem tem preço, com a venda mais recente de todas e da cidade', () => {
+    const items = [
+      competitorProduct('p1', [sale(10, 'CURITIBA', { sold_at: '2026-12-01T10:00:00Z' }), sale(12, 'LONDRINA', { sold_at: '2026-12-05T10:00:00Z' })], 'Curitiba'),
+      competitorProduct('p2', [], 'Curitiba'),
+      competitorProduct('p3', [sale(9, 'LONDRINA', { sold_at: 'sem data' })], 'Curitiba'),
+    ];
+    expect(digestPrices(items)).toEqual([
+      {
+        product_id: 'p1',
+        all: { count: 2, min: 10, average: 11, max: 12, latest: '2026-12-05T10:00:00.000Z' },
+        city: { count: 1, min: 10, average: 10, max: 10, latest: '2026-12-01T10:00:00.000Z' },
+      },
+      { product_id: 'p3', all: { count: 1, min: 9, average: 9, max: 9, latest: null }, city: null },
     ]);
   });
 

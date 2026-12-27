@@ -621,7 +621,7 @@ export class CatalogSyncService implements OnApplicationBootstrap, OnModuleDestr
     const asked = lookup.items
       .map((item) => ({
         key: item.product_id,
-        ...(item.external_id && /^d+$/.test(item.external_id) ? { product_id: Number(item.external_id) } : {}),
+        ...(item.external_id && /^\d+$/.test(item.external_id) ? { product_id: Number(item.external_id) } : {}),
         barcodes: item.barcodes,
       }))
       .filter((item) => item.product_id !== undefined || item.barcodes.length > 0);

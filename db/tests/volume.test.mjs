@@ -196,6 +196,19 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     }
   }, 120_000);
 
+  it('análise de preço: todos os produtos com estoque da filial, também no pior caminho', async () => {
+    const live = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT);
+    await ownerPool.query(
+      `INSERT INTO stock_balance (economic_group_id, branch_id, product_id, quantity) SELECT $1, $2, p, 5 FROM unnest($3::uuid[]) p
+         ON CONFLICT DO NOTHING`, [a.group.id, a.branch2.id, live]);
+    await ownerPool.query('INSERT INTO product_price (economic_group_id, product_id, price) SELECT $1, p, 10 FROM unnest($2::uuid[]) p', [a.group.id, live]);
+    for (const plan of [() => {}, worstPlan]) {
+      const [{ r }] = await asUser(a.admin, 'SELECT app.price_analysis($1) AS r', [a.branch2.id], plan);
+      expect(r.rows).toHaveLength(live.length);
+      expect(r.rows[0].price).not.toBeNull();
+    }
+  }, 60_000);
+
   it('movimentações de um produto com 20 mil movimentos', async () => {
     const product = products[5];
     await ownerPool.query(

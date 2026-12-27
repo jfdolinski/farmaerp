@@ -72,6 +72,7 @@ function menu(user: CurrentUser): NavGroup[] {
         any("products.view", "products.manage") && { href: "/produtos", label: "Produtos" },
         any("products.view", "products.manage") && { href: "/manutencao-produtos", label: "Manutenção de produtos" },
         can(user, "products.merge") && { href: "/mesclar", label: "Mesclar cadastros" },
+        can(user, "products.competitor_prices") && { href: "/analise-de-preco", label: "Análise de preço" },
         any("products.view", "labels.manage") && { href: "/etiquetas", label: "Etiquetas" },
         can(user, "stock.view") && { href: "/estoque", label: "Estoque" },
         can(user, "products.view") && { href: "/produtos/configuracoes-estoque", label: "Configurações de estoque" },

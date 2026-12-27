@@ -81,6 +81,7 @@ export const WEB_SCREENS: Screens = {
   "/pedidos-de-compra/[id]": { name: "Pedido de compra" },
   "/perfis": { name: "Perfis" },
   "/placas": { name: "Plaquinhas" },
+  "/analise-de-preco": { name: "Análise de preço" },
   "/precos-pendentes": { name: "Preços pendentes" },
   "/produtos": { name: "Produtos" },
   "/produtos/[id]": { name: "Produto", tabs: { medicamento: "Medicamento", cadastro: "Cadastro", tributacao: "Tributação", precos: "Preços e PMC", estoque: "Estoque e custo", movimentacoes: "Movimentações", fornecedores: "Fornecedores", codigos: "Códigos de barras", concorrencia: "Concorrência", auditoria: "Auditoria" } },
