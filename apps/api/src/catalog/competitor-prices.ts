@@ -104,6 +104,28 @@ export function arrangePrices(raw: Record<string, unknown>[], branchCity: string
   );
 }
 
+/** O resumo de um produto para a Análise de preço: sem a lista das vendas, com a data da mais recente. */
+export interface CompetitorDigest {
+  product_id: string;
+  all: CompetitorSummary & { latest: string | null };
+  city: (CompetitorSummary & { latest: string | null }) | null;
+}
+
+/** Só os produtos com preço da concorrência; a lista completa de cada um é pedida ao abrir o produto. */
+export function digestPrices(items: CompetitorProduct[]): CompetitorDigest[] {
+  const latest = (prices: CompetitorPrice[]) =>
+    prices.reduce<string | null>((last, p) => (p.sold_at !== null && (last === null || p.sold_at > last) ? p.sold_at : last), null);
+  return items.flatMap((item) =>
+    item.all === null
+      ? []
+      : [{
+          product_id: item.product_id,
+          all: { ...item.all, latest: latest(item.prices) },
+          city: item.city && { ...item.city, latest: latest(item.prices.filter((p) => p.same_city)) },
+        }],
+  );
+}
+
 export function competitorProduct(
   productId: string,
   raw: Record<string, unknown>[],

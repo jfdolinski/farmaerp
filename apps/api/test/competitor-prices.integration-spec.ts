@@ -172,6 +172,43 @@ describe('preços da concorrência contra o banco real', () => {
     expect(asked.length).toBe(before);
   });
 
+  it('análise de preço: produtos com estoque pela permissão e o resumo do Catálogo sem a lista das vendas', async () => {
+    const analysis = (await as('get', `/admin/price-analysis?branch=${CENTRO}`).expect(200)).body as Json;
+    expect(analysis).toMatchObject({ branch_id: CENTRO, can_see_cost: true });
+    expect((analysis.rows as Json[]).every((row) => row.stock > 0)).toBe(true);
+    expect(codeOf(await as('get', '/admin/price-analysis', OPERATOR).expect(403))).toBe('FA002');
+    expect(codeOf(await as('get', '/admin/price-analysis?branch=x').expect(422))).toBe('FA005');
+
+    const body = (await as('post', '/catalog/competitor-prices/summary').send({ productIds: [product.id], branchId: CENTRO }).expect(200)).body as Json;
+    expect(body.items).toEqual([{
+      product_id: product.id,
+      all: { count: 2, min: 13.9, average: 14.9, max: 15.9, latest: '2026-12-04T10:00:00.000Z' },
+      city: { count: 1, min: 13.9, average: 13.9, max: 13.9, latest: '2026-12-04T10:00:00.000Z' },
+    }]);
+    expect(codeOf(await as('post', '/catalog/competitor-prices/summary', OPERATOR).send({ productIds: [product.id] }).expect(403))).toBe('FA002');
+  });
+
+  it('produto vinculado: o número do item no Catálogo vai na consulta', async () => {
+    const external = String(randomInt(1e6, 1e7));
+    const pool = new pg.Pool({
+      host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 5432), user: 'farmaerp_migrator',
+      password: process.env.FARMAERP_MIGRATOR_PASSWORD, database: process.env.DB_NAME,
+    });
+    try {
+      const previous = (await pool.query<{ id: string | null }>('SELECT catalog_product_id AS id FROM product WHERE id = $1', [product.id])).rows[0].id;
+      const item = (await pool.query<{ id: string }>("INSERT INTO catalog_product (source_key, name) VALUES ($1, 'Item da concorrência') RETURNING id", [`catalogo:${external}`])).rows[0].id;
+      await pool.query('UPDATE product SET catalog_product_id = $2 WHERE id = $1', [product.id, item]);
+      try {
+        await as('post', '/catalog/competitor-prices').send({ productIds: [product.id], branchId: CENTRO }).expect(200);
+        expect(asked.at(-1)?.body?.items[0].product_id).toBe(Number(external));
+      } finally {
+        await pool.query('UPDATE product SET catalog_product_id = $2 WHERE id = $1', [product.id, previous]);
+      }
+    } finally {
+      await pool.end();
+    }
+  });
+
   it('Catálogo fora do ar: aviso próprio, com nova tentativa', async () => {
     down = true;
     try {
