@@ -206,7 +206,7 @@ void main() {
       expect([controller.separationPending, alerts], [1, 1]);
     });
 
-    testWidgets('selo com os pendentes no botão Separação', (tester) async {
+    testWidgets('selo com os pendentes no botão do menu', (tester) async {
       api.separationReply = (path, body) => [{'id': order}, {'id': separatorId}, {'id': base.dipirona}];
       await tester.runAsync(() => controller.login('8', '2468'));
       controller.openShift(0);
@@ -216,12 +216,12 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
       expect(controller.separationPending, 3);
-      expect(find.descendant(of: find.byKey(const Key('menu-sales')), matching: find.byKey(const Key('bar-count'))), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('bar-count')), matching: findText('3')), findsOneWidget);
+      expect(tester.widget<Badge>(find.byKey(const Key('menu-count'))).isLabelVisible, isTrue);
+      expect(find.descendant(of: find.byKey(const Key('menu-count')), matching: findText('3')), findsOneWidget);
       api.separationReply = (path, body) => <Map<String, Object?>>[];
       await tester.runAsync(controller.refreshSeparationPending);
       await tester.pump();
-      expect(find.byKey(const Key('bar-count')), findsNothing);
+      expect(tester.widget<Badge>(find.byKey(const Key('menu-count'))).isLabelVisible, isFalse);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -254,7 +254,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
       await tester.pumpAndSettle();
-      await openMenuOf(tester, 'separation-open');
+      await openMenu(tester);
       expect(find.byKey(const Key('separation-open')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(const Duration(milliseconds: 300));

@@ -200,7 +200,7 @@ void main() {
 
     testWidgets('Ctrl+N abre; anotação só com o teclado: nome, Enter, recado, Enter', (tester) async {
       await open(tester);
-      await openMenuOf(tester, 'purchase-request-open');
+      await openMenu(tester);
       expect(find.byKey(const Key('purchase-request-open')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(const Duration(milliseconds: 300));

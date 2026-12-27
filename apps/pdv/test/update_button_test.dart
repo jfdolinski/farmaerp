@@ -139,7 +139,7 @@ void main() {
       ..ready.value = '0.2.140';
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
-    await openMenuOf(tester, 'update-open');
+    await openMenu(tester);
     await tester.tap(find.byKey(const Key('update-open')));
     await tester.pumpAndSettle();
     expect(findTextContaining('confirme em Atualizar na janela do Android'), findsOneWidget);
@@ -168,7 +168,7 @@ void main() {
     updater
       ..next = UpdateCheck.ready
       ..downloads = '0.2.140';
-    await openMenuOf(tester, 'update-open');
+    await openMenu(tester);
     await tester.tap(find.byKey(const Key('update-open')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('update-dialog')), findsOneWidget);

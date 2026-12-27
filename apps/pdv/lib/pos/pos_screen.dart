@@ -36,6 +36,7 @@ import 'money.dart';
 import 'pbm_dialog.dart';
 import 'pix.dart';
 import 'pos_controller.dart';
+import 'pos_menu.dart';
 import 'update_dialog.dart';
 import 'controlled_dialog.dart';
 import 'controlled_mark.dart';
@@ -126,231 +127,6 @@ class PosScreen extends StatelessWidget {
                 ),
               ],
             ),
-            // Barra de cima em menus (Atendimento, Caixa, Vendas, Sistema), e a Retaguarda e o Sair soltos. Toda tela
-            // que abre por tecla também está num menu, com a tecla ao lado; os atalhos continuam
-            // valendo sem abrir o menu.
-            actions: [
-              _BarMenu(
-                key: const Key('menu-service'),
-                icon: Icons.support_agent,
-                label: 'Atendimento',
-                items: [
-                  if (controller.quoteMode || (operator != null && controller.session != null)) ...[
-                    if (controller.customers != null)
-                      _MenuEntry(
-                        key: const Key('menu-customer'),
-                        icon: Icons.person_search,
-                        label: 'Identificar cliente',
-                        shortcut: 'F4',
-                        onPressed: controller.cart.locked ? null : () => showCustomerDialog(context, controller),
-                      ),
-                    if (!controller.quoteMode && controller.findQuote != null)
-                      _MenuEntry(
-                        key: const Key('menu-quote'),
-                        icon: Icons.assignment,
-                        label: 'Puxar orçamento',
-                        shortcut: 'F3',
-                        onPressed: controller.cart.locked ? null : () => showQuoteLookup(context, controller),
-                      ),
-                    if (!controller.quoteMode)
-                      _MenuEntry(
-                        key: const Key('menu-invoice-document'),
-                        icon: Icons.badge_outlined,
-                        label: 'CPF/CNPJ na nota',
-                        shortcut: 'F1',
-                        onPressed: controller.cart.isEmpty ? null : () => showInvoiceDocumentDialog(context, controller),
-                      ),
-                    if (controller.canDeliver || controller.cart.orderNote != null)
-                      _MenuEntry(
-                        key: const Key('menu-delivery'),
-                        icon: Icons.delivery_dining,
-                        label: 'Entrega',
-                        shortcut: 'F5',
-                        onPressed: () => showDeliveryDialog(context, controller),
-                      ),
-                    if (!controller.quoteMode && controller.session != null)
-                      _MenuEntry(
-                        key: const Key('menu-credit-receipt'),
-                        icon: Icons.account_balance_wallet,
-                        label: 'Receber crediário',
-                        shortcut: 'F11',
-                        onPressed: () => showCreditReceiptDialog(context, controller),
-                      ),
-                    if (!controller.quoteMode && controller.pbmAuthorize != null)
-                      _MenuEntry(
-                        key: const Key('menu-pbm'),
-                        icon: Icons.health_and_safety_outlined,
-                        label: 'PBM',
-                        shortcut: 'F12',
-                        onPressed: controller.paying || controller.cart.isEmpty || controller.cart.locked
-                            ? null
-                            : () => showPbmDialog(context, controller),
-                      ),
-                    if (controller.cart.checkout)
-                      _MenuEntry(
-                        key: const Key('menu-checkout-quantity'),
-                        icon: Icons.pin_outlined,
-                        label: 'Quantidade da conferência',
-                        shortcut: 'Ctrl+Q',
-                        onPressed: controller.paying ? null : () => showCheckoutQuantityDialog(context, controller),
-                      ),
-                  ],
-                ],
-              ),
-              _BarMenu(
-                key: const Key('menu-cash'),
-                icon: Icons.point_of_sale_outlined,
-                label: 'Caixa',
-                items: [
-                  if (operator != null && controller.session != null) ...[
-                    _MenuEntry(
-                      key: const Key('cash-withdrawal'),
-                      icon: Icons.outbox_outlined,
-                      label: 'Sangria',
-                      shortcut: 'F6',
-                      onPressed: () => showCashMovementDialog(context, controller, withdrawal: true),
-                    ),
-                    _MenuEntry(
-                      key: const Key('cash-supply'),
-                      icon: Icons.move_to_inbox_outlined,
-                      label: 'Suprimento',
-                      shortcut: 'F7',
-                      onPressed: () => showCashMovementDialog(context, controller, withdrawal: false),
-                    ),
-                    _MenuEntry(
-                      key: const Key('close-shift'),
-                      icon: Icons.point_of_sale_outlined,
-                      label: 'Fechar caixa',
-                      shortcut: 'F8',
-                      onPressed: () => showCloseShiftDialog(context, controller),
-                    ),
-                  ],
-                ],
-              ),
-              _BarMenu(
-                key: const Key('menu-sales'),
-                icon: Icons.receipt_long_outlined,
-                label: 'Vendas',
-                // Pedidos esperando separação: o selo fica no menu.
-                count: controller.canSeparate ? controller.separationPending : null,
-                items: [
-                  // Consulta de vendas: só com a permissão; sem internet fica apagada.
-                  if (controller.canSearchSales)
-                    _MenuEntry(
-                      key: const Key('sales-open'),
-                      icon: Icons.manage_search,
-                      label: 'Consulta de vendas',
-                      shortcut: 'Ctrl+H',
-                      onPressed: online ? () => showSaleSearchDialog(context, controller) : null,
-                    ),
-                  if (operator != null && controller.session != null) ...[
-                    _MenuEntry(
-                      key: const Key('return-open'),
-                      icon: Icons.assignment_return_outlined,
-                      label: 'Devolução',
-                      shortcut: 'F9',
-                      onPressed: () => showReturnDialog(context, controller),
-                    ),
-                    if (controller.fetchDeliveries != null)
-                      _MenuEntry(
-                        key: const Key('deliveries-open'),
-                        icon: Icons.local_shipping_outlined,
-                        label: 'Entregas',
-                        shortcut: 'Ctrl+E',
-                        onPressed: () => showDeliveriesDialog(context, controller),
-                      ),
-                  ],
-                  // Separação dos pedidos dos aplicativos: só com a permissão; sem internet fica apagada.
-                  if (controller.canSeparate)
-                    _MenuEntry(
-                      key: const Key('separation-open'),
-                      icon: Icons.inventory_2_outlined,
-                      label: 'Separação',
-                      count: controller.separationPending,
-                      shortcut: 'Ctrl+S',
-                      onPressed: online ? () => showSeparationDialog(context, controller) : null,
-                    ),
-                  // Anotação de compra e encomenda de cliente: só com a permissão; funciona sem internet.
-                  if (controller.canRequestPurchase)
-                    _MenuEntry(
-                      key: const Key('purchase-request-open'),
-                      icon: Icons.sticky_note_2_outlined,
-                      label: 'Anotar',
-                      shortcut: 'Ctrl+N',
-                      onPressed: () => showPurchaseRequestDialog(context, controller),
-                    ),
-                ],
-              ),
-              _BarMenu(
-                key: const Key('menu-system'),
-                icon: Icons.settings_outlined,
-                label: 'Sistema',
-                items: [
-                  // Atualizar o PDV na hora: só com a permissão; com venda em andamento a janela explica.
-                  if (controller.canUpdatePdv)
-                    _MenuEntry(
-                      key: const Key('update-open'),
-                      icon: Icons.system_update_alt,
-                      label: 'Atualizar o PDV',
-                      onPressed: () => showUpdateDialog(context, controller),
-                    ),
-                  // A versão instalada, à vista no menu; com a permissão, abre a atualização.
-                  if (appVersion != null)
-                    _MenuEntry(
-                      key: const Key('version-info'),
-                      icon: Icons.info_outline,
-                      label: 'Versão do PDV v$appVersion',
-                      onPressed: controller.canUpdatePdv ? () => showUpdateDialog(context, controller) : null,
-                    ),
-                  if (onDisplaySettings != null)
-                    _MenuEntry(
-                      key: const Key('display-settings-open'),
-                      icon: Icons.palette_outlined,
-                      label: 'Aparência do PDV',
-                      onPressed: onDisplaySettings,
-                    ),
-                  if (onCustomerDisplay != null)
-                    _MenuEntry(
-                      key: const Key('customer-display-open'),
-                      icon: Icons.tablet_android,
-                      label: 'Tela do cliente',
-                      onPressed: onCustomerDisplay,
-                    ),
-                  if (onPrinterSettings != null)
-                    _MenuEntry(
-                      key: const Key('printer-settings'),
-                      icon: Icons.print,
-                      label: 'Impressora',
-                      onPressed: onPrinterSettings,
-                    ),
-                  if (face != null)
-                    _MenuEntry(
-                      key: const Key('face-enroll-open'),
-                      icon: Icons.face_retouching_natural,
-                      label: 'Cadastrar rosto',
-                      onPressed: () => showFaceEnrollment(context, controller, face),
-                    ),
-                ],
-              ),
-              // Retaguarda fora dos menus: só abre o endereço da web no navegador (Ctrl+W); sem
-              // internet fica apagada.
-              if (controller.canOpenWeb)
-                _BarButton(
-                  key: const Key('web-open'),
-                  icon: Icons.open_in_browser,
-                  label: 'Retaguarda',
-                  hint: 'Abrir a retaguarda no navegador (Ctrl+W)',
-                  onPressed: online ? controller.openWeb : null,
-                ),
-              if (operator != null)
-                _BarButton(
-                  key: const Key('logout'),
-                  icon: Icons.logout,
-                  label: 'Sair',
-                  onPressed: controller.logout,
-                ),
-              const SizedBox(width: 8),
-            ],
           ),
           body: Column(
             children: [
@@ -368,127 +144,244 @@ class PosScreen extends StatelessWidget {
               ),
             ],
           ),
+          floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+          floatingActionButton: login
+              ? null
+              : PosMenuButton(
+                  controller: controller,
+                  menu: () => _menu(context),
+                  // Pedidos esperando separação: o selo fica à vista sem abrir o menu.
+                  count: controller.canSeparate ? controller.separationPending : null,
+                ),
           bottomNavigationBar: login ? null : PosStatusBar(controller: controller, online: online, appVersion: appVersion),
           ),
         );
       },
     );
   }
-}
 
-/// Opção de um menu da barra de cima. onPressed nulo: aparece apagada (ex.: sem internet).
-class _MenuEntry {
-  const _MenuEntry({required this.key, required this.icon, required this.label, required this.onPressed, this.shortcut, this.count});
-
-  final Key key;
-  final IconData icon;
-  final String label;
-  final String? shortcut;
-  final VoidCallback? onPressed;
-  final int? count;
-}
-
-/// Menu da barra de cima: o botão no tom do terminal abre a lista das opções. Sem opções, some.
-class _BarMenu extends StatelessWidget {
-  const _BarMenu({super.key, required this.icon, required this.label, required this.items, this.count});
-
-  final IconData icon;
-  final String label;
-  final List<_MenuEntry> items;
-
-  /// Quantidade pendente em alguma opção (ex.: pedidos esperando separação), no selo do botão.
-  final int? count;
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) return const SizedBox.shrink();
-    return MenuAnchor(
-      alignmentOffset: const Offset(0, 4),
-      menuChildren: [
-        for (final item in items)
-          MenuItemButton(
-            key: item.key,
-            leadingIcon: (item.count ?? 0) > 0
-                ? Badge(
-                    label: Text('${item.count}'),
-                    backgroundColor: Colors.red.shade700,
-                    textColor: Colors.white,
-                    child: Icon(item.icon, size: 20),
-                  )
-                : Icon(item.icon, size: 20),
-            trailingIcon: item.shortcut == null
-                ? null
-                : Text(item.shortcut!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: PdvColors.inkSoft)),
-            onPressed: item.onPressed,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 24),
-              child: Text(item.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-            ),
-          ),
-      ],
-      builder: (context, menu, _) => _BarButton(
-        icon: icon,
-        label: label,
-        count: count,
-        trailing: Icons.arrow_drop_down,
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-      ),
-    );
-  }
-}
-
-/// Botão da barra de cima: ícone, nome e a tecla de atalho, no tom do terminal.
-class _BarButton extends StatelessWidget {
-  const _BarButton({super.key, required this.icon, required this.label, required this.onPressed, this.count, this.trailing, this.hint});
-
-  // onPressed nulo: o botão aparece apagado (ex.: consulta de vendas sem internet).
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  /// Dica ao parar o mouse (ex.: a tecla de atalho); sem ela, o nome.
-  final String? hint;
-
-  /// Quantidade pendente (ex.: pedidos esperando separação): aparece num selo sobre o ícone.
-  final int? count;
-
-  /// Ícone depois do nome (a seta do menu).
-  final IconData? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final onTone = Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Tooltip(
-        message: hint ?? label,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            foregroundColor: onTone,
-            backgroundColor: onTone.withValues(alpha: 0.12),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PdvShape.button)),
-          ),
-          onPressed: onPressed,
-          icon: (count ?? 0) > 0
-              ? Badge(
-                  key: const Key('bar-count'),
-                  label: Text('$count'),
-                  backgroundColor: Colors.red.shade700,
-                  textColor: Colors.white,
-                  child: Icon(icon, size: 20),
-                )
-              : Icon(icon, size: 20),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-              if (trailing != null) Icon(trailing, size: 20),
+  /// Menu do PDV (botão flutuante), nos grupos Atendimento, Caixa, Vendas e Sistema, com a Retaguarda e
+  /// o Sair no rodapé. Toda tela que abre por tecla também está aqui, com a tecla ao lado; os atalhos
+  /// continuam valendo sem abrir o menu.
+  PosMenu _menu(BuildContext context) {
+    final operator = controller.operator;
+    final face = controller.auth.acceptsFace ? this.face : null;
+    return (
+      groups: [
+        MenuGroup(
+          key: const Key('menu-service'),
+          icon: Icons.support_agent,
+          label: 'Atendimento',
+          entries: [
+            if (controller.quoteMode || (operator != null && controller.session != null)) ...[
+              if (controller.customers != null)
+                MenuEntry(
+                  key: const Key('menu-customer'),
+                  icon: Icons.person_search,
+                  label: 'Identificar cliente',
+                  shortcut: 'F4',
+                  onPressed: controller.cart.locked ? null : () => showCustomerDialog(context, controller),
+                ),
+              if (!controller.quoteMode && controller.findQuote != null)
+                MenuEntry(
+                  key: const Key('menu-quote'),
+                  icon: Icons.assignment,
+                  label: 'Puxar orçamento',
+                  shortcut: 'F3',
+                  onPressed: controller.cart.locked ? null : () => showQuoteLookup(context, controller),
+                ),
+              if (!controller.quoteMode)
+                MenuEntry(
+                  key: const Key('menu-invoice-document'),
+                  icon: Icons.badge_outlined,
+                  label: 'CPF/CNPJ na nota',
+                  shortcut: 'F1',
+                  onPressed: controller.cart.isEmpty ? null : () => showInvoiceDocumentDialog(context, controller),
+                ),
+              if (controller.canDeliver || controller.cart.orderNote != null)
+                MenuEntry(
+                  key: const Key('menu-delivery'),
+                  icon: Icons.delivery_dining,
+                  label: 'Entrega',
+                  shortcut: 'F5',
+                  onPressed: () => showDeliveryDialog(context, controller),
+                ),
+              if (!controller.quoteMode && controller.session != null)
+                MenuEntry(
+                  key: const Key('menu-credit-receipt'),
+                  icon: Icons.account_balance_wallet,
+                  label: 'Receber crediário',
+                  shortcut: 'F11',
+                  onPressed: () => showCreditReceiptDialog(context, controller),
+                ),
+              if (!controller.quoteMode && controller.pbmAuthorize != null)
+                MenuEntry(
+                  key: const Key('menu-pbm'),
+                  icon: Icons.health_and_safety_outlined,
+                  label: 'PBM',
+                  shortcut: 'F12',
+                  onPressed: controller.paying || controller.cart.isEmpty || controller.cart.locked
+                      ? null
+                      : () => showPbmDialog(context, controller),
+                ),
+              if (controller.cart.checkout)
+                MenuEntry(
+                  key: const Key('menu-checkout-quantity'),
+                  icon: Icons.pin_outlined,
+                  label: 'Quantidade da conferência',
+                  shortcut: 'Ctrl+Q',
+                  onPressed: controller.paying ? null : () => showCheckoutQuantityDialog(context, controller),
+                ),
             ],
-          ),
+          ],
         ),
-      ),
+        MenuGroup(
+          key: const Key('menu-cash'),
+          icon: Icons.point_of_sale_outlined,
+          label: 'Caixa',
+          entries: [
+            if (operator != null && controller.session != null) ...[
+              MenuEntry(
+                key: const Key('cash-withdrawal'),
+                icon: Icons.outbox_outlined,
+                label: 'Sangria',
+                shortcut: 'F6',
+                onPressed: () => showCashMovementDialog(context, controller, withdrawal: true),
+              ),
+              MenuEntry(
+                key: const Key('cash-supply'),
+                icon: Icons.move_to_inbox_outlined,
+                label: 'Suprimento',
+                shortcut: 'F7',
+                onPressed: () => showCashMovementDialog(context, controller, withdrawal: false),
+              ),
+              MenuEntry(
+                key: const Key('close-shift'),
+                icon: Icons.point_of_sale_outlined,
+                label: 'Fechar caixa',
+                shortcut: 'F8',
+                onPressed: () => showCloseShiftDialog(context, controller),
+              ),
+            ],
+          ],
+        ),
+        MenuGroup(
+          key: const Key('menu-sales'),
+          icon: Icons.receipt_long_outlined,
+          label: 'Vendas',
+          entries: [
+            // Consulta de vendas: só com a permissão; sem internet fica apagada.
+            if (controller.canSearchSales)
+              MenuEntry(
+                key: const Key('sales-open'),
+                icon: Icons.manage_search,
+                label: 'Consulta de vendas',
+                shortcut: 'Ctrl+H',
+                onPressed: online ? () => showSaleSearchDialog(context, controller) : null,
+              ),
+            if (operator != null && controller.session != null) ...[
+              MenuEntry(
+                key: const Key('return-open'),
+                icon: Icons.assignment_return_outlined,
+                label: 'Devolução',
+                shortcut: 'F9',
+                onPressed: () => showReturnDialog(context, controller),
+              ),
+              if (controller.fetchDeliveries != null)
+                MenuEntry(
+                  key: const Key('deliveries-open'),
+                  icon: Icons.local_shipping_outlined,
+                  label: 'Entregas',
+                  shortcut: 'Ctrl+E',
+                  onPressed: () => showDeliveriesDialog(context, controller),
+                ),
+            ],
+            // Separação dos pedidos dos aplicativos: só com a permissão; sem internet fica apagada.
+            if (controller.canSeparate)
+              MenuEntry(
+                key: const Key('separation-open'),
+                icon: Icons.inventory_2_outlined,
+                label: 'Separação',
+                count: controller.separationPending,
+                shortcut: 'Ctrl+S',
+                onPressed: online ? () => showSeparationDialog(context, controller) : null,
+              ),
+            // Anotação de compra e encomenda de cliente: só com a permissão; funciona sem internet.
+            if (controller.canRequestPurchase)
+              MenuEntry(
+                key: const Key('purchase-request-open'),
+                icon: Icons.sticky_note_2_outlined,
+                label: 'Anotar',
+                shortcut: 'Ctrl+N',
+                onPressed: () => showPurchaseRequestDialog(context, controller),
+              ),
+          ],
+        ),
+        MenuGroup(
+          key: const Key('menu-system'),
+          icon: Icons.settings_outlined,
+          label: 'Sistema',
+          entries: [
+            // Atualizar o PDV na hora: só com a permissão; com venda em andamento a janela explica.
+            if (controller.canUpdatePdv)
+              MenuEntry(
+                key: const Key('update-open'),
+                icon: Icons.system_update_alt,
+                label: 'Atualizar o PDV',
+                onPressed: () => showUpdateDialog(context, controller),
+              ),
+            // A versão instalada, à vista; com a permissão, abre a atualização.
+            if (appVersion != null)
+              MenuEntry(
+                key: const Key('version-info'),
+                icon: Icons.info_outline,
+                label: 'Versão do PDV v$appVersion',
+                onPressed: controller.canUpdatePdv ? () => showUpdateDialog(context, controller) : null,
+              ),
+            if (onDisplaySettings != null)
+              MenuEntry(
+                key: const Key('display-settings-open'),
+                icon: Icons.palette_outlined,
+                label: 'Aparência do PDV',
+                onPressed: onDisplaySettings,
+              ),
+            if (onCustomerDisplay != null)
+              MenuEntry(
+                key: const Key('customer-display-open'),
+                icon: Icons.tablet_android,
+                label: 'Tela do cliente',
+                onPressed: onCustomerDisplay,
+              ),
+            if (onPrinterSettings != null)
+              MenuEntry(
+                key: const Key('printer-settings'),
+                icon: Icons.print,
+                label: 'Impressora',
+                onPressed: onPrinterSettings,
+              ),
+            if (face != null)
+              MenuEntry(
+                key: const Key('face-enroll-open'),
+                icon: Icons.face_retouching_natural,
+                label: 'Cadastrar rosto',
+                onPressed: () => showFaceEnrollment(context, controller, face),
+              ),
+          ],
+        ),
+      ],
+      footer: [
+        // Retaguarda: só abre o endereço da web no navegador (Ctrl+W); sem internet fica apagada.
+        if (controller.canOpenWeb)
+          MenuEntry(
+            key: const Key('web-open'),
+            icon: Icons.open_in_browser,
+            label: 'Retaguarda',
+            shortcut: 'Ctrl+W',
+            onPressed: online ? controller.openWeb : null,
+          ),
+        if (operator != null)
+          MenuEntry(key: const Key('logout'), icon: Icons.logout, label: 'Sair', onPressed: controller.logout),
+      ],
     );
   }
 }
@@ -1356,6 +1249,8 @@ class _SaleViewState extends State<_SaleView> {
                   Expanded(child: items),
                   const SizedBox(height: 12),
                   side,
+                  // Tela estreita: o fechamento fica embaixo e o botão do menu não pode cobrir.
+                  const SizedBox(height: PosMenuButton.clearance),
                 ],
               );
             },
@@ -1503,6 +1398,8 @@ class _ItemsPanel extends StatelessWidget {
               // Sem produtos, fica só o carrinho vazio.
               ? const SizedBox.shrink()
               : ListView.separated(
+                  // O último item rola até acima do botão do menu.
+                  padding: const EdgeInsets.only(bottom: PosMenuButton.clearance),
                   itemCount: cart.lines.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, index) {

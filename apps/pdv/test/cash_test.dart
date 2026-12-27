@@ -272,7 +272,7 @@ void main() {
       forms([('cash', 'Dinheiro', true), ('credit_card', 'Crédito Visa', true), ('credit_card', 'Crédito Elo', false), ('debit_card', 'Débito', false), ('pix', 'PIX', false)]);
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
-      await openMenuOf(tester, 'close-shift');
+      await openMenu(tester);
       await tester.tap(find.byKey(const Key('close-shift')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('count-pix')), findsNothing);
@@ -365,7 +365,7 @@ void main() {
       controller = newController();
       await tester.runAsync(ready);
       await pump(tester);
-      await openMenuOf(tester, 'cash-withdrawal');
+      await openMenu(tester);
       await tester.tap(find.byKey(const Key('cash-withdrawal')));
       await tester.pumpAndSettle();
       final field = find.byKey(const Key('cash-reason'));
@@ -421,7 +421,7 @@ void main() {
     testWidgets('sangria acima do limite pede quem libere na mesma janela', (tester) async {
       await tester.runAsync(ready);
       await pump(tester);
-      await openMenuOf(tester, 'cash-withdrawal');
+      await openMenu(tester);
       await tester.tap(find.byKey(const Key('cash-withdrawal')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('cash-amount')), '300,00');
@@ -442,7 +442,7 @@ void main() {
     testWidgets('fechamento só pelo teclado: Enter passa de forma em forma e, no fim, fecha', (tester) async {
       await tester.runAsync(ready);
       await pump(tester);
-      await openMenuOf(tester, 'close-shift');
+      await openMenu(tester);
       await tester.tap(find.byKey(const Key('close-shift')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('count-cash')));
@@ -475,7 +475,7 @@ void main() {
     testWidgets('fechamento pede confirmação e não mostra o esperado', (tester) async {
       await tester.runAsync(ready);
       await pump(tester);
-      await openMenuOf(tester, 'close-shift');
+      await openMenu(tester);
       await tester.tap(find.byKey(const Key('close-shift')));
       await tester.pumpAndSettle();
       final submit = find.byKey(const Key('close-shift-submit'));
