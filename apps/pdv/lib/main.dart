@@ -278,7 +278,8 @@ Future<void> main() async {
       unawaited(loginImage.refresh());
       // Ao abrir, a primeira verificação de versão roda aqui, com o terminal já pronto.
       unawaited(updates.tickIfDue());
-      final now = pdvNow();
+      // Só um intervalo: pelo relógio do aparelho, que não muda no acerto da hora.
+      final now = DateTime.now();
       if (postalSyncedAt == null || now.difference(postalSyncedAt!) > const Duration(minutes: 30)) {
         postalSyncedAt = now;
         unawaited(postal.syncCity().then((_) {}, onError: (Object error) => logger.warn('CEPs da cidade não desceram', fields: {'err': error.toString()})));

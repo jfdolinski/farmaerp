@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import '../core/server_clock.dart';
 import 'face_camera.dart';
 import 'face_engine.dart';
 import 'face_math.dart';
@@ -28,7 +27,7 @@ class FaceReader {
     this.timeout = const Duration(seconds: 20),
     this.livenessThreshold = 0.0,
     DateTime Function()? clock,
-  }) : _clock = clock ?? pdvNow {
+  }) : _clock = clock ?? DateTime.now {
     _startedAt = _clock();
   }
 

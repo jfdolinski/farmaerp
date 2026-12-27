@@ -1,7 +1,6 @@
 import 'package:print_share/print_share.dart';
 
 import '../core/secret_store.dart';
-import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import 'shared_printer.dart';
 
@@ -15,7 +14,7 @@ class PrintServerIntroduction {
     required this.send,
     this.connect = defaultPrintShareConnect,
     DateTime Function()? clock,
-  }) : _clock = clock ?? pdvNow;
+  }) : _clock = clock ?? DateTime.now;
 
   final LocalDatabase database;
   final SecretStore secrets;

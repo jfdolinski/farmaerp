@@ -159,6 +159,22 @@ void main() {
       expect(next.behindHistory, isTrue);
     });
 
+    test('PIN bloqueado com o relógio adiantado: depois do acerto, espera só o prazo normal', () async {
+      device = real.add(const Duration(days: 1));
+      Future<void> enter(String pin, String code) => expectLater(
+        controller.auth.verify('3', pin),
+        throwsA(isA<PosException>().having((e) => e.code, 'code', code)),
+      );
+      for (var i = 1; i < maxPinFailures; i += 1) {
+        await enter('0000', 'FA966');
+      }
+      await enter('0000', 'FA967');
+      clock.check(real, roundTrip: Duration.zero);
+      await enter('2468', 'FA967');
+      pass(pinLockDuration + const Duration(seconds: 1));
+      expect((await controller.auth.verify('3', '2468')).code, isNotNull);
+    });
+
     testWidgets('a faixa aparece com a diferença, some no Entendi e volta se piorar', (tester) async {
       device = real.add(const Duration(minutes: 20));
       await tester.binding.setSurfaceSize(const Size(1600, 900));
