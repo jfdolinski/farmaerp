@@ -401,8 +401,9 @@ describe('leitura da caixa de e-mail da filial', () => {
     await call('post', `/admin/expenses/mails/${unread.id as string}/resolve`).expect(200);
     expect(((await call('post', `/admin/expenses/mails/${unread.id as string}/resolve`).expect(409)).body as Json).code).toBe('FA275');
     expect((await call('post', `/admin/expenses/mails/${unlinked.id as string}/link`).send({ expense: now.id }).expect(200)).body).toEqual({ status: 'ok', outcome: 'updated' });
-    now = await expenseOf();
-    expect(now).toMatchObject({ amount: 700, next_due: far });
+    // O vencimento novo leva a despesa para o mês dele.
+    const moved = (await call('get', `/admin/expenses?month=${far.slice(0, 7)}&status=all`).expect(200)).body as Json;
+    expect((moved.rows as Json[]).find((row) => row.id === now.id)).toMatchObject({ amount: 700, next_due: far });
     inbox = (await call('get', '/admin/expenses/mails?status=all').expect(200)).body as Json;
     expect(mine(inbox.rows).every((m) => m.resolved === true)).toBe(true);
     expect(mine(inbox.rows)).toHaveLength(3);
