@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyCode } from "../contas-a-pagar/copy-code";
 import Link from "next/link";
 import { brl, dateText } from "../contas-a-pagar/format";
 import { DataTable, type DataTableColumn } from "../shell/data-table";
@@ -35,7 +36,8 @@ function Details({ row }: { row: ExpenseRow }) {
                   ? ` — pago ${brl(title.paid)}`
                   : title.overdue
                     ? " — vencida"
-                    : " — em aberto")}
+                    : " — em aberto")}{" "}
+            {title.barcode && <CopyCode line={title.barcode} title={`título da parcela ${title.line}`} />}
           </li>
         ))}
       </ul>

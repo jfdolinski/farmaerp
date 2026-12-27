@@ -228,3 +228,60 @@ describe('lançamento com o código', () => {
     });
   });
 });
+
+describe('código nos títulos já lançados', () => {
+  const edit = (client, id, data) => client.query('SELECT app.edit_payable($1, $2::jsonb) AS x', [id, JSON.stringify(data)]).then((r) => r.rows[0].x);
+  const row = async (client, id) =>
+    (await client.query('SELECT app.payables($1::jsonb) AS x', [JSON.stringify({ status: 'all', supplier: supplier.id })])).rows[0].x.rows.find((r) => r.id === id);
+
+  it('inclui, troca e tira o código na lista, com o histórico; o título baixado também aceita', async () => {
+    const [one, two] = [1, 2].map(() => boleto({ amount: 100, due: dayOffset(5), free: freeField() }));
+    await asUser(a.admin.id, async (client) => {
+      const [title] = await titles(client, await create(client));
+      expect(await row(client, title.id)).toMatchObject({ barcode: null, barcode_data: null });
+      expect(await edit(client, title.id, { barcode: one.barcode })).toMatchObject({ barcode: one.line, amount: 100 });
+      expect(await row(client, title.id)).toMatchObject({
+        barcode: one.line, barcode_data: { amount: 100, due_date: dayOffset(5) }, edits: [{ previous_barcode: null, barcode: one.line, previous_amount: 100, amount: 100 }] });
+      // Mudar outra coisa não mexe no código.
+      await edit(client, title.id, { number: 'BOL 9' });
+      expect((await row(client, title.id)).barcode).toBe(one.line);
+      await client.query('SELECT app.pay_payable($1, $2::jsonb)', [title.id, JSON.stringify({ paidOn: today, principal: 100, method: 'boleto' })]);
+      await edit(client, title.id, { barcode: two.line });
+      await edit(client, title.id, { barcode: null });
+      const { barcode, edits } = await row(client, title.id);
+      expect(barcode).toBeNull();
+      expect(edits.map((e) => [e.previous_barcode, e.barcode])).toEqual([[null, one.line], [one.line, one.line], [one.line, two.line], [two.line, null]]);
+      // O mesmo código de novo não grava histórico.
+      await edit(client, title.id, { barcode: '' });
+      expect((await row(client, title.id)).edits).toHaveLength(4);
+    });
+  });
+
+  it('código que não confere, de outro título e quem não altera títulos são recusados', async () => {
+    const code = boleto({ amount: 100, free: freeField() });
+    const clerk = await userWith(['expenses.view', 'expenses.manage'], a.branch1);
+    await asUser(a.admin.id, async (client) => {
+      const [used] = await titles(client, await create(client, { installments: [{ dueDate: dayOffset(5), amount: 100, barcode: code.barcode }] }));
+      const [title] = await titles(client, await create(client));
+      for (const wrong of ['123', '1'.repeat(47), 'boleto']) await expectCode(client, () => edit(client, title.id, { barcode: wrong }), 'FA443');
+      await expectCode(client, () => edit(client, title.id, { barcode: 12 }), 'FA361');
+      await client.query('SAVEPOINT s');
+      await expect(edit(client, title.id, { barcode: code.line })).rejects.toMatchObject({ code: '23505', constraint: 'purchase_payable_barcode_key' });
+      await client.query('ROLLBACK TO s');
+      // Título cancelado solta o código.
+      await client.query('SELECT app.cancel_expense($1, $2)', [used.expense_id, 'Lançada em duplicidade']);
+      expect(await edit(client, title.id, { barcode: code.line })).toMatchObject({ barcode: code.line });
+      await setUser(client, clerk);
+      await expectCode(client, () => edit(client, title.id, { barcode: null }), 'FA002');
+    });
+  });
+
+  it('a despesa mostra o código de cada parcela', async () => {
+    const code = boleto({ amount: 100, free: freeField() });
+    await asUser(a.admin.id, async (client) => {
+      const id = await create(client, { amount: 200, installments: [{ dueDate: dayOffset(5), amount: 100, barcode: code.barcode }, { dueDate: dayOffset(5), amount: 100 }] });
+      const { rows } = (await client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify({ month: dayOffset(5).slice(0, 7) })])).rows[0].x;
+      expect(rows.find((r) => r.id === id).titles.map((t) => t.barcode)).toEqual([code.line, null]);
+    });
+  });
+});

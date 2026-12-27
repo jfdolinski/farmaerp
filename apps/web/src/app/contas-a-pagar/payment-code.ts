@@ -53,6 +53,18 @@ export function codeText(code: PaymentCode): string {
   return `${origin}${found.length > 0 ? `: ${found.join(", ")}` : ""}.${missing.length > 0 ? ` O código não traz ${missing.join(" nem ")}: preencha à mão.` : ""}`;
 }
 
+/** Aviso do código que não bate com o título: o valor vale se for o do documento ou o valor a pagar. */
+export function mismatchText(code: Pick<PaymentCode, "amount" | "due_date">, title: { amount: number | null; amountDue: number | null; dueDate: string }): string | null {
+  const parts = [
+    code.amount !== null && code.amount !== title.amount && code.amount !== title.amountDue && `de ${money(code.amount)}`,
+    code.due_date !== null && title.dueDate !== "" && code.due_date !== title.dueDate && `para ${day(code.due_date)}`,
+  ].filter(Boolean);
+  return parts.length === 0 ? null : `O boleto é ${parts.join(" ")}.`;
+}
+
+/** Linha digitável encurtada para caber na tabela: o começo e o fim. */
+export const shortLine = (line: string) => `${line.slice(0, 11)}…${line.slice(-6)}`;
+
 /** Aviso do boleto que já está em outro título; null quando não está. */
 export function usedText(code: PaymentCode): string | null {
   if (code.used_by === null) return null;

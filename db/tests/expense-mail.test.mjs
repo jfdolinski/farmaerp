@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asOwner, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot } from './helpers.mjs';
+import { boleto } from './payment-codes.mjs';
 
 // Despesas: faturas que chegam por e-mail. O remetente na programação, a fatura aplicada à despesa
 // (sem baixa muda; com baixa só avisa), a fatura sem despesa vinculada à mão e os anexos.
@@ -167,6 +168,29 @@ describe('fatura que chega', () => {
       expect(await receive(client, account, { source: 'boleto', amount: 481, dueDate: '2031-01-01' })).toMatchObject({ outcome: 'unlinked' });
       await asPerson(client, a.admin);
       expect(await titles(client, expense.id)).toMatchObject([{ amount: '480.10', due: day(10) }]);
+    });
+  });
+
+  it('o código do boleto vai para o título; o que não confere ou já está em outro título fica de fora', async () => {
+    await asOwner(async (client) => {
+      const { account, expense } = await scene(client);
+      const code = boleto({ amount: 520, due: day(12), free: String(Date.now()) });
+      const { id } = await receive(client, account, { source: 'boleto', amount: 520, dueDate: day(12), barcode: code.line.replace(/\D/g, '') });
+      expect((await mail(client, id)).barcode).toBe(code.barcode);
+      expect(await titles(client, expense.id)).toMatchObject([{ amount: '520.00', barcode: code.barcode }]);
+      // Fatura corrigida, com um código que não confere: o do valor antigo sai e a fatura vale.
+      const wrong = await receive(client, account, { source: 'boleto', amount: 530, dueDate: day(12), barcode: '1'.repeat(47) });
+      expect(wrong.outcome).toBe('updated');
+      expect((await mail(client, wrong.id)).barcode).toBeNull();
+      expect(await titles(client, expense.id)).toMatchObject([{ amount: '530.00', barcode: null }]);
+      // O boleto já lançado à mão em outro título não entra de novo.
+      const taken = boleto({ amount: 540, due: day(12), free: String(Date.now() + 1) });
+      await asPerson(client, a.admin);
+      await client.query('SELECT app.create_expense($1::jsonb)', [JSON.stringify({
+        branch: a.branch1.id, type: types[0].id, supplier: supplier.id, amount: 540, installments: [{ dueDate: day(12), amount: 540, barcode: taken.barcode }] })]);
+      await asMail(client);
+      expect(await receive(client, account, { source: 'boleto', amount: 540, dueDate: day(12), barcode: taken.barcode })).toMatchObject({ outcome: 'updated', expense_id: expense.id });
+      expect(await titles(client, expense.id)).toMatchObject([{ amount: '540.00', barcode: null }]);
     });
   });
 

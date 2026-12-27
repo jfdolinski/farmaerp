@@ -108,3 +108,20 @@ button.cell:focus-visible {
 .parts.nowrap {
   white-space: nowrap;
 }
+
+.cellInput[data-kind="code"] {
+  width: 24em;
+}
+
+/* Código de barras encurtado, com o botão de copiar ao lado. */
+.code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.code > button:last-child:not(.cell) {
+  padding: 2px 8px;
+  font-size: 0.85rem;
+}

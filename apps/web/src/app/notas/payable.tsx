@@ -1,6 +1,9 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { CopyCode } from "../contas-a-pagar/copy-code";
+import { mismatchText, type PaymentCode, shortLine } from "../contas-a-pagar/payment-code";
+import { PaymentCodeField } from "../contas-a-pagar/payment-code-field";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { dateText, dayText, moneyText } from "./format";
@@ -20,6 +23,8 @@ interface Title {
   /** Combinado com o fornecedor no dia do lançamento (nos confirmados). */
   agreed_due_date?: string | null;
   agreed_bank_fee?: number | null;
+  /** Linha digitável do boleto (nos confirmados). */
+  barcode?: string | null;
 }
 
 export interface Payable {
@@ -85,7 +90,7 @@ const amountInput = (value: number) => value.toFixed(2).replace(".", ",");
 /** Desconto, acréscimo ou taxa digitado: vazio vale 0; null se inválido. */
 const optionalAmount = (raw: string) => (raw.trim() === "" ? 0 : parseAmount(raw));
 
-type RowField = "number" | "due" | "amount" | "discount" | "surcharge" | "fee";
+type RowField = "number" | "due" | "amount" | "discount" | "surcharge" | "fee" | "code";
 interface Row {
   key: number;
   number: string;
@@ -94,6 +99,9 @@ interface Row {
   discount: string;
   surcharge: string;
   fee: string;
+  /** Código de barras do boleto, opcional, e o que ele traz depois de lido. */
+  code: string;
+  read: PaymentCode | null;
 }
 /** Valor a pagar do título digitado (valor − desconto + acréscimo + taxa); null se algo é inválido. */
 function dueOf(row: Row): number | null {
@@ -121,7 +129,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
   const [rows, setRows] = useState<Row[]>(() =>
     payable.suggestion.map((title, index) => ({
       key: index, number: title.number ?? "", due: title.due_date, amount: amountInput(title.amount), discount: "", surcharge: "",
-      fee: title.bank_fee ? amountInput(title.bank_fee) : "",
+      fee: title.bank_fee ? amountInput(title.bank_fee) : "", code: "", read: null,
     })),
   );
   const [nextKey, setNextKey] = useState(rows.length);
@@ -142,7 +150,10 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
   const outside = checked !== null && (checked.count !== null || checked.titles.some((title) => title.due !== null || title.fee !== null));
   const shares = useMemo(() => apportion(items, difference), [items, difference]);
   const update = (key: number, field: RowField, value: string) =>
-    setRows(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, [field]: value, ...(field === "code" ? { read: null } : {}) } : row)));
+  /** O que o código traz só confere com o título: o valor e o vencimento da nota não mudam sozinhos. */
+  const read = (key: number, code: PaymentCode) => setRows((current) => current.map((row) => (row.key === key ? { ...row, read: code } : row)));
+  const wrongCode = (row: Row) => row.read && mismatchText(row.read, { amount: parseAmount(row.amount), amountDue: dueOf(row), dueDate: row.due });
 
   return (
     <form action={action} className={styles.stack}>
@@ -195,6 +206,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
               <th>Acréscimo</th>
               <th>Taxa de boleto</th>
               <th>A pagar</th>
+              <th>Código de barras</th>
               <th />
             </tr>
           </thead>
@@ -240,6 +252,17 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
                 ))}
                 <td>{dueOf(row) === null ? "—" : moneyText(dueOf(row) ?? 0)}</td>
                 <td>
+                  <input type="hidden" name={`code-${row.key}`} value={row.code} />
+                  <PaymentCodeField
+                    compact
+                    label={`Código de barras do título ${index + 1}`}
+                    value={row.code}
+                    onChange={(code) => update(row.key, "code", code)}
+                    onRead={(code) => read(row.key, code)}
+                  />
+                  {wrongCode(row) && <small className={styles.warning}>{wrongCode(row)}</small>}
+                </td>
+                <td>
                   {(rows.length > 1 || recovered.length > 0) && (
                     <button type="button" onClick={() => setRows(rows.filter((other) => other.key !== row.key))}>
                       Tirar
@@ -255,7 +278,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
               <th>{moneyText(total)}</th>
               <th colSpan={3} />
               <th>{moneyText(totalDue)}</th>
-              <th />
+              <th colSpan={2} />
             </tr>
           </tfoot>
         </table>
@@ -264,7 +287,7 @@ function PayableForm({ invoiceId, payable, items }: { invoiceId: string; payable
         <button
           type="button"
           onClick={() => {
-            setRows([...rows, { key: nextKey, number: "", due: rows.at(-1)?.due ?? "", amount: "", discount: "", surcharge: "", fee: "" }]);
+            setRows([...rows, { key: nextKey, number: "", due: rows.at(-1)?.due ?? "", amount: "", discount: "", surcharge: "", fee: "", code: "", read: null }]);
             setNextKey(nextKey + 1);
           }}
         >
@@ -421,6 +444,7 @@ export function PayableSection({
                   <th>Vencimento</th>
                   <th>Valor</th>
                   <th>A pagar</th>
+                  <th>Código de barras</th>
                   <th>Situação</th>
                 </tr>
               </thead>
@@ -440,6 +464,15 @@ export function PayableSection({
                         <small className={styles.warning}>
                           taxa de {moneyText(title.bank_fee ?? 0)}, combinado {moneyText(title.agreed_bank_fee)}
                         </small>
+                      )}
+                    </td>
+                    <td>
+                      {title.barcode ? (
+                        <>
+                          <span title={title.barcode}>{shortLine(title.barcode)}</span> <CopyCode line={title.barcode} title={`título ${title.line}`} />
+                        </>
+                      ) : (
+                        "—"
                       )}
                     </td>
                     <td>

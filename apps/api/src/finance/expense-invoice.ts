@@ -23,6 +23,8 @@ export interface ReadInvoice {
   dueDate: string | null;
   number: string | null;
   taxes: InvoiceTax[];
+  /** Os números da linha digitável, quando ela foi lida; o banco confere os dígitos. */
+  barcode?: string;
 }
 
 type Node = Record<string, unknown>;
@@ -236,7 +238,10 @@ function boletoIn(content: string, reference: Date): ReadInvoice | null {
     if (!fields.every((field) => mod10(field.slice(0, -1)) === Number(field.at(-1)))) continue;
     const cents = Number(tail.slice(4));
     if (cents === 0) continue;
-    return { source: 'boleto', amount: (cents / 100).toFixed(2), dueDate: boletoDueDate(Number(tail.slice(0, 4)), reference), number: null, taxes: [] };
+    return {
+      source: 'boleto', amount: (cents / 100).toFixed(2), dueDate: boletoDueDate(Number(tail.slice(0, 4)), reference), number: null, taxes: [],
+      barcode: match.slice(1).join(''),
+    };
   }
   return null;
 }
@@ -251,7 +256,7 @@ function utilityIn(content: string): ReadInvoice | null {
     if (code[2] !== '6' && code[2] !== '8') continue;
     const cents = Number(code.slice(4, 15));
     if (cents === 0) continue;
-    return { source: 'utility', amount: (cents / 100).toFixed(2), dueDate: null, number: null, taxes: [] };
+    return { source: 'utility', amount: (cents / 100).toFixed(2), dueDate: null, number: null, taxes: [], barcode: match.slice(1).join('') };
   }
   return null;
 }

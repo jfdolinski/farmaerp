@@ -120,7 +120,11 @@ function boletoLine(cents: number, dueDate: string): string {
   };
   const fields = ['237933812', '6000782713', '9500006330'].map((field) => field + digit(field));
   const factor = 1000 + Math.round((Date.parse(`${dueDate}T00:00:00Z`) - Date.UTC(2025, 1, 22)) / 86_400_000);
-  return `${fields[0].slice(0, 5)}.${fields[0].slice(5)} ${fields[1].slice(0, 5)}.${fields[1].slice(5)} ${fields[2].slice(0, 5)}.${fields[2].slice(5)} 9 ${factor}${String(cents).padStart(10, '0')}`;
+  const tail = `${factor}${String(cents).padStart(10, '0')}`;
+  // Dígito geral: módulo 11 dos 43 números do código de barras.
+  const rest = Array.from(`2379${tail}3381260007827139500006330`).reverse().reduce((total, value, index) => total + Number(value) * (2 + (index % 8)), 0) % 11;
+  const general = rest < 2 || rest === 10 ? 1 : 11 - rest;
+  return `${fields[0].slice(0, 5)}.${fields[0].slice(5)} ${fields[1].slice(0, 5)}.${fields[1].slice(5)} ${fields[2].slice(0, 5)}.${fields[2].slice(5)} ${general} ${tail}`;
 }
 
 /** Um .zip simples (sem compressão) com os arquivos dados. */
@@ -367,6 +371,8 @@ describe('leitura da caixa de e-mail da filial', () => {
     // A fatura acertou a despesa sozinha: valor do boleto, impostos e número da nota, anexos guardados.
     let now = await expenseOf();
     expect(now).toMatchObject({ amount: 612.35, amount_pending: false, next_due: dueDate });
+    // Com o código do boleto, para copiar na hora de pagar.
+    expect(now.titles).toMatchObject([{ barcode: boletoLine(61235, dueDate) }]);
     expect(now.taxes).toMatchObject([{ kind: 'icms', amount: 110.22, base: 612.35, source: 'xml' }, { kind: 'pis', amount: 6.1, source: 'xml' }]);
     const applied = (now.mails as Json[]).find((m) => m.outcome === 'updated')!;
     expect(applied).toMatchObject({ read_source: 'boleto', amount: 612.35, due_date: dueDate, document_number: '778', previous_amount: 500, resolved: true });
