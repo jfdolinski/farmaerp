@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
+import '../core/server_clock.dart';
 import '../scan/scan_dialog.dart';
 import '../ui/caps.dart';
 import '../ui/keys_hint.dart';
@@ -160,7 +161,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
     final detail = (result.data as Map).cast<String, dynamic>();
     setState(() => _detail = detail);
     if (_mine(detail) && !_works.containsKey(id)) {
-      setState(() => _works[id] = SeparationWork.fromDetail(detail, clock: DateTime.now));
+      setState(() => _works[id] = SeparationWork.fromDetail(detail, clock: pdvNow));
     }
     if (_mine(detail)) _scanFocus.requestFocus();
   }

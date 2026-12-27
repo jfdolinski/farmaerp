@@ -13,6 +13,8 @@ import 'core/app_environment.dart';
 import 'core/device_label.dart';
 import 'core/full_screen.dart';
 import 'core/quiet_keyboard.dart';
+import 'core/server_clock.dart';
+import 'core/server_clock_watch.dart';
 import 'ui/keyboard_button.dart';
 import 'ui/pdv_scroll_behavior.dart';
 import 'core/error_display.dart';
@@ -81,6 +83,9 @@ Future<void> main() async {
     FullScreen().start();
   }
 
+  // A hora das vendas é a do servidor; o cronômetro do Android e do Linux para com o aparelho dormindo.
+  final clock = pdvClock = ServerClock(pausesAsleep: !Platform.isWindows);
+
   final dataDirectory = await getApplicationSupportDirectory();
   final logger = _createLogger(dataDirectory);
   FlutterError.onError = (details) {
@@ -126,7 +131,11 @@ Future<void> main() async {
     return;
   }
 
-  final api = HttpTerminalApi(baseUrl: _apiUrl, logger: logger);
+  final api = HttpTerminalApi(
+    baseUrl: _apiUrl,
+    logger: logger,
+    onServerTime: (server, roundTrip) => clock.check(server, roundTrip: roundTrip),
+  );
   final store = await createSecretStore(
     dataDirectory: dataDirectory,
     logger: logger,
@@ -195,7 +204,9 @@ Future<void> main() async {
   }
 
   // Avisos e erros sobem para a central pela outbox.
-  logger.onEntry = (entry) => database.enqueueLog(entry, now: DateTime.now());
+  logger.onEntry = (entry) => database.enqueueLog(entry, now: pdvNow());
+
+  watchServerClock(clock, database, logger);
 
   // Imagem da tela de entrada: guardada no caixa para aparecer mesmo sem internet.
   final loginImage = LoginImageStore(
@@ -267,6 +278,7 @@ Future<void> main() async {
       unawaited(loginImage.refresh());
       // Ao abrir, a primeira verificação de versão roda aqui, com o terminal já pronto.
       unawaited(updates.tickIfDue());
+      // Só um intervalo: pelo relógio do aparelho, que não muda no acerto da hora.
       final now = DateTime.now();
       if (postalSyncedAt == null || now.difference(postalSyncedAt!) > const Duration(minutes: 30)) {
         postalSyncedAt = now;

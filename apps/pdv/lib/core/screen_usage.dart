@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../local/local_database.dart';
 import '../pos/pos_controller.dart';
 import 'local_logger.dart';
+import 'server_clock.dart';
 
 /// Uso do sistema (Plataforma): conta as telas e janelas abertas neste terminal, com ou sem internet.
 ///
@@ -13,7 +14,7 @@ import 'local_logger.dart';
 /// cliente, o produto, o valor ou o que foi pesquisado. A contagem espera no banco local e sobe
 /// resumida pela outbox. Falha aqui nunca chega ao operador.
 class ScreenUsage extends NavigatorObserver {
-  ScreenUsage({required this.database, required this.pos, this.logger, DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
+  ScreenUsage({required this.database, required this.pos, this.logger, DateTime Function()? clock}) : _clock = clock ?? pdvNow {
     pos.addListener(_onPos);
     _onPos();
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
+import '../core/server_clock.dart';
 import '../ui/caps.dart';
 import '../ui/date_field.dart';
 import '../ui/keys_hint.dart';
@@ -142,7 +143,7 @@ class _SaleSearchDialogState extends State<SaleSearchDialog> {
   @override
   void initState() {
     super.initState();
-    final now = (widget.now ?? DateTime.now)();
+    final now = (widget.now ?? pdvNow)();
     _fromDate.text = brDate(now);
     _fromTime.text = '00:00';
     _toDate.text = brDate(now);

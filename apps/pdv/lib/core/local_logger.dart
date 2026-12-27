@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'server_clock.dart';
+
 /// Níveis de log, na mesma nomenclatura da API.
 enum LogLevel { debug, info, warn, error }
 
@@ -54,7 +56,7 @@ class LocalLogger {
     this.service = 'pdv',
     this.version = 'dev',
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final Directory directory;
   final Duration retention;

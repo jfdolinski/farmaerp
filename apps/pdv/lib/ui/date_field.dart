@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
+import '../core/server_clock.dart';
 import 'caps.dart';
 
 /// Data digitada no formato dd/mm/aaaa, conferindo se o dia existe. Vazio ou incompleto: nula.
@@ -105,7 +106,7 @@ class _DateFieldState extends State<DateField> {
   }
 
   Future<void> _pick() async {
-    final today = DateTime.now();
+    final today = pdvNow();
     final first = widget.firstDate ?? DateTime(1900);
     final last = widget.lastDate ?? DateTime(today.year + 20, 12, 31);
     var initial = parseBrDate(widget.controller.text) ?? today;

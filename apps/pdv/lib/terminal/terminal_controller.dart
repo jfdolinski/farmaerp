@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/error_display.dart';
 import '../core/local_logger.dart';
 import '../core/secret_store.dart';
+import '../core/server_clock.dart';
 import '../sync/sync_service.dart';
 import 'terminal_api.dart';
 import 'terminal_identity.dart';
@@ -50,7 +51,7 @@ class TerminalController extends ChangeNotifier {
     this.pollInterval = const Duration(seconds: 3),
     this.heartbeatInterval = const Duration(seconds: 60),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final TerminalApi api;
   final SecretStore store;

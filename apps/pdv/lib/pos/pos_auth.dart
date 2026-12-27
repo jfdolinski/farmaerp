@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import 'pin.dart';
 
@@ -51,7 +52,7 @@ class PosAuth {
     this.logger,
     DateTime Function()? clock,
     this.available = const {AuthMethod.pin},
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final LocalDatabase database;
   final LocalLogger? logger;
@@ -108,7 +109,7 @@ class PosAuth {
     if (pin.isEmpty && ticket != null && ticket.userId == user.id && acceptsFace) {
       _faceTicket = null;
       final now = _clock();
-      if (now.difference(ticket.at) <= faceTicketValidity) {
+      if (now.difference(ticket.at).abs() <= faceTicketValidity) {
         if (permission != null && !user.can(permission)) throw const PosException('FA969');
         _record(user, 'success', purpose, AuthMethod.face.code, now: now);
         return user;
@@ -122,6 +123,10 @@ class PosAuth {
     final now = _clock();
     final attempts = database.pinAttempts(user.id);
     if (attempts.lockedUntil != null && attempts.lockedUntil!.isAfter(now)) {
+      // Bloqueado com o relógio do aparelho adiantado, antes de a hora ser acertada: vale só o prazo normal.
+      if (attempts.lockedUntil!.isAfter(now.add(pinLockDuration))) {
+        database.recordPinAttempt(user.id, failures: 0, lockedUntil: now.add(pinLockDuration));
+      }
       throw const PosException('FA967');
     }
     if (!await verifyPin(pin, user.pinHash!)) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
+import '../core/server_clock.dart';
 import '../customers/address_editor.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_theme.dart';
@@ -104,7 +105,7 @@ class _DeliveriesDialogState extends State<_DeliveriesDialog> {
         _done = 'Venda ${item['sale_code']} baixada. Troco de volta: ${formatCents(_cents(item['change_out']))}.';
         _editing = null;
         // Mostra já como finalizada; a central confirma na próxima consulta.
-        item['settled_at'] = DateTime.now().toIso8601String();
+        item['settled_at'] = pdvNow().toIso8601String();
         item['receipts'] = [for (final r in receipts) {'method': r.method.code, 'amount': r.cents / 100}];
       } else {
         final display = ErrorDisplay.fromCode(code);

@@ -1,4 +1,5 @@
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import 'nfce_emitter.dart';
 import 'nfce_retransmitter.dart';
@@ -14,7 +15,7 @@ class NfceResendProcessor {
     required this.retransmitter,
     this.logger,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final LocalDatabase database;
   final NfceEmitter emitter;

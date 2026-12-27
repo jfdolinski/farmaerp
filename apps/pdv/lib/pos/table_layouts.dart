@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import '../ui/table_layout.dart';
 import 'pos_controller.dart';
@@ -16,7 +17,7 @@ class PosTableLayouts extends TableLayoutStore {
     required this.person,
     required this.database,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+  }) : _clock = clock ?? pdvNow {
     changes.addListener(_personChanged);
     _last = person();
   }

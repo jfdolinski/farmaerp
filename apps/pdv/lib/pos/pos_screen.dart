@@ -7,6 +7,7 @@ import '../core/error_display.dart';
 import '../local/local_database.dart' show LocalPaymentForm, LocalUser;
 import '../face/face_service.dart';
 import '../face/face_widgets.dart';
+import '../core/server_clock.dart';
 import '../ui/caps.dart';
 import '../ui/cart_watermark.dart';
 import '../ui/glow_border.dart';
@@ -38,6 +39,7 @@ import 'pix.dart';
 import 'pos_controller.dart';
 import 'pos_menu.dart';
 import 'update_dialog.dart';
+import 'clock_alert.dart';
 import 'controlled_dialog.dart';
 import 'controlled_mark.dart';
 import 'display_settings.dart';
@@ -68,6 +70,7 @@ class PosScreen extends StatelessWidget {
     this.appVersion,
     this.face,
     this.loginImage,
+    this.clock,
   });
 
   final PosController controller;
@@ -84,6 +87,9 @@ class PosScreen extends StatelessWidget {
 
   /// Imagem da tela de entrada guardada no caixa. Sem ela, fica a cor do terminal.
   final LoginImageStore? loginImage;
+
+  /// Hora do servidor: com ele, avisa quando o relógio do aparelho está errado.
+  final ServerClock? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -130,6 +136,8 @@ class PosScreen extends StatelessWidget {
           ),
           body: Column(
             children: [
+              // Relógio do aparelho errado: também na tela de entrada.
+              if (clock case final clock?) ClockAlert(clock: clock),
               // Comprovante parado na impressora: em todas as telas do caixa, até na de entrada.
               if (controller.printAlert case final alert?) _PrintAlert(controller: controller, alert: alert),
               Expanded(

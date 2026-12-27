@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
 import '../core/document.dart';
 import '../core/error_display.dart';
+import '../core/server_clock.dart';
 import '../pos/pos_controller.dart';
 import '../pos/pos_dialogs.dart' show showRegistrationRelease;
 import '../ui/caps.dart';
@@ -116,7 +117,7 @@ class _EditDialogState extends State<_EditDialog> {
     if (match == null) return null;
     final day = int.parse(match[1]!), month = int.parse(match[2]!), year = int.parse(match[3]!);
     final value = DateTime(year, month, day);
-    return value.day == day && value.month == month && year >= 1900 && !value.isAfter(DateTime.now()) ? value : null;
+    return value.day == day && value.month == month && year >= 1900 && !value.isAfter(pdvNow()) ? value : null;
   }
 
   static bool _validEmail(String value) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
@@ -235,7 +236,7 @@ class _EditDialogState extends State<_EditDialog> {
                     controller: _birth,
                     label: 'Nascimento (opcional)',
                     errorText: _tried ? _errors['birth'] : null,
-                    lastDate: DateTime.now(),
+                    lastDate: pdvNow(),
                     onChanged: (_) => _tried ? setState(() {}) : null,
                   ),
                 ],

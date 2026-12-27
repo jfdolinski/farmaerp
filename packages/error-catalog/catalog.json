@@ -8495,5 +8495,21 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA441": {
+    "message": "O relógio deste aparelho está errado.",
+    "action": "O PDV está usando a hora do servidor nas vendas e nas notas. Acerte a data e a hora do aparelho quando puder.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA442": {
+    "message": "O relógio deste aparelho parece atrasado.",
+    "action": "A hora está antes da última venda ou da última conferência com o servidor. Acerte a data e a hora do aparelho antes de vender sem internet.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

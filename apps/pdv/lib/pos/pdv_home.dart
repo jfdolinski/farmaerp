@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/secret_store.dart';
+import '../core/server_clock.dart';
 import '../face/face_service.dart';
 import '../local/local_database.dart';
 import '../terminal/terminal_controller.dart';
@@ -107,6 +108,7 @@ class PdvHome extends StatelessWidget {
           appVersion: appVersion,
           face: face,
           loginImage: loginImage,
+          clock: pdvClock,
           onDisplaySettings: display == null ? null : () => showDisplaySettings(context, display!),
           onCustomerDisplay: customerDisplay == null ? null : () => showCustomerDisplaySettings(context, pos, customerDisplay!),
           onPrinterSettings: () async {
