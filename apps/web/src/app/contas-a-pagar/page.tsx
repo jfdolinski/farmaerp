@@ -122,7 +122,14 @@ async function PayablesData({ searchParams, user }: { searchParams: SearchParams
     <>
       <div className={styles.header}>
         <h1>Contas a pagar</h1>
-        {can(user, "payables.import") && <Link href="/contas-a-pagar/importar">Importar de outro sistema</Link>}
+        <div className={styles.inline}>
+          {can(user, "expenses.manage") && (
+            <Link href="/contas-a-pagar/novo" className={styles.linkButton}>
+              Novo título
+            </Link>
+          )}
+          {can(user, "payables.import") && <Link href="/contas-a-pagar/importar">Importar de outro sistema</Link>}
+        </div>
       </div>
       <p className={styles.hint}>
         Títulos das notas de entrada lançadas e das despesas. Clique numa célula para alterar vencimento, número e valor; desconto,

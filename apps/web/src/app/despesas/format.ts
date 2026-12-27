@@ -217,14 +217,45 @@ export function addMonths(day: string, months: number): string {
   return `${String(targetYear).padStart(4, "0")}-${String(targetMonth + 1).padStart(2, "0")}-${String(Math.min(dayOfMonth, last)).padStart(2, "0")}`;
 }
 
-/** Divide o total em parcelas mensais iguais; a última fica com a sobra dos centavos. */
-export function splitInstallments(totalCents: number, count: number, firstDue: string): { dueDate: string; cents: number }[] {
-  const size = Math.max(1, Math.min(120, Math.floor(count) || 1));
-  const each = Math.floor(totalCents / size);
+/** Soma dias a uma data (aaaa-mm-dd). */
+export function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export interface InstallmentPlan {
+  /** repeat: o valor em cada parcela (o do boleto); split: o valor total, dividido. */
+  mode: "repeat" | "split";
+  cents: number;
+  /** O boleto em mãos é a parcela [from] de [total]; as anteriores já passaram e não entram. */
+  from: number;
+  total: number;
+  /** Vencimento da parcela [from]. */
+  firstDue: string;
+  /** De quantos em quantos dias; null vale todo mês no mesmo dia. */
+  everyDays: number | null;
+}
+
+export const MAX_INSTALLMENTS = 120;
+
+/** Parcelas a lançar, da parcela em mãos até a última (no máximo 120). Na divisão, a última fica com a sobra. */
+export function planInstallments(plan: InstallmentPlan): { position: number; dueDate: string; cents: number }[] {
+  const size = Math.max(1, Math.min(MAX_INSTALLMENTS, plan.total - plan.from + 1));
+  const each = plan.mode === "split" ? Math.floor(plan.cents / size) : plan.cents;
   return Array.from({ length: size }, (_, i) => ({
-    dueDate: addMonths(firstDue, i),
-    cents: i === size - 1 ? totalCents - each * (size - 1) : each,
+    position: plan.from + i,
+    dueDate: plan.everyDays === null ? addMonths(plan.firstDue, i) : addDays(plan.firstDue, i * plan.everyDays),
+    cents: plan.mode === "split" && i === size - 1 ? plan.cents - each * (size - 1) : each,
   }));
+}
+
+/** Número do título de uma parcela: "NF 10 3/12"; sem parcelar, o próprio documento. */
+export function installmentNumber(document: string, position: number, total: number): string {
+  const base = document.trim();
+  if (total <= 1) return base;
+  const suffix = `${position}/${total}`;
+  return base === "" ? suffix : `${base.slice(0, 59 - suffix.length)} ${suffix}`;
 }
 
 /** Percentual digitado ("33,33") em centésimos de ponto; inválido vale null. */

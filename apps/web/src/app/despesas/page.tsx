@@ -8,7 +8,7 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { type ExpenseList, type ExpenseMailList, type ExpenseOptions, monthText, shiftMonth } from "./format";
 import { ExpenseTable } from "./list";
-import { ExpenseForm } from "./ui";
+import { ExpenseForm } from "./expense-form";
 
 export const metadata: Metadata = { title: "Despesas · Suri" };
 

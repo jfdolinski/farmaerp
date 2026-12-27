@@ -29,6 +29,8 @@ function listOf(raw: FormDataEntryValue | null): unknown[] {
 /** Lança a despesa com as parcelas, o rateio e, se marcada, já paga. */
 export async function createExpense(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
   const text = (name: string) => String(form.get(name) ?? "").trim();
+  const installments = listOf(form.get("installments"));
+  const payable = form.get("payable") === "true";
   const result = await apiFetch<{ id: string }>("/admin/expenses", {
     method: "POST",
     body: {
@@ -39,15 +41,16 @@ export async function createExpense(_previous: ExpenseState, form: FormData): Pr
       document: text("document") || null,
       competence: text("competence") || null,
       amount: text("amount"),
-      installments: listOf(form.get("installments")),
+      installments,
       allocations: form.get("shared") === "on" ? listOf(form.get("allocations")) : [],
       paid: form.get("paid") === "on" ? { paidOn: text("paidOn"), method: text("method") } : null,
       taxes: listOf(form.get("taxes")),
     },
   });
-  if (!result.ok) return failure(result.error, "/despesas");
+  if (!result.ok) return failure(result.error, payable ? "/contas-a-pagar/novo" : "/despesas");
   refresh();
-  return { done: "Despesa lançada." };
+  if (!payable) return { done: "Despesa lançada." };
+  return { done: installments.length === 1 ? "Título lançado no contas a pagar." : `${installments.length} títulos lançados no contas a pagar.` };
 }
 
 export async function cancelExpense(_previous: ExpenseState, form: FormData): Promise<ExpenseState> {
