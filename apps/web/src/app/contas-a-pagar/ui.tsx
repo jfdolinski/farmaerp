@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { ErrorNotice } from "../error-notice";
+import { shortLine } from "./payment-code";
 import styles from "../terminais/page.module.css";
 import { type PayableState, payTitle, reversePayment } from "./actions";
 import { adjustmentsText, brl, dateText, METHOD_LABELS, PayablePayment, PayableRow } from "./format";
@@ -143,6 +144,8 @@ export function EditList({ row }: { row: PayableRow }) {
         const changes = [
           item.previous_due_date !== item.due_date && `vencimento ${dateText(item.previous_due_date)} → ${dateText(item.due_date)}`,
           item.previous_number !== item.number && `número ${item.previous_number ?? "sem número"} → ${item.number ?? "sem número"}`,
+          (item.previous_barcode ?? null) !== (item.barcode ?? null) &&
+            `código de barras ${item.previous_barcode ? shortLine(item.previous_barcode) : "sem código"} → ${item.barcode ? shortLine(item.barcode) : "sem código"}`,
           item.previous_amount !== item.amount && `valor ${brl(item.previous_amount)} → ${brl(item.amount)}`,
         ].filter(Boolean);
         return (

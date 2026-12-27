@@ -13,7 +13,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { verifyPassword } from '../auth/password.js';
 import { SessionGuard } from '../auth/session.guard.js';
-import { asBody, Body, optionalText, requireText, requireUuid } from '../common/parse.js';
+import { asBody, paymentCode, Body, optionalText, requireText, requireUuid } from '../common/parse.js';
 import { appEnvironment } from '../config/environment.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
@@ -420,6 +420,8 @@ export class PurchaseInvoicesController {
             ([, value]) => value !== undefined && value !== null && value !== '' && value !== 0,
           ),
         );
+        const barcode = paymentCode(title.barcode);
+        if (barcode !== null) adjustments.barcode = barcode;
         return { number: title.number ?? null, due_date: title.dueDate ?? null, amount: title.amount ?? null, ...adjustments };
       });
     }

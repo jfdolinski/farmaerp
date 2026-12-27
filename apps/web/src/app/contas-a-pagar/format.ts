@@ -33,6 +33,9 @@ export interface PayableRow {
   supplier_name: string;
   line: number;
   number: string | null;
+  /** Linha digitável do boleto e o que o código traz (valor e vencimento). */
+  barcode?: string | null;
+  barcode_data?: { amount: number | null; due_date: string | null } | null;
   due_date: string;
   /** Valor do documento (a parcela da nota ou da despesa). */
   amount: number;
@@ -112,6 +115,9 @@ export interface PayableEdit {
   number: string | null;
   previous_amount: number;
   amount: number;
+  /** Linha digitável antes e depois. */
+  previous_barcode?: string | null;
+  barcode?: string | null;
 }
 
 /** Quantos títulos e quanto de saldo. */

@@ -15,12 +15,15 @@ import {
   mergeTitles,
   type PayableState,
   payTitles,
+  readPaymentCode,
   splitTitle,
   type TitlePatch,
   unmergeTitle,
 } from "./actions";
 import { amountText } from "./due-ranges";
 import { brl, dateText, METHOD_LABELS, type PayableRow, type PayableTotals, STATUS_LABELS, termsText } from "./format";
+import { CopyCode } from "./copy-code";
+import { mismatchText, shortLine, usedText } from "./payment-code";
 import own from "./sheet.module.css";
 import { AdjustmentList, EditList, PayForm, PaymentList } from "./ui";
 import { ReasonInput } from "../shell/reason-input";
@@ -58,7 +61,7 @@ function EditCell({
   label: string;
   shown: ReactNode;
   initial: string;
-  kind: "date" | "text" | "money";
+  kind: "date" | "text" | "money" | "code";
   always?: boolean;
   onSave: (value: string) => Promise<PayableState>;
 }) {
@@ -109,8 +112,8 @@ function EditCell({
         className={own.cellInput}
         data-kind={kind}
         type={kind === "date" ? "date" : "text"}
-        inputMode={kind === "money" ? "decimal" : undefined}
-        maxLength={kind === "text" ? 60 : undefined}
+        inputMode={kind === "money" ? "decimal" : kind === "code" ? "numeric" : undefined}
+        maxLength={kind === "text" ? 60 : kind === "code" ? 80 : undefined}
         aria-label={label}
         autoFocus={!always}
         placeholder={always ? "0,00" : undefined}
@@ -757,6 +760,43 @@ export function PayableSheet({
           ) : (
             (row.number ?? `parcela ${row.line}`)
           ),
+      },
+      {
+        id: "barcode",
+        label: "Código de barras",
+        text: (row) => row.barcode ?? "",
+        sort: (row) => row.barcode ?? "",
+        render: (row) => {
+          const wrong = row.barcode_data && row.status !== "paid" ? mismatchText(row.barcode_data, { amount: row.amount, amountDue: row.amount_due, dueDate: row.due_date }) : null;
+          return (
+            <>
+              <span className={own.code}>
+                {row.can_edit ? (
+                  <EditCell
+                    key={row.barcode ?? ""}
+                    label={`código de barras do ${titleName(row)}`}
+                    kind="code"
+                    initial={row.barcode ?? ""}
+                    shown={row.barcode ? <span title={row.barcode}>{shortLine(row.barcode)}</span> : <span className={styles.hint}>incluir</span>}
+                    onSave={async (value) => {
+                      const result = await editTitle(row.id, { barcode: value.trim() || null });
+                      if (result.error?.code !== "FA444") return result;
+                      // Repetido: diz em qual título o boleto já está.
+                      const read = await readPaymentCode(value);
+                      return { error: { ...result.error, message: (read.code && usedText(read.code)) ?? result.error.message } };
+                    }}
+                  />
+                ) : row.barcode ? (
+                  <span title={row.barcode}>{shortLine(row.barcode)}</span>
+                ) : (
+                  "—"
+                )}
+                {row.barcode && <CopyCode line={row.barcode} title={titleName(row)} />}
+              </span>
+              {wrong && <small className={styles.warning}>{wrong}</small>}
+            </>
+          );
+        },
       },
       {
         id: "amount",

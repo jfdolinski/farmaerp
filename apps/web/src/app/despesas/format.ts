@@ -4,6 +4,8 @@ export interface ExpenseTitle {
   id: string;
   line: number;
   number: string | null;
+  /** Linha digitável do boleto. */
+  barcode?: string | null;
   due_date: string;
   amount: number;
   /** Desconto, acréscimo e taxa de boleto: a pagar = valor − desconto + acréscimo + taxa. */

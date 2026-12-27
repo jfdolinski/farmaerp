@@ -30,7 +30,7 @@ describe('linha digitável', () => {
   it('boleto: valor e vencimento, com o fator novo e o antigo', () => {
     // 22/02/2025 é o fator 1000 da volta; 10/12/2026 fica 656 dias depois.
     expect(readPaymentLine(`Pague até o vencimento ${boleto('1656', 61235)} obrigado`, REFERENCE)).toEqual({
-      source: 'boleto', amount: '612.35', dueDate: '2026-12-10', number: null, taxes: [] });
+      source: 'boleto', amount: '612.35', dueDate: '2026-12-10', number: null, taxes: [], barcode: boleto('1656', 61235).replace(/\D/g, '') });
     // Fator 9999 = 21/02/2025 na contagem antiga.
     expect(readPaymentLine(boleto('9999', 100), new Date('2025-02-01T00:00:00Z'))?.dueDate).toBe('2025-02-21');
     expect(readPaymentLine(boleto('0000', 5000), REFERENCE)).toMatchObject({ amount: '50.00', dueDate: null });
@@ -45,7 +45,7 @@ describe('linha digitável', () => {
   });
 
   it('conta de consumo: só o valor, pelos dois módulos', () => {
-    expect(readPaymentLine(`Luz ${utility('6', 48010)}`, REFERENCE)).toEqual({ source: 'utility', amount: '480.10', dueDate: null, number: null, taxes: [] });
+    expect(readPaymentLine(`Luz ${utility('6', 48010)}`, REFERENCE)).toEqual({ source: 'utility', amount: '480.10', dueDate: null, number: null, taxes: [], barcode: utility('6', 48010).replace(/\D/g, '') });
     expect(readPaymentLine(utility('8', 9990, ' '), REFERENCE)).toMatchObject({ source: 'utility', amount: '99.90' });
     // Valor em quantidade de moeda (7) não é em reais.
     expect(readPaymentLine(utility('7', 48010), REFERENCE)).toBeNull();

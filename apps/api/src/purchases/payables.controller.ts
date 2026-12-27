@@ -186,7 +186,7 @@ export class PayablesController {
 
   /**
    * Edição na linha (permissão payables.edit): só o que vier muda. dueDate, number, amount, discount,
-   * surcharge, bankFee e reason (obrigatório para mudar o valor de título de nota).
+   * surcharge, bankFee, barcode (código de barras ou linha digitável; vazio tira) e reason (obrigatório para mudar o valor de título de nota).
    */
   @Patch(':id')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
@@ -209,6 +209,7 @@ export class PayablesController {
       if (!Number.isFinite(number)) throw new AppError('FA361');
       data[key] = number;
     }
+    if (body.barcode !== undefined) data.barcode = paymentCode(body.barcode);
     if (body.reason !== undefined && body.reason !== null) {
       if (typeof body.reason !== 'string' || body.reason.length > 300) throw new AppError('FA361');
       data.reason = body.reason;

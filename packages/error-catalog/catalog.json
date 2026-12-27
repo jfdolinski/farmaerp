@@ -8526,7 +8526,10 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": [
-      "purchase_payable_barcode_check"
+      "purchase_payable_barcode_check",
+      "purchase_payable_edit_previous_barcode_check",
+      "purchase_payable_edit_barcode_check",
+      "expense_mail_barcode_check"
     ]
   },
   "FA444": {

@@ -176,7 +176,7 @@ export class MailInboxService implements OnApplicationBootstrap, OnModuleDestroy
     const main = payment?.read?.source === 'boleto' ? payment : (note ?? payment);
     const invoice = main?.read
       ? { source: main.read.source, amount: main.read.amount, dueDate: main.read.dueDate ?? note?.read?.dueDate ?? null,
-          number: note?.read?.number ?? null, taxes: note?.read?.taxes ?? [] }
+          number: note?.read?.number ?? null, taxes: note?.read?.taxes ?? [], barcode: payment?.read?.barcode ?? null }
       : { source: 'none' };
     try {
       const result = await this.worker(async (client) => {

@@ -75,6 +75,7 @@ export async function reversePayment(_previous: PayableState, form: FormData): P
 export interface TitlePatch {
   dueDate?: string;
   number?: string | null;
+  barcode?: string | null;
   amount?: string;
   discount?: string;
   surcharge?: string;
