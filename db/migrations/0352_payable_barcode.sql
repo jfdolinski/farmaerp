@@ -92,7 +92,7 @@ BEGIN
   ELSE
     v_mod := app.payment_mod11_rest(pg_catalog.substr(v_code, 1, 4) || pg_catalog.substr(v_code, 6));
     IF pg_catalog.substr(v_code, 1, 3) = '000' OR pg_catalog.substr(v_code, 4, 1) <> '9'
-       OR pg_catalog.substr(v_code, 5, 1)::integer <> CASE WHEN v_mod IN (0, 1, 10) THEN 1 ELSE 11 - v_mod END THEN
+       OR pg_catalog.substr(v_code, 5, 1)::integer <> (CASE WHEN v_mod IN (0, 1, 10) THEN 1 ELSE 11 - v_mod END) THEN
       RETURN NULL;
     END IF;
   END IF;
