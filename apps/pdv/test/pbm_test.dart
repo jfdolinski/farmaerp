@@ -25,7 +25,7 @@ final synced = DateTime.utc(2026, 11, 28, 13);
 late String pin;
 
 PullItem user(String id, int code, String name, {List<String> extra = const []}) => PullItem(type: 'user', id: id, data: {
-  'code': code, 'name': name, 'is_admin': false, 'roles': const [], 'permissions': ['sales.sell', ...extra],
+  'code': code, 'name': name, 'is_admin': false, 'roles': const [], 'permissions': ['sales.sell', 'pdv.sale_item_remove', 'pdv.sale_item_reduce', ...extra],
   'limits': const {'sale_discount': 10}, 'pin_hash': pin,
 });
 

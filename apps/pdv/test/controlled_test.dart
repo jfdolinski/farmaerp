@@ -72,7 +72,7 @@ LocalDatabase seeded() {
         'last_sale_number': null,
         'fixed_seller_id': operatorId,
       }),
-      user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'pdv.prescriber_create']),
+      user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'pdv.sale_item_remove', 'pdv.sale_item_reduce', 'pdv.prescriber_create']),
       user(managerId, 5, 'Gerente Centro', const ['sales.sell', 'controlled.view']),
       user(pharmacistId, 7, 'Farmacêutica Ana', const ['sales.sell', 'controlled.dispense']),
       product(clonazepam, 4, 'Clonazepam 2 mg', 'B1', '7890000000055'),

@@ -10,11 +10,11 @@ import '../ui/date_field.dart';
 import 'controlled.dart';
 import 'controlled_mark.dart';
 import 'focus_kit.dart';
-import '../local/local_database.dart' show LocalProfessional;
+import '../local/local_database.dart' show LocalProfessional, LocalUser;
 import 'cart.dart';
 import 'money.dart';
 import 'pos_controller.dart';
-import 'pos_dialogs.dart' show showRegistrationRelease;
+import 'pos_dialogs.dart' show changeSaleItem, showRegistrationRelease;
 import 'reason_field.dart';
 
 /// Ao finalizar, um controlado da venda sem receita: preencher, voltar aos itens ou tirar da venda.
@@ -48,7 +48,13 @@ class ControlledPanel extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(key: const Key('controlled-back'), onPressed: controller.cancelControlled, child: const Text('Voltar aos itens')),
-                TextButton(key: const Key('controlled-cancel'), onPressed: controller.dropControlled, child: const Text('Não vender')),
+                TextButton(key: const Key('controlled-cancel'), onPressed: () => changeSaleItem(
+                  context,
+                  controller,
+                  pending.line,
+                  ItemChange.remove,
+                  apply: (releasedBy, _) => controller.dropControlled(releasedBy: releasedBy),
+                ), child: const Text('Não vender')),
                 FilledButton(
                   key: const Key('controlled-open'),
                   focusNode: focusNode,
@@ -300,18 +306,43 @@ class _ControlledDialogState extends State<_ControlledDialog> {
   Map<String, String> get _errors => prescriptionErrors(_form, widget.controller.now);
   bool get _incomplete => _errors.isNotEmpty;
 
+  /// Quem liberou vender menos do que estava na venda, e até que quantidade.
+  ({LocalUser user, int quantityMilli})? _reduced;
+
+  /// Receita com menos do que estava na venda conta como diminuir o item: sem a permissão, pede o
+  /// supervisor (uma vez para a mesma quantidade ou mais). Devolve false quando não liberaram.
+  Future<bool> _askReduction(int quantityMilli) async {
+    final line = widget.pending.line;
+    if (quantityMilli <= 0 || quantityMilli >= line.quantityMilli || !widget.controller.itemNeedsRelease(ItemChange.reduce, line)) return true;
+    if (_reduced case final reduced? when reduced.quantityMilli <= quantityMilli) return true;
+    await changeSaleItem(
+      context,
+      widget.controller,
+      line,
+      ItemChange.reduce,
+      quantityMilli: quantityMilli,
+      fixedQuantity: true,
+      apply: (releasedBy, quantity) {
+        if (releasedBy != null) _reduced = (user: releasedBy, quantityMilli: quantity);
+      },
+    );
+    return mounted && (_reduced?.quantityMilli ?? quantityMilli + 1) <= quantityMilli;
+  }
+
   Future<void> _release() async {
     _collect();
     setState(() => _tried = true);
+    if (!await _askReduction(_pendingOnly ? _quantityMilli : _allocatedMilli)) return;
     final incomplete = !_pendingOnly && _incomplete;
     final ok = _pendingOnly
         ? await widget.controller.releaseControlledPending(
-            reason: _reason.text, quantityMilli: _quantityMilli, code: _code.text, pin: _pin.text)
+            reason: _reason.text, quantityMilli: _quantityMilli, code: _code.text, pin: _pin.text, reducedBy: _reduced?.user)
         : await widget.controller.releaseControlledBatches(
             form: _form,
             allocations: _allocations,
             code: incomplete ? _code.text : null,
             pin: incomplete ? _pin.text : null,
+            reducedBy: _reduced?.user,
           );
     _pin.clear();
     if (ok && mounted) Navigator.of(context).pop();

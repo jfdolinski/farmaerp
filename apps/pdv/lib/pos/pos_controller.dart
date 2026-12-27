@@ -128,6 +128,9 @@ const competitorPricesPermission = 'products.competitor_prices';
 /// Quem vê o custo médio nas últimas vendas da janela do desconto (perfis em /perfis).
 const viewCostPermission = 'pdv.view_cost';
 
+/// Mudança num item da venda que tem permissão própria; o nome é a ação que a central recebe.
+enum ItemChange { remove, reduce }
+
 /// Estado do caixa: quem está operando, o turno, a venda em montagem e o pagamento.
 class PosController extends ChangeNotifier {
   /// Emissão da NFC-e (null: o caixa não emite, como no orçamento).
@@ -2061,6 +2064,7 @@ class PosController extends ChangeNotifier {
     required List<BatchAllocation> allocations,
     String? code,
     String? pin,
+    LocalUser? reducedBy,
   }) async {
     final pending = pendingControlled;
     if (pending == null || actor == null || busy) return false;
@@ -2087,6 +2091,9 @@ class PosController extends ChangeNotifier {
         chosen.add(batch);
       }
       final line = pending.line;
+      final previous = line.quantityMilli;
+      final requested = allocations.fold(0, (sum, allocation) => sum + allocation.quantityMilli);
+      if (requested < previous && reducedBy == null && itemNeedsRelease(ItemChange.reduce, line)) throw const PosException('FA757');
       final pharmacist = incomplete ? await _pharmacist(code!, pin ?? '') : null;
       final who = pharmacist == null ? _controlledResponsible(line) : (id: pharmacist.id, name: pharmacist.name);
       final reason = 'Receita incompleta: falta ${missingPrescriptionText(errors)}.';
@@ -2116,6 +2123,9 @@ class PosController extends ChangeNotifier {
         }
         if (position > 0) cart.lines.insert(index + position, target);
       }
+      if (requested < previous) {
+        _recordItemChange(ItemChange.reduce, line, previousMilli: previous, quantityMilli: requested, releasedBy: reducedBy);
+      }
       _clearPayments();
       reprice();
       _nextControlled();
@@ -2141,6 +2151,7 @@ class PosController extends ChangeNotifier {
     required int quantityMilli,
     required String code,
     required String pin,
+    LocalUser? reducedBy,
   }) async {
     final pending = pendingControlled;
     if (pending == null || actor == null || busy) return false;
@@ -2153,11 +2164,18 @@ class PosController extends ChangeNotifier {
         throw const PosException('FA989');
       }
       if (reason.trim().isEmpty) throw const PosException('FA986');
+      final previous = pending.line.quantityMilli;
+      if (quantityMilli < previous && reducedBy == null && itemNeedsRelease(ItemChange.reduce, pending.line)) {
+        throw const PosException('FA757');
+      }
       final pharmacist = await _pharmacist(code, pin);
       final release = ControlledRelease.pending(reason: reason, pharmacist: (id: pharmacist.id, name: pharmacist.name));
       pending.line
         ..quantityMilli = quantityMilli
         ..controlled = release;
+      if (quantityMilli < previous) {
+        _recordItemChange(ItemChange.reduce, pending.line, previousMilli: previous, quantityMilli: quantityMilli, releasedBy: reducedBy);
+      }
       _clearPayments();
       reprice();
       _nextControlled();
@@ -2185,9 +2203,11 @@ class PosController extends ChangeNotifier {
   }
 
   /// "Não vender": tira o controlado da venda e segue para o próximo (ou para o pagamento).
-  void dropControlled() {
+  void dropControlled({LocalUser? releasedBy}) {
     final pending = pendingControlled;
     if (pending == null) return;
+    if (releasedBy == null && itemNeedsRelease(ItemChange.remove, pending.line)) return _fail('FA757');
+    _recordItemChange(ItemChange.remove, pending.line, previousMilli: pending.line.quantityMilli, quantityMilli: 0, releasedBy: releasedBy);
     cart.lines.remove(pending.line);
     _clearPayments();
     reprice();
@@ -3793,9 +3813,57 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  void setQuantity(CartLine line, int quantityMilli) {
+  /// Permissão de excluir ou diminuir um item nesta tela; null no orçamento, que é livre.
+  String? itemPermission(ItemChange change) => switch (screen) {
+    'quote' => null,
+    'self_service' => 'pdv.self_service_item_${change.name}',
+    _ => 'pdv.sale_item_${change.name}',
+  };
+
+  /// Excluir (ou diminuir) este item pede código e PIN? No autoatendimento, sempre: quem está na tela
+  /// é o cliente. No caixa, só quando quem está no terminal não tem a permissão. A taxa de entrega não
+  /// é produto: sai livre.
+  bool itemNeedsRelease(ItemChange change, CartLine line) {
+    final permission = itemPermission(change);
+    if (permission == null || line.deliveryFee) return false;
+    return screen == 'self_service' || !can(permission);
+  }
+
+  /// Supervisor libera a exclusão ou a redução (no autoatendimento, quem abriu o turno também pode).
+  Future<LocalUser?> authorizeItemChange(ItemChange change, String code, String pin) =>
+      authorize(itemPermission(change)!, code, pin, allowSelf: screen == 'self_service');
+
+  /// Registro do item excluído ou diminuído, para a central (sem dados do cliente).
+  void _recordItemChange(ItemChange change, CartLine line, {required int previousMilli, required int quantityMilli, LocalUser? releasedBy}) {
+    final responsible = actor ?? releasedBy;
+    if (itemPermission(change) == null || line.deliveryFee || responsible == null) return;
+    database.enqueue('item_change', {
+      'id': const Uuid().v7(),
+      'screen': screen,
+      'action': change.name,
+      'product_id': line.product.id,
+      'previous_quantity': previousMilli / 1000,
+      'quantity': quantityMilli / 1000,
+      'amount': lineGrossCents(line.unitPriceCents, previousMilli - quantityMilli) / 100,
+      'user_id': responsible.id,
+      'authorized_by': releasedBy == null || releasedBy.id == responsible.id ? null : releasedBy.id,
+      'changed_at': _clock().toUtc().toIso8601String(),
+    }, now: _clock());
+    logger?.info(change == ItemChange.remove ? 'Item excluído da venda' : 'Quantidade do item diminuída', fields: {
+      'screen': screen,
+      'product_code': line.product.code,
+      'previous_quantity': previousMilli / 1000,
+      'quantity': quantityMilli / 1000,
+      if (releasedBy != null) 'supervisor_code': releasedBy.code,
+    });
+  }
+
+  /// [releasedBy]: quem liberou a redução, quando quem está no terminal não pode sozinho.
+  void setQuantity(CartLine line, int quantityMilli, {LocalUser? releasedBy}) {
     if (cart.locked) return _fail('FA900');
     if (quantityMilli <= 0) return _fail('FA975');
+    final previous = line.quantityMilli;
+    if (quantityMilli < previous && releasedBy == null && itemNeedsRelease(ItemChange.reduce, line)) return _fail('FA757');
     // Controlado com lote: a nova quantidade precisa caber no saldo do lote.
     final batch = line.controlled?.batch;
     if (batch != null) {
@@ -3806,6 +3874,9 @@ class PosController extends ChangeNotifier {
     final extra = quantityMilli - line.quantityMilli;
     final short = extra > 0 && _stockShort(line.product, extra);
     line.quantityMilli = quantityMilli;
+    if (quantityMilli < previous) {
+      _recordItemChange(ItemChange.reduce, line, previousMilli: previous, quantityMilli: quantityMilli, releasedBy: releasedBy);
+    }
     if (short) {
       final user = actor;
       if (!stockReleaseAlwaysAsks && user != null && user.can('sales.zero_stock_release')) {
@@ -3827,8 +3898,12 @@ class PosController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void remove(CartLine line) {
+  /// [releasedBy]: quem liberou a exclusão, quando quem está no terminal não pode sozinho.
+  void remove(CartLine line, {LocalUser? releasedBy}) {
     if (cart.locked) return _fail('FA900');
+    if (!cart.lines.contains(line)) return;
+    if (releasedBy == null && itemNeedsRelease(ItemChange.remove, line)) return _fail('FA757');
+    _recordItemChange(ItemChange.remove, line, previousMilli: line.quantityMilli, quantityMilli: 0, releasedBy: releasedBy);
     if (pendingControlled?.line == line) {
       pendingControlled = null;
       _payAfterControlled = false;
