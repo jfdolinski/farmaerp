@@ -286,7 +286,7 @@ describe('ajuste depois do lançamento', () => {
       await adjust(client, title.id, { discount: 20, bankFee: 3 });
       await immediate(client);
       expect((await titlesOf(client, 'expense_id', id))[0]).toMatchObject({ amount: '300.00', amount_due: '283.00' });
-      const row = (await client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify({ status: 'all' })])).rows[0].x.rows.find((r) => r.id === id);
+      const row = (await client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify({ status: 'all', month: dayOffset(5).slice(0, 7) })])).rows[0].x.rows.find((r) => r.id === id);
       expect(row).toMatchObject({ amount: 300, amount_due: 283, balance: 283, status: 'open' });
     });
     // O valor da despesa ajustado (fatura ou confirmação) refaz o título com os mesmos ajustes; o
