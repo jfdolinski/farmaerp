@@ -129,6 +129,13 @@ function rowTone(current: number | null, next: number | null): "up" | "down" | u
   return next < current ? "down" : "up";
 }
 
+/** Valor da alteração em reais: preço novo menos o da rede hoje; vazio sem preço hoje. */
+function changeValue(current: number | null, next: number | null): number | null {
+  if (current === null || next === null) return null;
+  return Math.round((next - current) * 100) / 100;
+}
+const signedMoney = (value: number) => `${value > 0 ? "+" : ""}${moneyText(value)}`;
+
 /** Variação do preço novo sobre o da rede hoje, em %; vazia sem preço hoje. */
 function variation(current: number | null, next: number | null): number | null {
   if (current === null || current <= 0 || next === null) return null;
@@ -490,6 +497,16 @@ function DecisionTable({
       },
     },
     {
+      id: "change_value",
+      label: "Valor da alteração",
+      numeric: true,
+      text: (item) => {
+        const change = changeValue(item.network_price, nextOf(item));
+        return change === null ? "" : signedMoney(change);
+      },
+      sort: (item) => changeValue(item.network_price, item.suggested_price ?? item.network_price) ?? 0,
+    },
+    {
       id: "change",
       label: "Variação",
       numeric: true,
@@ -848,8 +865,8 @@ export function PricesSection({
             Aparecem os produtos cujo custo da entrada ficou diferente do custo da filial. A sugestão é o custo da entrada com a margem
             (preço = custo ÷ (1 − margem), ou custo × (1 + markup)): mudar a margem ou o markup recalcula o preço, e
             mudar o preço recalcula a margem e o markup; o botão &quot;Manter&quot; deixa no preço novo o preço
-            da rede de hoje. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; a Variação mostra
-            quanto. A Promoção na entrada lista os descontos da tela Descontos que valiam para o produto na filial no dia
+            da rede de hoje. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; o Valor da
+            alteração (R$) e a Variação (%) mostram quanto. A Promoção na entrada lista os descontos da tela Descontos que valiam para o produto na filial no dia
             do lançamento da nota. &quot;Respeita PMC&quot; ligado faz o preço acima do PMC ser recusado ao gravar. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
           </p>
           <p className={styles.hint}>
