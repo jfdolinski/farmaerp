@@ -89,31 +89,52 @@ const COLUMNS: DataTableColumn<ExpenseRow>[] = [
   { id: "supplier", label: "Fornecedor", text: (row) => row.supplier_name, sort: (row) => row.supplier_name },
   { id: "branch", label: "Filial", text: (row) => row.branch_name, sort: (row) => row.branch_name },
   { id: "document", label: "Documento", text: (row) => row.document_number ?? "", sort: (row) => row.document_number ?? "" },
-  { id: "amount", label: "Valor", numeric: true, text: (row) => brl(row.amount), sort: (row) => row.amount },
-  { id: "amount_due", label: "A pagar", numeric: true, hidden: true, text: (row) => brl(row.amount_due), sort: (row) => row.amount_due },
-  { id: "paid", label: "Pago", numeric: true, hidden: true, text: (row) => (row.paid > 0 ? brl(row.paid) : ""), sort: (row) => row.paid },
-  { id: "balance", label: "Saldo", numeric: true, text: (row) => brl(row.balance), sort: (row) => row.balance },
+  {
+    id: "month_amount",
+    label: "Valor no mês",
+    numeric: true,
+    text: (row) => brl(row.month_amount),
+    sort: (row) => row.month_amount,
+    render: (row) => (
+      <>
+        {brl(row.month_amount)}
+        {row.titles.length > 1 && <small className={styles.hint}> de {brl(row.amount)}</small>}
+      </>
+    ),
+  },
+  { id: "month_balance", label: "Saldo no mês", numeric: true, text: (row) => brl(row.month_balance), sort: (row) => row.month_balance },
+  {
+    id: "month_due_date",
+    label: "Vencimento",
+    text: (row) => dateText(row.month_due_date),
+    sort: (row) => row.month_due_date,
+    render: (row) => (
+      <>
+        {dateText(row.month_due_date)}
+        {row.overdue && <small className={styles.warning}> {row.month_status === "paid" ? "outra parcela vencida" : "vencida"}</small>}
+      </>
+    ),
+  },
+  { id: "amount", label: "Valor total", numeric: true, hidden: true, text: (row) => brl(row.amount), sort: (row) => row.amount },
+  { id: "amount_due", label: "Total a pagar", numeric: true, hidden: true, text: (row) => brl(row.amount_due), sort: (row) => row.amount_due },
+  { id: "paid", label: "Total pago", numeric: true, hidden: true, text: (row) => (row.paid > 0 ? brl(row.paid) : ""), sort: (row) => row.paid },
+  { id: "balance", label: "Saldo total", numeric: true, hidden: true, text: (row) => brl(row.balance), sort: (row) => row.balance },
   {
     id: "next_due",
     label: "Próximo vencimento",
+    hidden: true,
     text: (row) => (row.next_due && row.status !== "cancelled" ? dateText(row.next_due) : ""),
     sort: (row) => (row.status !== "cancelled" && row.next_due) || "9999",
-    render: (row) => (
-      <>
-        {row.next_due && row.status !== "cancelled" ? dateText(row.next_due) : "—"}
-        {row.overdue && <small className={styles.warning}> vencida</small>}
-      </>
-    ),
   },
   {
     id: "status",
     label: "Situação",
-    text: (row) => `${STATUS_LABELS[row.status]} ${notes(row)}`.trim(),
-    sort: (row) => STATUS_LABELS[row.status],
+    text: (row) => `${STATUS_LABELS[row.month_status]} ${notes(row)}`.trim(),
+    sort: (row) => STATUS_LABELS[row.month_status],
     render: (row) => (
       <>
-        <span className={`${styles.badge} ${row.status === "paid" ? styles.active : row.status === "cancelled" || row.overdue ? styles.revoked : styles.pending}`}>
-          {STATUS_LABELS[row.status]}
+        <span className={`${styles.badge} ${row.month_status === "paid" ? styles.active : row.status === "cancelled" || row.overdue ? styles.revoked : styles.pending}`}>
+          {STATUS_LABELS[row.month_status]}
         </span>
         {notes(row) && <small className={styles.warning}> {notes(row)}</small>}
       </>
@@ -131,10 +152,10 @@ export function ExpenseTable({ rows, userId, resetKey }: { rows: ExpenseRow[]; u
       columns={COLUMNS}
       storageKey={`suri.tabela.despesas.${userId}`}
       rowKey={(row) => row.id}
-      defaultSort={{ id: "next_due", desc: false }}
+      defaultSort={{ id: "month_due_date", desc: false }}
       resetKey={resetKey}
       itemLabel={["despesa", "despesas"]}
-      emptyText="Nenhuma despesa neste mês com estes filtros."
+      emptyText="Nenhuma despesa vencendo neste mês com estes filtros."
       rowTone={(row) => (row.overdue ? "warning" : undefined)}
     />
   );

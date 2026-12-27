@@ -162,7 +162,7 @@ export class ExpensesController {
   }
 
   /**
-   * Lança a despesa: branch, type, supplier, description, document, competence (aaaa-mm), amount,
+   * Lança a despesa: branch, type, supplier, description, document, competence (aaaa-mm, opcional: o mês do primeiro vencimento), amount,
    * installments [{dueDate, amount, number, discount, surcharge, bankFee}], allocations [{branch, percent}], paid {paidOn, method} e
    * taxes [{kind, base, rate, amount, creditable}].
    */
@@ -171,7 +171,8 @@ export class ExpensesController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async create(@RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
-    if (typeof body.competence !== 'string' || !MONTH.test(body.competence)) throw new AppError('FA265');
+    const competence = body.competence === undefined || body.competence === null || body.competence === '' ? null : body.competence;
+    if (competence !== null && (typeof competence !== 'string' || !MONTH.test(competence))) throw new AppError('FA265');
     const installments = list(body.installments, 120).map((item) => {
       if (typeof item.dueDate !== 'string' || !DAY.test(item.dueDate)) throw new AppError('FA265');
       return {
@@ -199,7 +200,7 @@ export class ExpensesController {
       supplier: requireUuid(body.supplier),
       description: text(body, 'description', 200),
       document: text(body, 'document', 60),
-      competence: body.competence,
+      competence,
       amount: decimal(body.amount, 'FA265'),
       installments,
       allocations,

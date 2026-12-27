@@ -42,7 +42,9 @@ describe('despesas contra o banco real', () => {
     branch: CENTRO, type: typeId('Energia'), supplier, description: 'Conta de luz', document: 'FAT-1', competence: month, amount: '450.00',
     installments: [{ dueDate: dayOffset(7), amount: '450.00' }], ...changes,
   });
-  const list = async (query = '', email = ADMIN) => (await call('get', `/admin/expenses${query}`, email).expect(200)).body as Json;
+  const monthOf = (n: number) => dayOffset(n).slice(0, 7);
+  // A lista é pelo mês do vencimento: sem outro, o da despesa padrão (daqui a 7 dias).
+  const list = async (query = '', due = monthOf(7)) => (await call('get', `/admin/expenses?month=${due}${query}`).expect(200)).body as Json;
 
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -140,15 +142,15 @@ describe('despesas contra o banco real', () => {
       amount: 900, installments: [{ dueDate: dayOffset(-2), amount: 300, number: 'P1' }, { dueDate: dayOffset(28), amount: 600 }],
       allocations: [{ branch: CENTRO, percent: '60' }, { branch: SUL, percent: 40 }],
     })).expect(201)).body as Json).id as string;
-    const result = await list(`?month=${month}&type=${typeId('Energia')}`);
+    const result = await list(`&type=${typeId('Energia')}`, monthOf(-2));
     const row = (result.rows as Json[]).find((r) => r.id === id)!;
-    expect(row).toMatchObject({ branch_id: CENTRO, type_name: 'ENERGIA', amount: 900, paid: 0, balance: 900, status: 'open', overdue: true, document_number: 'FAT-1' });
+    expect(row).toMatchObject({ branch_id: CENTRO, type_name: 'ENERGIA', amount: 900, month_due_date: dayOffset(-2), paid: 0, balance: 900, status: 'open', overdue: true, document_number: 'FAT-1' });
     expect((row.titles as Json[]).map((t) => [t.line, t.number, t.amount])).toEqual([[1, 'P1', 300], [2, 'FAT-1', 600]]);
     expect(Object.fromEntries((row.allocations as Json[]).map((x) => [x.branch_id, x.amount]))).toEqual({ [CENTRO]: 540, [SUL]: 360 });
-    expect((result.by_type as Json[]).find((t) => t.name === 'ENERGIA')!.amount).toBeGreaterThanOrEqual(900);
-    expect((result.by_branch as Json[]).find((b) => b.branch_id === SUL)!.amount).toBeGreaterThanOrEqual(360);
+    expect((result.by_type as Json[]).find((t) => t.name === 'ENERGIA')!.amount).toBeGreaterThanOrEqual(300);
+    expect((result.by_branch as Json[]).find((b) => b.branch_id === SUL)!.amount).toBeGreaterThanOrEqual(120);
     // Filtro pela filial do rateio.
-    expect(((await list(`?branch=${SUL}`)).rows as Json[]).map((r) => r.id)).toContain(id);
+    expect(((await list(`&branch=${SUL}`, monthOf(-2))).rows as Json[]).map((r) => r.id)).toContain(id);
 
     // No contas a pagar, com a origem; a baixa é a de sempre.
     const first = (row.titles as Json[])[0].id as string;
@@ -156,24 +158,30 @@ describe('despesas contra o banco real', () => {
     expect(payables.find((p) => p.id === first)).toMatchObject({ expense_id: id, expense_type: 'ENERGIA', invoice_id: null, amount: 300 });
     expect(codeOf(await call('post', `/admin/payables/${first}/payments`, MANAGER).send({ paidOn: today, principal: 300, method: 'pix' }).expect(403))).toBe('FA002');
     const payment = ((await call('post', `/admin/payables/${first}/payments`).send({ paidOn: today, principal: 300, method: 'pix' }).expect(201)).body as Json).id as string;
-    expect(((await list()).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'partial', paid: 300, balance: 600 });
+    expect(((await list('', monthOf(-2))).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'partial', paid: 300, balance: 600 });
 
     expect(codeOf(await call('post', `/admin/expenses/${id}/cancel`).send({ reason: 'Lançada em duplicidade' }).expect(409))).toBe('FA268');
     await call('post', `/admin/payables/payments/${payment}/reverse`).send({ reason: 'Baixa por engano' }).expect(200);
     expect(codeOf(await call('post', `/admin/expenses/${id}/cancel`).send({ reason: '' }).expect(422))).toBe('FA302');
     await call('post', `/admin/expenses/${id}/cancel`, MANAGER).send({ reason: 'Lançada em duplicidade' }).expect(200);
     expect(codeOf(await call('post', `/admin/expenses/${id}/cancel`).send({ reason: 'Outra vez, sem querer' }).expect(409))).toBe('FA269');
-    expect(((await list()).rows as Json[]).map((r) => r.id)).not.toContain(id);
-    expect(((await list('?status=cancelled')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'cancelled', cancel_reason: 'LANÇADA EM DUPLICIDADE' });
+    expect(((await list('', monthOf(-2))).rows as Json[]).map((r) => r.id)).not.toContain(id);
+    expect(((await list('&status=cancelled', monthOf(-2))).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'cancelled', cancel_reason: 'LANÇADA EM DUPLICIDADE' });
     const after = ((await call('get', `/admin/payables?supplier=${supplier}&status=all`).expect(200)).body as Json).rows as Json[];
     expect(after.map((p) => p.id)).not.toContain(first);
+  });
+
+  it('sem competência, vale o mês do primeiro vencimento; mês torto é recusado', async () => {
+    const id = ((await call('post', '/admin/expenses').send(expense({ competence: null })).expect(201)).body as Json).id as string;
+    expect(((await list()).rows as Json[]).find((r) => r.id === id)).toMatchObject({ competence: `${monthOf(7)}-01`, month_amount: 450, month_status: 'open' });
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ competence: '12/2026' })).expect(422))).toBe('FA265');
   });
 
   it('nasce paga para quem dá baixa; o Gerente não lança paga', async () => {
     const paid = { paidOn: today, method: 'cash' };
     expect(codeOf(await call('post', '/admin/expenses', MANAGER).send(expense({ paid })).expect(403))).toBe('FA002');
     const id = ((await call('post', '/admin/expenses').send(expense({ paid })).expect(201)).body as Json).id as string;
-    expect(((await list('?status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 450, balance: 0 });
+    expect(((await list('&status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 450, balance: 0 });
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: dayOffset(2), method: 'cash' } })).expect(422))).toBe('FA659');
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ paid: { paidOn: 'ontem', method: 'cash' } })).expect(422))).toBe('FA659');
   });
@@ -198,7 +206,7 @@ describe('despesas contra o banco real', () => {
     expect((listed.adjustments as Json[]).map((h) => [h.previous_discount, h.discount, h.surcharge, h.bank_fee, h.reason])).toEqual([[10, 0, 4, 3, 'BOLETO NOVO']]);
 
     await call('post', `/admin/payables/${title}/payments`).send({ paidOn: today, principal: 457, method: 'boleto' }).expect(201);
-    expect(((await list('?status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 457, balance: 0 });
+    expect(((await list('&status=paid')).rows as Json[]).find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 457, balance: 0 });
     expect(codeOf(await call('post', `/admin/payables/${title}/adjustments`).send({ bankFee: 1 }).expect(409))).toBe('FA344');
   });
 
@@ -217,7 +225,7 @@ describe('despesas contra o banco real', () => {
 
     await app.get(ExpenseScheduleService).tick();
     await app.get(ExpenseScheduleService).tick();
-    const mine = async () => ((await list(`?type=${typeId('Internet e telefone')}`)).rows as Json[]).filter((r) => r.description === description.toUpperCase() && r.scheduled && r.competence === `${month}-01`);
+    const mine = async () => ((await list(`&type=${typeId('Internet e telefone')}`, month)).rows as Json[]).filter((r) => r.description === description.toUpperCase() && r.scheduled && r.competence === `${month}-01`);
     // A despesa do mês é gerada uma vez só, mesmo com a rotina rodando de novo.
     const rows = await mine();
     expect(rows).toHaveLength(1);
@@ -280,7 +288,7 @@ describe('despesas contra o banco real', () => {
   it('contas a pagar em planilha: edição na linha, filtros, somas e baixa de vários', async () => {
     const make = async (amount: string, days: number) => {
       const id = ((await call('post', '/admin/expenses').send(expense({ amount, installments: [{ dueDate: dayOffset(days), amount }] })).expect(201)).body as Json).id as string;
-      return ((((await list()).rows as Json[]).find((r) => r.id === id)!.titles as Json[])[0].id) as string;
+      return ((((await list('', monthOf(days))).rows as Json[]).find((r) => r.id === id)!.titles as Json[])[0].id) as string;
     };
     const [first, second] = [await make('120.00', 3), await make('80.00', 4)];
     const payables = async (query: string) => (await call('get', `/admin/payables?${query}`).expect(200)).body as Json;

@@ -715,7 +715,7 @@ export function PayableSheet({
         render: (row) =>
           row.expense_id ? (
             <>
-              <Link href={`/despesas?mes=${(row.expense_competence ?? "").slice(0, 7)}`}>
+              <Link href={`/despesas?mes=${row.due_date.slice(0, 7)}`}>
                 Despesa: {row.expense_type}
                 {row.expense_description && ` (${row.expense_description})`}
               </Link>
