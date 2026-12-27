@@ -69,9 +69,27 @@ const stored = async (id) => (await ownerPool.query('SELECT * FROM pdv_item_chan
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
   for (const [key, role] of [['manager', 'GERENTE'], ['cashier', 'OPERADOR DE CAIXA']]) people[key] = await personWith(role);
-  const product = async (group) => (await ownerPool.query(
-    'INSERT INTO product (economic_group_id, display_name) VALUES ($1, $2) RETURNING id', [group, `Produto ${randomInt(1e6)}`],
-  )).rows[0].id;
+  // Produto e código na mesma transação (o código principal é conferido no fim dela).
+  const product = async (group) => {
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: [row] } = await client.query(
+        'INSERT INTO product (economic_group_id, display_name) VALUES ($1, $2) RETURNING id', [group, `Produto ${randomInt(1e6)}`],
+      );
+      await client.query(
+        'INSERT INTO product_barcode (economic_group_id, product_id, code, is_primary, is_internal) VALUES ($1, $2, $3, true, true)',
+        [group, row.id, `T${randomInt(1e9)}`],
+      );
+      await client.query('COMMIT');
+      return row.id;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
   productA = await product(a.group.id);
   productB = await product(b.group.id);
 });
