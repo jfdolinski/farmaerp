@@ -37,7 +37,7 @@ export async function createExpense(_previous: ExpenseState, form: FormData): Pr
       supplier: text("supplier"),
       description: text("description") || null,
       document: text("document") || null,
-      competence: text("competence"),
+      competence: text("competence") || null,
       amount: text("amount"),
       installments: listOf(form.get("installments")),
       allocations: form.get("shared") === "on" ? listOf(form.get("allocations")) : [],

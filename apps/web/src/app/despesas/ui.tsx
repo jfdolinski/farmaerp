@@ -32,7 +32,7 @@ const ADJUSTMENT_FIELDS = [
 const adjustmentCents = (raw: string) => (raw.trim() === "" ? 0 : toCentsOrZero(raw));
 
 /** Lançamento da despesa: dados, parcelas (divididas por mês e ajustáveis), rateio e "já paga". */
-export function ExpenseForm({ options, month }: { options: ExpenseOptions; month: string }) {
+export function ExpenseForm({ options }: { options: ExpenseOptions }) {
   const branches = options.branches.filter((branch) => branch.can_manage);
   const types = options.types.filter((type) => type.is_active);
   // Depois de lançar, os campos voltam ao começo (a rodada muda e o formulário é refeito).
@@ -56,7 +56,7 @@ export function ExpenseForm({ options, month }: { options: ExpenseOptions; month
 
   return (
     <form action={action} className={styles.stack}>
-      <ExpenseFields key={round} options={options} month={month} />
+      <ExpenseFields key={round} options={options} />
       <div className={styles.inline}>
         <button type="submit" disabled={pending}>
           {pending ? "Lançando..." : "Lançar despesa"}
@@ -68,7 +68,7 @@ export function ExpenseForm({ options, month }: { options: ExpenseOptions; month
   );
 }
 
-function ExpenseFields({ options, month }: { options: ExpenseOptions; month: string }) {
+function ExpenseFields({ options }: { options: ExpenseOptions }) {
   const branches = options.branches.filter((branch) => branch.can_manage);
   const types = options.types.filter((type) => type.is_active);
   const [branch, setBranch] = useState(branches[0]?.id ?? "");
@@ -149,10 +149,6 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Mês de competência
-          <input type="month" name="competence" defaultValue={month} required />
         </label>
       </div>
       <div className={styles.inline}>
@@ -315,6 +311,10 @@ function ExpenseFields({ options, month }: { options: ExpenseOptions; month: str
       <details>
         <summary>Impostos (opcional)</summary>
         <TaxFields />
+        <label>
+          Mês dos créditos tributários (em branco: o do primeiro vencimento)
+          <input type="month" name="competence" />
+        </label>
       </details>
 
       {canPay && (

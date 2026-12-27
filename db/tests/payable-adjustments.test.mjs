@@ -153,7 +153,7 @@ describe('ajustes no lançamento', () => {
       const titles = await titlesOf(client, 'expense_id', id);
       expect(titles.map((t) => [t.amount, t.amount_due, t.status, t.paid_principal])).toEqual([
         ['200.00', '202.90', 'paid', '202.90'], ['100.00', '91.50', 'paid', '91.50']]);
-      const row = (await client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify({ status: 'all' })])).rows[0].x.rows.find((r) => r.id === id);
+      const row = (await client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify({ status: 'all', month: dayOffset(5).slice(0, 7) })])).rows[0].x.rows.find((r) => r.id === id);
       expect(row).toMatchObject({ amount: 300, amount_due: 294.4, paid: 294.4, balance: 0, status: 'paid' });
       expect(row.titles[0]).toMatchObject({ amount: 200, bank_fee: 2.9, amount_due: 202.9 });
       await expectCode(client, () => createExpense(client, { installments: [{ dueDate: dayOffset(5), amount: 300, discount: 300 }] }), 'FA343');

@@ -8,7 +8,10 @@ import { DataTable, type DataTableColumn } from "../shell/data-table";
 export interface TaxCreditRow {
   id: string;
   expense_id: string;
+  /** Mês da competência (o do crédito). */
   month: string;
+  /** Mês do vencimento: onde a despesa aparece na tela de Despesas. */
+  due_month: string;
   branch_name: string;
   type_name: string;
   supplier_name: string;
@@ -31,7 +34,7 @@ const COLUMNS: DataTableColumn<TaxCreditRow>[] = [
     label: "Mês",
     text: (row) => monthText(row.month),
     sort: (row) => row.month,
-    render: (row) => <Link href={`/despesas?mes=${row.month}`}>{monthText(row.month)}</Link>,
+    render: (row) => <Link href={`/despesas?mes=${row.due_month}`}>{monthText(row.month)}</Link>,
   },
   { id: "type", label: "Tipo de despesa", text: (row) => row.type_name, sort: (row) => row.type_name },
   { id: "supplier", label: "Fornecedor", text: (row) => row.supplier_name, sort: (row) => row.supplier_name },

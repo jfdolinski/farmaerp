@@ -139,6 +139,13 @@ export interface ExpenseRow {
   status: ExpenseStatus;
   next_due: string | null;
   overdue: boolean;
+  /** O que vence no mês da consulta (a despesa parcelada aparece em cada mês com a parte dele). */
+  month_amount: number;
+  month_amount_due: number;
+  month_paid: number;
+  month_balance: number;
+  month_due_date: string;
+  month_status: ExpenseStatus;
   cancel_reason: string | null;
   cancelled_at: string | null;
   cancelled_by_name: string | null;

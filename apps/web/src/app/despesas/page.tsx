@@ -81,7 +81,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
     <>
       <h1>Despesas</h1>
       <p className={styles.hint}>
-        Despesas por mês de competência. Cada parcela vira um título no <Link href="/contas-a-pagar">contas a pagar</Link>, onde é dada a
+        Despesas pelo mês do vencimento: a parcelada aparece em cada mês com a parcela que vence nele. Cada parcela vira um título no <Link href="/contas-a-pagar">contas a pagar</Link>, onde é dada a
         baixa. Com rateio, o custo é dividido entre as filiais; o título fica na filial que paga.
         {options.ok && options.data.can_configure && (
           <>
@@ -97,7 +97,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
         </p>
       )}
       {month && (
-        <nav className={styles.inline} aria-label="Mês de competência">
+        <nav className={styles.inline} aria-label="Mês do vencimento">
           <Link href={link({ mes: shiftMonth(month, -1) })}>← {monthText(shiftMonth(month, -1))}</Link>
           <strong>{monthText(month)}</strong>
           <Link href={link({ mes: shiftMonth(month, 1) })}>{monthText(shiftMonth(month, 1))} →</Link>
@@ -113,7 +113,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
       <form className={styles.inline} action="/despesas">
         <input type="hidden" name="situacao" value={status} />
         <label>
-          Mês
+          Mês do vencimento
           <input type="month" name="mes" defaultValue={month} />
         </label>
         {options.ok && (
@@ -163,7 +163,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
         <section className={styles.card}>
           <details>
             <summary>Lançar despesa</summary>
-            <ExpenseForm options={options.data} month={month || options.data.today.slice(0, 7)} />
+            <ExpenseForm options={options.data} />
           </details>
         </section>
       )}
@@ -174,7 +174,7 @@ async function ExpensesData({ searchParams, user }: { searchParams: SearchParams
             <h2>Resumo de {monthText(data.month)}</h2>
             <p>
               Total: <strong>{brl(data.total)}</strong>
-              <span className={styles.hint}> (com o rateio, sem as canceladas)</span>
+              <span className={styles.hint}> (parcelas que vencem no mês, com o rateio e sem as canceladas)</span>
             </p>
             {data.total > 0 && (
               <div className={styles.grid}>

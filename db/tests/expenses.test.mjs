@@ -33,7 +33,9 @@ const data = (changes = {}) => ({
 });
 const create = (client, changes) =>
   client.query('SELECT app.create_expense($1::jsonb) AS id', [JSON.stringify(data(changes))]).then((r) => r.rows[0].id);
-const list = (client, filters = {}) => client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify(filters)]).then((r) => r.rows[0].x);
+// O mês da lista é o do vencimento; sem outro, o do vencimento padrão dos testes.
+const monthOf = (n) => dayOffset(n).slice(0, 7);
+const list = (client, filters = {}) => client.query('SELECT app.expenses($1::jsonb) AS x', [JSON.stringify({ month: monthOf(10), ...filters })]).then((r) => r.rows[0].x);
 const payables = (client, filters = {}) => client.query('SELECT app.payables($1::jsonb) AS x', [JSON.stringify(filters)]).then((r) => r.rows[0].x);
 const titles = (client, id) =>
   client.query('SELECT * FROM purchase_payable WHERE expense_id = $1 ORDER BY line', [id]).then((r) => r.rows);
@@ -128,7 +130,7 @@ describe('lançamento', () => {
         .toEqual([{ branch_id: a.branch1.id, percent: '100.00', amount: '3000.00' }]);
       expect((await ownerQueryKinds(client, id))).toEqual(['created']);
       const result = await list(client);
-      expect(result.month).toBe(month);
+      expect(result.month).toBe(monthOf(10));
       const row = result.rows.find((r) => r.id === id);
       expect(row).toMatchObject({ type_name: 'ALUGUEL', supplier_name: 'IMOBILIARIA DO TESTE LTDA', amount: 3000, paid: 0, balance: 3000,
         status: 'open', next_due: dayOffset(10), overdue: false, can_manage: true, document_number: 'REC-10', competence: `${month}-01` });
@@ -147,7 +149,7 @@ describe('lançamento', () => {
         { dueDate: dayOffset(-3), amount: 400, number: 'A-1' }, { dueDate: dayOffset(30), amount: 350.5 }, { dueDate: dayOffset(60), amount: 249.5 }] });
       await immediate(client);
       expect((await titles(client, id)).map((t) => [t.line, t.number, t.amount])).toEqual([[1, 'A-1', '400.00'], [2, null, '350.50'], [3, null, '249.50']]);
-      const row = (await list(client)).rows.find((r) => r.id === id);
+      const row = (await list(client, { month: monthOf(-3) })).rows.find((r) => r.id === id);
       expect(row).toMatchObject({ status: 'open', overdue: true, next_due: dayOffset(-3) });
       await expectCode(client, () => create(client, { amount: 1000, installments: [{ dueDate: dayOffset(1), amount: 999.99 }] }), 'FA267');
     });
@@ -197,9 +199,9 @@ describe('rateio', () => {
   it('o resumo por filial usa o rateio e respeita as filiais que a pessoa vê', async () => {
     await asUser(a.admin.id, async (client) => {
       const base = await list(client);
-      const shared = await create(client, { type: typeId('ENERGIA'), amount: 1000, installments: [{ dueDate: dayOffset(5), amount: 1000 }],
+      const shared = await create(client, { type: typeId('ENERGIA'), amount: 1000, installments: [{ dueDate: dayOffset(10), amount: 1000 }],
         allocations: [{ branch: a.branch1.id, percent: 70 }, { branch: a.branch2.id, percent: 30 }] });
-      const own = await create(client, { amount: 500, installments: [{ dueDate: dayOffset(5), amount: 500 }] });
+      const own = await create(client, { amount: 500, installments: [{ dueDate: dayOffset(10), amount: 500 }] });
       const all = await list(client);
       expect(all.total - base.total).toBe(1500);
       const branchAmount = (result, branch) => result.by_branch.find((x) => x.branch_id === branch.id)?.amount ?? 0;
@@ -276,9 +278,9 @@ describe('despesa que nasce paga', () => {
       expect(payments).toEqual([
         { paid_on: dayOffset(-1), principal: '120.00', method: 'pix', paid_by: a.admin.id },
         { paid_on: dayOffset(-1), principal: '80.00', method: 'pix', paid_by: a.admin.id }]);
-      expect((await list(client)).rows.find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 200, balance: 0, next_due: null, overdue: false });
-      expect((await list(client, { status: 'paid' })).rows.map((r) => r.id)).toContain(id);
-      expect((await list(client, { status: 'open' })).rows.map((r) => r.id)).not.toContain(id);
+      expect((await list(client, { month: monthOf(-1) })).rows.find((r) => r.id === id)).toMatchObject({ status: 'paid', paid: 200, balance: 0, next_due: null, overdue: false });
+      expect((await list(client, { month: monthOf(-1), status: 'paid' })).rows.map((r) => r.id)).toContain(id);
+      expect((await list(client, { month: monthOf(-1), status: 'open' })).rows.map((r) => r.id)).not.toContain(id);
       // Data no futuro ou forma desconhecida: a regra é a da baixa.
       await expectCode(client, () => create(client, { paid: { paidOn: dayOffset(1), method: 'pix' } }), 'FA659');
       await expectCode(client, () => create(client, { paid: { paidOn: today, method: 'fiado' } }), 'FA659');
@@ -318,7 +320,7 @@ describe('cancelamento', () => {
       const id = await create(client, { amount: 300, installments: [{ dueDate: dayOffset(1), amount: 100 }, { dueDate: dayOffset(31), amount: 200 }] });
       const [first] = await titles(client, id);
       const payment = (await client.query('SELECT app.pay_payable($1, $2::jsonb) AS id', [first.id, JSON.stringify({ paidOn: today, principal: 40, method: 'boleto' })])).rows[0].id;
-      expect((await list(client)).rows.find((r) => r.id === id)).toMatchObject({ status: 'partial', paid: 40, balance: 260 });
+      expect((await list(client, { month: monthOf(1) })).rows.find((r) => r.id === id)).toMatchObject({ status: 'partial', paid: 40, balance: 260 });
       await expectCode(client, () => client.query('SELECT app.cancel_expense($1, $2)', [id, 'Não era desta loja']), 'FA268');
       await client.query('SELECT app.reverse_payable_payment($1, $2)', [payment, 'Baixa no título errado']);
       await client.query('SELECT app.cancel_expense($1, $2)', [id, 'Não era desta loja']);
@@ -334,6 +336,61 @@ describe('cancelamento', () => {
       await expectCode(client, () => client.query('SELECT app.cancel_expense($1, $2)', [id, 'Sem permissão aqui']), 'FA002');
       await client.query("SELECT set_config('app.user_id', $1, true)", [b.admin.id]);
       await expectCode(client, () => client.query('SELECT app.cancel_expense($1, $2)', [id, 'Outro grupo']), 'FA006');
+    });
+  });
+});
+
+describe('mês do vencimento', () => {
+  // Meses longe dos outros testes: os totais são só destas despesas.
+  const months = { first: '2041-01', second: '2041-02', third: '2041-03' };
+  const parcelled = (client) => create(client, {
+    competence: null, amount: 100, installments: [{ dueDate: '2041-01-31', amount: 33.33 }, { dueDate: '2041-02-28', amount: 33.33 }, { dueDate: '2041-03-31', amount: 33.34 }],
+    allocations: [{ branch: a.branch1.id, percent: 50 }, { branch: a.branch2.id, percent: 50 }] });
+
+  it('a parcelada conta em cada mês com a parcela que vence nele; a soma dos meses é o valor da despesa', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const id = await parcelled(client);
+      await immediate(client);
+      // Sem competência, fica o mês do primeiro vencimento.
+      expect((await client.query('SELECT competence::text FROM expense WHERE id = $1', [id])).rows[0].competence).toBe('2041-01-01');
+      const results = [];
+      for (const value of Object.values(months)) results.push(await list(client, { month: value }));
+      expect(results.map((r) => r.total)).toEqual([33.33, 33.33, 33.34]);
+      expect(results.map((r) => r.rows.map((x) => [x.id, x.month_amount, x.month_due_date, x.amount, x.month_status]))).toEqual([
+        [[id, 33.33, '2041-01-31', 100, 'open']], [[id, 33.33, '2041-02-28', 100, 'open']], [[id, 33.34, '2041-03-31', 100, 'open']]]);
+      // O rateio de cada mês fecha a parcela, com a sobra na última filial.
+      const parts = results.map((r) => Object.fromEntries(r.by_branch.map((x) => [x.branch_id, x.amount])));
+      for (const [i, part] of parts.entries()) expect(part[a.branch1.id] + part[a.branch2.id]).toBeCloseTo(results[i].total, 2);
+      expect(results[0].by_type).toEqual([{ type_id: typeId('ALUGUEL'), name: 'ALUGUEL', amount: 33.33 }]);
+      expect((await list(client, { month: '2041-04' })).rows).toEqual([]);
+    });
+  });
+
+  it('a situação e o saldo são os da parcela do mês; mudar o vencimento muda o mês', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const id = await parcelled(client);
+      const [first, second] = await titles(client, id);
+      await client.query('SELECT app.pay_payable($1, $2::jsonb)', [first.id, JSON.stringify({ paidOn: today, principal: 33.33, method: 'pix' })]);
+      const at = async (value, status) => (await list(client, { month: value, ...(status ? { status } : {}) })).rows;
+      expect(await at(months.first, 'paid')).toMatchObject([{ id, status: 'partial', month_status: 'paid', month_paid: 33.33, month_balance: 0 }]);
+      expect(await at(months.first, 'open')).toEqual([]);
+      expect(await at(months.second, 'open')).toMatchObject([{ id, month_status: 'open', month_balance: 33.33 }]);
+      await client.query('SELECT app.edit_payable($1, $2::jsonb)', [second.id, JSON.stringify({ dueDate: '2041-03-05' })]);
+      expect(await at(months.second)).toEqual([]);
+      expect(await at(months.third)).toMatchObject([{ id, month_amount: 66.67, month_due_date: '2041-03-05' }]);
+    });
+  });
+
+  it('a competência informada não muda o mês da lista, e a cancelada aparece no mês do vencimento', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const id = await create(client, { competence: '2040-12', amount: 80, installments: [{ dueDate: '2041-01-10', amount: 80 }] });
+      expect((await list(client, { month: '2040-12' })).rows).toEqual([]);
+      expect((await list(client, { month: months.first })).rows).toMatchObject([{ id, competence: '2040-12-01' }]);
+      await client.query('SELECT app.cancel_expense($1, $2)', [id, 'Lançada errada']);
+      expect((await list(client, { month: months.first })).rows).toEqual([]);
+      const cancelled = await list(client, { month: months.first, status: 'cancelled' });
+      expect(cancelled.rows).toMatchObject([{ id, month_status: 'cancelled', month_amount: 80, month_balance: 0 }]);
+      expect(cancelled.total).toBe(0);
     });
   });
 });
