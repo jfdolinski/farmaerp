@@ -61,7 +61,7 @@ LocalDatabase seeded({String profile = 'cashier'}) {
         'terminal_profile': profile,
         'delivery_fee_product_id': deliveryFee,
       }),
-      user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'sales.quote'], const {'sale_discount': 5}),
+      user(operatorId, 3, 'Operador Centro', const ['sales.sell', 'pdv.sale_item_remove', 'pdv.sale_item_reduce', 'sales.quote'], const {'sale_discount': 5}),
       user(clerkId, 6, 'Balconista Ana', const ['sales.quote'], const {'sale_discount': 5}),
       user(supervisorId, 2, 'Gerente Centro', const ['sales.sell', 'sales.zero_stock_release'], const {'sale_discount': 15}),
       product(dipirona, 1, 'Dipirona 500 mg', '7890000000017', 10),

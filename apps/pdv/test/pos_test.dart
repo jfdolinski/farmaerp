@@ -43,7 +43,7 @@ Future<String> hashFor(String pin) async {
   return 'pbkdf2-sha256\$100000\$${base64.encode(salt)}\$${base64.encode(await key.extractBytes())}';
 }
 
-PullItem user(String id, int code, String name, {String? pin, List<String> permissions = const ['sales.sell'], bool admin = false}) => PullItem(
+PullItem user(String id, int code, String name, {String? pin, List<String> permissions = const ['sales.sell', 'pdv.sale_item_remove', 'pdv.sale_item_reduce'], bool admin = false}) => PullItem(
   type: 'user',
   id: id,
   data: {'code': code, 'name': name, 'is_admin': admin, 'roles': const [], 'permissions': permissions, 'limits': const {}, 'pin_hash': pin},

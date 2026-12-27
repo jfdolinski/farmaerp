@@ -25,7 +25,7 @@ final synced = DateTime(2026, 11, 23, 12);
 late String pin;
 
 PullItem user(String id, int code, String name, Map<String, Object?> limits, {bool admin = false}) => PullItem(type: 'user', id: id, data: {
-  'code': code, 'name': name, 'is_admin': admin, 'roles': const [], 'permissions': const ['sales.sell'], 'limits': limits, 'pin_hash': pin,
+  'code': code, 'name': name, 'is_admin': admin, 'roles': const [], 'permissions': const ['sales.sell', 'pdv.sale_item_remove', 'pdv.sale_item_reduce'], 'limits': limits, 'pin_hash': pin,
 });
 
 LocalDatabase seeded({List<Map<String, Object?>>? reasons}) {

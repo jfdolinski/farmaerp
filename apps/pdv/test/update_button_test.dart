@@ -70,7 +70,7 @@ void main() {
   setUp(() {
     database = seeded();
     database.applyPage(
-      PullPage(format: 3, until: '11', items: [user(updaterId, 11, 'Gerente Atualiza', const ['sales.sell', 'pdv.update'])]),
+      PullPage(format: 3, until: '11', items: [user(updaterId, 11, 'Gerente Atualiza', const ['sales.sell', 'pdv.sale_item_remove', 'pdv.sale_item_reduce', 'pdv.update'])]),
       now: synced,
     );
     updater = FakeUpdater();

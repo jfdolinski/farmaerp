@@ -1375,6 +1375,7 @@ class ReleaseDialog extends StatefulWidget {
     required this.onConfirm,
     this.supervisorHint = 'Você não tem esta permissão: chame um supervisor para liberar.',
     this.remote,
+    this.extra,
   });
 
   final PosController controller;
@@ -1387,6 +1388,9 @@ class ReleaseDialog extends StatefulWidget {
 
   /// Pedido de liberação à distância desta operação (null: só código e PIN).
   final RemoteReleaseAsk? remote;
+
+  /// O que se escolhe na própria janela, logo abaixo da mensagem.
+  final Widget? extra;
 
   @override
   State<ReleaseDialog> createState() => _ReleaseDialogState();
@@ -1436,6 +1440,7 @@ class _ReleaseDialogState extends State<ReleaseDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(widget.message, key: const Key('release-message')),
+          ?widget.extra,
           if (widget.needsSupervisor) ...[
             const SizedBox(height: 8),
             Text(widget.supervisorHint, key: const Key('release-hint')),
@@ -1476,6 +1481,79 @@ class _ReleaseDialogState extends State<ReleaseDialog> {
       ],
     );
   }
+}
+
+/// Tira o item da venda ou diminui a quantidade para [quantityMilli]. Quem pode sozinho faz na hora;
+/// senão, a janela pede o supervisor. Na redução, a quantidade final se escolhe na janela (um PIN só
+/// para tirar várias). [apply] recebe quem liberou (null: não precisou) e a quantidade que fica.
+Future<void> changeSaleItem(
+  BuildContext context,
+  PosController controller,
+  CartLine line,
+  ItemChange change, {
+  int quantityMilli = 0,
+  bool fixedQuantity = false,
+  void Function(LocalUser? releasedBy, int quantityMilli)? apply,
+}) async {
+  void run(LocalUser? releasedBy, int quantity) {
+    if (apply != null) return apply(releasedBy, quantity);
+    if (change == ItemChange.remove) return controller.remove(line, releasedBy: releasedBy);
+    controller.setQuantity(line, quantity, releasedBy: releasedBy);
+  }
+
+  if (!controller.itemNeedsRelease(change, line)) return run(null, quantityMilli);
+  final before = line.quantityMilli;
+  final name = line.product.name;
+  final removing = change == ItemChange.remove;
+  var quantity = quantityMilli;
+  await showDialog<bool>(
+    context: context,
+    routeSettings: const RouteSettings(name: 'liberacao'),
+    builder: (_) => StatefulBuilder(
+      builder: (_, setState) {
+        final what = removing ? 'Excluir da venda: $name (${formatMilli(before)})' : 'Diminuir $name: de ${formatMilli(before)} para ${formatMilli(quantity)}';
+        return ReleaseDialog(
+          controller: controller,
+          title: removing ? 'Excluir item da venda' : 'Diminuir quantidade',
+          message: '$what.',
+          extra: removing || fixedQuantity
+              ? null
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 16,
+                  children: [
+                    IconButton.outlined(
+                      key: const Key('reduce-less'),
+                      tooltip: 'MENOS UM',
+                      icon: const Icon(Icons.remove),
+                      onPressed: quantity <= 1000 ? null : () => setState(() => quantity -= 1000),
+                    ),
+                    Text(formatMilli(quantity), key: const Key('reduce-quantity'), style: Theme.of(context).textTheme.headlineSmall),
+                    IconButton.outlined(
+                      key: const Key('reduce-more'),
+                      tooltip: 'MAIS UM',
+                      icon: const Icon(Icons.add),
+                      onPressed: quantity + 1000 >= before ? null : () => setState(() => quantity += 1000),
+                    ),
+                  ],
+                ),
+          needsSupervisor: true,
+          supervisorHint: controller.screen == 'self_service'
+              ? 'No autoatendimento, tirar ou diminuir um item precisa do código e do PIN de um responsável da loja.'
+              : 'Você não tem esta permissão: chame um supervisor para liberar.',
+          confirmLabel: removing ? 'Excluir item' : 'Diminuir',
+          remote: (permission: controller.itemPermission(change)!, description: releaseSummary(what), limitType: null, value: null),
+          onConfirm: (code, pin) async {
+            final chosen = quantity;
+            final released = await controller.authorizeItemChange(change, code, pin);
+            if (released == null) return false;
+            run(released, chosen);
+            return true;
+          },
+        );
+      },
+    ),
+  );
 }
 
 /// "Limpar tela" (orçamento) ou "Cancelar venda" (caixa e autoatendimento) da venda em andamento.

@@ -1459,15 +1459,19 @@ class _ItemsPanel extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
+                            key: Key('less-$index'),
                             tooltip: 'MENOS UM',
                             icon: const Icon(Icons.remove),
                             onPressed:
                                 controller.paying || controller.cart.locked || line.quantityMilli <= 1000
                                 ? null
-                                : () => controller.setQuantity(
+                                : () => dialog(() => changeSaleItem(
+                                    context,
+                                    controller,
                                     line,
-                                    line.quantityMilli - 1000,
-                                  ),
+                                    ItemChange.reduce,
+                                    quantityMilli: line.quantityMilli - 1000,
+                                  )),
                           ),
                           IconButton(
                             key: Key('more-$index'),
@@ -1523,7 +1527,7 @@ class _ItemsPanel extends StatelessWidget {
                             icon: const Icon(Icons.delete_outline),
                             onPressed: controller.paying || controller.cart.locked
                                 ? null
-                                : () => controller.remove(line),
+                                : () => dialog(() => changeSaleItem(context, controller, line, ItemChange.remove)),
                           ),
                         ],
                       ),
