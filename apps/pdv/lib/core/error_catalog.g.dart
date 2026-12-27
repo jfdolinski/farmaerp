@@ -1630,6 +1630,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'A hora está antes da última venda ou da última conferência com o servidor. Acerte a data e a hora do aparelho antes de vender sem internet.',
     retryable: false,
   ),
+  'FA443': ErrorCatalogEntry(
+    code: 'FA443',
+    message: 'O código de barras do boleto não confere.',
+    action: 'Leia o código de novo ou digite a linha digitável inteira: 47 números no boleto, 48 na conta de consumo.',
+    retryable: false,
+  ),
+  'FA444': ErrorCatalogEntry(
+    code: 'FA444',
+    message: 'Este boleto já está no contas a pagar.',
+    action: 'Procure o título no Contas a pagar. Se for outro boleto, confira o código.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

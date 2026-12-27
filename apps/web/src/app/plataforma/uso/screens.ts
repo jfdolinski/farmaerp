@@ -21,6 +21,7 @@ export const WEB_SCREENS: Screens = {
   "/contagem": { name: "Contagem por amostra" },
   "/contagem/[id]": { name: "Contagem por amostra" },
   "/contas-a-pagar": { name: "Contas a pagar" },
+  "/contas-a-pagar/novo": { name: "Novo título a pagar" },
   "/contas-a-pagar/importar": { name: "Importar contas a pagar" },
   "/controlados": { name: "Controlados" },
   "/convenios": { name: "Convênios" },

@@ -514,3 +514,20 @@ button.danger[type="submit"]:hover:not(:disabled) {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+/* Link que é a ação principal da tela, com cara de botão. */
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  color: var(--on-brand);
+  background: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.linkButton:hover {
+  background: var(--brand-strong);
+}

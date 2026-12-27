@@ -1,7 +1,7 @@
 import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { SessionGuard } from '../auth/session.guard.js';
-import { asBody, requireUuid } from '../common/parse.js';
+import { asBody, paymentCode, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
@@ -77,6 +77,18 @@ export class PayablesController {
     };
     return this.database.withContext(async (client) =>
       (await client.query<{ x: unknown }>('SELECT app.payables($1::jsonb) AS x', [JSON.stringify(filters)])).rows[0].x,
+    );
+  }
+
+  /** Lê o código de barras ou a linha digitável (code): valor, vencimento, banco e o título que já o usa. */
+  @Post('code')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 240, ttl: 60_000 } })
+  code(@RequestBody() rawBody: unknown) {
+    const code = paymentCode(asBody(rawBody).code);
+    if (code === null) throw new AppError('FA443');
+    return this.database.withContext(async (client) =>
+      (await client.query<{ x: unknown }>('SELECT app.read_payment_code($1) AS x', [code])).rows[0].x,
     );
   }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { launchedText, mailNote, canCredit, taxCents, toCentsOrZero, toRate, addMonths, centsInput, centsText, monthText, shiftMonth, splitInstallments, toCents, toHundredths } from "./format.ts";
+import { launchedText, mailNote, canCredit, taxCents, toCentsOrZero, toRate, addMonths, centsInput, centsText, monthText, shiftMonth, addDays, installmentNumber, planInstallments, toCents, toHundredths } from "./format.ts";
 
 test("valor digitado vira centavos", () => {
   assert.equal(toCents("1.234,56"), 123456);
@@ -15,17 +15,34 @@ test("valor digitado vira centavos", () => {
   assert.equal(centsInput(900), "9,00");
 });
 
-test("parcelas mensais: a última fica com a sobra e o mês curto vai para o último dia", () => {
-  assert.deepEqual(splitInstallments(10000, 3, "2026-01-31"), [
-    { dueDate: "2026-01-31", cents: 3333 },
-    { dueDate: "2026-02-28", cents: 3333 },
-    { dueDate: "2026-03-31", cents: 3334 },
+test("parcelas: dividir o total deixa a sobra na última e o mês curto vai para o último dia", () => {
+  const plan = { mode: "split", cents: 10000, from: 1, total: 3, firstDue: "2026-01-31", everyDays: null };
+  assert.deepEqual(planInstallments(plan), [
+    { position: 1, dueDate: "2026-01-31", cents: 3333 },
+    { position: 2, dueDate: "2026-02-28", cents: 3333 },
+    { position: 3, dueDate: "2026-03-31", cents: 3334 },
   ]);
-  assert.deepEqual(splitInstallments(5000, 1, "2026-12-10"), [{ dueDate: "2026-12-10", cents: 5000 }]);
-  assert.equal(splitInstallments(100, 0, "2026-01-01").length, 1);
-  assert.equal(splitInstallments(100, 500, "2026-01-01").length, 120);
+  assert.deepEqual(planInstallments({ ...plan, cents: 5000, total: 1, firstDue: "2026-12-10" }), [{ position: 1, dueDate: "2026-12-10", cents: 5000 }]);
   assert.equal(addMonths("2026-11-15", 2), "2027-01-15");
   assert.equal(addMonths("2028-01-30", 1), "2028-02-29");
+});
+
+test("parcelas: financiamento em andamento repete o valor, da parcela em mãos até a última", () => {
+  const plan = { mode: "repeat", cents: 98765, from: 5, total: 48, firstDue: "2027-01-10", everyDays: null };
+  const rows = planInstallments(plan);
+  assert.equal(rows.length, 44);
+  assert.deepEqual(rows[0], { position: 5, dueDate: "2027-01-10", cents: 98765 });
+  assert.deepEqual(rows.at(-1), { position: 48, dueDate: "2030-08-10", cents: 98765 });
+  assert.equal(planInstallments({ ...plan, from: 1, total: 360 }).length, 120);
+  assert.deepEqual(planInstallments({ ...plan, from: 1, total: 3, everyDays: 28 }).map((r) => r.dueDate), ["2027-01-10", "2027-02-07", "2027-03-07"]);
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+});
+
+test("número do título de cada parcela", () => {
+  assert.equal(installmentNumber(" NF 10 ", 1, 1), "NF 10");
+  assert.equal(installmentNumber("NF 10", 3, 12), "NF 10 3/12");
+  assert.equal(installmentNumber("", 3, 12), "3/12");
+  assert.equal(installmentNumber("x".repeat(60), 10, 12).length, 60);
 });
 
 test("meses e percentuais", () => {

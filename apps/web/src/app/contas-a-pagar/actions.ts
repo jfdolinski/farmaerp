@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getError } from "@farmaerp/error-catalog";
 import { apiFetch, type ApiError } from "@/lib/api";
+import type { PaymentCode } from "./payment-code";
 
 export interface PayableState {
   error?: ApiError;
@@ -21,6 +22,13 @@ function failure(error: ApiError): PayableState {
   if (error.code === "FA402") redirect(`/login?next=${encodeURIComponent("/contas-a-pagar")}&expired=1`);
   if (error.code === "FA403") redirect("/trocar-senha");
   return { error };
+}
+
+/** Confere o código de barras ou a linha digitável e traz o que há nele. */
+export async function readPaymentCode(code: string): Promise<{ error?: ApiError; code?: PaymentCode }> {
+  const result = await apiFetch<PaymentCode>("/admin/payables/code", { method: "POST", body: { code: String(code).slice(0, 200) } });
+  if (!result.ok) return { error: failure(result.error).error };
+  return { code: result.data };
 }
 
 /** Baixa de um título: data, valor do título pago, juros, desconto, forma e observação. */

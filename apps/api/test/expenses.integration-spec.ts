@@ -177,6 +177,30 @@ describe('despesas contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/expenses').send(expense({ competence: '12/2026' })).expect(422))).toBe('FA265');
   });
 
+  it('código de barras: lê, lança com a parcela, avisa o repetido e recusa o que não confere', async () => {
+    // Boleto montado aqui, com o campo livre sorteado: o banco de testes é reaproveitado.
+    const rest11 = (digits: string) => [...digits].reverse().reduce((sum, c, i) => sum + Number(c) * (2 + (i % 8)), 0) % 11;
+    const factor = 1000 + Math.round((Date.parse(`${dayOffset(7)}T00:00:00Z`) - Date.UTC(2025, 1, 22)) / 86_400_000);
+    const free = BigInt(`0x${randomBytes(9).toString('hex')}`).toString().padStart(25, '0').slice(-25);
+    const tail = `${factor}0000045000${free}`;
+    const rest = rest11(`3419${tail}`);
+    const barcode = `3419${rest < 2 || rest === 10 ? 1 : 11 - rest}${tail}`;
+    const read = (code: unknown, email = ADMIN) => call('post', '/admin/payables/code', email).send({ code });
+
+    const found = (await read(barcode).expect(200)).body as Json;
+    expect(found).toMatchObject({ barcode, kind: 'boleto', bank: '341', amount: 450, due_date: dayOffset(7), used_by: null });
+    // A linha digitável lê o mesmo boleto.
+    expect(((await read(found.line).expect(200)).body as Json).barcode).toBe(barcode);
+    const installments = [{ dueDate: dayOffset(7), amount: '450.00', barcode: found.line }];
+    await call('post', '/admin/expenses', MANAGER).send(expense({ installments })).expect(201);
+    expect(((await read(barcode).expect(200)).body as Json).used_by).toMatchObject({ amount: 450, due_date: dayOffset(7), status: 'open' });
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ installments })).expect(409))).toBe('FA444');
+    expect(codeOf(await call('post', '/admin/expenses').send(expense({ installments: [{ ...installments[0], barcode: '123' }] })).expect(422))).toBe('FA443');
+    for (const bad of ['', null, 123, '1'.repeat(47), '1'.repeat(300)]) expect(codeOf(await read(bad).expect(422))).toBe('FA443');
+    expect(codeOf(await read(barcode, OPERATOR).expect(403))).toBe('FA002');
+    await request(app.getHttpServer()).post('/admin/payables/code').set('X-Forwarded-For', newIp()).send({ code: barcode }).expect(401);
+  });
+
   it('nasce paga para quem dá baixa; o Gerente não lança paga', async () => {
     const paid = { paidOn: today, method: 'cash' };
     expect(codeOf(await call('post', '/admin/expenses', MANAGER).send(expense({ paid })).expect(403))).toBe('FA002');

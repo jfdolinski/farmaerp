@@ -2,7 +2,7 @@ import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Qu
 import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { SessionGuard } from '../auth/session.guard.js';
-import { asBody, requireUuid, type Body } from '../common/parse.js';
+import { asBody, paymentCode, requireUuid, type Body } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
@@ -163,7 +163,7 @@ export class ExpensesController {
 
   /**
    * Lança a despesa: branch, type, supplier, description, document, competence (aaaa-mm, opcional: o mês do primeiro vencimento), amount,
-   * installments [{dueDate, amount, number, discount, surcharge, bankFee}], allocations [{branch, percent}], paid {paidOn, method} e
+   * installments [{dueDate, amount, number, discount, surcharge, bankFee, barcode}], allocations [{branch, percent}], paid {paidOn, method} e
    * taxes [{kind, base, rate, amount, creditable}].
    */
   @Post()
@@ -182,6 +182,7 @@ export class ExpensesController {
         discount: adjustment(item.discount),
         surcharge: adjustment(item.surcharge),
         bankFee: adjustment(item.bankFee),
+        barcode: paymentCode(item.barcode),
       };
     });
     const allocations = body.allocations === undefined || body.allocations === null ? [] : list(body.allocations, 200).map((item) => {

@@ -46,6 +46,13 @@ export function requireUuid(value: unknown): string {
   return value;
 }
 
+/** Código de barras ou linha digitável de um boleto, como veio; vazio vale ausente. O banco confere os dígitos. */
+export function paymentCode(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.length > 80) throw new AppError('FA443');
+  return value.trim() === '' ? null : value.trim();
+}
+
 export function optionalInstant(body: Body, field: string): string | null {
   const value = body[field];
   if (value === undefined || value === null) {
