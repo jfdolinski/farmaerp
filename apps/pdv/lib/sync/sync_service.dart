@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import '../terminal/terminal_api.dart';
 
@@ -11,7 +12,7 @@ class SyncService extends ChangeNotifier {
     required this.database,
     this.logger,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final TerminalApi api;
   final LocalDatabase database;

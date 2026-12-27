@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 import '../core/document.dart';
 
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import '../pos/cart.dart';
 import 'access_key.dart';
@@ -182,7 +183,7 @@ class NfceEmitter {
     this.logger,
     this.simulate = false,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final LocalDatabase database;
   final NfceCredentialService credentials;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import '../pos/pos_auth.dart';
 import '../pos/pos_controller.dart';
@@ -332,7 +333,7 @@ class _FaceEnrollmentDialogState extends State<_FaceEnrollmentDialog> {
             key: const Key('face-term-continue'),
             onPressed: _agreed
                 ? () {
-                    _consentedAt = DateTime.now();
+                    _consentedAt = pdvNow();
                     _read();
                   }
                 : null,

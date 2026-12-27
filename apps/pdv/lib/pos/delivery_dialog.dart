@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
+import '../core/server_clock.dart';
 import '../customers/address_editor.dart';
 import '../customers/contacts_dialog.dart' show addressLine, phoneLabels, phoneText;
 import '../ui/caps.dart';
@@ -151,7 +152,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     final time = RegExp(r'^(\d{2}):?(\d{2})$').firstMatch(_scheduledTime.text.trim());
     if (date == null || time == null) return null;
     final value = DateTime(int.parse(date[3]!), int.parse(date[2]!), int.parse(date[1]!), int.parse(time[1]!), int.parse(time[2]!));
-    return value.isBefore(DateTime.now()) || int.parse(time[1]!) > 23 || int.parse(time[2]!) > 59 ? null : value;
+    return value.isBefore(pdvNow()) || int.parse(time[1]!) > 23 || int.parse(time[2]!) > 59 ? null : value;
   }
 
   int get _totalCents => c.totalWithoutDeliveryFeeCents + (_feeCents ?? 0);
@@ -480,7 +481,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                             key: const Key('delivery-scheduled-date'),
                             controller: _scheduled,
                             label: 'Data',
-                            firstDate: DateTime.now(),
+                            firstDate: pdvNow(),
                             errorText: errors['scheduled'],
                             onChanged: (_) => setState(() {}),
                           ),

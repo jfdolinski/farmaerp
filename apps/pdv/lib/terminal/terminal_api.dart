@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:http/http.dart' as http;
 import 'package:print_share/print_share.dart' show PrintServerIdentity;
@@ -302,6 +303,7 @@ class HttpTerminalApi implements TerminalApi {
     this.logger,
     this.timeout = const Duration(seconds: 10),
     this.pullTimeout = const Duration(seconds: 60),
+    this.onServerTime,
   }) : _client = client ?? http.Client();
 
   final String baseUrl;
@@ -310,6 +312,9 @@ class HttpTerminalApi implements TerminalApi {
 
   /// O pacote da descida é maior e pode levar mais tempo em rede lenta.
   final Duration pullTimeout;
+
+  /// Hora do servidor em cada resposta (cabeçalho Date), com o tempo que ela demorou: acerta a hora do PDV.
+  final void Function(DateTime server, Duration roundTrip)? onServerTime;
   final http.Client _client;
 
   Future<Map<String, dynamic>> _post(
@@ -343,6 +348,7 @@ class HttpTerminalApi implements TerminalApi {
     };
     final uri = Uri.parse('$baseUrl$path');
     http.Response response;
+    final watch = Stopwatch()..start();
     try {
       response = await (body == null
               ? _client.get(uri, headers: headers)
@@ -356,6 +362,8 @@ class HttpTerminalApi implements TerminalApi {
       );
       throw ApiException('FA001', traceId: traceId);
     }
+
+    _tellTime(response.headers['date'], watch.elapsed);
 
     Object? json;
     try {
@@ -374,6 +382,16 @@ class HttpTerminalApi implements TerminalApi {
       fields: {'route': path, 'status': response.statusCode, 'error_code': code},
     );
     throw ApiException(code, traceId: traceId);
+  }
+
+  /// Cabeçalho ausente ou ilegível não atrapalha a resposta.
+  void _tellTime(String? date, Duration roundTrip) {
+    if (date == null) return;
+    try {
+      onServerTime?.call(HttpDate.parse(date), roundTrip);
+    } catch (_) {
+      // Sem a hora nesta resposta: fica para a próxima.
+    }
   }
 
   @override

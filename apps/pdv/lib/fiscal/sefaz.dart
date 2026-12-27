@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:xml/xml.dart';
 
+import '../core/server_clock.dart';
 import 'icp_brasil_roots.dart';
 import 'nfce_credentials.dart';
 
@@ -196,7 +197,7 @@ SefazResult parseConsult(String response, {required String signedNfe}) {
     protocol: _text(protocol, 'nProt'),
     statusCode: status,
     reason: reason,
-    authorizedAt: DateTime.tryParse(_text(protocol, 'dhRecbto')) ?? DateTime.now(),
+    authorizedAt: DateTime.tryParse(_text(protocol, 'dhRecbto')) ?? pdvNow(),
     procXml: '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="$_nfeNamespace" versao="4.00">$nfe$protNfe</nfeProc>',
   );
 }
@@ -311,7 +312,7 @@ SefazResult parseAuthorization(String response, {required String signedNfe}) {
     protocol: _text(protocol, 'nProt'),
     statusCode: status,
     reason: reason,
-    authorizedAt: DateTime.tryParse(_text(protocol, 'dhRecbto')) ?? DateTime.now(),
+    authorizedAt: DateTime.tryParse(_text(protocol, 'dhRecbto')) ?? pdvNow(),
     procXml: '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="$_nfeNamespace" versao="4.00">$nfe$protNfe</nfeProc>',
   );
 }

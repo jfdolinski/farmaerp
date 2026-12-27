@@ -1618,6 +1618,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Ligue uma câmera e tente de novo, ou digite o código ou use o leitor.',
     retryable: true,
   ),
+  'FA441': ErrorCatalogEntry(
+    code: 'FA441',
+    message: 'O relógio deste aparelho está errado.',
+    action: 'O PDV está usando a hora do servidor nas vendas e nas notas. Acerte a data e a hora do aparelho quando puder.',
+    retryable: false,
+  ),
+  'FA442': ErrorCatalogEntry(
+    code: 'FA442',
+    message: 'O relógio deste aparelho parece atrasado.',
+    action: 'A hora está antes da última venda ou da última conferência com o servidor. Acerte a data e a hora do aparelho antes de vender sem internet.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

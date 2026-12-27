@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 
 import '../core/app_environment.dart';
+import '../core/server_clock.dart';
 import '../fiscal/nfce_credentials.dart';
 import '../fiscal/nfce_retransmitter.dart';
 import '../ui/caps.dart';
@@ -51,7 +52,7 @@ class _PosStatusBarState extends State<PosStatusBar> {
     final database = controller.database;
     final branch = (database.fiscal?['branch'] as Map?)?['name'] as String?;
     final number = controller.terminalNumber();
-    final now = DateTime.now();
+    final now = pdvNow();
     final session = controller.session;
     final lastSync = database.syncState.lastPullAt?.toLocal();
     final pending = database.outboxPending;

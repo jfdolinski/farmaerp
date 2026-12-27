@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../core/document.dart';
 import '../core/error_display.dart';
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../update/pdv_updater.dart';
 import '../update/update_service.dart' show UpdateCheck;
 import '../customers/customer_service.dart';
@@ -177,7 +178,7 @@ class PosController extends ChangeNotifier {
     this.updater,
     this.logger,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+  }) : _clock = clock ?? pdvNow {
     _restoreOpenCart();
   }
 

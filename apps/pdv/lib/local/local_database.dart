@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/local_logger.dart';
 import '../core/secret_store.dart';
+import '../core/server_clock.dart';
 import '../core/text_fold.dart';
 import '../face/face_math.dart' show templateFromBytes;
 
@@ -2197,7 +2198,7 @@ class LocalDatabase {
               ? (data[c] == null ? null : jsonEncode(data[c]))
               : data[c],
         search,
-        DateTime.now().toUtc().toIso8601String(),
+        pdvNow().toUtc().toIso8601String(),
       ],
     );
   }
@@ -3044,7 +3045,7 @@ class LocalDatabase {
     if (cents <= 0) return;
     _db.execute(
       'INSERT INTO delivery_cash (cash_session_id, sale_delivery_id, kind, method, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [uuidBytes(sessionId), deliveryId, kind, method, cents, DateTime.now().toUtc().toIso8601String()],
+      [uuidBytes(sessionId), deliveryId, kind, method, cents, pdvNow().toUtc().toIso8601String()],
     );
   }
 
@@ -3229,6 +3230,12 @@ class LocalDatabase {
       }
     }
     return cents;
+  }
+
+  /// Última venda gravada neste caixa (para perceber o relógio atrasado).
+  DateTime? get lastSaleAt {
+    final at = _db.select('SELECT max(sold_at) AS at FROM sale').first['at'] as String?;
+    return at == null ? null : DateTime.tryParse(at);
   }
 
   /// Próximo número de orçamento deste terminal (continua do que a central conhece).

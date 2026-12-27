@@ -1,4 +1,5 @@
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import 'nfce_credentials.dart';
 import 'sefaz.dart';
@@ -48,7 +49,7 @@ class NfceRetransmitter {
     this.logger,
     this.onNfeAuthorized,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   /// NF-e de venda autorizada depois: o caixa imprime o DANFE A4.
   final Future<void> Function(LocalNfce nfe)? onNfeAuthorized;

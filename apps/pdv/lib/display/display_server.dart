@@ -9,6 +9,7 @@ import '../core/document.dart';
 import '../core/error_display.dart';
 import '../core/local_logger.dart';
 import '../core/secret_store.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import '../pos/receipt.dart' show formatInvoiceDocument;
 import '../pos/pos_auth.dart';
@@ -43,7 +44,7 @@ class DisplayServer extends ChangeNotifier {
     DateTime Function()? clock,
   }) : _address = address ?? InternetAddress.anyIPv4,
        _hosts = hosts ?? _localHosts,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? pdvNow;
 
   static const enabledKey = 'customer_display_enabled';
   static const _keyName = 'customer_display_key';

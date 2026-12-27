@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../core/local_logger.dart';
+import '../core/server_clock.dart';
 import '../local/local_database.dart';
 import 'pin.dart';
 
@@ -51,7 +52,7 @@ class PosAuth {
     this.logger,
     DateTime Function()? clock,
     this.available = const {AuthMethod.pin},
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? pdvNow;
 
   final LocalDatabase database;
   final LocalLogger? logger;

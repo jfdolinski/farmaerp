@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/document.dart';
+import '../core/server_clock.dart';
 import '../customers/address_editor.dart';
 import '../customers/customer_service.dart';
 import '../core/error_display.dart';
@@ -209,7 +210,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
       return null;
     }
     final percentBp = (cents * 10000 / line.grossCents).ceil();
-    final ruleMax = line.product.maxDiscountAt(DateTime.now());
+    final ruleMax = line.product.maxDiscountAt(pdvNow());
     final aboveRule = ruleMax != null && percentBp > ruleMax && !widget.controller.can('sales.discount_override');
     final percent = formatCents(percentBp).replaceFirst('R\$ ', '');
     return (
@@ -776,7 +777,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     if (match == null) return null;
     final day = int.parse(match[1]!), month = int.parse(match[2]!), year = int.parse(match[3]!);
     final value = DateTime(year, month, day);
-    return value.day == day && value.month == month && year >= 1900 && !value.isAfter(DateTime.now()) ? value : null;
+    return value.day == day && value.month == month && year >= 1900 && !value.isAfter(pdvNow()) ? value : null;
   }
 
   /// Campos com problema, conferidos aqui antes de ir à central.
@@ -1019,7 +1020,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
           controller: _newBirth,
           label: 'Nascimento (opcional)',
           errorText: errors['birth'],
-          lastDate: DateTime.now(),
+          lastDate: pdvNow(),
           onChanged: (_) => _tried ? setState(() {}) : null,
         ),
         // Endereço da pessoa física é opcional: fica recolhido (o Enter na data continua cadastrando).
