@@ -10,9 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'cash_test.dart' show seeded, synced;
 import 'cash_test.dart' as base;
+import 'menu_helper.dart';
 import 'pos_test.dart' show FakePrinter, hashFor;
 
-// Botão Retaguarda do PDV (Ctrl+W): fora dos menus, só abre o endereço da retaguarda no navegador do
+// Botão Retaguarda do PDV (Ctrl+W), no rodapé do menu: só abre o endereço da retaguarda no navegador do
 // computador (a pessoa entra com o próprio login), sem mexer na venda em andamento.
 
 const url = 'https://retaguarda.teste/';
@@ -132,7 +133,7 @@ void main() {
     expect(opened, hasLength(1));
   });
 
-  testWidgets('botão Retaguarda na barra, fora dos menus, e Ctrl+W; sem internet o botão fica apagado', (tester) async {
+  testWidgets('Retaguarda no rodapé do menu, e Ctrl+W; sem internet o botão fica apagado', (tester) async {
     await tester.runAsync(() => controller.login('3', '2468'));
     controller.openShift(10000);
     await tester.runAsync(() => controller.identifySeller('3', '2468'));
@@ -141,21 +142,16 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, appVersion: '9.9.9')));
     await tester.pumpAndSettle();
 
-    // Na barra de cima, sem abrir menu nenhum; o menu Sistema não tem mais a Retaguarda.
-    expect(find.descendant(of: find.byType(AppBar), matching: find.byKey(const Key('web-open'))), findsOneWidget);
-    await tester.tap(find.byKey(const Key('menu-system')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    // Fora da barra de cima: no rodapé do menu, depois dos grupos.
+    expect(find.byKey(const Key('web-open')), findsNothing);
+    await openMenu(tester);
     expect(find.byKey(const Key('version-info')), findsOneWidget);
-    expect(find.byType(MenuItemButton), findsWidgets);
-    expect(find.descendant(of: find.byType(MenuItemButton), matching: find.textContaining(RegExp('retaguarda', caseSensitive: false))), findsNothing);
-    await tester.tap(find.byKey(const Key('menu-system')));
-    await tester.pumpAndSettle();
-    expect(find.byType(MenuItemButton), findsNothing);
-
+    expect(find.descendant(of: find.byKey(const Key('menu-system')), matching: find.byKey(const Key('web-open'))), findsNothing);
     await tester.tap(find.byKey(const Key('web-open')));
     await tester.pumpAndSettle();
     expect(opened, hasLength(1));
+    // Escolheu: o menu fecha sozinho.
+    expect(find.byKey(const Key('pos-menu')), findsNothing);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
@@ -165,10 +161,8 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, online: false)));
     await tester.pumpAndSettle();
-    final button = tester.widget<TextButton>(
-      find.descendant(of: find.byKey(const Key('web-open')), matching: find.byWidgetPredicate((widget) => widget is TextButton)),
-    );
-    expect(button.onPressed, isNull);
+    await openMenu(tester);
+    expect(menuItem(tester, 'web-open').onPressed, isNull);
   });
 
   testWidgets('PDV sem a ligação com a central não mostra o botão', (tester) async {

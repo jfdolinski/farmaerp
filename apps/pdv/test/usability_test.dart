@@ -327,9 +327,8 @@ void main() {
       // O cartão é opaco: o texto da venda atrás não aparece por ele.
       final card = tester.widget<Container>(find.byKey(const Key('seller-lock-card')));
       expect((card.decoration! as BoxDecoration).color!.a, 1.0);
-      // Os menus da barra de cima têm ícone.
-      expect(find.descendant(of: find.byKey(const Key('menu-cash')), matching: find.byIcon(Icons.point_of_sale_outlined)), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('menu-sales')), matching: find.byIcon(Icons.receipt_long_outlined)), findsOneWidget);
+      // O botão do menu fica atrás dela: o toque não chega nele.
+      expect(find.byKey(const Key('menu-open')).hitTestable(), findsNothing);
       // Cobre a tela toda, inclusive a barra de cima.
       expect(tester.getRect(find.byKey(const Key('seller-lock'))), tester.getRect(find.byType(MaterialApp)));
       expect(tester.getRect(find.byType(MaterialApp)).size, const Size(1500, 1000));

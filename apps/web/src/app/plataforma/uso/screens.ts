@@ -144,6 +144,7 @@ export const PDV_SCREENS: Screens = {
   "liberacao-crediario": { name: "Liberação do crediário" },
   "liberacao-distancia": { name: "Liberação à distância" },
   "liberacao-rosto": { name: "Liberação pelo rosto" },
+  menu: { name: "Menu do PDV" },
   "pagamento-crediario": { name: "Pagamento do crediário" },
   pbm: { name: "PBM" },
   "pesquisa-vendas": { name: "Pesquisa de vendas" },

@@ -522,7 +522,7 @@ void main() {
       // Operador já dentro: a câmera da entrada não abre.
       await tester.runAsync(() => controller.login('3', '2468'));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, face: face)));
-      await openMenuOf(tester, 'face-enroll-open');
+      await openMenu(tester);
       await tester.tap(find.byKey(const Key('face-enroll-open')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('enroll-enroller-code')), '3');

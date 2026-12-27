@@ -898,22 +898,24 @@ void main() {
       expect(find.textContaining(caps(ErrorDisplay.fromCode('FA345').message)), findsOneWidget);
     });
 
-    testWidgets('barra: botão Vendas só com a permissão, apagado sem internet', (tester) async {
+    testWidgets('menu: Consulta de vendas só com a permissão, apagado sem internet', (tester) async {
       await tester.runAsync(() => setUpPos(searchSales: (userId, filter) async => const {}));
       await tester.binding.setSurfaceSize(const Size(1600, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller)));
-      await openMenuOf(tester, 'sales-open');
+      await openMenu(tester);
       expect(find.byKey(const Key('sales-open')), findsNothing);
+      await closeMenu(tester);
       await tester.runAsync(() => setUpPos(
         operatorPermissions: const ['sales.sell', 'pdv.sales_search'],
         searchSales: (userId, filter) async => const {},
       ));
       await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller, online: false)));
-      await openMenuOf(tester, 'sales-open');
+      await openMenu(tester);
       expect(menuItem(tester, 'sales-open').onPressed, isNull);
+      await closeMenu(tester);
       await tester.pumpWidget(MaterialApp(home: PosScreen(key: UniqueKey(), controller: controller)));
-      await openMenuOf(tester, 'sales-open');
+      await openMenu(tester);
       expect(menuItem(tester, 'sales-open').onPressed, isNotNull);
     });
 
@@ -922,7 +924,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1600, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(home: PosScreen(controller: controller, appVersion: '0.2.170')));
-      await openMenuOf(tester, 'menu-customer');
+      await openMenu(tester);
       for (final (key, shortcut) in [('menu-credit-receipt', 'F11'), ('menu-invoice-document', 'F1')]) {
         expect(find.descendant(of: find.byKey(Key(key)), matching: find.textContaining(shortcut)), findsOneWidget, reason: key);
       }
@@ -935,7 +937,7 @@ void main() {
       expect(find.byKey(const Key('credit-receipt-dialog')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      await openMenuOf(tester, 'version-info');
+      await openMenu(tester);
       expect(find.descendant(of: find.byKey(const Key('version-info')), matching: find.textContaining('0.2.170')), findsOneWidget);
     });
   });
