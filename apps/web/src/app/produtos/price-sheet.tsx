@@ -211,7 +211,7 @@ export function PriceSheet({
           className={styles.stack}
         >
           <input type="hidden" name="productId" value={productId} />
-          <label>
+          <label className={styles.check}>
             <input
               type="checkbox"
               name="network"
