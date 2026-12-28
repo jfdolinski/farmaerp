@@ -942,6 +942,8 @@ CREATE OR REPLACE FUNCTION app.product_promotions_at(p_product_id uuid, p_branch
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = ''
 AS $$
+  -- Uma vez por produto: na consulta, o Postgres repetia a função a cada regra e a cada uso.
+  WITH subject AS MATERIALIZED (SELECT app.product_discount_subject(p_product_id) AS s)
   SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
            'id', r.id, 'name', r.name, 'kind', r.kind, 'percent', r.percent, 'promo_price', r.promo_price,
            'buy_quantity', r.buy_quantity, 'pay_quantity', r.pay_quantity, 'min_quantity', r.min_quantity,
@@ -950,7 +952,7 @@ AS $$
     FROM public.discount_rule r
     JOIN public.branch b ON b.id = p_branch_id
     JOIN public.company c ON c.id = b.company_id AND c.economic_group_id = r.economic_group_id
-    CROSS JOIN LATERAL (SELECT app.product_discount_subject(p_product_id) AS s) subject
+    CROSS JOIN subject
    WHERE (r.branch_id IS NULL OR r.branch_id = p_branch_id)
      AND r.kind IN ('product', 'promotion', 'buy_x_pay_y', 'quantity')
      AND (r.kind NOT IN ('buy_x_pay_y', 'quantity') OR subject.s -> 'sold_by_weight' IS NULL)
