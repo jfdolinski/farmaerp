@@ -75,6 +75,33 @@ int _roundDiv(int numerator, int denominator) => (2 * numerator + denominator) ~
 
 DateTime? _instant(Object? value) => value == null ? null : DateTime.tryParse('$value');
 
+/// A regra alcança o produto? [product] é onde ele está na hierarquia do motor.
+bool discountTargets(Map<String, dynamic> rule, Map<String, Object?> product) {
+  final target = rule['target_id'];
+  String? field(String name) => product[name] as String?;
+  return switch (rule['level']) {
+    'product' => target == field('id'),
+    'price_family' => target != null && target == field('price_family_id'),
+    'manufacturer' => target != null && target == field('manufacturer_id'),
+    'subcategory' => target != null && target == field('subcategory_id'),
+    'category' => target != null && target == field('category_id'),
+    'department' => target != null && target == field('department_id'),
+    'pricing_group' => target != null && target == field('pricing_group_id'),
+    'commission_group' => target != null && target == field('commission_group_id'),
+    'store_default' => true,
+    _ => false,
+  };
+}
+
+/// A regra está valendo na hora e na filial da venda?
+bool discountInForce(Map<String, dynamic> rule, DiscountContext context) {
+  final from = _instant(rule['valid_from']);
+  final to = _instant(rule['valid_to']);
+  if ((from != null && from.isAfter(context.at)) || (to != null && !to.isAfter(context.at))) return false;
+  final branch = rule['branch_id'];
+  return branch == null || branch == context.branchId;
+}
+
 /// O cálculo dos descontos automáticos, igual ao do banco (app.discount_calculation): os dois são
 /// conferidos pelos mesmos casos (packages/discount-cases/cases.json).
 List<LineDiscount> calculateDiscounts(List<Map<String, dynamic>> rules, List<DiscountLine> lines, DiscountContext context) {
@@ -84,23 +111,6 @@ List<LineDiscount> calculateDiscounts(List<Map<String, dynamic>> rules, List<Dis
     cartCents += lineGrossCents(line.unitPriceCents, line.quantityMilli);
   }
   final ordered = [...rules]..sort((a, b) => '${a['id']}'.compareTo('${b['id']}'));
-
-  bool targets(Map<String, dynamic> rule, Map<String, Object?> product) {
-    final target = rule['target_id'];
-    String? field(String name) => product[name] as String?;
-    return switch (rule['level']) {
-      'product' => target == field('id'),
-      'price_family' => target != null && target == field('price_family_id'),
-      'manufacturer' => target != null && target == field('manufacturer_id'),
-      'subcategory' => target != null && target == field('subcategory_id'),
-      'category' => target != null && target == field('category_id'),
-      'department' => target != null && target == field('department_id'),
-      'pricing_group' => target != null && target == field('pricing_group_id'),
-      'commission_group' => target != null && target == field('commission_group_id'),
-      'store_default' => true,
-      _ => false,
-    };
-  }
 
   bool conditions(Map<String, dynamic> rule) => switch (rule['kind']) {
     'payment_method' =>
@@ -124,12 +134,8 @@ List<LineDiscount> calculateDiscounts(List<Map<String, dynamic>> rules, List<Dis
     final cumulative = <(Map<String, dynamic>, int)>[];
     var cumulativeSum = 0;
     for (final rule in ordered) {
-      final from = _instant(rule['valid_from']);
-      final to = _instant(rule['valid_to']);
-      if ((from != null && from.isAfter(context.at)) || (to != null && !to.isAfter(context.at))) continue;
-      final branch = rule['branch_id'];
-      if (branch != null && branch != context.branchId) continue;
-      if (!targets(rule, line.subject) || !conditions(rule)) continue;
+      if (!discountInForce(rule, context)) continue;
+      if (!discountTargets(rule, line.subject) || !conditions(rule)) continue;
       final promoCents = _promoCents(rule['promo_price']);
       var amount = switch (rule['kind']) {
         // Promoção de preço fixo: a diferença para o preço do item, vezes a quantidade.

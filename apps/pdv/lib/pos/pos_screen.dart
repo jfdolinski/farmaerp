@@ -45,6 +45,7 @@ import 'controlled_mark.dart';
 import 'display_settings.dart';
 import 'pos_dialogs.dart';
 import 'product_info.dart';
+import 'quantity_offer.dart';
 import 'product_results.dart';
 import 'purchase_request_dialog.dart';
 import 'profit_dot.dart';
@@ -1330,6 +1331,7 @@ class _ItemsPanel extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
+        if (controller.quantityOffer case final offer?) QuantityOfferStrip(key: const Key('quantity-offer'), text: offer),
         // Com a tela preta, o vendedor é pedido nela.
         if (!controller.sellerLock)
           SellerPanel(controller: controller, focusNode: sellerFocus, onIdentified: scanFocus.requestFocus),

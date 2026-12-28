@@ -36,6 +36,7 @@ import 'discount_engine.dart';
 import 'margin.dart';
 import 'money.dart';
 import 'pos_auth.dart';
+import 'quantity_offer.dart';
 import 'receipt.dart';
 import 'scan_code.dart';
 import 'shared_printer.dart';
@@ -818,6 +819,7 @@ class PosController extends ChangeNotifier {
     if (cart.checkout && _inCheckout(product)) return _fail('FA714');
     // Consumo interno, brinde e imobilizado não são vendidos (antes de conferir o estoque).
     if (!product.sellable) return _fail('FA694');
+    _lastProductId = product.id;
     try {
       final quantity = product.barcodeFractionMilli == null
           ? quantityMilli
@@ -1074,6 +1076,18 @@ class PosController extends ChangeNotifier {
       line.autoDiscountCents = line.pbm == null && !line.deliveryFee ? result[index].totalCents : 0;
       line.autoApplied = line.pbm == null && !line.deliveryFee ? result[index].applied : const [];
     }
+  }
+
+  /// Último produto lançado (ou com a quantidade mudada): a faixa do desconto por quantidade é a dele.
+  String? _lastProductId;
+
+  /// Texto da faixa "Leve X, pague Y" ou progressivo do último produto lançado; vazio sem a oferta.
+  String? get quantityOffer {
+    final lines = [for (final line in cart.lines) if (line.product.id == _lastProductId) line];
+    if (lines.isEmpty) return null;
+    // O motor conta por item: com o produto em mais de um item (lotes), vale o de maior quantidade.
+    final line = lines.reduce((a, b) => b.quantityMilli > a.quantityMilli ? b : a);
+    return quantityOfferText(database.discountRules, line, _discountContext());
   }
 
   /// Oferta de agora para 1 unidade do produto, sem cliente, forma de pagamento nem cupom: o preço com
@@ -3874,6 +3888,7 @@ class PosController extends ChangeNotifier {
     final extra = quantityMilli - line.quantityMilli;
     final short = extra > 0 && _stockShort(line.product, extra);
     line.quantityMilli = quantityMilli;
+    _lastProductId = line.product.id;
     if (quantityMilli < previous) {
       _recordItemChange(ItemChange.reduce, line, previousMilli: previous, quantityMilli: quantityMilli, releasedBy: releasedBy);
     }
