@@ -38,25 +38,35 @@ function optionalUuid(body: Body, field: string): string | null {
 
 const LINE_LIMIT = 50;
 
-/** Até quantos produtos o novo desconto por produto grava de uma vez. */
-const PROMOTION_ROWS = 500;
+/** Até quantos descontos o novo desconto grava de uma vez. */
+const BATCH_ROWS = 500;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Linha do novo desconto por produto: o banco confere o resto (período, valores, permissão). */
-function promotionRows(value: unknown) {
-  if (!Array.isArray(value) || value.length === 0 || value.length > PROMOTION_ROWS) throw new AppError('FA005');
+/** Linha do novo desconto: o banco confere o resto (alvo, campos do tipo, período, valores, permissão). */
+function discountRows(value: unknown) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BATCH_ROWS) throw new AppError('FA005');
   return value.map((raw, index) => {
     const item = asBody(raw);
     const start = requireText(item, 'start', 10);
-    const end = requireText(item, 'end', 10);
+    const end = optionalText(item, 'end', 10);
     const stacking = requireText(item, 'stacking', 20);
-    if (!DAY.test(start) || !DAY.test(end) || !['cumulative', 'exclusive'].includes(stacking)) throw new AppError('FA005');
+    if (!DAY.test(start) || (end !== null && !DAY.test(end)) || !['cumulative', 'exclusive'].includes(stacking)) throw new AppError('FA005');
     return {
       line: index + 1,
-      productId: requireUuid(item.productId),
+      level: requireText(item, 'level', 40),
+      targetId: optionalUuid(item, 'targetId'),
+      kind: requireText(item, 'kind', 40),
       percent: optionalNumber(item, 'percent', 4),
       promoPrice: optionalNumber(item, 'promoPrice', 2),
+      buyQuantity: optionalInteger(item, 'buyQuantity'),
+      payQuantity: optionalInteger(item, 'payQuantity'),
+      minQuantity: optionalInteger(item, 'minQuantity'),
+      paymentMethod: optionalText(item, 'paymentMethod', 20),
+      customerGroupId: optionalUuid(item, 'customerGroupId'),
+      agreementId: optionalUuid(item, 'agreementId'),
+      minTotal: optionalNumber(item, 'minTotal', 2),
+      coupon: optionalText(item, 'coupon', 40),
       stacking,
       branchId: optionalUuid(item, 'branchId'),
       start,
@@ -174,16 +184,16 @@ export class DiscountsController {
     });
   }
 
-  /** Novo desconto por produto: uma promoção por linha, tudo ou nada. Erros voltam com a linha. */
-  @Post('discount-rules/products')
+  /** Novo desconto em tabela: um desconto por linha, tudo ou nada. Erros voltam com a linha. */
+  @Post('discount-rules/batch')
   @HttpCode(200)
-  createProducts(@RequestBody() rawBody: unknown) {
+  createBatch(@RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
     const name = requireText(body, 'name', 80);
-    const rows = promotionRows(body.rows);
+    const rows = discountRows(body.rows);
     return this.database.withContext(async (client) => {
       const { rows: found } = await client.query<{ r: { created: number; errors: { line: number; sqlstate: string; constraint: string | null }[] } }>(
-        'SELECT app.create_product_promotions($1, $2::jsonb) AS r',
+        'SELECT app.create_discount_rules($1, $2::jsonb) AS r',
         [name, JSON.stringify(rows)],
       );
       const result = found[0].r;

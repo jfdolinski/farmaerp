@@ -40,43 +40,6 @@ function numberValue(raw: string): number | string | null {
   return Number.isNaN(parsed) ? raw : parsed;
 }
 
-// Dias no fuso da operação: o início vale do primeiro instante, e o fim, até o último.
-const startOfDay = (day: string) => (day ? `${day}T00:00:00.000-03:00` : null);
-const endOfDay = (day: string) => (day ? `${day}T23:59:59.999-03:00` : null);
-
-export async function createDiscount(_previous: DiscountFormState, form: FormData): Promise<DiscountFormState> {
-  const kind = text(form, "kind");
-  const result = await apiFetch("/admin/discount-rules", {
-    method: "POST",
-    body: {
-      name: text(form, "name"),
-      kind,
-      level: text(form, "level"),
-      stacking: text(form, "stacking"),
-      productLookup: optional(form, "productLookup"),
-      productGroupId: optional(form, "productGroupId"),
-      manufacturerId: optional(form, "manufacturerId"),
-      categoryId: optional(form, "categoryId"),
-      branchId: optional(form, "branchId"),
-      percent: kind === "buy_x_pay_y" ? null : numberValue(text(form, "percent")),
-      buyQuantity: kind === "buy_x_pay_y" ? numberValue(text(form, "buyQuantity")) : null,
-      payQuantity: kind === "buy_x_pay_y" ? numberValue(text(form, "payQuantity")) : null,
-      minQuantity: kind === "quantity" ? numberValue(text(form, "minQuantity")) : null,
-      paymentMethod: kind === "payment_method" ? optional(form, "paymentMethod") : null,
-      customerGroupId: kind === "customer_group" ? optional(form, "customerGroupId") : null,
-      agreementId: kind === "agreement" ? optional(form, "agreementId") : null,
-      minTotal: kind === "cart_total" ? numberValue(text(form, "minTotal")) : null,
-      coupon: kind === "coupon" ? optional(form, "coupon") : null,
-      validFrom: startOfDay(text(form, "validFrom")),
-      validTo: endOfDay(text(form, "validTo")),
-      reason: optional(form, "reason"),
-    },
-  });
-  if (!result.ok) return handleFailure(result.error);
-  refresh();
-  return { done: true };
-}
-
 export interface DiscountProduct {
   id: string;
   code: number;
@@ -93,28 +56,39 @@ export async function findDiscountProduct(code: string): Promise<{ error?: ApiEr
   return { product: result.data.product };
 }
 
-export interface ProductPromotionRow {
-  productId: string;
+export interface DiscountBatchRow {
+  level: string;
+  /** Produto, fabricante, categoria ou grupo; vazio na loja inteira. */
+  targetId: string | null;
+  kind: string;
   percent: number | null;
   promoPrice: number | null;
+  buyQuantity: number | null;
+  payQuantity: number | null;
+  minQuantity: number | null;
+  paymentMethod: string | null;
+  customerGroupId: string | null;
+  agreementId: string | null;
+  minTotal: number | null;
+  coupon: string | null;
   stacking: string;
   branchId: string | null;
   start: string;
-  end: string;
+  end: string | null;
   reason: string | null;
 }
 
-export interface ProductPromotionResult {
+export interface DiscountBatchResult {
   error?: ApiError;
   created?: number;
   /** Linhas recusadas (contadas a partir de 1, na ordem enviada): nada foi gravado. */
   errors?: { line: number; code: string; message: string }[];
 }
 
-/** Novo desconto por produto: uma promoção por linha, tudo ou nada. */
-export async function createProductPromotions(name: string, rows: ProductPromotionRow[]): Promise<ProductPromotionResult> {
+/** Novo desconto em tabela: um desconto por linha, tudo ou nada. */
+export async function createDiscounts(name: string, rows: DiscountBatchRow[]): Promise<DiscountBatchResult> {
   const result = await apiFetch<{ created: number; errors: { line: number; code: string; message: string }[] }>(
-    "/admin/discount-rules/products",
+    "/admin/discount-rules/batch",
     { method: "POST", body: { name, rows } },
   );
   if (!result.ok) return handleFailure(result.error);

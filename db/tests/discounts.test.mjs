@@ -539,11 +539,11 @@ describe('importação de promoções por planilha', () => {
   });
 });
 
-describe('novo desconto por produto em lote (retaguarda)', () => {
+describe('novo desconto em lote (retaguarda)', () => {
   const day = (offset = 0) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
   const lookup = (user, code) => readAs(user, 'SELECT app.discount_product($1) AS r', [code]).then((rows) => rows[0].r);
   const createAs = (actor, name, rows) => committed(actor, (client) => client.query(
-    'SELECT app.create_product_promotions($1, $2::jsonb) AS r', [name, JSON.stringify(rows)],
+    'SELECT app.create_discount_rules($1, $2::jsonb) AS r', [name, JSON.stringify(rows)],
   ).then((r) => r.rows[0].r));
   const rulesOf = (productId) => ownerPool.query(
     'SELECT * FROM discount_rule WHERE product_id = $1 AND deleted_at IS NULL ORDER BY created_at, id', [productId],
@@ -561,8 +561,8 @@ describe('novo desconto por produto em lote (retaguarda)', () => {
     const first = await product();
     const second = await product();
     const result = await createAs(a.admin, 'Promoção de dezembro', [
-      { line: 1, productId: first.id, percent: 15, stacking: 'exclusive', branchId: null, start: day(0), end: day(10), reason: '' },
-      { line: 2, productId: second.id, promoPrice: 7.5, stacking: 'cumulative', branchId: a.branch1.id, start: day(1), end: day(5), reason: 'Ponta de gôndola' },
+      { line: 1, targetId: first.id, percent: 15, stacking: 'exclusive', branchId: null, start: day(0), end: day(10), reason: '' },
+      { line: 2, targetId: second.id, promoPrice: 7.5, stacking: 'cumulative', branchId: a.branch1.id, start: day(1), end: day(5), reason: 'Ponta de gôndola' },
     ]);
     expect(result).toEqual({ created: 2, errors: [] });
     const [one] = await rulesOf(first.id);
@@ -581,12 +581,12 @@ describe('novo desconto por produto em lote (retaguarda)', () => {
     const other = await product();
     const base = { stacking: 'exclusive', branchId: null, start: day(0), end: day(5) };
     const result = await createAs(a.admin, 'Promoção', [
-      { ...base, line: 1, productId: good.id, percent: 10 },
-      { ...base, line: 2, productId: uuidV7(), percent: 10 },
-      { ...base, line: 3, productId: other.id, percent: 10, promoPrice: 5 },
-      { ...base, line: 4, productId: other.id, percent: 10, start: day(5), end: day(1) },
-      { ...base, line: 5, productId: other.id, percent: 10, start: day(-10), end: day(-1) },
-      { ...base, line: 6, productId: other.id, percent: 150 },
+      { ...base, line: 1, targetId: good.id, percent: 10 },
+      { ...base, line: 2, targetId: uuidV7(), percent: 10 },
+      { ...base, line: 3, targetId: other.id, percent: 10, promoPrice: 5 },
+      { ...base, line: 4, targetId: other.id, percent: 10, start: day(5), end: day(1) },
+      { ...base, line: 5, targetId: other.id, percent: 10, start: day(-10), end: day(-1) },
+      { ...base, line: 6, targetId: other.id, percent: 150 },
     ]);
     expect(result.created).toBe(0);
     expect(result.errors.map((e) => [e.line, e.sqlstate])).toEqual([
@@ -598,11 +598,66 @@ describe('novo desconto por produto em lote (retaguarda)', () => {
 
   it('sem permissão de regras na filial não grava; lista vazia é recusada', async () => {
     const item = await product();
-    const row = { line: 1, productId: item.id, percent: 10, stacking: 'exclusive', branchId: a.branch1.id, start: day(0), end: day(3) };
+    const row = { line: 1, targetId: item.id, percent: 10, stacking: 'exclusive', branchId: a.branch1.id, start: day(0), end: day(3) };
     expect((await createAs(operator, 'Promoção', [row])).errors.map((e) => e.sqlstate)).toEqual(['FA002']);
     expect((await createAs(a.admin, 'Promoção', [{ ...row, branchId: b.branch1.id }])).errors.map((e) => e.sqlstate)).toEqual(['FA002']);
     await expect(createAs(a.admin, 'Promoção', [])).rejects.toSatisfy(hasCode('FA005'));
     expect(await rulesOf(item.id)).toHaveLength(0);
+  });
+
+  it('todos os tipos no mesmo produto, cada um com os campos dele; só a promoção exige o fim', async () => {
+    const item = await product();
+    const mark = tag().toUpperCase();
+    const groupId = (await ownerPool.query('INSERT INTO customer_group (economic_group_id, name) VALUES ($1, $2) RETURNING id', [a.group.id, `GRUPO ${mark}`])).rows[0].id;
+    const base = { level: 'product', targetId: item.id, stacking: 'exclusive', branchId: null, start: day(0), end: null };
+    const result = await createAs(a.admin, 'Todos os tipos', [
+      { ...base, line: 1, kind: 'product', percent: 5 },
+      { ...base, line: 2, kind: 'buy_x_pay_y', buyQuantity: 3, payQuantity: 2 },
+      { ...base, line: 3, kind: 'quantity', percent: 10, minQuantity: 2 },
+      { ...base, line: 4, kind: 'payment_method', percent: 4, paymentMethod: 'pix' },
+      { ...base, line: 5, kind: 'customer_group', percent: 6, customerGroupId: groupId },
+      { ...base, line: 6, kind: 'birthday', percent: 7 },
+      { ...base, line: 7, kind: 'cart_total', percent: 8, minTotal: 100 },
+      { ...base, line: 8, kind: 'coupon', percent: 9, coupon: `c${mark}` },
+      { ...base, line: 9, kind: 'promotion', percent: 11, end: day(3) },
+    ]);
+    expect(result).toEqual({ created: 9, errors: [] });
+    const saved = Object.fromEntries((await rulesOf(item.id)).map((r) => [r.kind, r]));
+    expect(saved.buy_x_pay_y).toMatchObject({ buy_quantity: 3, pay_quantity: 2, percent: null, valid_to: null });
+    expect(saved.quantity).toMatchObject({ min_quantity: 2, valid_to: null });
+    expect(saved.payment_method.payment_method).toBe('pix');
+    expect(saved.customer_group.customer_group_id).toBe(groupId);
+    expect(Number(saved.cart_total.min_total)).toBe(100);
+    expect(saved.coupon.coupon).toBe(`C${mark}`);
+    expect(saved.promotion.valid_to).not.toBeNull();
+  });
+
+  it('vale para os outros alvos; campo de outro tipo, alvo errado e promoção sem fim voltam na linha', async () => {
+    const mark = tag().toUpperCase();
+    const department = (await ownerPool.query('INSERT INTO product_category (economic_group_id, level, name) VALUES ($1, 1, $2) RETURNING id', [a.group.id, `DEPTO LOTE ${mark}`])).rows[0].id;
+    const base = { kind: 'buy_x_pay_y', buyQuantity: 3, payQuantity: 2, stacking: 'exclusive', branchId: a.branch1.id, start: day(0), end: day(5) };
+    expect(await createAs(a.admin, `Lote ${mark}`, [
+      { ...base, line: 1, level: 'department', targetId: department },
+      { ...base, line: 2, level: 'store_default', targetId: null },
+    ])).toEqual({ created: 2, errors: [] });
+    const { rows } = await ownerPool.query('SELECT * FROM discount_rule WHERE economic_group_id = $1 AND name = $2 ORDER BY level', [a.group.id, `LOTE ${mark}`]);
+    expect(rows.map((r) => [r.level, r.category_id, r.product_id])).toEqual([['department', department, null], ['store_default', null, null]]);
+    // A regra da loja inteira não pode sobrar para os outros testes.
+    await committed(a.admin, (client) => client.query('SELECT app.end_discount_rules($1::uuid[])', [rows.map((r) => r.id)]));
+
+    const bad = await createAs(a.admin, 'Com erro', [
+      { ...base, line: 1, level: 'category', targetId: department },
+      { ...base, line: 2, level: 'department', targetId: null },
+      { ...base, line: 3, level: 'department', targetId: department, percent: 10 },
+      { ...base, line: 4, level: 'department', targetId: department, buyQuantity: 2, payQuantity: 2 },
+      { line: 5, kind: 'promotion', percent: 10, level: 'department', targetId: department, stacking: 'exclusive', branchId: null, start: day(0), end: null },
+      { line: 6, kind: 'promotion', promoPrice: 10, level: 'department', targetId: department, stacking: 'exclusive', branchId: null, start: day(0), end: day(2) },
+    ]);
+    expect(bad.created).toBe(0);
+    expect(bad.errors.map((e) => [e.line, e.sqlstate, e.constraint])).toEqual([
+      [1, 'FA702', null], [2, '23514', 'discount_rule_target_check'], [3, '23514', 'discount_rule_fields_check'],
+      [4, '23514', 'discount_rule_pay_check'], [5, '23514', 'discount_rule_promotion_check'], [6, '23514', 'discount_rule_fields_check'],
+    ]);
   });
 });
 

@@ -239,6 +239,17 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     expect(done).toEqual({ checked: 5000, lost: 4999 });
   }, 120_000);
 
+  it('novo desconto em lote: 500 produtos de uma vez', async () => {
+    const { rows } = await ownerPool.query('SELECT id FROM product WHERE economic_group_id = $1 AND deleted_at IS NULL LIMIT 500', [a.group.id]);
+    expect(rows).toHaveLength(500);
+    const list = rows.map(({ id }, n) => ({
+      line: n + 1, level: 'product', targetId: id, kind: 'buy_x_pay_y', buyQuantity: 3, payQuantity: 2,
+      stacking: 'exclusive', branchId: a.branch1.id, start: '2026-01-01', end: '2099-12-30',
+    }));
+    const [{ r }] = await asUser(a.admin, 'SELECT app.create_discount_rules($1, $2::jsonb) AS r', ['Lote grande', JSON.stringify(list)]);
+    expect(r).toEqual({ created: 500, errors: [] });
+  });
+
   it('metas automáticas: 100 vendedores e 6 mil vendas na base', async () => {
     const own = async (sql, params) => (await ownerPool.query(sql, params)).rows;
     const [{ id: role }] = await own("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'BALCONISTA'", [a.group.id]);
