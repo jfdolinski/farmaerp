@@ -4,10 +4,13 @@ import 'package:window_manager/window_manager.dart';
 /// Ícone perto do relógio: fechar a janela só a esconde (as impressoras continuam compartilhadas).
 /// Clicar no ícone abre a janela; o menu do ícone tem Abrir e Sair.
 class TrayKeeper with TrayListener, WindowListener {
-  TrayKeeper({required this.onExit});
+  TrayKeeper({required this.onExit, this.onOpen});
 
   /// Antes de sair de verdade: para o servidor.
   final Future<void> Function() onExit;
+
+  /// A janela foi aberta pelo ícone.
+  final Future<void> Function()? onOpen;
 
   Future<void> start({required bool hidden}) async {
     await windowManager.ensureInitialized();
@@ -28,6 +31,7 @@ class TrayKeeper with TrayListener, WindowListener {
   Future<void> _open() async {
     await windowManager.show();
     await windowManager.focus();
+    await onOpen?.call();
   }
 
   @override

@@ -64,7 +64,7 @@ void main() {
       await folder.delete(recursive: true);
     });
 
-    AppUpdater updater({String current = '0.1.0', DateTime? now, DateTime? lastJob, List<String>? ran}) => AppUpdater(
+    AppUpdater updater({String current = '0.1.0', DateTime? now, DateTime? lastJob, List<String>? ran, bool window = false}) => AppUpdater(
       apiUrl: 'http://127.0.0.1:${server.port}/',
       currentVersion: current,
       directory: folder,
@@ -72,6 +72,7 @@ void main() {
       keys: [publicKey],
       allowHttp: true,
       clock: () => now ?? DateTime(2026, 12, 16, 3),
+      windowVisible: () async => window,
       run: (path) async => ran?.add(path),
     );
 
@@ -98,6 +99,49 @@ void main() {
       await busy.apply();
       expect(ran, hasLength(1));
       expect(busy.installing, isTrue);
+    });
+
+    test('ao abrir, instala sozinha a qualquer hora; imprimindo agora, espera', () async {
+      final ran = <String>[];
+      final busy = updater(ran: ran, now: DateTime(2026, 12, 16, 14), lastJob: DateTime(2026, 12, 16, 13, 59, 30));
+      await busy.opened();
+      expect(busy.ready, '0.2.0');
+      expect(ran, isEmpty);
+      final idle = updater(ran: ran, now: DateTime(2026, 12, 16, 14), lastJob: DateTime(2026, 12, 16, 13, 50));
+      await idle.opened();
+      expect(ran, hasLength(1));
+      await idle.applyIfOpened();
+      expect(ran, hasLength(1), reason: 'já está instalando');
+    });
+
+    test('depois de atualizar, a janela volta como estava', () async {
+      for (final open in [true, false]) {
+        await updater(ran: [], window: open).opened();
+        final next = updater(current: '0.2.0');
+        expect(await next.resume(), open);
+        expect(await next.resume(), isFalse, reason: 'vale uma vez só');
+      }
+    });
+
+    test('instalação que não deu certo não se repete a cada abertura; o botão ainda instala', () async {
+      final ran = <String>[];
+      await updater(ran: ran).opened();
+      final again = updater(ran: ran);
+      expect(await again.resume(), isFalse);
+      await again.opened();
+      expect(ran, hasLength(1));
+      await again.apply();
+      expect(ran, hasLength(2));
+    });
+
+    test('instalador que não abre: volta ao normal, sem travar em Atualizando', () async {
+      final broken = AppUpdater(
+        apiUrl: 'http://127.0.0.1:${server.port}/', currentVersion: '0.1.0', directory: folder, lastJobAt: () => null, keys: [publicKey],
+        allowHttp: true, run: (_) async => throw const FileSystemException('bloqueado'),
+      );
+      await broken.opened();
+      expect(broken.installing, isFalse);
+      expect(broken.ready, '0.2.0');
     });
 
     test('assinatura de outra chave, arquivo trocado ou versão igual: não fica pronta', () async {
