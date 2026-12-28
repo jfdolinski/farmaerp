@@ -121,6 +121,7 @@ import { SampleCountController, StaffSampleCountController } from './staff/sampl
 import { StaffAppController, StaffDevicesController, StaffLinkController } from './staff/staff-app.controller.js';
 import { ReleaseRequestsController, TerminalReleaseRequestsController } from './releases/release-requests.controller.js';
 import { OfflineRulesController, TerminalStockController } from './terminals/offline-rules.controller.js';
+import { TerminalProductImageController } from './terminals/product-image.controller.js';
 import { TerminalNfceController } from './terminals/terminal-nfce.controller.js';
 import { HealthProfessionalsController } from './sales/health-professionals.controller.js';
 import { FavoriteScreensController } from './auth/favorite-screens.controller.js';
@@ -280,6 +281,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     ReturnsController,
     OfflineRulesController,
     TerminalStockController,
+    TerminalProductImageController,
     TerminalNfceController,
     HealthProfessionalsController,
     FavoriteScreensController,

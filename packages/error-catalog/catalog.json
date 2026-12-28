@@ -8543,5 +8543,15 @@
     "dbConstraints": [
       "purchase_payable_barcode_key"
     ]
+  },
+  "FA445": {
+    "message": "Só produto em quilograma (KG) pode ser vendido por peso.",
+    "action": "Troque a unidade do produto para KG ou desmarque \"Vendido por peso\".",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "product_sold_by_weight_check"
+    ]
   }
 }

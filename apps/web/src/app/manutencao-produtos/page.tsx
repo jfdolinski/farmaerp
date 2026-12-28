@@ -70,6 +70,7 @@ async function SheetData({ user }: { user: CurrentUser }) {
     kind: PRODUCT_KINDS.map(({ value, label }) => ({ value, label })),
     // A célula mostra a sigla, como no cadastro; o nome da unidade também é aceito.
     unit: units.map((unit) => ({ value: unit.code, label: unit.code, aliases: [unit.name] })),
+    soldByWeight: YES_NO,
     usesPmc: YES_NO,
     onlineSaleBlocked: YES_NO,
     taxOrigin: ORIGINS.map((label, code) => ({ value: code, label: `${code} - ${label}`, aliases: [String(code), label] })),

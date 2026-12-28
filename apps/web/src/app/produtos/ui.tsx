@@ -87,6 +87,7 @@ export interface ProductValues {
   online_sale_blocked?: boolean;
   fraction_quantity?: string | number;
   unit?: string;
+  sold_by_weight?: boolean;
   kind?: ProductKind;
   /** O tipo trava na primeira movimentação (entrada, estoque ou venda). */
   kind_locked?: boolean;
@@ -117,6 +118,40 @@ function KindSelect({ value, locked, disabled }: { value?: ProductKind; locked?:
         {locked && " O tipo não muda mais: o produto já teve entrada, estoque ou venda."}
       </p>
     </div>
+  );
+}
+
+/** Unidade e "Vendido por peso", que só existe no quilograma. */
+function UnitFields({ units, unit, byWeight, disabled }: { units: UnitRow[]; unit?: string; byWeight?: boolean; disabled?: boolean }) {
+  const [current, setCurrent] = useState(unit ?? "UN");
+  const [weight, setWeight] = useState(byWeight ?? false);
+  const kilogram = current === "KG";
+  return (
+    <>
+      <label>
+        Unidade
+        <select name="unit" value={current} onChange={(event) => setCurrent(event.target.value)} disabled={disabled}>
+          {units.map((option) => (
+            <option key={option.code} value={option.code}>
+              {option.code} · {option.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label
+        className={styles.check}
+        title={kilogram ? "O preço é por quilo e o PDV pede o peso no lançamento." : "Só para a unidade KG (quilograma)."}
+      >
+        <input
+          type="checkbox"
+          name="soldByWeight"
+          checked={kilogram && weight}
+          onChange={(event) => setWeight(event.target.checked)}
+          disabled={disabled || !kilogram}
+        />
+        Vendido por peso
+      </label>
+    </>
   );
 }
 
@@ -271,16 +306,7 @@ function ProductFields({
         />
       </div>
       <div className={styles.inline}>
-        <label>
-          Unidade
-          <select name="unit" defaultValue={values.unit ?? "UN"} disabled={disabled}>
-            {structure.units.map((unit) => (
-              <option key={unit.code} value={unit.code}>
-                {unit.code} · {unit.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <UnitFields units={structure.units} unit={values.unit} byWeight={values.sold_by_weight} disabled={disabled} />
         <label>
           Fracionamento
           <input

@@ -41,6 +41,7 @@ const SORTS = [
   'kind',
   'unit',
   'fraction',
+  'weight',
   'pmc',
   'online',
   'ncm',

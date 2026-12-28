@@ -112,6 +112,12 @@ describe('produtos contra o banco real', () => {
       expect(product.unit).toBe('FR');
       const wrong = await call('post', '/admin/products').send({ displayName: name(), barcode: gtin(), unit: 'XX' }).expect(422);
       expect((wrong.body as Json).code).toBe('FA766');
+      // Vendido por peso: só no KG.
+      expect(product.sold_by_weight).toBe(false);
+      const weighed = await newProduct({ displayName: name(), barcode: gtin(), unit: 'KG', soldByWeight: true });
+      expect((await detail(weighed.id)).sold_by_weight).toBe(true);
+      const units = await call('post', '/admin/products').send({ displayName: name(), barcode: gtin(), soldByWeight: true }).expect(422);
+      expect((units.body as Json).code).toBe('FA445');
       expect(product.barcodes).toHaveLength(1);
       expect(product.barcodes[0]).toMatchObject({ code: barcode, is_primary: true });
       expect(Number(product.barcodes[0].effective_fraction)).toBe(2.5);

@@ -372,7 +372,9 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     expect(replies, isEmpty);
     expect(session.state!.customerRef, isNot(ref));
-    final written = logs.listSync(recursive: true).whereType<File>().map((file) => file.readAsStringSync()).join();
+    // Sem a hora: os segundos do registro podem coincidir com o saldo.
+    final written = logs.listSync(recursive: true).whereType<File>().map((file) => file.readAsStringSync()).join()
+        .replaceAll(RegExp('"time":"[^"]*"'), '');
     expect(written, contains('FA517'));
     for (final secret in ['2580', cpf, 'Fulana', base.customerId, '12.5']) {
       expect(written, isNot(contains(secret)));

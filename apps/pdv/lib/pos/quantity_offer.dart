@@ -12,6 +12,8 @@ String? quantityOfferText(List<Map<String, dynamic>> rules, CartLine line, Disco
   // Item com PBM e taxa de entrega não têm desconto automático.
   if (line.pbm != null || line.deliveryFee) return null;
   final subject = line.product.discountSubject.isEmpty ? {'id': line.product.id} : line.product.discountSubject;
+  // Vendido por peso: desconto por quantidade não vale.
+  if (subject['sold_by_weight'] == true) return null;
   final units = line.quantityMilli ~/ 1000;
   final applied = {for (final item in line.autoApplied) item.ruleId};
 

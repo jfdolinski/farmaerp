@@ -65,7 +65,7 @@ function barcode() {
 
 let productA;
 let productB;
-const CODES = ['pdv.sale_item_reduce', 'pdv.sale_item_remove', 'pdv.self_service_item_reduce', 'pdv.self_service_item_remove'];
+const CODES = ['pdv.sale_item_reduce', 'pdv.sale_item_remove', 'pdv.self_service_item_reduce', 'pdv.self_service_item_remove', 'pdv.self_service_item_weigh'];
 
 const change = (overrides = {}) => ({
   id: uuidV7(), screen: 'cashier', action: 'reduce', product_id: productA, previous_quantity: 3, quantity: 1.5, amount: 19.35,
@@ -138,6 +138,8 @@ describe('item excluído ou diminuído no PDV', () => {
       [change({ action: 'remove', quantity: 0 }), 'release_permission'],
       [change({ screen: 'self_service' }), 'release_permission'],
       [change({ screen: 'self_service', action: 'remove', quantity: 0, authorized_by: a.admin.id }), null],
+      [change({ screen: 'self_service', action: 'weigh', previous_quantity: 0, quantity: 0.35 }), 'release_permission'],
+      [change({ screen: 'self_service', action: 'weigh', previous_quantity: 0.35, quantity: 0.4, authorized_by: a.admin.id }), null],
     ];
     for (const [payload, alert] of cases) {
       expect(await push(a.terminal1, 'item_change', payload)).toMatchObject({ status: 'applied' });
@@ -153,6 +155,9 @@ describe('item excluído ou diminuído no PDV', () => {
       change({ quantity: 3 }),
       change({ quantity: 0 }),
       change({ action: 'remove', quantity: 1 }),
+      // Peso confirmado: só no autoatendimento, e só para lançar ou aumentar.
+      change({ action: 'weigh', previous_quantity: 0, quantity: 0.35 }),
+      change({ action: 'weigh', screen: 'self_service', previous_quantity: 1, quantity: 0.35 }),
       change({ previous_quantity: '3' }),
       change({ amount: -1 }),
       change({ user_id: null }),

@@ -21,6 +21,7 @@ export interface SheetRow {
   kind_locked: boolean;
   unit: string;
   fraction_quantity: number;
+  sold_by_weight: boolean;
   uses_pmc: boolean;
   online_sale_blocked: boolean;
   own_ncm: string | null;
@@ -50,6 +51,7 @@ export type Field =
   | "kind"
   | "unit"
   | "fractionQuantity"
+  | "soldByWeight"
   | "usesPmc"
   | "onlineSaleBlocked"
   | "ownNcm"
@@ -113,6 +115,7 @@ export const COLUMNS: Column[] = [
   { id: "kind", label: "Tipo", width: 160, field: "kind", type: "list", required: true, sort: "kind" },
   { id: "unit", label: "Unidade", width: 90, field: "unit", type: "list", required: true, sort: "unit" },
   { id: "fraction", label: "Fracionamento", width: 112, field: "fractionQuantity", type: "quantity", required: true, numeric: true, sort: "fraction" },
+  { id: "weight", label: "Vendido por peso", width: 130, field: "soldByWeight", type: "list", required: true, sort: "weight" },
   { id: "pmc", label: "Respeita PMC", width: 106, field: "usesPmc", type: "list", required: true, sort: "pmc" },
   { id: "online", label: "Bloquear venda online", width: 156, field: "onlineSaleBlocked", type: "list", required: true, sort: "online" },
   { id: "ncm", label: "NCM", width: 100, field: "ownNcm", type: "digits", size: 8, sort: "ncm" },
@@ -140,6 +143,7 @@ const BASE: Record<Field, (row: SheetRow) => Value> = {
   kind: (row) => row.kind,
   unit: (row) => row.unit,
   fractionQuantity: (row) => row.fraction_quantity,
+  soldByWeight: (row) => row.sold_by_weight,
   usesPmc: (row) => row.uses_pmc,
   onlineSaleBlocked: (row) => row.online_sale_blocked,
   ownNcm: (row) => row.own_ncm,
