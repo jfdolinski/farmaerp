@@ -53,6 +53,7 @@ export const REASON_PLACES = {
   "purchase.fraction": place("Compras", "Alterar o fracionamento"),
   "purchase.remove": place("Compras", "Tirar a nota da tela"),
   "purchase.discard": place("Compras", "Descartar a nota"),
+  "purchase.summary_dismiss": place("Compras", "Tirar da lista a nota aguardando ciência"),
   "purchase.reverse": place("Compras", "Estornar o lançamento da nota"),
   "purchase.cancel": place("Compras", "Cancelar a nota de compra"),
   "purchase.entry_delete": place("Compras", "Excluir a entrada"),

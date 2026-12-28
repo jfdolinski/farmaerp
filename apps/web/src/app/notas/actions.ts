@@ -107,6 +107,23 @@ export async function giveAwareness(summaryId: string): Promise<{ error?: ApiErr
   return {};
 }
 
+/** Tira da lista Aguardando ciência as notas escolhidas. Nada vai à Sefaz. */
+export async function dismissSummaries(_previous: ItemFormState, form: FormData): Promise<ItemFormState> {
+  const ids = form.getAll("ids").map(String);
+  const result = await apiFetch("/admin/purchase-summaries/dismiss", { method: "POST", body: { ids, reason: text(form, "reason") } });
+  if (!result.ok) return failure(result.error, "/notas");
+  refresh();
+  return { done: true, notice: ids.length === 1 ? "A nota saiu da lista." : `${ids.length} notas saíram da lista.` };
+}
+
+/** Traz de volta uma nota tirada da lista. */
+export async function restoreSummary(_previous: ItemFormState, form: FormData): Promise<ItemFormState> {
+  const result = await apiFetch("/admin/purchase-summaries/restore", { method: "POST", body: { ids: [text(form, "id")] } });
+  if (!result.ok) return failure(result.error, "/notas");
+  refresh();
+  return { done: true };
+}
+
 export async function refreshSummaries(): Promise<void> {
   refresh();
 }
