@@ -37,7 +37,7 @@ import {
 const row = (id, extra = {}) => ({
   id, version: 3, code: 10, name: "DIPIRONA", manufacturer: "EMS", linked: false, category_id: null, price_family_id: null,
   pricing_group_id: null, commission_group_id: null, purchase_group_id: null, kind: "resale", kind_locked: false, unit: "UN", fraction_quantity: 1,
-  uses_pmc: false, online_sale_blocked: false, own_ncm: null, own_cest: null, tax_origin: null, catalog_ncm: null,
+  sold_by_weight: false, uses_pmc: false, online_sale_blocked: false, own_ncm: null, own_cest: null, tax_origin: null, catalog_ncm: null,
   catalog_cest: null, catalog_tax_origin: null, barcode: "7891234567895", barcode_count: 1, price: 10, status: "active", stock: 2,
   ...extra,
 });
@@ -54,6 +54,7 @@ const lists = {
   ]),
   priceFamilyId: [{ value: "f1", label: "FAMÍLIA A" }, { value: "f2", label: "FAMILIA A" }],
   usesPmc: YES_NO,
+  soldByWeight: YES_NO,
   onlineSaleBlocked: YES_NO,
   status: [{ value: "active", label: "Ativo" }, { value: "blocked", label: "Bloqueado" }],
   taxOrigin: [{ value: 0, label: "0 - Nacional", aliases: ["0", "Nacional"] }],

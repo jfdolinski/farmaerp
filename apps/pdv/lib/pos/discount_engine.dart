@@ -128,7 +128,8 @@ List<LineDiscount> calculateDiscounts(List<Map<String, dynamic>> rules, List<Dis
   final result = <LineDiscount>[];
   for (final line in lines) {
     final gross = lineGrossCents(line.unitPriceCents, line.quantityMilli);
-    final units = line.quantityMilli ~/ 1000;
+    // Por peso não há unidades para contar: "Leve X, pague Y" e o progressivo não valem.
+    final units = line.subject['sold_by_weight'] == true ? 0 : line.quantityMilli ~/ 1000;
     Map<String, dynamic>? best;
     var bestAmount = 0;
     final cumulative = <(Map<String, dynamic>, int)>[];

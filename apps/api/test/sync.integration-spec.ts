@@ -824,6 +824,11 @@ describe('descida para o PDV contra o banco real', () => {
     expect((await auth(request(server()).get('/terminals/stock/nada')).expect(422)).body).toMatchObject({ code: 'FA005' });
     expect((await auth(request(server()).get(`/terminals/stock/${uuidV7()}`)).expect(404)).body).toMatchObject({ code: 'FA006' });
 
+    // Imagem do produto por peso: exige o terminal; a que não existe (ou não é de produto por peso) não vem.
+    await request(server()).get(`/terminals/product-images/${uuidV7()}`).set('X-Forwarded-For', ip).expect(401);
+    expect((await auth(request(server()).get('/terminals/product-images/nada')).expect(422)).body).toMatchObject({ code: 'FA005' });
+    expect((await auth(request(server()).get(`/terminals/product-images/${uuidV7()}`)).expect(404)).body).toMatchObject({ code: 'FA006' });
+
     const post = (path: string, body: Json, email = ADMIN_EMAIL) =>
       request(server()).post(`/admin${path}`).set('X-Forwarded-For', ip).set('Authorization', `Bearer ${sessions.get(email)}`).send(body);
     await post(`/branches/${BRANCH_CENTRO}/offline-minutes`, { minutes: 40 }).expect(200);

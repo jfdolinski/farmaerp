@@ -1642,6 +1642,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Procure o título no Contas a pagar. Se for outro boleto, confira o código.',
     retryable: false,
   ),
+  'FA445': ErrorCatalogEntry(
+    code: 'FA445',
+    message: 'Só produto em quilograma (KG) pode ser vendido por peso.',
+    action: 'Troque a unidade do produto para KG ou desmarque "Vendido por peso".',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

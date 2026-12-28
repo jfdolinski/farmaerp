@@ -153,6 +153,8 @@ const productData = (body: Body) => ({
   fractionQuantity: optionalFraction(body, 'fractionQuantity'),
   // Sigla da lista fixa (UN, CX, KG...); o banco confere. Vazia: UN no cadastro, a atual na alteração.
   unit: optionalText(body, 'unit', 10),
+  // Só quando veio: quem não conhece o campo não desmarca o vendido por peso.
+  ...(body.soldByWeight === undefined ? {} : { soldByWeight: optionalBoolean(body, 'soldByWeight') }),
   // Vazio: revenda no cadastro, o atual na alteração.
   kind: productKind(body.kind),
   catalogSource: catalogSource(body),
@@ -236,7 +238,7 @@ export class ProductsController {
       const { rows } = await client.query(
         `SELECT p.id, p.code, p.display_name, p.catalog_product_id, p.own_manufacturer, p.category_id,
                 p.commission_group_id, p.pricing_group_id, p.price_family_id, p.purchase_group_id, p.uses_pmc,
-                p.online_sale_blocked, p.fraction_quantity, p.unit, p.kind,
+                p.online_sale_blocked, p.fraction_quantity, p.unit, p.sold_by_weight, p.kind,
                 app.product_kind_locked(p.id) AS kind_locked,
                 cp.name AS catalog_name, cp.active_ingredient, m.name AS catalog_manufacturer,
                 cp.brand AS catalog_brand, cp.department AS catalog_department,

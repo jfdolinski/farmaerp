@@ -30,6 +30,17 @@
         "department_id": "D1",
         "pricing_group_id": null,
         "commission_group_id": null
+      },
+      "P3": {
+        "id": "P3",
+        "price_family_id": null,
+        "manufacturer_id": "M1",
+        "subcategory_id": "S1",
+        "category_id": "C1",
+        "department_id": "D1",
+        "pricing_group_id": null,
+        "commission_group_id": null,
+        "sold_by_weight": true
       }
     },
     "rule": {
@@ -1373,6 +1384,99 @@
           "line": 1,
           "total_cents": 0,
           "rules": []
+        }
+      ]
+    },
+    {
+      "name": "vendido por peso: leve X pague Y e progressivo não valem",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Leve 3 pague 2",
+          "kind": "buy_x_pay_y",
+          "level": "subcategory",
+          "target_id": "S1",
+          "percent": null,
+          "buy_quantity": 3,
+          "pay_quantity": 2
+        },
+        {
+          "id": "r02",
+          "name": "2ª unidade 50%",
+          "kind": "quantity",
+          "level": "subcategory",
+          "target_id": "S1",
+          "percent": 50,
+          "min_quantity": 2
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P3",
+          "quantity": 3.5,
+          "unit_price": 10
+        },
+        {
+          "line": 2,
+          "product": "P1",
+          "quantity": 3,
+          "unit_price": 10
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 0,
+          "rules": []
+        },
+        {
+          "line": 2,
+          "total_cents": 2000,
+          "rules": [
+            "r01",
+            "r02"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "vendido por peso: percentual e preço de promoção valem pelo peso",
+      "rules": [
+        {
+          "id": "r01",
+          "name": "Frutas 10%",
+          "kind": "product",
+          "level": "product",
+          "target_id": "P3",
+          "percent": 10
+        },
+        {
+          "id": "r02",
+          "name": "Preço da semana",
+          "kind": "promotion",
+          "level": "product",
+          "target_id": "P3",
+          "percent": null,
+          "promo_price": 35
+        }
+      ],
+      "lines": [
+        {
+          "line": 1,
+          "product": "P3",
+          "quantity": 0.35,
+          "unit_price": 40
+        }
+      ],
+      "expected": [
+        {
+          "line": 1,
+          "total_cents": 315,
+          "rules": [
+            "r01",
+            "r02"
+          ]
         }
       ]
     }
