@@ -223,7 +223,7 @@ describe('notas de compra contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices`).send({ items: [{ productId: linked, price: 22 }] }).expect(422))).toBe('FA637');
     expect(codeOf(await call('post', `/admin/purchase-invoices/${id}/prices/discard`).send({ productIds: [linked] }).expect(422))).toBe('FA637');
     const pricing = (await call('get', `/admin/products/${linked}/pricing`).expect(200)).body as Json;
-    expect((pricing.branches as Json[]).find((row) => row.branch_name === 'LOJA CENTRO')).toMatchObject({ own: true, reference_cost: 10 });
+    expect((pricing.branches as Json[]).find((row) => row.branch_name === 'LOJA CENTRO')).toMatchObject({ own: false, reference_cost: 10 });
   });
 
   it('fracionamento na conferência pela API: grava no vínculo; valor inválido e sem permissão não', async () => {

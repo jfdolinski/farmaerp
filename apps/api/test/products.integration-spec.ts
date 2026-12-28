@@ -498,7 +498,7 @@ describe('produtos contra o banco real', () => {
       const rows = (await call('get', `/admin/products/${id}/price-history`).expect(200)).body as Json[];
       expect(rows.map((row) => String(row.kind)).sort((x, y) => x.localeCompare(y))).toEqual(['margin', 'pmc', 'price', 'price', 'reference_cost']);
       expect(rows.find((row) => row.kind === 'price' && row.origin === 'REAJUSTE')).toMatchObject({
-        place: 'Rede', before_value: '10.00', after_value: '12.00', author: 'ADMINISTRADOR',
+        place: 'Todas as filiais', before_value: '10.00', after_value: '12.00', author: 'ADMINISTRADOR',
       });
       expect((await call('get', `/admin/products/${id}/price-history?desde=2999-01-01`).expect(200)).body).toEqual([]);
       expect(((await call('get', `/admin/products/${id}/price-history?desde=ontem`).expect(422)).body as Json).code).toBe('FA005');

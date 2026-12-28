@@ -40,7 +40,9 @@ const at = async (client, id, branch) => {
 };
 const all = async (client, id) => [await at(client, id, a.branch1), await at(client, id, a.branch2), await at(client, id, a.branchFree)];
 const reference = async (client, group = a.group) =>
-  (await client.query('SELECT app.price_reference_branch($1) AS id', [group.id])).rows[0].id;
+  (await client.query(
+    'SELECT v.id FROM v_branch v JOIN company c ON c.id = v.company_id WHERE c.economic_group_id = $1 AND v.price_reference', [group.id],
+  )).rows[0].id;
 
 /** Transação do dono do banco, com o usuário marcado, sempre desfeita. */
 async function inOwner(user, fn) {
@@ -53,6 +55,32 @@ async function inOwner(user, fn) {
     await client.query('ROLLBACK');
     client.release();
   }
+}
+
+function accessKey(emitter, number) {
+  const base = `352611${emitter}55001${String(number).padStart(9, '0')}1${String(randomInt(10_000_000, 99_999_999))}`;
+  let total = 0;
+  let weight = 2;
+  for (let i = base.length - 1; i >= 0; i -= 1) {
+    total += (base.charCodeAt(i) - 48) * weight;
+    weight = weight === 9 ? 2 : weight + 1;
+  }
+  const remainder = total % 11;
+  return `${base}${remainder < 2 ? 0 : 11 - remainder}`;
+}
+async function enter(client, barcode, value, branch = a.branch2) {
+  const emitter = branchCnpj(randomRoot(), 1);
+  const number = randomInt(1, 999_999_999);
+  const xml = `<nfeProc>${number}</nfeProc>`;
+  const { rows } = await client.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, true) AS id', [JSON.stringify({
+    accessKey: accessKey(emitter, number), series: 1, number, issuedAt: '2026-11-20T10:00:00-03:00', operationType: 1, purpose: 1, environment: 2,
+    protocolNumber: '135260000000001', authorizedAt: '2026-11-20T10:00:05-03:00', destCnpj: branch.cnpj,
+    emitter: { cnpj: emitter, legalName: 'DISTRIBUIDORA DO CUSTO LTDA', state: 'SP' }, totals: { products: value, invoice: value },
+    items: [{ number: 1, supplierCode: `C-${randomBytes(3).toString('hex')}`, barcode, description: 'ITEM', ncm: '30049099', cfop: '6102',
+      unit: 'CX', quantity: '1', unitPrice: value, productsValue: value, batches: [] }],
+  }), xml, createHash('sha256').update(xml).digest('hex')]);
+  await postInvoice(client, rows[0].id);
+  return rows[0].id;
 }
 
 describe('loja referência', () => {
@@ -118,6 +146,78 @@ describe('loja referência', () => {
       expect((await all(client, id)).map((x) => x[0])).toEqual([10, 10, 10]);
       await saveRow(client, id, a.branch1, { price: 11 });
       expect((await all(client, id)).map((x) => x[0])).toEqual([11, 11, 11]);
+    });
+  });
+});
+
+describe('preços que já existiam (o que a migration faz)', () => {
+  /** Linhas como eram antes: preço e margem da rede, exceções em qualquer filial, inclusive na mais antiga. */
+  const price = (client, id, branch, value) => client.query(
+    'INSERT INTO product_price (economic_group_id, product_id, branch_id, price) VALUES ($1, $2, $3, $4)', [a.group.id, id, branch?.id ?? null, value]);
+  const pricing = (client, id, branch, margin, cost) => client.query(
+    'INSERT INTO product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost) VALUES ($1, $2, $3, $4, $5)',
+    [a.group.id, id, branch?.id ?? null, margin, cost]);
+  const own = async (client, id) => (await client.query(
+    `SELECT (SELECT count(*) FROM app.branch_own_prices($2) x WHERE x.product_id = $1)::int
+          + (SELECT count(*) FROM app.branch_own_pricing($2) x WHERE x.product_id = $1)::int AS n`, [id, a.branch1.id])).rows[0].n;
+  /** Como no deploy: sem usuário. */
+  const migrate = async (client) => {
+    await client.query("SELECT set_config('app.user_id', '', true)");
+    await client.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branch1.id]);
+  };
+
+  it('exceção na loja mais antiga vira o valor de todas, e as outras ficam com o que praticavam', async () => {
+    await inOwner(a.admin, async (client) => {
+      const { id } = await newProduct(client);
+      await price(client, id, null, 10);
+      await price(client, id, a.branch1, 8);
+      await price(client, id, a.branch2, 9);
+      await pricing(client, id, null, 50, 5);
+      await pricing(client, id, a.branch1, 25, 6);
+      // Só a margem própria: o custo dela é o de todas, e continua o mesmo.
+      await pricing(client, id, a.branch2, 44, null);
+      const before = await all(client, id);
+      await migrate(client);
+      expect(await all(client, id)).toEqual(before);
+      expect(before).toEqual([[8, 25, 6], [9, 44, 5], [10, 50, 5]]);
+      expect(await own(client, id)).toBe(0);
+      // De novo não muda nada.
+      const count = async () => (await client.query('SELECT count(*)::int AS n FROM product_price WHERE product_id = $1', [id])).rows[0].n;
+      const rows = await count();
+      await client.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branch1.id]);
+      expect(await count()).toBe(rows);
+    });
+  });
+
+  it('preço só na loja mais antiga passa a valer em todas (as outras não tinham nenhum)', async () => {
+    await inOwner(a.admin, async (client) => {
+      const { id } = await newProduct(client);
+      await price(client, id, a.branch1, 8);
+      await migrate(client);
+      expect((await all(client, id)).map((x) => x[0])).toEqual([8, 8, 8]);
+      expect(await own(client, id)).toBe(0);
+    });
+  });
+
+  it('custo vazio recebe a última entrada de cada filial, sem contar a estornada; o preenchido fica', async () => {
+    await inOwner(a.admin, async (client) => {
+      // Como antes da mudança: a entrada não preenchia o custo de referência.
+      await client.query('ALTER TABLE product_cost DISABLE TRIGGER fill_reference_cost');
+      const [both, onlyOther, filled] = [await newProduct(client), await newProduct(client), await newProduct(client)];
+      for (const p of [both, onlyOther, filled]) await price(client, p.id, null, 20);
+      await pricing(client, filled.id, null, 50, 10);
+      await pricing(client, both.id, null, 30, null);
+      await enter(client, both.barcode, '7.00', a.branch1);
+      const wrong = await enter(client, both.barcode, '70.00', a.branch1);
+      await client.query("SELECT app.reverse_purchase_invoice($1, 'Nota errada')", [wrong]);
+      await enter(client, both.barcode, '8.00');
+      await enter(client, onlyOther.barcode, '6.00');
+      await enter(client, filled.barcode, '12.00', a.branch1);
+      expect((await all(client, both.id)).map((x) => x[2])).toEqual([null, null, null]);
+      await client.query('SELECT app.fill_missing_reference_costs($1)', [a.group.id]);
+      expect(await all(client, both.id)).toEqual([[20, 30, 7], [20, 30, 8], [20, 30, 7]]);
+      expect(await all(client, onlyOther.id)).toEqual([[20, null, 6], [20, null, 6], [20, null, 6]]);
+      expect(await all(client, filled.id)).toEqual([[20, 50, 10], [20, 50, 10], [20, 50, 10]]);
     });
   });
 });
@@ -195,31 +295,6 @@ describe('mudar o preço', () => {
 });
 
 describe('custo da última entrada', () => {
-  function accessKey(emitter, number) {
-    const base = `352611${emitter}55001${String(number).padStart(9, '0')}1${String(randomInt(10_000_000, 99_999_999))}`;
-    let total = 0;
-    let weight = 2;
-    for (let i = base.length - 1; i >= 0; i -= 1) {
-      total += (base.charCodeAt(i) - 48) * weight;
-      weight = weight === 9 ? 2 : weight + 1;
-    }
-    const remainder = total % 11;
-    return `${base}${remainder < 2 ? 0 : 11 - remainder}`;
-  }
-  async function enter(client, barcode, value) {
-    const emitter = branchCnpj(randomRoot(), 1);
-    const number = randomInt(1, 999_999_999);
-    const xml = `<nfeProc>${number}</nfeProc>`;
-    const { rows } = await client.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, true) AS id', [JSON.stringify({
-      accessKey: accessKey(emitter, number), series: 1, number, issuedAt: '2026-11-20T10:00:00-03:00', operationType: 1, purpose: 1, environment: 2,
-      protocolNumber: '135260000000001', authorizedAt: '2026-11-20T10:00:05-03:00', destCnpj: a.branch2.cnpj,
-      emitter: { cnpj: emitter, legalName: 'DISTRIBUIDORA DO CUSTO LTDA', state: 'SP' }, totals: { products: value, invoice: value },
-      items: [{ number: 1, supplierCode: `C-${randomBytes(3).toString('hex')}`, barcode, description: 'ITEM', ncm: '30049099', cfop: '6102',
-        unit: 'CX', quantity: '1', unitPrice: value, productsValue: value, batches: [] }],
-    }), xml, createHash('sha256').update(xml).digest('hex')]);
-    await postInvoice(client, rows[0].id);
-  }
-
   it('sem custo, a entrada preenche em todas; com custo, ela não mexe; o preço não muda', async () => {
     await asUser(a.admin.id, async (client) => {
       const { id, barcode } = await newProduct(client);

@@ -121,19 +121,20 @@ BEGIN
     FROM app.branch_own_prices(p_branch_id) own;
 
   INSERT INTO public.product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason, user_id)
-  SELECT own.economic_group_id, own.product_id, b.id, everyone.margin_percent, everyone.reference_cost, v_reason, app.current_user_id()
+  SELECT own.economic_group_id, own.product_id, b.id, now_at.margin_percent, now_at.reference_cost, v_reason, app.current_user_id()
     FROM app.branch_own_pricing(p_branch_id) own
-    CROSS JOIN LATERAL app.effective_pricing(own.product_id, NULL) everyone
+    CROSS JOIN LATERAL app.effective_pricing(own.product_id, p_branch_id) next
     CROSS JOIN public.branch b
     JOIN public.company c ON c.id = b.company_id AND c.economic_group_id = p_group_id
+    CROSS JOIN LATERAL app.effective_pricing(own.product_id, b.id) now_at
+    LEFT JOIN LATERAL (
+      SELECT pp.margin_percent, pp.reference_cost FROM public.product_pricing pp
+       WHERE pp.product_id = own.product_id AND pp.branch_id = b.id AND pp.deleted_at IS NULL
+       ORDER BY pp.created_at DESC, pp.id DESC LIMIT 1) last ON true
    WHERE b.deleted_at IS NULL AND b.id <> p_branch_id
-     AND (everyone.margin_percent IS NOT NULL OR everyone.reference_cost IS NOT NULL)
-     AND (everyone.margin_percent, everyone.reference_cost) IS DISTINCT FROM (own.margin_percent, own.reference_cost)
-     AND NOT EXISTS (
-       SELECT 1 FROM (SELECT pp.margin_percent, pp.reference_cost FROM public.product_pricing pp
-                       WHERE pp.product_id = own.product_id AND pp.branch_id = b.id AND pp.deleted_at IS NULL
-                       ORDER BY pp.created_at DESC, pp.id DESC LIMIT 1) last
-        WHERE last.margin_percent IS NOT NULL OR last.reference_cost IS NOT NULL);
+     -- Só quem mudaria: o que a filial herda (a margem, o custo ou os dois) é diferente na nova referência.
+     AND ((now_at.margin_percent IS NOT NULL AND now_at.margin_percent IS DISTINCT FROM COALESCE(last.margin_percent, next.margin_percent))
+       OR (now_at.reference_cost IS NOT NULL AND now_at.reference_cost IS DISTINCT FROM COALESCE(last.reference_cost, next.reference_cost)));
   INSERT INTO public.product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason, user_id)
   SELECT own.economic_group_id, own.product_id, NULL, COALESCE(own.margin_percent, everyone.margin_percent),
          COALESCE(own.reference_cost, everyone.reference_cost), v_reason, app.current_user_id()
@@ -572,17 +573,16 @@ BEGIN
     RETURN NULL;
   END IF;
   v_current := app.network_price(NEW.product_id);
-  IF v_current = v_price THEN
-    RETURN NULL;
+  IF v_current IS DISTINCT FROM v_price THEN
+    INSERT INTO public.product_price (economic_group_id, product_id, branch_id, price, reason, imported_sale_id)
+    VALUES (
+      v_sale.economic_group_id, NEW.product_id, NULL, v_price,
+      pg_catalog.format('NFC-e %s série %s de %s (%s)', v_sale.number, v_sale.series,
+        pg_catalog.to_char(v_sale.emitted_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'),
+        COALESCE('era R$ ' || pg_catalog.replace(pg_catalog.to_char(v_current, 'FM999999990.00'), '.', ','), 'sem preço')),
+      v_sale.id
+    );
   END IF;
-  INSERT INTO public.product_price (economic_group_id, product_id, branch_id, price, reason, imported_sale_id)
-  VALUES (
-    v_sale.economic_group_id, NEW.product_id, NULL, v_price,
-    pg_catalog.format('NFC-e %s série %s de %s (%s)', v_sale.number, v_sale.series,
-      pg_catalog.to_char(v_sale.emitted_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'),
-      COALESCE('era R$ ' || pg_catalog.replace(pg_catalog.to_char(v_current, 'FM999999990.00'), '.', ','), 'sem preço')),
-    v_sale.id
-  );
   -- O preço próprio digitado antes da nota se encerra; o digitado depois dela fica.
   INSERT INTO public.product_price (economic_group_id, product_id, branch_id, price, reason)
   SELECT last.economic_group_id, last.product_id, last.branch_id, NULL, pg_catalog.format('NFC-e %s série %s', v_sale.number, v_sale.series)
@@ -782,6 +782,42 @@ BEGIN
 END;
 $$;
 
+-- Custo de referência vazio nos produtos que já existem: em todas, o da última entrada da loja
+-- referência (sem entrada nela, a última da rede); na filial com outra última entrada, o dela. Entrada
+-- estornada não conta. A margem gravada e o preço não mudam.
+CREATE FUNCTION app.fill_missing_reference_costs(p_group_id uuid DEFAULT NULL) RETURNS void
+LANGUAGE sql SECURITY DEFINER
+SET search_path = ''
+AS $$
+  WITH last AS MATERIALIZED (
+    SELECT DISTINCT ON (pc.product_id, pc.branch_id)
+           pc.economic_group_id, pc.product_id, pc.branch_id, pc.entry_cost, pc.created_at, b.price_reference
+      FROM public.product_cost pc
+      JOIN public.branch b ON b.id = pc.branch_id AND b.deleted_at IS NULL
+      JOIN public.product p ON p.id = pc.product_id AND p.deleted_at IS NULL
+     WHERE pc.deleted_at IS NULL AND pc.reversal_of IS NULL AND pc.purchase_return_item_id IS NULL AND pc.entry_cost > 0
+       AND (p_group_id IS NULL OR pc.economic_group_id = p_group_id)
+       AND NOT EXISTS (SELECT 1 FROM public.product_cost r WHERE r.reversal_of = pc.id AND r.deleted_at IS NULL)
+     ORDER BY pc.product_id, pc.branch_id, pc.created_at DESC, pc.id DESC
+  ),
+  everyone AS MATERIALIZED (
+    SELECT pick.*, ep.margin_percent
+      FROM (SELECT DISTINCT ON (l.product_id) l.* FROM last l
+             ORDER BY l.product_id, l.price_reference DESC, l.created_at DESC) pick
+      CROSS JOIN LATERAL app.effective_pricing(pick.product_id, NULL) ep
+     WHERE ep.reference_cost IS NULL
+  )
+  INSERT INTO public.product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason)
+  SELECT e.economic_group_id, e.product_id, NULL, e.margin_percent, e.entry_cost, 'Custo da última entrada'
+    FROM everyone e
+  UNION ALL
+  SELECT l.economic_group_id, l.product_id, l.branch_id, ep.margin_percent, l.entry_cost, 'Custo da última entrada'
+    FROM everyone e
+    JOIN last l ON l.product_id = e.product_id AND NOT l.price_reference AND l.entry_cost <> e.entry_cost
+    CROSS JOIN LATERAL app.effective_pricing(l.product_id, l.branch_id) ep
+   WHERE ep.reference_cost IS NULL
+$$;
+
 -- ---- Dados que já existem ----
 
 -- Loja referência de cada rede: a primeira cadastrada. Nenhum preço praticado muda.
@@ -791,32 +827,7 @@ SELECT app.apply_price_reference(first.economic_group_id, first.id)
          WHERE b.deleted_at IS NULL
          ORDER BY c.economic_group_id, b.created_at, b.id) first;
 
--- Custo de referência vazio: o da última entrada da filial; sem entrada nela, a última da rede.
-CREATE TEMP TABLE last_entry ON COMMIT DROP AS
-SELECT DISTINCT ON (pc.product_id, pc.branch_id)
-       pc.economic_group_id, pc.product_id, pc.branch_id, pc.entry_cost, pc.created_at, b.price_reference
-  FROM product_cost pc
-  JOIN branch b ON b.id = pc.branch_id AND b.deleted_at IS NULL
-  JOIN product p ON p.id = pc.product_id AND p.deleted_at IS NULL
- WHERE pc.deleted_at IS NULL AND pc.reversal_of IS NULL AND pc.purchase_return_item_id IS NULL AND pc.entry_cost > 0
-   AND NOT EXISTS (SELECT 1 FROM product_cost r WHERE r.reversal_of = pc.id AND r.deleted_at IS NULL)
-   AND (app.effective_pricing(pc.product_id, NULL)).reference_cost IS NULL
- ORDER BY pc.product_id, pc.branch_id, pc.created_at DESC, pc.id DESC;
-
-INSERT INTO product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason)
-SELECT everyone.economic_group_id, everyone.product_id, NULL,
-       (app.effective_pricing(everyone.product_id, NULL)).margin_percent, everyone.entry_cost, 'Custo da última entrada'
-  FROM (SELECT DISTINCT ON (l.product_id) l.* FROM last_entry l
-         ORDER BY l.product_id, l.price_reference DESC, l.created_at DESC) everyone;
-
-INSERT INTO product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost, reason)
-SELECT l.economic_group_id, l.product_id, l.branch_id, ep.margin_percent, l.entry_cost, 'Custo da última entrada'
-  FROM last_entry l
-  CROSS JOIN LATERAL app.effective_pricing(l.product_id, l.branch_id) ep
- WHERE NOT l.price_reference
-   AND l.entry_cost IS DISTINCT FROM (app.effective_pricing(l.product_id, NULL)).reference_cost
-   AND NOT EXISTS (SELECT 1 FROM app.branch_own_pricing(l.branch_id) own
-                    WHERE own.product_id = l.product_id AND own.reference_cost IS NOT NULL);
+SELECT app.fill_missing_reference_costs();
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
