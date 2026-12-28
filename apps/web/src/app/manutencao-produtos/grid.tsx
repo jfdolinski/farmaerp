@@ -1567,7 +1567,7 @@ function SaveDialog({
         <h2 id="salvar-planilha">Salvar mudanças em {products === 1 ? "1 produto" : `${number(products)} produtos`}</h2>
         <p>{columns.map(({ label, count }) => `${label} (${number(count)})`).join(", ")}. Se houver algum erro, nada é salvo.</p>
         {[
-          { title: "Preço da rede", moves: prices },
+          { title: "Preço de venda (todas as filiais)", moves: prices },
           { title: "Status da rede", moves: statuses },
         ].map(
           ({ title, moves }) =>

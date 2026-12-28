@@ -59,6 +59,8 @@ const setPrice = (prod, branch, price) =>
 
 beforeAll(async () => {
   ({ a } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
   await asUser(a.admin, (c) => c.query('SELECT app.set_branch_location($1, $2, NULL)', [a.branch1.id, 'PR']));
 
   // Antes da hora de corte.
@@ -122,7 +124,7 @@ describe('lista de produtos do Flow: alterados desde', () => {
   it('traz só o que mudou de fato a partir da hora, e o cadastrado depois', async () => {
     const rows = await page(a.branch1, cutoff);
     expect(codesOf(rows)).toEqual(
-      [p.priceDown, p.renamed, p.unit, p.barcode, p.pmc, ...p.pages, p.catalogPmc, p.linked, p.created].map((x) => x.code),
+      [p.priceDown, p.renamed, p.unit, p.barcode, p.networkMasked, p.pmc, ...p.pages, p.catalogPmc, p.linked, p.created].map((x) => x.code),
     );
     for (const row of rows) expect(row.updated_at.getTime()).toBeGreaterThanOrEqual(new Date(cutoff).getTime() - 1);
   });
@@ -170,11 +172,9 @@ describe('lista de produtos do Flow: alterados desde', () => {
   it('cada filial tem a própria hora: exceção de uma não aparece na outra', async () => {
     const one = codesOf(await page(a.branch1, cutoff));
     const two = await page(a.branch2, cutoff);
-    // Exceção nova só na filial 2.
+    // Preço próprio novo só na filial 2. O preço de todas mudou: vale nas duas (testado também abaixo).
     expect(one).not.toContain(p.branchException.code);
     expect(byCode(two, p.branchException)).toMatchObject({ price: '9.50', previous_price: '10.00' });
-    // Preço da rede mudou, mas a filial 1 tem exceção própria: só a filial 2 muda.
-    expect(one).not.toContain(p.networkMasked.code);
     expect(byCode(two, p.networkMasked)).toMatchObject({ price: '11.00', previous_price: '10.00' });
   });
 
@@ -183,9 +183,9 @@ describe('lista de produtos do Flow: alterados desde', () => {
     expect(one).not.toContain(p.samePrice.code);
     expect(one).not.toContain(p.unchangedPmc.code);
     expect(one).not.toContain(p.untouched.code);
-    // Preço da rede gravado igual; a exceção antiga da filial 2 não entra na conta da filial 1.
+    // Preço de todas gravado igual: nada muda na filial 1; a 2 perde o preço próprio e muda.
     expect(one).not.toContain(p.otherBranchOld.code);
-    expect(codesOf(await page(a.branch2, cutoff))).not.toContain(p.otherBranchOld.code);
+    expect(byCode(await page(a.branch2, cutoff), p.otherBranchOld)).toMatchObject({ price: '10.00', previous_price: '6.00' });
   });
 
   it('updated_at sem o filtro: a última alteração de cada produto', async () => {

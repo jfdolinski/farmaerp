@@ -463,7 +463,6 @@ Resposta `200`:
     Catálogo ligado ao produto (que pode mudar o PMC) e o produto cadastrado depois da hora.
   - **O que não conta:**
     - gravar o mesmo preço de novo;
-    - mudar o preço da rede quando a filial tem preço próprio;
     - mudar o preço de outra filial;
     - mudar o PMC de outro estado;
     - estoque e os demais campos.

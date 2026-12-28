@@ -15,6 +15,7 @@ import {
   lookupCnpj,
   moveBranch,
   setBranchLocation,
+  setPriceReference,
   StructureFormState,
 } from "./actions";
 import { COORDINATE, formatDecimalOnBlur } from "../shell/decimal-field";
@@ -44,9 +45,11 @@ export interface BranchRow {
   latitude: number | null;
   longitude: number | null;
   attendance_radius_m: number | null;
+  /** Loja referência dos preços da rede. */
+  price_reference: boolean;
 }
 
-export type BranchValues = Partial<Omit<BranchRow, "id" | "company_id">>;
+export type BranchValues = Partial<Omit<BranchRow, "id" | "company_id" | "price_reference">>;
 
 const confirmFirst = (message: string) => (event: MouseEvent<HTMLButtonElement>) => {
   if (!window.confirm(message)) event.preventDefault();
@@ -313,6 +316,37 @@ export function BranchForm({
           Filial salva.
         </p>
       )}
+    </form>
+  );
+}
+
+/** Loja referência dos preços: uma por rede; trocar não muda o preço que cada filial pratica. */
+export function PriceReferenceForm({ branch, canManage }: { branch: BranchRow; canManage: boolean }) {
+  const [state, action, pending] = useActionState<StructureFormState, FormData>(setPriceReference, {});
+  if (branch.price_reference) {
+    return (
+      <p className={styles.hint}>
+        <strong>Loja referência dos preços.</strong> Mudar custo, margem, markup ou preço de um produto nesta loja muda em
+        todas as filiais.
+      </p>
+    );
+  }
+  if (!canManage) return null;
+  return (
+    <form action={action} onSubmit={keepValues(action)} className={styles.stack}>
+      <input type="hidden" name="id" value={branch.id} />
+      <div className={styles.inline}>
+        <button
+          type="submit"
+          disabled={pending}
+          onClick={confirmFirst(
+            `Usar ${branch.name} como loja referência dos preços? Nenhum preço muda agora. Daqui em diante, mudar custo, margem, markup ou preço nesta loja muda em todas as filiais.`,
+          )}
+        >
+          Usar como loja referência dos preços
+        </button>
+      </div>
+      <ErrorNotice error={state.error} />
     </form>
   );
 }

@@ -145,9 +145,7 @@ export function PriceHistory({ rows }: { rows: PriceHistoryRow[] }) {
                   <td>{PRICE_HISTORY_KINDS[row.kind]}</td>
                   <td>{priceHistoryValue(row.kind, row.before_value)}</td>
                   <td>
-                    {row.kind === "price" && row.after_value === null
-                      ? "Segue a rede"
-                      : priceHistoryValue(row.kind, row.after_value)}
+                    {priceHistoryValue(row.kind, row.after_value)}
                   </td>
                   <td>{row.origin ?? ""}</td>
                   <td>{row.author ?? ""}</td>

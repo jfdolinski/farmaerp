@@ -63,6 +63,8 @@ const asRole = (client, user) => setUser(client, user.id);
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
 });
 afterAll(closePools);
 
@@ -108,7 +110,7 @@ describe('linhas de status', () => {
 });
 
 describe('preço', () => {
-  it('a filial segue o preço da rede até ter exceção', async () => {
+  it('a filial usa o preço de todas até ter um próprio', async () => {
     await asUser(a.admin.id, async (client) => {
       const id = await create(client);
       expect(await price(client, id, a.branch1)).toBeNull();
@@ -120,13 +122,13 @@ describe('preço', () => {
     });
   });
 
-  it('mudar a rede não mexe em quem tem exceção', async () => {
+  it('mudar o preço de todas muda também quem tinha preço próprio', async () => {
     await asUser(a.admin.id, async (client) => {
       const id = await create(client);
       await setPrice(client, id, null, 10);
       await setPrice(client, id, a.branch1, 8);
       await setPrice(client, id, null, 12);
-      expect(await price(client, id, a.branch1)).toBe(8);
+      expect(await price(client, id, a.branch1)).toBe(12);
       expect(await price(client, id, a.branch2)).toBe(12);
     });
   });
@@ -208,13 +210,11 @@ describe('PMC', () => {
     });
   });
 
-  it('na rede, ignora filial que tem exceção', async () => {
+  it('em todas, confere também a filial que tinha preço próprio', async () => {
     await withPmc(async (client, id) => {
       await addPmc(client, id, 'RJ', 10);
       await setPrice(client, id, a.branch2, 9);
-      await setPrice(client, id, null, 11);
-      expect(await price(client, id, a.branch1)).toBe(11);
-      expect(await price(client, id, a.branch2)).toBe(9);
+      await expect(setPrice(client, id, null, 11)).rejects.toSatisfy(hasCode('FA610'));
     });
   });
 

@@ -350,7 +350,7 @@ describe('preço pelas NFC-e importadas', () => {
     expect([Number(last.margin_percent), Number(last.reference_cost), last.reason]).toEqual([60, 6, 'MARGEM PELO PREÇO DA NFC-E IMPORTADA']);
   });
 
-  it('a rede segue a nota mais recente de qualquer filial; o preço específico da filial e o da rede mudado à mão ficam', async () => {
+  it('a rede segue a nota mais recente de qualquer filial; o preço próprio da filial digitado depois da nota e o de todas mudado à mão ficam', async () => {
     const product = await productC();
     const branch = await branchOf(issuerCnpj);
     // Outra filial do cliente (criada pela plataforma) vende mais barato, numa nota mais nova.
@@ -364,12 +364,15 @@ describe('preço pelas NFC-e importadas', () => {
     for (const id of [branch, branch2, a.branch1.id]) expect(await effective(product, id)).toBe(9);
     expect(await history(product, branch2)).toEqual([]);
 
-    // Preço específico da filial 1, cadastrado à mão: a nota nova muda a rede e não mexe nele.
+    // Preço próprio da filial, digitado depois das notas: a venda dela não diz o preço das outras; a de
+    // outra filial muda o de todas e não mexe no digitado.
     await ownerPool.query(
       "INSERT INTO product_price (economic_group_id, product_id, branch_id, price, reason) VALUES ($1, $2, $3, 16, 'Ajuste da gerência')",
       [a.group.id, product, branch],
     );
-    expect(await importNote(priceNote('2026-08-01T10:00:00-03:00', 20))).toMatchObject({ result: 'imported' });
+    expect(await importNote(priceNote('2026-07-20T10:00:00-03:00', 25))).toMatchObject({ result: 'imported' });
+    expect(await effective(product, a.branch1.id)).toBe(9);
+    expect(await importNote(priceNote('2026-08-01T10:00:00-03:00', 20, {}, { issuer: { ...note().issuer, cnpj: issuer2 } }))).toMatchObject({ result: 'imported' });
     expect(await effective(product, branch)).toBe(16);
     expect(await history(product, branch)).toHaveLength(1);
     expect(await effective(product, a.branch1.id)).toBe(20);

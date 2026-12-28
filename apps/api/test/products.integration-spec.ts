@@ -456,19 +456,37 @@ describe('produtos contra o banco real', () => {
     const gridRow = async (id: string, branch: string) =>
       ((await detail(id)).grid as Json[]).find((row) => row.branch_id === branch) as Json;
 
-    it('rede, exceção e fim da exceção aparecem na grade e no histórico', async () => {
+    it('preço de todas, preço próprio e o fim dele aparecem na grade e no histórico', async () => {
       const { id } = await newProduct();
       await call('post', `/admin/products/${id}/prices`).send({ price: 10.5 }).expect(201);
-      await call('post', `/admin/products/${id}/prices`).send({ branchId: BRANCH_CENTRO, price: 9, reason: 'Ação local' }).expect(201);
-      expect(Number((await gridRow(id, BRANCH_CENTRO)).effective_price)).toBe(9);
-      expect(Number((await gridRow(id, BRANCH_SUL)).effective_price)).toBe(10.5);
-
-      await call('post', `/admin/products/${id}/prices`).send({ branchId: BRANCH_CENTRO, price: null }).expect(201);
+      await call('post', `/admin/products/${id}/prices`).send({ branchId: BRANCH_SUL, price: 9, reason: 'Ação local' }).expect(201);
+      expect(Number((await gridRow(id, BRANCH_SUL)).effective_price)).toBe(9);
       expect(Number((await gridRow(id, BRANCH_CENTRO)).effective_price)).toBe(10.5);
+
+      await call('post', `/admin/products/${id}/prices`).send({ branchId: BRANCH_SUL, price: null }).expect(201);
+      expect(Number((await gridRow(id, BRANCH_SUL)).effective_price)).toBe(10.5);
 
       const { prices } = await detail(id);
       expect(prices).toHaveLength(3);
       expect(prices[1]).toMatchObject({ reason: 'AÇÃO LOCAL', author: 'ADMINISTRADOR' });
+    });
+
+    it('linha da aba Preços: na loja referência muda todas; em outra filial, só ela; valor inválido recusa', async () => {
+      const { id } = await newProduct();
+      const save = (body: Json) => call('post', `/admin/products/${id}/price-row`).send(body);
+      await save({ branchId: BRANCH_CENTRO, price: 20, cost: 10, margin: 50 }).expect(201);
+      expect(Number((await gridRow(id, BRANCH_SUL)).effective_price)).toBe(20);
+      await save({ branchId: BRANCH_SUL, price: 25, reason: 'Só aqui' }).expect(201);
+      const { body: pricing } = await call('get', `/admin/products/${id}/pricing`).expect(200);
+      const at = (branch: string) => ((pricing as Json).branches as Json[]).find((row) => row.branch_id === branch);
+      expect(pricing).toMatchObject({ reference_branch_id: BRANCH_CENTRO });
+      expect(at(BRANCH_CENTRO)).toMatchObject({ margin_percent: 50, reference_cost: 10 });
+      expect(at(BRANCH_SUL)).toMatchObject({ margin_percent: 60, reference_cost: 10 });
+      expect(Number((await gridRow(id, BRANCH_CENTRO)).effective_price)).toBe(20);
+      for (const body of [{ branchId: 'x', price: 1 }, { branchId: BRANCH_SUL }, { branchId: BRANCH_SUL, price: 'a' }, { branchId: BRANCH_SUL, cost: 1.1234567 }]) {
+        expect(codeOf(await save(body).expect(422))).toBe('FA005');
+      }
+      expect(codeOf(await save({ branchId: BRANCH_SUL, price: null }).expect(422))).toBe('FA613');
     });
 
     it('histórico de preços numa lista só, com antes e depois e filtro de data', async () => {

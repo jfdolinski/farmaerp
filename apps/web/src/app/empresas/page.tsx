@@ -14,6 +14,7 @@ import {
   CreateBranchForm,
   CreateCompanyForm,
   MoveBranchForm,
+  PriceReferenceForm,
 } from "./ui";
 
 export const metadata: Metadata = { title: "Empresas · Suri" };
@@ -105,6 +106,7 @@ async function CompaniesData({ searchParams, user }: { searchParams: SearchParam
                     <div key={branch.id} className={styles.device}>
                       <h3>{branch.name}</h3>
                       <BranchForm branch={branch} companyRoot={company.cnpj_root} canManage={data.canManage} />
+                      {data.branches.length > 1 && <PriceReferenceForm branch={branch} canManage={data.canManage} />}
                       <BranchLocationForm branch={branch} canManage={data.canManage} />
                       {data.canManage && <MoveBranchForm branch={branch} companies={data.companies} />}
                     </div>

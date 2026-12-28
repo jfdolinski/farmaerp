@@ -123,20 +123,20 @@ const costText = (value: number | null) =>
 const priceFor = (cost: number, margin: number) => Math.round((cost / (1 - margin / 100)) * 100) / 100;
 const marginFor = (cost: number, price: number) => Math.round((1 - cost / price) * 10000) / 100;
 
-/** Cor da linha, marcada ou não: vermelha quando o preço novo sobe sobre o da rede hoje, azul quando baixa. */
+/** Cor da linha, marcada ou não: vermelha quando o preço novo sobe sobre o de hoje, azul quando baixa. */
 function rowTone(current: number | null, next: number | null): "up" | "down" | undefined {
   if (current === null || next === null || next === current) return undefined;
   return next < current ? "down" : "up";
 }
 
-/** Valor da alteração em reais: preço novo menos o da rede hoje; vazio sem preço hoje. */
+/** Valor da alteração em reais: preço novo menos o de hoje; vazio sem preço hoje. */
 function changeValue(current: number | null, next: number | null): number | null {
   if (current === null || next === null) return null;
   return Math.round((next - current) * 100) / 100;
 }
 const signedMoney = (value: number) => `${value > 0 ? "+" : ""}${moneyText(value)}`;
 
-/** Variação do preço novo sobre o da rede hoje, em %; vazia sem preço hoje. */
+/** Variação do preço novo sobre o de hoje, em %; vazia sem preço hoje. */
 function variation(current: number | null, next: number | null): number | null {
   if (current === null || current <= 0 || next === null) return null;
   return Math.round(((next - current) / current) * 10000) / 100;
@@ -234,7 +234,7 @@ export function PriceDecisions({
               {inside.length} {inside.length === 1 ? "produto" : "produtos"} que {inside.length === 1 ? "fica" : "ficam"} com o preço de hoje
             </summary>
             <p className={styles.hint}>
-              A diferença entre o preço sugerido e o da rede está no intervalo cadastrado em Estrutura de produtos, ou não há diferença (por
+              A diferença entre o preço sugerido e o de hoje está no intervalo cadastrado em Estrutura de produtos, ou não há diferença (por
               exemplo, produto sem margem para sugerir preço). Para mudar algum mesmo assim, marque e aplique aqui.
             </p>
             <DecisionTable {...props} items={inside} seed={items} />
@@ -291,7 +291,6 @@ function DecisionTable({
       }),
     ),
   );
-  const [closing, setClosing] = useState<Record<string, boolean>>({});
   const [scheduleFor, setScheduleFor] = useState("");
   // Produto em foco (clicado ou com o cursor num campo dele): é o da tabela da concorrência.
   const [focused, setFocused] = useState<string | null>(null);
@@ -345,7 +344,6 @@ function DecisionTable({
       price: price ?? prices[key] ?? "",
       margin: parseNumber(margins[key] ?? ""),
       family: families[key] ?? false,
-      closeExceptions: closing[key] ?? false,
     };
   });
   const exceptionsOf = (item: PriceItem) => [
@@ -454,14 +452,14 @@ function DecisionTable({
     },
     {
       id: "network_price",
-      label: "Preço da rede hoje",
+      label: "Preço de venda hoje",
       numeric: true,
       text: (item) => money(item.network_price, "sem preço"),
       sort: (item) => item.network_price ?? 0,
     },
     {
       id: "new_price",
-      label: "Preço novo da rede",
+      label: "Preço de venda novo",
       numeric: true,
       text: (item) => prices[keyOf(item)] ?? "",
       sort: (item) => item.suggested_price ?? item.network_price ?? 0,
@@ -481,8 +479,8 @@ function DecisionTable({
             />{" "}
             <button
               type="button"
-              title="Manter o preço da rede de hoje"
-              aria-label={`Manter o preço da rede de hoje de ${item.product_name}`}
+              title="Manter o preço de hoje"
+              aria-label={`Manter o preço de hoje de ${item.product_name}`}
               disabled={!canApply || item.network_price === null}
               onClick={() => item.network_price !== null && changePrice(item, fieldText(item.network_price))}
             >
@@ -632,18 +630,17 @@ function DecisionTable({
 
           {withExceptions.length > 0 && (
             <>
-              <h3>Lojas com preço específico</h3>
+              <h3>Lojas com preço diferente</h3>
               <p className={styles.hint}>
-                Estes produtos têm preço próprio em alguma loja, cadastrado à mão. O preço novo é o da rede: decida, em cada produto, se a
-                loja continua com o preço dela ou passa a seguir a rede.
+                Estes produtos têm hoje um preço diferente em alguma loja. O preço novo vale para todas as filiais: ao aplicar, estas
+                também mudam.
               </p>
               <div className={styles.tableWrap}>
                 <table>
                   <thead>
                     <tr>
                       <th>Produto</th>
-                      <th>Loja com preço específico</th>
-                      <th>O que fazer</th>
+                      <th>Loja e preço de hoje</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -659,17 +656,6 @@ function DecisionTable({
                               {e.product ? ` (${e.product}, da família)` : ""}
                             </div>
                           ))}
-                        </td>
-                        <td>
-                          <select
-                            value={closing[keyOf(item)] ? "close" : "keep"}
-                            disabled={!canApply}
-                            aria-label={`Preço específico de ${item.product_name}`}
-                            onChange={(e) => setClosing({ ...closing, [keyOf(item)]: e.target.value === "close" })}
-                          >
-                            <option value="keep">Manter o preço específico da loja</option>
-                            <option value="close">Encerrar: a loja passa a seguir a rede</option>
-                          </select>
                         </td>
                       </tr>
                     ))}
@@ -692,7 +678,7 @@ function DecisionTable({
                     <tr>
                       <th>Família</th>
                       <th>Relacionado</th>
-                      <th>Preço da rede hoje</th>
+                      <th>Preço de venda hoje</th>
                       <th>Fica com</th>
                     </tr>
                   </thead>
@@ -780,7 +766,7 @@ function DecisionTable({
                 <tr>
                   <th>Produto</th>
                   {showInvoice && <th>Nota</th>}
-                  <th>Preço novo da rede</th>
+                  <th>Preço de venda novo</th>
                   <th>Margem</th>
                   <th>Aplica em</th>
                   <th>Agendado por</th>
@@ -865,12 +851,12 @@ export function PricesSection({
             Aparecem os produtos cujo custo da entrada ficou diferente do custo da filial. A sugestão é o custo da entrada com a margem
             (preço = custo ÷ (1 − margem), ou custo × (1 + markup)): mudar a margem ou o markup recalcula o preço, e
             mudar o preço recalcula a margem e o markup; o botão &quot;Manter&quot; deixa no preço novo o preço
-            da rede de hoje. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; o Valor da
+            de hoje. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; o Valor da
             alteração (R$) e a Variação (%) mostram quanto. A Promoção na entrada lista os descontos da tela Descontos que valiam para o produto na filial no dia
             do lançamento da nota. &quot;Respeita PMC&quot; ligado faz o preço acima do PMC ser recusado ao gravar. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
           </p>
           <p className={styles.hint}>
-            O preço novo vale para a <strong>rede</strong> (todas as lojas); o custo e a margem ficam na filial desta nota.
+            O preço novo, o custo e a margem valem para <strong>todas as filiais</strong>, seja qual for a filial da nota.
             {!update.can_apply && " Para aplicar é preciso a permissão de preço em todas as filiais."}
           </p>
           <PriceDecisions

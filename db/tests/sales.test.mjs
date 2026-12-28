@@ -128,6 +128,8 @@ const batchesOf = async (product) => (await ownerPool.query(
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
   const roleOf = async (name) => (await ownerPool.query('SELECT id FROM role WHERE economic_group_id = $1 AND name = $2', [a.group.id, name])).rows[0].id;
   const person = async (name, role) => {
     const user = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, name])).rows[0];

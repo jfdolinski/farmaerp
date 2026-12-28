@@ -10,6 +10,8 @@ let buyer;
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
   const newUser = async (name) => (await ownerPool.query(
     'INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, name],
   )).rows[0];
@@ -1217,20 +1219,20 @@ describe('atualização de preços depois da entrada', () => {
     });
   });
 
-  it('a margem da filial vale antes da rede; só quem mexe em preço aplica; outro grupo não vê', async () => {
+  it('a sugestão usa a margem de todas as filiais, não a própria da filial; só quem mexe em preço aplica; outro grupo não vê', async () => {
     await asUser(a.admin.id, async (client) => {
       const prod = await product(client);
       await client.query('SELECT app.set_product_pricing($1, NULL, 30, 4, NULL)', [prod.id]);
       expect(await pricing(client, prod.id)).toMatchObject({ margin_percent: '30.00', reference_cost: '4.000000' });
       await client.query('SELECT app.set_product_pricing($1, $2, 20, NULL, $3)', [prod.id, a.branch1.id, 'Filial mais barata']);
-      expect(await pricing(client, prod.id)).toMatchObject({ margin_percent: '20.00', reference_cost: null });
+      expect(await pricing(client, prod.id)).toMatchObject({ margin_percent: '20.00', reference_cost: '4.000000' });
       const overview = (await client.query('SELECT app.product_pricing($1) AS p', [prod.id])).rows[0].p;
-      expect(overview).toMatchObject({ can_edit: true, network: { margin_percent: 30, reference_cost: 4 } });
-      expect(overview.branches.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ margin_percent: 20, reference_cost: null, own: true });
+      expect(overview).toMatchObject({ can_edit: true, reference_branch_id: a.branchFree.id, network: { margin_percent: 30, reference_cost: 4 } });
+      expect(overview.branches.find((row) => row.branch_id === a.branch1.id)).toMatchObject({ margin_percent: 20, reference_cost: 4, own: true });
       expect(overview.branches.find((row) => row.branch_id === a.branch2.id)).toMatchObject({ margin_percent: 30, reference_cost: 4, own: false });
       expect(overview.history.map((row) => row.reason)).toEqual(['FILIAL MAIS BARATA', null]);
       const id = await enter(client, prod, 1, 8);
-      expect((await screen(client, id)).items[0]).toMatchObject({ margin_percent: 20, suggested_price: 10 });
+      expect((await screen(client, id)).items[0]).toMatchObject({ margin_percent: 30, suggested_price: 11.43 });
       const family = (await client.query("SELECT app.create_product_group('price_family', $1) AS id", [`Família ${randomInt(1e9)}`])).rows[0].id;
       const member = await product(client, { priceFamilyId: family });
       const relative = await product(client, { priceFamilyId: family });
@@ -1259,7 +1261,7 @@ describe('atualização de preços: preço específico de filial', () => {
     return id;
   };
 
-  it('a tela avisa as filiais com preço específico; o usuário mantém ou encerra, produto a produto', async () => {
+  it('a tela avisa as filiais com preço diferente; aplicar muda todas, também o custo e a margem', async () => {
     await asUser(a.admin.id, async (client) => {
       const family = (await client.query("SELECT app.create_product_group('price_family', $1) AS id", [`Família ${randomInt(1e9)}`])).rows[0].id;
       const keep = await product(client);
@@ -1277,21 +1279,24 @@ describe('atualização de preços: preço específico de filial', () => {
       expect(one).toMatchObject({ network_price: 20, current_price: 20, exceptions: [{ branch_id: a.branch2.id, branch_name: a.branch2.name, price: 17 }] });
       const twoScreen = await screen(client, second);
       const two = twoScreen.items[0];
-      expect(two).toMatchObject({ network_price: 20, current_price: 19, exceptions: [{ branch_id: a.branch1.id, price: 19 }] });
+      expect(two).toMatchObject({ network_price: 20, current_price: 20, exceptions: [{ branch_id: a.branch1.id, price: 19 }] });
       expect(twoScreen.families[two.family.key].find((member) => member.product_id === relative.id)).toMatchObject({ product_id: relative.id, network_price: 20, exceptions: [{ branch_id: a.branch2.id, price: 18 }] });
 
       await expectCode(client, () => apply(client, first, [{ product_id: keep.id, price: 25, close_exceptions: 'sim' }]), 'FA637');
-      // Mantém: a rede muda, a filial 2 continua com o preço dela.
+      // Muda todas, também a filial 2, que tinha preço próprio.
+      await client.query('SELECT app.set_product_pricing($1, $2, 10, 3, NULL)', [keep.id, a.branch2.id]);
       expect(await apply(client, first, [{ product_id: keep.id, price: 25 }])).toBe(1);
-      expect([await priceAt(client, keep.id, a.branch1), await priceAt(client, keep.id, a.branch2)]).toEqual([25, 17]);
-      // Encerra: o produto e a família passam a seguir a rede em todas as filiais.
+      expect([await priceAt(client, keep.id, a.branch1), await priceAt(client, keep.id, a.branch2)]).toEqual([25, 25]);
+      expect((await client.query('SELECT * FROM app.effective_pricing($1, $2)', [keep.id, a.branch2.id])).rows[0])
+        .toEqual({ margin_percent: '60.00', reference_cost: '10.000000' });
+      // Com a família, os parentes também mudam em todas.
       expect(await apply(client, second, [{ product_id: close.id, price: 26, family: true, close_exceptions: true }])).toBe(2);
       for (const prod of [close, relative]) {
         expect([await priceAt(client, prod.id, a.branch1), await priceAt(client, prod.id, a.branch2)]).toEqual([26, 26]);
       }
       expect((await client.query('SELECT app.price_exceptions($1) AS e', [close.id])).rows[0].e).toEqual([]);
       const closed = (await client.query('SELECT reason FROM product_price WHERE product_id = $1 AND branch_id = $2 AND price IS NULL', [close.id, a.branch1.id])).rows;
-      expect(closed).toEqual([{ reason: expect.stringMatching(/^ENTRADA NF-E \d+ SÉRIE 1: PREÇO ESPECÍFICO ENCERRADO$/) }]);
+      expect(closed).toEqual([{ reason: expect.stringMatching(/^ENTRADA NF-E \d+ SÉRIE 1$/) }]);
     });
   });
 });

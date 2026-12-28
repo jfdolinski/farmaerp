@@ -104,7 +104,7 @@ export const COLUMNS: Column[] = [
   { id: "barcode", label: "Código de barras", width: 156, sort: "barcode" },
   { id: "manufacturer", label: "Fabricante", width: 180, field: "ownManufacturer", type: "text", size: 200, sort: "manufacturer" },
   { id: "category", label: "Subcategoria", width: 300, field: "categoryId", type: "list", sort: "category" },
-  { id: "price", label: "Preço da rede", width: 118, field: "price", type: "money", required: true, sort: "price", numeric: true },
+  { id: "price", label: "Preço de venda", width: 118, field: "price", type: "money", required: true, sort: "price", numeric: true },
   { id: "status", label: "Status da rede", width: 150, field: "status", type: "list", required: true, sort: "status" },
   { id: "stock", label: "Estoque", width: 88, numeric: true, sort: "stock" },
   { id: "sold", label: "Vendido no período", width: 140, numeric: true, sort: "sold" },
@@ -263,7 +263,7 @@ export function lockReason(row: SheetRow, column: Column, can: Can): string | nu
     case undefined:
       return "Esta coluna é só para consulta.";
     case "price":
-      return can.price ? null : "Você não tem permissão para alterar o preço da rede.";
+      return can.price ? null : "Você não tem permissão para alterar o preço em todas as filiais.";
     case "status":
       if (!can.status) return "Você não tem permissão para alterar o status da rede.";
       return row.status === "inactive" ? "Produto inativo na rede: use Reativar, na tela do produto, que pede a senha." : null;

@@ -18,7 +18,6 @@ interface Choice {
   price: number | string;
   margin: number | null;
   family: boolean;
-  closeExceptions: boolean;
 }
 
 const NOTHING_CHOSEN: ApiError = {
@@ -74,7 +73,7 @@ export async function decidePrices(_previous: PricesState, form: FormData): Prom
     const result = await apiFetch<{ applied: number; scheduled: number }>(path, {
       method: "POST",
       body: {
-        items: items.map(({ productId, price, margin, family, closeExceptions }) => ({ productId, price, margin, family, closeExceptions })),
+        items: items.map(({ productId, price, margin, family }) => ({ productId, price, margin, family })),
         scheduleFor: intent === "schedule" ? String(form.get("scheduleFor") ?? "") : null,
       },
     });

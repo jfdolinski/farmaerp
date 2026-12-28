@@ -86,6 +86,8 @@ const adjust = (fixture, product, branch, quantity) => committed(fixture.admin, 
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
 });
 afterAll(closePools);
 
@@ -205,7 +207,7 @@ describe('descida incremental', () => {
     expect(second.get('fiscal', a.branch1.id).reasons.some((item) => item.reason === reason)).toBe(false);
   });
 
-  it('preço da loja desce só para ela; preço da rede desce para todas', async () => {
+  it('preço da loja desce só para ela; preço de todas as filiais desce para todas', async () => {
     const product = await newProduct(a);
     const start1 = (await pullAll(a.terminal1)).until;
     const start2 = (await pullAll(a.terminal2)).until;
@@ -217,8 +219,8 @@ describe('descida incremental', () => {
     await setPrice(a, product, null, 11);
     const network = await pullAll(a.terminal2, start2);
     expect(network.get('product', product.id)).toMatchObject({ price: 11 });
-    // A outra loja também recebe, com o preço próprio mantido.
-    expect((await pullAll(a.terminal1, one.until)).get('product', product.id)).toMatchObject({ price: 8.25 });
+    // A loja que tinha preço próprio também muda.
+    expect((await pullAll(a.terminal1, one.until)).get('product', product.id)).toMatchObject({ price: 11 });
     // Outro grupo não vê nada disso.
     const otherStart = (await pullAll(b.terminal1)).until;
     await setPrice(a, product, null, 12);
