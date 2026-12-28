@@ -2,9 +2,9 @@
 
 export const DISCOUNT_KINDS: { code: string; label: string; hint: string }[] = [
   { code: "product", label: "Percentual fixo", hint: "Desconto fixo para o alvo escolhido." },
-  { code: "promotion", label: "Promoção", hint: "Percentual com início e fim. Promoção com preço fixo entra pela aba Importar promoções." },
-  { code: "buy_x_pay_y", label: "Leve X, pague Y", hint: "A cada X unidades, o cliente paga Y." },
-  { code: "quantity", label: "Progressivo por quantidade", hint: "Percentual a partir da unidade escolhida (por exemplo, a 2ª)." },
+  { code: "promotion", label: "Promoção", hint: "Percentual, ou preço promocional quando é de um produto, com início e fim." },
+  { code: "buy_x_pay_y", label: "Leve X, pague Y", hint: "A cada X unidades do mesmo produto, o cliente paga Y." },
+  { code: "quantity", label: "Progressivo por quantidade", hint: "Percentual a partir da unidade escolhida do mesmo produto (por exemplo, a 2ª)." },
   { code: "payment_method", label: "Forma de pagamento", hint: "Vale quando a venda inteira é paga nesta forma." },
   { code: "customer_group", label: "Grupo de clientes", hint: "Vale para os clientes do grupo." },
   { code: "agreement", label: "Convênio", hint: "Vale quando a venda usa o convênio." },
@@ -158,4 +158,98 @@ export function promotionFinalPrice(price: number | null, mode: "percent" | "pri
   if (mode === "price") return value;
   if (price === null || value > 100) return null;
   return Math.round(price * (100 - value)) / 100;
+}
+
+/** O que cada linha do novo desconto tem digitado; cada tipo usa só os campos dele. */
+export interface DiscountDraft {
+  level: string;
+  kind: string;
+  mode: "percent" | "price";
+  /** Percentual ou preço promocional. */
+  value: string;
+  buy: string;
+  pay: string;
+  from: string;
+  method: string;
+  customerGroupId: string;
+  agreementId: string;
+  minTotal: string;
+  coupon: string;
+  start: string;
+  end: string;
+}
+
+export const EMPTY_DRAFT = {
+  kind: "promotion",
+  mode: "percent" as DiscountDraft["mode"],
+  value: "",
+  buy: "",
+  pay: "",
+  from: "2",
+  method: "",
+  customerGroupId: "",
+  agreementId: "",
+  minTotal: "",
+  coupon: "",
+};
+
+const whole = (raw: string) => (/^\d{1,3}$/.test(raw.trim()) ? Number(raw) : null);
+
+/** O que falta ou está errado na linha, antes de enviar. Vazio: pode gravar. */
+export function draftProblem(row: DiscountDraft): string | null {
+  if (row.kind === "buy_x_pay_y") {
+    const buy = whole(row.buy);
+    const pay = whole(row.pay);
+    if (buy === null || buy < 2 || buy > 99) return "Digite quantas unidades o cliente leva (de 2 a 99).";
+    if (pay === null || pay < 1) return "Digite quantas unidades o cliente paga.";
+    if (pay >= buy) return "O cliente precisa pagar menos unidades do que leva.";
+  } else {
+    const value = readDecimal(row.value);
+    const price = row.kind === "promotion" && row.mode === "price";
+    if (value === null || value <= 0) return price ? "Digite o preço promocional." : "Digite o percentual.";
+    if (!price && value > 100) return "O percentual vai até 100.";
+  }
+  if (row.kind === "quantity") {
+    const from = whole(row.from);
+    if (from === null || from < 2 || from > 99) return "Digite a partir de qual unidade vale (de 2 a 99).";
+  }
+  if (row.kind === "payment_method" && !row.method) return "Escolha a forma de pagamento.";
+  if (row.kind === "customer_group" && !row.customerGroupId) return "Escolha o grupo de clientes.";
+  if (row.kind === "agreement" && !row.agreementId) return "Escolha o convênio.";
+  if (row.kind === "cart_total" && !(Number(readDecimal(row.minTotal)) > 0)) return "Digite o valor da compra.";
+  if (row.kind === "coupon" && !/^[A-Za-z0-9]{3,20}$/.test(row.coupon.trim())) return "O cupom tem de 3 a 20 letras ou números.";
+  if (!row.start) return "Preencha o início.";
+  if (row.kind === "promotion" && !row.end) return "A promoção precisa do fim.";
+  if (row.end && row.end < row.start) return "O fim é antes do início.";
+  return null;
+}
+
+/** Só os campos do tipo, como a API recebe. */
+export function draftFields(row: DiscountDraft) {
+  const of = <T>(kind: string, value: T) => (row.kind === kind ? value : null);
+  const price = row.kind === "promotion" && row.mode === "price";
+  return {
+    percent: row.kind === "buy_x_pay_y" || price ? null : readDecimal(row.value),
+    promoPrice: price ? readDecimal(row.value) : null,
+    buyQuantity: of("buy_x_pay_y", whole(row.buy)),
+    payQuantity: of("buy_x_pay_y", whole(row.pay)),
+    minQuantity: of("quantity", whole(row.from)),
+    paymentMethod: of("payment_method", row.method),
+    customerGroupId: of("customer_group", row.customerGroupId),
+    agreementId: of("agreement", row.agreementId),
+    minTotal: of("cart_total", readDecimal(row.minTotal)),
+    coupon: of("coupon", row.coupon.trim()),
+  };
+}
+
+/** Preço final do produto com o desconto da linha; vazio enquanto falta digitar ou sem preço. */
+export function draftFinalText(row: DiscountDraft, price: number | null): string | null {
+  if (row.kind === "buy_x_pay_y") {
+    const buy = whole(row.buy);
+    const pay = whole(row.pay);
+    return price === null || !buy || !pay || pay >= buy ? null : `${buy} por ${brl(Math.round(price * 100) * pay / 100)}`;
+  }
+  const final = promotionFinalPrice(price, row.kind === "promotion" ? row.mode : "percent", readDecimal(row.value));
+  if (final === null) return null;
+  return row.kind === "quantity" ? `${brl(final)} a partir da ${whole(row.from) ?? "?"}ª` : brl(final);
 }

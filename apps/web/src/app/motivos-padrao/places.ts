@@ -30,7 +30,7 @@ export const REASON_PLACES = {
   "controlled.pending": place("Caixa (PDV)", "Controlado sem saldo em lote"),
   "separation.cancel": place("Caixa (PDV)", "Cancelar pedido na separação", 3, 500),
   "release.deny": place("Vendas e fiscal", "Recusar pedido de liberação", 1, 500, { noDefault: true }),
-  "discount.create": place("Vendas e fiscal", "Criar desconto"),
+  "discount.create": place("Vendas e fiscal", "Criar desconto", 1, 500, { noDefault: true }),
   "discount.promotions": place("Vendas e fiscal", "Promoções do produto", 1, 500, { noDefault: true }),
   "rule.edit": place("Vendas e fiscal", "Regras"),
   "sngpc.disregard": place("Vendas e fiscal", "Deixar fora do SNGPC"),

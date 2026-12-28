@@ -138,7 +138,7 @@ describe('descontos automáticos contra o banco real', () => {
     expect(before.price).toBeNull();
   });
 
-  it('novo desconto por produto: acha pelo código de barras e grava a lista de uma vez, com o erro na linha', async () => {
+  it('novo desconto em tabela: acha pelo código de barras e grava a lista de uma vez, com o erro na linha', async () => {
     const barcode = await newProduct();
     const found = (await call('get', `/admin/discount-rules/product?codigo=${barcode}`).expect(200)).body as Json;
     expect(found.product).toMatchObject({ barcode });
@@ -146,17 +146,26 @@ describe('descontos automáticos contra o banco real', () => {
     expect(codeOf(await call('get', '/admin/discount-rules/product').expect(422))).toBe('FA005');
 
     const day = (offset: number) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
-    const row = { productId: found.product.id, stacking: 'exclusive', branchId: null, start: day(0), end: day(5) };
-    const bad = (await call('post', '/admin/discount-rules/products')
+    const row = { level: 'product', kind: 'promotion', targetId: found.product.id, stacking: 'exclusive', branchId: null, start: day(0), end: day(5) };
+    const bad = (await call('post', '/admin/discount-rules/batch')
       .send({ name: 'Promoção de teste', rows: [{ ...row, promoPrice: 5 }, { ...row, percent: 10, start: day(5), end: day(1) }] })
       .expect(200)).body as Json;
     expect(bad).toEqual({ created: 0, errors: [{ line: 2, code: 'FA565', message: expect.any(String) }] });
 
-    const done = (await call('post', '/admin/discount-rules/products')
+    const done = (await call('post', '/admin/discount-rules/batch')
       .send({ name: 'Promoção de teste', rows: [{ ...row, promoPrice: 5 }] })
       .expect(200)).body as Json;
     expect(done).toEqual({ created: 1, errors: [] });
-    expect(codeOf(await call('post', '/admin/discount-rules/products').send({ name: 'x', rows: [{ ...row, start: '15/12/2026' }] }).expect(422))).toBe('FA005');
+    // Os outros tipos e alvos na mesma lista; Leve X, pague Y não precisa do fim.
+    const buyPay = { ...row, kind: 'buy_x_pay_y', buyQuantity: 3, payQuantity: 2, end: null, branchId: BRANCH_CENTRO };
+    const other = (await call('post', '/admin/discount-rules/batch')
+      .send({ name: 'Leve 3 pague 2 em lote', rows: [buyPay, { ...buyPay, level: 'store_default', targetId: null, buyQuantity: 90, payQuantity: 89 }] })
+      .expect(200)).body as Json;
+    expect(other).toEqual({ created: 2, errors: [] });
+    const wrong = (await call('post', '/admin/discount-rules/batch')
+      .send({ name: 'x', rows: [{ ...buyPay, buyQuantity: null }] }).expect(200)).body as Json;
+    expect(wrong).toEqual({ created: 0, errors: [{ line: 1, code: 'FA826', message: expect.any(String) }] });
+    expect(codeOf(await call('post', '/admin/discount-rules/batch').send({ name: 'x', rows: [{ ...row, start: '15/12/2026' }] }).expect(422))).toBe('FA005');
   });
 
   it('grade: página filtrada com os dados do produto e encerramento de vários de uma vez', async () => {

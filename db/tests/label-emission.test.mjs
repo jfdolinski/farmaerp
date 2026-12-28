@@ -124,8 +124,8 @@ describe('produtos para a etiqueta', () => {
       expect(item.data).toMatchObject({ 'discount.price': 13.33, 'discount.percent': 33.35, 'discount.min_quantity': 3 });
       // Promoção com preço fixo menor ainda, com validade: a etiqueta mostra o último dia.
       const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
-      const created = (await client.query('SELECT app.create_product_promotions($1, $2::jsonb) AS r', ['Oferta da semana', JSON.stringify([
-        { line: 1, productId: p.id, promoPrice: 9.9, stacking: 'cumulative', branchId: null, start: today, end: '2099-03-10', reason: '' },
+      const created = (await client.query('SELECT app.create_discount_rules($1, $2::jsonb) AS r', ['Oferta da semana', JSON.stringify([
+        { line: 1, targetId: p.id, promoPrice: 9.9, stacking: 'cumulative', branchId: null, start: today, end: '2099-03-10', reason: '' },
       ])])).rows[0].r;
       expect(created).toEqual({ created: 1, errors: [] });
       item = (await pull(client, a.branch1.id, { source: 'ids', ids: [p.id] })).items[0];

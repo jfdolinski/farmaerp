@@ -117,8 +117,8 @@ describe('linha da atualização de preços', () => {
       await rule(client, { name: 'Família na loja 1', level: 'price_family', productGroupId: family, branchId: a.branch1.id, percent: 5 });
       await rule(client, { name: 'Leve 3', kind: 'quantity', minQuantity: 3, percent: 8, productLookup: prod.code });
       // Preço promocional em lote (tela Descontos > Novo desconto por produto).
-      const batch = (await client.query('SELECT app.create_product_promotions($1, $2::jsonb) AS r', ['Oferta em lote', JSON.stringify([
-        { line: 1, productId: prod.id, promoPrice: 25, stacking: 'exclusive', start: '2026-01-01', end: '2099-12-30' },
+      const batch = (await client.query('SELECT app.create_discount_rules($1, $2::jsonb) AS r', ['Oferta em lote', JSON.stringify([
+        { line: 1, targetId: prod.id, promoPrice: 25, stacking: 'exclusive', start: '2026-01-01', end: '2099-12-30' },
       ])])).rows[0].r;
       expect(batch).toMatchObject({ created: 1 });
       // Não valem: outra filial, outro produto, padrão da loja, cupom, começa depois, já acabou.
