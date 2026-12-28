@@ -102,6 +102,38 @@ describe('ciência automática', () => {
     });
   });
 
+  it('tirada da lista: some dos contadores, a rotina não dá a ciência, e volta com o registro de quem tirou', async () => {
+    await session(async (client, ctx) => {
+      await ready(client, ctx);
+      await auto(client, a.branch1);
+      await ctx.worker();
+      const id = await record(client, a.branch1, summaryData());
+      await ctx.as(a.admin.id);
+      const set = (ids, dismissed, reason = null) =>
+        client.query('SELECT app.set_purchase_summaries_dismissed($1::uuid[], $2, $3) AS n', [ids, dismissed, reason]).then((r) => r.rows[0].n);
+      const counts = async () => ({
+        panel: (await client.query('SELECT app.purchase_entry_panel($1) AS p', [a.branch1.id])).rows[0].p.cards.awaiting_summaries,
+        status: Number((await client.query('SELECT * FROM app.dfe_sync_status()')).rows.find((row) => row.branch_id === a.branch1.id).waiting_awareness),
+      });
+      const before = await counts();
+      await expectCode(client, () => set([id], true, '  '), 'FA302');
+      await expectCode(client, () => set([id, a.branch1.id], true, 'Engano'), 'FA006');
+      await expectCode(client, () => set([], true, 'Engano'), 'FA006');
+      expect(await set([id], true, 'Nota fora do prazo')).toBe(1);
+      // De novo: não muda nada nem troca o motivo.
+      expect(await set([id], true, 'Outro motivo')).toBe(0);
+      expect(await counts()).toEqual({ panel: before.panel - 1, status: before.status - 1 });
+      expect(await summaryRow(client, id, ctx)).toMatchObject({ dismissed: true, dismiss_reason: 'Nota fora do prazo', dismissed_by_name: a.admin.name });
+      expect(await claimAwareness(client)).toEqual([]);
+
+      await ctx.as(a.admin.id);
+      expect(await set([id], false)).toBe(1);
+      expect(await counts()).toEqual(before);
+      expect(await summaryRow(client, id, ctx)).toMatchObject({ dismissed: false, dismiss_reason: 'Nota fora do prazo' });
+      expect((await claimAwareness(client)).map((row) => row.summary_id)).toEqual([id]);
+    });
+  });
+
   it('desligada por padrão: o resumo espera a ciência na tela', async () => {
     await session(async (client, ctx) => {
       await ready(client, ctx);

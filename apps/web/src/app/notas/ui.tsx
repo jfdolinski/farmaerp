@@ -27,6 +27,7 @@ import {
 } from "./actions";
 import { formatDecimalOnBlur, formatDecimalText, QUANTITY } from "../shell/decimal-field";
 import { ReasonInput } from "../shell/reason-input";
+import { DismissedSummaries, SummaryDismissDialog } from "./summary-dismiss";
 
 const MAX_FILES = 20;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -632,6 +633,11 @@ export interface SummaryRow {
   awareness_blocker: "old" | "attempts" | null;
   last_query_at: string | null;
   last_query_message: string | null;
+  /** Tirada da lista por alguém; quem, quando e por quê. */
+  dismissed: boolean;
+  dismissed_at: string | null;
+  dismissed_by_name: string | null;
+  dismiss_reason: string | null;
 }
 
 const moneyOf = (value: string) => Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -644,14 +650,27 @@ const timeOf = (value: string) =>
  * em nome da empresa: na tela, só por clique, uma nota de cada vez, mesmo quando várias são marcadas.
  * A filial que ligou a ciência automática (Fiscal > Download de notas) recebe a ciência pela rotina.
  */
-export function AwarenessList({ rows }: { rows: SummaryRow[] }) {
+export function AwarenessList({ rows: allRows }: { rows: SummaryRow[] }) {
+  const rows = allRows.filter((row) => !row.dismissed);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Record<string, ApiError | "ok">>({});
-  const pendingRows = rows.filter((row) => row.can_manage && row.situation === 1 && !row.awareness_at);
+  const [dismissing, setDismissing] = useState<SummaryRow[] | null>(null);
+  const [notice, setNotice] = useState("");
+  const manageable = rows.filter((row) => row.can_manage);
+  const pendingRows = manageable.filter((row) => row.situation === 1 && !row.awareness_at);
+  // Só o que ainda está na lista: a marcada que saiu dela não conta. A ciência vale para parte das marcadas.
+  const marked = manageable.filter((row) => selected.includes(row.id));
+  const toSend = marked.filter((row) => pendingRows.includes(row));
+  const dismissed = (text: string) => {
+    setDismissing(null);
+    setSelected([]);
+    setNotice(text);
+  };
 
   async function send(ids: string[]) {
     setBusy(true);
+    setNotice("");
     const done: Record<string, ApiError | "ok"> = { ...results };
     for (const id of ids) {
       const result = await giveAwareness(id);
@@ -665,92 +684,109 @@ export function AwarenessList({ rows }: { rows: SummaryRow[] }) {
 
   return (
     <div className={styles.stack}>
-      <div className={styles.tableWrap}>
-        <table>
-          <thead>
-            <tr>
-              <th>
-                <span className={styles.hint}>Marcar</span>
-              </th>
-              <th>Emitente</th>
-              <th>Filial</th>
-              <th>Emissão</th>
-              <th>Valor</th>
-              <th>Situação</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const canSend = pendingRows.includes(row);
-              const result = results[row.id];
-              return (
-                <tr key={row.id}>
-                  <td>
-                    {canSend && (
-                      <input
-                        type="checkbox"
-                        aria-label={`Marcar a nota de ${row.emitter_name}`}
-                        checked={selected.includes(row.id)}
-                        onChange={(event) =>
-                          setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))
-                        }
-                      />
-                    )}
-                  </td>
-                  <td>
-                    {row.emitter_name}
-                    <small className={styles.hint}> {row.emitter_document}</small>
-                  </td>
-                  <td>{row.branch_name}</td>
-                  <td>{dayOf(row.issued_at)}</td>
-                  <td>{moneyOf(row.total)}</td>
-                  <td>
-                    {row.situation === 3 && <span className={styles.warning}>Cancelada pelo emitente</span>}
-                    {row.situation === 2 && <span className={styles.warning}>Denegada pela Sefaz</span>}
-                    {row.situation === 1 && row.awareness_at && (
-                      <span>
-                        Ciência dada {row.awareness_auto ? "pelo sistema" : `por ${row.awareness_by_name ?? "usuário"}`} em{" "}
-                        {dayOf(row.awareness_at)}.{" "}
-                        {row.last_query_message
-                          ? `Última resposta da Sefaz${row.last_query_at ? ` (${timeOf(row.last_query_at)})` : ""}: ${row.last_query_message} O sistema consulta de novo a cada 10 minutos.`
-                          : "O XML completo chega em alguns minutos."}
-                      </span>
-                    )}
-                    {row.situation === 1 && !row.awareness_at && row.awareness_message && (
-                      <span className={styles.warning}>
-                        {row.awareness_unreachable
-                          ? "A ciência automática não conseguiu falar com a Sefaz e tenta de novo em até uma hora: "
-                          : "A Sefaz recusou a ciência automática: "}
-                        {row.awareness_message}{" "}
-                      </span>
-                    )}
-                    {row.awareness_blocker === "attempts" && (
-                      <span className={styles.hint}>Depois de 3 recusas o sistema parou de tentar. </span>
-                    )}
-                    {row.awareness_blocker === "old" && (
-                      <span className={styles.hint}>
-                        Nota emitida há mais de 10 dias: a ciência automática não vale para ela. Dê a ciência pelo botão.{" "}
-                      </span>
-                    )}
-                    {canSend && (
-                      <button type="button" disabled={busy} onClick={() => void send([row.id])}>
-                        Dar ciência
-                      </button>
-                    )}
-                    {result && result !== "ok" && <ErrorNotice error={result} />}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {pendingRows.length > 1 && (
+      <p role="status">{notice}</p>
+      {rows.length === 0 && <p className={styles.hint}>Nenhuma nota aguardando ciência.</p>}
+      {rows.length > 0 && (
+        <div className={styles.tableWrap}>
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <span className={styles.hint}>Marcar</span>
+                </th>
+                <th>Emitente</th>
+                <th>Filial</th>
+                <th>Emissão</th>
+                <th>Valor</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const canSend = pendingRows.includes(row);
+                const result = results[row.id];
+                return (
+                  <tr key={row.id}>
+                    <td>
+                      {row.can_manage && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Marcar a nota de ${row.emitter_name}`}
+                          checked={selected.includes(row.id)}
+                          onChange={(event) =>
+                            setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))
+                          }
+                        />
+                      )}
+                    </td>
+                    <td>
+                      {row.emitter_name}
+                      <small className={styles.hint}> {row.emitter_document}</small>
+                    </td>
+                    <td>{row.branch_name}</td>
+                    <td>{dayOf(row.issued_at)}</td>
+                    <td>{moneyOf(row.total)}</td>
+                    <td>
+                      {row.situation === 3 && <span className={styles.warning}>Cancelada pelo emitente</span>}
+                      {row.situation === 2 && <span className={styles.warning}>Denegada pela Sefaz</span>}
+                      {row.situation === 1 && row.awareness_at && (
+                        <span>
+                          Ciência dada {row.awareness_auto ? "pelo sistema" : `por ${row.awareness_by_name ?? "usuário"}`} em{" "}
+                          {dayOf(row.awareness_at)}.{" "}
+                          {row.last_query_message
+                            ? `Última resposta da Sefaz${row.last_query_at ? ` (${timeOf(row.last_query_at)})` : ""}: ${row.last_query_message} O sistema consulta de novo a cada 10 minutos.`
+                            : "O XML completo chega em alguns minutos."}
+                        </span>
+                      )}
+                      {row.situation === 1 && !row.awareness_at && row.awareness_message && (
+                        <span className={styles.warning}>
+                          {row.awareness_unreachable
+                            ? "A ciência automática não conseguiu falar com a Sefaz e tenta de novo em até uma hora: "
+                            : "A Sefaz recusou a ciência automática: "}
+                          {row.awareness_message}{" "}
+                        </span>
+                      )}
+                      {row.awareness_blocker === "attempts" && (
+                        <span className={styles.hint}>Depois de 3 recusas o sistema parou de tentar. </span>
+                      )}
+                      {row.awareness_blocker === "old" && (
+                        <span className={styles.hint}>
+                          Nota emitida há mais de 10 dias: a ciência automática não vale para ela. Dê a ciência pelo botão.{" "}
+                        </span>
+                      )}
+                      {canSend && (
+                        <button type="button" disabled={busy} onClick={() => void send([row.id])}>
+                          Dar ciência
+                        </button>
+                      )}{" "}
+                      {row.can_manage && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Tirar da lista a nota de ${row.emitter_name}`}
+                          onClick={() => setDismissing([row])}
+                        >
+                          Tirar da lista
+                        </button>
+                      )}
+                      {result && result !== "ok" && <ErrorNotice error={result} />}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {manageable.length > 1 && (
         <div className={styles.inline}>
-          <button type="button" disabled={busy || selected.length === 0} onClick={() => void send(selected)}>
-            {busy ? "Enviando..." : `Dar ciência nas marcadas (${selected.length})`}
+          <button type="button" disabled={busy || toSend.length === 0} onClick={() => void send(toSend.map((row) => row.id))}>
+            {busy ? "Enviando..." : `Dar ciência nas marcadas (${toSend.length})`}
           </button>
-          <button type="button" disabled={busy} onClick={() => setSelected(pendingRows.map((row) => row.id))}>
+          <button type="button" disabled={busy || marked.length === 0} onClick={() => setDismissing(marked)}>
+            Tirar as marcadas da lista ({marked.length})
+          </button>
+          <button type="button" disabled={busy} onClick={() => setSelected(manageable.map((row) => row.id))}>
             Marcar todas
           </button>
         </div>
@@ -759,6 +795,8 @@ export function AwarenessList({ rows }: { rows: SummaryRow[] }) {
         A ciência da operação informa à Sefaz, em nome da empresa, que a filial sabe da nota. Ela não confirma o
         recebimento da mercadoria, e é o que libera o XML completo para o download.
       </p>
+      <DismissedSummaries rows={allRows.filter((row) => row.dismissed)} />
+      {dismissing && <SummaryDismissDialog rows={dismissing} onClose={() => setDismissing(null)} onDone={dismissed} />}
     </div>
   );
 }

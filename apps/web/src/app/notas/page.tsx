@@ -105,10 +105,11 @@ async function InvoicesData({ searchParams, user }: { searchParams: SearchParams
     apiFetch<CorrectionRow[]>("/admin/purchase-corrections"),
   ]);
   const overdue = corrections.ok ? corrections.data.filter((row) => row.overdue).length : 0;
+  const waiting = summaries.ok ? summaries.data.filter((row) => !row.dismissed).length : 0;
   const tabs: TabItem[] = [
     { id: "notas", label: "Entrada" },
     ...(summaries.ok && summaries.data.length > 0
-      ? [{ id: "ciencia", label: "Aguardando ciência", count: summaries.data.length, attention: true }]
+      ? [{ id: "ciencia", label: "Aguardando ciência", count: waiting, attention: waiting > 0 }]
       : []),
     {
       id: "correcoes",

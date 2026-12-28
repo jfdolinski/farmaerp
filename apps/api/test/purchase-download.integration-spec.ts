@@ -201,6 +201,19 @@ describe('download automático contra o banco real e a Sefaz falsa', () => {
     const summary = ((await call('get', '/admin/purchase-summaries').expect(200)).body as Json[]).find((s) => s.access_key === noteA.key) as Json;
     expect(codeOf(await call('post', `/admin/purchase-summaries/${summary.id as string}/awareness`, OPERATOR).expect(403))).toBe('FA002');
 
+    // Tirar da lista e trazer de volta: com motivo, só quem cuida das compras, sem falar com a Sefaz.
+    received.length = 0;
+    const listed = async () => ((await call('get', '/admin/purchase-summaries').expect(200)).body as Json[]).find((s) => s.id === summary.id);
+    const ids = [summary.id];
+    expect(codeOf(await call('post', '/admin/purchase-summaries/dismiss', OPERATOR).send({ ids, reason: 'Fora do prazo' }).expect(403))).toBe('FA002');
+    expect(codeOf(await call('post', '/admin/purchase-summaries/dismiss').send({ ids }).expect(422))).toBe('FA302');
+    await call('post', '/admin/purchase-summaries/dismiss').send({ ids: [], reason: 'Fora do prazo' }).expect(422);
+    expect((await call('post', '/admin/purchase-summaries/dismiss').send({ ids, reason: 'Fora do prazo' }).expect(200)).body).toEqual({ changed: 1 });
+    expect(await listed()).toMatchObject({ dismissed: true, dismiss_reason: 'Fora do prazo' });
+    expect((await call('post', '/admin/purchase-summaries/restore').send({ ids }).expect(200)).body).toEqual({ changed: 1 });
+    expect(await listed()).toMatchObject({ dismissed: false });
+    expect(received).toEqual([]);
+
     respond = (path) => (path === '/event' ? { status: 200, body: eventResponse('650', 'Evento para NF-e cancelada') } : { status: 500, body: '' });
     expect(codeOf(await call('post', `/admin/purchase-summaries/${summary.id as string}/awareness`).expect(422))).toBe('FA945');
     respond = () => ({ status: 500, body: 'erro' });

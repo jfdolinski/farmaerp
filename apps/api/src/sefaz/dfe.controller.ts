@@ -1,10 +1,17 @@
 import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ClientOnly, SessionGuard } from '../auth/session.guard.js';
-import { asBody, requireUuid } from '../common/parse.js';
+import { asBody, type Body, optionalText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 import { DfeService } from './dfe.service.js';
+
+/** Resumos marcados na tela: de 1 a 200, sem repetir. */
+function summaryIds(body: Body): string[] {
+  const { ids } = body;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200) throw new AppError('FA005');
+  return [...new Set(ids.map((id) => requireUuid(id)))];
+}
 
 /** Download automático das notas: situação por filial, liga e desliga, ciência da operação e busca pela chave. */
 @Controller('admin')
@@ -78,6 +85,28 @@ export class DfeController {
     const branchId = branch ? requireUuid(branch) : null;
     return this.database.withContext(
       async (client) => (await client.query('SELECT * FROM app.list_purchase_summaries($1)', [branchId])).rows,
+    );
+  }
+
+  /** Tira da lista Aguardando ciência (nada vai à Sefaz). Por isso a plataforma também pode, dentro do cliente. */
+  @Post('purchase-summaries/dismiss')
+  @HttpCode(200)
+  async dismissSummaries(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    return { changed: await this.setDismissed(summaryIds(body), true, optionalText(body, 'reason', 500)) };
+  }
+
+  @Post('purchase-summaries/restore')
+  @HttpCode(200)
+  async restoreSummaries(@RequestBody() rawBody: unknown) {
+    return { changed: await this.setDismissed(summaryIds(asBody(rawBody)), false, null) };
+  }
+
+  private setDismissed(ids: string[], dismissed: boolean, reason: string | null): Promise<number> {
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ n: number }>('SELECT app.set_purchase_summaries_dismissed($1::uuid[], $2, $3) AS n', [ids, dismissed, reason]))
+          .rows[0].n,
     );
   }
 
