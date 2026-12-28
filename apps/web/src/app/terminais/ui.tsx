@@ -592,7 +592,8 @@ export function ProfitBandsForm({
           automáticos) e o custo médio: (preço − custo) ÷ preço. Abaixo do amarelo é vermelho, e vendido abaixo do custo
           fica preto. Produto sem custo conhecido fica sem cor. Só a cor aparece, nunca o custo nem a margem, para quem
           tem a permissão &ldquo;Ver a cor da lucratividade do item no caixa e no orçamento&rdquo;. Não aparece no
-          autoatendimento. Em branco: desligado.
+          autoatendimento. Em branco: desligado. Cada cor tem também um símbolo dentro da bolinha, para quem não distingue
+          as cores: azul, ponto; verde, traço em pé; amarelo, traço deitado; vermelho, traço inclinado; preto, anel.
         </p>
         {field("blue", "Azul: margem a partir de (%)", "ex.: 40")}
         {field("green", "Verde: margem a partir de (%)", "ex.: 25")}

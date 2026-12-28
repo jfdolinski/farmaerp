@@ -17,7 +17,8 @@ enum ControlledMarkState {
 }
 
 /// Ícone de controlado na linha do produto, igual em todas as telas do PDV: laranja quando falta a
-/// receita, verde quando está tudo certo e neutro onde ainda não há venda.
+/// receita, verde quando está tudo certo e neutro onde ainda não há venda. Um selo no canto diz o mesmo
+/// sem depender da cor: "!" quando falta e "✓" quando está certo.
 class ControlledMark extends StatelessWidget {
   const ControlledMark({super.key, required this.controlledClass, this.state = ControlledMarkState.info, this.sngpcPending = false, this.size = 20});
 
@@ -80,7 +81,54 @@ class ControlledMark extends StatelessWidget {
     message: caps(message),
     child: Semantics(
       label: message,
-      child: Icon(Icons.medication, size: size, color: color),
+      child: state == ControlledMarkState.info
+          ? Icon(Icons.medication, size: size, color: color)
+          : CustomPaint(
+              foregroundPainter: ControlledBadgePainter(ok: state == ControlledMarkState.ok, color: color),
+              // Espaço para o selo ao lado do ícone, sem cobrir o desenho.
+              child: Padding(
+                padding: EdgeInsets.only(right: size * 0.35),
+                child: Icon(Icons.medication, size: size, color: color),
+              ),
+            ),
     ),
   );
+}
+
+/// Selo redondo no canto de baixo, à direita, com "✓" ou "!".
+class ControlledBadgePainter extends CustomPainter {
+  const ControlledBadgePainter({required this.ok, required this.color});
+
+  final bool ok;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.height * 0.32;
+    final center = Offset(size.width - radius, size.height - radius);
+    canvas
+      ..drawCircle(center, radius + 1, Paint()..color = PdvColors.surface)
+      ..drawCircle(center, radius, Paint()..color = color);
+    final stroke = Paint()
+      ..color = PdvColors.surface
+      ..strokeWidth = radius * 0.36
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    Offset at(double x, double y) => center.translate(x * radius, y * radius);
+    if (ok) {
+      final path = Path()
+        ..moveTo(at(-0.48, 0.02).dx, at(-0.48, 0.02).dy)
+        ..lineTo(at(-0.12, 0.38).dx, at(-0.12, 0.38).dy)
+        ..lineTo(at(0.5, -0.36).dx, at(0.5, -0.36).dy);
+      canvas.drawPath(path, stroke);
+    } else {
+      canvas
+        ..drawLine(at(0, -0.56), at(0, 0.08), stroke)
+        ..drawCircle(at(0, 0.54), radius * 0.2, Paint()..color = PdvColors.surface);
+    }
+  }
+
+  @override
+  bool shouldRepaint(ControlledBadgePainter old) => old.ok != ok || old.color != color;
 }
