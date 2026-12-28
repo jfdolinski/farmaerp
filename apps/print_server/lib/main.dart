@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:print_share/print_share.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'central_signal.dart';
 import 'home_screen.dart';
@@ -41,12 +42,14 @@ Future<void> main(List<String> args) async {
   startup.addListener(() => system.startsWithWindows = startup.value);
   final updater = apiUrl.isEmpty
       ? null
-      : (AppUpdater(
+      : AppUpdater(
           apiUrl: apiUrl,
           currentVersion: appVersion,
           directory: Directory('${folder.path}${Platform.pathSeparator}updates'),
           lastJobAt: () => state.jobs.firstOrNull?.at,
-        )..start());
+          windowVisible: Platform.isWindows ? windowManager.isVisible : null,
+        );
+  final windowWasOpen = await updater?.resume() ?? false;
   runApp(PrintServerApp(
     home: HomeScreen(
       state: state,
@@ -57,7 +60,11 @@ Future<void> main(List<String> args) async {
     ),
   ));
   // Perto do relógio: fechar a janela não para o compartilhamento. Na entrada do Windows, só o ícone.
-  if (Platform.isWindows) await TrayKeeper(onExit: server.stop).start(hidden: args.contains('--minimizado'));
+  // Depois de atualizar, a janela que estava aberta volta aberta.
+  if (Platform.isWindows) {
+    await TrayKeeper(onExit: server.stop, onOpen: updater?.opened).start(hidden: args.contains('--minimizado') && !windowWasOpen);
+  }
+  updater?.start();
 }
 
 class PrintServerApp extends StatelessWidget {

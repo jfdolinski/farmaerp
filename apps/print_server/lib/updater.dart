@@ -48,9 +48,9 @@ Future<bool> verifyRelease({
 }
 
 /// Atualização do Suri Impressão: confere a versão liberada de tempos em tempos, baixa em segundo
-/// plano e só instala o arquivo com o tamanho, o resumo e a assinatura certos. Instala pelo botão da
-/// tela ou sozinha de madrugada, sem impressão nos últimos minutos (um PDV que imprimir no meio cai
-/// no PDF de reserva). Falha de internet só adia.
+/// plano e só instala o arquivo com o tamanho, o resumo e a assinatura certos. Instala sozinha quando o
+/// app é aberto ([opened]) ou de madrugada, sem impressão nos últimos minutos (um PDV que imprimir no
+/// meio cai no PDF de reserva); o botão da tela fica para instalar antes disso. Falha de internet só adia.
 class AppUpdater extends ChangeNotifier {
   AppUpdater({
     required this.apiUrl,
@@ -60,6 +60,7 @@ class AppUpdater extends ChangeNotifier {
     this.client = HttpClient.new,
     this.run = _runInstaller,
     this.keys = updatePublicKeys,
+    this.windowVisible,
     DateTime Function()? clock,
     @visibleForTesting this.allowHttp = false,
   }) : _clock = clock ?? DateTime.now;
@@ -80,6 +81,9 @@ class AppUpdater extends ChangeNotifier {
   /// Abre o instalador em modo silencioso (ele fecha este app e o reabre no fim).
   final Future<void> Function(String path) run;
   final List<String> keys;
+
+  /// A janela está aberta? Depois de instalar, ela volta como estava.
+  final Future<bool> Function()? windowVisible;
   final DateTime Function() _clock;
 
   /// Versão baixada e conferida, pronta para instalar.
@@ -88,14 +92,65 @@ class AppUpdater extends ChangeNotifier {
   String? _path;
   bool _checking = false;
   Timer? _timer;
+  Timer? _openTimer;
 
-  /// Confere a cada 6 horas e tenta instalar de madrugada a cada 10 minutos.
+  /// Até quando a abertura do app ainda instala sozinha (internet lenta, impressão em andamento).
+  DateTime? _openUntil;
+
+  /// Versão que já se tentou instalar sem dar certo: ao abrir, não tenta de novo, para não ficar
+  /// reiniciando; o botão e a madrugada continuam valendo.
+  String? _failed;
+
+  File get _attempt => File('${directory.path}${Platform.pathSeparator}tentativa.json');
+
+  /// Lê a última instalação, na abertura do app. Devolve se a janela estava aberta antes de atualizar.
+  Future<bool> resume() async {
+    try {
+      final data = jsonDecode(await _attempt.readAsString()) as Map<String, dynamic>;
+      final version = data['version'] as String;
+      if (isNewer(version, currentVersion)) {
+        _failed = version;
+        return false;
+      }
+      await _attempt.delete();
+      return data['window'] == true;
+    } catch (_) {
+      // Sem tentativa guardada, ou arquivo estragado.
+      return false;
+    }
+  }
+
+  /// O app foi aberto (ou a janela, pelo ícone): procura a versão nova e já instala.
+  Future<void> opened() async {
+    _openUntil = _clock().add(const Duration(minutes: 30));
+    await check();
+    await applyIfOpened();
+  }
+
+  /// Instala a versão pronta logo depois da abertura, sem impressão no último minuto.
+  Future<void> applyIfOpened() async {
+    final until = _openUntil;
+    if (until == null || _path == null || ready == _failed) return;
+    final now = _clock();
+    if (now.isAfter(until)) {
+      _openUntil = null;
+      return;
+    }
+    final last = lastJobAt();
+    if (last != null && now.difference(last) < const Duration(minutes: 1)) return;
+    await apply();
+  }
+
+  /// Confere ao abrir e a cada 6 horas, e tenta instalar de madrugada a cada 10 minutos.
   void start() {
-    unawaited(check());
+    unawaited(opened());
+    _openTimer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(applyIfOpened()));
     var ticks = 0;
     _timer = Timer.periodic(const Duration(minutes: 10), (_) {
       ticks += 1;
-      if (ticks % 36 == 0) unawaited(check());
+      // Sem internet na abertura (o computador acabou de ligar), tenta de novo logo.
+      final opening = _openUntil != null && _clock().isBefore(_openUntil!);
+      if (ticks % 36 == 0 || (opening && _path == null)) unawaited(check());
       unawaited(applyIfQuiet());
     });
   }
@@ -103,6 +158,7 @@ class AppUpdater extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _openTimer?.cancel();
     super.dispose();
   }
 
@@ -168,20 +224,33 @@ class AppUpdater extends ChangeNotifier {
     }
     // Sobras de versões anteriores saem da pasta.
     for (final old in directory.listSync().whereType<File>()) {
-      if (old.path != file.path) old.deleteSync();
+      if (old.path != file.path && old.path != _attempt.path) old.deleteSync();
     }
     _path = file.path;
     ready = version;
     notifyListeners();
   }
 
-  /// Instala agora (botão da tela).
+  /// Instala agora.
   Future<void> apply() async {
     final path = _path;
     if (path == null || installing) return;
     installing = true;
     notifyListeners();
-    await run(path);
+    try {
+      final window = await windowVisible?.call() ?? false;
+      await _attempt.writeAsString(jsonEncode({'version': ready, 'window': window}), flush: true);
+    } catch (_) {
+      // Sem a anotação, só não volta com a janela aberta.
+    }
+    try {
+      await run(path);
+    } catch (_) {
+      // O instalador não abriu (antivírus, arquivo tirado): segue compartilhando nesta versão.
+      _failed = ready;
+      installing = false;
+      notifyListeners();
+    }
   }
 
   /// De madrugada (2h às 5h) e sem impressão nos últimos 15 minutos.
