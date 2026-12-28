@@ -17,6 +17,7 @@ import 'pos_controller.dart';
 import 'pos_screen.dart';
 import '../core/device_label.dart';
 import 'print_share_setup.dart';
+import 'print_share_locator.dart';
 import 'receipt.dart';
 import 'shared_printer.dart';
 import 'windows_printer.dart';
@@ -40,16 +41,15 @@ void applyReceiptWidth(LocalDatabase database) {
 
 /// Impressora configurada neste terminal. Sem configuração, o comprovante vai para PDF. Pelo servidor
 /// de impressão, o PDF fica de reserva para quando ele não imprimir.
-ReceiptPrinter configuredPrinter(LocalDatabase database, Directory pdfDirectory, {SecretStore? secrets, PrintShareConnect? connect}) {
+ReceiptPrinter configuredPrinter(LocalDatabase database, Directory pdfDirectory, {PrintShareLocator? locator}) {
   final value = database.setting(printerSetting);
   if (value != null && value.startsWith('escpos:')) return WindowsEscPosPrinter(value.substring('escpos:'.length));
   final shared = PrintShareSettings.read(database);
-  if (value == sharedPrinterValue && secrets != null && shared?.thermalId != null) {
+  if (value == sharedPrinterValue && locator != null && shared?.thermalId != null) {
     return SharedReceiptPrinter(
       settings: shared!,
-      secrets: secrets,
+      locator: locator,
       fallback: PdfReceiptPrinter(pdfDirectory),
-      connect: connect ?? defaultPrintShareConnect,
     );
   }
   return PdfReceiptPrinter(pdfDirectory);

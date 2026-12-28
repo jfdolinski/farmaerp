@@ -109,6 +109,17 @@ Future<String> signRequest(String secret, String method, String target, int time
   return base64UrlEncode(mac.bytes).replaceAll('=', '');
 }
 
+/// Prova de que o servidor tem o segredo deste PDV. O texto começa diferente de um pedido assinado, para
+/// uma prova nunca servir como pedido, e leva o endereço chamado: outro computador não consegue
+/// repassar a pergunta ao verdadeiro e usar a resposta como sua.
+Future<String> serverProof(String secret, String keyId, String nonce, String host) async {
+  final mac = await _hmac.calculateMac(
+    utf8.encode('suri-impressao/servidor|$keyId|$nonce|$host'),
+    secretKey: SecretKey(decodeToken(secret)),
+  );
+  return base64UrlEncode(mac.bytes).replaceAll('=', '');
+}
+
 /// Compara sem vazar pelo tempo onde a diferença está.
 bool sameText(String a, String b) {
   if (a.length != b.length) return false;

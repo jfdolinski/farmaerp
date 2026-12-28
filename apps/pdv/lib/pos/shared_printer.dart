@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:print_share/print_share.dart';
 
-import '../core/secret_store.dart';
 import '../local/local_database.dart';
 import 'danfe_printer.dart';
+import 'print_share_locator.dart';
 import 'receipt.dart';
 import 'receipt_raster.dart';
 
@@ -59,6 +59,9 @@ class PrintShareSettings {
   final String? thermalName;
   final String? a4Id;
   final String? a4Name;
+
+  /// O mesmo servidor em outro endereço.
+  PrintShareSettings at(String host) => PrintShareSettings.fromJson({...toJson(), 'host': host});
 
   Map<String, Object?> toJson() => {
     'host': host,
@@ -121,15 +124,13 @@ class SharedPrintFallback implements Exception {
 class SharedReceiptPrinter implements QueuedReceiptPrinter {
   SharedReceiptPrinter({
     required this.settings,
-    required this.secrets,
+    required this.locator,
     required this.fallback,
-    this.connect = defaultPrintShareConnect,
   });
 
   final PrintShareSettings settings;
-  final SecretStore secrets;
+  final PrintShareLocator locator;
   final ReceiptPrinter fallback;
-  final PrintShareConnect connect;
 
   @override
   String get description => '${settings.thermalName ?? 'Térmica'} (servidor ${settings.server})';
@@ -140,10 +141,8 @@ class SharedReceiptPrinter implements QueuedReceiptPrinter {
   @override
   Future<QueueJob?> printQueued(String saleCode, List<ReceiptLine> lines) async {
     try {
-      final secret = await secrets.read(printShareSecretKey);
-      if (secret == null) throw const PrintShareException(PrintShareError.unauthorized);
-      final client = connect(settings.host, settings.port, PrintKey(id: settings.keyId, secret: secret));
-      return await client.printEscPos(settings.thermalId!, await escPosWithImages(lines));
+      final data = await escPosWithImages(lines);
+      return await locator.run((client) => client.printEscPos(settings.thermalId!, data));
     } on PrintShareException catch (error) {
       await fallback.print(saleCode, lines);
       // Para o operador só importa: PDV ou impressora não aceitos (parear de novo) ou o resto (PDF).
@@ -158,15 +157,13 @@ class SharedReceiptPrinter implements QueuedReceiptPrinter {
 class RoutedDanfePrinter implements DanfePrinter {
   RoutedDanfePrinter({
     required this.database,
-    required this.secrets,
+    required this.locator,
     required this.local,
-    this.connect = defaultPrintShareConnect,
   });
 
   final LocalDatabase database;
-  final SecretStore secrets;
+  final PrintShareLocator locator;
   final WindowsDanfePrinter local;
-  final PrintShareConnect connect;
 
   @override
   Future<({DanfeResult result, File file})> print(String accessKey, Uint8List pdf) async {
@@ -175,9 +172,7 @@ class RoutedDanfePrinter implements DanfePrinter {
     if (settings == null || printerId == null) return local.print(accessKey, pdf);
     final file = await local.save(accessKey, pdf);
     try {
-      final secret = await secrets.read(printShareSecretKey);
-      if (secret == null) throw const PrintShareException(PrintShareError.unauthorized);
-      await connect(settings.host, settings.port, PrintKey(id: settings.keyId, secret: secret)).printPdf(printerId, pdf);
+      await locator.run((client) => client.printPdf(printerId, pdf));
       return (result: DanfeResult.printed, file: file);
     } on PrintShareException {
       final here = await local.print(accessKey, pdf);

@@ -45,6 +45,7 @@ import 'pos/display_settings.dart';
 import 'pos/pdv_home.dart';
 import 'pos/pos_auth.dart';
 import 'pos/print_server_introduction.dart';
+import 'pos/print_share_locator.dart';
 import 'pos/pos_controller.dart';
 import 'pos/product_images.dart';
 import 'sync/sync_service.dart';
@@ -258,9 +259,14 @@ Future<void> main() async {
     logger: logger,
   );
 
+  // Suri Impressão pareado: se o endereço mudar, o PDV o reencontra na rede. A conferência não depende
+  // de internet.
+  final printLocator = PrintShareLocator(database: database, secrets: store);
+  unawaited(printLocator.check());
+  Timer.periodic(const Duration(minutes: 5), (_) => unawaited(printLocator.check()));
   final printServer = PrintServerIntroduction(
     database: database,
-    secrets: store,
+    locator: printLocator,
     send: (identity) async => api.introducePrintServer(accessToken: await controller.accessToken(), identity: identity),
   );
 
@@ -312,12 +318,12 @@ Future<void> main() async {
     nfce: nfceEmitter,
     database: database,
     auth: PosAuth(database: database, logger: logger),
-    printer: () => configuredPrinter(database, pdfDirectory, secrets: store),
+    printer: () => configuredPrinter(database, pdfDirectory, locator: printLocator),
     // DANFE A4 da NF-e de venda: cópia em Documentos\Suri\danfe e impressão pelo Windows.
     // Com uma A4 do servidor de impressão da loja escolhida, o DANFE vai para ela.
     danfePrinter: RoutedDanfePrinter(
       database: database,
-      secrets: store,
+      locator: printLocator,
       local: WindowsDanfePrinter(
         Directory('${documents.path}${Platform.pathSeparator}Suri${Platform.pathSeparator}danfe'),
       ),

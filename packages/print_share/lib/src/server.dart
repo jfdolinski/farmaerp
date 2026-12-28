@@ -167,6 +167,15 @@ class PrintShareServer {
     if (method == 'GET' && path == '/v1/printers') {
       return _Reply(200, {'printers': [for (final printer in host.printers) printer.toJson()]});
     }
+    if (method == 'GET' && path == '/v1/prove') {
+      final nonce = request.uri.queryParameters['nonce'] ?? '';
+      final called = request.uri.queryParameters['host'] ?? '';
+      if (nonce.length < 16 || nonce.length > 64) throw const FormatException('nonce');
+      // Só responde por um endereço deste computador.
+      final secret = host.secretOf(keyId);
+      if (secret == null || !await _isOwn(called)) return const _Reply(404, {'error': 'not_found'});
+      return _Reply(200, {'proof': await serverProof(secret, keyId, nonce, called)});
+    }
     if (method == 'GET' && path == '/v1/identity') {
       final identity = await host.introduce();
       if (identity == null) return const _Reply(404, {'error': 'not_found'});
@@ -192,6 +201,14 @@ class PrintShareServer {
       if (method == 'POST' && path == '/v1/job/cancel') return _Reply(200, {'canceled': await tracked.job.cancel()});
     }
     return const _Reply(404, {'error': 'not_found'});
+  }
+
+  static Future<bool> _isOwn(String address) async {
+    final parsed = InternetAddress.tryParse(address);
+    if (parsed == null) return false;
+    if (parsed.isLoopback) return true;
+    final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
+    return interfaces.any((interface) => interface.addresses.any((own) => own.address == parsed.address));
   }
 
   String _track(String keyId, QueueJob job) {

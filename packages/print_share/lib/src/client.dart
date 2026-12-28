@@ -35,10 +35,14 @@ enum PrintShareError {
 }
 
 class PrintShareException implements Exception {
-  const PrintShareException(this.error, [this.detail]);
+  const PrintShareException(this.error, [this.detail, this.sent = true]);
 
   final PrintShareError error;
   final String? detail;
+
+  /// O pedido pode ter chegado ao servidor. Falso só quando nem conectou: aí mandar de novo, em outro
+  /// endereço, não repete a impressão.
+  final bool sent;
 
   @override
   String toString() => 'PrintShareException: ${error.name}${detail == null ? '' : ' ($detail)'}';
@@ -83,6 +87,21 @@ class PrintShareClient {
     return paired;
   }
 
+  /// Este endereço é o computador pareado? Ele prova que tem o segredo do pareamento. Falso também para o
+  /// Suri Impressão de versão antiga, que não sabe provar.
+  Future<bool> proves() async {
+    final current = key;
+    if (current == null) return false;
+    final nonce = randomToken(16);
+    try {
+      final data = await _send('GET', '/v1/prove?${Uri(queryParameters: {'nonce': nonce, 'host': host}).query}', signed: true);
+      return sameText(await serverProof(current.secret, current.id, nonce, host), data['proof'] as String? ?? '');
+    } on PrintShareException catch (error) {
+      if (error.error == PrintShareError.offline) rethrow;
+      return false;
+    }
+  }
+
   Future<List<SharedPrinter>> printers() async {
     final data = await _send('GET', '/v1/printers', signed: true);
     return [for (final item in data['printers'] as List) SharedPrinter.fromJson((item as Map).cast<String, dynamic>())];
@@ -122,8 +141,10 @@ class PrintShareClient {
   Future<Map<String, dynamic>> _send(String method, String target, {Map<String, Object?>? json, Uint8List? bytes, bool signed = false}) async {
     final body = bytes ?? (json == null ? Uint8List(0) : Uint8List.fromList(utf8.encode(jsonEncode(json))));
     final client = HttpClient()..connectionTimeout = _connectTimeout;
+    var sent = false;
     try {
       final request = await client.openUrl(method, Uri.parse('http://$host:$port$target')).timeout(_timeout);
+      sent = true;
       request.headers.contentType = json != null ? ContentType.json : ContentType.binary;
       request.contentLength = body.length;
       if (signed) {
@@ -155,11 +176,11 @@ class PrintShareClient {
         _ => PrintShareError.protocol,
       }, data['reason'] as String?);
     } on SocketException {
-      throw const PrintShareException(PrintShareError.offline);
+      throw PrintShareException(PrintShareError.offline, null, sent);
     } on HttpException {
-      throw const PrintShareException(PrintShareError.offline);
+      throw PrintShareException(PrintShareError.offline, null, sent);
     } on TimeoutException {
-      throw const PrintShareException(PrintShareError.offline);
+      throw PrintShareException(PrintShareError.offline, null, sent);
     } finally {
       client.close(force: true);
     }

@@ -4,4 +4,5 @@ library;
 export 'src/client.dart';
 export 'src/protocol.dart';
 export 'src/queue.dart';
+export 'src/radar.dart';
 export 'src/server.dart';
