@@ -347,6 +347,11 @@ describe('rotina do Catálogo', () => {
   });
 
   it('imagens: só dos itens vinculados, até ficarem iguais às de lá', async () => {
+    // A fila é da base toda e vem de 200 em 200: o que outros testes deixaram nela não pode esconder este item.
+    await ownerPool.query(
+      `UPDATE catalog_product cp SET external_images_done = cp.external_image_urls
+        WHERE cp.external_image_urls IS NOT NULL AND cp.external_images_done IS DISTINCT FROM cp.external_image_urls
+          AND EXISTS (SELECT 1 FROM product p WHERE p.catalog_product_id = cp.id AND p.deleted_at IS NULL)`);
     const [linkedKey, loose] = [key(), key()];
     const urls = ['https://catalogo.test/files/1.webp'];
     await apply([{ sourceKey: linkedKey, name: 'Com produto', barcodes: [gtin()], hash: hash(), images: urls }, { sourceKey: loose, name: 'Sem produto', barcodes: [gtin()], hash: hash(), images: urls }]);
