@@ -13,7 +13,11 @@ class SeparationLine {
     required this.quantityMilli,
     this.code,
     this.checkedMilli = 0,
+    this.byWeight = false,
   });
+
+  /// Vendido por peso: quem separa pesa e digita o peso.
+  final bool byWeight;
 
   final String productId;
   final String name;
@@ -36,7 +40,7 @@ class SeparationWork {
   SeparationWork({required this.prepaid, required this.clock});
 
   /// Monta a partir do detalhe da central (itens do pedido, somados por produto).
-  factory SeparationWork.fromDetail(Map<String, dynamic> detail, {required DateTime Function() clock}) {
+  factory SeparationWork.fromDetail(Map<String, dynamic> detail, {required DateTime Function() clock, bool Function(String productId)? byWeight}) {
     final work = SeparationWork(prepaid: detail['prepaid'] == true, clock: clock);
     for (final item in (detail['items'] as List? ?? const []).cast<Map<String, dynamic>>()) {
       final id = item['product_id'] as String;
@@ -45,6 +49,7 @@ class SeparationWork {
       if (same != null) {
         work.lines[work.lines.indexOf(same)] = SeparationLine(
           productId: id, name: same.name, code: same.code, orderedMilli: same.orderedMilli + milli, quantityMilli: same.quantityMilli + milli,
+          byWeight: same.byWeight,
         );
         continue;
       }
@@ -54,6 +59,7 @@ class SeparationWork {
         code: (item['product_code'] as num?)?.toInt(),
         orderedMilli: milli,
         quantityMilli: milli,
+        byWeight: byWeight?.call(id) ?? false,
       ));
     }
     return work;
@@ -96,6 +102,24 @@ class SeparationWork {
     return null;
   }
 
+  /// Produto por peso pesado por quem separa: o peso é o que vai do item, e ele já fica conferido.
+  String? weigh(SaleProduct product, int milli) {
+    final line = lines.where((l) => l.productId == product.id).firstOrNull;
+    if (line == null) {
+      if (prepaid) return 'FA717';
+      lines.add(SeparationLine(productId: product.id, name: product.name, code: product.code, orderedMilli: 0, quantityMilli: milli, checkedMilli: milli, byWeight: true));
+      events.add(_event('added', productId: product.id, quantityMilli: milli));
+      info = 'Entrou no pedido: ${product.name} (${formatWeight(milli)}).';
+      return null;
+    }
+    final error = setQuantity(line, milli);
+    if (error != null) return error;
+    line.checkedMilli = milli;
+    events.add(_event('quantity', productId: product.id, quantityMilli: milli));
+    info = 'Conferido: ${line.name} (${formatWeight(milli)}).';
+    return null;
+  }
+
   /// Muda quanto vai do item (zero tira). Pedido já pago: só diminuir. O conferido acompanha.
   String? setQuantity(SeparationLine line, int milli) {
     if (milli < 0 || milli > 100000000) return 'FA975';
@@ -120,7 +144,10 @@ class SeparationWork {
   bool get changed => lines.any((line) => line.changed);
   ({int checked, int expected}) get progress => kept.fold(
     (checked: 0, expected: 0),
-    (sum, line) => (checked: sum.checked + math.min(line.checkedMilli, line.quantityMilli), expected: sum.expected + line.quantityMilli),
+    (sum, line) => line.byWeight
+        // Por peso, o item conta um.
+        ? (checked: sum.checked + (line.uncheckedMilli == 0 ? 1000 : 0), expected: sum.expected + 1000)
+        : (checked: sum.checked + math.min(line.checkedMilli, line.quantityMilli), expected: sum.expected + line.quantityMilli),
   );
 
   /// O corpo da conclusão (a API acrescenta quem está no terminal).

@@ -54,6 +54,15 @@ String formatMilli(int milli) {
   return text.replaceAll('.', ',');
 }
 
+/// Peso com as três casas, sem a unidade: 350 vira 0,350.
+String weightDigits(int milli) => '${milli ~/ 1000},${(milli % 1000).toString().padLeft(3, '0')}';
+
+/// Peso para a tela e o cupom: 0,350 kg.
+String formatWeight(int milli) => '${weightDigits(milli)} kg';
+
+/// Quantidade do item: o peso, quando o produto é vendido por peso, ou o número curto.
+String formatQuantity(int milli, {required bool byWeight}) => byWeight ? formatWeight(milli) : formatMilli(milli);
+
 /// Preço × quantidade, arredondado como a central (meio centavo para cima).
 int lineGrossCents(int unitPriceCents, int quantityMilli) =>
     ((unitPriceCents * quantityMilli) / 1000).round();

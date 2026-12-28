@@ -100,7 +100,8 @@ List<String> receiptTexts(List<ReceiptLine> lines) => [
 ];
 
 /// Item do cupom: código, descrição, quantidade, preço, desconto e total do item.
-typedef ReceiptItem = ({String code, String name, int quantityMilli, int unitPriceCents, int discountCents, int totalCents});
+/// Vendido por peso ([byWeight]), a quantidade sai com as três casas e o kg.
+typedef ReceiptItem = ({String code, String name, int quantityMilli, bool byWeight, int unitPriceCents, int discountCents, int totalCents});
 
 String _plainMoney(int cents) => formatCents(cents).replaceFirst('R\$', '').trim();
 
@@ -117,7 +118,7 @@ String receiptName(String name, int max) {
 /// com o que sobra da linha (com "..." quando corta). Sem espaço para 5 letras de descrição, o
 /// código encurta (fica com 4 no mínimo): os valores nunca são cortados.
 List<ReceiptLine> receiptItemTable(List<ReceiptItem> items) {
-  String quantity(ReceiptItem item) => formatMilli(item.quantityMilli);
+  String quantity(ReceiptItem item) => formatQuantity(item.quantityMilli, byWeight: item.byWeight);
   String discount(ReceiptItem item) => item.discountCents > 0 ? _plainMoney(item.discountCents) : '';
   int widest(String label, Iterable<String> values) => values.fold(label.length, (max, value) => value.length > max ? value.length : max);
   final indexWidth = widest('#', [for (var i = 1; i <= items.length; i += 1) '$i']);
@@ -202,6 +203,7 @@ ReceiptItem _cartItem(CartLine line) => (
   code: '${line.product.code}',
   name: line.product.name,
   quantityMilli: line.quantityMilli,
+  byWeight: line.product.soldByWeight,
   unitPriceCents: line.unitPriceCents,
   discountCents: line.discountCents,
   totalCents: line.totalCents,
@@ -430,6 +432,7 @@ List<ReceiptLine> buildNfceReprint(LocalNfce nfce, {required String saleCode}) {
           code: _xmlText(prod, 'cProd'),
           name: _xmlText(prod, 'xProd'),
           quantityMilli: ((double.tryParse(_xmlText(prod, 'qCom')) ?? 0) * 1000).round(),
+          byWeight: _xmlText(prod, 'uCom').toUpperCase() == 'KG',
           unitPriceCents: _xmlCents(prod, 'vUnCom'),
           discountCents: _xmlCents(prod, 'vDesc'),
           totalCents: _xmlCents(prod, 'vProd') - _xmlCents(prod, 'vDesc'),
@@ -655,7 +658,7 @@ List<ReceiptLine> buildQuoteReceipt({
     for (var index = 0; index < cart.lines.length; index += 1) ...[
       for (final text in _wrap('${index + 1} ${cart.lines[index].product.code} ${cart.lines[index].product.name}')) ReceiptLine(text),
       ReceiptLine(_twoColumns(
-        '  ${formatMilli(cart.lines[index].quantityMilli)} x ${formatCents(cart.lines[index].unitPriceCents)}',
+        '  ${cart.lines[index].quantityText} x ${formatCents(cart.lines[index].unitPriceCents)}',
         formatCents(cart.lines[index].totalCents),
       )),
       if (cart.lines[index].discountCents > 0)

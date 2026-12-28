@@ -841,6 +841,15 @@ const _migrations = <String>[
   ALTER TABLE customer ADD COLUMN socials TEXT NOT NULL DEFAULT '[]';
   UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
   ''',
+  // Venda por peso: a marca do produto, a subcategoria (página da tela de escolha) e a imagem do
+  // Catálogo. A cópia é refeita na próxima descida para trazer as dos produtos que já estavam aqui.
+  '''
+  ALTER TABLE product ADD COLUMN sold_by_weight INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE product ADD COLUMN subcategory TEXT;
+  ALTER TABLE product ADD COLUMN image_id TEXT;
+  CREATE INDEX product_sold_by_weight_idx ON product (id) WHERE sold_by_weight = 1;
+  UPDATE sync_state SET value = '0' WHERE key = 'format' AND value IS NOT NULL;
+  ''',
 ];
 
 /// Como a cópia local ficou ao ser ligada ao terminal pareado.
@@ -1154,7 +1163,11 @@ class SaleProduct {
     this.abcCurve,
     this.batchId,
     this.batchNumber,
+    this.soldByWeight = false,
   });
+
+  /// Vendido por peso: a quantidade é o peso em quilos, digitado no lançamento, e o preço é o do quilo.
+  final bool soldByWeight;
 
   /// Curva ABC do produto na filial do terminal (A, B, C ou D; sem venda no período, nenhuma).
   final String? abcCurve;
@@ -1229,8 +1242,12 @@ class SaleProduct {
     abcCurve: abcCurve,
     batchId: batchId,
     batchNumber: batchNumber,
+    soldByWeight: soldByWeight,
   );
 }
+
+/// Produto da tela de escolha por peso: a página (subcategoria) e a imagem do Catálogo, quando há.
+typedef WeightProduct = ({SaleProduct product, String? subcategory, String? imageId});
 
 /// Turno aberto neste terminal.
 class LocalCashSession {
@@ -1789,8 +1806,10 @@ class LocalDatabase {
     _db.execute(
       'INSERT INTO product (id, code, name, manufacturer, active_ingredient, controlled_class, ms_registration, '
       'ncm, cest, status, price_cents, fraction_milli, batch_required, seen_generation, max_discount_bp, max_discount_until, '
-      'discount_subject, cashback_bp, unit, average_cost_cents, kind, average_cost_micros, abc_curve) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'discount_subject, cashback_bp, unit, average_cost_cents, kind, average_cost_micros, abc_curve, '
+      'sold_by_weight, subcategory, image_id) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+      'sold_by_weight = excluded.sold_by_weight, subcategory = excluded.subcategory, image_id = excluded.image_id, '
       'unit = excluded.unit, average_cost_cents = excluded.average_cost_cents, kind = excluded.kind, '
       'average_cost_micros = excluded.average_cost_micros, abc_curve = excluded.abc_curve, '
       'max_discount_bp = excluded.max_discount_bp, max_discount_until = excluded.max_discount_until, '
@@ -1829,6 +1848,9 @@ class LocalDatabase {
         data['average_cost'] == null ? null : ((data['average_cost'] as num) * 1000000).round(),
         // Central antiga (sem a curva), produto sem curva ou letra desconhecida: vazio.
         productCurves.contains(data['abc_curve']) ? data['abc_curve'] : null,
+        data['sold_by_weight'] == true ? 1 : 0,
+        data['subcategory'],
+        data['image_id'],
       ],
     );
     _deleteProductSearch(id);
@@ -2610,7 +2632,9 @@ class LocalDatabase {
     activeIngredient: row['active_ingredient'] as String?,
     controlledClass: row['controlled_class'] as String?,
     barcodeId: row['barcode_id'] == null ? null : uuidText(row['barcode_id'] as List<int>),
-    barcodeFractionMilli: row['barcode_fraction'] as int?,
+    // Por peso, o código identifica o produto: a quantidade é sempre o peso digitado.
+    barcodeFractionMilli: _byWeight(row) ? null : row['barcode_fraction'] as int?,
+    soldByWeight: _byWeight(row),
     maxDiscountBp: row['max_discount_bp'] as int?,
     cashbackBp: row['cashback_bp'] as int?,
     maxDiscountUntil: DateTime.tryParse(row['max_discount_until'] as String? ?? ''),
@@ -2622,6 +2646,33 @@ class LocalDatabase {
     batchId: row.containsKey('batch_id') && row['batch_id'] != null ? uuidText(row['batch_id'] as List<int>) : null,
     batchNumber: row.containsKey('batch_number') ? row['batch_number'] as String? : null,
   );
+
+  /// O controlado segue a receita e o lote, em unidades.
+  static bool _byWeight(Row row) => row['sold_by_weight'] == 1 && row['controlled_class'] == null;
+
+  static const _weightWhere = "sold_by_weight = 1 AND controlled_class IS NULL AND kind IN ('resale', 'service')";
+
+  /// Há produto vendido por peso neste caixa? Sem nenhum, o botão da tela de escolha não aparece.
+  bool get hasWeightProducts => _db.select('SELECT 1 FROM product WHERE $_weightWhere LIMIT 1').isNotEmpty;
+
+  /// Produtos vendidos por peso, por subcategoria e nome.
+  List<WeightProduct> get weightProducts {
+    final rows = _db.select(
+      'SELECT p.*, COALESCE(s.quantity_milli, 0) AS stock_milli, NULL AS barcode_id, NULL AS barcode_fraction '
+      'FROM product p LEFT JOIN stock s ON s.product_id = p.id WHERE $_weightWhere '
+      'ORDER BY pdv_fold(p.subcategory), pdv_fold(p.name)',
+    );
+    return [
+      for (final row in rows)
+        (product: _saleProduct(row), subcategory: row['subcategory'] as String?, imageId: row['image_id'] as String?),
+    ];
+  }
+
+  /// Imagens que o caixa guarda para a tela de escolha.
+  Set<String> get weightImageIds => {
+    for (final row in _db.select('SELECT DISTINCT image_id FROM product WHERE $_weightWhere AND image_id IS NOT NULL'))
+      row['image_id'] as String,
+  };
 
   /// Onde o produto está na hierarquia do motor; sem a informação (carga antiga), só o próprio id.
   static Map<String, Object?> _subject(String? json, String productId) {
