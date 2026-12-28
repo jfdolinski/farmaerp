@@ -154,6 +154,18 @@ export async function moveBranch(
   return { done: true };
 }
 
+/** Loja referência dos preços: o que muda nela muda em todas as filiais. */
+export async function setPriceReference(
+  _previous: StructureFormState,
+  form: FormData,
+): Promise<StructureFormState> {
+  const id = encodeURIComponent(text(form, "id"));
+  const result = await apiFetch(`/admin/structure/branches/${id}/price-reference`, { method: "POST" });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: true };
+}
+
 /** Vazio vira nulo; aceita vírgula ou ponto nos decimais. O que não for número segue como texto e a central recusa. */
 function numberOrNull(form: FormData, field: string): number | string | null {
   const value = text(form, field).replace(",", ".");

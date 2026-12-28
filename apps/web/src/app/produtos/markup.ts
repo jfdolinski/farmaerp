@@ -18,3 +18,13 @@ export const priceFromMarkup = (cost: number, markup: number): number => round2(
 
 /** Markup que o preço dá sobre o custo. */
 export const markupFromPrice = (cost: number, price: number): number => round2((price / cost - 1) * 100);
+
+/**
+ * Margem a mostrar: a gravada, quando dá o preço praticado; senão, a que o preço dá sobre o custo (a
+ * gravada é a que a pessoa digitou, e o arredondamento do preço pode dar outra de volta).
+ */
+export function shownMargin(price: number | null, cost: number | null, margin: number | null): number | null {
+  if (price === null || cost === null || price <= 0 || cost <= 0) return margin;
+  if (margin !== null && margin >= 0 && margin < 100 && round2(cost / (1 - margin / 100)) === price) return margin;
+  return round2((1 - cost / price) * 100);
+}

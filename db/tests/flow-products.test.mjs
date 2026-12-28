@@ -61,6 +61,8 @@ const codesOf = (rows) => rows.map((r) => String(r.code));
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
   await asUser(a.admin, (c) => c.query('SELECT app.set_branch_location($1, $2, NULL)', [a.branch1.id, 'PR']));
   const level = async (n, parent) => (await ownerPool.query(
     'INSERT INTO product_category (economic_group_id, level, parent_id, name) VALUES ($1, $2, $3, $4) RETURNING id', [a.group.id, n, parent, `Nível ${n} ${tag()}`],

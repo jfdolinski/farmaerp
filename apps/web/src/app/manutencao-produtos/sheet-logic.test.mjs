@@ -229,7 +229,7 @@ test("o que vai para a API: só o alterado, com a versão, o preço e o status q
   assert.equal(summary.products, 2);
   assert.deepEqual(summary.prices, [{ id: "b", name: "DIPIRONA", from: "Sem preço", to: "5,00" }]);
   assert.deepEqual(summary.statuses, [{ id: "b", name: "DIPIRONA", from: "Ativo", to: "Bloqueado" }]);
-  assert.deepEqual(summary.columns.map((c) => c.label), ["Nome", "Fabricante", "Preço da rede", "Status da rede"]);
+  assert.deepEqual(summary.columns.map((c) => c.label), ["Nome", "Fabricante", "Preço de venda", "Status da rede"]);
 });
 
 test("produto lido de novo: a edição continua, e a que ficou igual sai", () => {

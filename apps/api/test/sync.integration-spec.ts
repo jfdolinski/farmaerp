@@ -149,7 +149,7 @@ describe('descida para o PDV contra o banco real', () => {
     expect(step.find('product', DIPIRONA)?.data).toMatchObject({ price: 11.5 });
     expect(step.items.every((i) => ['product', 'stock'].includes(i.type as string))).toBe(true);
 
-    await admin('post', `/products/${DIPIRONA}/prices`).send({ branchId: BRANCH_CENTRO, price: null }).expect(201);
+    await admin('post', `/products/${DIPIRONA}/prices`).send({ price: 12.9 }).expect(201);
     expect((await pullAll(step.until)).find('product', DIPIRONA)?.data).toMatchObject({ price: 12.9 });
   });
 
@@ -176,7 +176,7 @@ describe('descida para o PDV contra o banco real', () => {
       expect(find('product', DIPIRONA)?.data).toMatchObject({ price: 11.4 });
     } finally {
       await other.end();
-      await admin('post', `/products/${DIPIRONA}/prices`).send({ branchId: BRANCH_CENTRO, price: null }).expect(201);
+      await admin('post', `/products/${DIPIRONA}/prices`).send({ price: 12.9 }).expect(201);
     }
   });
 

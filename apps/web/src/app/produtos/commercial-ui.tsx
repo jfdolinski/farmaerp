@@ -129,7 +129,7 @@ export function ReactivateForm({
         {networkStatus === "inactive" && (
           <label className={styles.check}>
             <input type="checkbox" name="network" value="true" />
-            Rede (as filiais que seguem a rede voltam junto)
+            Todas as filiais (as que têm status próprio voltam se marcadas)
           </label>
         )}
         {grid
@@ -153,7 +153,7 @@ export function ReactivateForm({
                 </option>
               ))}
             {/* Só para filiais: voltam a seguir a rede (que não pode estar inativa). */}
-            <option value="network">Seguir a rede</option>
+            <option value="network">Seguir o status padrão</option>
           </select>
         </label>
         <label>

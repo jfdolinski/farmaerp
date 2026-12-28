@@ -209,6 +209,20 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     }
   }, 60_000);
 
+  it('troca da loja referência com preço e custo próprios em todos os produtos', async () => {
+    const live = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT);
+    await ownerPool.query('INSERT INTO product_price (economic_group_id, product_id, branch_id, price) SELECT $1, p, $2, 11 FROM unnest($3::uuid[]) p',
+      [a.group.id, a.branch2.id, live]);
+    await ownerPool.query('INSERT INTO product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost) SELECT $1, p, $2, 50, 5.5 FROM unnest($3::uuid[]) p',
+      [a.group.id, a.branch2.id, live]);
+    for (const [branch, plan] of [[a.branch2, () => {}], [a.branch1, worstPlan]]) {
+      await asUser(a.admin, 'SELECT app.set_price_reference($1)', [branch.id], plan);
+      const { rows: [r] } = await ownerPool.query(
+        'SELECT count(*)::int AS n FROM unnest($1::uuid[]) p WHERE app.effective_price(p, $2) = 11 AND app.effective_price(p, $3) = 10', [live, a.branch2.id, a.branch1.id]);
+      expect(r.n).toBe(live.length);
+    }
+  }, 120_000);
+
   it('movimentações de um produto com 20 mil movimentos', async () => {
     const product = products[5];
     await ownerPool.query(

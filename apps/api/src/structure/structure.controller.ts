@@ -59,7 +59,8 @@ export class StructureController {
       const { rows: branches } = await client.query(
         `SELECT id, company_id, name, cnpj, state, pmc_region, postal_code, street, street_number,
                 complement, district, city, city_code, phone,
-                latitude::float8 AS latitude, longitude::float8 AS longitude, attendance_radius_m
+                latitude::float8 AS latitude, longitude::float8 AS longitude, attendance_radius_m,
+                price_reference
            FROM v_branch
           ORDER BY name`,
       );
@@ -147,6 +148,15 @@ export class StructureController {
       );
       return rows[0].result;
     });
+  }
+
+  /** Loja referência dos preços: o que muda nela muda em todas as filiais. */
+  @Post('branches/:id/price-reference')
+  @HttpCode(200)
+  async setPriceReference(@Param('id') id: string) {
+    const branchId = requireUuid(id);
+    await this.database.withContext((client) => client.query('SELECT app.set_price_reference($1)', [branchId]));
+    return { status: 'ok' };
   }
 
   @Post('branches/:id/delete')

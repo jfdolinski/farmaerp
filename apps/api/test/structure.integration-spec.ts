@@ -143,6 +143,18 @@ describe('empresas e filiais contra o banco real', () => {
     expect(codeOf(await call('post', `/admin/structure/branches/${CENTRO}/delete`).expect(409))).toBe('FA224');
   });
 
+  it('loja referência dos preços: vem na lista, troca e volta; sem permissão, recusa', async () => {
+    const references = async () =>
+      ((await call('get', '/admin/structure').expect(200)).body as { branches: Json[] }).branches.filter((row) => row.price_reference).map((row) => row.id);
+    const [first] = await references();
+    const other = ((await call('get', '/admin/structure').expect(200)).body as { branches: Json[] }).branches.find((row) => row.id !== first) as Json;
+    await call('post', `/admin/structure/branches/${other.id}/price-reference`).expect(200);
+    expect(await references()).toEqual([other.id]);
+    await call('post', `/admin/structure/branches/${first}/price-reference`).expect(200);
+    expect(await references()).toEqual([first]);
+    expect(codeOf(await call('post', '/admin/structure/branches/abc/price-reference').expect(422))).toBe('FA005');
+  });
+
   it('identificador inválido dá erro claro', async () => {
     expect(codeOf(await call('patch', '/admin/structure/branches/abc').send({}).expect(422))).toBe('FA005');
     expect(codeOf(await call('post', `/admin/structure/branches/${CENTRO}/move`).send({ companyId: 'abc' }).expect(422))).toBe('FA005');

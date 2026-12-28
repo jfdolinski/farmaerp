@@ -53,8 +53,8 @@ async function ImportProductsContent() {
               <li>Produto sem código de barras entra com o código anterior como código interno.</li>
               <li>O departamento que ainda não existe é criado na estrutura de produtos.</li>
               <li>
-                Sem preço de venda, ele é calculado: custo mais a margem (markup). Preço e custo valem para a rede
-                toda e exigem a permissão de alterar preços.
+                Sem preço de venda, ele é calculado: custo mais a margem (markup). Preço e custo valem para todas
+                as filiais e exigem a permissão de alterar preços.
               </li>
               <li>Primeiro confira: a conferência mostra o que vai acontecer e as linhas com erro, sem gravar.</li>
             </ul>

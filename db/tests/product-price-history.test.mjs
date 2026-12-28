@@ -18,6 +18,8 @@ let viewer;
 
 beforeAll(async () => {
   ({ a } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
   // Vê o produto, mas não as compras: não vê custo da compra nem custo médio.
   const {
     rows: [role],
@@ -205,13 +207,18 @@ describe("histórico de preços do produto", () => {
         {
           place: branch,
           before: "11.00",
-          after: null,
-          origin: "Exceção encerrada: FIM DA PROMOÇÃO",
+          after: "12.00",
+          origin: "FIM DA PROMOÇÃO",
         },
-        { place: branch, before: null, after: "11.00", origin: null },
-        { place: "Rede", before: "10.00", after: "12.00", origin: "REAJUSTE" },
+        { place: branch, before: "12.00", after: "11.00", origin: null },
         {
-          place: "Rede",
+          place: "Todas as filiais",
+          before: "10.00",
+          after: "12.00",
+          origin: "REAJUSTE",
+        },
+        {
+          place: "Todas as filiais",
           before: null,
           after: "10.00",
           origin: "PRIMEIRO PREÇO",

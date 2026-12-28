@@ -365,7 +365,7 @@ export class ProductsController {
     });
   }
 
-  /** Preço da rede, sem filial, ou exceção da filial. Preço vazio encerra a exceção. */
+  /** Preço: sem filial ou na loja referência, muda em todas; em outra filial, só nela (vazio volta ao de todas). */
   @Post('products/:id/prices')
   setPrice(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
@@ -400,7 +400,7 @@ export class ProductsController {
     );
   }
 
-  /** Margem (sobre o preço) e custo de referência: da rede e de cada filial, com o histórico. */
+  /** Margem (sobre o preço) e custo de referência de cada filial, a loja referência e o histórico. */
   @Get('products/:id/pricing')
   pricing(@Param('id') id: string) {
     const productId = requireUuid(id);
@@ -409,7 +409,36 @@ export class ProductsController {
     );
   }
 
-  /** Margem e custo da rede (sem filial) ou da filial; um dos dois pode ficar vazio. */
+  /**
+   * Linha da aba Preços e PMC numa gravação só: o que mudou entre preço, margem e custo. Na loja
+   * referência muda todas as filiais; em outra, só nela (regra no banco).
+   */
+  @Post('products/:id/price-row')
+  async savePriceRow(@Param('id') id: string, @RequestBody() rawBody: unknown) {
+    const productId = requireUuid(id);
+    const body = asBody(rawBody);
+    const branchId = requireUuid(body.branchId);
+    const data: Record<string, number | null> = {};
+    if (body.price !== undefined) data.price = body.price === null ? null : money(body.price);
+    if (body.margin !== undefined) data.margin = money(body.margin);
+    if (body.cost !== undefined) {
+      const cost = body.cost;
+      if (typeof cost !== 'number' || !Number.isFinite(cost) || Number(cost.toFixed(6)) !== cost) throw new AppError('FA005');
+      data.cost = cost;
+    }
+    if (Object.keys(data).length === 0) throw new AppError('FA005');
+    await this.database.withContext((client) =>
+      client.query('SELECT app.save_product_price_row($1, $2, $3::jsonb, $4)', [
+        productId,
+        branchId,
+        JSON.stringify(data),
+        optionalText(body, 'reason', 200),
+      ]),
+    );
+    return { status: 'ok' };
+  }
+
+  /** Margem e custo de todas (sem filial ou na loja referência) ou só da filial; um dos dois pode ficar vazio. */
   @Post('products/:id/pricing')
   setPricing(@Param('id') id: string, @RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);

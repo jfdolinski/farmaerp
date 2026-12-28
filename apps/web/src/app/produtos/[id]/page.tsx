@@ -82,7 +82,7 @@ interface ProductDetail extends ProductValues {
   cloned_from_name: string | null;
   barcodes: BarcodeRow[];
   grid: BranchRow[];
-  /** Status padrão da rede (as filiais sem status próprio seguem este). */
+  /** Status padrão (vale para as filiais sem status próprio). */
   network_status: string | null;
   pmc: PmcRow[];
   prices: PriceEvent[];
@@ -212,8 +212,6 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   else if (tab === MEDICINE_TAB.id) tab = "cadastro";
   const structure = structureResult?.ok ? structureResult.data : EMPTY_STRUCTURE;
   const productPath = encodeURIComponent(id);
-  // O histórico vem do mais novo para o mais antigo: o primeiro sem filial é o preço da rede.
-  const networkPrice = product.prices.find((event) => event.branch_id === null)?.price ?? null;
 
   const [productSuppliers, supplierOptions, averageCosts, stock, pricing, abcCurves, stockLevels, priceHistory] = await Promise.all([
     tab === "fornecedores" && canSeeSuppliers
@@ -533,7 +531,6 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               <PriceSheet
                 productId={product.id}
                 grid={product.grid}
-                networkPrice={networkPrice}
                 pricing={pricing?.ok ? pricing.data : null}
                 canPrice={canPrice}
                 canStatus={can(user, "products.status")}
@@ -572,10 +569,10 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                       {product.status_events.map((event, index) => (
                         <tr key={index}>
                           <td>{dateText(event.created_at)}</td>
-                          <td>{event.network ? <strong>Rede</strong> : event.branch_name}</td>
+                          <td>{event.network ? <strong>Todas as filiais</strong> : event.branch_name}</td>
                           <td>
                             {statusLabel(event.old_status)} → {statusLabel(event.new_status)}
-                            {event.follows_network && <small>Voltou a seguir a rede</small>}
+                            {event.follows_network && <small>Voltou ao status padrão</small>}
                           </td>
                           <td>{event.reason}</td>
                           <td>{event.author}</td>

@@ -46,7 +46,7 @@ Documento de estruturação da base do sistema. Stack: Flutter (PDV, multiplataf
 - **Produto do Catálogo** (global, atualizado só pelo Catálogo): nome padrão, princípio ativo, fabricante, MS base, classificação de controlado, NCM, CEST, tributação por regime e estado, imagens, CMED.
 - **Códigos de barras** em tabela própria, vários por produto, cada um com: principal (único, vai para etiqueta), envia para fornecedor, integra com marketplace/canais (tabela de canais extensível), ativo na leitura do PDV.
 - **Produto da loja** (cadastro comercial único para toda a rede): nome de exibição, departamento > categoria > subcategoria, grupo de comissão, grupo de precificação, grupo de preço (família), grupo de compra (com um usuário responsável obrigatório, que é informação e filtro e não restringe quem compra; `0327_purchase_group`), flag PMC, bloqueio de venda online.
-- **Preço** em tabela própria: padrão da rede com exceção por filial e histórico. Custo e estoque por filial.
+- **Preço** em tabela própria, por filial e com histórico, sem "preço da rede": cada rede tem uma loja referência, e mudar custo, margem, markup ou preço nela (ou na entrada de nota, na manutenção de produtos e na importação) muda em todas as filiais; em outra filial, só nela (`0359_price_per_branch`). Custo de referência vazio recebe o da última entrada. Estoque por filial.
 - **PMC** por estado e região especial (área de livre comércio, Zona Franca), atualizado pela nota e pela CMED; se PMC da nota vier menor que o preço de venda, só avisa.
 - **Status por filial** (grade no cadastro, uma linha por filial, com ação em massa):
   - Ativo: funciona normalmente.

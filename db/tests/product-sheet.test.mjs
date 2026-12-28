@@ -99,6 +99,8 @@ async function userWith(client, codes, { scope = null } = {}) {
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());
+  // A loja referência é outra: as filiais 1 e 2 podem ter preço próprio.
+  await ownerPool.query('SELECT app.apply_price_reference($1, $2)', [a.group.id, a.branchFree.id]);
 });
 afterAll(closePools);
 
@@ -297,7 +299,7 @@ describe('gravação', () => {
       expect(await denied(['products.manage', 'products.price', 'products.status'], { scope: a.branch1 })).toEqual(everything);
     }));
 
-  it('preço da rede: histórico com motivo, margem recalculada, preço e status da filial preservados', () =>
+  it('preço: histórico com motivo, margem recalculada, vale para todas as filiais; o status da filial fica', () =>
     inOwnerTransaction(async (client) => {
       const id = await create(client);
       await setPrice(client, id, null, 10);
@@ -307,7 +309,8 @@ describe('gravação', () => {
       expect(await save(client, [await item(client, id, { price: 20, status: 'blocked' })], 'Tabela nova')).toEqual({ saved: 1, errors: [] });
 
       const history = await prices(client, id);
-      expect(history).toHaveLength(3);
+      expect(history).toHaveLength(4);
+      expect(history).toContainEqual({ branch_id: a.branch1.id, price: null, reason: 'TABELA NOVA', updated_by: a.admin.id });
       expect(history).toContainEqual({ branch_id: null, price: '20.00', reason: 'TABELA NOVA', updated_by: a.admin.id });
       const margins = (await client.query(
         'SELECT margin_percent::float AS m, reference_cost::float AS c FROM product_pricing WHERE product_id = $1 ORDER BY id', [id],
@@ -316,7 +319,7 @@ describe('gravação', () => {
 
       const grid = (await client.query('SELECT * FROM app.product_branch_grid($1)', [id])).rows;
       const at = (branch) => grid.find((g) => g.branch_id === branch.id);
-      expect(at(a.branch1)).toMatchObject({ exception_price: '8.00', status: 'blocked', follows_network: true });
+      expect(at(a.branch1)).toMatchObject({ exception_price: null, effective_price: '20.00', status: 'blocked', follows_network: true });
       expect(at(a.branch2)).toMatchObject({ exception_price: null, status: 'on_order', follows_network: false });
       const events = (await client.query(
         `SELECT e.old_status, e.new_status, e.reason FROM product_status_event e
