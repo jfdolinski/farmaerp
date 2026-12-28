@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:print_share/print_share.dart';
 
@@ -7,32 +9,51 @@ import '../local/local_database.dart';
 import '../ui/caps.dart';
 import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
+import 'print_share_locator.dart';
 import 'shared_printer.dart';
 
-/// Janela do servidor de impressão da loja (Suri Impressão): pareia com o endereço e o código e
-/// escolhe a térmica do comprovante e a A4 do DANFE. Volta `true` quando algo foi salvo.
+/// Janela do servidor de impressão da loja (Suri Impressão): procura o computador na rede, pareia com o
+/// código (o endereço digitado fica de alternativa) e escolhe a térmica do comprovante e a A4 do DANFE. Volta `true` quando algo foi salvo.
 Future<bool> showPrintShareSetup(
   BuildContext context, {
   required LocalDatabase database,
   required SecretStore secrets,
   required String terminalName,
   PrintShareConnect connect = defaultPrintShareConnect,
+  Future<List<FoundPrintServer>> Function() find = findPrintServers,
+  PrintServerSearch search = searchPrintServer,
 }) async {
   final saved = await showDialog<bool>(
     context: context,
     routeSettings: const RouteSettings(name: 'suri-impressao'),
-    builder: (context) => _PrintShareSetup(database: database, secrets: secrets, terminalName: terminalName, connect: connect),
+    builder: (context) => _PrintShareSetup(
+      database: database,
+      secrets: secrets,
+      terminalName: terminalName,
+      connect: connect,
+      find: find,
+      search: search,
+    ),
   );
   return saved ?? false;
 }
 
 class _PrintShareSetup extends StatefulWidget {
-  const _PrintShareSetup({required this.database, required this.secrets, required this.terminalName, required this.connect});
+  const _PrintShareSetup({
+    required this.database,
+    required this.secrets,
+    required this.terminalName,
+    required this.connect,
+    required this.find,
+    required this.search,
+  });
 
   final LocalDatabase database;
   final SecretStore secrets;
   final String terminalName;
   final PrintShareConnect connect;
+  final Future<List<FoundPrintServer>> Function() find;
+  final PrintServerSearch search;
 
   @override
   State<_PrintShareSetup> createState() => _PrintShareSetupState();
@@ -51,6 +72,21 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
   /// Pareado, mas o servidor não aceita mais (PDV removido lá): precisa do código de novo.
   bool _needsCode = true;
 
+  /// Computadores achados na rede (nulo: ainda procurando) e o escolhido.
+  List<FoundPrintServer>? _found;
+  FoundPrintServer? _server;
+
+  /// Endereço digitado em vez de escolhido na lista.
+  bool _manual = false;
+  bool _scanning = false;
+
+  late final _locator = PrintShareLocator(
+    database: widget.database,
+    secrets: widget.secrets,
+    connect: widget.connect,
+    search: widget.search,
+  );
+
   static String _addressText(PrintShareSettings settings) =>
       settings.port == printSharePort ? settings.host : '${settings.host}:${settings.port}';
 
@@ -63,7 +99,32 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
     if (_current != null) {
       _needsCode = false;
       _loadPrinters();
+    } else {
+      _scan();
     }
+  }
+
+  /// Procura o Suri Impressão na rede. Um só já vem escolhido; nenhum, abre o endereço para digitar.
+  Future<void> _scan() async {
+    if (_scanning) return;
+    setState(() {
+      _scanning = true;
+      _found = null;
+      _server = null;
+    });
+    var found = const <FoundPrintServer>[];
+    try {
+      found = await widget.find();
+    } catch (_) {
+      // Sem rede neste computador: segue com o endereço digitado.
+    }
+    if (!mounted) return;
+    setState(() {
+      _scanning = false;
+      _found = found;
+      if (found.isEmpty) _manual = true;
+      if (!_manual) _server = found.where((s) => s.host == _current?.host).firstOrNull ?? (found.length == 1 ? found.single : null);
+    });
   }
 
   @override
@@ -86,16 +147,14 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
         _error = ErrorDisplay.fromCode(printShareErrorCode(error.error));
         if (error.error == PrintShareError.unauthorized) _needsCode = true;
       });
+      if (_needsCode && _found == null) unawaited(_scan());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _loadPrinters() => _run(() async {
-    final settings = _current!;
-    final secret = await widget.secrets.read(printShareSecretKey);
-    if (secret == null) throw const PrintShareException(PrintShareError.unauthorized);
-    final printers = await widget.connect(settings.host, settings.port, PrintKey(id: settings.keyId, secret: secret)).printers();
+    final printers = await _locator.run((client) => client.printers(), force: true);
     if (!mounted) return;
     setState(() {
       _printers = printers;
@@ -106,7 +165,8 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
   });
 
   Future<void> _pair() async {
-    final address = parsePrintShareAddress(_address.text);
+    final server = _server;
+    final address = _manual || server == null ? parsePrintShareAddress(_address.text) : (host: server.host, port: server.port);
     if (address == null || !RegExp(r'^\d{6}$').hasMatch(_code.text.trim())) {
       setState(() => _error = ErrorDisplay.fromCode(address == null ? 'FA332' : 'FA333'));
       return;
@@ -129,7 +189,9 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
   }
 
   void _save() {
-    final settings = _current!;
+    // O endereço pode ter mudado com a janela aberta.
+    final saved = PrintShareSettings.read(widget.database);
+    final settings = saved?.keyId == _current!.keyId ? saved! : _current!;
     final printers = _printers ?? const <SharedPrinter>[];
     String? nameOf(String? id) => printers.where((p) => p.id == id).firstOrNull?.name;
     PrintShareSettings(
@@ -159,6 +221,48 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
     onTap: () => setState(() => onChanged(value)),
   );
 
+  /// Lista dos computadores achados, com o endereço digitado como última opção.
+  List<Widget> _servers() {
+    final found = _found;
+    return [
+      const Text('Computador das impressoras', style: TextStyle(fontWeight: FontWeight.w700)),
+      if (found == null)
+        const ListTile(
+          key: Key('print-share-searching'),
+          dense: true,
+          leading: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+          title: Text('Procurando o Suri Impressão na rede…'),
+        )
+      else if (found.isEmpty)
+        const Text('Nenhum Suri Impressão encontrado. Confira se ele está aberto e na mesma rede, ou digite o endereço que ele mostra.'),
+      for (final server in found ?? const <FoundPrintServer>[])
+        ListTile(
+          key: Key('print-share-server-${server.host}'),
+          dense: true,
+          leading: Icon(!_manual && _server == server ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: PdvColors.ink),
+          title: Text(server.name),
+          subtitle: Text(server.host),
+          onTap: () => setState(() {
+            _manual = false;
+            _server = server;
+          }),
+        ),
+      ListTile(
+        key: const Key('print-share-manual'),
+        dense: true,
+        leading: Icon(_manual ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: PdvColors.ink),
+        title: const Text('Digitar o endereço'),
+        onTap: () => setState(() => _manual = true),
+      ),
+      if (_manual)
+        TextField(
+          key: const Key('print-share-address'),
+          controller: _address,
+          decoration: const InputDecoration(labelText: 'Endereço'),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = _current;
@@ -175,23 +279,18 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_needsCode) ...[
-            const Text('No computador das impressoras, abra o Suri Impressão e digite aqui o endereço e o código que ele mostra.'),
+            const Text('No computador das impressoras, abra o Suri Impressão e digite aqui o código que ele mostra.'),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('print-share-address'),
-              controller: _address,
-              autofocus: current == null,
-              decoration: const InputDecoration(labelText: 'Endereço'),
-            ),
+            ..._servers(),
             const SizedBox(height: 8),
             TextField(
               key: const Key('print-share-code'),
               controller: _code,
-              autofocus: current != null,
+              autofocus: true,
               keyboardType: TextInputType.number,
               maxLength: 6,
               decoration: const InputDecoration(labelText: 'Código de pareamento'),
-              onSubmitted: (_) => _busy ? null : _pair(),
+              onSubmitted: (_) => _busy || (!_manual && _server == null) ? null : _pair(),
             ),
           ] else if (printers == null && error == null)
             const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
@@ -217,11 +316,22 @@ class _PrintShareSetupState extends State<_PrintShareSetup> {
       actions: [
         if (current != null)
           TextButton(key: const Key('print-share-unpair'), onPressed: _busy ? null : _unpair, child: const Text('Desparear')),
+        if (_needsCode)
+          TextButton(
+            key: const Key('print-share-search'),
+            onPressed: _busy || _scanning
+                ? null
+                : () {
+                    _manual = false;
+                    _scan();
+                  },
+            child: const Text('Procurar de novo'),
+          ),
         if (current != null && !_needsCode && error != null)
           TextButton(onPressed: _busy ? null : _loadPrinters, child: const Text('Tentar de novo')),
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
         if (_needsCode)
-          FilledButton(key: const Key('print-share-pair'), onPressed: _busy ? null : _pair, child: const Text('Parear'))
+          FilledButton(key: const Key('print-share-pair'), onPressed: _busy || (!_manual && _server == null) ? null : _pair, child: const Text('Parear'))
         else
           FilledButton(key: const Key('print-share-save'), onPressed: _busy || printers == null ? null : _save, child: const Text('Salvar')),
       ],

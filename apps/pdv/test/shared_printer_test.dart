@@ -6,6 +6,7 @@ import 'package:farmaerp_pdv/local/local_database.dart';
 import 'package:farmaerp_pdv/pos/danfe_printer.dart';
 import 'package:farmaerp_pdv/pos/pdv_home.dart';
 import 'package:farmaerp_pdv/pos/print_server_introduction.dart';
+import 'package:farmaerp_pdv/pos/print_share_locator.dart';
 import 'package:farmaerp_pdv/pos/print_share_setup.dart';
 import 'package:farmaerp_pdv/pos/receipt.dart';
 import 'package:farmaerp_pdv/pos/shared_printer.dart';
@@ -102,6 +103,10 @@ void main() {
     late _Store store;
     late LocalDatabase database;
     late Directory folder;
+    late PrintShareLocator locator;
+    late List<String> hosts;
+    var searches = 0;
+    var now = DateTime(2026, 12, 28, 10);
 
     setUp(() async {
       HttpOverrides.global = _RealNetwork();
@@ -110,6 +115,18 @@ void main() {
       await server.start(port: 0, address: InternetAddress.loopbackIPv4);
       store = _Store();
       database = LocalDatabase.inMemory();
+      hosts = [];
+      searches = 0;
+      now = DateTime(2026, 12, 28, 10);
+      locator = PrintShareLocator(
+        database: database,
+        secrets: store,
+        clock: () => now,
+        search: (settings, proves) async {
+          searches += 1;
+          return (await sweepPrintServers(hosts, settings.port, (host) async => await proves(host) ? host : null, first: true)).firstOrNull;
+        },
+      );
       folder = await Directory.systemTemp.createTemp('pdv-share-');
       final key = await PrintShareClient(host: '127.0.0.1', port: server.port!).pair('123456', 'PDV 2');
       await store.write(printShareSecretKey, key.secret);
@@ -130,7 +147,7 @@ void main() {
       expect(receiptPrinterWidth, 42);
       expect(receiptWidth, 40); // dentro da borda
       setReceiptWidth(48);
-      final printer = configuredPrinter(database, folder, secrets: store);
+      final printer = configuredPrinter(database, folder, locator: locator);
       expect(printer, isA<SharedReceiptPrinter>());
       expect(printer.description, 'Térmica do balcão (servidor BALCAO)');
       await printer.print('V1', [const ReceiptLine('Teste')]);
@@ -140,11 +157,11 @@ void main() {
 
     test('apresenta o servidor à central: de meia em meia hora, de novo quando falha e quando o pareamento muda', () async {
       final sent = <PrintServerIdentity>[];
-      var now = DateTime(2026, 12, 24, 10);
+      now = DateTime(2026, 12, 24, 10);
       Object? failure;
       final introduction = PrintServerIntroduction(
         database: database,
-        secrets: store,
+        locator: locator,
         clock: () => now,
         send: (identity) async {
           if (failure case final error?) throw error;
@@ -183,16 +200,108 @@ void main() {
 
     test('servidor fora: comprovante vai para o PDF e o caixa recebe FA331', () async {
       final pdf = _Pdf();
-      final printer = SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, secrets: store, fallback: pdf);
+      final printer = SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, locator: locator, fallback: pdf);
       await server.stop();
       await expectLater(printer.print('V2', [const ReceiptLine('x')]), throwsA(isA<SharedPrintFallback>().having((e) => e.code, 'code', 'FA331')));
       expect(pdf.saved, ['V2']);
     });
 
+    /// O computador trocou de endereço (mesma porta).
+    Future<void> move(String to) async {
+      final port = server.port!;
+      await server.stop();
+      server = PrintShareServer(host);
+      await server.start(port: port, address: InternetAddress(to));
+      hosts = ['127.0.0.4', to];
+    }
+
+    test('endereço mudou: acha o computador, guarda e imprime uma vez só; as impressoras ficam', () async {
+      await move('127.0.0.2');
+      final pdf = _Pdf();
+      await SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, locator: locator, fallback: pdf).print('V4', [const ReceiptLine('x')]);
+      expect(host.jobs, hasLength(1));
+      expect(pdf.saved, isEmpty);
+      final settings = PrintShareSettings.read(database)!;
+      expect((settings.host, settings.thermalId, settings.a4Id, settings.server), ('127.0.0.2', 't1', 'a1', 'BALCAO'));
+      await locator.run((client) => client.printers());
+      expect(searches, 1);
+    });
+
+    test('a conferência de tempos em tempos já deixa o endereço certo', () async {
+      await locator.check();
+      expect(searches, 0);
+      await move('127.0.0.2');
+      await locator.check();
+      expect(PrintShareSettings.read(database)!.host, '127.0.0.2');
+    });
+
+    test('outro Suri Impressão ou quem não prova o pareamento não é aceito', () async {
+      await move('127.0.0.2');
+      final other = PrintShareServer(_Host());
+      final port = server.port!;
+      await other.start(port: port, address: InternetAddress('127.0.0.1'));
+      final fake = await HttpServer.bind('127.0.0.5', port);
+      fake.listen((request) async {
+        request.response.write('{"proof":"qualquer","printers":[]}');
+        await request.response.close();
+      });
+      hosts = ['127.0.0.1', '127.0.0.5'];
+      await locator.check();
+      expect(PrintShareSettings.read(database)!.host, '127.0.0.1');
+      // Quem ocupou o endereço antigo não reconhece este PDV: a busca acha o verdadeiro.
+      hosts = ['127.0.0.1', '127.0.0.5', '127.0.0.2'];
+      now = now.add(const Duration(minutes: 6));
+      await locator.check();
+      expect(PrintShareSettings.read(database)!.host, '127.0.0.2');
+      await other.stop();
+      await fake.close(force: true);
+    });
+
+    test('computador desligado: uma busca só a cada cinco minutos; na tela, procura na hora', () async {
+      await server.stop();
+      final pdf = _Pdf();
+      final printer = SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, locator: locator, fallback: pdf);
+      for (final code in ['V5', 'V6']) {
+        await expectLater(printer.print(code, [const ReceiptLine('x')]), throwsA(isA<SharedPrintFallback>()));
+      }
+      expect(searches, 1);
+      expect(pdf.saved, ['V5', 'V6']);
+      await expectLater(locator.run((client) => client.printers(), force: true), throwsA(isA<PrintShareException>()));
+      expect(searches, 2);
+      now = now.add(const Duration(minutes: 6));
+      await locator.check();
+      expect(searches, 3);
+    });
+
+    test('a conexão caiu depois do envio: não procura nem manda de novo', () async {
+      final port = server.port!;
+      await server.stop();
+      final dropper = await ServerSocket.bind('127.0.0.1', port);
+      dropper.listen((socket) => socket.listen((_) => socket.destroy(), onError: (_) {}));
+      final pdf = _Pdf();
+      await expectLater(
+        SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, locator: locator, fallback: pdf).print('V7', [const ReceiptLine('x')]),
+        throwsA(isA<SharedPrintFallback>()),
+      );
+      expect(searches, 0);
+      expect(pdf.saved, ['V7']);
+      await dropper.close();
+    });
+
+    test('despareado durante a busca: não volta', () async {
+      await move('127.0.0.2');
+      final late = PrintShareLocator(database: database, secrets: store, search: (_, _) async {
+        PrintShareSettings.clear(database);
+        return '127.0.0.2';
+      });
+      await expectLater(late.run((client) => client.printers()), throwsA(isA<PrintShareException>()));
+      expect(PrintShareSettings.read(database), isNull);
+    });
+
     test('PDV removido no servidor: PDF e FA336', () async {
       host.keys.clear();
       final pdf = _Pdf();
-      final printer = SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, secrets: store, fallback: pdf);
+      final printer = SharedReceiptPrinter(settings: PrintShareSettings.read(database)!, locator: locator, fallback: pdf);
       await expectLater(printer.print('V3', [const ReceiptLine('x')]), throwsA(isA<SharedPrintFallback>().having((e) => e.code, 'code', 'FA336')));
       expect(pdf.saved, ['V3']);
     });
@@ -203,7 +312,7 @@ void main() {
         calls.add(verb);
         return true;
       });
-      final danfe = RoutedDanfePrinter(database: database, secrets: store, local: local);
+      final danfe = RoutedDanfePrinter(database: database, locator: locator, local: local);
       final pdf = Uint8List.fromList('%PDF-1.4'.codeUnits);
       final remote = await danfe.print('CHAVE1', pdf);
       expect(remote.result, DanfeResult.printed);
@@ -226,8 +335,10 @@ void main() {
     late _Store store;
     late LocalDatabase database;
     late List<String> calls;
+    var found = <FoundPrintServer>[];
 
     setUp(() {
+      found = [];
       store = _Store();
       database = LocalDatabase.inMemory();
       calls = [];
@@ -247,6 +358,8 @@ void main() {
               secrets: store,
               terminalName: 'PDV 2',
               connect: (host, port, key) => _FakeClient(host, '654321', calls),
+              find: () async => found,
+              search: (_, _) async => null,
             )),
             child: const Text('abrir'),
           ),
@@ -282,6 +395,36 @@ void main() {
       expect((settings.thermalId, settings.thermalName, settings.a4Id), ('t1', 'Térmica do balcão', 'a1'));
       // O segredo nunca vai para o banco local.
       expect(database.setting(printShareSetting), isNot(contains('segredo')));
+    });
+
+    testWidgets('um computador na rede: já vem escolhido e só falta o código', (tester) async {
+      found = const [FoundPrintServer(host: '192.168.0.31', port: printSharePort, name: 'BALCAO')];
+      await open(tester, (_) {});
+      expect(find.byKey(const Key('print-share-address')), findsNothing);
+      await tester.enterText(find.byKey(const Key('print-share-code')), '654321');
+      await tester.tap(find.byKey(const Key('print-share-pair')));
+      await tester.pumpAndSettle();
+      expect(PrintShareSettings.read(database)!.host, '192.168.0.31');
+    });
+
+    testWidgets('dois computadores: precisa escolher; dá para digitar o endereço', (tester) async {
+      found = const [
+        FoundPrintServer(host: '192.168.0.31', port: printSharePort, name: 'BALCAO'),
+        FoundPrintServer(host: '192.168.0.32', port: printSharePort, name: 'ESCRITORIO'),
+      ];
+      await open(tester, (_) {});
+      await tester.enterText(find.byKey(const Key('print-share-code')), '654321');
+      FilledButton pair() => tester.widget<FilledButton>(find.byKey(const Key('print-share-pair')));
+      expect(pair().onPressed, isNull);
+      await tester.tap(find.byKey(const Key('print-share-manual')));
+      await tester.pump();
+      expect(find.byKey(const Key('print-share-address')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('print-share-server-192.168.0.32')));
+      await tester.pump();
+      expect(pair().onPressed, isNotNull);
+      await tester.tap(find.byKey(const Key('print-share-pair')));
+      await tester.pumpAndSettle();
+      expect(PrintShareSettings.read(database)!.host, '192.168.0.32');
     });
 
     testWidgets('desparear apaga o segredo e o servidor', (tester) async {

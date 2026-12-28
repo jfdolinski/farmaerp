@@ -185,14 +185,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (error != null)
         Text(error, key: const Key('start-error'), style: const TextStyle(color: Tones.error, fontWeight: FontWeight.w600))
       else ...[
-        const Text('No PDV, em Configuração › Impressora, escolha "Servidor de impressão da loja" e informe:'),
+        const Text('No PDV, em Configuração › Impressora, escolha "Servidor de impressão da loja". Ele acha este computador sozinho; digite só o código:'),
         const SizedBox(height: 12),
         Wrap(
           spacing: 32,
           runSpacing: 12,
           children: [
-            _big('Endereço', widget.addresses.isEmpty ? 'Sem rede' : widget.addresses.join('  ou  '), key: const Key('address')),
             _big('Código de pareamento', state.pairingCode, key: const Key('pairing-code')),
+            _big('Endereço (se o PDV não achar)', widget.addresses.isEmpty ? 'Sem rede' : widget.addresses.join('  ou  '), key: const Key('address')),
           ],
         ),
         const SizedBox(height: 8),

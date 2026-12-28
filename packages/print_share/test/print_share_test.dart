@@ -243,6 +243,74 @@ void main() {
     expect(await failure(() => pdv.printers()), PrintShareError.offline);
   });
 
+  group('radar', () {
+    test('acha quem atende na porta e mostra o nome; endereço vazio ou de outro programa não entra', () async {
+      final other = await ServerSocket.bind('127.0.0.3', server.port!);
+      other.listen((socket) => socket.destroy());
+      final found = await findPrintServers(port: server.port!, hosts: ['127.0.0.2', '127.0.0.3', '127.0.0.1']);
+      expect(found.map((item) => (item.host, item.name)), [('127.0.0.1', 'CAIXA-01')]);
+      await other.close();
+    });
+
+    test('a busca termina no limite mesmo com alguém que não responde', () async {
+      final mute = await ServerSocket.bind('127.0.0.3', 0);
+      mute.listen((_) {});
+      final watch = Stopwatch()..start();
+      final found = await sweepPrintServers(['127.0.0.3'], mute.port, (host) => PrintShareClient(host: host, port: mute.port).info(),
+          limit: const Duration(milliseconds: 500));
+      expect(found, isEmpty);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      await mute.close();
+    });
+
+    test('só o computador pareado prova; repassada de outro endereço, não vale', () async {
+      final pdv = client();
+      final key = await pdv.pair('123456', 'Caixa 2');
+      expect(await pdv.proves(), isTrue);
+      expect(await client(key: PrintKey(id: key.id, secret: randomToken(32))).proves(), isFalse);
+      expect(await client(key: const PrintKey(id: 'x', secret: 'AAAA')).proves(), isFalse);
+
+      // Quem finge ser o servidor em outro endereço e repassa a pergunta ao verdadeiro.
+      final target = '/v1/prove?nonce=abcdefghijklmnopqrst&host=192.0.2.9';
+      final time = now.millisecondsSinceEpoch;
+      final http = HttpClient();
+      final request = await http.getUrl(Uri.parse('http://127.0.0.1:${server.port}$target'));
+      request.headers
+        ..set('x-suri-key', key.id)
+        ..set('x-suri-time', '$time')
+        ..set('x-suri-sign', await signRequest(key.secret, 'GET', target, time, await sha256Hex(const [])));
+      final response = await request.close();
+      await response.drain<void>();
+      expect(response.statusCode, 404);
+      http.close(force: true);
+    });
+
+    test('sem conectar, nada foi mandado; caiu depois, pode ter chegado', () async {
+      Future<bool?> sentTo(int port) async {
+        try {
+          await PrintShareClient(host: '127.0.0.1', port: port, key: const PrintKey(id: 'x', secret: 'AAAA')).printers();
+          return null;
+        } on PrintShareException catch (error) {
+          expect(error.error, PrintShareError.offline);
+          return error.sent;
+        }
+      }
+
+      final dropper = await ServerSocket.bind('127.0.0.1', 0);
+      dropper.listen((socket) => socket.listen((_) => socket.destroy(), onError: (_) {}));
+      expect(await sentTo(dropper.port), isTrue);
+      final port = dropper.port;
+      await dropper.close();
+      expect(await sentTo(port), isFalse);
+    });
+
+    test('candidatos: endereços sem repetir, dentro da rede privada', () async {
+      final hosts = await printServerCandidates();
+      expect(hosts.toSet(), hasLength(hosts.length));
+      expect(hosts.where((host) => host.startsWith('127.') || host.startsWith('169.254.')), isEmpty);
+    });
+  });
+
   test('assinatura não vale para outro pedido nem pode ser repetida', () async {
     final key = await client().pair('123456', 'Caixa 2');
     final time = now.millisecondsSinceEpoch;
