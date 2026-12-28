@@ -117,7 +117,7 @@ class _WeightDialogState extends State<_WeightDialog> {
         ],
       ),
       actions: [
-        const KeysHint(),
+        KeysHint(enter: widget.changing ? 'altera' : 'lança'),
         TextButton(key: const Key('weight-cancel'), onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
         FilledButton(key: const Key('weight-confirm'), onPressed: _confirm, child: Text(widget.changing ? 'Alterar' : 'Lançar')),
       ],
@@ -272,7 +272,6 @@ class _WeightProductsDialogState extends State<_WeightProductsDialog> {
         ],
       ),
       actions: [
-        const KeysHint(),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar')),
       ],
     );

@@ -687,7 +687,7 @@ List<ReceiptLine> buildReturnReceipt({
   required Map<String, dynamic>? fiscal,
   required String code,
   required String saleCode,
-  required List<({String name, int quantityMilli, int amountCents})> items,
+  required List<({String name, int quantityMilli, bool byWeight, int amountCents})> items,
   required int totalCents,
   required String destination,
   required String reason,
@@ -701,7 +701,7 @@ List<ReceiptLine> buildReturnReceipt({
   ReceiptLine(_twoColumns('Documento $code', 'Venda $saleCode'), bold: true),
   for (final item in items) ...[
     for (final text in _wrap(item.name)) ReceiptLine(text),
-    ReceiptLine(_twoColumns('  ${formatMilli(item.quantityMilli)} un', formatCents(item.amountCents))),
+    ReceiptLine(_twoColumns(item.byWeight ? '  ${formatWeight(item.quantityMilli)}' : '  ${formatMilli(item.quantityMilli)} un', formatCents(item.amountCents))),
   ],
   ReceiptLine('-' * receiptBodyWidth),
   _strongTwoColumns('TOTAL DEVOLVIDO', formatCents(totalCents)),

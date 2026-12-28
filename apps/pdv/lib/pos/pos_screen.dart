@@ -1371,22 +1371,23 @@ class _ItemsPanel extends StatelessWidget {
               labelText: 'Código de barras, código do produto ou nome (F2)',
               helperText: 'Digite partes do nome separadas por espaço: "dip 500" acha Dipirona Sódica 500 mg.',
               // Ao lado do código, os produtos por peso: só quando há algum neste caixa.
-              prefixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (byWeight) const SizedBox(width: 8),
-                  ScanIcon(onCode: onCameraScan, enabled: canLaunch),
-                  if (byWeight)
-                    ExcludeFocusTraversal(
-                      child: IconButton(
-                        key: const Key('weight-open'),
-                        tooltip: 'PRODUTOS POR PESO',
-                        icon: const Icon(Icons.scale_outlined),
-                        onPressed: canLaunch ? () => dialog(() => showWeightProducts(context, controller)) : null,
-                      ),
+              prefixIcon: !byWeight
+                  ? ScanIcon(onCode: onCameraScan, enabled: canLaunch)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: 8),
+                        ScanIcon(onCode: onCameraScan, enabled: canLaunch),
+                        ExcludeFocusTraversal(
+                          child: IconButton(
+                            key: const Key('weight-open'),
+                            tooltip: 'PRODUTOS POR PESO',
+                            icon: const Icon(Icons.scale_outlined),
+                            onPressed: canLaunch ? () => dialog(() => showWeightProducts(context, controller)) : null,
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
             ),
             onChanged: onTyping,
             onSubmitted: (_) => onScan(),

@@ -246,7 +246,7 @@ void main() {
         operatorName: 'Ana', at: at, terminalNumber: 1,
       );
       final returned = buildReturnReceipt(
-        fiscal: fiscal, code: 'D1-000001', saleCode: '1-000008', items: [(name: 'DIPIRONA 500MG', quantityMilli: 1000, amountCents: 1290)],
+        fiscal: fiscal, code: 'D1-000001', saleCode: '1-000008', items: [(name: 'DIPIRONA 500MG', quantityMilli: 1000, byWeight: false, amountCents: 1290)],
         totalCents: 1290, destination: 'cash', reason: 'Troca', operatorName: 'Ana', at: at, terminalNumber: 1,
       );
       final cash = buildCashMovementReceipt(

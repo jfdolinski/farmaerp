@@ -71,6 +71,9 @@ class _ReturnDialogState extends State<_ReturnDialog> {
   /// Quanto ainda pode voltar do item, em milésimos.
   int _remaining(Map<String, dynamic> item) => _milli(item['quantity'] as num) - _milli(item['returned_quantity'] as num);
 
+  String _text(Map<String, dynamic> item, int milli) =>
+      formatQuantity(milli, byWeight: widget.controller.soldByWeight(item['product_code']));
+
   int? _typed(String id) {
     final text = _quantities[id]?.text.trim().replaceAll(',', '.') ?? '';
     if (text.isEmpty) return 0;
@@ -237,8 +240,8 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                       ),
                       subtitle: Text(item['controlled'] == true
                           ? 'Controlado: a devolução é feita pelo farmacêutico, na manutenção do SNGPC.'
-                          : 'Vendido ${formatMilli(_milli(item['quantity'] as num))} · já voltou '
-                              '${formatMilli(_milli(item['returned_quantity'] as num))} · pode voltar ${formatMilli(_remaining(item))}'),
+                          : 'Vendido ${_text(item, _milli(item['quantity'] as num))} · já voltou '
+                              '${_text(item, _milli(item['returned_quantity'] as num))} · pode voltar ${_text(item, _remaining(item))}'),
                       trailing: SizedBox(
                         width: 110,
                         child: NumberField(

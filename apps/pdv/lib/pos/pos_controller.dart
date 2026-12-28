@@ -103,7 +103,10 @@ class StuckPrint {
 
 /// Produto sem estoque esperando a autorização do gerente (PDV sem internet há bastante tempo).
 class PendingZeroStock {
-  const PendingZeroStock({required this.product, required this.quantityMilli, this.minutesOffline});
+  const PendingZeroStock({required this.product, required this.quantityMilli, this.minutesOffline, this.weighedBy});
+
+  /// Quem confirmou o peso no autoatendimento: o registro sai quando o item entra na venda.
+  final LocalUser? weighedBy;
 
   final SaleProduct product;
   final int quantityMilli;
@@ -835,6 +838,9 @@ class PosController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// O item que veio da central é de produto vendido por peso?
+  bool soldByWeight(Object? productCode) => database.saleProductByCode('$productCode')?.soldByWeight ?? false;
+
   /// Produto escolhido na tela dos produtos por peso: na conferência, vale como a leitura do código.
   void pick(SaleProduct product) {
     if (cart.checkout && !cart.locked && _inCheckout(product)) return _checkoutWeight(product);
@@ -852,10 +858,13 @@ class PosController extends ChangeNotifier {
     pendingWeight = null;
     if (weightNeedsRelease && releasedBy == null) return _fail('FA757');
     final product = pending.product;
-    add(product, weightMilli: weightMilli, weighed: true);
-    if (notice == null && releasedBy != null) {
-      _recordChange(ItemChange.weigh, product, product.priceCents!, previousMilli: 0, quantityMilli: weightMilli, releasedBy: releasedBy);
-    }
+    add(product, weightMilli: weightMilli, weighed: true, weighedBy: releasedBy);
+    if (notice == null && pendingZeroStock == null) _recordWeighed(product, weightMilli, releasedBy);
+  }
+
+  void _recordWeighed(SaleProduct product, int weightMilli, LocalUser? weighedBy) {
+    if (weighedBy == null) return;
+    _recordChange(ItemChange.weigh, product, product.priceCents!, previousMilli: 0, quantityMilli: weightMilli, releasedBy: weighedBy);
   }
 
   void cancelWeight() {
@@ -865,7 +874,7 @@ class PosController extends ChangeNotifier {
 
   /// [weightMilli]: peso que veio com o produto. Sem ele, o produto vendido por peso espera o peso; no
   /// autoatendimento espera também a confirmação ([weighed]: já passou por ela).
-  void add(SaleProduct product, {int quantityMilli = 1000, int? weightMilli, bool weighed = false}) {
+  void add(SaleProduct product, {int quantityMilli = 1000, int? weightMilli, bool weighed = false, LocalUser? weighedBy}) {
     // Pedido separado: os itens não mudam.
     if (cart.locked) return _fail('FA900');
     // A taxa de entrega só entra pela entrega (F5): à mão, ela entraria em dobro.
@@ -924,7 +933,7 @@ class PosController extends ChangeNotifier {
           notifyListeners();
           return;
         }
-        pendingZeroStock = PendingZeroStock(product: product, quantityMilli: quantityMilli, minutesOffline: _offlineMinutes);
+        pendingZeroStock = PendingZeroStock(product: product, quantityMilli: quantityMilli, minutesOffline: _offlineMinutes, weighedBy: weighedBy);
         results = const [];
         notice = null;
         notifyListeners();
@@ -1100,6 +1109,7 @@ class PosController extends ChangeNotifier {
         stockMilli: pending.product.stockMilli,
       );
       _checkoutAdded(pending.product, line.quantityMilli);
+      _recordWeighed(pending.product, line.quantityMilli, pending.weighedBy);
       reprice();
       pendingZeroStock = null;
       logger?.warn('Venda com estoque negativo liberada', fields: {
@@ -2470,7 +2480,7 @@ class PosController extends ChangeNotifier {
       if (!returnDestinationLabels.containsKey(destination)) throw const PosException('FA894');
       const uuid = Uuid();
       final items = <Map<String, Object?>>[];
-      final printed = <({String name, int quantityMilli, int amountCents})>[];
+      final printed = <({String name, int quantityMilli, bool byWeight, int amountCents})>[];
       var totalCents = 0;
       for (final item in ((sale['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
         final quantity = quantities[item['id']] ?? 0;
@@ -2484,7 +2494,7 @@ class PosController extends ChangeNotifier {
         final amount = quantity == sold - returned ? lineTotal - returnedCents : (lineTotal * quantity / sold).round();
         totalCents += amount;
         items.add({'id': uuid.v7(), 'sale_item_id': item['id'], 'quantity': quantity / 1000, 'amount': amount / 100});
-        printed.add((name: '${item['product_code']} ${item['product_name']}', quantityMilli: quantity, amountCents: amount));
+        printed.add((name: '${item['product_code']} ${item['product_name']}', quantityMilli: quantity, byWeight: soldByWeight(item['product_code']), amountCents: amount));
       }
       if (items.isEmpty || totalCents <= 0) throw const PosException('FA871');
       LocalUser? authorizer;

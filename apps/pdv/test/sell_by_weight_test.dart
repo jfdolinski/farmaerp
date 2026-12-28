@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:farmaerp_pdv/display/sale_state.dart';
 import 'package:farmaerp_pdv/local/local_database.dart';
+import 'package:farmaerp_pdv/pos/cart.dart';
 import 'package:farmaerp_pdv/pos/pos_auth.dart';
 import 'package:farmaerp_pdv/pos/pos_controller.dart';
 import 'package:farmaerp_pdv/pos/pos_screen.dart';
@@ -12,6 +13,8 @@ import 'package:farmaerp_pdv/pos/weight_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'caps_finders.dart';
 import 'discounts_test.dart' show branchId, dipirona, operatorId, product, rule;
@@ -221,6 +224,69 @@ void main() {
     expect(lines.where((line) => line.contains('1,000 kg')), hasLength(1));
     final shown = displayStateOf(controller).items;
     expect([shown.first.byWeight, shown.first.toJson()['weight']], [true, true]);
+  });
+
+  test('venda concluída: o peso sobe para a central e volta pela devolução com o peso digitado', () async {
+    await start('cashier');
+    controller..scan('0,35*11')..scan('0,5*11');
+    controller.startPayment();
+    controller.addPayment(Payment(method: PaymentMethod.pix, amountCents: controller.cart.totalCents));
+    await controller.finish();
+    expect(controller.notice, isNull);
+    final sale = database.nextOutboxBatch().lastWhere((item) => item.kind == 'sale').payload;
+    expect([for (final item in (sale['items'] as List).cast<Map<String, dynamic>>()) [item['product_id'], item['quantity'], item['unit_price'], item['total']]], [
+      [maca, 0.35, 40.0, 14.0],
+      [maca, 0.5, 40.0, 20.0],
+    ]);
+    final code = controller.lastSale!.code;
+    final found = (await controller.findSaleForReturn(code))!;
+    final item = ((found['items'] as List).first as Map).cast<String, dynamic>();
+    expect(item['quantity'], 0.35);
+    expect(controller.soldByWeight(item['product_code']), isTrue);
+    final lines = receiptTexts(buildReturnReceipt(
+      fiscal: database.fiscal, code: 'D1', saleCode: code, items: [(name: 'Maçã', quantityMilli: 350, byWeight: true, amountCents: 1400)],
+      totalCents: 1400, destination: 'cash', reason: 'x', operatorName: 'Op', at: now, terminalNumber: 1,
+    ));
+    expect(lines.any((line) => line.startsWith('  0,350 kg')), isTrue);
+  });
+
+  test('venda em andamento guardada volta com as duas pesagens', () async {
+    await start('cashier');
+    controller..scan('0,35*11')..scan('0,35*11');
+    final again = PosController(
+      database: database, auth: PosAuth(database: database, clock: () => now), printer: FakePrinter.new, terminalNumber: () => 1, clock: () => now,
+    );
+    expect([for (final line in again.cart.lines) (line.quantityMilli, line.product.soldByWeight)], [(350, true), (350, true)]);
+  });
+
+  test('autoatendimento sem estoque: a confirmação do peso só é registrada quando o item entra', () async {
+    await start('self_service', stock: 0);
+    Future<void> weigh() async {
+      controller.scan('11');
+      controller.confirmWeight(350, releasedBy: await controller.authorizeItemChange(ItemChange.weigh, '22', '2468'));
+    }
+    await weigh();
+    expect([controller.pendingZeroStock?.quantityMilli, changes().length], [350, 0]);
+    controller.cancelZeroStock();
+    expect(changes(), isEmpty);
+    await weigh();
+    await controller.approveZeroStock('22', '2468');
+    expect([weights(), changes().single['action']], [[350], 'weigh']);
+  });
+
+  test('imagem: pede à central com a chave do terminal; 404 é imagem que não existe mais', () async {
+    late http.Request seen;
+    var status = 200;
+    final download = httpProductImages('https://api.test', client: MockClient((request) async {
+      seen = request;
+      return http.Response.bytes([1, 2], status);
+    }));
+    expect(await download('chave', imageId), [1, 2]);
+    expect([seen.method, seen.url.toString(), seen.headers['authorization']], ['GET', 'https://api.test/terminals/product-images/$imageId', 'Bearer chave']);
+    status = 404;
+    expect(await download('chave', imageId), isNull);
+    status = 500;
+    await expectLater(download('chave', imageId), throwsA(isA<HttpException>()));
   });
 
   test('separação: quem separa pesa; o peso digitado é o que vai no pedido', () async {
