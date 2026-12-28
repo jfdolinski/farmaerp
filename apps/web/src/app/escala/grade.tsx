@@ -492,6 +492,20 @@ function DayPanel({ grid, day, roleName, personName, pending, run }: {
               </div>
             );
           })}
+          <div className={styles.legend}>
+            <span>
+              <span className={styles.need} />
+              piso atendido
+            </span>
+            <span>
+              <span className={styles.gap} />
+              falta gente
+            </span>
+            <span>
+              <span className={`${styles.gap} ${styles.gapBreak}`} />
+              falta por causa do almoço
+            </span>
+          </div>
         </div>
       )}
 

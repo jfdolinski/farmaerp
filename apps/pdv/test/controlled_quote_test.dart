@@ -275,13 +275,20 @@ void main() {
       Icon icon() => tester.widget<Icon>(
         find.descendant(of: find.byKey(const Key('controlled-mark-0')), matching: find.byType(Icon)),
       );
+      ControlledBadgePainter badge() => tester
+          .widgetList<CustomPaint>(find.descendant(of: find.byKey(const Key('controlled-mark-0')), matching: find.byType(CustomPaint)))
+          .map((paint) => paint.foregroundPainter)
+          .whereType<ControlledBadgePainter>()
+          .single;
       expect(icon().color, ControlledMark.orange);
+      expect(badge().ok, isFalse);
       expect(find.byKey(const Key('controlled-mark-1')), findsNothing);
 
       controller.startPayment();
       await tester.runAsync(release);
       await tester.pump();
       expect(icon().color, PdvColors.ok);
+      expect(badge().ok, isTrue);
       expect(controller.cart.lines.first.controlled, isA<ControlledRelease>());
       await tester.binding.setSurfaceSize(null);
     });

@@ -180,6 +180,14 @@ void main() {
         ((tester.widget<Container>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Container))).decoration! as BoxDecoration).color)!;
     expect(colorOf('profit-0'), ProfitDot.colors['blue']);
     expect(colorOf('profit-1'), ProfitDot.colors['black']);
+    String symbolOf(String key) => tester
+        .widgetList<CustomPaint>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(CustomPaint)))
+        .map((paint) => paint.painter)
+        .whereType<ProfitSymbolPainter>()
+        .single
+        .band;
+    expect(symbolOf('profit-0'), 'blue');
+    expect(symbolOf('profit-1'), 'black');
     expect(find.byKey(const Key('profit-2')), findsNothing);
     // Nada de custo nem de percentual na tela.
     expect(find.textContaining('6,00'), findsNothing);
