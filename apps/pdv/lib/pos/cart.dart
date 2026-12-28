@@ -67,6 +67,9 @@ class CartLine {
   SaleProduct product;
   int quantityMilli;
 
+  /// Quantidade para a tela e o papel: o peso (0,350 kg) ou o número.
+  String get quantityText => formatQuantity(quantityMilli, byWeight: product.soldByWeight);
+
   /// Lote lido pelo código de barras do lote: a venda tira o estoque deste lote. No controlado, o
   /// lote que vale é o da liberação ([controlled]); antes dela, o lido só vem marcado na janela da receita.
   String? batchId;
@@ -516,12 +519,14 @@ class Cart {
   /// Itens do orçamento que ainda faltam conferir.
   List<CartLine> get checkoutPending => [for (final line in lines) if (line.uncheckedMilli > 0) line];
 
-  /// Unidades conferidas e esperadas (em milésimos) dos itens conferidos.
+  /// Unidades conferidas e esperadas (em milésimos) dos itens conferidos. Por peso, o pacote conta um.
   ({int checked, int expected}) get checkoutProgress => lines.where((line) => line.checkedMilli != null).fold(
     (checked: 0, expected: 0),
     (sum, line) => (
-      checked: sum.checked + (line.checkedMilli! > line.quantityMilli ? line.quantityMilli : line.checkedMilli!),
-      expected: sum.expected + line.quantityMilli,
+      checked: sum.checked + (line.product.soldByWeight
+          ? (line.uncheckedMilli == 0 ? 1000 : 0)
+          : line.checkedMilli! > line.quantityMilli ? line.quantityMilli : line.checkedMilli!),
+      expected: sum.expected + (line.product.soldByWeight ? 1000 : line.quantityMilli),
     ),
   );
 
@@ -604,7 +609,8 @@ class Cart {
         ? quantityMilli
         : (quantityMilli * product.barcodeFractionMilli! / 1000).round();
     for (final line in lines) {
-      if (merge && controlled == null && line.controlled == null && line.pbm == null && line.product.id == product.id && line.batchId == product.batchId && line.manualDiscountCents == 0 &&
+      // Por peso, cada pesagem é um item.
+      if (merge && !product.soldByWeight && controlled == null && line.controlled == null && line.pbm == null && line.product.id == product.id && line.batchId == product.batchId && line.manualDiscountCents == 0 &&
           line.zeroStockRelease == null && !line.needsStockRelease && line.quoteId == null) {
         line.quantityMilli += quantity;
         return line;

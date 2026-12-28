@@ -49,6 +49,7 @@ import 'quantity_offer.dart';
 import 'product_results.dart';
 import 'purchase_request_dialog.dart';
 import 'profit_dot.dart';
+import 'weight_dialogs.dart';
 import 'quote_panels.dart';
 import 'receipt.dart';
 import 'seller_lock.dart';
@@ -983,6 +984,9 @@ class _SaleViewState extends State<_SaleView> {
     });
   }
 
+  /// A janela do peso está aberta.
+  bool _weighing = false;
+
   /// A pergunta "CPF na nota?" está aberta.
   bool _askingDocument = false;
 
@@ -991,6 +995,14 @@ class _SaleViewState extends State<_SaleView> {
 
   void _onControllerChange() {
     if (controller.sellerLock != _lock.isShowing) _syncLock();
+    // Produto vendido por peso, por qualquer caminho (código, câmera, nome ou tela de escolha).
+    if (controller.pendingWeight != null && !_weighing) {
+      _weighing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _dialog(() => weighPending(context, controller).whenComplete(() => _weighing = false));
+      });
+    }
     // Indo para o pagamento sem documento na nota: o PDV pergunta uma vez (o tablet também).
     if (controller.asksInvoiceDocument && !_askingDocument) {
       _askingDocument = true;
@@ -1318,6 +1330,8 @@ class _ItemsPanel extends StatelessWidget {
     final cart = controller.cart;
     // Cor da lucratividade de cada item (uma conta só para a lista inteira).
     final profit = controller.lineProfitBands;
+    final canLaunch = !controller.paying && !controller.cart.locked && (!controller.quoteMode || controller.seller != null);
+    final byWeight = controller.database.hasWeightProducts;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1352,14 +1366,28 @@ class _ItemsPanel extends StatelessWidget {
             key: const Key('scan-field'),
             controller: scan,
             focusNode: scanFocus,
-            enabled: !controller.paying && !controller.cart.locked && (!controller.quoteMode || controller.seller != null),
+            enabled: canLaunch,
             decoration: InputDecoration(
               labelText: 'Código de barras, código do produto ou nome (F2)',
               helperText: 'Digite partes do nome separadas por espaço: "dip 500" acha Dipirona Sódica 500 mg.',
-              prefixIcon: ScanIcon(
-                onCode: onCameraScan,
-                enabled: !controller.paying && !controller.cart.locked && (!controller.quoteMode || controller.seller != null),
-              ),
+              // Ao lado do código, os produtos por peso: só quando há algum neste caixa.
+              prefixIcon: !byWeight
+                  ? ScanIcon(onCode: onCameraScan, enabled: canLaunch)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: 8),
+                        ScanIcon(onCode: onCameraScan, enabled: canLaunch),
+                        ExcludeFocusTraversal(
+                          child: IconButton(
+                            key: const Key('weight-open'),
+                            tooltip: 'PRODUTOS POR PESO',
+                            icon: const Icon(Icons.scale_outlined),
+                            onPressed: canLaunch ? () => dialog(() => showWeightProducts(context, controller)) : null,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
             onChanged: onTyping,
             onSubmitted: (_) => onScan(),
@@ -1443,7 +1471,7 @@ class _ItemsPanel extends StatelessWidget {
                       subtitle: LineDetail(
                         key: Key('line-detail-$index'),
                         parts: [
-                          '${formatMilli(line.quantityMilli)} × ${formatCents(line.unitPriceCents)}',
+                          '${line.quantityText} × ${formatCents(line.unitPriceCents)}',
                           if (line.controlled == null && line.batchNumber != null) 'lote ${line.batchNumber}',
                           if (line.manualDiscountCents > 0)
                             'desconto ${formatCents(line.manualDiscountCents)}',
@@ -1460,6 +1488,17 @@ class _ItemsPanel extends StatelessWidget {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // Por peso não há mais um nem menos um: o peso é digitado de novo.
+                          if (line.product.soldByWeight)
+                            IconButton(
+                              key: Key('weight-$index'),
+                              tooltip: 'ALTERAR PESO',
+                              icon: const Icon(Icons.scale_outlined),
+                              onPressed: controller.paying || controller.cart.locked
+                                  ? null
+                                  : () => dialog(() => changeLineWeight(context, controller, line)),
+                            )
+                          else ...[
                           IconButton(
                             key: Key('less-$index'),
                             tooltip: 'MENOS UM',
@@ -1486,6 +1525,7 @@ class _ItemsPanel extends StatelessWidget {
                                     line.quantityMilli + 1000,
                                   ),
                           ),
+                          ],
                           IconButton(
                             key: Key('discount-$index'),
                             tooltip: 'DESCONTO',

@@ -46,6 +46,7 @@ import 'pos/pdv_home.dart';
 import 'pos/pos_auth.dart';
 import 'pos/print_server_introduction.dart';
 import 'pos/pos_controller.dart';
+import 'pos/product_images.dart';
 import 'sync/sync_service.dart';
 import 'terminal/terminal_api.dart';
 import 'terminal/terminal_controller.dart';
@@ -215,6 +216,12 @@ Future<void> main() async {
     logger: logger,
   );
   await loginImage.load();
+  // Imagens dos produtos vendidos por peso, para a tela de escolha.
+  final productImages = ProductImageStore(
+    directory: Directory('${dataDirectory.path}${Platform.pathSeparator}produtos-imagens'),
+    download: httpProductImages(_apiUrl),
+    logger: logger,
+  );
 
   // NFC-e: o certificado e o CSC chegam cifrados para a chave deste caixa.
   final nfceCredentials = NfceCredentialService(api: api, database: database, store: store, logger: logger);
@@ -276,6 +283,7 @@ Future<void> main() async {
       }));
       // Com internet: confere se a imagem da tela de entrada mudou.
       unawaited(loginImage.refresh());
+      unawaited(productImages.refresh(accessToken, database.weightImageIds));
       // Ao abrir, a primeira verificação de versão roda aqui, com o terminal já pronto.
       unawaited(updates.tickIfDue());
       // Só um intervalo: pelo relógio do aparelho, que não muda no acerto da hora.
@@ -401,6 +409,7 @@ Future<void> main() async {
   // Rosto: por enquanto só no Windows (no Linux, PIN e liberação do gerente).
   final face = Platform.isWindows ? FaceService(camera: LiteFaceCamera.new, engine: OnnxFaceEngine.open) : null;
   pos.face = face;
+  pos.productImages = productImages;
   pos.auth.cameraUnavailable = () => face == null || face.unavailable;
   // Tela do cliente (tablet na rede da loja): desligada até alguém ligar neste caixa.
   final customerDisplay = DisplayServer(controller: pos, database: database, store: store, logger: logger, pinApi: _PinApi(api, controller.accessToken), downloadUrl: '${_apiUrl.replaceFirst(RegExp(r'/+$'), '')}/app-cliente');

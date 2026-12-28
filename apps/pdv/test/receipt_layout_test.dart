@@ -10,10 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 // Layout do cupom: itens em colunas numa linha só, nenhuma linha quebrada (a que não cabe sai na
 // letra menor) e o QR Code com os dados da nota ao lado (imagem na térmica).
 
-ReceiptItem item(String code, String name, {int qty = 1000, int unit = 2384, int discount = 0}) => (
+ReceiptItem item(String code, String name, {int qty = 1000, int unit = 2384, int discount = 0, bool byWeight = false}) => (
   code: code,
   name: name,
   quantityMilli: qty,
+  byWeight: byWeight,
   unitPriceCents: unit,
   discountCents: discount,
   totalCents: ((unit * qty) / 1000).round() - discount,
@@ -245,7 +246,7 @@ void main() {
         operatorName: 'Ana', at: at, terminalNumber: 1,
       );
       final returned = buildReturnReceipt(
-        fiscal: fiscal, code: 'D1-000001', saleCode: '1-000008', items: [(name: 'DIPIRONA 500MG', quantityMilli: 1000, amountCents: 1290)],
+        fiscal: fiscal, code: 'D1-000001', saleCode: '1-000008', items: [(name: 'DIPIRONA 500MG', quantityMilli: 1000, byWeight: false, amountCents: 1290)],
         totalCents: 1290, destination: 'cash', reason: 'Troca', operatorName: 'Ana', at: at, terminalNumber: 1,
       );
       final cash = buildCashMovementReceipt(

@@ -1505,16 +1505,17 @@ Future<void> changeSaleItem(
   final before = line.quantityMilli;
   final name = line.product.name;
   final removing = change == ItemChange.remove;
+  String text(int milli) => formatQuantity(milli, byWeight: line.product.soldByWeight);
   var quantity = quantityMilli;
   await showDialog<bool>(
     context: context,
     routeSettings: const RouteSettings(name: 'liberacao'),
     builder: (_) => StatefulBuilder(
       builder: (_, setState) {
-        final what = removing ? 'Excluir da venda: $name (${formatMilli(before)})' : 'Diminuir $name: de ${formatMilli(before)} para ${formatMilli(quantity)}';
+        final what = removing ? 'Excluir da venda: $name (${text(before)})' : 'Diminuir $name: de ${text(before)} para ${text(quantity)}';
         return ReleaseDialog(
           controller: controller,
-          title: removing ? 'Excluir item da venda' : 'Diminuir quantidade',
+          title: removing ? 'Excluir item da venda' : line.product.soldByWeight ? 'Diminuir peso' : 'Diminuir quantidade',
           message: '$what.',
           extra: removing || fixedQuantity
               ? null

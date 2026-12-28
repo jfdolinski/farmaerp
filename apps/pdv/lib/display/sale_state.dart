@@ -52,6 +52,7 @@ DisplayState displayStateOf(
         DisplayItem(
           name: line.product.controlledClass == null ? line.product.name : 'Medicamento',
           quantityMilli: line.quantityMilli,
+          byWeight: line.product.soldByWeight,
           unitCents: line.unitPriceCents,
           discountCents: line.discountCents,
           totalCents: line.totalCents,

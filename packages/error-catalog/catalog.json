@@ -8553,5 +8553,13 @@
     "dbConstraints": [
       "product_sold_by_weight_check"
     ]
+  },
+  "FA446": {
+    "message": "O peso informado não é o de nenhum pacote do orçamento a conferir.",
+    "action": "Passe só o código do produto para conferir o pacote. Se o peso mudou, use Alterar peso no item.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
   }
 }

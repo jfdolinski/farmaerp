@@ -31,7 +31,8 @@ String cpfMask(String digits) {
   return text.toString();
 }
 
-String quantity(int milli) {
+String quantity(int milli, {bool byWeight = false}) {
+  if (byWeight) return '${milli ~/ 1000},${(milli % 1000).toString().padLeft(3, '0')} kg';
   if (milli % 1000 == 0) return '${milli ~/ 1000}';
   final fraction = (milli % 1000).toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '');
   return '${milli ~/ 1000},$fraction';

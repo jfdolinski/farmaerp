@@ -1,15 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text, TextField, InputDecoration;
 import 'package:flutter/services.dart';
 
 import '../core/error_display.dart';
 import '../core/server_clock.dart';
 import '../scan/scan_dialog.dart';
+import '../local/local_database.dart' show SaleProduct;
 import '../ui/caps.dart';
 import '../ui/keys_hint.dart';
 import '../ui/pdv_report.dart';
 import '../ui/pdv_theme.dart';
 import '../ui/pdv_window.dart';
 import 'money.dart';
+import 'weight_dialogs.dart' show showWeightDialog;
 import 'pos_controller.dart';
 import 'reason_field.dart';
 import 'remote_release.dart';
@@ -161,7 +165,11 @@ class _SeparationDialogState extends State<SeparationDialog> {
     final detail = (result.data as Map).cast<String, dynamic>();
     setState(() => _detail = detail);
     if (_mine(detail) && !_works.containsKey(id)) {
-      setState(() => _works[id] = SeparationWork.fromDetail(detail, clock: pdvNow));
+      setState(() => _works[id] = SeparationWork.fromDetail(
+        detail,
+        clock: pdvNow,
+        byWeight: (product) => _controller.database.saleProductById(product)?.soldByWeight ?? false,
+      ));
     }
     if (_mine(detail)) _scanFocus.requestFocus();
   }
@@ -212,6 +220,10 @@ class _SeparationDialogState extends State<SeparationDialog> {
       _log('Leitura recusada na separação', {'error_code': 'FA970'});
       return _fail('FA970');
     }
+    if (product.soldByWeight) {
+      unawaited(_weigh(product));
+      return;
+    }
     final error = work.read(product, 1);
     if (error != null) {
       _log('Leitura recusada na separação', {'product_code': product.code, 'error_code': error});
@@ -227,12 +239,33 @@ class _SeparationDialogState extends State<SeparationDialog> {
     if (answer == null || !mounted) return;
     final product = _controller.database.saleProductByCode(answer.code);
     if (product == null) return _fail('FA970');
+    if (product.soldByWeight) return _weigh(product);
     final error = work.read(product, answer.reads, typed: true);
     if (error != null) {
       _log('Quantidade recusada na separação', {'product_code': product.code, 'reads': answer.reads, 'error_code': error});
       return _fail(error);
     }
     _log('Quantidade conferida à mão na separação', {'product_code': product.code, 'reads': answer.reads});
+    _say(work.info);
+  }
+
+  /// Produto por peso: quem separa pesa e digita o peso que vai no pedido (vem o que o cliente pediu).
+  Future<void> _weigh(SaleProduct product) async {
+    final work = _work;
+    if (work == null) return;
+    final line = work.lines.where((line) => line.productId == product.id).firstOrNull;
+    final milli = await showWeightDialog(
+      context, product, milli: line == null ? null : line.removed ? line.orderedMilli : line.quantityMilli, changing: line != null,
+    );
+    if (!mounted) return;
+    _scanFocus.requestFocus();
+    if (milli == null) return;
+    final error = work.weigh(product, milli);
+    if (error != null) {
+      _log('Peso recusado na separação', {'product_code': product.code, 'error_code': error});
+      return _fail(error);
+    }
+    _log('Peso digitado na separação', {'product_code': product.code, 'weight': milli / 1000});
     _say(work.info);
   }
 
@@ -268,7 +301,7 @@ class _SeparationDialogState extends State<SeparationDialog> {
           title: 'Concluir sem conferência',
           message: [
             'Estes itens ainda não foram conferidos:',
-            for (final line in pending) '• ${line.name} (falta ${formatMilli(line.uncheckedMilli)} de ${formatMilli(line.quantityMilli)})',
+            for (final line in pending) '• ${line.name} (${line.byWeight ? formatWeight(line.quantityMilli) : 'falta ${formatMilli(line.uncheckedMilli)} de ${formatMilli(line.quantityMilli)}'})',
           ].join('\n'),
           needsSupervisor: true,
           supervisorHint: 'Quem tem "Liberar venda de orçamento sem conferência" digita o código e o PIN.',
@@ -474,9 +507,9 @@ class _SeparationDialogState extends State<SeparationDialog> {
               [
                 '${line.code ?? ''}',
                 line.added ? '${line.name} (novo)' : line.removed ? '${line.name} (tirado)' : line.name,
-                formatMilli(line.orderedMilli),
-                formatMilli(line.quantityMilli),
-                line.removed ? '' : line.uncheckedMilli == 0 ? 'ok' : formatMilli(line.checkedMilli),
+                formatQuantity(line.orderedMilli, byWeight: line.byWeight),
+                formatQuantity(line.quantityMilli, byWeight: line.byWeight),
+                line.removed ? '' : line.uncheckedMilli == 0 ? 'ok' : formatQuantity(line.checkedMilli, byWeight: line.byWeight),
               ],
           ],
         ),
@@ -484,15 +517,25 @@ class _SeparationDialogState extends State<SeparationDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            if (selected != null && selected.byWeight)
+              OutlinedButton.icon(
+                key: const Key('separation-weight'),
+                onPressed: () {
+                  final product = _controller.database.saleProductById(selected.productId);
+                  if (product != null) unawaited(_weigh(product));
+                },
+                icon: const Icon(Icons.scale_outlined),
+                label: const Text('Alterar peso'),
+              ),
             OutlinedButton.icon(
               key: const Key('separation-less'),
-              onPressed: selected == null || selected.quantityMilli < 1000 ? null : () => _change(selected, selected.quantityMilli - 1000),
+              onPressed: selected == null || selected.byWeight || selected.quantityMilli < 1000 ? null : () => _change(selected, selected.quantityMilli - 1000),
               icon: const Icon(Icons.remove),
               label: const Text('Menos um'),
             ),
             OutlinedButton.icon(
               key: const Key('separation-more'),
-              onPressed: selected == null ? null : () => _change(selected, selected.quantityMilli + 1000),
+              onPressed: selected == null || selected.byWeight ? null : () => _change(selected, selected.quantityMilli + 1000),
               icon: const Icon(Icons.add),
               label: const Text('Mais um'),
             ),

@@ -837,6 +837,7 @@ void main() {
   test('valores e quantidades', () {
     expect([money(0), money(5), money(123456789), money(-150)], ['R\$ 0,00', 'R\$ 0,05', 'R\$ 1.234.567,89', '-R\$ 1,50']);
     expect([quantity(1000), quantity(1500), quantity(125)], ['1', '1,5', '0,125']);
+    expect(quantity(350, byWeight: true), '0,350 kg');
   });
 
   test('guarda estragada vale como sem caixa', () {

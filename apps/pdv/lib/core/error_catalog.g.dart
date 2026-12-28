@@ -1648,6 +1648,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Troque a unidade do produto para KG ou desmarque "Vendido por peso".',
     retryable: false,
   ),
+  'FA446': ErrorCatalogEntry(
+    code: 'FA446',
+    message: 'O peso informado não é o de nenhum pacote do orçamento a conferir.',
+    action: 'Passe só o código do produto para conferir o pacote. Se o peso mudou, use Alterar peso no item.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

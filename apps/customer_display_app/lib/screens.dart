@@ -404,7 +404,7 @@ class _Item extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '${quantity(item.quantityMilli)} × ${money(item.unitCents)}',
+                '${quantity(item.quantityMilli, byWeight: item.byWeight)} × ${money(item.unitCents)}',
                 style: const TextStyle(color: Tones.inkSoft, fontSize: 18, fontFeatures: _figures),
               ),
               if (item.discountCents > 0)

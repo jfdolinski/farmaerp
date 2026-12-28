@@ -46,7 +46,7 @@ String _text(Object? value) => value is String ? value : '';
 Iterable<Map<String, dynamic>> _maps(Object? value) => value is List ? value.whereType<Map<String, dynamic>>() : const [];
 
 class DisplayItem {
-  const DisplayItem({required this.name, required this.quantityMilli, required this.unitCents, required this.discountCents, required this.totalCents});
+  const DisplayItem({required this.name, required this.quantityMilli, required this.unitCents, required this.discountCents, required this.totalCents, this.byWeight = false});
 
   factory DisplayItem.fromJson(Map<String, dynamic> json) => DisplayItem(
     name: _text(json['name']),
@@ -54,16 +54,20 @@ class DisplayItem {
     unitCents: _int(json['unit']),
     discountCents: _int(json['discount']),
     totalCents: _int(json['total']),
+    byWeight: json['weight'] == true,
   );
 
   final String name;
   final int quantityMilli;
+
+  /// Vendido por peso: a quantidade é o peso em quilos.
+  final bool byWeight;
   final int unitCents;
   final int discountCents;
   final int totalCents;
 
   Map<String, Object?> toJson() =>
-      {'name': name, 'quantity': quantityMilli, 'unit': unitCents, 'discount': discountCents, 'total': totalCents};
+      {'name': name, 'quantity': quantityMilli, 'unit': unitCents, 'discount': discountCents, 'total': totalCents, if (byWeight) 'weight': true};
 }
 
 class DisplayState {

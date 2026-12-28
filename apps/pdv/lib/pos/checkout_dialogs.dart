@@ -135,7 +135,7 @@ Future<void> showCheckoutReleaseDialog(BuildContext context, PosController contr
       message: [
         'Estes itens do orçamento ainda não foram conferidos:',
         for (final line in pending)
-          '• ${line.product.name} (falta ${formatMilli(line.uncheckedMilli)} de ${formatMilli(line.quantityMilli)})',
+          '• ${line.product.name} (${line.product.soldByWeight ? line.quantityText : 'falta ${formatMilli(line.uncheckedMilli)} de ${formatMilli(line.quantityMilli)}'})',
       ].join('\n'),
       needsSupervisor: true,
       supervisorHint: 'Quem tem "Liberar venda de orçamento sem conferência" digita o código e o PIN.',

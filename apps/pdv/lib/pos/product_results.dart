@@ -113,7 +113,7 @@ class _ProductResultsState extends State<ProductResults> {
                 [
                   if (product.activeIngredient != null) product.activeIngredient!,
                   if (product.manufacturer != null) product.manufacturer!,
-                  'Estoque ${formatMilli(product.stockMilli < 0 ? 0 : product.stockMilli)}',
+                  'Estoque ${formatQuantity(product.stockMilli < 0 ? 0 : product.stockMilli, byWeight: product.soldByWeight)}',
                   if (product.abcCurve != null) 'Curva ${product.abcCurve}',
                 ].join(' · '),
                 maxLines: 1,
@@ -127,7 +127,7 @@ class _ProductResultsState extends State<ProductResults> {
                       padding: const EdgeInsets.only(right: 8),
                       child: ProfitDot(key: Key('profit-result-${product.code}'), band: band),
                     ),
-                  Text(product.priceCents == null ? 'Sem preço' : formatCents(product.priceCents!)),
+                  Text(product.priceCents == null ? 'Sem preço' : '${formatCents(product.priceCents!)}${product.soldByWeight ? ' / kg' : ''}'),
                   IconButton(
                     key: Key('info-result-${product.code}'),
                     tooltip: 'DADOS DO PRODUTO',

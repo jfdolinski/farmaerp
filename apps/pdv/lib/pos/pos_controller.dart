@@ -35,6 +35,7 @@ import 'discount.dart';
 import 'discount_engine.dart';
 import 'margin.dart';
 import 'money.dart';
+import 'product_images.dart';
 import 'pos_auth.dart';
 import 'quantity_offer.dart';
 import 'receipt.dart';
@@ -102,13 +103,26 @@ class StuckPrint {
 
 /// Produto sem estoque esperando a autorização do gerente (PDV sem internet há bastante tempo).
 class PendingZeroStock {
-  const PendingZeroStock({required this.product, required this.quantityMilli, this.minutesOffline});
+  const PendingZeroStock({required this.product, required this.quantityMilli, this.minutesOffline, this.weighedBy});
+
+  /// Quem confirmou o peso no autoatendimento: o registro sai quando o item entra na venda.
+  final LocalUser? weighedBy;
 
   final SaleProduct product;
   final int quantityMilli;
 
   /// Minutos sem sincronizar, quando o terminal está sem internet há mais que o tempo da filial.
   final int? minutesOffline;
+}
+
+/// Produto vendido por peso, lançado e esperando o peso.
+class PendingWeight {
+  const PendingWeight({required this.product, this.suggestedMilli});
+
+  final SaleProduct product;
+
+  /// Peso que veio junto do código, para já aparecer no campo.
+  final int? suggestedMilli;
 }
 
 /// Controlado da venda esperando a receita e a liberação do farmacêutico (pedidas ao finalizar).
@@ -130,7 +144,8 @@ const competitorPricesPermission = 'products.competitor_prices';
 const viewCostPermission = 'pdv.view_cost';
 
 /// Mudança num item da venda que tem permissão própria; o nome é a ação que a central recebe.
-enum ItemChange { remove, reduce }
+/// [weigh]: confirmar o peso digitado no autoatendimento.
+enum ItemChange { remove, reduce, weigh }
 
 /// Estado do caixa: quem está operando, o turno, a venda em montagem e o pagamento.
 class PosController extends ChangeNotifier {
@@ -271,6 +286,15 @@ class PosController extends ChangeNotifier {
 
   /// Produto sem estoque esperando a autorização do gerente.
   PendingZeroStock? pendingZeroStock;
+
+  /// Produto por peso esperando o peso (a tela de venda abre a janela).
+  PendingWeight? pendingWeight;
+
+  /// Imagens dos produtos por peso guardadas no aparelho.
+  ProductImageStore? productImages;
+
+  /// Última página aberta na tela dos produtos por peso.
+  String? weightPage;
 
   /// Orçamentos da loja (com internet): a lista dos pendentes e a busca pela plaquinha ou pelo cupom.
   final Future<List<Map<String, dynamic>>> Function()? openQuotes;
@@ -741,6 +765,7 @@ class PosController extends ChangeNotifier {
     _quoteAfterControlled = null;
     marginPending = false;
     pendingZeroStock = null;
+    pendingWeight = null;
     results = const [];
     notice = null;
     info = null;
@@ -779,6 +804,11 @@ class PosController extends ChangeNotifier {
       if (quantityMilli <= 0) return _fail('FA975');
       final product = database.saleProductByCode(code);
       if (product == null) return _fail('FA970');
+      // Por peso, o número antes do código é o peso (0,35*código).
+      if (product.soldByWeight) {
+        if (cart.checkout && _inCheckout(product)) return _checkoutWeight(product, weightMilli: quantityMilli);
+        return add(product, weightMilli: quantityMilli);
+      }
       if (cart.checkout && quantityMilli % 1000 == 0) return _checkoutRead(product, quantityMilli ~/ 1000);
       add(product, quantityMilli: quantityMilli);
       return;
@@ -808,7 +838,43 @@ class PosController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void add(SaleProduct product, {int quantityMilli = 1000}) {
+  /// O item que veio da central é de produto vendido por peso?
+  bool soldByWeight(Object? productCode) => database.saleProductByCode('$productCode')?.soldByWeight ?? false;
+
+  /// Produto escolhido na tela dos produtos por peso: na conferência, vale como a leitura do código.
+  void pick(SaleProduct product) {
+    if (cart.checkout && !cart.locked && _inCheckout(product)) return _checkoutWeight(product);
+    add(product);
+  }
+
+  /// No autoatendimento quem digita o peso é o cliente: um responsável confirma. Com a balança
+  /// integrada, o peso lido por ela deixa de precisar.
+  bool get weightNeedsRelease => screen == 'self_service';
+
+  /// Peso informado na janela (e confirmado, no autoatendimento): o produto entra na venda.
+  void confirmWeight(int weightMilli, {LocalUser? releasedBy}) {
+    final pending = pendingWeight;
+    if (pending == null) return;
+    pendingWeight = null;
+    if (weightNeedsRelease && releasedBy == null) return _fail('FA757');
+    final product = pending.product;
+    add(product, weightMilli: weightMilli, weighed: true, weighedBy: releasedBy);
+    if (notice == null && pendingZeroStock == null) _recordWeighed(product, weightMilli, releasedBy);
+  }
+
+  void _recordWeighed(SaleProduct product, int weightMilli, LocalUser? weighedBy) {
+    if (weighedBy == null) return;
+    _recordChange(ItemChange.weigh, product, product.priceCents!, previousMilli: 0, quantityMilli: weightMilli, releasedBy: weighedBy);
+  }
+
+  void cancelWeight() {
+    pendingWeight = null;
+    notifyListeners();
+  }
+
+  /// [weightMilli]: peso que veio com o produto. Sem ele, o produto vendido por peso espera o peso; no
+  /// autoatendimento espera também a confirmação ([weighed]: já passou por ela).
+  void add(SaleProduct product, {int quantityMilli = 1000, int? weightMilli, bool weighed = false, LocalUser? weighedBy}) {
     // Pedido separado: os itens não mudam.
     if (cart.locked) return _fail('FA900');
     // A taxa de entrega só entra pela entrega (F5): à mão, ela entraria em dobro.
@@ -819,6 +885,17 @@ class PosController extends ChangeNotifier {
     if (cart.checkout && _inCheckout(product)) return _fail('FA714');
     // Consumo interno, brinde e imobilizado não são vendidos (antes de conferir o estoque).
     if (!product.sellable) return _fail('FA694');
+    if (product.soldByWeight) {
+      if (product.priceCents == null) return _fail('FA974');
+      if (weightMilli == null || (weightNeedsRelease && !weighed)) {
+        pendingWeight = PendingWeight(product: product, suggestedMilli: weightMilli);
+        results = const [];
+        notice = null;
+        notifyListeners();
+        return;
+      }
+      quantityMilli = weightMilli;
+    }
     _lastProductId = product.id;
     try {
       final quantity = product.barcodeFractionMilli == null
@@ -830,7 +907,7 @@ class PosController extends ChangeNotifier {
         final user = actor;
         if (!stockReleaseAlwaysAsks && user != null && user.can('sales.zero_stock_release')) {
           final same = cart.lines.where((line) =>
-              line.product.id == product.id && line.batchId == product.batchId &&
+              !product.soldByWeight && line.product.id == product.id && line.batchId == product.batchId &&
               line.zeroStockRelease?.supervisorId == user.id && line.quoteId == null &&
               line.manualDiscountCents == 0 && line.controlled == null && !line.needsStockRelease).firstOrNull;
           if (same != null) {
@@ -856,7 +933,7 @@ class PosController extends ChangeNotifier {
           notifyListeners();
           return;
         }
-        pendingZeroStock = PendingZeroStock(product: product, quantityMilli: quantityMilli, minutesOffline: _offlineMinutes);
+        pendingZeroStock = PendingZeroStock(product: product, quantityMilli: quantityMilli, minutesOffline: _offlineMinutes, weighedBy: weighedBy);
         results = const [];
         notice = null;
         notifyListeners();
@@ -901,6 +978,7 @@ class PosController extends ChangeNotifier {
       add(product, quantityMilli: reads * 1000);
       return;
     }
+    if (product.soldByWeight) return _checkoutWeight(product, packages: reads, typed: typed);
     final remaining = lines.fold(0, (sum, line) => sum + line.uncheckedMilli);
     if (remaining == 0) return _fail('FA712');
     if (quantity > remaining) return _fail('FA713');
@@ -917,6 +995,27 @@ class PosController extends ChangeNotifier {
     results = const [];
     notice = null;
     info = 'Conferido: ${product.name} (${formatMilli(checked)} de ${formatMilli(expected)}).';
+    notifyListeners();
+  }
+
+  /// Conferência do que é vendido por peso: cada leitura confirma um pacote, com o peso do orçamento.
+  /// Com o peso junto do código, confirma o pacote daquele peso.
+  void _checkoutWeight(SaleProduct product, {int packages = 1, int? weightMilli, bool typed = false}) {
+    final open = [for (final line in cart.lines) if (line.product.id == product.id && line.uncheckedMilli > 0) line];
+    if (open.isEmpty) return _fail('FA712');
+    final chosen = [for (final line in open) if (weightMilli == null || line.quantityMilli == weightMilli) line];
+    if (chosen.isEmpty) return _fail('FA446');
+    if (packages > chosen.length) return _fail('FA713');
+    final done = chosen.take(packages).toList();
+    for (final line in done) {
+      line.checkedMilli = line.quantityMilli;
+    }
+    if (typed) {
+      cart.checkoutEvents.add(_checkoutEvent('quantity', product: product, quantityMilli: done.fold(0, (sum, line) => sum! + line.quantityMilli)));
+    }
+    results = const [];
+    notice = null;
+    info = 'Conferido: ${product.name} (${done.map((line) => line.quantityText).join(' + ')}).';
     notifyListeners();
   }
 
@@ -1010,6 +1109,7 @@ class PosController extends ChangeNotifier {
         stockMilli: pending.product.stockMilli,
       );
       _checkoutAdded(pending.product, line.quantityMilli);
+      _recordWeighed(pending.product, line.quantityMilli, pending.weighedBy);
       reprice();
       pendingZeroStock = null;
       logger?.warn('Venda com estoque negativo liberada', fields: {
@@ -2380,7 +2480,7 @@ class PosController extends ChangeNotifier {
       if (!returnDestinationLabels.containsKey(destination)) throw const PosException('FA894');
       const uuid = Uuid();
       final items = <Map<String, Object?>>[];
-      final printed = <({String name, int quantityMilli, int amountCents})>[];
+      final printed = <({String name, int quantityMilli, bool byWeight, int amountCents})>[];
       var totalCents = 0;
       for (final item in ((sale['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
         final quantity = quantities[item['id']] ?? 0;
@@ -2394,7 +2494,7 @@ class PosController extends ChangeNotifier {
         final amount = quantity == sold - returned ? lineTotal - returnedCents : (lineTotal * quantity / sold).round();
         totalCents += amount;
         items.add({'id': uuid.v7(), 'sale_item_id': item['id'], 'quantity': quantity / 1000, 'amount': amount / 100});
-        printed.add((name: '${item['product_code']} ${item['product_name']}', quantityMilli: quantity, amountCents: amount));
+        printed.add((name: '${item['product_code']} ${item['product_name']}', quantityMilli: quantity, byWeight: soldByWeight(item['product_code']), amountCents: amount));
       }
       if (items.isEmpty || totalCents <= 0) throw const PosException('FA871');
       LocalUser? authorizer;
@@ -3829,6 +3929,8 @@ class PosController extends ChangeNotifier {
 
   /// Permissão de excluir ou diminuir um item nesta tela; null no orçamento, que é livre.
   String? itemPermission(ItemChange change) => switch (screen) {
+    // O peso só é confirmado no autoatendimento.
+    'cashier' when change == ItemChange.weigh => null,
     'quote' => null,
     'self_service' => 'pdv.self_service_item_${change.name}',
     _ => 'pdv.sale_item_${change.name}',
@@ -3847,25 +3949,34 @@ class PosController extends ChangeNotifier {
   Future<LocalUser?> authorizeItemChange(ItemChange change, String code, String pin) =>
       authorize(itemPermission(change)!, code, pin, allowSelf: screen == 'self_service');
 
-  /// Registro do item excluído ou diminuído, para a central (sem dados do cliente).
   void _recordItemChange(ItemChange change, CartLine line, {required int previousMilli, required int quantityMilli, LocalUser? releasedBy}) {
+    if (line.deliveryFee) return;
+    _recordChange(change, line.product, line.unitPriceCents, previousMilli: previousMilli, quantityMilli: quantityMilli, releasedBy: releasedBy);
+  }
+
+  /// Registro do item excluído ou diminuído e do peso confirmado, para a central (sem dados do cliente).
+  void _recordChange(ItemChange change, SaleProduct product, int unitPriceCents, {required int previousMilli, required int quantityMilli, LocalUser? releasedBy}) {
     final responsible = actor ?? releasedBy;
-    if (itemPermission(change) == null || line.deliveryFee || responsible == null) return;
+    if (itemPermission(change) == null || responsible == null) return;
     database.enqueue('item_change', {
       'id': const Uuid().v7(),
       'screen': screen,
       'action': change.name,
-      'product_id': line.product.id,
+      'product_id': product.id,
       'previous_quantity': previousMilli / 1000,
       'quantity': quantityMilli / 1000,
-      'amount': lineGrossCents(line.unitPriceCents, previousMilli - quantityMilli) / 100,
+      'amount': lineGrossCents(unitPriceCents, (previousMilli - quantityMilli).abs()) / 100,
       'user_id': responsible.id,
       'authorized_by': releasedBy == null || releasedBy.id == responsible.id ? null : releasedBy.id,
       'changed_at': _clock().toUtc().toIso8601String(),
     }, now: _clock());
-    logger?.info(change == ItemChange.remove ? 'Item excluído da venda' : 'Quantidade do item diminuída', fields: {
+    logger?.info(switch (change) {
+      ItemChange.remove => 'Item excluído da venda',
+      ItemChange.reduce => 'Quantidade do item diminuída',
+      ItemChange.weigh => 'Peso do item confirmado',
+    }, fields: {
       'screen': screen,
-      'product_code': line.product.code,
+      'product_code': product.code,
       'previous_quantity': previousMilli / 1000,
       'quantity': quantityMilli / 1000,
       if (releasedBy != null) 'supervisor_code': releasedBy.code,
@@ -3878,6 +3989,8 @@ class PosController extends ChangeNotifier {
     if (quantityMilli <= 0) return _fail('FA975');
     final previous = line.quantityMilli;
     if (quantityMilli < previous && releasedBy == null && itemNeedsRelease(ItemChange.reduce, line)) return _fail('FA757');
+    final heavier = line.product.soldByWeight && quantityMilli > previous && weightNeedsRelease;
+    if (heavier && releasedBy == null) return _fail('FA757');
     // Controlado com lote: a nova quantidade precisa caber no saldo do lote.
     final batch = line.controlled?.batch;
     if (batch != null) {
@@ -3887,8 +4000,13 @@ class PosController extends ChangeNotifier {
     }
     final extra = quantityMilli - line.quantityMilli;
     final short = extra > 0 && _stockShort(line.product, extra);
+    // Pacote já conferido que foi pesado de novo continua conferido.
+    if (line.product.soldByWeight && line.checkedMilli != null && line.uncheckedMilli == 0) line.checkedMilli = quantityMilli;
     line.quantityMilli = quantityMilli;
     _lastProductId = line.product.id;
+    if (heavier) {
+      _recordItemChange(ItemChange.weigh, line, previousMilli: previous, quantityMilli: quantityMilli, releasedBy: releasedBy);
+    }
     if (quantityMilli < previous) {
       _recordItemChange(ItemChange.reduce, line, previousMilli: previous, quantityMilli: quantityMilli, releasedBy: releasedBy);
     }
@@ -4554,6 +4672,7 @@ class PosController extends ChangeNotifier {
     _quoteAfterControlled = null;
     marginPending = false;
     pendingZeroStock = null;
+    pendingWeight = null;
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
     _undoPbm('Venda cancelada no caixa');
     saleCashback = null;
@@ -4587,6 +4706,7 @@ class PosController extends ChangeNotifier {
     _quoteAfterControlled = null;
     marginPending = false;
     pendingZeroStock = null;
+    pendingWeight = null;
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
     _undoPbm('Orçamento devolvido para a lista');
     saleCashback = null;
