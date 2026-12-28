@@ -40,6 +40,9 @@ test("toda tela do cadastro tem campo, e todo campo está no cadastro", () => {
   const used = new Set();
   for (const { code } of screens) {
     for (const [, place] of code.matchAll(/place="([a-z_.]+)"/g)) used.add(place);
+    // O código escolhido por condição: place={x ? "a.b" : "c.d"}.
+    for (const [, choice] of code.matchAll(/\bplace=\{([^}\n]+)\}/g))
+      for (const [, place] of choice.matchAll(/"([a-z_]+\.[a-z_]+)"/g)) used.add(place);
     for (const [, place] of code.matchAll(/reasonField\("[^"]+", "([a-z_.]+)"\)/g)) used.add(place);
   }
   for (const { code } of APPS) {

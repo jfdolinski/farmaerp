@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { promotionDefaults, promotionFinalPrice, readDecimal } from "./format.ts";
+import { draftFields, draftFinalText, draftProblem, EMPTY_DRAFT, promotionDefaults, promotionFinalPrice, readDecimal } from "./format.ts";
 
 test("padrões do novo desconto por produto: exclusiva, rede inteira, de hoje ao fim do mês (Brasília)", () => {
   assert.deepEqual(promotionDefaults(new Date("2026-12-15T22:43:00Z")), {
@@ -28,4 +28,38 @@ test("preço final: percentual sobre o preço atual ou o preço promocional", ()
   assert.equal(promotionFinalPrice(null, "price", 5), 5);
   assert.equal(promotionFinalPrice(10, "percent", 150), null);
   assert.equal(promotionFinalPrice(10, "percent", null), null);
+});
+
+const draft = (change) => ({ ...EMPTY_DRAFT, level: "product", start: "2026-12-28", end: "2026-12-31", ...change });
+
+test("cada tipo de desconto cobra só os campos dele", () => {
+  assert.equal(draftProblem(draft({ value: "10" })), null);
+  assert.match(draftProblem(draft({})), /percentual/);
+  assert.match(draftProblem(draft({ mode: "price" })), /preço promocional/);
+  assert.match(draftProblem(draft({ value: "10", end: "" })), /precisa do fim/);
+  assert.equal(draftProblem(draft({ kind: "product", value: "10", end: "" })), null);
+  assert.equal(draftProblem(draft({ kind: "buy_x_pay_y", buy: "3", pay: "2" })), null);
+  assert.match(draftProblem(draft({ kind: "buy_x_pay_y", buy: "3", pay: "3" })), /menos unidades/);
+  assert.match(draftProblem(draft({ kind: "buy_x_pay_y", buy: "2,5", pay: "1" })), /leva/);
+  assert.match(draftProblem(draft({ kind: "quantity", value: "10", from: "1" })), /unidade/);
+  for (const kind of ["payment_method", "customer_group", "agreement", "cart_total", "coupon"])
+    assert.notEqual(draftProblem(draft({ kind, value: "10" })), null);
+  assert.match(draftProblem(draft({ value: "10", end: "2026-12-01" })), /antes do início/);
+});
+
+test("o envio leva só os campos do tipo, mesmo com sobras de outro tipo digitado antes", () => {
+  const full = { value: "10", buy: "3", pay: "2", from: "2", method: "pix", coupon: "ABC", minTotal: "50" };
+  const sent = (kind) => Object.fromEntries(Object.entries(draftFields(draft({ ...full, kind }))).filter(([, v]) => v !== null));
+  assert.deepEqual(sent("buy_x_pay_y"), { buyQuantity: 3, payQuantity: 2 });
+  assert.deepEqual(sent("quantity"), { percent: 10, minQuantity: 2 });
+  assert.deepEqual(sent("cart_total"), { percent: 10, minTotal: 50 });
+  assert.deepEqual(sent("birthday"), { percent: 10 });
+});
+
+test("preço final conforme o tipo", () => {
+  const plain = (text) => text?.replaceAll("\u00a0", " ");
+  assert.equal(plain(draftFinalText(draft({ value: "10" }), 4)), "R$ 3,60");
+  assert.equal(plain(draftFinalText(draft({ kind: "buy_x_pay_y", buy: "3", pay: "2" }), 4)), "3 por R$ 8,00");
+  assert.equal(plain(draftFinalText(draft({ kind: "quantity", value: "10", from: "2" }), 4)), "R$ 3,60 a partir da 2ª");
+  assert.equal(draftFinalText(draft({ kind: "buy_x_pay_y", buy: "3", pay: "2" }), null), null);
 });
