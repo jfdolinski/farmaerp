@@ -6,7 +6,22 @@ import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { saveTemplate } from "./actions";
 import { ColorField } from "./color-field";
-import { clamp, fitElement, turnElement } from "./editor-logic";
+import {
+  alignElements,
+  clamp,
+  commit,
+  distributeElements,
+  fitElement,
+  HANDLES,
+  moveElements,
+  redo,
+  resizeElement,
+  startHistory,
+  turnElement,
+  undo,
+  type Align,
+  type Handle,
+} from "./editor-logic";
 import look from "./etiquetas.module.css";
 import {
   FIELDS,
@@ -44,8 +59,58 @@ const TYPE_NAMES: Record<ElementType, string> = {
   line: "Linha",
   rect: "Retângulo",
 };
-const round = (value: number) => Math.round(value * 2) / 2;
-const localError = (message: string, action: string): ApiError => ({ code: "FA355", message, action, retryable: false, traceId: null });
+const ALIGNS: [Align, string, string][] = [
+  ["left", "⇤", "Alinhar à esquerda"],
+  ["center", "↔", "Centralizar na largura"],
+  ["right", "⇥", "Alinhar à direita"],
+  ["top", "⤒", "Alinhar em cima"],
+  ["middle", "↕", "Centralizar na altura"],
+  ["bottom", "⤓", "Alinhar embaixo"],
+];
+/** O mesmo limite do banco. */
+const MAX_ELEMENTS = 80;
+/** Espaço da régua, em pixels. */
+const RULER = 20;
+const localError = (message: string, action: string, code = "FA355"): ApiError => ({ code, message, action, retryable: false, traceId: null });
+
+/** Elementos copiados. Fica fora da tela para colar também em outro modelo. */
+let clipboard: LabelElement[] = [];
+const setClipboard = (list: LabelElement[]) => {
+  clipboard = list;
+};
+
+/** O que se desfaz e refaz: a folha e os elementos. */
+interface Doc {
+  sheet: LabelSheet;
+  elements: LabelElement[];
+}
+
+/** Régua em milímetros: um traço por milímetro (ou a cada 5, quando não cabe) e o número a cada 10. */
+function Ruler({ length, scale, vertical }: { length: number; scale: number; vertical?: boolean }) {
+  const step = scale >= 4 ? 1 : 5;
+  const marks = Array.from({ length: Math.floor(length / step) + 1 }, (_, index) => index * step);
+  const size = length * scale + 1;
+  const numbers = scale * 10 >= 24 ? 10 : 50;
+  return (
+    <svg className={look.ruler} width={vertical ? RULER : size} height={vertical ? size : RULER} aria-hidden="true">
+      {marks.map((mark) => {
+        const tick = mark % 10 === 0 ? 9 : mark % 5 === 0 ? 6 : 3;
+        const at = mark * scale + 0.5;
+        return vertical ? (
+          <g key={mark}>
+            <line x1={RULER - tick} x2={RULER} y1={at} y2={at} />
+            {mark % numbers === 0 && mark > 0 && <text x={RULER - 10} y={at + 3} textAnchor="end">{mark}</text>}
+          </g>
+        ) : (
+          <g key={mark}>
+            <line x1={at} x2={at} y1={RULER - tick} y2={RULER} />
+            {mark % numbers === 0 && mark > 0 && <text x={at} y={9} textAnchor="middle">{mark}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 /** Reduz a imagem no navegador (lado maior até 1000 px) e mantém a transparência em PNG quando cabe em 1 MB. */
 async function prepare(file: File): Promise<Blob> {
@@ -78,11 +143,14 @@ export const emptyTemplate = (): LabelTemplate => ({
 });
 
 interface Drag {
-  index: number;
-  mode: "move" | "resize";
+  mode: "move" | Handle;
+  /** Junta o arrasto inteiro num passo só do desfazer. */
+  tag: string;
   startX: number;
   startY: number;
-  origin: LabelElement;
+  moved: boolean;
+  selected: number[];
+  origin: LabelElement[];
 }
 
 /** Editor de um modelo: a folha, a etiqueta em tamanho ampliado e as propriedades do elemento marcado. */
@@ -97,27 +165,56 @@ export function TemplateEditor({
 }) {
   const [name, setName] = useState(template.name);
   const [active, setActive] = useState(template.is_active);
-  const [sheet, setSheet] = useState<LabelSheet>(() => {
+  const [history, setHistory] = useState(() => {
     const { page_width, page_height, margin_top, margin_left, columns, rows, label_width, label_height, gap_x, gap_y } = template;
-    return { page_width, page_height, margin_top, margin_left, columns, rows, label_width, label_height, gap_x, gap_y };
+    const first: Doc = {
+      sheet: { page_width, page_height, margin_top, margin_left, columns, rows, label_width, label_height, gap_x, gap_y },
+      elements: template.elements,
+    };
+    return startHistory(first);
   });
-  const [elements, setElements] = useState<LabelElement[]>(template.elements);
-  const [selected, setSelected] = useState<number | null>(null);
+  const { sheet, elements } = history.now;
+  const [selection, setSelection] = useState<number[]>([]);
+  const [canPaste, setCanPaste] = useState(clipboard.length > 0);
+  const [magnet, setMagnet] = useState(true);
+  const [grid, setGrid] = useState(false);
+  const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const [images, setImages] = useState(initialImages);
   const [error, setError] = useState<ApiError | undefined>();
   const [pending, startTransition] = useTransition();
   const [uploading, setUploading] = useState(false);
   const drag = useRef<Drag | null>(null);
+  const drags = useRef(0);
+  /** O foco que vem do clique não muda a seleção: quem decide é o clique. */
+  const pressing = useRef(false);
   const file = useRef<HTMLInputElement>(null);
 
   // A etiqueta ampliada para caber na área de edição, sem passar de 8 vezes.
   const zoom = clamp(Math.min(640 / (sheet.label_width * PX_PER_MM), 420 / (sheet.label_height * PX_PER_MM)), 0.5, 8);
   const px = (value: number) => value * PX_PER_MM * zoom;
-  const current = selected === null ? null : (elements[selected] ?? null);
+  // Desfazer pode tirar um elemento que estava marcado.
+  const marked = selection.filter((index) => index < elements.length);
+  const selected = marked.length === 1 ? marked[0] : null;
+  const current = selected === null ? null : elements[selected];
   const problem = sheetProblem(sheet);
 
-  const change = (index: number, patch: Partial<LabelElement>) =>
-    setElements((list) => list.map((element, at) => (at === index ? { ...element, ...patch } : element)));
+  /** Toda alteração passa por aqui, para dar para desfazer. A mesma tag seguida é um passo só. */
+  const update = (next: (doc: Doc) => Doc, tag: string | null = null) => setHistory((before) => commit(before, next(before.now), tag));
+  const setElements = (next: (list: LabelElement[]) => LabelElement[], tag: string | null = null) =>
+    update((doc) => {
+      const list = next(doc.elements);
+      return list === doc.elements ? doc : { ...doc, elements: list };
+    }, tag);
+  const change = (index: number, patch: Partial<LabelElement>, tag: string | null = `${index}:${Object.keys(patch).join()}`) =>
+    setElements(
+      (list) => list.map((element, at) => (at === index ? { ...element, ...patch } : element)),
+      tag,
+    );
+  /** Marcar outra coisa encerra o passo: o que vier depois se desfaz separado. */
+  const select = (next: number[]) => {
+    setSelection(next);
+    setHistory((before) => (before.tag === null ? before : { ...before, tag: null }));
+  };
 
   const label = { width: sheet.label_width, height: sheet.label_height };
   const fit = (element: LabelElement) => fitElement(element, label);
@@ -140,14 +237,47 @@ export function TemplateEditor({
       line: { h: 0.5, stroke: 0.3 },
       rect: { w: Math.min(20, sheet.label_width - 1), h: Math.min(10, sheet.label_height - 1), stroke: 0.3 },
     };
-    setElements((list) => [...list, fit({ type, ...base, ...byType[type], ...extra })]);
-    setSelected(elements.length);
+    insert([fit({ type, ...base, ...byType[type], ...extra })]);
   }
 
-  function remove(index: number) {
-    setElements((list) => list.filter((_, at) => at !== index));
-    setSelected(null);
+  /** Inclui e deixa marcados os novos. */
+  function insert(added: LabelElement[]): boolean {
+    if (added.length === 0) return false;
+    if (elements.length + added.length > MAX_ELEMENTS) {
+      setError(localError(`A etiqueta aceita até ${MAX_ELEMENTS} elementos.`, "Tire algum elemento para incluir outro.", "FA352"));
+      return false;
+    }
+    setError(undefined);
+    setElements((list) => [...list, ...added]);
+    setSelection(added.map((_, index) => elements.length + index));
+    return true;
   }
+
+  function remove() {
+    if (marked.length === 0) return;
+    setElements((list) => list.filter((_, at) => !marked.includes(at)));
+    setSelection([]);
+  }
+
+  // Na ordem da etiqueta, para o que estava por cima continuar por cima.
+  const chosen = () => elements.filter((_, index) => marked.includes(index));
+  /** A cópia sai 2 mm para o lado e para baixo, para não esconder o original. */
+  const shifted = (list: LabelElement[]) => list.map((element) => fit({ ...element, x: element.x + 2, y: element.y + 2 }));
+
+  function copy() {
+    if (marked.length === 0) return;
+    setClipboard(chosen());
+    setCanPaste(true);
+  }
+
+  function paste() {
+    const list = shifted(clipboard);
+    if (insert(list)) setClipboard(list);
+  }
+
+  const duplicate = () => insert(shifted(chosen()));
+  const align = (how: Align) => setElements((list) => alignElements(list, marked, how, label));
+  const distribute = (axis: "x" | "y") => setElements((list) => distributeElements(list, marked, axis));
 
   /** Muda a ordem: o que vem depois fica por cima. */
   function reorder(index: number, step: number) {
@@ -158,47 +288,91 @@ export function TemplateEditor({
       [next[index], next[target]] = [next[target], next[index]];
       return next;
     });
-    setSelected(target);
+    setSelection([target]);
   }
 
   function pointerDown(event: React.PointerEvent, index: number, mode: Drag["mode"]) {
     event.stopPropagation();
+    pressing.current = true;
+    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      select(marked.includes(index) ? marked.filter((at) => at !== index) : [...marked, index]);
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { index, mode, startX: event.clientX, startY: event.clientY, origin: elements[index] };
-    setSelected(index);
+    const moving = marked.includes(index) ? marked : [index];
+    if (moving !== marked) select(moving);
+    drags.current += 1;
+    drag.current = {
+      mode, tag: `drag:${drags.current}`, startX: event.clientX, startY: event.clientY, moved: false, selected: moving, origin: elements,
+    };
   }
 
   function pointerMove(event: React.PointerEvent) {
     const state = drag.current;
     if (!state) return;
-    const dx = (event.clientX - state.startX) / (PX_PER_MM * zoom);
-    const dy = (event.clientY - state.startY) / (PX_PER_MM * zoom);
-    const { origin } = state;
-    change(
-      state.index,
-      state.mode === "move"
-        ? fit({ ...origin, x: round(origin.x + dx), y: round(origin.y + dy) })
-        : {
-            w: clamp(round(origin.w + dx), 0.5, sheet.label_width - origin.x),
-            h: clamp(round(origin.h + dy), 0.5, sheet.label_height - origin.y),
-          },
-    );
+    const dx = event.clientX - state.startX;
+    const dy = event.clientY - state.startY;
+    // Um tremor da mão no clique não tira o elemento do lugar.
+    if (!state.moved && Math.hypot(dx, dy) < 3) return;
+    state.moved = true;
+    const scale = PX_PER_MM * zoom;
+    const options = { distance: magnet && !event.altKey ? 6 / scale : 0, step: grid ? 1 : 0.5 };
+    let delta = { x: dx / scale, y: dy / scale };
+    let result;
+    if (state.mode === "move") {
+      result = moveElements(state.origin, state.selected, delta, label, options);
+    } else {
+      // No elemento inclinado, o arrasto é medido na direção dos lados dele.
+      const angle = ((state.origin[state.selected[0]].tilt ?? 0) * Math.PI) / 180;
+      delta = { x: delta.x * Math.cos(angle) + delta.y * Math.sin(angle), y: delta.y * Math.cos(angle) - delta.x * Math.sin(angle) };
+      result = resizeElement(state.origin, state.selected[0], state.mode, delta, label, options);
+    }
+    const next = result.elements;
+    setElements(() => next, state.tag);
+    setGuides(result.guides);
   }
 
-  // Teclado: setas movem meio milímetro (com Shift, 5 mm) e Delete tira o elemento marcado.
+  function pointerEnd() {
+    drag.current = null;
+    pressing.current = false;
+    setGuides({ x: [], y: [] });
+  }
+
+  // Teclado. Dentro de um campo as teclas são dele, menos desfazer e refazer nos painéis do elemento e da folha:
+  // o valor deles vem do histórico, e o desfazer do navegador não funciona ali.
   useEffect(() => {
     function key(event: KeyboardEvent) {
+      pressing.current = false;
       const target = event.target as HTMLElement | null;
-      if (selected === null || !elements[selected] || (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName))) return;
+      const elsewhere = target instanceof HTMLInputElement && target.type !== "checkbox" && !target.closest("fieldset");
+      const command = event.ctrlKey || event.metaKey;
+      const letter = event.key.toLowerCase();
+      if (elsewhere || event.altKey || pending) return;
+      const run = (action: () => void) => {
+        event.preventDefault();
+        action();
+      };
+      if (command && letter === "z") return run(() => setHistory(event.shiftKey ? redo : undo));
+      if (command && letter === "y") return run(() => setHistory(redo));
+      if (target && /^(INPUT|SELECT)$/.test(target.tagName)) return;
+      if (command) {
+        if (letter === "a") return run(() => select(elements.map((_, index) => index)));
+        if (letter === "v" && clipboard.length > 0) return run(paste);
+        if (marked.length === 0) return;
+        // Texto marcado na página: copiar é dele.
+        if (letter === "c" && !window.getSelection()?.toString()) return run(copy);
+        if (letter === "d") return run(duplicate);
+        return;
+      }
+      if (marked.length === 0) return;
       const step = event.shiftKey ? 5 : 0.5;
       const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-      const element = elements[selected];
-      if (event.key === "Delete") {
-        event.preventDefault();
-        remove(selected);
-      } else if (moves[event.key]) {
-        event.preventDefault();
-        change(selected, fit({ ...element, x: element.x + moves[event.key][0], y: element.y + moves[event.key][1] }));
+      if (event.key === "Delete") run(remove);
+      else if (event.key === "Escape") run(() => select([]));
+      else if (moves[event.key]) {
+        const [x, y] = moves[event.key];
+        // Passo miúdo só para não arredondar a posição de quem já estava fora da grade.
+        run(() => setElements((list) => moveElements(list, marked, { x, y }, label, { distance: 0, step: 0.01 }).elements, `keys:${marked.join()}`));
       }
     }
     window.addEventListener("keydown", key);
@@ -247,7 +421,10 @@ export function TemplateEditor({
   function setSheetField(field: keyof LabelSheet, value: string) {
     const number = Number(value.replace(",", "."));
     if (!Number.isFinite(number) || number < 0) return;
-    setSheet((before) => ({ ...before, [field]: field === "columns" || field === "rows" ? Math.max(1, Math.round(number)) : number }));
+    update(
+      (doc) => ({ ...doc, sheet: { ...doc.sheet, [field]: field === "columns" || field === "rows" ? Math.max(1, Math.round(number)) : number } }),
+      `sheet:${field}`,
+    );
   }
 
   const number = (value: number | undefined, fallback: number) => String(value ?? fallback);
@@ -293,44 +470,92 @@ export function TemplateEditor({
               onChange={(event) => void upload(event.target.files?.[0])}
             />
           </div>
-          <div className={look.canvasWrap} onPointerDown={() => setSelected(null)}>
-            <div
-              className={look.canvas}
-              style={{ width: px(sheet.label_width), height: px(sheet.label_height) }}
-              onPointerMove={pointerMove}
-              onPointerUp={() => (drag.current = null)}
-              onPointerCancel={() => (drag.current = null)}
-              aria-label="Etiqueta em edição"
-            >
-              <div className={look.scaled} style={{ transform: `scale(${zoom})` }}>
-                <LabelView width={sheet.label_width} height={sheet.label_height} elements={elements} data={SAMPLE_DATA} />
-              </div>
-              {elements.map((element, index) => (
-                <div
-                  key={index}
-                  className={`${look.box} ${index === selected ? look.selected : ""}`}
-                  style={{ left: px(element.x), top: px(element.y), width: px(element.w), height: px(element.h), transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined }}
-                  onPointerDown={(event) => pointerDown(event, index, "move")}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${TYPE_NAMES[element.type]} ${index + 1}`}
-                  onFocus={() => setSelected(index)}
-                >
-                  {index === selected && <span className={look.handle} onPointerDown={(event) => pointerDown(event, index, "resize")} />}
+          <div className={look.toolbar} role="toolbar" aria-label="Edição">
+            <button type="button" className="secondary" title="Ctrl+Z" disabled={history.past.length === 0} onClick={() => setHistory(undo)}>↶ Desfazer</button>
+            <button type="button" className="secondary" title="Ctrl+Y" disabled={history.future.length === 0} onClick={() => setHistory(redo)}>↷ Refazer</button>
+            <button type="button" className="secondary" title="Ctrl+C" disabled={marked.length === 0} onClick={copy}>Copiar</button>
+            <button type="button" className="secondary" title="Ctrl+V" disabled={!canPaste} onClick={paste}>Colar</button>
+            <button type="button" className="secondary" title="Ctrl+D" disabled={marked.length === 0} onClick={duplicate}>Duplicar</button>
+            <label className={styles.check} title="Ao arrastar, o elemento gruda nas bordas e no meio da etiqueta e dos outros elementos. Com Alt apertado, não gruda.">
+              <input type="checkbox" checked={magnet} onChange={(event) => setMagnet(event.target.checked)} /> Ímã
+            </label>
+            <label className={styles.check} title="Quadros de 5 mm; ao arrastar, anda de 1 em 1 mm">
+              <input type="checkbox" checked={grid} onChange={(event) => setGrid(event.target.checked)} /> Grade
+            </label>
+          </div>
+          <div className={look.canvasWrap} onPointerDown={() => select([])}>
+            <div className={look.rulers} style={{ gridTemplateColumns: `${RULER}px ${px(sheet.label_width)}px` }}>
+              <span />
+              <Ruler length={sheet.label_width} scale={PX_PER_MM * zoom} />
+              <Ruler length={sheet.label_height} scale={PX_PER_MM * zoom} vertical />
+              <div
+                className={look.canvas}
+                style={{ width: px(sheet.label_width), height: px(sheet.label_height) }}
+                onPointerMove={pointerMove}
+                onPointerUp={pointerEnd}
+                onPointerCancel={pointerEnd}
+                aria-label="Etiqueta em edição"
+              >
+                <div className={look.scaled} style={{ transform: `scale(${zoom})` }}>
+                  <LabelView width={sheet.label_width} height={sheet.label_height} elements={elements} data={SAMPLE_DATA} />
                 </div>
-              ))}
+                {grid && <div className={look.grid} style={{ backgroundSize: `${px(5)}px ${px(5)}px` }} />}
+                {elements.map((element, index) => (
+                  <div
+                    key={index}
+                    className={`${look.box} ${marked.includes(index) ? look.selected : ""}`}
+                    style={{ left: px(element.x), top: px(element.y), width: px(element.w), height: px(element.h), transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined }}
+                    onPointerDown={(event) => pointerDown(event, index, "move")}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${TYPE_NAMES[element.type]} ${index + 1}`}
+                    aria-pressed={marked.includes(index)}
+                    onFocus={() => {
+                      if (!pressing.current) select([index]);
+                    }}
+                  >
+                    {index === selected &&
+                      HANDLES.filter((handle) => handle.length === 2 || px(handle === "n" || handle === "s" ? element.w : element.h) >= 36).map((handle) => (
+                        <span key={handle} className={`${look.handle} ${look[handle]}`} onPointerDown={(event) => pointerDown(event, index, handle)} />
+                      ))}
+                  </div>
+                ))}
+                {guides.x.map((at) => <div key={`x${at}`} className={look.guideX} style={{ left: px(at) }} />)}
+                {guides.y.map((at) => <div key={`y${at}`} className={look.guideY} style={{ top: px(at) }} />)}
+              </div>
             </div>
           </div>
           <p className={styles.hint}>
             A etiqueta aparece ampliada {zoom.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} vezes, com dados de exemplo. Arraste para mover e
-            puxe o canto para mudar o tamanho; as setas do teclado movem meio milímetro e Delete tira o elemento.
+            puxe um canto ou lado para mudar o tamanho. Com Shift apertado, o clique marca vários. As setas do teclado movem meio milímetro (com
+            Shift, 5 mm) e Delete tira da etiqueta.
           </p>
         </div>
 
         <div className={styles.stack}>
           <fieldset className={styles.fieldset}>
-            <legend>{current && selected !== null ? `${TYPE_NAMES[current.type]} ${selected + 1}` : "Elemento"}</legend>
-            {!current || selected === null ? (
+            <legend>
+              {current && selected !== null ? `${TYPE_NAMES[current.type]} ${selected + 1}` : marked.length > 1 ? `${marked.length} elementos marcados` : "Elemento"}
+            </legend>
+            {marked.length > 0 && (
+              <div className={look.toolbar} role="toolbar" aria-label="Alinhar">
+                {ALIGNS.map(([how, icon, name]) => (
+                  <button key={how} type="button" className={`secondary ${look.icon}`} title={`${name} ${marked.length === 1 ? "da etiqueta" : "dos marcados"}`} aria-label={name} onClick={() => align(how)}>
+                    {icon}
+                  </button>
+                ))}
+                {marked.length > 1 && (
+                  <>
+                    <button type="button" className="secondary" disabled={marked.length < 3} title="Mesmo espaço entre eles, na largura (três ou mais)" onClick={() => distribute("x")}>Distribuir na largura</button>
+                    <button type="button" className="secondary" disabled={marked.length < 3} title="Mesmo espaço entre eles, na altura (três ou mais)" onClick={() => distribute("y")}>Distribuir na altura</button>
+                    <button type="button" className="secondary" onClick={remove}>Tirar da etiqueta</button>
+                  </>
+                )}
+              </div>
+            )}
+            {marked.length > 1 ? (
+              <p className={styles.hint}>Arraste um deles para mover todos juntos. Para mudar letra e cor, marque um só.</p>
+            ) : !current || selected === null ? (
               <p className={styles.hint}>Clique em um elemento da etiqueta para alterar, ou inclua um pelos botões acima.</p>
             ) : (
               <div className={look.fields}>
@@ -461,7 +686,7 @@ export function TemplateEditor({
                   <label key={key}>
                     {{ x: "Esquerda (mm)", y: "Topo (mm)", w: "Largura (mm)", h: "Altura (mm)" }[key]}
                     <input type="number" min={0} step={0.5} value={current[key]}
-                      onChange={(event) => change(selected, fit({ ...current, [key]: Number(event.target.value) || 0 }))} />
+                      onChange={(event) => change(selected, fit({ ...current, [key]: Number(event.target.value) || 0 }), `${selected}:${key}`)} />
                   </label>
                 ))}
                 <label>
@@ -470,10 +695,10 @@ export function TemplateEditor({
                     onChange={(event) => change(selected, { tilt: clamp(Number(event.target.value) || 0, -45, 45) || undefined })} />
                 </label>
                 <div className={look.checks}>
-                  <button type="button" className="secondary" onClick={() => change(selected, turnElement(current, label))}>Girar 90°</button>
+                  <button type="button" className="secondary" onClick={() => change(selected, turnElement(current, label), null)}>Girar 90°</button>
                   <button type="button" className="secondary" onClick={() => reorder(selected, 1)} disabled={selected === elements.length - 1}>Trazer para a frente</button>
                   <button type="button" className="secondary" onClick={() => reorder(selected, -1)} disabled={selected === 0}>Enviar para trás</button>
-                  <button type="button" className="secondary" onClick={() => remove(selected)}>Tirar da etiqueta</button>
+                  <button type="button" className="secondary" onClick={remove}>Tirar da etiqueta</button>
                 </div>
               </div>
             )}
@@ -488,7 +713,7 @@ export function TemplateEditor({
                   value=""
                   onChange={(event) => {
                     const preset = PRESETS[Number(event.target.value)];
-                    if (preset) setSheet(preset.sheet);
+                    if (preset) update((doc) => ({ ...doc, sheet: preset.sheet }));
                   }}
                 >
                   <option value="">Escolha para preencher as medidas…</option>

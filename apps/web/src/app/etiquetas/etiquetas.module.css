@@ -44,14 +44,92 @@
 }
 .handle {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
   width: 12px;
   height: 12px;
   background: #b4532a;
   border: 2px solid #fff;
   border-radius: 2px;
+}
+.nw,
+.n,
+.ne {
+  top: -7px;
+}
+.sw,
+.s,
+.se {
+  bottom: -7px;
+}
+.nw,
+.w,
+.sw {
+  left: -7px;
+}
+.ne,
+.e,
+.se {
+  right: -7px;
+}
+.n,
+.s {
+  left: calc(50% - 6px);
+  cursor: ns-resize;
+}
+.e,
+.w {
+  top: calc(50% - 6px);
+  cursor: ew-resize;
+}
+.nw,
+.se {
   cursor: nwse-resize;
+}
+.ne,
+.sw {
+  cursor: nesw-resize;
+}
+.rulers {
+  display: grid;
+  width: max-content;
+  margin: 0 auto;
+}
+.ruler {
+  display: block;
+  overflow: visible;
+  font-size: 9px;
+  stroke: #6b6259;
+  stroke-width: 1;
+}
+.ruler text {
+  fill: #4a433c;
+  stroke: none;
+}
+.grid,
+.guideX,
+.guideY {
+  position: absolute;
+  pointer-events: none;
+}
+.grid {
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgb(21 101 192 / 25%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(21 101 192 / 25%) 1px, transparent 1px);
+}
+.guideX {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid #1565c0;
+}
+.guideY {
+  left: 0;
+  right: 0;
+  border-top: 1px solid #1565c0;
+}
+.icon {
+  min-width: 2.4rem;
+  padding-inline: 0.5rem;
+  font-size: 1.1rem;
 }
 .toolbar {
   display: flex;
