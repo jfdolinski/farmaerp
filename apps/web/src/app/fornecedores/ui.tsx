@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MouseEvent, useActionState, useState } from "react";
+import { MouseEvent, useActionState, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../error-notice";
 import { AddressFields } from "../address-fields";
 import { keepValues } from "../shell/keep-values";
@@ -16,6 +16,7 @@ import {
   SupplierFormState,
 } from "./actions";
 import { documentLabel, documentText, fractionText } from "./format";
+import type { PersonType } from "./problem";
 import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 export interface SupplierValues {
@@ -89,20 +90,55 @@ function Field({
   );
 }
 
-function SupplierFields({ values, disabled }: { values: SupplierValues; disabled?: boolean }) {
+/**
+ * Destaca o campo recusado, põe o cursor nele e mostra o aviso ao lado: a mensagem completa fica no
+ * fim do formulário, que pode estar fora da vista. Mexer em qualquer campo tira o aviso.
+ */
+function useRefusedField(state: SupplierFormState) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const form = ref.current;
+    const input = state.field ? form?.elements.namedItem(state.field) : null;
+    if (!form || !(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) return;
+    const clear = () => {
+      input.removeAttribute("aria-invalid");
+      input.setCustomValidity("");
+    };
+    input.setAttribute("aria-invalid", "true");
+    input.setCustomValidity(state.error ? `${state.error.message} ${state.error.action}` : "");
+    input.reportValidity();
+    form.addEventListener("input", clear, { once: true });
+    return () => {
+      clear();
+      form.removeEventListener("input", clear);
+    };
+  }, [state]);
+  return ref;
+}
+
+/** Pessoa física não tem razão social nem, em geral, inscrição estadual (só aparece se já estiver gravada). */
+function SupplierFields({ values, personType, disabled }: { values: SupplierValues; personType: PersonType; disabled?: boolean }) {
+  const individual = personType === "individual";
+  const registration = !individual || Boolean(values.state_registration);
   return (
     <>
       <div className={styles.inline}>
-        <Field label="Razão social ou nome" name="legalName" initial={values.legal_name} required maxLength={150} size={30} disabled={disabled} />
-        <Field label="Nome fantasia" name="tradeName" initial={values.trade_name} maxLength={150} size={30} disabled={disabled} />
-        <Field label="Inscrição estadual" name="stateRegistration" initial={values.state_registration} maxLength={20} placeholder="Número ou ISENTO" disabled={disabled} />
+        <Field label={individual ? "Nome completo" : "Razão social"} name="legalName" initial={values.legal_name} required maxLength={150} size={30} disabled={disabled} />
+        <Field label={individual ? "Como é conhecido (opcional)" : "Nome fantasia"} name="tradeName" initial={values.trade_name} maxLength={150} size={30} disabled={disabled} />
+        {registration && (
+          <Field label="Inscrição estadual" name="stateRegistration" initial={values.state_registration} maxLength={20} placeholder="Número ou ISENTO" disabled={disabled} />
+        )}
       </div>
       <div className={styles.inline}>
         <Field label="Telefone" name="phone" initial={values.phone} maxLength={20} disabled={disabled} />
         <Field label="E-mail" name="email" type="email" initial={values.email} maxLength={200} size={30} disabled={disabled} />
       </div>
       <AddressFields values={values} disabled={disabled} />
-      <p className={styles.hint}>A inscrição estadual é conferida pelo estado: informe os dois juntos.</p>
+      {registration && (
+        <p className={styles.hint}>
+          Na inscrição estadual vai o número, não a sigla do estado. Sem inscrição, deixe vazio ou escreva ISENTO.
+        </p>
+      )}
       {values.correction_by_email !== undefined && (
         <label className={styles.check}>
           <input type="checkbox" name="correctionByEmail" defaultChecked={values.correction_by_email} disabled={disabled} />
@@ -117,41 +153,88 @@ function SupplierFields({ values, disabled }: { values: SupplierValues; disabled
 export function CreateSupplierForm() {
   const [lookup, lookupAction, looking] = useActionState<LookupState, FormData>(lookupCnpj, {});
   const [state, action, pending] = useActionState<SupplierFormState, FormData>(createSupplier, {});
-  const data = lookup.data;
+  const [personType, setPersonType] = useState<PersonType | null>(null);
+  const form = useRefusedField(state);
+  const individual = personType === "individual";
+  // O que veio da consulta é da empresa: não passa para o cadastro da pessoa física.
+  const found = personType === "company" && !lookup.individual ? lookup : {};
+  const data = found.data;
+
+  const choice = (
+    <fieldset className={styles.fieldset}>
+      <legend>Tipo do fornecedor</legend>
+      <div className={styles.inline}>
+        <label className={styles.check}>
+          <input type="radio" name="supplierKind" checked={personType === "company"} onChange={() => setPersonType("company")} />
+          Pessoa jurídica (CNPJ)
+        </label>
+        <label className={styles.check}>
+          <input type="radio" name="supplierKind" checked={individual} onChange={() => setPersonType("individual")} />
+          Pessoa física (CPF)
+        </label>
+      </div>
+    </fieldset>
+  );
+  if (!personType) {
+    return (
+      <div className={styles.stack}>
+        {choice}
+        <p className={styles.hint}>Escolha o tipo para aparecerem os dados do cadastro.</p>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.stack}>
-      <form action={lookupAction} onSubmit={keepValues(lookupAction)} className={styles.device}>
-        <div className={styles.inline}>
-          <label>
-            CNPJ para consultar
-            <input name="document" required maxLength={20} defaultValue={lookup.document ?? ""} />
-          </label>
-          <button type="submit" disabled={looking}>
-            {looking ? "Consultando..." : "Consultar CNPJ"}
-          </button>
-        </div>
-        <p className={styles.hint}>
-          Preenche os dados pelos serviços públicos da Receita. Confira antes de salvar. Fornecedor com CPF não tem consulta: preencha os dados
-          abaixo.
-        </p>
-        {lookup.individual && (
-          <p className={styles.hint} role="status">
-            A consulta é só para CNPJ. O CPF já está no cadastro abaixo: complete os dados.
-          </p>
-        )}
-        <ErrorNotice error={lookup.error} />
-      </form>
+      {choice}
+      {!individual && (
+        <form action={lookupAction} onSubmit={keepValues(lookupAction)} className={styles.device}>
+          <div className={styles.inline}>
+            <label>
+              CNPJ para consultar
+              <input name="document" required maxLength={20} defaultValue={lookup.document ?? ""} />
+            </label>
+            <button type="submit" disabled={looking}>
+              {looking ? "Consultando..." : "Consultar CNPJ"}
+            </button>
+          </div>
+          <p className={styles.hint}>Preenche os dados pelos serviços públicos da Receita. Confira antes de salvar.</p>
+          {lookup.individual && (
+            <p className={styles.warning} role="alert">
+              Este número é um CPF. Para cadastrar com ele, escolha Pessoa física acima.
+            </p>
+          )}
+          <ErrorNotice error={lookup.error} />
+        </form>
+      )}
       {data && !data.active && (
         <p className={styles.warning} role="alert">
           Atenção: este CNPJ está com a situação {data.statusText ?? "irregular"} na Receita.
         </p>
       )}
-      <form key={lookup.document ?? "vazio"} action={action} onSubmit={keepValues(action)} className={styles.stack}>
+      <form
+        ref={form}
+        key={`${found.document ?? ""}-${data?.legalName ?? ""}`}
+        action={action}
+        onSubmit={keepValues(action)}
+        className={styles.stack}
+      >
+        <input type="hidden" name="personType" value={personType} />
         <div className={styles.inline}>
-          <Field label="CPF ou CNPJ" name="cnpj" initial={lookup.document} required maxLength={20} />
+          {/* Trocar o tipo esvazia só o documento: o resto do que foi digitado continua. */}
+          <Field
+            key={personType}
+            label={individual ? "CPF" : "CNPJ"}
+            name="cnpj"
+            initial={found.document}
+            required
+            maxLength={20}
+            inputMode={individual ? "numeric" : undefined}
+            placeholder={individual ? "000.000.000-00" : "00.000.000/0000-00"}
+          />
         </div>
         <SupplierFields
+          personType={personType}
           values={{
             legal_name: data?.legalName,
             trade_name: data?.tradeName,
@@ -167,8 +250,9 @@ export function CreateSupplierForm() {
           }}
         />
         <p className={styles.hint}>
-          O CPF ou CNPJ não muda depois do cadastro, porque as notas e os títulos do fornecedor ficam ligados a ele. A entrada de nota só
-          aceita fornecedor com CNPJ.
+          {individual
+            ? "O CPF não muda depois do cadastro, porque os títulos do fornecedor ficam ligados a ele. Serve para despesas e títulos: a entrada de nota só aceita fornecedor com CNPJ."
+            : "O CNPJ não muda depois do cadastro, porque as notas e os títulos do fornecedor ficam ligados a ele."}
         </p>
         <div>
           <button type="submit" disabled={pending}>
@@ -183,11 +267,12 @@ export function CreateSupplierForm() {
 
 export function SupplierForm({ supplier, canManage }: { supplier: SupplierRow; canManage: boolean }) {
   const [state, action, pending] = useActionState<SupplierFormState, FormData>(changeSupplier, {});
+  const form = useRefusedField(state);
   return (
-    <form action={action} onSubmit={keepValues(action)} className={styles.stack}>
+    <form ref={form} action={action} onSubmit={keepValues(action)} className={styles.stack}>
       <input type="hidden" name="id" value={supplier.id} />
       <p className={styles.hint}>{documentLabel(supplier.cnpj)} {documentText(supplier.cnpj)}</p>
-      <SupplierFields values={supplier} disabled={!canManage} />
+      <SupplierFields values={supplier} personType={supplier.cnpj.length === 11 ? "individual" : "company"} disabled={!canManage} />
       {canManage && (
         <div className={styles.inline}>
           <button type="submit" name="intent" value="save" disabled={pending}>

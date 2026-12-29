@@ -351,6 +351,11 @@ button.danger[type="submit"]:hover:not(:disabled) {
   padding-left: 1.25rem;
 }
 
+/* Campo recusado ao salvar: a mensagem diz o nome dele, e a borda grossa mostra onde está. */
+.inline [aria-invalid="true"] {
+  border: 2px solid var(--danger);
+}
+
 /* Grupo de campos com moldura, como o da liberação de supervisor. */
 .fieldset {
   margin: 0;
