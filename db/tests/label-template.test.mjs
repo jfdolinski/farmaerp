@@ -83,6 +83,40 @@ describe('modelos de etiqueta', () => {
     });
   });
 
+  it('aparência: guarda cor, fundo, giro, ajuste e riscado, e só o que foi pedido', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const box = { x: 1, y: 1, w: 20, h: 8 };
+      const id = await save(client, null, sheet({
+        elements: [
+          { type: 'text', text: 'OFERTA', ...box, color: '#ffffff', background: '#000000', radius: 1.5, valign: 'middle', shrink: true, maxLines: 2, turn: 90 },
+          { type: 'field', field: 'product.price', ...box, strike: true, smallPrefix: true, tilt: -12.34 },
+          { type: 'rect', ...box, stroke: 0, background: '#ffcc00', color: '#cc0000' },
+          { type: 'line', x: 1, y: 1, w: 20, h: 0.5, color: '#cc0000', background: '#000000', radius: 1 },
+          { type: 'barcode', ...box, turn: 270, color: '#cc0000' },
+          // Valores padrão não ocupam lugar.
+          { type: 'text', text: 'A', ...box, valign: 'top', shrink: false, strike: false, turn: 0, tilt: 0, radius: 0 },
+        ],
+      }));
+      const { elements } = find(await list(client), id);
+      const letter = { fontSize: 10, font: 'sans', align: 'left', bold: false, italic: false };
+      expect(elements).toEqual([
+        { type: 'text', text: 'OFERTA', ...box, ...letter, color: '#ffffff', background: '#000000', radius: 1.5, valign: 'middle', shrink: true, maxLines: 2, turn: 90 },
+        { type: 'field', field: 'product.price', ...box, ...letter, prefix: '', suffix: '', smallCents: false, strike: true, smallPrefix: true, tilt: -12.3 },
+        { type: 'rect', ...box, stroke: 0, background: '#ffcc00', color: '#cc0000' },
+        { type: 'line', x: 1, y: 1, w: 20, h: 0.5, stroke: 0.3, color: '#cc0000' },
+        { type: 'barcode', ...box, turn: 270 },
+        { type: 'text', text: 'A', ...box, ...letter },
+      ]);
+      for (const wrong of [
+        { color: 'red' }, { color: '#FFF' }, { background: 'url(x)' }, { radius: -1 }, { valign: 'center' }, { shrink: 'sim' }, { strike: 1 },
+        { maxLines: 0 }, { maxLines: 11 }, { maxLines: 1.5 }, { turn: 45 }, { tilt: 46 }, { tilt: '10' }, { color: null },
+      ]) {
+        await expectCode(client, () => save(client, null, sheet({ elements: [{ type: 'text', text: 'A', ...box, ...wrong }] })), 'FA352');
+      }
+      await expectCode(client, () => save(client, null, sheet({ elements: [{ type: 'line', ...box, stroke: 0 }] })), 'FA352');
+    });
+  });
+
   it('recusa nome repetido, medidas erradas, etiquetas que não cabem e elemento inválido ou fora da etiqueta', async () => {
     await asUser(a.admin.id, async (client) => {
       const name = `Único ${tag()}`;

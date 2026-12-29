@@ -1,4 +1,16 @@
-import { barcode, barcodeBars, elementText, FIELDS, splitMoney, type LabelData, type LabelElement } from "./label";
+"use client";
+
+import { useSyncExternalStore } from "react";
+import {
+  BACKGROUND_PADDING,
+  barcode,
+  barcodeBars,
+  fitFontSize,
+  LINE_HEIGHT,
+  textParts,
+  type LabelData,
+  type LabelElement,
+} from "./label";
 
 const FONTS: Record<string, string> = {
   sans: "Arial, Helvetica, sans-serif",
@@ -7,6 +19,100 @@ const FONTS: Record<string, string> = {
   condensed: "'Arial Narrow', 'Roboto Condensed', Arial, sans-serif",
 };
 const mm = (value: number) => `${value}mm`;
+
+const widths = new Map<string, number>();
+let context: CanvasRenderingContext2D | null = null;
+
+/** Largura do texto com letra de tamanho 1. Guarda o resultado: as mesmas palavras se repetem na folha. */
+function measure(font: string, text: string): number {
+  const key = `${font}|${text}`;
+  let width = widths.get(key);
+  if (width === undefined) {
+    context ??= document.createElement("canvas").getContext("2d");
+    if (!context) return text.length * 0.6;
+    context.font = font;
+    width = context.measureText(text).width / 100;
+    if (widths.size > 20000) widths.clear();
+    widths.set(key, width);
+  }
+  return width;
+}
+
+const noChange = () => () => undefined;
+/** Falso só no desenho feito no servidor, que não tem como medir a letra. */
+const useBrowser = () => useSyncExternalStore(noChange, () => true, () => false);
+
+/** Quanto subir o pedaço menor (em relação à letra dele) para o alto dele ficar na altura do alto dos números. */
+const DIGIT_HEIGHT = 0.716;
+const raise = (scale: number) => (DIGIT_HEIGHT * (1 - scale)) / scale;
+
+const VERTICAL = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
+
+function Words({ element, data }: { element: LabelElement; data: LabelData }) {
+  const browser = useBrowser();
+  const parts = textParts(element, data);
+  if (parts.length === 0) return null;
+  const family = FONTS[element.font ?? "sans"];
+  const padding = element.background ? BACKGROUND_PADDING : 0;
+  const singleLine = Boolean(element.smallPrefix);
+  let fontSize = element.fontSize ?? 10;
+  if (element.shrink && browser) {
+    const font = `${element.italic ? "italic" : "normal"} ${element.bold ? 700 : 400} 100px ${family}`;
+    fontSize = fitFontSize(
+      parts,
+      { width: Math.max(element.w - 2 * padding, 0.1), height: element.h, maxLines: element.maxLines, singleLine },
+      fontSize,
+      (text) => measure(font, text),
+    );
+  }
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        boxSizing: "border-box",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: VERTICAL[element.valign ?? "top"],
+        padding: `0 ${mm(padding)}`,
+        background: element.background,
+        borderRadius: element.radius ? mm(element.radius) : undefined,
+      }}
+    >
+      {/* O limite de linhas fica numa caixa de dentro: direto no filho da caixa flexível ele não funciona. */}
+      <div style={{ minHeight: 0, flexShrink: 0 }}>
+        <div
+          style={{
+            fontFamily: family,
+            fontSize: `${fontSize}pt`,
+            fontWeight: element.bold ? 700 : 400,
+            fontStyle: element.italic ? "italic" : "normal",
+            textAlign: element.align ?? "left",
+            textDecoration: element.strike ? "line-through" : undefined,
+            lineHeight: LINE_HEIGHT,
+            overflowWrap: "anywhere",
+            whiteSpace: singleLine ? "nowrap" : undefined,
+            color: element.color ?? "#000",
+            ...(element.maxLines
+              ? { display: "-webkit-box", WebkitBoxOrient: "vertical" as const, WebkitLineClamp: element.maxLines, overflow: "hidden" }
+              : null),
+          }}
+        >
+          {parts.map((part, index) =>
+            !part.raised ? (
+              part.text
+            ) : (
+              <span key={index} style={{ fontSize: `${part.scale * 100}%`, verticalAlign: `${raise(part.scale)}em`, whiteSpace: "pre" }}>
+                {part.text}
+              </span>
+            ),
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Bars({ element, data }: { element: LabelElement; data: LabelData }) {
   const code = barcode(data["product.barcode"]);
@@ -45,7 +151,19 @@ function Content({ element, data }: { element: LabelElement; data: LabelData }) 
     ) : null;
   }
   if (element.type === "rect") {
-    return <div style={{ width: "100%", height: "100%", boxSizing: "border-box", border: `${mm(element.stroke ?? 0.3)} solid #000` }} />;
+    const stroke = element.stroke ?? 0.3;
+    return (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          boxSizing: "border-box",
+          border: stroke > 0 ? `${mm(stroke)} solid ${element.color ?? "#000"}` : undefined,
+          background: element.background,
+          borderRadius: element.radius ? mm(element.radius) : undefined,
+        }}
+      />
+    );
   }
   if (element.type === "line") {
     const horizontal = element.w >= element.h;
@@ -54,39 +172,34 @@ function Content({ element, data }: { element: LabelElement; data: LabelData }) 
         style={{
           width: horizontal ? "100%" : mm(element.stroke ?? 0.3),
           height: horizontal ? mm(element.stroke ?? 0.3) : "100%",
-          background: "#000",
+          background: element.color ?? "#000",
         }}
       />
     );
   }
-  const text = elementText(element, data);
-  const money = element.type === "field" && element.smallCents && FIELDS[element.field ?? ""]?.kind === "money";
-  const style = {
-    width: "100%",
-    height: "100%",
-    overflow: "hidden",
-    fontFamily: FONTS[element.font ?? "sans"],
-    fontSize: `${element.fontSize ?? 10}pt`,
-    fontWeight: element.bold ? 700 : 400,
-    fontStyle: element.italic ? "italic" : "normal",
-    textAlign: element.align ?? "left",
-    lineHeight: 1.1,
-    overflowWrap: "anywhere",
-    color: "#000",
-  } as const;
-  if (money && text !== "") {
-    const value = text.slice((element.prefix ?? "").length, text.length - (element.suffix ?? "").length);
-    const [whole, cents] = splitMoney(value);
-    return (
-      <div style={style}>
-        {element.prefix}
-        {whole}
-        <span style={{ fontSize: "55%", verticalAlign: "top" }}>{cents}</span>
-        {element.suffix}
-      </div>
-    );
-  }
-  return <div style={style}>{text}</div>;
+  return <Words element={element} data={data} />;
+}
+
+/** O conteúdo já girado: a área do elemento é a ocupada depois do giro, então de lado troca largura por altura. */
+function Turned({ element, data }: { element: LabelElement; data: LabelData }) {
+  if (!element.turn) return <Content element={element} data={data} />;
+  const sideways = element.turn !== 180;
+  const w = sideways ? element.h : element.w;
+  const h = sideways ? element.w : element.h;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: mm((element.w - w) / 2),
+        top: mm((element.h - h) / 2),
+        width: mm(w),
+        height: mm(h),
+        transform: `rotate(${element.turn}deg)`,
+      }}
+    >
+      <Content element={{ ...element, w, h }} data={data} />
+    </div>
+  );
 }
 
 /** Uma etiqueta no tamanho real (em milímetros), preenchida com os valores de um produto. */
@@ -102,13 +215,33 @@ export function LabelView({
   data: LabelData;
 }) {
   return (
-    <div style={{ position: "relative", width: mm(width), height: mm(height), overflow: "hidden", background: "#fff" }}>
+    <div
+      style={{
+        position: "relative",
+        width: mm(width),
+        height: mm(height),
+        overflow: "hidden",
+        background: "#fff",
+        // O papel é branco também para quem usa o tema escuro.
+        color: "#000",
+        // Sem isto o navegador imprime sem os fundos, e a letra branca some no papel.
+        printColorAdjust: "exact",
+        WebkitPrintColorAdjust: "exact",
+      }}
+    >
       {elements.map((element, index) => (
         <div
           key={index}
-          style={{ position: "absolute", left: mm(element.x), top: mm(element.y), width: mm(element.w), height: mm(element.h) }}
+          style={{
+            position: "absolute",
+            left: mm(element.x),
+            top: mm(element.y),
+            width: mm(element.w),
+            height: mm(element.h),
+            transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined,
+          }}
         >
-          <Content element={element} data={data} />
+          <Turned element={element} data={data} />
         </div>
       ))}
     </div>

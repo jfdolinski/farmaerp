@@ -25,7 +25,27 @@ export interface LabelElement {
   italic?: boolean;
   smallCents?: boolean;
   imageId?: string;
+  /** Espessura do traço em mm. No retângulo, 0 é sem contorno. */
   stroke?: number;
+  /** Cor da letra ou do traço, como #rrggbb. Sem ela, preto. */
+  color?: string;
+  /** Cor de fundo do texto ou de preenchimento do retângulo. Sem ela, transparente. */
+  background?: string;
+  /** Canto arredondado, em mm. */
+  radius?: number;
+  valign?: "top" | "middle" | "bottom";
+  /** Diminui a letra até o texto caber na caixa. */
+  shrink?: boolean;
+  /** Limite de linhas: o que passa termina em reticências. */
+  maxLines?: number;
+  /** Riscado, para o preço "de". */
+  strike?: boolean;
+  /** O texto de antes (o "R$") sai pequeno e no alto. */
+  smallPrefix?: boolean;
+  /** Giro em graus: x, y, w e h são a área ocupada depois dele. */
+  turn?: 90 | 180 | 270;
+  /** Inclinação em graus (-45 a 45), em volta do centro. */
+  tilt?: number;
 }
 
 /** A folha e a etiqueta, em milímetros. */
@@ -110,6 +130,81 @@ export function elementText(element: LabelElement, data: LabelData): string {
   if (element.type !== "field" || !element.field) return "";
   const value = formatField(element.field, data[element.field]);
   return value === "" ? "" : `${element.prefix ?? ""}${value}${element.suffix ?? ""}`;
+}
+
+/** Pedaço do texto com o seu tamanho em relação ao da letra do elemento. */
+export interface TextPart {
+  text: string;
+  scale: number;
+  raised?: boolean;
+}
+
+/** O texto do elemento em pedaços: no preço, o "R$" e os centavos podem sair menores e no alto. */
+export function textParts(element: LabelElement, data: LabelData): TextPart[] {
+  const text = elementText(element, data);
+  if (text === "") return [];
+  const money = element.type === "field" && FIELDS[element.field ?? ""]?.kind === "money";
+  if (!money || !(element.smallCents || element.smallPrefix)) return [{ text, scale: 1 }];
+  const prefix = element.prefix ?? "";
+  const suffix = element.suffix ?? "";
+  const value = text.slice(prefix.length, text.length - suffix.length);
+  const [whole, cents] = element.smallCents ? splitMoney(value) : [value, ""];
+  return [
+    element.smallPrefix ? { text: prefix, scale: 0.45, raised: true } : { text: prefix, scale: 1 },
+    { text: whole, scale: 1 },
+    { text: cents, scale: 0.55, raised: true },
+    { text: suffix, scale: 1 },
+  ].filter((part) => part.text !== "");
+}
+
+export const LINE_HEIGHT = 1.1;
+/** Folga dos lados do texto com fundo, em mm: a letra não encosta na borda da tarja. */
+export const BACKGROUND_PADDING = 0.8;
+const MM_PER_PT = 25.4 / 72;
+
+/**
+ * Maior letra (de meio em meio ponto, até 3) em que o texto cabe na caixa sem partir palavra.
+ * measure devolve a largura do texto com a letra de tamanho 1. singleLine: o preço montado não quebra.
+ */
+export function fitFontSize(
+  parts: TextPart[],
+  box: { width: number; height: number; maxLines?: number; singleLine?: boolean },
+  fontSize: number,
+  measure: (text: string) => number,
+): number {
+  const words: number[] = [];
+  let word: number | null = null;
+  for (const part of parts) {
+    (box.singleLine ? [part.text] : part.text.split(" ")).forEach((piece, index) => {
+      if (index > 0) {
+        if (word !== null) words.push(word);
+        word = null;
+      }
+      if (piece !== "") word = (word ?? 0) + measure(piece) * part.scale;
+    });
+  }
+  if (word !== null) words.push(word);
+  const space = measure(" ");
+  const fits = (size: number) => {
+    const letter = size * MM_PER_PT;
+    // 1% de folga: o navegador arredonda as larguras para cima.
+    const width = box.width / (letter * 1.01);
+    let lines = 1;
+    let used = 0;
+    for (const length of words) {
+      if (length > width) return false;
+      if (used === 0) used = length;
+      else if (used + space + length <= width) used += space + length;
+      else {
+        lines += 1;
+        used = length;
+      }
+    }
+    return lines <= (box.maxLines ?? Infinity) && lines * letter * LINE_HEIGHT <= box.height + 0.01;
+  };
+  let size = fontSize;
+  while (size > 3 && !fits(size)) size = Math.max(3, Math.ceil(size * 2 - 1) / 2);
+  return size;
 }
 
 /** Formatos prontos, como ponto de partida. As medidas de cada marca de folha mudam: confira com a régua. */

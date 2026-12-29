@@ -5,6 +5,8 @@ import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import styles from "../terminais/page.module.css";
 import { saveTemplate } from "./actions";
+import { ColorField } from "./color-field";
+import { clamp, fitElement, turnElement } from "./editor-logic";
 import look from "./etiquetas.module.css";
 import {
   FIELDS,
@@ -43,7 +45,6 @@ const TYPE_NAMES: Record<ElementType, string> = {
   rect: "Retângulo",
 };
 const round = (value: number) => Math.round(value * 2) / 2;
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 const localError = (message: string, action: string): ApiError => ({ code: "FA355", message, action, retryable: false, traceId: null });
 
 /** Reduz a imagem no navegador (lado maior até 1000 px) e mantém a transparência em PNG quando cabe em 1 MB. */
@@ -118,12 +119,16 @@ export function TemplateEditor({
   const change = (index: number, patch: Partial<LabelElement>) =>
     setElements((list) => list.map((element, at) => (at === index ? { ...element, ...patch } : element)));
 
-  /** Mantém o elemento dentro da etiqueta. */
-  const fit = (element: LabelElement): LabelElement => {
-    const w = clamp(element.w, 0.5, sheet.label_width);
-    const h = clamp(element.h, 0.5, sheet.label_height);
-    return { ...element, w, h, x: clamp(element.x, 0, sheet.label_width - w), y: clamp(element.y, 0, sheet.label_height - h) };
-  };
+  const label = { width: sheet.label_width, height: sheet.label_height };
+  const fit = (element: LabelElement) => fitElement(element, label);
+
+  /** Preço montado: "R$" pequeno, reais grandes e centavos no alto. */
+  function addPrice() {
+    add("field", {
+      field: "product.price", prefix: "R$ ", smallPrefix: true, smallCents: true, shrink: true, bold: true, fontSize: 28,
+      align: "center", valign: "middle", h: Math.min(12, sheet.label_height - 1),
+    });
+  }
 
   function add(type: ElementType, extra: Partial<LabelElement> = {}) {
     const base = { x: 1, y: 1, w: Math.min(30, sheet.label_width - 1), h: Math.min(6, sheet.label_height - 1) };
@@ -272,6 +277,7 @@ export function TemplateEditor({
           <div className={look.toolbar}>
             <button type="button" onClick={() => add("text")}>+ Texto</button>
             <button type="button" onClick={() => add("field")}>+ Campo</button>
+            <button type="button" onClick={addPrice}>+ Preço montado</button>
             <button type="button" onClick={() => add("barcode")}>+ Código de barras</button>
             <button type="button" disabled={uploading} onClick={() => file.current?.click()}>
               {uploading ? "Enviando…" : "+ Imagem"}
@@ -303,7 +309,7 @@ export function TemplateEditor({
                 <div
                   key={index}
                   className={`${look.box} ${index === selected ? look.selected : ""}`}
-                  style={{ left: px(element.x), top: px(element.y), width: px(element.w), height: px(element.h) }}
+                  style={{ left: px(element.x), top: px(element.y), width: px(element.w), height: px(element.h), transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined }}
                   onPointerDown={(event) => pointerDown(event, index, "move")}
                   role="button"
                   tabIndex={0}
@@ -380,7 +386,7 @@ export function TemplateEditor({
                         <option value="mono">Largura fixa</option>
                       </select>
                     </label>
-                    <label className={look.wide}>
+                    <label>
                       Alinhamento
                       <select value={current.align ?? "left"} onChange={(event) => change(selected, { align: event.target.value as LabelElement["align"] })}>
                         <option value="left">À esquerda</option>
@@ -388,21 +394,68 @@ export function TemplateEditor({
                         <option value="right">À direita</option>
                       </select>
                     </label>
+                    <label>
+                      Posição na altura
+                      <select value={current.valign ?? "top"} onChange={(event) => change(selected, { valign: event.target.value as LabelElement["valign"] })}>
+                        <option value="top">Em cima</option>
+                        <option value="middle">No meio</option>
+                        <option value="bottom">Embaixo</option>
+                      </select>
+                    </label>
+                    <ColorField label="Cor da letra" empty="Preto" value={current.color} onChange={(color) => change(selected, { color })} />
+                    <ColorField label="Fundo" empty="Sem fundo" value={current.background} onChange={(background) => change(selected, { background })} />
+                    <label>
+                      Limite de linhas
+                      <select value={current.maxLines ?? ""} onChange={(event) => change(selected, { maxLines: Number(event.target.value) || undefined })}>
+                        <option value="">Sem limite</option>
+                        {Array.from({ length: 10 }, (_, index) => index + 1).map((lines) => (
+                          <option key={lines} value={lines}>{lines === 1 ? "1 linha" : `${lines} linhas`}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {current.background && (
+                      <label>
+                        Canto arredondado (mm)
+                        <input type="number" min={0} max={100} step={0.5} value={number(current.radius, 0)}
+                          onChange={(event) => change(selected, { radius: clamp(Number(event.target.value) || 0, 0, 100) || undefined })} />
+                      </label>
+                    )}
                     <div className={look.checks}>
                       <label><input type="checkbox" checked={current.bold ?? false} onChange={(event) => change(selected, { bold: event.target.checked })} /> Negrito</label>
                       <label><input type="checkbox" checked={current.italic ?? false} onChange={(event) => change(selected, { italic: event.target.checked })} /> Itálico</label>
+                      <label><input type="checkbox" checked={current.strike ?? false} onChange={(event) => change(selected, { strike: event.target.checked || undefined })} /> Riscado</label>
+                      <label title="Diminui a letra até o texto caber na caixa"><input type="checkbox" checked={current.shrink ?? false} onChange={(event) => change(selected, { shrink: event.target.checked || undefined })} /> Ajustar letra à caixa</label>
                       {current.type === "field" && FIELDS[current.field ?? ""]?.kind === "money" && (
                         <label><input type="checkbox" checked={current.smallCents ?? false} onChange={(event) => change(selected, { smallCents: event.target.checked })} /> Centavos menores</label>
                       )}
+                      {current.type === "field" && FIELDS[current.field ?? ""]?.kind === "money" && (
+                        <label><input type="checkbox" checked={current.smallPrefix ?? false} onChange={(event) => change(selected, { smallPrefix: event.target.checked || undefined })} /> Texto antes menor</label>
+                      )}
+                      <button type="button" className="secondary" onClick={() => change(selected, { color: "#ffffff", background: "#000000" })}>
+                        Letra branca em fundo preto
+                      </button>
                     </div>
                   </>
                 )}
                 {(current.type === "line" || current.type === "rect") && (
-                  <label className={look.wide}>
-                    Espessura do traço (mm)
-                    <input type="number" min={0.1} max={5} step={0.1} value={number(current.stroke, 0.3)}
-                      onChange={(event) => change(selected, { stroke: clamp(Number(event.target.value) || 0.3, 0.1, 5) })} />
-                  </label>
+                  <>
+                    <label>
+                      {current.type === "rect" ? "Contorno (mm, 0 é sem)" : "Espessura do traço (mm)"}
+                      <input type="number" min={current.type === "rect" ? 0 : 0.1} max={5} step={0.1} value={number(current.stroke, 0.3)}
+                        onChange={(event) => change(selected, { stroke: clamp(Number(event.target.value) || 0, current.type === "rect" ? 0 : 0.1, 5) })} />
+                    </label>
+                    <ColorField label="Cor do traço" empty="Preto" value={current.color} onChange={(color) => change(selected, { color })} />
+                  </>
+                )}
+                {current.type === "rect" && (
+                  <>
+                    <ColorField label="Preenchimento" empty="Sem cor" value={current.background} onChange={(background) => change(selected, { background })} />
+                    <label>
+                      Canto arredondado (mm)
+                      <input type="number" min={0} max={100} step={0.5} value={number(current.radius, 0)}
+                        onChange={(event) => change(selected, { radius: clamp(Number(event.target.value) || 0, 0, 100) || undefined })} />
+                    </label>
+                  </>
                 )}
                 {(["x", "y", "w", "h"] as const).map((key) => (
                   <label key={key}>
@@ -411,7 +464,13 @@ export function TemplateEditor({
                       onChange={(event) => change(selected, fit({ ...current, [key]: Number(event.target.value) || 0 }))} />
                   </label>
                 ))}
+                <label>
+                  Inclinação (graus)
+                  <input type="number" min={-45} max={45} step={1} value={number(current.tilt, 0)}
+                    onChange={(event) => change(selected, { tilt: clamp(Number(event.target.value) || 0, -45, 45) || undefined })} />
+                </label>
                 <div className={look.checks}>
+                  <button type="button" className="secondary" onClick={() => change(selected, turnElement(current, label))}>Girar 90°</button>
                   <button type="button" className="secondary" onClick={() => reorder(selected, 1)} disabled={selected === elements.length - 1}>Trazer para a frente</button>
                   <button type="button" className="secondary" onClick={() => reorder(selected, -1)} disabled={selected === 0}>Enviar para trás</button>
                   <button type="button" className="secondary" onClick={() => remove(selected)}>Tirar da etiqueta</button>
