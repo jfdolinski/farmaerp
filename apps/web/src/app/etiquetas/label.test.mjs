@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { barcode, barcodeBars, code128Values, elementText, fitFontSize, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney, textParts } from "./label.ts";
-import { fitElement, turnElement } from "./editor-logic.ts";
+import {
+  alignElements, commit, distributeElements, fitElement, moveElements, redo, resizeElement, startHistory, turnElement, undo,
+} from "./editor-logic.ts";
 
 test("campos saem formatados: preço, percentual, quantidade e data", () => {
   assert.equal(formatField("product.price", 12.9), "12,90");
@@ -61,6 +63,69 @@ test("girar 90 graus troca largura por altura em volta do centro e fica dentro d
   assert.deepEqual([back.x, back.y, back.w, back.h], [20, 10, 20, 4]);
   assert.equal(turnElement({ ...element, w: 50 }, label).h, 25);
   assert.equal(fitElement({ ...element, x: 55 }, label).x, 40);
+});
+
+const LABEL = { width: 60, height: 30 };
+const box = (x, y, w, h) => ({ type: "rect", x, y, w, h });
+const place = ({ x, y, w, h }) => [x, y, w, h];
+
+test("desfazer e refazer: o arrasto inteiro é um passo, e mudar depois de desfazer apaga o refazer", () => {
+  let history = startHistory("a");
+  assert.equal(undo(history), history);
+  history = commit(history, "b");
+  history = commit(history, "c", "drag:1");
+  history = commit(history, "d", "drag:1");
+  assert.equal(commit(history, "d", "x"), history);
+  history = undo(history);
+  assert.equal(history.now, "b");
+  assert.equal(redo(history).now, "d");
+  history = undo(history);
+  assert.equal(history.now, "a");
+  history = commit(redo(history), "e");
+  assert.equal(history.now, "e");
+  assert.deepEqual(history.future, []);
+  for (let i = 0; i < 150; i += 1) history = commit(history, i);
+  assert.equal(history.past.length, 100);
+});
+
+test("alinhar: um só pela etiqueta, vários pela área deles; os não marcados ficam", () => {
+  const list = [box(5, 5, 10, 4), box(30, 10, 20, 10), box(1, 1, 1, 1)];
+  assert.deepEqual(alignElements(list, [0], "center", LABEL).map(place), [[25, 5, 10, 4], [30, 10, 20, 10], [1, 1, 1, 1]]);
+  assert.deepEqual(place(alignElements(list, [0], "bottom", LABEL)[0]), [5, 26, 10, 4]);
+  assert.deepEqual(alignElements(list, [0, 1], "right", LABEL).map(place), [[40, 5, 10, 4], [30, 10, 20, 10], [1, 1, 1, 1]]);
+  assert.deepEqual(alignElements(list, [0, 1], "middle", LABEL).map(place)[0], [5, 10.5, 10, 4]);
+  assert.equal(alignElements(list, [], "left", LABEL), list);
+});
+
+test("distribuir: mesmo espaço entre eles, em qualquer ordem de marcação", () => {
+  const list = [box(40, 0, 10, 5), box(0, 0, 10, 5), box(12, 0, 6, 5)];
+  assert.deepEqual(distributeElements(list, [0, 1, 2], "x").map(place), [[40, 0, 10, 5], [0, 0, 10, 5], [22, 0, 6, 5]]);
+  assert.equal(distributeElements(list, [0, 1], "x"), list);
+});
+
+test("mover: gruda no meio da etiqueta e nos outros, anda junto e não sai da etiqueta", () => {
+  const list = [box(0, 0, 10, 4), box(20, 20, 10, 4)];
+  const magnet = { distance: 1, step: 0.5 };
+  // O meio do elemento (5) vai para perto do meio da etiqueta (30).
+  const centered = moveElements(list, [0], { x: 24.6, y: 8.3 }, LABEL, magnet);
+  assert.deepEqual(place(centered.elements[0]), [25, 8.5, 10, 4]);
+  assert.deepEqual(centered.guides, { x: [30, 25], y: [] });
+  // Sem ímã, anda de meio em meio milímetro.
+  assert.deepEqual(place(moveElements(list, [0], { x: 24.6, y: 8.3 }, LABEL, { distance: 0, step: 0.5 }).elements[0]), [24.5, 8.5, 10, 4]);
+  // Os dois marcados param juntos na borda, sem mudar a distância entre eles.
+  assert.deepEqual(moveElements(list, [0, 1], { x: 100, y: 100 }, LABEL, magnet).elements.map(place), [[30, 6, 10, 4], [50, 26, 10, 4]]);
+});
+
+test("puxar por qualquer lado ou canto: o lado oposto fica parado e o tamanho não some", () => {
+  const list = [box(10, 10, 20, 10)];
+  const free = { distance: 0, step: 0.5 };
+  const pull = (handle, x, y, options = free) => place(resizeElement(list, 0, handle, { x, y }, LABEL, options).elements[0]);
+  assert.deepEqual(pull("se", 5, 5), [10, 10, 25, 15]);
+  assert.deepEqual(pull("nw", -5, 2), [5, 12, 25, 8]);
+  assert.deepEqual(pull("n", 9, -4), [10, 6, 20, 14]);
+  assert.deepEqual(pull("w", 100, 0), [29.5, 10, 0.5, 10]);
+  assert.deepEqual(pull("e", 100, 0), [10, 10, 50, 10]);
+  assert.deepEqual(pull("e", 29.4, 0, { distance: 1, step: 0.5 }), [10, 10, 50, 10]);
 });
 
 test("formatos prontos cabem na folha, e o aviso diz o que sobra", () => {
