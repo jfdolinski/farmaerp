@@ -7,6 +7,7 @@ import 'credit_engine.dart';
 import 'discount_engine.dart';
 import 'money.dart';
 import 'pos_auth.dart';
+import 'sale_coupon.dart';
 
 /// Meios de pagamento desta etapa. Cartão e PIX são registrados à mão (maquininha à parte).
 enum PaymentMethod {
@@ -94,13 +95,24 @@ class CartLine {
   /// PBM do item: o preço do programa substitui os outros descontos.
   PbmLine? pbm;
 
-  /// Desconto do item: o do PBM, ou os automáticos mais o manual; nunca acima do item.
+  /// Parte do cupom de desconto da venda neste item (Cart.applyCouponDiscount).
+  int couponDiscountCents = 0;
+
+  /// Desconto do item: o do PBM, ou os automáticos, o manual e a parte do cupom; nunca acima do item.
   int get discountCents {
-    final program = pbm;
-    if (program != null) return program.discountCents > grossCents ? grossCents : program.discountCents;
-    final sum = autoDiscountCents + manualDiscountCents;
+    final sum = discountBeforeCouponCents + (pbm == null ? couponDiscountCents : 0);
     return sum > grossCents ? grossCents : sum;
   }
+
+  /// O desconto sem o cupom da venda.
+  int get discountBeforeCouponCents {
+    final program = pbm;
+    final sum = program != null ? program.discountCents : autoDiscountCents + manualDiscountCents;
+    return sum > grossCents ? grossCents : sum;
+  }
+
+  /// Departamento do produto (cupom por departamento).
+  Object? get departmentId => product.discountSubject['department_id'];
 
   /// Desconto manual como fração do bruto: é ele que o recálculo mantém quando preço ou quantidade mudam.
   double? discountRate;
@@ -158,6 +170,7 @@ class CartLine {
   List<String> get warnings => [
     if (pbm != null) 'PBM: ${formatCents(pbm!.pbmPriceCents)} por unidade (economia de ${formatCents(pbm!.discountCents)})',
     for (final applied in autoApplied) '${applied.name}: -${formatCents(applied.amountCents)}',
+    if (couponDiscountCents > 0) 'Cupom: -${formatCents(couponDiscountCents)}',
     if (product.status == 'on_order') 'Produto por encomenda',
     if (product.status == 'blocked') 'Produto bloqueado para compra: vende só o que há em estoque',
     if (zeroStockRelease != null)
@@ -489,8 +502,35 @@ class Cart {
   /// Vendedor que atende (pedido a cada venda ou orçamento novo).
   LocalUser? seller;
 
-  /// Cupom de desconto digitado no caixa.
+  /// Cupom antigo digitado no caixa (regra de desconto do tipo cupom).
   String? coupon;
+
+  /// Cupom da retaguarda (aba Cupons), reservado na central.
+  SaleCoupon? saleCoupon;
+
+  /// Quanto o cupom desconta na venda; zero abaixo da compra mínima.
+  int get couponDiscountCents => lines.fold(0, (sum, line) => sum + line.couponDiscountCents);
+
+  /// Refaz a parte do cupom em cada item, com os outros descontos de agora.
+  void applyCouponDiscount() {
+    final shares = couponSharesOf([for (final line in lines) line.discountBeforeCouponCents]);
+    for (var index = 0; index < lines.length; index += 1) {
+      lines[index].couponDiscountCents = shares[index];
+    }
+  }
+
+  /// Parte do cupom em cada item se os outros descontos fossem estes. O item do PBM e a taxa de entrega
+  /// ficam de fora.
+  List<int> couponSharesOf(List<int> discountCents) {
+    final coupon = saleCoupon;
+    if (coupon == null) return List.filled(lines.length, 0);
+    return coupon.shares([
+      for (var index = 0; index < lines.length; index += 1)
+        lines[index].pbm != null || lines[index].deliveryFee || !coupon.includes(lines[index].departmentId)
+            ? 0
+            : lines[index].grossCents - discountCents[index],
+    ]);
+  }
 
   /// Conta dividida em partes iguais: quantas pessoas (null: sem divisão). Continua uma venda e uma
   /// nota só; cada pagamento leva de quem é.
@@ -644,6 +684,8 @@ class Cart {
     delivery = null;
     fiscalModel = '65';
     pbm = null;
+    coupon = null;
+    saleCoupon = null;
   }
 }
 
@@ -690,6 +732,7 @@ SaleDraft buildSale({
       'discount': money(line.discountCents),
       // No item do PBM, os automáticos não valem (o desconto é do programa).
       'auto_discount': money(line.pbm == null ? line.autoDiscountCents : 0),
+      if (line.couponDiscountCents > 0) 'coupon_discount': money(line.couponDiscountCents),
       'pbm': line.pbm == null || cart.pbm == null
           ? null
           : {'authorization_id': cart.pbm!.authorizationId, 'discount': money(line.discountCents)},
@@ -779,6 +822,8 @@ SaleDraft buildSale({
       'subtotal': money(cart.subtotalCents),
       'discount_total': money(cart.discountCents),
       'coupon': cart.coupon,
+      // A venda confirma a reserva do cupom na central.
+      if (cart.couponDiscountCents > 0) 'coupon_use': {'reservation_id': cart.saleCoupon!.reservationId},
       'total': money(cart.totalCents),
       // Venda abaixo da margem mínima: quem liberou (a central confere de novo).
       if (cart.marginRelease != null) 'margin_release': {'supervisor_id': cart.marginRelease!.supervisorId},

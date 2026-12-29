@@ -10,6 +10,7 @@ import '../local/local_database.dart' show LocalNfce;
 import 'cart.dart';
 import 'credit_engine.dart';
 import 'money.dart';
+import 'sale_coupon.dart';
 import 'scan_code.dart';
 
 /// Larguras de bobina aceitas, em colunas da fonte normal: 48 (o comum na bobina de 80 mm) ou 42
@@ -382,6 +383,48 @@ List<ReceiptLine> buildCashbackReceipt({
           ? 'Liberado em ${two(release.day)}/${two(release.month)}. Vale até ${day(expires)}.'
           : 'Vale até ${day(expires)}.'),
     const ReceiptLine('Para usar, peça no caixa na próxima compra.'),
+  ];
+}
+
+/// Cupom de desconto que o cliente ganhou, à parte do comprovante: o nome em letra branca no fundo
+/// preto, o valor, a validade e o código de barras para a próxima compra. Quem tem o papel usa: não
+/// leva o nome do cliente.
+List<ReceiptLine> buildCouponReceipt({
+  required EarnedCoupon coupon,
+  required Map<String, dynamic>? fiscal,
+  required String saleCode,
+  required DateTime soldAt,
+}) {
+  final local = soldAt.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  final branch = ((fiscal?['branch'] as Map?)?['name'] as String?)?.trim() ?? '';
+  // Tarja da largura inteira: o fundo preto passa dos dois lados do nome.
+  String band(String text) {
+    final fit = text.length > receiptLargeWidth ? text.substring(0, receiptLargeWidth) : text;
+    return (' ' * ((receiptLargeWidth - fit.length) ~/ 2) + fit).padRight(receiptLargeWidth);
+  }
+
+  final value = coupon.percent
+      ? '${(coupon.value / 100).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '').replaceFirst('.', ',')}%'
+      : formatCents(coupon.value);
+  final blank = ReceiptLine(band(''), bold: true, large: true, inverse: true);
+  return [
+    if (branch.isNotEmpty) ReceiptLine(branch, bold: true, center: true, strong: true),
+    const ReceiptLine('Você ganhou um cupom de desconto!', center: true),
+    blank,
+    ReceiptLine(band(coupon.name.toUpperCase()), bold: true, large: true, inverse: true),
+    blank,
+    ReceiptLine(value, bold: true, center: true, large: true),
+    const ReceiptLine('de desconto na próxima compra', center: true),
+    ReceiptLine('Válido até ${coupon.expiresOn.split('-').reversed.join('/')}', bold: true, center: true, strong: true),
+    ReceiptLine.barcode(coupon.code),
+    if (coupon.minTotalCents > 0) ReceiptLine('Em compras a partir de ${formatCents(coupon.minTotalCents)}', center: true),
+    if (coupon.departments.isNotEmpty) ...[
+      const ReceiptLine('Vale para:', center: true),
+      for (final department in coupon.departments) ReceiptLine(receiptName(department, receiptBodyWidth), center: true),
+    ],
+    const ReceiptLine('Apresente este papel no caixa. Vale uma única vez.', center: true),
+    ReceiptLine('Venda $saleCode · ${two(local.day)}/${two(local.month)}/${local.year}', center: true),
   ];
 }
 

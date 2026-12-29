@@ -261,6 +261,45 @@ class FakeApi implements TerminalApi {
     released.add(reservationId);
   }
 
+  /// Cupons de desconto pelo código, como a central responde; [couponFailure] simula a falta de internet.
+  final coupons = <String, Map<String, dynamic>>{};
+  Object? couponFailure;
+  final couponCustomers = <String?>[];
+  final couponReleased = <String>[];
+
+  /// Cupons ganhos com a venda e o que o caixa perguntou.
+  List<Map<String, dynamic>> earnedCoupons = const [];
+  void Function()? onAward;
+  final awardAsks = <({String saleId, String customerId, List<Map<String, Object?>> items})>[];
+
+  @override
+  Future<Map<String, dynamic>> couponReserve({required String accessToken, required String code, String? customerId}) async {
+    if (couponFailure != null) throw couponFailure!;
+    final coupon = coupons[code] ?? (throw const ApiException('FA832'));
+    if (coupon['once_per_customer'] == true && customerId == null) throw const ApiException('FA452');
+    couponCustomers.add(customerId);
+    return {...coupon, 'code': code, 'reservation_id': 'reserva-${couponCustomers.length}'};
+  }
+
+  @override
+  Future<void> couponRelease({required String accessToken, required String reservationId}) async {
+    if (couponFailure != null) throw couponFailure!;
+    couponReleased.add(reservationId);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> couponAward({
+    required String accessToken,
+    required String saleId,
+    required String customerId,
+    required List<Map<String, Object?>> items,
+  }) async {
+    if (couponFailure != null) throw couponFailure!;
+    onAward?.call();
+    awardAsks.add((saleId: saleId, customerId: customerId, items: items));
+    return earnedCoupons;
+  }
+
   /// PBM: programas da loja, percentual por produto e o que foi pedido; [pbmFailure] simula a falta
   /// de internet; [pbmConfirmFailure], a falha só na confirmação.
   List<Map<String, dynamic>> pbmProgramList = const [];

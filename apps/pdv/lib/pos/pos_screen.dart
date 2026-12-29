@@ -2315,8 +2315,15 @@ class _PaymentPanelState extends State<_PaymentPanel> {
     _afterPayment();
   }
 
-  void _applyCoupon() {
-    if (widget.controller.applyCoupon(_coupon.text)) _coupon.clear();
+  Future<void> _applyCoupon() async {
+    final ok = await widget.controller.useCoupon(_coupon.text);
+    if (!mounted) return;
+    if (ok) _coupon.clear();
+    setState(_fillRemaining);
+  }
+
+  void _removeCoupon() {
+    widget.controller.removeCoupon();
     setState(_fillRemaining);
   }
 
@@ -2577,14 +2584,38 @@ class _PaymentPanelState extends State<_PaymentPanel> {
                   child: TextField(
                     key: const Key('coupon'),
                     controller: _coupon,
-                    decoration: InputDecoration(labelText: cart.coupon == null ? 'Cupom de desconto' : 'Cupom ${cart.coupon}'),
+                    decoration: const InputDecoration(labelText: 'Cupom de desconto'),
                     onSubmitted: (_) => _applyCoupon(),
                   ),
                 ),
                 const SizedBox(width: 8),
-                OutlinedButton(key: const Key('apply-coupon'), onPressed: _applyCoupon, child: const Text('Aplicar')),
+                OutlinedButton(
+                  key: const Key('apply-coupon'),
+                  onPressed: controller.busy ? null : _applyCoupon,
+                  child: const Text('Aplicar'),
+                ),
               ],
             ),
+            if (cart.coupon ?? cart.saleCoupon?.name case final used?)
+              Row(
+                key: const Key('coupon-used'),
+                children: [
+                  Expanded(
+                    child: Text(
+                      cart.saleCoupon == null
+                          ? 'Cupom $used'
+                          : cart.couponDiscountCents > 0
+                          ? 'Cupom $used: -${formatCents(cart.couponDiscountCents)}'
+                          : 'Cupom $used: a compra ainda não chega a ${formatCents(cart.saleCoupon!.minTotalCents)}',
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('coupon-remove'),
+                    onPressed: controller.busy ? null : _removeCoupon,
+                    child: const Text('Tirar cupom'),
+                  ),
+                ],
+              ),
             const SizedBox(height: 12),
             if (_method == PaymentMethod.returnCredit) ...[
               Row(

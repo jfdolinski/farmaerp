@@ -223,6 +223,20 @@ abstract class TerminalApi {
   /// Libera a reserva quando a venda não acontece.
   Future<void> cashbackRelease({required String accessToken, required String reservationId});
 
+  /// Reserva o cupom de desconto para a venda em andamento (a venda confirma) e devolve as condições.
+  Future<Map<String, dynamic>> couponReserve({required String accessToken, required String code, String? customerId});
+
+  /// Libera a reserva do cupom quando a venda não acontece.
+  Future<void> couponRelease({required String accessToken, required String reservationId});
+
+  /// Cupons que o cliente ganhou com a venda. Perguntar de novo devolve os mesmos.
+  Future<List<Map<String, dynamic>>> couponAward({
+    required String accessToken,
+    required String saleId,
+    required String customerId,
+    required List<Map<String, Object?>> items,
+  });
+
   /// Orçamentos abertos e válidos da loja (com internet).
   Future<List<Map<String, dynamic>>> openQuotes({required String accessToken});
 
@@ -624,6 +638,34 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<void> cashbackRelease({required String accessToken, required String reservationId}) async {
     await _request('/terminals/cashback/release', accessToken: accessToken, body: {'reservationId': reservationId});
+  }
+
+  @override
+  Future<Map<String, dynamic>> couponReserve({required String accessToken, required String code, String? customerId}) async {
+    final json = await _request('/terminals/coupons/reserve', accessToken: accessToken, body: {'code': code, 'customerId': customerId});
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<void> couponRelease({required String accessToken, required String reservationId}) async {
+    await _request('/terminals/coupons/release', accessToken: accessToken, body: {'reservationId': reservationId});
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> couponAward({
+    required String accessToken,
+    required String saleId,
+    required String customerId,
+    required List<Map<String, Object?>> items,
+  }) async {
+    final json = await _request(
+      '/terminals/coupons/award',
+      accessToken: accessToken,
+      body: {'saleId': saleId, 'customerId': customerId, 'items': items},
+    );
+    if (json is! Map<String, dynamic> || json['coupons'] is! List) throw const ApiException('FA000');
+    return (json['coupons'] as List).cast<Map<String, dynamic>>();
   }
 
   @override
