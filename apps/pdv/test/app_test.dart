@@ -269,6 +269,7 @@ class FakeApi implements TerminalApi {
 
   /// Cupons ganhos com a venda e o que o caixa perguntou.
   List<Map<String, dynamic>> earnedCoupons = const [];
+  void Function()? onAward;
   final awardAsks = <({String saleId, String customerId, List<Map<String, Object?>> items})>[];
 
   @override
@@ -294,6 +295,7 @@ class FakeApi implements TerminalApi {
     required List<Map<String, Object?>> items,
   }) async {
     if (couponFailure != null) throw couponFailure!;
+    onAward?.call();
     awardAsks.add((saleId: saleId, customerId: customerId, items: items));
     return earnedCoupons;
   }

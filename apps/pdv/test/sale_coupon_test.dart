@@ -65,6 +65,18 @@ LocalDatabase seeded({String profile = 'cashier', bool award = true}) {
   return database;
 }
 
+const cashForm = '019c0000-0000-7000-8000-000000000001';
+
+/// A forma Dinheiro do cadastro, com a impressão do comprovante escolhida.
+void receiptPrint(LocalDatabase database, String mode) => database.applyPage(
+  PullPage(format: 6, until: '11', items: [
+    PullItem(type: 'payment_form', id: cashForm, data: {
+      'name': 'Dinheiro', 'kind': 'cash', 'card_brand': null, 'asks_authorization': false, 'position': 1, 'receipt_print': mode,
+    }),
+  ]),
+  now: synced,
+);
+
 void main() {
   group('rateio', () {
     SaleCoupon of(Map<String, dynamic> json) => SaleCoupon.fromJson({...json, 'code': code, 'reservation_id': 'r'});
@@ -137,10 +149,10 @@ void main() {
       controller.reprice();
       controller.notifyListeners();
     }
-    Future<void> pay() async {
+    Future<void> pay({String? form}) async {
       controller.startPayment();
       controller.skipInvoiceDocument();
-      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.remainingCents));
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.remainingCents, formId: form));
       await controller.finish();
     }
     List<Map<String, Object?>> sales() =>
@@ -253,7 +265,57 @@ void main() {
       final texts = receiptTexts(paper);
       expect(texts, containsAll(['R\$ 15,00', 'Válido até 28/01/2027', 'Em compras a partir de R\$ 60,00', 'HIGIENE']));
       expect(texts.join(), isNot(contains('Cliente Demonstração')));
-      expect(controller.info, contains('ganhou o cupom VOLTE SEMPRE'));
+      expect(controller.info, endsWith('concluída. O cliente ganhou o cupom VOLTE SEMPRE: entregue o papel.'));
+    });
+
+    test('a venda já saiu da tela e do que fica guardado enquanto o caixa espera a central', () async {
+      sell();
+      identify(customerId);
+      controller.startPayment();
+      controller.skipInvoiceDocument();
+      controller.addPayment(Payment(method: PaymentMethod.cash, amountCents: controller.cart.remainingCents));
+      Object? saved = 'não perguntou';
+      api.onAward = () => saved = database.openCart;
+      await controller.finish();
+      expect([saved, sales().length], [null, 1]);
+    });
+
+    test('sem imprimir o comprovante, o papel do cupom sai assim mesmo, e uma vez só', () async {
+      api.earnedCoupons = [{...coupon(), 'code': code, 'expires_on': '2027-01-28'}];
+      for (final mode in ['none', 'ask']) {
+        receiptPrint(database, mode);
+        sell();
+        identify(customerId);
+        await pay(form: cashForm);
+        final name = '${controller.lastSale!.code}-cupom1';
+        expect(printer.printed.containsKey(name), isTrue, reason: mode);
+        expect(printer.printed.containsKey(controller.lastSale!.code), isFalse, reason: mode);
+        if (mode != 'ask') continue;
+        printer.printed.remove(name);
+        await controller.answerReceiptPrint(true);
+        expect([printer.printed.containsKey(controller.lastSale!.code), printer.printed.containsKey(name)], [true, false]);
+      }
+    });
+
+    test('cupom antigo (regra de desconto) continua valendo no mesmo campo, sem internet', () async {
+      database.applyPage(
+        PullPage(format: 6, until: '11', items: const [
+          PullItem(type: 'discount_rule', id: '019b0000-0000-7000-8000-000000000001', data: {
+            'id': '019b0000-0000-7000-8000-000000000001', 'name': 'Verão', 'kind': 'coupon', 'coupon': 'VERAO10', 'level': 'store_default',
+            'percent': 10, 'stacking': 'cumulative', 'starts_at': null, 'ends_at': null,
+          }),
+        ]),
+        now: synced,
+      );
+      sell();
+      await controller.useCoupon(code);
+      expect(controller.cart.couponDiscountCents, 1500);
+      expect(await controller.useCoupon('verao10'), isTrue);
+      // Um por venda: o da central sai.
+      expect([controller.cart.saleCoupon, controller.cart.coupon, controller.cart.discountCents], [null, 'VERAO10', 800]);
+      expect(api.couponReleased, ['reserva-1']);
+      controller.removeCoupon();
+      expect(controller.cart.discountCents, 0);
     });
 
     test('sem cliente não pergunta; sem internet a venda conclui e a reimpressão pergunta de novo', () async {
@@ -317,6 +379,7 @@ void main() {
         coupon: EarnedCoupon.fromJson({...coupon(), 'name': 'NOME COM 19 LETRAS!', 'code': code, 'expires_on': '2027-01-28'}),
         fiscal: const {'branch': {'name': 'Loja Centro'}}, saleCode: '1-000001', soldAt: synced,
       );
+      expect(paper.map((line) => line.text.trim()), contains('NOME COM 19 LETRAS!'), reason: '$width');
       for (final line in paper.where((line) => !line.barcode)) {
         expect(line.text.length, lessThanOrEqualTo(line.large ? receiptLargeWidth : line.small ? receiptSmallWidth : receiptWidth), reason: line.text);
       }

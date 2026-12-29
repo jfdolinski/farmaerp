@@ -1383,15 +1383,24 @@ class PosController extends ChangeNotifier {
     }
   }
 
-  /// Pergunta à central os cupons que o cliente ganhou com a venda. Só com cliente e com cupom por
-  /// compras na loja. Sem resposta em poucos segundos, a venda segue: a reimpressão pergunta de novo.
-  Future<List<EarnedCoupon>?> _askEarned(({String saleId, String customerId, List<Map<String, Object?>> items}) ask) async {
+  /// Pergunta à central os cupons que o cliente ganhou com a última venda e põe os papéis nela. Só com
+  /// cliente e com cupom por compras na loja. Sem resposta em poucos segundos, segue: a reimpressão
+  /// pergunta de novo.
+  Future<void> _loadEarned({required DateTime soldAt}) async {
+    final ask = _earnedPending;
+    final sale = lastSale;
+    if (ask == null || sale == null || sale.saleId != ask.saleId) return;
     try {
-      final coupons = await couponAward!(ask.saleId, ask.customerId, ask.items).timeout(const Duration(seconds: 6));
-      return [for (final coupon in coupons) EarnedCoupon.fromJson(coupon)];
+      final data = await couponAward!(ask.saleId, ask.customerId, ask.items).timeout(const Duration(seconds: 6));
+      final coupons = [for (final coupon in data) EarnedCoupon.fromJson(coupon)];
+      _earnedPending = null;
+      if (coupons.isEmpty) return;
+      lastSale = sale.withEarned([
+        for (final coupon in coupons) buildCouponReceipt(coupon: coupon, fiscal: database.fiscal, saleCode: sale.code, soldAt: soldAt),
+      ]);
+      info = '${info ?? ''} O cliente ganhou o cupom ${coupons.map((coupon) => coupon.name).join(' e ')}: entregue o papel.'.trim();
     } on Object catch (error) {
       logger?.warn('Cupons da venda não consultados', fields: {'error': error is ApiException ? error.code : '${error.runtimeType}'});
-      return null;
     }
   }
 
@@ -4550,9 +4559,6 @@ class PosController extends ChangeNotifier {
         }
       }
       if (document != null) database.saveNfce(document, now: now);
-      final earnedAsk = _earnedAsk(saleId);
-      final earned = earnedAsk == null ? const <EarnedCoupon>[] : await _askEarned(earnedAsk);
-      _earnedPending = earned == null ? earnedAsk : null;
       // CPF ou CNPJ na nota: sobe à parte, logo depois da venda.
       if (cart.invoiceDocument case final invoiceDocument?) {
         database.enqueue('sale_invoice_document', {'sale_id': saleId, 'document': invoiceDocument}, now: now);
@@ -4615,10 +4621,6 @@ class PosController extends ChangeNotifier {
         saleId: saleId,
         cashbackLines: cashbackLines,
         checkCouponLines: checkCouponLines,
-        earnedCoupons: [
-          for (final coupon in earned ?? const <EarnedCoupon>[])
-            buildCouponReceipt(coupon: coupon, fiscal: database.fiscal, saleCode: draft.code, soldAt: now),
-        ],
       );
       lastSaleCanceled = false;
       // Decidido antes de limpar a venda: depende das formas de pagamento usadas.
@@ -4628,6 +4630,7 @@ class PosController extends ChangeNotifier {
       // filial envia e a nota saiu (autorizada ou em contingência); o final do telefone não vai ao log.
       final emailTo = document == null ? null : cart.customer?.purchaseEmailTo;
       final whatsappEnd = (document?.printable ?? false) && database.saleWhatsapp ? cart.customer?.whatsappPhoneEnd : null;
+      final earnedAsk = _earnedAsk(saleId);
       // Cupom na venda que não chegou à compra mínima: volta a ficar livre.
       if (cart.couponDiscountCents == 0) _dropSaleCoupon();
       cart.clear();
@@ -4642,9 +4645,14 @@ class PosController extends ChangeNotifier {
         if (whatsappEnd != null) 'por WhatsApp para o final $whatsappEnd',
       ];
       if (destinations.isNotEmpty) info = '$info A nota vai ${destinations.join(' e ')}.';
-      if (earned != null && earned.isNotEmpty) info = '$info O cliente ganhou o cupom ${earned.map((coupon) => coupon.name).join(' e ')}: entregue o papel.';
       if (noticeCode != null) notice = ErrorDisplay.fromCode(noticeCode);
       onSaleSaved?.call();
+      // Só com a venda já fora da tela e do que fica guardado: a espera pela central não a põe em risco.
+      _earnedPending = earnedAsk;
+      if (earnedAsk != null) {
+        notifyListeners();
+        await _loadEarned(soldAt: now);
+      }
       final danfe = document != null && document.isNfe && document.authorized ? document : null;
       _receiptAsk = null;
       switch (receiptPrint) {
@@ -5025,16 +5033,9 @@ class PosController extends ChangeNotifier {
     notifyListeners();
     try {
       // Sem internet ao concluir, a central não disse se o cliente ganhou cupom: pergunta agora.
-      final ask = _earnedPending;
-      if (ask != null && sale.saleId == ask.saleId && !lastSaleCanceled) {
-        final earned = await _askEarned(ask);
-        if (earned != null) {
-          _earnedPending = null;
-          final soldAt = _clock();
-          sale = lastSale = sale.withEarned([
-            for (final coupon in earned) buildCouponReceipt(coupon: coupon, fiscal: database.fiscal, saleCode: sale.code, soldAt: soldAt),
-          ]);
-        }
+      if (!quoteMode && !lastSaleCanceled) {
+        await _loadEarned(soldAt: _clock());
+        sale = lastSale!;
       }
       // A reimpressão repete o comprovante (e o cashback); o cupom de conferência sai pela consulta de vendas.
       await _print(sale, checkCoupon: false, reprint: true);
