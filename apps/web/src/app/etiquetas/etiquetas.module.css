@@ -85,6 +85,16 @@
   grid-column: 1 / -1;
   font-size: 0.85rem;
 }
+.fields .checks label {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fields .checks input {
+  width: 1.1rem;
+  height: 1.1rem;
+  min-height: 0;
+}
 .sheet {
   display: block;
   margin: 0.5rem auto 0;

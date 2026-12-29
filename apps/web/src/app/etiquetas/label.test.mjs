@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barcode, barcodeBars, code128Values, elementText, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney } from "./label.ts";
+import { barcode, barcodeBars, code128Values, elementText, fitFontSize, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney, textParts } from "./label.ts";
+import { fitElement, turnElement } from "./editor-logic.ts";
 
 test("campos saem formatados: preço, percentual, quantidade e data", () => {
   assert.equal(formatField("product.price", 12.9), "12,90");
@@ -19,6 +20,47 @@ test("texto do elemento: fixo, campo com prefixo e sufixo, e campo vazio some in
   const price = { type: "field", x: 0, y: 0, w: 1, h: 1, field: "discount.price", prefix: "R$ ", suffix: " cada" };
   assert.equal(elementText(price, { "discount.price": 9.99 }), "R$ 9,99 cada");
   assert.equal(elementText(price, {}), "");
+});
+
+test("preço montado: R$ e centavos menores e no alto", () => {
+  const price = { type: "field", x: 0, y: 0, w: 1, h: 1, field: "product.price", prefix: "R$ ", suffix: " cada", smallCents: true, smallPrefix: true };
+  assert.deepEqual(textParts(price, { "product.price": 12.9 }), [
+    { text: "R$ ", scale: 0.45, raised: true },
+    { text: "12", scale: 1 },
+    { text: ",90", scale: 0.55, raised: true },
+    { text: " cada", scale: 1 },
+  ]);
+  assert.deepEqual(textParts({ ...price, smallPrefix: undefined, smallCents: false }, { "product.price": 12.9 }), [{ text: "R$ 12,90 cada", scale: 1 }]);
+  assert.deepEqual(textParts(price, {}), []);
+});
+
+test("ajuste da letra: diminui até caber, sem partir palavra, e respeita o limite de linhas", () => {
+  // Letra de mentira: cada caractere tem metade do tamanho da letra. 72 pt = 25,4 mm.
+  const measure = (text) => text.length * 0.5;
+  const parts = [{ text: "AAAA BBBB", scale: 1 }];
+  const big = { width: 200, height: 200 };
+  assert.equal(fitFontSize(parts, big, 20, measure), 20);
+  // Numa linha só: 9 caracteres em 30 mm.
+  const one = fitFontSize(parts, { width: 30, height: 200, maxLines: 1 }, 40, measure);
+  assert.ok(9 * 0.5 * one * (25.4 / 72) <= 30 && one >= 18, String(one));
+  // Em duas linhas cabe maior.
+  assert.ok(fitFontSize(parts, { width: 30, height: 200 }, 40, measure) > one);
+  // A altura também limita, e o mínimo é 3.
+  assert.ok(fitFontSize(parts, { width: 200, height: 5 }, 40, measure) <= 13);
+  assert.equal(fitFontSize(parts, { width: 1, height: 1 }, 40, measure), 3);
+});
+
+test("girar 90 graus troca largura por altura em volta do centro e fica dentro da etiqueta", () => {
+  const label = { width: 60, height: 25 };
+  const element = { type: "text", text: "A", x: 20, y: 10, w: 20, h: 4 };
+  const turned = turnElement(element, label);
+  assert.deepEqual({ ...turned, text: undefined }, { type: "text", text: undefined, x: 28, y: 2, w: 4, h: 20, turn: 90 });
+  let back = turned;
+  for (let i = 0; i < 3; i += 1) back = turnElement(back, label);
+  assert.equal(back.turn, undefined);
+  assert.deepEqual([back.x, back.y, back.w, back.h], [20, 10, 20, 4]);
+  assert.equal(turnElement({ ...element, w: 50 }, label).h, 25);
+  assert.equal(fitElement({ ...element, x: 55 }, label).x, 40);
 });
 
 test("formatos prontos cabem na folha, e o aviso diz o que sobra", () => {
