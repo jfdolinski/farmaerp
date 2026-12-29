@@ -378,7 +378,7 @@ export function TemplateEditor({
     function key(event: KeyboardEvent) {
       pressing.current = false;
       const target = event.target as HTMLElement | null;
-      const elsewhere = target instanceof HTMLInputElement && target.type !== "checkbox" && !target.closest("fieldset");
+      const elsewhere = target instanceof HTMLInputElement && target.type !== "checkbox" && (!target.closest("fieldset") || target.closest("[data-own-keys]") !== null);
       const command = event.ctrlKey || event.metaKey;
       const letter = event.key.toLowerCase();
       if (elsewhere || event.altKey || pending) return;

@@ -38,7 +38,7 @@ export function ProductPreview({ width, height, elements, branches }: { width: n
   }
 
   return (
-    <fieldset className={styles.fieldset}>
+    <fieldset className={styles.fieldset} data-own-keys>
       <legend>Como vai sair</legend>
       <span className={look.thumb} style={{ width: width * PX_PER_MM * scale, height: height * PX_PER_MM * scale }}>
         <div style={{ transform: `scale(${scale})` }}>
