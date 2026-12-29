@@ -135,7 +135,7 @@ const useOf = async (id) => (await ownerPool.query('SELECT status, sale_id, amou
 const alerts = async (saleId) => (await ownerPool.query(
   "SELECT kind, detail FROM sale_alert WHERE sale_id = $1 AND kind IN ('coupon', 'discount_above_rule', 'discount_above_limit', 'auto_discount') ORDER BY kind", [saleId],
 )).rows;
-const cancel = (saleId) => ownerPool.query("SELECT app.cancel_sale_effects(s, NULL, 'Teste do cupom') FROM sale s WHERE s.id = $1", [saleId]);
+const cancel = (saleId) => ownerPool.query("SELECT app.cancel_sale_effects(s, NULL, 'Cancelada no teste do cupom') FROM sale s WHERE s.id = $1", [saleId]);
 
 beforeAll(async () => {
   ({ a, b } = await createFixtures());

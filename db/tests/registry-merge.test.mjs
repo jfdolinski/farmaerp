@@ -139,6 +139,21 @@ describe('categorias', () => {
   });
 });
 
+describe('cupom de desconto', () => {
+  it('o departamento que fica entra no lugar do que sai, sem repetir', async () => {
+    const [keep, gone] = [await category(null), await category(null)];
+    const coupon = (departmentIds) => one(a.admin, 'SELECT app.create_coupon_campaign($1::jsonb)', [JSON.stringify({
+      name: `Junta ${tag()}`, origin: 'code', discountKind: 'percent', discountValue: 10, code: `J${tag()}`, departmentIds,
+    })]);
+    const [only, both] = [await coupon([gone]), await coupon([keep, gone])];
+    await merge(a.admin, 'department', keep, [gone]);
+    for (const id of [only, both]) {
+      const { rows } = await ownerPool.query('SELECT category_id FROM coupon_campaign_department WHERE campaign_id = $1 AND deleted_at IS NULL', [id]);
+      expect(rows.map((r) => r.category_id)).toEqual([keep]);
+    }
+  });
+});
+
 describe('grupos', () => {
   it('grupo de preço: produtos e regras vão para quem fica; o que sai é excluído', async () => {
     const [keep, gone] = [await group('pricing'), await group('pricing')];
@@ -191,6 +206,7 @@ describe('estrutura', () => {
     expect(rows.map((r) => `${r.target} <- ${r.tbl}.${r.col}`)).toEqual([
       'customer_group <- customer.customer_group_id',
       'customer_group <- discount_rule.customer_group_id',
+      'product_category <- coupon_campaign_department.category_id',
       'product_category <- discount_rule.category_id',
       'product_category <- product.category_id',
       'product_category <- product_abc_category_rule.category_id',
