@@ -42,7 +42,7 @@ export function Sections({
         <Emission templates={templates} branches={branches} />
       </div>
       <div hidden={section !== "templates"}>
-        <Templates templates={templates} images={images} canManage={canManage} userId={userId} />
+        <Templates templates={templates} images={images} canManage={canManage} branches={branches} userId={userId} />
       </div>
       {section === "history" && <History prints={prints} userId={userId} />}
     </div>

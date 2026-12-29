@@ -1,5 +1,6 @@
 "use client";
 
+import QRCode from "qrcode";
 import { useSyncExternalStore } from "react";
 import {
   BACKGROUND_PADDING,
@@ -7,6 +8,8 @@ import {
   barcodeBars,
   fitFontSize,
   LINE_HEIGHT,
+  qrText,
+  shown,
   textParts,
   type LabelData,
   type LabelElement,
@@ -119,7 +122,7 @@ function Bars({ element, data }: { element: LabelElement; data: LabelData }) {
   if (!code) return null;
   // Margem clara de 10 módulos de cada lado, como o leitor precisa. Os números só cabem a partir de 8 mm.
   const quiet = 10;
-  const withText = element.h >= 8;
+  const withText = element.numbers ? element.numbers === "show" : element.h >= 8;
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%" }}>
       <svg
@@ -134,7 +137,7 @@ function Bars({ element, data }: { element: LabelElement; data: LabelData }) {
         ))}
       </svg>
       {withText && (
-        <div style={{ fontFamily: FONTS.mono, fontSize: "7pt", lineHeight: 1, textAlign: "center", letterSpacing: "0.08em" }}>
+        <div style={{ fontFamily: FONTS.mono, fontSize: `${element.fontSize ?? 7}pt`, lineHeight: 1, textAlign: "center", letterSpacing: "0.08em" }}>
           {code.text}
         </div>
       )}
@@ -142,8 +145,54 @@ function Bars({ element, data }: { element: LabelElement; data: LabelData }) {
   );
 }
 
+const drawings = new Map<string, { size: number; path: string } | null>();
+
+/** Desenho do QR Code, feito na hora: na impressão não dá para esperar imagem carregar. */
+export function qrDrawing(text: string): { size: number; path: string } | null {
+  let drawing = drawings.get(text);
+  if (drawing === undefined) {
+    try {
+      const { modules } = QRCode.create(text, { errorCorrectionLevel: "M" });
+      let path = "";
+      for (let row = 0; row < modules.size; row += 1) {
+        for (let column = 0; column < modules.size; column += 1) {
+          if (!modules.get(row, column)) continue;
+          let width = 1;
+          while (column + width < modules.size && modules.get(row, column + width)) width += 1;
+          path += `M${column} ${row}h${width}v1h-${width}z`;
+          column += width;
+        }
+      }
+      drawing = { size: modules.size, path };
+    } catch {
+      // Texto grande demais para um QR Code.
+      drawing = null;
+    }
+    if (drawings.size > 5000) drawings.clear();
+    drawings.set(text, drawing);
+  }
+  return drawing;
+}
+
+/** Margem clara em volta do QR Code, em quadrinhos, como o leitor precisa. */
+export const QR_QUIET = 4;
+
+function Qr({ element, data }: { element: LabelElement; data: LabelData }) {
+  const text = qrText(element, data);
+  const drawing = text === "" ? null : qrDrawing(text);
+  if (!drawing) return null;
+  const side = drawing.size + 2 * QR_QUIET;
+  return (
+    <svg viewBox={`${-QR_QUIET} ${-QR_QUIET} ${side} ${side}`} style={{ width: "100%", height: "100%", display: "block" }} shapeRendering="crispEdges" role="img" aria-label="QR Code">
+      <rect x={-QR_QUIET} y={-QR_QUIET} width={side} height={side} fill="#fff" />
+      <path d={drawing.path} fill="#000" />
+    </svg>
+  );
+}
+
 function Content({ element, data }: { element: LabelElement; data: LabelData }) {
   if (element.type === "barcode") return <Bars element={element} data={data} />;
+  if (element.type === "qr") return <Qr element={element} data={data} />;
   if (element.type === "image") {
     return element.imageId ? (
       // eslint-disable-next-line @next/next/no-img-element -- imagem do próprio grupo, impressa no tamanho da etiqueta
@@ -208,11 +257,14 @@ export function LabelView({
   height,
   elements,
   data,
+  showAll,
 }: {
   width: number;
   height: number;
   elements: LabelElement[];
   data: LabelData;
+  /** No editor: mostra também o que não sairia com estes dados, apagado, menos os destes índices (os marcados). */
+  showAll?: number[];
 }) {
   return (
     <div
@@ -229,7 +281,7 @@ export function LabelView({
         WebkitPrintColorAdjust: "exact",
       }}
     >
-      {elements.map((element, index) => (
+      {elements.map((element, index) => (showAll !== undefined || shown(element, data)) && (
         <div
           key={index}
           style={{
@@ -238,6 +290,7 @@ export function LabelView({
             top: mm(element.y),
             width: mm(element.w),
             height: mm(element.h),
+            opacity: showAll && !showAll.includes(index) && !shown(element, data) ? 0.15 : undefined,
             transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined,
           }}
         >

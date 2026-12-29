@@ -7,12 +7,13 @@ import { emptyTemplate, TemplateEditor } from "./editor";
 import look from "./etiquetas.module.css";
 import { SAMPLE_DATA, type LabelImage, type LabelTemplate } from "./label";
 import { LabelView } from "./label-view";
+import { MODELS } from "./models";
 
 const mmText = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 const PX_PER_MM = 96 / 25.4;
 
 /** Miniatura do modelo com dados de exemplo, reduzida para caber em 180 × 70 px. */
-function Thumb({ template }: { template: LabelTemplate }) {
+function Thumb({ template }: { template: Pick<LabelTemplate, "label_width" | "label_height" | "elements"> }) {
   const scale = Math.min(180 / (template.label_width * PX_PER_MM), 70 / (template.label_height * PX_PER_MM), 1);
   return (
     <span className={look.thumb} style={{ width: template.label_width * PX_PER_MM * scale, height: template.label_height * PX_PER_MM * scale }}>
@@ -24,9 +25,10 @@ function Thumb({ template }: { template: LabelTemplate }) {
 }
 
 /** Modelos de etiqueta do grupo: a lista e, ao criar, alterar ou duplicar, o editor. */
-export function Templates({ templates, images, canManage, userId }: { templates: LabelTemplate[]; images: LabelImage[]; canManage: boolean; userId: string }) {
+export function Templates({ templates, images, branches, canManage, userId }: { templates: LabelTemplate[]; images: LabelImage[]; branches: { id: string; name: string }[]; canManage: boolean; userId: string }) {
   const [editing, setEditing] = useState<LabelTemplate | null>(null);
   const [saved, setSaved] = useState(false);
+  const [gallery, setGallery] = useState(false);
 
   if (editing) {
     return (
@@ -34,6 +36,7 @@ export function Templates({ templates, images, canManage, userId }: { templates:
         key={editing.id || editing.name}
         template={editing}
         images={images}
+        branches={branches}
         onClose={(done) => {
           setEditing(null);
           setSaved(done);
@@ -99,8 +102,32 @@ export function Templates({ templates, images, canManage, userId }: { templates:
       {saved && <p className={styles.success}>Modelo gravado.</p>}
       {canManage && (
         <div className={styles.inline}>
-          <button type="button" onClick={() => { setSaved(false); setEditing(emptyTemplate()); }}>Novo modelo</button>
+          <button type="button" onClick={() => { setSaved(false); setEditing(emptyTemplate()); }}>Novo modelo em branco</button>
+          <button type="button" className="secondary" aria-expanded={gallery} onClick={() => setGallery(!gallery)}>{gallery ? "Fechar modelos prontos" : "Modelos prontos"}</button>
         </div>
+      )}
+      {canManage && gallery && (
+        <ul className={look.gallery}>
+          {MODELS.map((model) => (
+            <li key={model.name}>
+              <div className={look.galleryView}>
+                <Thumb template={{ ...model.sheet, elements: model.elements }} />
+              </div>
+              <strong>{model.name}</strong>
+              <span className={styles.hint}>{mmText(model.sheet.label_width)} × {mmText(model.sheet.label_height)} mm. {model.about}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSaved(false);
+                  setGallery(false);
+                  setEditing({ ...emptyTemplate(), ...model.sheet, name: model.name, elements: model.elements });
+                }}
+              >
+                Usar este modelo
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {templates.length === 0 ? (
         <p className={styles.hint}>

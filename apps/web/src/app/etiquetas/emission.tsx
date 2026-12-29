@@ -8,6 +8,7 @@ import styles from "../terminais/page.module.css";
 import { listInvoices, pullProducts, recordPrint, type LabelInvoice, type ProductFilter } from "./actions";
 import look from "./etiquetas.module.css";
 import {
+  elementFields,
   formatField,
   labelPages,
   labelPositions,
@@ -16,6 +17,8 @@ import {
   type LabelData,
   type LabelProduct,
   type LabelTemplate,
+  qrText,
+  withoutPrice,
 } from "./label";
 import { LabelView } from "./label-view";
 
@@ -98,7 +101,9 @@ export function Emission({ templates, branches }: { templates: LabelTemplate[]; 
     () => (template ? labelPages(rows, template.columns * template.rows, startAt) : []),
     [rows, template, startAt],
   );
-  const usesDiscount = template?.elements.some((element) => element.field?.startsWith("discount.")) ?? false;
+  const usesDiscount = template?.elements.some((element) => !element.showWhen && elementFields(element).some((field) => field.startsWith("discount."))) ?? false;
+  const priceless = template ? rows.filter((row) => withoutPrice(template.elements, row.data)).length : 0;
+  const withoutPhone = template !== null && rows.length > 0 && template.elements.some((element) => element.type === "qr" && element.qrKind === "whatsapp" && qrText(element, rows[0].data) === "");
   const withoutDiscount = rows.filter((row) => row.data["discount.price"] == null).length;
 
   // A impressão monta todas as folhas só na hora, fora da tela, e chama o navegador.
@@ -485,6 +490,12 @@ export function Emission({ templates, branches }: { templates: LabelTemplate[]; 
           <p className={styles.hint}>
             Para aproveitar uma folha já usada, informe a primeira etiqueta livre (contando da esquerda para a direita, de cima para baixo).
           </p>
+        )}
+        {priceless > 0 && (
+          <p className={styles.warning}>{priceless} produto(s) da lista saem sem nenhum preço nesta etiqueta. Tire-os da lista ou escolha outro modelo.</p>
+        )}
+        {withoutPhone && (
+          <p className={styles.warning}>Esta filial não tem WhatsApp conectado: o QR Code do WhatsApp sai em branco. Conecte o número ou digite-o no modelo.</p>
         )}
         {usesDiscount && withoutDiscount > 0 && rows.length > 0 && (
           <p className={styles.warning}>

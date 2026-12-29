@@ -27,6 +27,8 @@ import {
   FIELDS,
   labelPositions,
   PRESETS,
+  qrProblem,
+  qrText,
   SAMPLE_DATA,
   sheetProblem,
   type ElementType,
@@ -35,7 +37,8 @@ import {
   type LabelSheet,
   type LabelTemplate,
 } from "./label";
-import { LabelView } from "./label-view";
+import { LabelView, qrDrawing, QR_QUIET } from "./label-view";
+import { ProductPreview } from "./product-preview";
 
 /** Pixels de tela por milímetro em zoom 100% (96 px por polegada, como o navegador imprime). */
 const PX_PER_MM = 96 / 25.4;
@@ -58,7 +61,28 @@ const TYPE_NAMES: Record<ElementType, string> = {
   barcode: "Código de barras",
   line: "Linha",
   rect: "Retângulo",
+  qr: "QR Code",
 };
+const SHOW_WHEN: [NonNullable<LabelElement["showWhen"]>, string][] = [
+  ["discount", "Só com desconto"],
+  ["no_discount", "Só sem desconto"],
+  ["quantity", "Só quando é preciso levar mais de um"],
+];
+
+/** Lista de campos para pôr no meio de um texto: cada um entra no fim, entre chaves. */
+function InsertField({ onInsert }: { onInsert: (token: string) => void }) {
+  return (
+    <label className={look.wide}>
+      Pôr um campo no texto
+      <select value="" onChange={(event) => event.target.value && onInsert(`{${event.target.value}}`)}>
+        <option value="">Escolha o campo…</option>
+        {Object.values(FIELDS).map((field) => (
+          <option key={field.token} value={field.token}>{field.label} · {`{${field.token}}`}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
 const ALIGNS: [Align, string, string][] = [
   ["left", "⇤", "Alinhar à esquerda"],
   ["center", "↔", "Centralizar na largura"],
@@ -112,6 +136,12 @@ function Ruler({ length, scale, vertical }: { length: number; scale: number; ver
   );
 }
 
+/** Quadrinho com menos de 0,35 mm: a câmera do celular começa a falhar. */
+function smallQr(element: LabelElement): boolean {
+  const drawing = qrDrawing(qrText(element, SAMPLE_DATA));
+  return drawing !== null && Math.min(element.w, element.h) / (drawing.size + 2 * QR_QUIET) < 0.35;
+}
+
 /** Reduz a imagem no navegador (lado maior até 1000 px) e mantém a transparência em PNG quando cabe em 1 MB. */
 async function prepare(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
@@ -157,10 +187,12 @@ interface Drag {
 export function TemplateEditor({
   template,
   images: initialImages,
+  branches,
   onClose,
 }: {
   template: LabelTemplate;
   images: LabelImage[];
+  branches: { id: string; name: string }[];
   onClose: (saved: boolean) => void;
 }) {
   const [name, setName] = useState(template.name);
@@ -229,6 +261,7 @@ export function TemplateEditor({
 
   function add(type: ElementType, extra: Partial<LabelElement> = {}) {
     const base = { x: 1, y: 1, w: Math.min(30, sheet.label_width - 1), h: Math.min(6, sheet.label_height - 1) };
+    const qrSide = Math.min(20, sheet.label_width - 1, sheet.label_height - 1);
     const byType: Record<ElementType, Partial<LabelElement>> = {
       text: { text: "Texto", fontSize: 10, font: "sans", align: "left", bold: false, italic: false },
       field: { field: "product.name", prefix: "", suffix: "", fontSize: 10, font: "sans", align: "left", bold: false, italic: false, smallCents: false },
@@ -236,6 +269,7 @@ export function TemplateEditor({
       barcode: { h: Math.min(12, sheet.label_height - 1) },
       line: { h: 0.5, stroke: 0.3 },
       rect: { w: Math.min(20, sheet.label_width - 1), h: Math.min(10, sheet.label_height - 1), stroke: 0.3 },
+      qr: { qrKind: "whatsapp", text: "", w: qrSide, h: qrSide },
     };
     insert([fit({ type, ...base, ...byType[type], ...extra })]);
   }
@@ -344,7 +378,7 @@ export function TemplateEditor({
     function key(event: KeyboardEvent) {
       pressing.current = false;
       const target = event.target as HTMLElement | null;
-      const elsewhere = target instanceof HTMLInputElement && target.type !== "checkbox" && !target.closest("fieldset");
+      const elsewhere = target instanceof HTMLInputElement && target.type !== "checkbox" && (!target.closest("fieldset") || target.closest("[data-own-keys]") !== null);
       const command = event.ctrlKey || event.metaKey;
       const letter = event.key.toLowerCase();
       if (elsewhere || event.altKey || pending) return;
@@ -410,6 +444,12 @@ export function TemplateEditor({
   }
 
   function save() {
+    const wrong = elements.findIndex((element) => qrProblem(element) !== null);
+    if (wrong >= 0) {
+      select([wrong]);
+      setError(localError(qrProblem(elements[wrong]) ?? "", "Corrija o QR Code marcado e grave de novo.", "FA352"));
+      return;
+    }
     setError(undefined);
     startTransition(async () => {
       const result = await saveTemplate({ id: template.id || null, name, ...sheet, elements: elements.map(fit), is_active: active });
@@ -456,6 +496,7 @@ export function TemplateEditor({
             <button type="button" onClick={() => add("field")}>+ Campo</button>
             <button type="button" onClick={addPrice}>+ Preço montado</button>
             <button type="button" onClick={() => add("barcode")}>+ Código de barras</button>
+            <button type="button" onClick={() => add("qr")}>+ QR Code</button>
             <button type="button" disabled={uploading} onClick={() => file.current?.click()}>
               {uploading ? "Enviando…" : "+ Imagem"}
             </button>
@@ -497,7 +538,7 @@ export function TemplateEditor({
                 aria-label="Etiqueta em edição"
               >
                 <div className={look.scaled} style={{ transform: `scale(${zoom})` }}>
-                  <LabelView width={sheet.label_width} height={sheet.label_height} elements={elements} data={SAMPLE_DATA} />
+                  <LabelView width={sheet.label_width} height={sheet.label_height} elements={elements} data={SAMPLE_DATA} showAll={marked} />
                 </div>
                 {grid && <div className={look.grid} style={{ backgroundSize: `${px(5)}px ${px(5)}px` }} />}
                 {elements.map((element, index) => (
@@ -526,7 +567,7 @@ export function TemplateEditor({
             </div>
           </div>
           <p className={styles.hint}>
-            A etiqueta aparece ampliada {zoom.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} vezes, com dados de exemplo. Arraste para mover e
+            A etiqueta aparece ampliada {zoom.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} vezes, com dados de exemplo; fica apagado o que não sairia com eles (por exemplo, o que é só para produto sem desconto). Arraste para mover e
             puxe um canto ou lado para mudar o tamanho. Com Shift apertado, o clique marca vários. As setas do teclado movem meio milímetro (com
             Shift, 5 mm) e Delete tira da etiqueta.
           </p>
@@ -560,10 +601,82 @@ export function TemplateEditor({
             ) : (
               <div className={look.fields}>
                 {current.type === "text" && (
-                  <label className={look.wide}>
-                    Texto
-                    <input data-keep-case value={current.text ?? ""} maxLength={200} onChange={(event) => change(selected, { text: event.target.value })} />
-                  </label>
+                  <>
+                    <label className={look.wide}>
+                      Texto
+                      <input data-keep-case value={current.text ?? ""} maxLength={200} onChange={(event) => change(selected, { text: event.target.value })} />
+                    </label>
+                    <InsertField onInsert={(token) => change(selected, { text: `${current.text ?? ""}${token}`.slice(0, 200) }, null)} />
+                    <p className={`${styles.hint} ${look.wide}`}>
+                      Ex.: Leve {"{quantidade}"} por R$ {"{total}"}. Se faltar o valor de um campo no produto, a frase inteira não sai.
+                    </p>
+                  </>
+                )}
+                {current.type === "qr" && (
+                  <>
+                    <label className={look.wide}>
+                      O que o QR Code abre
+                      <select
+                        value={current.qrKind}
+                        onChange={(event) => {
+                          const qrKind = event.target.value as LabelElement["qrKind"];
+                          change(selected, { qrKind, text: qrKind === "link" ? "https://" : "", field: qrKind === "field" ? "product.barcode" : undefined, phone: undefined }, null);
+                        }}
+                      >
+                        <option value="whatsapp">Conversa no WhatsApp da loja</option>
+                        <option value="link">Um link</option>
+                        <option value="field">Código do produto</option>
+                      </select>
+                    </label>
+                    {current.qrKind === "field" && (
+                      <label className={look.wide}>
+                        Código
+                        <select value={current.field} onChange={(event) => change(selected, { field: event.target.value })}>
+                          <option value="product.barcode">Código de barras</option>
+                          <option value="product.code">Código interno</option>
+                        </select>
+                      </label>
+                    )}
+                    {current.qrKind !== "field" && (
+                      <>
+                        {current.qrKind === "whatsapp" && (
+                          <label className={look.wide}>
+                            Número com DDD (vazio: o número conectado da filial)
+                            <input inputMode="numeric" value={current.phone ?? ""} maxLength={20} placeholder="Número da filial"
+                              onChange={(event) => change(selected, { phone: event.target.value.replace(/\D/g, "").slice(0, 13) || undefined })} />
+                          </label>
+                        )}
+                        <label className={look.wide}>
+                          {current.qrKind === "link" ? "Endereço do link" : "Mensagem já escrita (opcional)"}
+                          <input data-keep-case value={current.text ?? ""} maxLength={300} onChange={(event) => change(selected, { text: event.target.value })} />
+                        </label>
+                        <InsertField onInsert={(token) => change(selected, { text: `${current.text ?? ""}${token}`.slice(0, 300) }, null)} />
+                      </>
+                    )}
+                    {qrProblem(current) && <p className={`${styles.warning} ${look.wide}`}>{qrProblem(current)}</p>}
+                    {smallQr(current) && (
+                      <p className={`${styles.warning} ${look.wide}`}>Pequeno demais: o celular pode não ler. Aumente o QR Code ou encurte o texto.</p>
+                    )}
+                  </>
+                )}
+                {current.type === "barcode" && (
+                  <>
+                    <label>
+                      Números embaixo
+                      <select value={current.numbers ?? ""} onChange={(event) => change(selected, { numbers: (event.target.value || undefined) as LabelElement["numbers"] })}>
+                        <option value="">Quando couber</option>
+                        <option value="show">Sempre</option>
+                        <option value="hide">Nunca</option>
+                      </select>
+                    </label>
+                    {current.numbers !== "hide" && (
+                      <label>
+                        Tamanho dos números (pt)
+                        <input type="number" min={3} max={40} step={0.5} value={number(current.fontSize, 7)}
+                          onChange={(event) => change(selected, { fontSize: clamp(Number(event.target.value) || 7, 3, 40) })} />
+                      </label>
+                    )}
+                  </>
                 )}
                 {current.type === "field" && (
                   <>
@@ -682,6 +795,15 @@ export function TemplateEditor({
                     </label>
                   </>
                 )}
+                <label className={look.wide}>
+                  Quando mostrar
+                  <select value={current.showWhen ?? ""} onChange={(event) => change(selected, { showWhen: (event.target.value || undefined) as LabelElement["showWhen"] })}>
+                    <option value="">Sempre</option>
+                    {SHOW_WHEN.map(([value, text]) => (
+                      <option key={value} value={value}>{text}</option>
+                    ))}
+                  </select>
+                </label>
                 {(["x", "y", "w", "h"] as const).map((key) => (
                   <label key={key}>
                     {{ x: "Esquerda (mm)", y: "Topo (mm)", w: "Largura (mm)", h: "Altura (mm)" }[key]}
@@ -703,6 +825,8 @@ export function TemplateEditor({
               </div>
             )}
           </fieldset>
+
+          <ProductPreview width={sheet.label_width} height={sheet.label_height} elements={elements} branches={branches} />
 
           <fieldset className={styles.fieldset}>
             <legend>Folha e etiqueta</legend>
