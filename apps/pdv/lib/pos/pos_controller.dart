@@ -39,6 +39,7 @@ import 'product_images.dart';
 import 'pos_auth.dart';
 import 'quantity_offer.dart';
 import 'receipt.dart';
+import 'sale_coupon.dart';
 import 'scan_code.dart';
 import 'shared_printer.dart';
 import 'split_bill.dart';
@@ -53,6 +54,7 @@ class CompletedSale {
     this.saleId,
     this.cashbackLines,
     this.checkCouponLines,
+    this.earnedCoupons = const [],
   });
 
   final String code;
@@ -68,6 +70,20 @@ class CompletedSale {
   /// Cupom de conferência, impresso depois dos outros quando a venda foi paga com uma forma que pede
   /// a impressão automática (cadastro da forma de pagamento na retaguarda).
   final List<ReceiptLine>? checkCouponLines;
+
+  /// Cupons de desconto que o cliente ganhou com a venda, um papel para cada.
+  final List<List<ReceiptLine>> earnedCoupons;
+
+  CompletedSale withEarned(List<List<ReceiptLine>> earnedCoupons) => CompletedSale(
+    code: code,
+    totalCents: totalCents,
+    changeCents: changeCents,
+    lines: lines,
+    saleId: saleId,
+    cashbackLines: cashbackLines,
+    checkCouponLines: checkCouponLines,
+    earnedCoupons: earnedCoupons,
+  );
 }
 
 /// O mesmo comprovante está parado e não pôde ser tirado da fila: não vai outro.
@@ -82,7 +98,7 @@ class SalePrintRef {
 
   final String saleId;
 
-  /// receipt (comprovante), cashback ou check (cupom de conferência).
+  /// receipt (comprovante), cashback, coupon (cupom de desconto ganho) ou check (cupom de conferência).
   final String piece;
   final bool reprint;
 }
@@ -181,6 +197,9 @@ class PosController extends ChangeNotifier {
     this.cashbackBalance,
     this.cashbackReserve,
     this.cashbackRelease,
+    this.couponReserve,
+    this.couponRelease,
+    this.couponAward,
     this.pbmPrograms,
     this.pbmAuthorize,
     this.pbmConfirm,
@@ -246,6 +265,8 @@ class PosController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    // O desconto do caixa muda sem refazer os automáticos: a parte do cupom acompanha.
+    cart.applyCouponDiscount();
     _persistCart();
     super.notifyListeners();
   }
@@ -310,6 +331,11 @@ class PosController extends ChangeNotifier {
   /// Cashback na central (só com internet): saldo, reserva do uso e liberação.
   final Future<Map<String, dynamic>> Function(String customerId)? cashbackBalance;
   final Future<Map<String, dynamic>> Function(String customerId, double amount, double saleTotal)? cashbackReserve;
+
+  /// Cupom de desconto na central: reserva, liberação e os que o cliente ganhou com a venda.
+  final Future<Map<String, dynamic>> Function(String code, String? customerId)? couponReserve;
+  final Future<void> Function(String reservationId)? couponRelease;
+  final Future<List<Map<String, dynamic>>> Function(String saleId, String customerId, List<Map<String, Object?>> items)? couponAward;
   final Future<void> Function(String reservationId)? cashbackRelease;
 
   /// PBM pela central (só com internet): programas da loja, autorização, confirmação e desfazer.
@@ -797,6 +823,10 @@ class PosController extends ChangeNotifier {
     if (special case InvoiceDocumentScan(:final document)) return _scanInvoiceDocument(document);
     // Pedido separado: nada entra na venda.
     if (cart.locked) return _fail('FA900');
+    if (special case CouponScan(:final code)) {
+      unawaited(useCoupon(code));
+      return;
+    }
     if (special case SellerScan(:final code)) return _scanSeller(code);
     _applyFixedSeller();
     if (cart.seller == null) return _fail('FA881');
@@ -1176,6 +1206,8 @@ class PosController extends ChangeNotifier {
       line.autoDiscountCents = line.pbm == null && !line.deliveryFee ? result[index].totalCents : 0;
       line.autoApplied = line.pbm == null && !line.deliveryFee ? result[index].applied : const [];
     }
+    _checkSaleCoupon();
+    cart.applyCouponDiscount();
   }
 
   /// Último produto lançado (ou com a quantidade mudada): a faixa do desconto por quantidade é a dele.
@@ -1237,17 +1269,147 @@ class PosController extends ChangeNotifier {
   int remainingIfPaidWith(PaymentMethod method) {
     final methods = [for (final payment in cart.payments) payment.method.code, method.code];
     final result = calculateDiscounts(database.discountRules, _discountLines, _discountContext(methods: methods));
+    final discounts = [
+      for (var index = 0; index < cart.lines.length; index += 1)
+        math.min(cart.lines[index].grossCents, result[index].totalCents + cart.lines[index].manualDiscountCents),
+    ];
+    final coupon = cart.couponSharesOf(discounts);
     var total = 0;
     for (var index = 0; index < cart.lines.length; index += 1) {
-      final line = cart.lines[index];
-      final sum = result[index].totalCents + line.manualDiscountCents;
-      total += line.grossCents - (sum > line.grossCents ? line.grossCents : sum);
+      total += cart.lines[index].grossCents - discounts[index] - coupon[index];
     }
     final remaining = total - cart.paidCents;
     return remaining > 0 ? remaining : 0;
   }
 
-  /// Cupom digitado no caixa: vale se algum desconto de cupom passar a valer; senão, FA832.
+  /// Cupom de desconto lido ou digitado no caixa: o antigo (regra de desconto, já no caixa) ou o da aba
+  /// Cupons, reservado na central (só com internet). Vazio tira o cupom da venda. Vale um por venda.
+  Future<bool> useCoupon(String text) async {
+    final code = text.trim().toUpperCase();
+    if (busy) return false;
+    if (code.isEmpty) {
+      removeCoupon();
+      return true;
+    }
+    // O orçamento não prende o cupom: ele entra quando o caixa puxar o orçamento.
+    if (quoteMode) {
+      notice = null;
+      info = 'O cupom é usado no caixa, ao fechar a venda.';
+      notifyListeners();
+      return false;
+    }
+    if (cart.locked) {
+      _fail('FA900');
+      return false;
+    }
+    if (cart.isEmpty) {
+      notice = null;
+      info = 'Lance os produtos antes de ler o cupom.';
+      notifyListeners();
+      return false;
+    }
+    if (cart.saleCoupon?.code == code) return true;
+    final reserve = couponReserve;
+    final old = database.discountRules.any((rule) => rule['kind'] == 'coupon' && rule['coupon'] == code);
+    if (old || reserve == null) {
+      if (!applyCoupon(code)) return false;
+      if (cart.saleCoupon != null) {
+        _dropSaleCoupon();
+        reprice();
+        notifyListeners();
+      }
+      return true;
+    }
+    busy = true;
+    notice = null;
+    info = null;
+    notifyListeners();
+    try {
+      final customerId = cart.customer?.id;
+      final coupon = SaleCoupon.fromJson(await reserve(code, customerId), customerId: customerId);
+      _dropSaleCoupon();
+      cart
+        ..coupon = null
+        ..saleCoupon = coupon;
+      reprice();
+      final cents = cart.couponDiscountCents;
+      if (cents > 0) {
+        info = 'Cupom ${coupon.name}: ${formatCents(cents)} de desconto.';
+      } else {
+        notice = ErrorDisplay.fromCode('FA456');
+      }
+      // O código vale dinheiro: não vai ao log.
+      logger?.info('Cupom de desconto lançado', fields: {'coupon': coupon.name, 'discount_cents': cents});
+      return true;
+    } on ApiException catch (error) {
+      notice = ErrorDisplay.fromCode(_offline(error.code) ? 'FA454' : error.code, traceId: error.traceId);
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Tira o cupom da venda; o da central fica livre para outra venda.
+  void removeCoupon() {
+    if (cart.coupon == null && cart.saleCoupon == null) return;
+    cart.coupon = null;
+    _dropSaleCoupon();
+    reprice();
+    notice = null;
+    notifyListeners();
+  }
+
+  /// Solta a reserva do cupom. Sem internet, a central libera sozinha em 2 horas.
+  void _dropSaleCoupon() {
+    final coupon = cart.saleCoupon;
+    if (coupon == null) return;
+    cart.saleCoupon = null;
+    final release = couponRelease;
+    if (release == null) return;
+    unawaited(release(coupon.reservationId).catchError((Object error) {
+      logger?.warn('Reserva de cupom não liberada', fields: {'error': '$error'});
+    }));
+  }
+
+  /// O cupom sai da venda que ficou sem itens e, quando vale uma vez por cliente, se o cliente mudou.
+  void _checkSaleCoupon() {
+    final coupon = cart.saleCoupon;
+    if (coupon == null) return;
+    if (cart.isEmpty) return _dropSaleCoupon();
+    if (coupon.oncePerCustomer && cart.customer?.id != coupon.customerId) {
+      _dropSaleCoupon();
+      info = 'O cupom ${coupon.name} era do outro cliente e saiu da venda: leia de novo.';
+    }
+  }
+
+  /// Pergunta à central os cupons que o cliente ganhou com a venda. Só com cliente e com cupom por
+  /// compras na loja. Sem resposta em poucos segundos, a venda segue: a reimpressão pergunta de novo.
+  Future<List<EarnedCoupon>?> _askEarned(({String saleId, String customerId, List<Map<String, Object?>> items}) ask) async {
+    try {
+      final coupons = await couponAward!(ask.saleId, ask.customerId, ask.items).timeout(const Duration(seconds: 6));
+      return [for (final coupon in coupons) EarnedCoupon.fromJson(coupon)];
+    } on Object catch (error) {
+      logger?.warn('Cupons da venda não consultados', fields: {'error': error is ApiException ? error.code : '${error.runtimeType}'});
+      return null;
+    }
+  }
+
+  /// A pergunta desta venda, montada antes de limpar o carrinho; nula quando não há o que perguntar.
+  ({String saleId, String customerId, List<Map<String, Object?>> items})? _earnedAsk(String saleId) {
+    final customer = cart.customer;
+    if (couponAward == null || customer == null || database.fiscal?['coupon_award'] != true) return null;
+    return (
+      saleId: saleId,
+      customerId: customer.id,
+      items: [for (final line in cart.lines) {'productId': line.product.id, 'total': line.totalCents / 100}],
+    );
+  }
+
+  /// Última venda cuja pergunta ficou sem resposta (sem internet na hora).
+  ({String saleId, String customerId, List<Map<String, Object?>> items})? _earnedPending;
+
+  /// Cupom antigo digitado no caixa: vale se algum desconto de cupom passar a valer; senão, FA832.
   bool applyCoupon(String code) {
     final value = code.trim().toUpperCase();
     cart.coupon = value.isEmpty ? null : value;
@@ -4255,7 +4417,7 @@ class PosController extends ChangeNotifier {
           final line = cart.lines[index];
           if (line.deliveryFee) return null;
           final automatic = line.pbm == null ? cash[index].totalCents : 0;
-          final price = line.grossCents - math.min<int>(line.grossCents, automatic + line.manualDiscountCents);
+          final price = line.grossCents - math.min<int>(line.grossCents, automatic + line.manualDiscountCents + line.couponDiscountCents);
           return profitBand(priceCents: price, quantityMilli: line.quantityMilli, costMicros: line.product.costMicros, bands: bands);
         }(),
     ];
@@ -4388,6 +4550,9 @@ class PosController extends ChangeNotifier {
         }
       }
       if (document != null) database.saveNfce(document, now: now);
+      final earnedAsk = _earnedAsk(saleId);
+      final earned = earnedAsk == null ? const <EarnedCoupon>[] : await _askEarned(earnedAsk);
+      _earnedPending = earned == null ? earnedAsk : null;
       // CPF ou CNPJ na nota: sobe à parte, logo depois da venda.
       if (cart.invoiceDocument case final invoiceDocument?) {
         database.enqueue('sale_invoice_document', {'sale_id': saleId, 'document': invoiceDocument}, now: now);
@@ -4450,6 +4615,10 @@ class PosController extends ChangeNotifier {
         saleId: saleId,
         cashbackLines: cashbackLines,
         checkCouponLines: checkCouponLines,
+        earnedCoupons: [
+          for (final coupon in earned ?? const <EarnedCoupon>[])
+            buildCouponReceipt(coupon: coupon, fiscal: database.fiscal, saleCode: draft.code, soldAt: now),
+        ],
       );
       lastSaleCanceled = false;
       // Decidido antes de limpar a venda: depende das formas de pagamento usadas.
@@ -4459,6 +4628,8 @@ class PosController extends ChangeNotifier {
       // filial envia e a nota saiu (autorizada ou em contingência); o final do telefone não vai ao log.
       final emailTo = document == null ? null : cart.customer?.purchaseEmailTo;
       final whatsappEnd = (document?.printable ?? false) && database.saleWhatsapp ? cart.customer?.whatsappPhoneEnd : null;
+      // Cupom na venda que não chegou à compra mínima: volta a ficar livre.
+      if (cart.couponDiscountCents == 0) _dropSaleCoupon();
       cart.clear();
       _lockForNextSeller();
       paying = false;
@@ -4471,6 +4642,7 @@ class PosController extends ChangeNotifier {
         if (whatsappEnd != null) 'por WhatsApp para o final $whatsappEnd',
       ];
       if (destinations.isNotEmpty) info = '$info A nota vai ${destinations.join(' e ')}.';
+      if (earned != null && earned.isNotEmpty) info = '$info O cliente ganhou o cupom ${earned.map((coupon) => coupon.name).join(' e ')}: entregue o papel.';
       if (noticeCode != null) notice = ErrorDisplay.fromCode(noticeCode);
       onSaleSaved?.call();
       final danfe = document != null && document.isNfe && document.authorized ? document : null;
@@ -4676,6 +4848,7 @@ class PosController extends ChangeNotifier {
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
     _undoPbm('Venda cancelada no caixa');
     saleCashback = null;
+    _dropSaleCoupon();
     cart.clear();
     _applyFixedSeller();
     paying = false;
@@ -4710,6 +4883,7 @@ class PosController extends ChangeNotifier {
     _releaseCashback(cart.payments.where((payment) => payment.method == PaymentMethod.cashback));
     _undoPbm('Orçamento devolvido para a lista');
     saleCashback = null;
+    _dropSaleCoupon();
     cart.clear();
     _applyFixedSeller();
     results = const [];
@@ -4845,11 +5019,23 @@ class PosController extends ChangeNotifier {
   }
 
   Future<void> reprint() async {
-    final sale = quoteMode ? lastQuote : lastSale;
+    var sale = quoteMode ? lastQuote : lastSale;
     if (sale == null || busy) return;
     busy = true;
     notifyListeners();
     try {
+      // Sem internet ao concluir, a central não disse se o cliente ganhou cupom: pergunta agora.
+      final ask = _earnedPending;
+      if (ask != null && sale.saleId == ask.saleId && !lastSaleCanceled) {
+        final earned = await _askEarned(ask);
+        if (earned != null) {
+          _earnedPending = null;
+          final soldAt = _clock();
+          sale = lastSale = sale.withEarned([
+            for (final coupon in earned) buildCouponReceipt(coupon: coupon, fiscal: database.fiscal, saleCode: sale.code, soldAt: soldAt),
+          ]);
+        }
+      }
       // A reimpressão repete o comprovante (e o cashback); o cupom de conferência sai pela consulta de vendas.
       await _print(sale, checkCoupon: false, reprint: true);
     } finally {
@@ -4991,7 +5177,7 @@ class PosController extends ChangeNotifier {
       return;
     }
     try {
-      await _print(pending.sale, checkCoupon: false);
+      await _print(pending.sale, checkCoupon: false, earned: false);
       if (pending.danfe case final danfe?) await printDanfe(danfe);
     } finally {
       notifyListeners();
@@ -5188,12 +5374,18 @@ class PosController extends ChangeNotifier {
 
   /// Imprime o comprovante com o cashback ([receipt]) e o cupom de conferência ([checkCoupon]). Cada
   /// um sai por si: a falha de um não impede os outros.
-  Future<void> _print(CompletedSale sale, {bool receipt = true, bool checkCoupon = true, bool reprint = false}) async {
+  Future<void> _print(CompletedSale sale, {bool receipt = true, bool checkCoupon = true, bool earned = true, bool reprint = false}) async {
     final id = sale.saleId;
     SalePrintRef? ref(String piece) => id == null ? null : SalePrintRef(id, piece, reprint: reprint);
     if (receipt) {
       await _printPiece(sale, sale.code, sale.lines, ref('receipt'));
       if (sale.cashbackLines case final cashback?) await _printPiece(sale, '${sale.code}-cashback', cashback, ref('cashback'));
+    }
+    // O cupom ganho sai sempre, mesmo quando o comprovante não é impresso: o cliente precisa do papel.
+    if (earned && !(reprint && lastSaleCanceled)) {
+      for (final (index, lines) in sale.earnedCoupons.indexed) {
+        await _printPiece(sale, '${sale.code}-cupom${index + 1}', lines, ref('coupon'));
+      }
     }
     if (sale.checkCouponLines case final check? when checkCoupon) await _printPiece(sale, '${sale.code}-conferencia', check, ref('check'));
   }

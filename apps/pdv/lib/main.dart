@@ -383,6 +383,11 @@ Future<void> main() async {
       saleTotal: saleTotal,
     ),
     cashbackRelease: (reservationId) async => api.cashbackRelease(accessToken: await controller.accessToken(), reservationId: reservationId),
+    couponReserve: (code, customerId) async =>
+        api.couponReserve(accessToken: await controller.accessToken(), code: code, customerId: customerId),
+    couponRelease: (reservationId) async => api.couponRelease(accessToken: await controller.accessToken(), reservationId: reservationId),
+    couponAward: (saleId, customerId, items) async =>
+        api.couponAward(accessToken: await controller.accessToken(), saleId: saleId, customerId: customerId, items: items),
     findQuote: (key) async => api.quote(accessToken: await controller.accessToken(), key: key),
     pbmPrograms: () async => api.pbmPrograms(accessToken: await controller.accessToken()),
     pbmAuthorize: (programId, beneficiary, items) async => api.pbmAuthorize(

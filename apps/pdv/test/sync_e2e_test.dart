@@ -134,6 +134,10 @@ void main() {
           cashbackReserve: (id, amount, total) =>
               client.cashbackReserve(accessToken: token.value, customerId: id, amount: amount, saleTotal: total),
           cashbackRelease: (id) => client.cashbackRelease(accessToken: token.value, reservationId: id),
+          couponReserve: (code, customerId) => client.couponReserve(accessToken: token.value, code: code, customerId: customerId),
+          couponRelease: (id) => client.couponRelease(accessToken: token.value, reservationId: id),
+          couponAward: (saleId, customerId, items) =>
+              client.couponAward(accessToken: token.value, saleId: saleId, customerId: customerId, items: items),
         );
         await pos.login('3', '2468');
         expect(pos.notice, isNull);

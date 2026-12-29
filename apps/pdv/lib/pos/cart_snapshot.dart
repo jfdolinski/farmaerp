@@ -2,6 +2,7 @@ import '../local/local_database.dart';
 import 'cart.dart';
 import 'controlled.dart';
 import 'credit_engine.dart';
+import 'sale_coupon.dart';
 
 /// Venda (ou orçamento) em andamento guardada no banco local do caixa, para não se perder ao fechar
 /// a janela, reiniciar ou cair a energia. Só sai do banco quando a venda é concluída ou cancelada.
@@ -17,6 +18,7 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
     'invoice_document_asked': cart.invoiceDocumentAsked,
     'seller_id': cart.seller?.id,
     'coupon': cart.coupon,
+    'sale_coupon': ?cart.saleCoupon?.toJson(),
     'quote_id': cart.quoteId,
     'quote_code': cart.quoteCode,
     'order_note': cart.orderNote,
@@ -126,6 +128,7 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
   final sellerId = json['seller_id'] as String?;
   cart.seller = sellerId == null ? null : database.userById(sellerId);
   cart.coupon = json['coupon'] as String?;
+  cart.saleCoupon = map(json['sale_coupon'], SaleCoupon.fromJson);
   cart.quoteId = json['quote_id'] as String?;
   cart.quoteCode = json['quote_code'] as String?;
   cart.orderNote = json['order_note'] as String?;
