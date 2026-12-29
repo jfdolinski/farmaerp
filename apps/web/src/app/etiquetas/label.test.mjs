@@ -1,9 +1,78 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barcode, barcodeBars, code128Values, elementText, fitFontSize, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney, textParts } from "./label.ts";
+import { isDeepStrictEqual } from "node:util";
+import { barcode, barcodeBars, code128Values, elementText, fieldText, fillText, fitFontSize, packageContent, qrProblem, qrText, SAMPLE_DATA, shown, withoutPrice, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney, textParts } from "./label.ts";
 import {
   alignElements, commit, distributeElements, fitElement, moveElements, redo, resizeElement, startHistory, turnElement, undo,
 } from "./editor-logic.ts";
+import { MODELS } from "./models.ts";
+
+test("campos no meio da frase: com ou sem acento, e a frase some se faltar um valor", () => {
+  const data = { "discount.min_quantity": 3, "discount.total": 25.8, "product.price": 12.9, "discount.pay_quantity": null };
+  assert.equal(fillText("Leve {quantidade} por R$ {total}", data), "Leve 3 por R$ 25,80");
+  assert.equal(fillText("R$ {PRECO} {preço}", data), "R$ 12,90 12,90");
+  assert.equal(fillText("Leve {quantidade} pague {pague}", data), "");
+  assert.equal(fillText("Use {outra coisa} {", data), "Use {outra coisa} {");
+});
+
+test("quanto vem na embalagem: só quando o nome não deixa dúvida", () => {
+  const cases = {
+    "DIPIRONA SODICA 500MG 10 COMPRIMIDOS": [10, "comprimido"], "LOSARTANA 50MG 30CPR": [30, "comprimido"], "OMEPRAZOL 20MG C/28 CAPS": [28, "cápsula"],
+    "FRALDA GERIATRICA G 40UN": [40, "unidade"], "XAROPE INFANTIL 100ML": [100, "ml"], "SORO 1,5L": [1500, "ml"], "AMOXICILINA 250MG/5ML SUSP 150ML": [150, "ml"],
+    "CETOCONAZOL 20MG/G CREME 30G": [30, "grama"], "DIPIRONA 1G 10 COMP": [10, "comprimido"],
+    "AMOXICILINA 1G": null, "DIPIRONA 500MG/ML": null, "IBUPROFENO 50MG/5ML": null, "KIT SHAMPOO 200ML": null, "SHAMPOO 200ML + CONDICIONADOR 100ML": null,
+    "DICLOFENACO 5 AMP 3ML": null, "VITAMINA 30 CPR + 10 CPR": null, "SORO 4X500ML": null, "ESCOVA DENTAL MACIA": null, "ANTICONCEPCIONAL 1 CPR": null,
+  };
+  for (const [name, expected] of Object.entries(cases)) {
+    assert.deepEqual(packageContent(name), expected && { amount: expected[0], unit: expected[1] }, name);
+  }
+  const data = { "product.name": "DIPIRONA 10 COMPRIMIDOS", "product.price": 12.9, "discount.price": 0.5 };
+  assert.equal(fieldText("product.unit_price", data), "1,29 por comprimido");
+  assert.equal(fieldText("discount.unit_price", data), "0,050 por comprimido");
+  assert.equal(fieldText("product.unit_price", { ...data, "product.unit": "KG" }), "");
+  assert.equal(fieldText("discount.unit_price", { ...data, "discount.price": null }), "");
+});
+
+test("QR Code: link com valor codificado, WhatsApp da filial ou digitado, código do produto", () => {
+  const qr = { type: "qr", x: 0, y: 0, w: 20, h: 20 };
+  const data = { "product.code": "10", "product.barcode": "7891234567895", "product.name": "CREME A&B 10%", "branch.whatsapp": "5541999990000" };
+  assert.equal(qrText({ ...qr, qrKind: "link", text: "https://x.com/?p={descrição}" }, data), "https://x.com/?p=CREME%20A%26B%2010%25");
+  assert.equal(qrText({ ...qr, qrKind: "whatsapp" }, data), "https://wa.me/5541999990000");
+  assert.equal(qrText({ ...qr, qrKind: "whatsapp", phone: "4133330000", text: "Quero {descrição}" }, data), "https://wa.me/554133330000?text=Quero%20CREME%20A%26B%2010%25");
+  assert.equal(qrText({ ...qr, qrKind: "whatsapp", text: "Oferta {oferta}" }, data), "https://wa.me/5541999990000");
+  assert.equal(qrText({ ...qr, qrKind: "whatsapp" }, {}), "");
+  assert.equal(qrText({ ...qr, qrKind: "field", field: "product.barcode" }, data), "7891234567895");
+  assert.equal(qrProblem({ ...qr, qrKind: "whatsapp" }), null);
+  assert.equal(qrProblem({ ...qr, qrKind: "link", text: "https://x.com/{código}" }), null);
+  assert.ok(qrProblem({ ...qr, qrKind: "link", text: "x.com" }));
+  assert.ok(qrProblem({ ...qr, qrKind: "whatsapp", phone: "123" }));
+});
+
+test("quando mostrar: com desconto, sem desconto e só levando mais de um", () => {
+  const one = { "product.price": 10, "discount.price": 8, "discount.min_quantity": 1 };
+  const many = { ...one, "discount.min_quantity": 3 };
+  const none = { "product.price": 10, "discount.price": null, "discount.min_quantity": null };
+  const see = (showWhen) => [one, many, none].map((data) => shown({ type: "text", x: 0, y: 0, w: 1, h: 1, showWhen }, data));
+  assert.deepEqual(see(undefined), [true, true, true]);
+  assert.deepEqual(see("discount"), [true, true, false]);
+  assert.deepEqual(see("no_discount"), [false, false, true]);
+  assert.deepEqual(see("quantity"), [false, true, false]);
+});
+
+test("modelos prontos: cabem na folha e na etiqueta, e saem com preço", () => {
+  const plain = { "product.name": "DIPIRONA 10 COMP", "product.price": 10, "discount.price": null };
+  for (const model of MODELS) {
+    assert.equal(sheetProblem(model.sheet), null, model.name);
+    if (model.name !== "CARTAZ A4") assert.ok(PRESETS.some((preset) => isDeepStrictEqual(preset.sheet, model.sheet)), model.name);
+    for (const element of model.elements) {
+      assert.ok(element.x >= 0 && element.y >= 0 && element.x + element.w <= model.sheet.label_width && element.y + element.h <= model.sheet.label_height, `${model.name}: ${element.text ?? element.field ?? element.type}`);
+      assert.equal(qrProblem(element), null);
+    }
+    assert.equal(withoutPrice(model.elements, SAMPLE_DATA), false, model.name);
+    // O leve e pague é o único que só serve para produto com a promoção: a emissão avisa.
+    assert.equal(withoutPrice(model.elements, plain), model.name === "LEVE E PAGUE", model.name);
+  }
+});
 
 test("campos saem formatados: preço, percentual, quantidade e data", () => {
   assert.equal(formatField("product.price", 12.9), "12,90");

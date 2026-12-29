@@ -3,7 +3,7 @@
  * navegador nem do servidor: o editor, a prévia e a impressão usam as mesmas contas.
  */
 
-export type ElementType = "text" | "field" | "image" | "barcode" | "line" | "rect";
+export type ElementType = "text" | "field" | "image" | "barcode" | "line" | "rect" | "qr";
 export type LabelFont = "sans" | "serif" | "mono" | "condensed";
 export type LabelAlign = "left" | "center" | "right";
 
@@ -46,6 +46,14 @@ export interface LabelElement {
   turn?: 90 | 180 | 270;
   /** Inclinação em graus (-45 a 45), em volta do centro. */
   tilt?: number;
+  /** O que o QR Code abre: um link (text), o WhatsApp da loja (text é a mensagem) ou um código do produto (field). */
+  qrKind?: "link" | "whatsapp" | "field";
+  /** Número do WhatsApp do QR Code, só dígitos. Sem ele, o número conectado da filial. */
+  phone?: string;
+  /** Números embaixo do código de barras. Sem escolha, aparecem a partir de 8 mm de altura. */
+  numbers?: "show" | "hide";
+  /** Quando o elemento sai: só com desconto, só sem desconto ou só quando é preciso levar mais de um. Sem escolha, sempre. */
+  showWhen?: "discount" | "no_discount" | "quantity";
 }
 
 /** A folha e a etiqueta, em milímetros. */
@@ -78,26 +86,41 @@ export interface LabelImage {
 
 type FieldKind = "text" | "money" | "percent" | "date" | "number";
 
-/** Campos que a etiqueta mostra (os mesmos de app.label_fields), com o nome e um exemplo para o editor. */
-export const FIELDS: Record<string, { label: string; kind: FieldKind; sample: string | number }> = {
-  "product.name": { label: "Produto: descrição", kind: "text", sample: "DIPIRONA SODICA 500MG 10 COMPRIMIDOS" },
-  "product.code": { label: "Produto: código", kind: "text", sample: "10234" },
-  "product.barcode": { label: "Produto: código de barras (número)", kind: "text", sample: "7891234567895" },
-  "product.manufacturer": { label: "Produto: fabricante", kind: "text", sample: "LABORATORIO EXEMPLO" },
-  "product.group": { label: "Produto: agrupamento", kind: "text", sample: "ANALGESICOS" },
-  "product.ncm": { label: "Produto: NCM", kind: "text", sample: "30049069" },
-  "product.unit": { label: "Produto: unidade", kind: "text", sample: "CX" },
-  "product.price": { label: "Produto: preço de venda", kind: "money", sample: 12.9 },
-  "discount.price": { label: "Desconto: preço com desconto", kind: "money", sample: 9.99 },
-  "discount.percent": { label: "Desconto: percentual", kind: "percent", sample: 22.56 },
-  "discount.min_quantity": { label: "Desconto: quantidade mínima", kind: "number", sample: 2 },
-  "discount.valid_until": { label: "Desconto: válido até", kind: "date", sample: "2026-12-31" },
+/**
+ * Campos que a etiqueta mostra (os mesmos de app.label_fields), com o nome, um exemplo para o editor e
+ * a palavra que chama o campo no meio de um texto: "Leve {quantidade} por R$ {total}".
+ */
+export const FIELDS: Record<string, { label: string; kind: FieldKind; sample: string | number; token: string }> = {
+  "product.name": { label: "Produto: descrição", kind: "text", sample: "DIPIRONA SODICA 500MG 10 COMPRIMIDOS", token: "descrição" },
+  "product.code": { label: "Produto: código", kind: "text", sample: "10234", token: "código" },
+  "product.barcode": { label: "Produto: código de barras (número)", kind: "text", sample: "7891234567895", token: "barras" },
+  "product.manufacturer": { label: "Produto: fabricante", kind: "text", sample: "LABORATORIO EXEMPLO", token: "fabricante" },
+  "product.group": { label: "Produto: agrupamento", kind: "text", sample: "ANALGESICOS", token: "agrupamento" },
+  "product.ncm": { label: "Produto: NCM", kind: "text", sample: "30049069", token: "ncm" },
+  "product.unit": { label: "Produto: unidade", kind: "text", sample: "CX", token: "unidade" },
+  "product.price": { label: "Produto: preço de venda", kind: "money", sample: 12.9, token: "preço" },
+  "discount.price": { label: "Desconto: preço com desconto", kind: "money", sample: 8.6, token: "oferta" },
+  "discount.percent": { label: "Desconto: percentual", kind: "percent", sample: 33.33, token: "percentual" },
+  "discount.min_quantity": { label: "Desconto: quantidade mínima", kind: "number", sample: 3, token: "quantidade" },
+  "discount.valid_until": { label: "Desconto: válido até", kind: "date", sample: "2026-12-31", token: "validade" },
+  "product.active_ingredient": { label: "Produto: princípio ativo", kind: "text", sample: "DIPIRONA SODICA", token: "princípio" },
+  "product.previous_price": { label: "Produto: preço anterior (quando baixou)", kind: "money", sample: 14.5, token: "anterior" },
+  "product.unit_price": { label: "Produto: preço por comprimido, ml ou grama", kind: "text", sample: "", token: "preço-unidade" },
+  "discount.unit_price": { label: "Desconto: preço por comprimido, ml ou grama", kind: "text", sample: "", token: "oferta-unidade" },
+  "discount.savings": { label: "Desconto: economia por unidade", kind: "money", sample: 4.3, token: "economia" },
+  "discount.total": { label: "Desconto: total levando a quantidade mínima", kind: "money", sample: 25.8, token: "total" },
+  "discount.pay_quantity": { label: "Desconto: pague (no leve e pague)", kind: "number", sample: 2, token: "pague" },
+  "branch.name": { label: "Filial: nome", kind: "text", sample: "FARMACIA CENTRO", token: "filial" },
+  "print.date": { label: "Data da impressão", kind: "date", sample: "2026-12-29", token: "hoje" },
 };
 
 /** Valores de um produto para preencher a etiqueta; o que faltar sai em branco. */
 export type LabelData = Record<string, string | number | null | undefined>;
 
-export const SAMPLE_DATA: LabelData = Object.fromEntries(Object.entries(FIELDS).map(([key, field]) => [key, field.sample]));
+export const SAMPLE_DATA: LabelData = {
+  ...Object.fromEntries(Object.entries(FIELDS).map(([key, field]) => [key, field.sample])),
+  "branch.whatsapp": "5541999990000",
+};
 
 const decimal = (value: number, digits: number) =>
   value.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -124,11 +147,123 @@ export function splitMoney(text: string): [string, string] {
   return at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at)];
 }
 
+const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+
+const COUNTED: [RegExp, string][] = [
+  [/^(COMPRIMIDOS?|COMPR?|CPRS?|CPS?)$/, "comprimido"],
+  [/^(CAPSULAS?|CAPS?)$/, "cápsula"],
+  [/^(DRAGEAS?|DRG)$/, "drágea"],
+  [/^(SACHES?|ENVELOPES?|ENV)$/, "sachê"],
+  [/^(UNIDADES?|UNDS?|UN)$/, "unidade"],
+];
+
+/**
+ * Quanto vem na embalagem, pelo nome do produto: 10 COMPRIMIDOS, 100ML, CREME 30G. Nulo quando não há
+ * número ou há mais de um possível: é melhor a etiqueta sair sem o preço por unidade do que com o errado.
+ */
+export function packageContent(name: string): { amount: number; unit: string } | null {
+  const text = plain(name);
+  if (/\bKIT\b|\+|\d\s*X\s*\d|\bLEVE\b/.test(text)) return null;
+  const counted = [...text.matchAll(/(?<![\d.,])(\d+)\s*([A-Z]+)\b/g)].flatMap((match) => {
+    const unit = COUNTED.find(([pattern]) => pattern.test(match[2]));
+    return unit ? [{ amount: Number(match[1]), unit: unit[1] }] : [];
+  });
+  if (counted.length > 0) return counted.length === 1 && counted[0].amount > 1 ? counted[0] : null;
+  if (/\b(AMPOLAS?|AMP|FRASCOS|FLACONETES?|SERINGAS|DOSES)\b/.test(text)) return null;
+  // "500MG/5ML" é dose; e 1G sozinho também costuma ser: grama só vale para o que se vende por peso.
+  const measured = [...text.matchAll(/(?<![\d.,/]\s*)(\d+(?:[.,]\d+)?)\s*(ML|L|G|KG)\b(?!\s*\/)/g)].filter(
+    (match) => match[2] === "ML" || match[2] === "L" || /\b(CREME|POMADA|GEL|PASTA|CR|POM|TALCO|SABONETE)\b/.test(text),
+  );
+  if (measured.length !== 1) return null;
+  const big = measured[0][2] === "L" || measured[0][2] === "KG";
+  const amount = Number(measured[0][1].replace(",", ".")) * (big ? 1000 : 1);
+  return amount > 1 ? { amount, unit: measured[0][2] === "ML" || measured[0][2] === "L" ? "ml" : "grama" } : null;
+}
+
+/** Preço por unidade do conteúdo, com a unidade junto: "0,45 por comprimido". Três casas quando dá menos de 10 centavos. */
+function unitPrice(price: LabelData[string], data: LabelData): string {
+  // No produto vendido por quilo, comprimido ou ml, o preço já é o da unidade.
+  if (price == null || price === "" || /^(KG|G|ML|CP|COMP|CAP)$/.test(String(data["product.unit"] ?? ""))) return "";
+  const content = packageContent(String(data["product.name"] ?? ""));
+  if (!content) return "";
+  const value = Number(price) / content.amount;
+  return `${decimal(value, value < 0.1 ? 3 : 2)} por ${content.unit}`;
+}
+
+/** Valor do campo pronto para a etiqueta. */
+export function fieldText(field: string, data: LabelData): string {
+  if (field === "product.unit_price") return unitPrice(data["product.price"], data);
+  if (field === "discount.unit_price") return unitPrice(data["discount.price"], data);
+  return formatField(field, data[field]);
+}
+
+const TOKENS = new Map(Object.entries(FIELDS).map(([key, field]) => [plain(field.token), key]));
+const TOKEN = /\{([^{}]{1,40})\}/g;
+/** Campos chamados no meio do texto. */
+export const textFields = (text: string): string[] =>
+  [...text.matchAll(TOKEN)].flatMap((match) => TOKENS.get(plain(match[1].trim())) ?? []);
+
+/** Troca cada {campo} pelo valor. Se algum estiver vazio, devolve "": meia frase ("Leve  por ") não pode sair. */
+export function fillText(text: string, data: LabelData, encode: (value: string) => string = (value) => value): string {
+  let missing = false;
+  const filled = text.replace(TOKEN, (whole, name: string) => {
+    const field = TOKENS.get(plain(name.trim()));
+    if (!field) return whole;
+    const value = fieldText(field, data);
+    if (value === "") missing = true;
+    return encode(value);
+  });
+  return missing ? "" : filled;
+}
+
+/** Número para o link do WhatsApp: com DDD e sem país, ganha o 55. */
+export const whatsappPhone = (phone: string): string => (/^\d{10,11}$/.test(phone) ? `55${phone}` : phone);
+
+/** O que vai dentro do QR Code; vazio quando falta o link, o número ou o código do produto. */
+export function qrText(element: LabelElement, data: LabelData): string {
+  if (element.qrKind === "link") return fillText(element.text ?? "", data, encodeURIComponent);
+  if (element.qrKind === "field") return String(data[element.field ?? ""] ?? "");
+  const phone = whatsappPhone(element.phone || String(data["branch.whatsapp"] ?? ""));
+  if (phone === "") return "";
+  // Sem algum valor da mensagem, a conversa abre assim mesmo, sem ela.
+  const message = fillText(element.text ?? "", data);
+  return `https://wa.me/${phone}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+}
+
+/** O que falta no QR Code para poder gravar, em texto para a tela. */
+export function qrProblem(element: LabelElement): string | null {
+  if (element.type !== "qr") return null;
+  if (element.qrKind === "link" && !/^https?:\/\/\S+$/.test(element.text ?? "")) return "O link do QR Code precisa começar com https:// e não pode ter espaço.";
+  if (element.qrKind === "whatsapp" && element.phone && !/^\d{10,13}$/.test(element.phone)) return "O número do WhatsApp do QR Code precisa ter o DDD.";
+  return null;
+}
+
+/** Se o elemento sai na etiqueta deste produto. */
+export function shown(element: LabelElement, data: LabelData): boolean {
+  if (!element.showWhen) return true;
+  const discount = data["discount.price"] != null && data["discount.price"] !== "";
+  if (element.showWhen === "no_discount") return !discount;
+  return discount && (element.showWhen === "discount" || Number(data["discount.min_quantity"] ?? 1) > 1);
+}
+
+const PRICES = ["product.price", "discount.price", "discount.total"];
+/** Campos que o elemento usa, sozinho ou no meio do texto. */
+export function elementFields(element: LabelElement): string[] {
+  if (element.type === "field" || (element.type === "qr" && element.qrKind === "field")) return element.field ? [element.field] : [];
+  return element.type === "text" || element.type === "qr" ? textFields(element.text ?? "") : [];
+}
+
+/** O modelo tem preço e nenhum deles sai na etiqueta deste produto. */
+export function withoutPrice(elements: LabelElement[], data: LabelData): boolean {
+  const priced = elements.filter((element) => element.type !== "qr" && elementFields(element).some((field) => PRICES.includes(field)));
+  return priced.length > 0 && !priced.some((element) => shown(element, data) && elementText(element, data) !== "");
+}
+
 /** Texto de um elemento de texto ou de campo, já com o que vai antes e depois. */
 export function elementText(element: LabelElement, data: LabelData): string {
-  if (element.type === "text") return element.text ?? "";
+  if (element.type === "text") return fillText(element.text ?? "", data);
   if (element.type !== "field" || !element.field) return "";
-  const value = formatField(element.field, data[element.field]);
+  const value = fieldText(element.field, data);
   return value === "" ? "" : `${element.prefix ?? ""}${value}${element.suffix ?? ""}`;
 }
 

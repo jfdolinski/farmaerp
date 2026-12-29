@@ -192,3 +192,29 @@
   position: absolute;
   inset: 0 auto auto 0;
 }
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+
+.galleryView {
+  display: flex;
+  align-items: center;
+  min-height: 80px;
+}
+
+.gallery button {
+  margin-top: auto;
+}

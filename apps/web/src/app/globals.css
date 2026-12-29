@@ -248,7 +248,8 @@ textarea {
   text-transform: uppercase;
 }
 
-[data-keep-case],
+input[data-keep-case],
+textarea[data-keep-case],
 [data-keep-case] input,
 [data-keep-case] textarea,
 input::placeholder,

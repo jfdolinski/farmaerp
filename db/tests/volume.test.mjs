@@ -264,6 +264,14 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     expect(r).toEqual({ created: 500, errors: [] });
   });
 
+  it('etiquetas: mil produtos de uma vez, com o preço anterior e o desconto de cada um', async () => {
+    const ids = products.filter((_, n) => kindOf(n) > REMOVED_PRODUCT).slice(0, 1000);
+    const [{ x }] = await asUser(a.admin, 'SELECT app.label_products($1, $2::jsonb) AS x', [a.branch1.id, JSON.stringify({ source: 'ids', ids })]);
+    expect(x.items).toHaveLength(1000);
+    expect(x.items[0].data).toMatchObject({ 'branch.name': a.branch1.name });
+    expect(x.items[0].data).toHaveProperty(['product.previous_price']);
+  });
+
   it('metas automáticas: 100 vendedores e 6 mil vendas na base', async () => {
     const own = async (sql, params) => (await ownerPool.query(sql, params)).rows;
     const [{ id: role }] = await own("SELECT id FROM role WHERE economic_group_id = $1 AND name = 'BALCONISTA'", [a.group.id]);

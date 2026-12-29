@@ -117,6 +117,31 @@ describe('modelos de etiqueta', () => {
     });
   });
 
+  it('QR Code, números do código de barras e quando mostrar', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const box = { x: 1, y: 1, w: 20, h: 20 };
+      const good = [
+        { type: 'qr', ...box, qrKind: 'link', text: 'https://exemplo.com.br/p/{código}' },
+        { type: 'qr', ...box, qrKind: 'whatsapp', text: 'Quero {descrição}', phone: '41999990000', showWhen: 'discount' },
+        { type: 'qr', ...box, qrKind: 'whatsapp' },
+        { type: 'qr', ...box, qrKind: 'field', field: 'product.barcode', turn: 90 },
+        { type: 'barcode', ...box, numbers: 'hide' },
+        { type: 'barcode', ...box, numbers: 'show', fontSize: 9, showWhen: 'no_discount' },
+        { type: 'rect', ...box, stroke: 0.3, showWhen: 'quantity' },
+      ];
+      const id = await save(client, null, sheet({ elements: [...good, { type: 'barcode', ...box, numbers: 'auto', showWhen: 'always' }] }));
+      expect(find(await list(client), id).elements).toEqual([...good, { type: 'barcode', ...box }]);
+      for (const wrong of [
+        { type: 'qr' }, { type: 'qr', qrKind: 'pix' }, { type: 'qr', qrKind: 'link' }, { type: 'qr', qrKind: 'link', text: 'javascript:alert(1)' },
+        { type: 'qr', qrKind: 'link', text: `https://x.com/${'a'.repeat(300)}` }, { type: 'qr', qrKind: 'field', field: 'product.name' },
+        { type: 'qr', qrKind: 'whatsapp', phone: '123' }, { type: 'barcode', numbers: 'sim' }, { type: 'barcode', fontSize: 90 },
+        { type: 'barcode', showWhen: 'nunca' },
+      ]) {
+        await expectCode(client, () => save(client, null, sheet({ elements: [{ ...box, ...wrong }] })), 'FA352');
+      }
+    });
+  });
+
   it('recusa nome repetido, medidas erradas, etiquetas que não cabem e elemento inválido ou fora da etiqueta', async () => {
     await asUser(a.admin.id, async (client) => {
       const name = `Único ${tag()}`;

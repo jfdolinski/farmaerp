@@ -95,7 +95,10 @@ describe('produtos para a etiqueta', () => {
       expect(byName.items[0].data).toMatchObject({
         'product.name': name, 'product.barcode': p.barcode, 'product.unit': 'UN', 'product.price': 10,
         'discount.price': null, 'discount.percent': null, 'discount.min_quantity': null, 'discount.valid_until': null,
+        'discount.savings': null, 'discount.total': null, 'discount.pay_quantity': null,
+        'product.active_ingredient': null, 'product.previous_price': null, 'branch.name': a.branch1.name, 'branch.whatsapp': null,
       });
+      expect(byName.items[0].data['print.date']).toBe(new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10));
       expect(byName.items[0].data['product.code']).toBe(String(byName.items[0].code));
       // Pelo código de barras e pelo código interno; na outra filial sai o preço dela.
       const byBarcode = await pull(client, a.branch2.id, { source: 'search', query: p.barcode });
@@ -122,6 +125,8 @@ describe('produtos para a etiqueta', () => {
       item = (await pull(client, a.branch1.id, { source: 'ids', ids: [p.id] })).items[0];
       expect(item.discount_name).toBe('LEVE 3 PAGUE 2');
       expect(item.data).toMatchObject({ 'discount.price': 13.33, 'discount.percent': 33.35, 'discount.min_quantity': 3 });
+      // Levando 3, paga 2 cheios: o total não herda o arredondamento por unidade.
+      expect(item.data).toMatchObject({ 'discount.total': 40, 'discount.pay_quantity': 2, 'discount.savings': 6.67 });
       // Promoção com preço fixo menor ainda, com validade: a etiqueta mostra o último dia.
       const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
       const created = (await client.query('SELECT app.create_discount_rules($1, $2::jsonb) AS r', ['Oferta da semana', JSON.stringify([
@@ -137,6 +142,37 @@ describe('produtos para a etiqueta', () => {
       expect((await pull(client, a.branch1.id, { source: 'ids', ids: [q.id] })).items[0].data['discount.price']).toBeNull();
       expect((await pull(client, a.branch2.id, { source: 'ids', ids: [q.id] })).items[0].data['discount.price']).toBe(5);
     });
+  });
+
+  it('preço anterior, desconto por quantidade e o WhatsApp da filial', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const p = await product(client, `Remarcado ${tag()}`, 10);
+      const data = async (branch = a.branch1) => (await pull(client, branch.id, { source: 'ids', ids: [p.id] })).items[0].data;
+      expect((await data())['product.previous_price']).toBeNull();
+      await client.query('SELECT app.set_product_price($1, NULL, 14, NULL)', [p.id]);
+      expect(await data()).toMatchObject({ 'product.price': 14, 'product.previous_price': null });
+      await client.query('SELECT app.set_product_price($1, NULL, 12, NULL)', [p.id]);
+      expect(await data()).toMatchObject({ 'product.price': 12, 'product.previous_price': 14 });
+      await rule(client, { name: 'A PARTIR DE 4', kind: 'quantity', productLookup: p.code, percent: 50, minQuantity: 4 });
+      expect(await data()).toMatchObject({ 'discount.price': 6, 'discount.min_quantity': 4, 'discount.total': 24, 'discount.pay_quantity': null, 'discount.savings': 6 });
+    });
+    // A filial 1 tem número próprio e a 2 usa o dela.
+    const instance = () => `suri-${randomBytes(16).toString('hex')}`;
+    const { rows } = await ownerPool.query(
+      `INSERT INTO branch_whatsapp (economic_group_id, branch_id, instance_name, uses_branch_id, status, phone)
+       VALUES ($1, $2, $4, NULL, 'connected', '5541999990000'), ($1, $3, $5, $2, 'disconnected', NULL) RETURNING id`,
+      [a.group.id, a.branch1.id, a.branch2.id, instance(), instance()]);
+    try {
+      await asUser(a.admin.id, async (client) => {
+        const p = await product(client, `Com WhatsApp ${tag()}`, 10);
+        for (const branch of [a.branch1, a.branch2]) {
+          const { items } = await pull(client, branch.id, { source: 'ids', ids: [p.id] });
+          expect(items[0].data).toMatchObject({ 'branch.name': branch.name, 'branch.whatsapp': '5541999990000' });
+        }
+      });
+    } finally {
+      await ownerPool.query('UPDATE branch_whatsapp SET deleted_at = now() WHERE id = ANY ($1)', [rows.map((row) => row.id)]);
+    }
   });
 
   it('filtro de descontos: vigentes e os que começam no período', async () => {
@@ -193,7 +229,8 @@ describe('produtos para a etiqueta', () => {
       const scheduled = (await pull(client, a.branch1.id, { source: 'scheduled' })).items;
       const found = scheduled.find((i) => i.product_id === p.id);
       expect(found).toMatchObject({ scheduled_for: tomorrow, current_price: 10 });
-      expect(found.data['product.price']).toBe(22);
+      // O preço vai subir: não há "de/por".
+      expect(found.data).toMatchObject({ 'product.price': 22, 'product.previous_price': null });
       expect((await pull(client, a.branch2.id, { source: 'scheduled' })).items.map((i) => i.product_id)).not.toContain(p.id);
     });
   });
