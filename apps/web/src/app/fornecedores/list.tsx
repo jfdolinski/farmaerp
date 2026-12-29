@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { DataTable, type DataTableColumn } from "../shell/data-table";
-import { cnpjText } from "./format";
+import { documentText } from "./format";
 
 export interface SupplierListRow {
   id: string;
@@ -23,7 +23,7 @@ const COLUMNS: DataTableColumn<SupplierListRow>[] = [
     render: (row) => <Link href={`/fornecedores/${row.id}`}>{row.legal_name}</Link>,
   },
   { id: "trade_name", label: "Nome fantasia", text: (row) => row.trade_name ?? "", sort: (row) => row.trade_name ?? "" },
-  { id: "cnpj", label: "CNPJ", text: (row) => cnpjText(row.cnpj), sort: (row) => row.cnpj },
+  { id: "cnpj", label: "CPF ou CNPJ", text: (row) => documentText(row.cnpj), sort: (row) => row.cnpj },
   { id: "city", label: "Cidade", text: (row) => row.city ?? "", sort: (row) => row.city ?? "" },
   { id: "state", label: "UF", text: (row) => row.state ?? "", sort: (row) => row.state ?? "" },
   { id: "products", label: "Códigos", numeric: true, text: (row) => Number(row.product_count).toLocaleString("pt-BR"), sort: (row) => Number(row.product_count) },

@@ -1,15 +1,25 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot } from './helpers.mjs';
 
-// Contas a pagar (0300): importação de boletos em aberto de outro sistema, com o CNPJ do fornecedor
-// como chave (fornecedor achado ou cadastrado) e CNPJ + vencimento + número identificando o boleto.
+// Contas a pagar (0300): importação de boletos em aberto de outro sistema, com o CPF ou CNPJ do
+// fornecedor como chave (fornecedor achado ou cadastrado) e documento + vencimento + número identificando o boleto.
 
 let a;
 let b;
 let today;
 let payer;
 
+function cpf() {
+  const base = Array.from({ length: 9 }, () => randomInt(10));
+  if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+  const digit = (digits) => {
+    const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  const first = digit(base);
+  return [...base, first, digit([...base, first])].join('');
+}
 const tag = () => randomBytes(4).toString('hex');
 const dayOffset = (n) => {
   const date = new Date(`${today}T12:00:00Z`);
@@ -91,6 +101,24 @@ describe('importar contas a pagar', () => {
     });
   });
 
+  it('aceita o CPF do fornecedor pessoa física, com ou sem pontos (0361)', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const known = cpf();
+      const fresh = cpf();
+      await ownerPool.query('INSERT INTO supplier (economic_group_id, cnpj, legal_name) VALUES ($1, $2, $3)', [a.group.id, known, 'LOCADOR CADASTRADO']);
+      const masked = `${known.slice(0, 3)}.${known.slice(3, 6)}.${known.slice(6, 9)}-${known.slice(9)}`;
+      const file = [row(2, masked), row(3, fresh, { name: 'Maria do imóvel' }), row(4, `AB${fresh}`)];
+      const result = await run(client, file, true);
+      expect(result).toMatchObject({ new: 2, refused: 1, suppliers_new: 1 });
+      expect(result.rows.map((r) => [r.line, r.reason, r.supplier_name])).toEqual([
+        [2, null, 'LOCADOR CADASTRADO'], [3, null, 'MARIA DO IMÓVEL'], [4, 'cnpj', 'DISTRIBUIDORA DO ARQUIVO LTDA'],
+      ]);
+      expect((await titles(client, known)).map((t) => t.number)).toEqual(['BOL-2']);
+      expect((await titles(client, fresh)).map((t) => t.number)).toEqual(['BOL-3']);
+      expect(await run(client, file, true)).toMatchObject({ new: 0, existing: 2, suppliers_new: 0 });
+    });
+  });
+
   it('importar de novo não duplica, nem o que foi excluído, mesclado ou dividido', async () => {
     await asUser(a.admin.id, async (client) => {
       const cnpj = branchCnpj(randomRoot(), 1);
@@ -126,7 +154,7 @@ describe('importar contas a pagar', () => {
       const file = [
         row(2, cnpj),
         row(3, '12345678000100'),
-        row(4, '52998224725'),
+        row(4, '11144477734'),
         row(5, ''),
         row(6, cnpj, { number: '' }),
         row(7, cnpj, { due_date: null }),

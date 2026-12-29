@@ -26,7 +26,7 @@ import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
 import { ProductTaxInfo } from "../tax-info";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
-import { cnpjText } from "../../fornecedores/format";
+import { documentText } from "../../fornecedores/format";
 import { costText, dateTimeText } from "../../notas/format";
 import { decimal } from "../curva-abc/format";
 import styles from "../../terminais/page.module.css";
@@ -780,7 +780,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                   next={path}
                   title={
                     <Link href={`/fornecedores/${row.supplier_id}`}>
-                      {row.supplier_name} · {cnpjText(row.supplier_cnpj)}
+                      {row.supplier_name} · {documentText(row.supplier_cnpj)}
                     </Link>
                   }
                 />

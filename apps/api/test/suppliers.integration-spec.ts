@@ -77,6 +77,18 @@ describe('fornecedores contra o banco real', () => {
     expect(found.map((row) => row.id)).toContain(id);
   });
 
+  it('cadastra fornecedor com CPF e recusa o CPF inválido', async () => {
+    // CPF de teste, gerado: nove números ao acaso e os dois dígitos.
+    const base = Array.from({ length: 9 }, (_, i) => (i === 0 ? 1 : randomInt(10)));
+    if (new Set(base).size === 1) base[1] = 2;
+    const digit = (digits: number[]) => ((digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11) % 10;
+    const first = digit(base);
+    const raw = [...base, first, digit([...base, first])].join('');
+    const id = await create({ cnpj: `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6, 9)}-${raw.slice(9)}`, legalName: 'Maria do Imóvel' });
+    expect((await call('get', `/admin/suppliers/${id}`).expect(200)).body).toMatchObject({ cnpj: raw, legal_name: 'MARIA DO IMÓVEL' });
+    expect(codeOf(await call('post', '/admin/suppliers').send({ cnpj: '11144477734', legalName: 'X' }).expect(422))).toBe('FA902');
+  });
+
   it('recusa CNPJ repetido, inválido e dados errados com o código certo', async () => {
     const shared = cnpj();
     await create({ cnpj: shared });

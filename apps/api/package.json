@@ -34,7 +34,7 @@
     "argon2": "^0.45.2",
     "fast-xml-parser": "5.12.0",
     "imapflow": "2.12.2",
-    "node-forge": "1.4.2",
+    "node-forge": "1.5.0",
     "nodemailer": "10.4.1",
     "pdfjs-dist": "4.10.38",
     "pg": "^8.23.1",
