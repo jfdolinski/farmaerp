@@ -1625,6 +1625,79 @@ AS $$
    WHERE b.id = p_branch_id AND b.deleted_at IS NULL
 $$;
 
+-- Juntar departamentos (cópia da 0330): os do cupom também passam para o que fica.
+CREATE OR REPLACE FUNCTION app.registry_merge_category(p_source uuid, p_target uuid, p_user uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  target public.product_category;
+  child public.product_category;
+  twin uuid;
+BEGIN
+  SELECT * INTO target FROM public.product_category WHERE id = p_target;
+
+  FOR child IN
+    SELECT * FROM public.product_category c WHERE c.parent_id = p_source AND c.deleted_at IS NULL ORDER BY c.id
+  LOOP
+    SELECT c.id INTO twin FROM public.product_category c
+     WHERE c.parent_id = p_target AND c.deleted_at IS NULL AND pg_catalog.lower(c.name) = pg_catalog.lower(child.name);
+    IF twin IS NULL THEN
+      INSERT INTO public.product_category (economic_group_id, parent_id, level, name, updated_by)
+      VALUES (target.economic_group_id, p_target, child.level, child.name, p_user)
+      RETURNING id INTO twin;
+      -- A subcategoria nova nasce com os dias padrão; aqui valem os da que sai, copiados logo adiante.
+      UPDATE public.stock_coverage_rule SET deleted_at = pg_catalog.now(), updated_by = p_user
+       WHERE category_id = twin AND deleted_at IS NULL;
+    END IF;
+    PERFORM app.registry_merge_category(child.id, twin, p_user);
+    twin := NULL;
+  END LOOP;
+
+  -- Todos os produtos, também os excluídos, para os relatórios antigos acharem a categoria que ficou.
+  UPDATE public.product SET category_id = p_target, updated_by = p_user WHERE category_id = p_source;
+  PERFORM app.registry_merge_rules('category_id', p_source, p_target, p_user);
+
+  -- Curva ABC e cobertura de estoque por categoria: a da que fica vale; sem ela, vai a da que sai.
+  INSERT INTO public.product_abc_category_rule (economic_group_id, branch_id, category_id, a_min, b_min, c_min, d_min, updated_by)
+  SELECT r.economic_group_id, r.branch_id, p_target, r.a_min, r.b_min, r.c_min, r.d_min, p_user
+    FROM public.product_abc_category_rule r
+   WHERE r.category_id = p_source AND r.deleted_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM public.product_abc_category_rule t
+                      WHERE t.category_id = p_target AND t.branch_id = r.branch_id AND t.deleted_at IS NULL);
+  UPDATE public.product_abc_category_rule SET deleted_at = pg_catalog.now(), updated_by = p_user
+   WHERE category_id = p_source AND deleted_at IS NULL;
+
+  INSERT INTO public.stock_coverage_rule (economic_group_id, branch_id, category_id, a_min_days, a_max_days, b_min_days,
+    b_max_days, c_min_days, c_max_days, d_min_days, d_max_days, updated_by)
+  SELECT r.economic_group_id, r.branch_id, p_target, r.a_min_days, r.a_max_days, r.b_min_days, r.b_max_days,
+         r.c_min_days, r.c_max_days, r.d_min_days, r.d_max_days, p_user
+    FROM public.stock_coverage_rule r
+   WHERE r.category_id = p_source AND r.deleted_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM public.stock_coverage_rule t
+                      WHERE t.category_id = p_target AND t.branch_id IS NOT DISTINCT FROM r.branch_id AND t.deleted_at IS NULL);
+  UPDATE public.stock_coverage_rule SET deleted_at = pg_catalog.now(), updated_by = p_user
+   WHERE category_id = p_source AND deleted_at IS NULL;
+
+  -- Cupom de desconto: o departamento que fica passa a participar no lugar do que sai.
+  INSERT INTO public.coupon_campaign_department (economic_group_id, campaign_id, category_id, updated_by)
+  SELECT d.economic_group_id, d.campaign_id, p_target, p_user
+    FROM public.coupon_campaign_department d
+   WHERE d.category_id = p_source AND d.deleted_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM public.coupon_campaign_department t
+                      WHERE t.campaign_id = d.campaign_id AND t.category_id = p_target AND t.deleted_at IS NULL);
+  UPDATE public.coupon_campaign_department SET deleted_at = pg_catalog.now(), updated_by = p_user
+   WHERE category_id = p_source AND deleted_at IS NULL;
+
+  -- Intervalo de preço: o da que fica vale; sem ele, vai o da que sai.
+  UPDATE public.product_category t SET price_change_min = s.price_change_min, price_change_max = s.price_change_max, updated_by = p_user
+    FROM public.product_category s
+   WHERE t.id = p_target AND s.id = p_source AND t.price_change_min IS NULL AND s.price_change_min IS NOT NULL;
+
+  UPDATE public.product_category SET deleted_at = pg_catalog.now(), updated_by = p_user WHERE id = p_source;
+END;
+$$;
+
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.create_coupon_campaign(jsonb), app.set_coupon_campaign_status(uuid, text),
   app.coupon_campaigns(date, date, uuid), app.pdv_coupon_reserve(text, uuid), app.pdv_coupon_release(uuid),
