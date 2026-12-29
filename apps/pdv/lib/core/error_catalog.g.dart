@@ -1711,7 +1711,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   'FA456': ErrorCatalogEntry(
     code: 'FA456',
     message: 'A compra ainda não chega ao mínimo deste cupom.',
-    action: 'Só contam os produtos participantes, já com os outros descontos. Inclua mais produtos e leia o cupom de novo.',
+    action: 'Só contam os produtos participantes, já com os outros descontos. O cupom entra sozinho quando a compra chegar ao mínimo.',
     retryable: false,
   ),
   'FA457': ErrorCatalogEntry(

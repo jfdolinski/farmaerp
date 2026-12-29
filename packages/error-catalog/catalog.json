@@ -8663,7 +8663,7 @@
   },
   "FA456": {
     "message": "A compra ainda não chega ao mínimo deste cupom.",
-    "action": "Só contam os produtos participantes, já com os outros descontos. Inclua mais produtos e leia o cupom de novo.",
+    "action": "Só contam os produtos participantes, já com os outros descontos. O cupom entra sozinho quando a compra chegar ao mínimo.",
     "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
