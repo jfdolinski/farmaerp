@@ -67,6 +67,7 @@ export const ALERT_LABELS: Record<string, string> = {
   agreement_limit: "Convênio acima do limite do cliente",
   pbm: "Desconto do PBM que não confere com a autorização do programa",
   product_kind: "Vendido um produto que não é para venda (consumo interno, brinde ou imobilizado)",
+  coupon: "Cupom de desconto fora da regra",
   margin_below: "Venda abaixo da margem mínima, sem liberação válida",
 };
 
@@ -125,6 +126,14 @@ export function alertText(kind: string, detail: Record<string, unknown>): string
       };
       return `${label}: ${problems[detail.problem as string] ?? detail.problem} (${brl(detail.discount as number)}).`;
     }
+    case "coupon": {
+      const problems: Record<string, string> = {
+        reservation: "a reserva do cupom não existe ou já valeu para outra venda",
+        used: "o cupom já tinha sido usado em outra venda",
+        amount: `o cupom dava ${brl((detail.expected as number) ?? null)}`,
+      };
+      return `${label}: ${brl(detail.amount as number)} de desconto; ${problems[detail.problem as string] ?? detail.problem}.`;
+    }
     case "auto_discount":
       return `${label}: o PDV deu ${brl(detail.pdv_discount as number)}, as regras davam ${brl(detail.expected_discount as number)}.`;
     case "return_credit": {
@@ -181,4 +190,4 @@ export const PRINT_REASONS: Record<string, string> = {
   paused: "impressão em pausa no Windows",
   attention: "a impressora pede atenção",
 };
-export const PRINT_PIECES: Record<string, string> = { receipt: "Comprovante", cashback: "Cupom do cashback", check: "Cupom de conferência" };
+export const PRINT_PIECES: Record<string, string> = { receipt: "Comprovante", cashback: "Cupom do cashback", check: "Cupom de conferência", coupon: "Cupom de desconto" };

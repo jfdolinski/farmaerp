@@ -96,6 +96,8 @@ interface SaleDetail {
     central_price: number | null;
     discount: number;
     auto_discount: number;
+    /** Parte do cupom de desconto neste item. */
+    coupon_discount?: number;
     discount_rules: { rule_id: string; name: string; amount: number }[];
     total: number;
     batches: { number: string; quantity: number }[];
@@ -347,9 +349,11 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
                           {rule.name}: {brl(rule.amount)}
                         </small>
                       ))}
-                      {item.discount - (item.auto_discount ?? 0) > 0.004 && (item.auto_discount ?? 0) > 0 && (
-                        <small>Manual: {brl(item.discount - item.auto_discount)}</small>
-                      )}
+                      {(item.coupon_discount ?? 0) > 0 && <small>Cupom: {brl(item.coupon_discount ?? 0)}</small>}
+                      {item.discount - (item.auto_discount ?? 0) - (item.coupon_discount ?? 0) > 0.004 &&
+                        (item.auto_discount ?? 0) + (item.coupon_discount ?? 0) > 0 && (
+                          <small>Manual: {brl(item.discount - (item.auto_discount ?? 0) - (item.coupon_discount ?? 0))}</small>
+                        )}
                     </td>
                     <td>{brl(item.total)}</td>
                   </tr>

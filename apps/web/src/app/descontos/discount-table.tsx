@@ -414,7 +414,8 @@ export function DiscountTable({
                           changeShared(row.key, "kind", event.target.value)
                         }
                       >
-                        {DISCOUNT_KINDS.map((kind) => (
+                        {/* Cupom novo se cadastra na aba Cupons. */}
+                        {DISCOUNT_KINDS.filter((kind) => kind.code !== "coupon").map((kind) => (
                           <option key={kind.code} value={kind.code}>
                             {kind.label}
                           </option>
