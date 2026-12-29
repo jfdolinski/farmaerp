@@ -4,7 +4,7 @@ import { type FormEvent, useState, useTransition } from "react";
 import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import type { NamedOption } from "../regras/ui";
-import { formatDecimalOnBlur, MONEY, PERCENT } from "../shell/decimal-field";
+import { type DecimalPlaces, formatDecimalText, MONEY, PERCENT } from "../shell/decimal-field";
 import { MultiPick } from "../shell/multi-pick";
 import styles from "../terminais/page.module.css";
 import { createCoupon, setCouponStatus } from "./coupon-actions";
@@ -43,10 +43,13 @@ export function CouponForm({ branches, departments, today }: { branches: NamedOp
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
   const set = (change: Partial<typeof fields>) => {
-    setFields({ ...fields, ...change });
+    setFields((current) => ({ ...current, ...change }));
     setProblem(null);
     setSaved(false);
   };
+  /** Ao sair do campo, o valor com vírgula e duas casas. */
+  const tidy = (field: "value" | "minTotal" | "periodTotal" | "commission", places: DecimalPlaces) =>
+    setFields((current) => ({ ...current, [field]: formatDecimalText(current[field], places) }));
   const period = fields.origin === "period";
   const partner = fields.origin === "partner";
   const draft: CouponDraft = {
@@ -119,7 +122,7 @@ export function CouponForm({ branches, departments, today }: { branches: NamedOp
             <>
               <label>
                 Somar em compras (R$)
-                <input inputMode="decimal" size={10} value={fields.periodTotal} onBlur={formatDecimalOnBlur(MONEY)} onChange={(event) => set({ periodTotal: event.target.value })} />
+                <input inputMode="decimal" size={10} value={fields.periodTotal} onBlur={() => tidy("periodTotal", MONEY)} onChange={(event) => set({ periodTotal: event.target.value })} />
               </label>
               <label>
                 Em quantos dias
@@ -145,7 +148,7 @@ export function CouponForm({ branches, departments, today }: { branches: NamedOp
               {partner && (
                 <label>
                   Comissão (%)
-                  <input inputMode="decimal" size={7} value={fields.commission} onBlur={formatDecimalOnBlur(PERCENT)} onChange={(event) => set({ commission: event.target.value })} />
+                  <input inputMode="decimal" size={7} value={fields.commission} onBlur={() => tidy("commission", PERCENT)} onChange={(event) => set({ commission: event.target.value })} />
                 </label>
               )}
               <label className={styles.check}>
@@ -165,11 +168,11 @@ export function CouponForm({ branches, departments, today }: { branches: NamedOp
           </label>
           <label>
             Valor
-            <input inputMode="decimal" size={8} value={fields.value} onBlur={formatDecimalOnBlur(MONEY)} onChange={(event) => set({ value: event.target.value })} />
+            <input inputMode="decimal" size={8} value={fields.value} onBlur={() => tidy("value", MONEY)} onChange={(event) => set({ value: event.target.value })} />
           </label>
           <label>
             Compra mínima (R$)
-            <input inputMode="decimal" size={10} value={fields.minTotal} onBlur={formatDecimalOnBlur(MONEY)} onChange={(event) => set({ minTotal: event.target.value })} />
+            <input inputMode="decimal" size={10} value={fields.minTotal} onBlur={() => tidy("minTotal", MONEY)} onChange={(event) => set({ minTotal: event.target.value })} />
           </label>
         </div>
         <div className={styles.inline}>
