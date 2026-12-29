@@ -2,10 +2,13 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, catalogError } from "@/lib/api";
+import { documentProblem, type PersonType, supplierProblem } from "./problem";
 
 export interface SupplierFormState {
   error?: ApiError;
+  /** Campo que causou a recusa: a tela destaca e põe o cursor nele. */
+  field?: string;
   done?: boolean;
 }
 
@@ -49,6 +52,14 @@ function failure(error: ApiError, next: string): SupplierFormState {
   return { error };
 }
 
+/** O banco recusa sem dizer o campo (FA924): aqui se descobre qual foi, para a mensagem apontar. */
+function supplierFailure(error: ApiError, body: ReturnType<typeof supplierBody>, next: string): SupplierFormState {
+  const problem = error.code === "FA924" ? supplierProblem(body) : null;
+  if (problem) return { error: { ...error, message: problem.message, action: problem.action }, field: problem.field };
+  if (error.code === "FA902") return { error, field: "cnpj" };
+  return failure(error, next);
+}
+
 const supplierBody = (form: FormData) => ({
   legalName: text(form, "legalName"),
   tradeName: text(form, "tradeName"),
@@ -79,11 +90,13 @@ export async function lookupCnpj(_previous: LookupState, form: FormData): Promis
 }
 
 export async function createSupplier(_previous: SupplierFormState, form: FormData): Promise<SupplierFormState> {
-  const result = await apiFetch<{ id: string }>("/admin/suppliers", {
-    method: "POST",
-    body: { cnpj: text(form, "cnpj"), ...supplierBody(form) },
-  });
-  if (!result.ok) return failure(result.error, "/fornecedores/novo");
+  const personType: PersonType = text(form, "personType") === "individual" ? "individual" : "company";
+  const cnpj = text(form, "cnpj");
+  const wrong = documentProblem(personType, cnpj);
+  if (wrong) return { error: { ...catalogError("FA902"), message: wrong.message, action: wrong.action }, field: wrong.field };
+  const body = supplierBody(form);
+  const result = await apiFetch<{ id: string }>("/admin/suppliers", { method: "POST", body: { cnpj, ...body } });
+  if (!result.ok) return supplierFailure(result.error, body, "/fornecedores/novo");
   redirect(`/fornecedores/${result.data.id}`);
 }
 
@@ -96,11 +109,12 @@ export async function changeSupplier(_previous: SupplierFormState, form: FormDat
     if (!removed.ok) return failure(removed.error, path);
     redirect("/fornecedores");
   }
+  const body = supplierBody(form);
   const result = await apiFetch(`/admin/suppliers/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    body: { ...supplierBody(form), correctionByEmail: form.get("correctionByEmail") === "on" },
+    body: { ...body, correctionByEmail: form.get("correctionByEmail") === "on" },
   });
-  if (!result.ok) return failure(result.error, path);
+  if (!result.ok) return supplierFailure(result.error, body, path);
   refresh();
   return { done: true };
 }
