@@ -6,8 +6,10 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { LEVELS } from "../regras/format";
 import type { CategoryOption, GroupOption, NamedOption } from "../regras/ui";
-import { DISCOUNT_KINDS, DiscountPage, STACKING_LABELS, STATUS_FILTERS } from "./format";
+import { brasiliaDay, DISCOUNT_KINDS, DiscountPage, STACKING_LABELS, STATUS_FILTERS } from "./format";
 import { DiscountGrid } from "./grade";
+import { type CouponList, reportPeriod } from "./coupons";
+import { CouponPanel } from "./coupon-panel";
 import { CashbackPolicy, CashbackPolicyForm } from "../cashback/ui";
 import { CreateDiscountForm, CustomerGroupForm, SimulatorForm } from "./ui";
 import { PromotionImportForm } from "./importar/ui";
@@ -111,6 +113,7 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
   const pageNumber = typeof params.pagina === "string" && /^\d{1,5}$/.test(params.pagina) ? Math.max(1, Number(params.pagina)) : 1;
   const tabs: TabItem[] = [
     { id: "descontos", label: "Descontos" },
+    { id: "cupons", label: "Cupons" },
     ...(canManage ? [{ id: "importar", label: "Importar promoções" }] : []),
     { id: "simulador", label: "Simulador" },
     { id: "cashback", label: "Cashback" },
@@ -118,19 +121,28 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
   ];
   const tab = activeTab(tabs, typeof params.aba === "string" ? params.aba : undefined);
   const onList = tab === "descontos";
-  const [rules, options, structure, branches, customerGroups, agreements, cashback] = await Promise.all([
+  const onCoupons = tab === "cupons";
+  const now = new Date();
+  const param = (name: string) => (typeof params[name] === "string" ? params[name].trim() : "");
+  const couponPeriod = reportPeriod(param("de"), param("ate"), now);
+  const couponBranch = /^[0-9a-f-]{36}$/.test(param("loja")) ? param("loja") : "";
+  const [rules, options, structure, branches, customerGroups, agreements, cashback, coupons, oldCoupons] = await Promise.all([
     onList ? apiFetch<DiscountPage>(`/admin/discount-rules/page?${apiQuery(filters, pageNumber)}`) : null,
     onList && canManage ? apiFetch<{ manufacturers: NamedOption[] }>("/admin/rule-options") : null,
-    onList && canManage
+    (onList || onCoupons) && canManage
       ? apiFetch<{ categories: CategoryOption[]; groups: GroupOption[] }>("/admin/product-structure")
       : null,
-    onList || tab === "simulador" || tab === "importar" ? apiFetch<NamedOption[]>("/admin/branches") : null,
+    onList || onCoupons || tab === "simulador" || tab === "importar" ? apiFetch<NamedOption[]>("/admin/branches") : null,
     (onList && canManage) || tab === "grupos" ? apiFetch<NamedOption[]>("/admin/customer-groups") : null,
     (onList && canManage) || tab === "simulador" ? apiFetch<NamedOption[]>("/admin/agreements") : null,
     tab === "cashback" ? apiFetch<CashbackPolicy>("/admin/cashback-policy") : null,
+    onCoupons
+      ? apiFetch<CouponList>(`/admin/coupons?from=${couponPeriod.from}&to=${couponPeriod.to}${couponBranch ? `&branch=${couponBranch}` : ""}`)
+      : null,
+    onCoupons ? apiFetch<DiscountPage>("/admin/discount-rules/page?kind=coupon") : null,
   ]);
   // Sessão vencida ou senha a trocar levam para fora, qualquer que seja a aba aberta.
-  const first = rules ?? branches ?? cashback ?? customerGroups;
+  const first = rules ?? coupons ?? branches ?? cashback ?? customerGroups;
   if (first && !first.ok) redirectIfNeeded(first.error, "/descontos");
   const branchList = branches?.ok ? branches.data : [];
   const agreementList = agreements?.ok ? agreements.data.map((item) => ({ id: item.id, name: item.name })) : [];
@@ -304,6 +316,20 @@ async function DiscountsData({ searchParams, user }: { searchParams: SearchParam
               )}
             </section>
           </>
+        )}
+
+        {onCoupons && coupons && !coupons.ok && <ErrorNotice error={coupons.error} />}
+        {onCoupons && coupons?.ok && (
+          <CouponPanel
+            list={coupons.data}
+            old={oldCoupons?.ok ? oldCoupons.data.rows : []}
+            period={couponPeriod}
+            branch={couponBranch}
+            branches={branchList}
+            departments={structure?.ok ? structure.data.categories.filter((item) => item.level === 1).map((item) => ({ id: item.id, name: item.name })) : []}
+            canManage={canManage}
+            today={brasiliaDay(now)}
+          />
         )}
 
         {tab === "importar" && canManage && (

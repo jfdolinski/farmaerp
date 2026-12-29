@@ -134,6 +134,8 @@ import { ImportIssuersController } from './imports/import-issuers.controller.js'
 import { ImportsController, PlatformImportsController } from './imports/imports.controller.js';
 import { ImportsService } from './imports/imports.service.js';
 import { TerminalCashbackController } from './terminals/terminal-cashback.controller.js';
+import { TerminalCouponController } from './terminals/terminal-coupon.controller.js';
+import { CouponsController } from './products/coupons.controller.js';
 import { TerminalCustomerPinController } from './terminals/terminal-customer-pin.controller.js';
 import { TerminalCustomersController } from './terminals/terminal-customers.controller.js';
 import { TerminalDeliveriesController } from './terminals/terminal-deliveries.controller.js';
@@ -199,6 +201,8 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     TerminalCustomersController,
     TerminalDeliveriesController,
     TerminalCashbackController,
+    TerminalCouponController,
+    CouponsController,
     SalesController,
     ImportedSalesController,
     ImportedNotesController,

@@ -30,7 +30,7 @@ export const WEB_SCREENS: Screens = {
   "/crediario": { name: "Crediário" },
   "/crediario/importar": { name: "Importar crediário" },
   "/creditos-tributarios": { name: "Créditos tributários" },
-  "/descontos": { name: "Descontos", tabs: { descontos: "Descontos", importar: "Importar promoções", simulador: "Simulador", cashback: "Cashback", grupos: "Grupos de clientes" } },
+  "/descontos": { name: "Descontos", tabs: { descontos: "Descontos", cupons: "Cupons", importar: "Importar promoções", simulador: "Simulador", cashback: "Cashback", grupos: "Grupos de clientes" } },
   "/despesas": { name: "Despesas" },
   "/despesas-programadas": { name: "Despesas programadas" },
   "/devolucoes": { name: "Devoluções" },
