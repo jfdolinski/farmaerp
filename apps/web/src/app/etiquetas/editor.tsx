@@ -205,10 +205,10 @@ export function TemplateEditor({
       const list = next(doc.elements);
       return list === doc.elements ? doc : { ...doc, elements: list };
     }, tag);
-  const change = (index: number, patch: Partial<LabelElement>) =>
+  const change = (index: number, patch: Partial<LabelElement>, tag: string | null = `${index}:${Object.keys(patch).join()}`) =>
     setElements(
       (list) => list.map((element, at) => (at === index ? { ...element, ...patch } : element)),
-      `${index}:${Object.keys(patch).join()}`,
+      tag,
     );
   /** Marcar outra coisa encerra o passo: o que vier depois se desfaz separado. */
   const select = (next: number[]) => {
@@ -338,17 +338,16 @@ export function TemplateEditor({
     setGuides({ x: [], y: [] });
   }
 
-  // Teclado. Dentro de um campo, as teclas são do campo; nas caixas de marcar e listas, desfazer continua valendo.
+  // Teclado. Dentro de um campo as teclas são dele, menos desfazer e refazer nos painéis do elemento e da folha:
+  // o valor deles vem do histórico, e o desfazer do navegador não funciona ali.
   useEffect(() => {
     function key(event: KeyboardEvent) {
       pressing.current = false;
       const target = event.target as HTMLElement | null;
-      const typing =
-        target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLInputElement && !["checkbox", "color", "file"].includes(target.type));
+      const elsewhere = target instanceof HTMLInputElement && target.type !== "checkbox" && !target.closest("fieldset");
       const command = event.ctrlKey || event.metaKey;
       const letter = event.key.toLowerCase();
-      if (typing || event.altKey || pending) return;
+      if (elsewhere || event.altKey || pending) return;
       const run = (action: () => void) => {
         event.preventDefault();
         action();
@@ -687,7 +686,7 @@ export function TemplateEditor({
                   <label key={key}>
                     {{ x: "Esquerda (mm)", y: "Topo (mm)", w: "Largura (mm)", h: "Altura (mm)" }[key]}
                     <input type="number" min={0} step={0.5} value={current[key]}
-                      onChange={(event) => change(selected, fit({ ...current, [key]: Number(event.target.value) || 0 }))} />
+                      onChange={(event) => change(selected, fit({ ...current, [key]: Number(event.target.value) || 0 }), `${selected}:${key}`)} />
                   </label>
                 ))}
                 <label>
@@ -696,7 +695,7 @@ export function TemplateEditor({
                     onChange={(event) => change(selected, { tilt: clamp(Number(event.target.value) || 0, -45, 45) || undefined })} />
                 </label>
                 <div className={look.checks}>
-                  <button type="button" className="secondary" onClick={() => change(selected, turnElement(current, label))}>Girar 90°</button>
+                  <button type="button" className="secondary" onClick={() => change(selected, turnElement(current, label), null)}>Girar 90°</button>
                   <button type="button" className="secondary" onClick={() => reorder(selected, 1)} disabled={selected === elements.length - 1}>Trazer para a frente</button>
                   <button type="button" className="secondary" onClick={() => reorder(selected, -1)} disabled={selected === 0}>Enviar para trás</button>
                   <button type="button" className="secondary" onClick={remove}>Tirar da etiqueta</button>
