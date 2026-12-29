@@ -34,7 +34,7 @@ async function PayableImportContent() {
             <h2>Arquivo do sistema anterior</h2>
             <p className={styles.hint}>
               Boletos em aberto, uma linha por boleto, em CSV separado por ponto e vírgula, com os títulos cnpj_fornecedor, nome_fornecedor,
-              numero_documento, vencimento e valor; desconto, acrescimo e taxa_boleto são opcionais. Datas como 25/01/2027 e valores como
+              numero_documento, vencimento e valor; desconto, acrescimo e taxa_boleto são opcionais. A coluna cnpj_fornecedor aceita CNPJ ou CPF. Datas como 25/01/2027 e valores como
               1.234,56.
             </p>
             <PayableImportForm branches={branches?.ok ? branches.data : []} />
@@ -43,15 +43,15 @@ async function PayableImportContent() {
             <h2>Como funciona</h2>
             <ul className={styles.bullets}>
               <li>
-                O <strong>CNPJ do fornecedor</strong> é a chave: o boleto entra no fornecedor que já tem esse CNPJ; se não houver, o fornecedor é
-                cadastrado com o CNPJ e o nome do arquivo.
+                O <strong>CPF ou CNPJ do fornecedor</strong> é a chave: o boleto entra no fornecedor que já tem esse documento; se não houver, o fornecedor é
+                cadastrado com o documento e o nome do arquivo.
               </li>
               <li>
-                CNPJ, número do documento e vencimento identificam o boleto: enviar o mesmo arquivo de novo não duplica nada, nem o que você
+                CPF ou CNPJ, número do documento e vencimento identificam o boleto: enviar o mesmo arquivo de novo não duplica nada, nem o que você
                 já excluiu, mesclou ou dividiu depois de importar.
               </li>
               <li>Só entram boletos em aberto. Deixe de fora do arquivo o que já foi pago no sistema anterior.</li>
-              <li>A linha sem CNPJ válido (ou com CPF), sem número, sem vencimento ou sem valor é recusada, e as outras entram.</li>
+              <li>A linha sem CPF ou CNPJ válido, sem número, sem vencimento ou sem valor é recusada, e as outras entram.</li>
               <li>
                 O título importado não tem nota de entrada nem despesa: aparece no contas a pagar com a origem &quot;Importado&quot; e recebe baixa,
                 ajuste, mescla, divisão e exclusão como os outros.

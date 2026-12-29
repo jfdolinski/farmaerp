@@ -2,14 +2,13 @@
 
 import { useRef, useState } from "react";
 import { ErrorNotice } from "../../error-notice";
+import { documentText } from "../../fornecedores/format";
 import styles from "../../terminais/page.module.css";
 import { type ImportRow, type PayableImportState, type RefusalReason, runPayableImport } from "./actions";
 
 const money = (value: number) => Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const count = (value: number) => Number(value).toLocaleString("pt-BR");
 const dayText = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const cnpjText = (digits: string) =>
-  digits.length === 14 ? `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}` : digits;
 
 /** O sistema anterior pode salvar em UTF-8 ou no padrão antigo do Windows: lê o primeiro que servir. */
 function decode(bytes: ArrayBuffer): string {
@@ -25,13 +24,13 @@ const MODEL =
   "11.222.333/0001-81;DISTRIBUIDORA EXEMPLO LTDA;BOL-0001;25/01/2027;1.234,56;;;3,50\r\n";
 
 const REASONS: Record<RefusalReason, string> = {
-  cnpj: "CNPJ do fornecedor inválido ou em branco",
+  cnpj: "CPF ou CNPJ do fornecedor inválido ou em branco",
   number: "Número do documento em branco ou com mais de 60 letras",
   due_date: "Vencimento em branco ou fora do formato",
   amount: "Valor em branco, zerado ou fora do formato",
   adjustments: "Desconto, acréscimo ou taxa fora do formato, ou desconto maior que o valor",
   name: "Fornecedor novo sem nome no arquivo",
-  duplicate: "Boleto repetido no arquivo (mesmo CNPJ, número e vencimento)",
+  duplicate: "Boleto repetido no arquivo (mesmo CPF ou CNPJ, número e vencimento)",
 };
 
 const STATUS: Record<ImportRow["status"], string> = { new: "Entra", existing: "Já importado", refused: "Recusada" };
@@ -130,7 +129,7 @@ export function PayableImportForm({ branches }: { branches: { id: string; name: 
             <p className={styles.hint} role="status">
               Filial {result.branch_name}: {count(result.lines)} linha(s).{" "}
               {result.new > 0 ? `Vão entrar ${count(result.new)} boleto(s), ${money(result.amount_new)}. ` : "Nada novo para importar. "}
-              {result.suppliers_new > 0 && `${count(result.suppliers_new)} fornecedor(es) serão cadastrados pelo CNPJ. `}
+              {result.suppliers_new > 0 && `${count(result.suppliers_new)} fornecedor(es) serão cadastrados pelo CPF ou CNPJ. `}
               {result.existing > 0 && `${count(result.existing)} já importado(s) ficam como estão. `}
             </p>
           )}
@@ -148,7 +147,7 @@ export function PayableImportForm({ branches }: { branches: { id: string; name: 
               <thead>
                 <tr>
                   <th>Linha</th>
-                  <th>CNPJ</th>
+                  <th>CPF ou CNPJ</th>
                   <th>Fornecedor</th>
                   <th>Nº do documento</th>
                   <th>Vencimento</th>
@@ -160,7 +159,7 @@ export function PayableImportForm({ branches }: { branches: { id: string; name: 
                 {shown.map((row) => (
                   <tr key={row.line}>
                     <td>{row.line}</td>
-                    <td>{cnpjText(row.cnpj)}</td>
+                    <td>{documentText(row.cnpj)}</td>
                     <td>
                       {row.supplier_name ?? ""}
                       {row.supplier_new && row.status !== "refused" && <small className={styles.hint}> será cadastrado</small>}

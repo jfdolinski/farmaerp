@@ -22,6 +22,16 @@ beforeAll(async () => {
 afterAll(closePools);
 
 const cnpj = () => branchCnpj(randomRoot(), 1);
+function cpf() {
+  const base = Array.from({ length: 9 }, () => randomInt(10));
+  if (new Set(base).size === 1) base[0] = (base[0] + 1) % 10;
+  const digit = (digits) => {
+    const rest = (digits.reduce((sum, d, i) => sum + d * (digits.length + 1 - i), 0) * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  const first = digit(base);
+  return [...base, first, digit([...base, first])].join('');
+}
 function gtin() {
   let base = '';
   for (let i = 0; i < 12; i += 1) base += String(randomInt(10));
@@ -80,6 +90,9 @@ describe('cadastro do fornecedor', () => {
   it.each([
     ['CNPJ inválido', { cnpj: '11111111111111' }, 'FA902'],
     ['CNPJ vazio', { cnpj: '' }, 'FA902'],
+    ['CPF com dígito errado', { cnpj: '111.444.777-34' }, 'FA902'],
+    ['CPF de números repetidos', { cnpj: '11111111111' }, 'FA902'],
+    ['CPF incompleto', { cnpj: '1114447773' }, 'FA902'],
     ['razão social vazia', { legalName: ' ' }, 'FA924'],
     ['inscrição sem estado', { stateRegistration: '110042490114' }, 'FA924'],
     ['inscrição com dígito errado', { stateRegistration: '110042490115', state: 'SP' }, 'FA924'],
@@ -100,6 +113,44 @@ describe('cadastro do fornecedor', () => {
       const { rows: [row] } = await client.query('SELECT cnpj, state_registration FROM v_supplier WHERE id = $1', [id]);
       expect(row).toEqual({ cnpj: alpha, state_registration: 'ISENTO' });
     });
+  });
+
+  it('aceita CPF: grava só os números, acha na busca, e não repete (0361)', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const raw = cpf();
+      const masked = `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6, 9)}-${raw.slice(9)}`;
+      const id = await createSupplier(client, { cnpj: masked, legalName: 'Maria do Imóvel' });
+      const { rows: [row] } = await client.query('SELECT cnpj, legal_name FROM v_supplier WHERE id = $1', [id]);
+      expect(row).toEqual({ cnpj: raw, legal_name: 'MARIA DO IMÓVEL' });
+      const search = (q) => client.query('SELECT id FROM app.search_suppliers($1)', [q]).then((r) => r.rows.map((s) => s.id));
+      expect(await search(raw)).toContain(id);
+      expect(await search(masked)).toContain(id);
+      await expectCode(client, () => createSupplier(client, { cnpj: raw }), 'FA923');
+    });
+  });
+
+  it('o pedido por extenso mostra CPF ou CNPJ conforme o fornecedor (0361)', async () => {
+    const person = cpf();
+    const company = cnpj();
+    const orders = {};
+    const appClient = await appPool.connect();
+    try {
+      await appClient.query('BEGIN');
+      await setUser(appClient, a.admin.id);
+      const productId = await createProduct(appClient);
+      for (const document of [person, company]) {
+        const supplierId = await createSupplier(appClient, { cnpj: document, legalName: 'Fornecedor do pedido' });
+        orders[document] = (await appClient.query('SELECT app.create_purchase_order($1, $2, $3::jsonb) AS id',
+          [a.branch1.id, supplierId, JSON.stringify([{ productId, quantity: 2 }])])).rows[0].id;
+      }
+      await appClient.query('COMMIT');
+    } finally {
+      appClient.release(true);
+    }
+    // A função do texto é interna (só o dono chama).
+    const text = async (id) => (await ownerPool.query('SELECT app.purchase_order_text($1) AS t', [id])).rows[0].t;
+    expect(await text(orders[person])).toContain(`Para: FORNECEDOR DO PEDIDO (CPF ${person})`);
+    expect(await text(orders[company])).toContain(`Para: FORNECEDOR DO PEDIDO (CNPJ ${company})`);
   });
 
   it('o mesmo CNPJ não entra duas vezes no grupo, mas pode existir em outro grupo', async () => {

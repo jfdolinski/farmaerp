@@ -68,7 +68,7 @@ async function SuppliersData({ searchParams, user }: { searchParams: SearchParam
               size={40}
               maxLength={200}
               defaultValue={query}
-              placeholder="Nome ou CNPJ, com ao menos 8 dígitos"
+              placeholder="Nome, CPF ou CNPJ, com ao menos 8 dígitos"
             />
           </label>
           <button type="submit">Buscar</button>

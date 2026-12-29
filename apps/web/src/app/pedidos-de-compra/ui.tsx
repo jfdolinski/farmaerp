@@ -12,6 +12,7 @@ import {
   ACTION_LABEL, actionsFor, actionWarning, type DraftLine, draftItems, draftTotal, itemRemark, money, type Order, type OrderAction, orderCsv,
   orderFileName, packText, parseQuantity,
 } from "./logic";
+import { documentLabel, documentText } from "../fornecedores/format";
 import base from "../terminais/page.module.css";
 import styles from "../produtos/curva-abc/calculadora/calculator.module.css";
 import print from "../convenios/print.module.css";
@@ -62,7 +63,7 @@ export function NewOrder({ branchId, branchName }: { branchId: string; branchNam
       >
         <label>
           Fornecedor
-          <input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} placeholder="Nome ou CNPJ" />
+          <input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} placeholder="Nome, CPF ou CNPJ" />
         </label>
         <button type="submit" disabled={pending}>
           Buscar
@@ -75,7 +76,7 @@ export function NewOrder({ branchId, branchName }: { branchId: string; branchNam
           {rows.map((row) => (
             <li key={row.id}>
               {row.name}
-              {row.cnpj && ` (CNPJ ${row.cnpj})`}{" "}
+              {row.cnpj && ` (${documentLabel(row.cnpj)} ${documentText(row.cnpj)})`}{" "}
               <button type="button" disabled={pending} onClick={() => create(row.id)}>
                 Abrir pedido
               </button>

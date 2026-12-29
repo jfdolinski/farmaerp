@@ -4188,7 +4188,7 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
   ),
   'FA923': ErrorCatalogEntry(
     code: 'FA923',
-    message: 'Já existe um fornecedor com este CNPJ.',
+    message: 'Já existe um fornecedor com este CPF ou CNPJ.',
     action: 'Procure o fornecedor na lista. Se ele foi encerrado por engano, cadastre de novo.',
     retryable: false,
   ),

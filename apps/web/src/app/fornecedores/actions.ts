@@ -29,6 +29,8 @@ export interface LookupState {
   error?: ApiError;
   data?: CnpjData;
   document?: string;
+  /** CPF digitado: não há consulta, o número só vai para o cadastro. */
+  individual?: boolean;
 }
 
 const text = (form: FormData, field: string) => String(form.get(field) ?? "").trim();
@@ -67,6 +69,7 @@ const supplierBody = (form: FormData) => ({
 export async function lookupCnpj(_previous: LookupState, form: FormData): Promise<LookupState> {
   const document = text(form, "document");
   const clean = document.replace(/[^0-9A-Za-z]/g, "");
+  if (/^\d{11}$/.test(clean)) return { document, individual: true };
   const result = await apiFetch<CnpjData>(`/admin/customers/cnpj/${encodeURIComponent(clean)}`);
   if (!result.ok) {
     if (result.error.code === "FA402") redirect("/login?next=%2Ffornecedores%2Fnovo&expired=1");

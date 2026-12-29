@@ -15,7 +15,7 @@ import {
   lookupCnpj,
   SupplierFormState,
 } from "./actions";
-import { cnpjText, fractionText } from "./format";
+import { documentLabel, documentText, fractionText } from "./format";
 import { formatDecimalOnBlur, QUANTITY } from "../shell/decimal-field";
 
 export interface SupplierValues {
@@ -93,7 +93,7 @@ function SupplierFields({ values, disabled }: { values: SupplierValues; disabled
   return (
     <>
       <div className={styles.inline}>
-        <Field label="Razão social" name="legalName" initial={values.legal_name} required maxLength={150} size={30} disabled={disabled} />
+        <Field label="Razão social ou nome" name="legalName" initial={values.legal_name} required maxLength={150} size={30} disabled={disabled} />
         <Field label="Nome fantasia" name="tradeName" initial={values.trade_name} maxLength={150} size={30} disabled={disabled} />
         <Field label="Inscrição estadual" name="stateRegistration" initial={values.state_registration} maxLength={20} placeholder="Número ou ISENTO" disabled={disabled} />
       </div>
@@ -131,7 +131,15 @@ export function CreateSupplierForm() {
             {looking ? "Consultando..." : "Consultar CNPJ"}
           </button>
         </div>
-        <p className={styles.hint}>Preenche os dados pelos serviços públicos da Receita. Confira antes de salvar.</p>
+        <p className={styles.hint}>
+          Preenche os dados pelos serviços públicos da Receita. Confira antes de salvar. Fornecedor com CPF não tem consulta: preencha os dados
+          abaixo.
+        </p>
+        {lookup.individual && (
+          <p className={styles.hint} role="status">
+            A consulta é só para CNPJ. O CPF já está no cadastro abaixo: complete os dados.
+          </p>
+        )}
         <ErrorNotice error={lookup.error} />
       </form>
       {data && !data.active && (
@@ -141,7 +149,7 @@ export function CreateSupplierForm() {
       )}
       <form key={lookup.document ?? "vazio"} action={action} onSubmit={keepValues(action)} className={styles.stack}>
         <div className={styles.inline}>
-          <Field label="CNPJ" name="cnpj" initial={lookup.document} required maxLength={20} />
+          <Field label="CPF ou CNPJ" name="cnpj" initial={lookup.document} required maxLength={20} />
         </div>
         <SupplierFields
           values={{
@@ -158,7 +166,10 @@ export function CreateSupplierForm() {
             state: data?.state,
           }}
         />
-        <p className={styles.hint}>O CNPJ não muda depois do cadastro, porque as notas do fornecedor ficam ligadas a ele.</p>
+        <p className={styles.hint}>
+          O CPF ou CNPJ não muda depois do cadastro, porque as notas e os títulos do fornecedor ficam ligados a ele. A entrada de nota só
+          aceita fornecedor com CNPJ.
+        </p>
         <div>
           <button type="submit" disabled={pending}>
             Cadastrar fornecedor
@@ -175,7 +186,7 @@ export function SupplierForm({ supplier, canManage }: { supplier: SupplierRow; c
   return (
     <form action={action} onSubmit={keepValues(action)} className={styles.stack}>
       <input type="hidden" name="id" value={supplier.id} />
-      <p className={styles.hint}>CNPJ {cnpjText(supplier.cnpj)}</p>
+      <p className={styles.hint}>{documentLabel(supplier.cnpj)} {documentText(supplier.cnpj)}</p>
       <SupplierFields values={supplier} disabled={!canManage} />
       {canManage && (
         <div className={styles.inline}>
@@ -288,7 +299,7 @@ export function AddProductSupplierForm({ productId, suppliers }: { productId: st
             <option value="">Selecione</option>
             {suppliers.map((supplier) => (
               <option key={supplier.id} value={supplier.id}>
-                {supplier.legal_name} · {cnpjText(supplier.cnpj)}
+                {supplier.legal_name} · {documentText(supplier.cnpj)}
               </option>
             ))}
           </select>

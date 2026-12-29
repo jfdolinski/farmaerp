@@ -62,7 +62,7 @@ export async function sendPurchaseOrderWhatsapp(orderId: string): Promise<Done> 
   return { ok: true };
 }
 
-/** Fornecedores pelo nome ou CNPJ, para o pedido feito à mão. */
+/** Fornecedores pelo nome, CPF ou CNPJ, para o pedido feito à mão. */
 export async function searchOrderSuppliers(query: string): Promise<Done<{ rows: SupplierOption[] }>> {
   const result = await apiFetch<{ id: string; legal_name: string; trade_name: string | null; cnpj: string | null }[]>(
     `/admin/suppliers?limit=20&q=${encodeURIComponent(query.trim().slice(0, 100))}`);
