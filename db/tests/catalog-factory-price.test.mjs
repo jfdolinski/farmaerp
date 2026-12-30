@@ -91,4 +91,36 @@ describe('preço fábrica do Catálogo', () => {
     const [{ factory }] = await asUser(a.admin, 'SELECT app.effective_factory_price($1, $2, NULL)::float AS factory', [productId, 'PR']);
     expect(factory).toBe(14.25);
   });
+
+  it('PMC e preço fábrica divididos pelo fator do código de barras principal', async () => {
+    const sourceKey = `catalogo:${randomInt(1, 999_999_999)}`;
+    await apply(sourceKey, [{ state: 'PR', value: 20, factoryPrice: 14.25 }]);
+    const [{ id: itemId }] = await sql('SELECT id FROM catalog_product WHERE source_key = $1', [sourceKey]);
+    const [{ id: productId }] = await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [
+      JSON.stringify({ displayName: `Fator ${sourceKey}`, barcode: gtin(), catalogProductId: itemId, usesPmc: true }),
+    ]);
+    const now = async () => (await asUser(a.admin, 'SELECT pmc::float AS pmc, factory_price::float AS factory FROM app.product_branch_grid($1) WHERE branch_id = $2', [productId, a.branch1.id]))[0];
+    expect(await now()).toEqual({ pmc: 20, factory: 14.25 });
+    // O fracionamento do produto vale para o código que não tem um próprio; o do código passa na frente.
+    await sql('UPDATE product SET fraction_quantity = 4 WHERE id = $1', [productId]);
+    expect(await now()).toEqual({ pmc: 5, factory: 3.56 });
+    await sql('UPDATE product_barcode SET fraction_quantity = 10 WHERE product_id = $1', [productId]);
+    expect(await now()).toEqual({ pmc: 2, factory: 1.43 });
+    // O fator de outro código de barras não conta.
+    await sql('INSERT INTO product_barcode (economic_group_id, product_id, code, fraction_quantity) VALUES ($1, $2, $3, 2)', [a.group.id, productId, gtin()]);
+    expect(await now()).toEqual({ pmc: 2, factory: 1.43 });
+    // O valor baixado continua inteiro, o histórico mostra o dividido e a mudança do fator vai para o Flow.
+    expect(await rows(itemId)).toEqual([{ state: 'PR', value: 20, factory: 14.25 }]);
+    const history = await asUser(a.admin, "SELECT after_value::float AS value FROM app.product_price_history($1, NULL) WHERE kind = 'pmc'", [productId]);
+    expect(history).toEqual([{ value: 2 }]);
+    expect(await sql("SELECT count(*)::int AS n FROM product_label_event WHERE product_id = $1 AND field = 'fraction'", [productId])).toEqual([{ n: 2 }]);
+    // Com "Respeita PMC", o limite é o dividido.
+    await expect(asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 2.01, NULL)', [productId])).rejects.toMatchObject({ code: 'FA610' });
+    await asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 2, NULL)', [productId]);
+    // O PMC de uma nota não passa por cima do Catálogo; o digitado passa, e vale como foi digitado.
+    await sql("INSERT INTO product_pmc (economic_group_id, product_id, state, value, source) VALUES ($1, $2, 'PR', 25, 'invoice')", [a.group.id, productId]);
+    expect((await now()).pmc).toBe(2);
+    await asUser(a.admin, 'SELECT app.add_product_pmc($1, $2, NULL, 3)', [productId, 'PR']);
+    expect((await now()).pmc).toBe(3);
+  });
 });
