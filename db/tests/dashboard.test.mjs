@@ -220,6 +220,8 @@ describe('painel', () => {
     expect(d.tables.payments).toEqual([{ key: 'cash', label: 'cash', current: 60, previous: 25 }, { key: 'pix', label: 'pix', current: 20, previous: 0 }]);
     expect(d.tables.categories.find((r) => r.key === category)).toMatchObject({ current: 70, previous: 25 });
     expect(d.tables.sellers).toEqual([expect.objectContaining({ key: operator.id, current: 80, previous: 25, sales: 2 })]);
+    // O A deu lucro e o B não tem custo: ninguém abaixo do custo.
+    expect(d.negative_margin).toEqual({ count: 0, margin: 0, rows: [] });
     expect(d.tables.suppliers).toEqual([expect.objectContaining({ label: 'DISTRIBUIDORA DO PAINEL LTDA', current: 40, previous: 0 })]);
     expect(d.tables.branches.find((r) => r.key === a.branch1.id)).toMatchObject({ current: 80, previous: 25, purchases: 40 });
   });
@@ -250,6 +252,7 @@ describe('painel', () => {
     const sales = await dashboard(salesViewer, dateOf(6), today);
     expect(sales).toMatchObject({ can_sales: true, can_purchases: false, can_cost: false, cards: { revenue: { current: 80 }, margin: null, purchases: { current: 0 } } });
     expect(sales.tables.suppliers).toEqual([]);
+    expect(sales.negative_margin).toBeNull();
     const { rows: [buyerRole] } = await ownerPool.query(`INSERT INTO role (economic_group_id, name) VALUES ($1, 'Só compras painel') RETURNING *`, [a.group.id]);
     await ownerPool.query("INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = 'purchases.view'", [buyerRole.id]);
     const buyer = (await ownerPool.query('INSERT INTO user_account (economic_group_id, name) VALUES ($1, $2) RETURNING *', [a.group.id, 'Vê compras painel'])).rows[0];
@@ -749,5 +752,50 @@ describe('painel: meta do vendedor na tabela de vendedores', () => {
     await expect(goalsFor(a.admin, '2026-03-31', '2026-03-01')).rejects.toSatisfy(hasCode('FA620'));
     await expect(goalsFor(a.admin, '2025-01-01', '2026-03-01')).rejects.toSatisfy(hasCode('FA620'));
     await expect(goalsFor(a.admin, '2026-03-01', '2026-03-31', { branch: 'x' })).rejects.toSatisfy(hasCode('FA005'));
+  });
+});
+
+describe('painel: produtos com margem negativa', () => {
+  it('do pior para o melhor, só com custo na hora da venda, com os filtros; a cancelada fica fora', async () => {
+    const create = (name) => asUser(a.admin, async (c) =>
+      (await c.query('SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `${name} ${tag()}`, barcode: gtin() })])).rows[0].id);
+    const worst = await create('Fracionamento errado');
+    const bad = await create('Abaixo do custo');
+    const even = await create('No custo');
+    const noCost = await create('Sem custo');
+    const { rows: [purchase] } = await ownerPool.query(
+      'SELECT purchase_invoice_item_id AS item FROM product_cost WHERE product_id = $1 AND branch_id = $2 LIMIT 1', [productA.id, a.branch1.id],
+    );
+    const before = (await ownerPool.query("SELECT (now() - interval '1 hour') AS at")).rows[0].at;
+    for (const [product, cost] of [[worst, 60], [bad, 12], [even, 10]]) {
+      await ownerPool.query(
+        'INSERT INTO product_cost (economic_group_id, branch_id, product_id, average_cost, stock_before, entry_quantity, entry_cost, purchase_invoice_item_id, created_at) VALUES ($1, $2, $3, $4, 0, 1, $4, $5, $6)',
+        [a.group.id, a.branch1.id, product, cost, purchase.item, before],
+      );
+    }
+    const now = new Date().toISOString();
+    const canceled = sale([{ product: bad, quantity: 5, price: 10 }], [['cash', 50]], now);
+    const results = await push([
+      ['sale', sale([{ product: bad, quantity: 2, price: 10 }, { product: worst, quantity: 3, price: 4 }, { product: even, quantity: 1, price: 10 }, { product: noCost, quantity: 1, price: 1 }], [['cash', 43]], now)],
+      ['sale', canceled],
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied']);
+    await ownerPool.query("SELECT app.cancel_sale_effects(s, $2, 'Cliente desistiu da compra') FROM sale s WHERE s.id = $1", [canceled.id, operator.id]);
+    await refresh();
+    const mine = [worst, bad, even, noCost];
+    const d = await dashboard(a.admin, dateOf(6), today);
+    expect(d.negative_margin.rows.filter((r) => mine.includes(r.product_id))).toEqual([
+      { product_id: worst, label: expect.stringContaining('FRACIONAMENTO ERRADO'), quantity: 3, revenue: 12, cost: 180, margin: -168, margin_pct: -1400, unit_price: 4, unit_cost: 60 },
+      { product_id: bad, label: expect.stringContaining('ABAIXO DO CUSTO'), quantity: 2, revenue: 20, cost: 24, margin: -4, margin_pct: -20, unit_price: 10, unit_cost: 12 },
+    ]);
+    const margins = d.negative_margin.rows.map((r) => r.margin);
+    expect(margins).toEqual([...margins].sort((x, y) => x - y));
+    expect(d.negative_margin.count).toBe(margins.length);
+    expect(d.negative_margin.margin).toBe(money(margins.reduce((sum, m) => sum + m, 0)));
+    // Com o filtro de produto, só ele; na filial 2, ninguém; fora do período, ninguém.
+    expect((await dashboard(a.admin, dateOf(6), today, { product: bad })).negative_margin).toMatchObject({ count: 1, margin: -4 });
+    expect((await dashboard(a.admin, dateOf(6), today, { branch: a.branch2.id })).negative_margin).toEqual({ count: 0, margin: 0, rows: [] });
+    expect((await dashboard(a.admin, dateOf(20), dateOf(15))).negative_margin.count).toBe(0);
+    expect((await dashboard(salesViewer, dateOf(6), today)).negative_margin).toBeNull();
   });
 });

@@ -359,6 +359,11 @@ a.preset {
   white-space: normal;
 }
 
+/* Nome do produto com espaço mínimo quando a tabela tem muitas colunas. */
+.table .productCell {
+  min-width: 16em;
+}
+
 .table th {
   color: var(--muted);
   font-size: 0.75rem;
