@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, postInvoice, randomRoot } from './helpers.mjs';
+import { appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, postInvoice, randomRoot, setUser } from './helpers.mjs';
 
 // Emissão de etiquetas: produtos por filtro com os valores dos campos na filial, melhor desconto,
 // registro da emissão, permissões e isolamento entre grupos.
@@ -141,6 +141,31 @@ describe('produtos para a etiqueta', () => {
       await rule(client, { name: 'Da filial 2', productLookup: q.code, percent: 50, branchId: a.branch2.id });
       expect((await pull(client, a.branch1.id, { source: 'ids', ids: [q.id] })).items[0].data['discount.price']).toBeNull();
       expect((await pull(client, a.branch2.id, { source: 'ids', ids: [q.id] })).items[0].data['discount.price']).toBe(5);
+    });
+  });
+
+  it('preço anterior só quando baixou nos últimos 30 dias', async () => {
+    // Gravados de verdade: a data do preço antigo só dá para pôr como dono da tabela.
+    const client = await appPool.connect();
+    let old;
+    let recent;
+    try {
+      await client.query('BEGIN');
+      await setUser(client, a.admin.id);
+      old = await product(client, `Baixou há 31 dias ${tag()}`);
+      recent = await product(client, `Baixou há 29 dias ${tag()}`);
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+    for (const [p, days] of [[old, 31], [recent, 29]]) {
+      await ownerPool.query(
+        `INSERT INTO product_price (economic_group_id, product_id, price, created_at)
+         VALUES ($1, $2, 14, now() - interval '60 days'), ($1, $2, 12, now() - make_interval(days => $3::int))`, [a.group.id, p.id, days]);
+    }
+    await asUser(a.admin.id, async (c) => {
+      const { items } = await pull(c, a.branch1.id, { source: 'ids', ids: [old.id, recent.id] });
+      expect(items.map((i) => [i.data['product.price'], i.data['product.previous_price']])).toEqual([[12, null], [12, 14]]);
     });
   });
 

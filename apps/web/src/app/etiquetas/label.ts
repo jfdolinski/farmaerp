@@ -130,7 +130,7 @@ export const FIELDS: Record<string, { label: string; kind: FieldKind; sample: st
   "discount.min_quantity": { label: "Desconto: quantidade mínima", kind: "number", sample: 3, token: "quantidade" },
   "discount.valid_until": { label: "Desconto: válido até", kind: "date", sample: "2026-12-31", token: "validade" },
   "product.active_ingredient": { label: "Produto: princípio ativo", kind: "text", sample: "DIPIRONA SODICA", token: "princípio" },
-  "product.previous_price": { label: "Produto: preço anterior (quando baixou)", kind: "money", sample: 14.5, token: "anterior" },
+  "product.previous_price": { label: "Produto: preço anterior (se baixou nos últimos 30 dias)", kind: "money", sample: 14.5, token: "anterior" },
   "product.unit_price": { label: "Produto: preço por comprimido, ml ou grama", kind: "text", sample: "", token: "preço-unidade" },
   "discount.unit_price": { label: "Desconto: preço por comprimido, ml ou grama", kind: "text", sample: "", token: "oferta-unidade" },
   "discount.savings": { label: "Desconto: economia por unidade", kind: "money", sample: 4.3, token: "economia" },
