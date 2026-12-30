@@ -853,7 +853,7 @@ export function PricesSection({
             mudar o preço recalcula a margem e o markup; o botão &quot;Manter&quot; deixa no preço novo o preço
             de hoje. A linha fica vermelha quando o preço novo sobe sobre o de hoje e azul quando baixa; o Valor da
             alteração (R$) e a Variação (%) mostram quanto. A Promoção na entrada lista os descontos da tela Descontos que valiam para o produto na filial no dia
-            do lançamento da nota. &quot;Respeita PMC&quot; ligado faz o preço acima do PMC ser recusado ao gravar. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota.
+            do lançamento da nota. &quot;Respeita PMC&quot; ligado faz o preço acima do PMC ser recusado ao gravar. Preço fábrica e PMC vêm do Catálogo, pela UF da filial da nota, divididos pelo fracionamento do código de barras principal.
           </p>
           <p className={styles.hint}>
             O preço novo, o custo e a margem valem para <strong>todas as filiais</strong>, seja qual for a filial da nota.

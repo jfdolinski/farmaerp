@@ -78,7 +78,8 @@ async function fullProduct() {
   }])]);
   const itemId = (await ownerPool.query('SELECT id FROM catalog_product WHERE source_key = $1 AND deleted_at IS NULL', [sourceKey])).rows[0].id;
   await asWorker('SELECT app.catalog_tax_apply($1, $2, $3, $4, $5::jsonb)', [itemId, 'SP', a.branch1.id, itemHash, JSON.stringify({ status: 'ok', values: VALUES })]);
-  await ownerPool.query("INSERT INTO catalog_product_pmc (catalog_product_id, state, value) VALUES ($1, 'SP', 19.9)", [itemId]);
+  // O Catálogo traz o valor da caixa; o fator 10 do produto dá 19,90 por unidade.
+  await ownerPool.query("INSERT INTO catalog_product_pmc (catalog_product_id, state, value) VALUES ($1, 'SP', 199)", [itemId]);
 
   const barcode = gtin();
   const productId = (await asUser(a.admin, 'SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({
@@ -222,7 +223,7 @@ describe('clonar o produto', () => {
     // Na origem, o Catálogo trouxe depois um PMC mais novo (com preço fábrica) que passa o da loja em SP,
     // e há PMC da loja só para a Zona Franca.
     await ownerPool.query(
-      "INSERT INTO catalog_product_pmc (catalog_product_id, state, value, factory_price) VALUES ($1, 'SP', 21.3, 15.1), ($1, 'AM', 30, NULL)",
+      "INSERT INTO catalog_product_pmc (catalog_product_id, state, value, factory_price) VALUES ($1, 'SP', 213, 151), ($1, 'AM', 300, NULL)",
       [src.itemId]);
     await asUser(a.admin, 'SELECT app.add_product_pmc($1, $2, $3, $4)', [src.productId, 'AM', 'manaus_free_zone', 25]);
     const result = await clone(a.admin, src.productId, { displayName: 'Clone PMC' });
@@ -237,7 +238,16 @@ describe('clonar o produto', () => {
       .toEqual([{ state: 'AM', pmc_region: 'manaus_free_zone', value: '25.00' }]);
     const copyItem = (await one('SELECT catalog_product_id FROM product WHERE id = $1', [result.id])).catalog_product_id;
     expect(await all('SELECT state, value FROM catalog_product_pmc WHERE catalog_product_id = $1 AND deleted_at IS NULL ORDER BY state', [copyItem]))
-      .toEqual([{ state: 'AM', value: '30.00' }, { state: 'SP', value: '21.30' }]);
+      .toEqual([{ state: 'AM', value: '300.00' }, { state: 'SP', value: '213.00' }]);
+  });
+
+  it('o fator próprio do código principal vem no clone, e o PMC continua o mesmo', async () => {
+    const src = await fullProduct();
+    await ownerPool.query('UPDATE product_barcode SET fraction_quantity = 5 WHERE product_id = $1 AND is_primary', [src.productId]);
+    await ownerPool.query("INSERT INTO catalog_product_pmc (catalog_product_id, state, value) VALUES ($1, 'SP', 213)", [src.itemId]);
+    const result = await clone(a.admin, src.productId, { displayName: 'Clone fator' });
+    expect((await one('SELECT fraction_quantity::float AS f FROM product_barcode WHERE product_id = $1', [result.id])).f).toBe(5);
+    expect((await one("SELECT app.effective_pmc($1, 'SP', NULL) AS v", [result.id])).v).toBe('42.60');
   });
 
   it('produto sem Catálogo: copia fabricante e NCM próprios; usa o código de barras informado', async () => {

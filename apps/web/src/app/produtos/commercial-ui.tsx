@@ -38,6 +38,9 @@ export interface PmcRow {
   source: string;
   created_at: string;
   author: string | null;
+  /** Só no do Catálogo: o valor baixado e o fator que o divide. */
+  full_value: string | null;
+  factor: string | null;
 }
 
 export interface PriceEvent {

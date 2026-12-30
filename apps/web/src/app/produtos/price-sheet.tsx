@@ -255,7 +255,8 @@ export function PriceSheet({
         fica só nela. Entradas de nota, importações e a manutenção de produtos mudam todas as filiais. A margem é sobre o
         preço (preço = custo ÷ (1 − margem)) e o markup é sobre o custo (preço = custo × (1 + markup)): mudar a margem, o
         markup ou o custo recalcula o preço de venda, e mudar o preço de venda recalcula a margem e o markup. O preço
-        fábrica e o PMC vêm do Catálogo, pelo estado de cada filial; o PMC digitado vale para todas as filiais do mesmo
+        fábrica e o PMC vêm do Catálogo, pelo estado de cada filial, divididos pelo fracionamento do código de barras
+        principal (o do produto, quando o código não tem um próprio); o PMC digitado vale para todas as filiais do mesmo
         estado. A loja referência é escolhida em Empresas e filiais.
       </p>
     </div>

@@ -26,7 +26,7 @@ import { BalanceRow, dayText, quantityText } from "../../estoque/format";
 import { ProductTax, ServiceTax, ServiceTaxRow, TaxRow } from "../tax";
 import { ProductTaxInfo } from "../tax-info";
 import { AddProductSupplierForm, ProductSupplierForm, ProductSupplierRow, SupplierOption } from "../../fornecedores/ui";
-import { documentText } from "../../fornecedores/format";
+import { documentText, fractionText } from "../../fornecedores/format";
 import { costText, dateTimeText } from "../../notas/format";
 import { decimal } from "../curva-abc/format";
 import styles from "../../terminais/page.module.css";
@@ -602,7 +602,12 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
                         <tr key={index}>
                           <td>{row.state}</td>
                           <td>{regionLabel(row.pmc_region)}</td>
-                          <td>{moneyText(row.value)}</td>
+                          <td>
+                            {moneyText(row.value)}
+                            {row.full_value && Number(row.factor) !== 1 && (
+                              <small className={styles.hint}> ({moneyText(row.full_value)} ÷ {fractionText(row.factor)})</small>
+                            )}
+                          </td>
                           <td>
                             {row.source === "catalog"
                               ? "Catálogo"

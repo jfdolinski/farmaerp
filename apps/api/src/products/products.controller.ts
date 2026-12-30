@@ -279,12 +279,13 @@ export class ProductsController {
         [productId],
       );
       const pmc = await client.query(
-        `SELECT pm.state, pm.pmc_region, pm.value, pm.source, pm.created_at, u.name AS author
+        `SELECT pm.state, pm.pmc_region, pm.value, pm.source, pm.created_at, u.name AS author, NULL::numeric AS full_value, NULL::numeric AS factor
            FROM v_product_pmc pm
            LEFT JOIN v_user_account u ON u.id = pm.updated_by
           WHERE pm.product_id = $1
          UNION ALL
-         SELECT cm.state, cm.pmc_region, cm.value, 'catalog', cm.created_at, NULL
+         SELECT cm.state, cm.pmc_region, app.catalog_unit_price(p.id, cm.value), 'catalog', cm.created_at, NULL,
+                cm.value, app.primary_barcode_factor(p.id)
            FROM v_catalog_product_pmc cm
            JOIN v_product p ON p.catalog_product_id = cm.catalog_product_id
           WHERE p.id = $1

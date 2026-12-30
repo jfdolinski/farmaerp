@@ -510,6 +510,17 @@ describe('PMC', () => {
     });
   });
 
+  it('o PMC da nota é gravado por unidade do estoque', async () => {
+    await asUser(a.admin.id, async (client) => {
+      await client.query('SELECT app.set_branch_location($1, $2, NULL)', [a.branch1.id, 'SP']);
+      const prod = await product(client, { fractionQuantity: 10 });
+      await post(client, await invoiceFor(client, prod, { pmc: '25.90' }));
+      await post(client, await invoiceFor(client, prod, { pmc: '25.90' }));
+      const { rows } = await client.query('SELECT value, app.effective_pmc(product_id, $2, NULL) AS current FROM v_product_pmc WHERE product_id = $1', [prod.id, 'SP']);
+      expect(rows).toEqual([{ value: '2.59', current: '2.59' }]);
+    });
+  });
+
   it('filial sem estado não grava PMC', async () => {
     await asUser(a.admin.id, async (client) => {
       await client.query('SELECT app.set_branch_location($1, NULL, NULL)', [a.branch1.id]);
