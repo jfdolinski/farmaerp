@@ -214,7 +214,8 @@ function NegativeMarginTable({ data }: { data: NonNullable<Dashboard["negative_m
         <p className={styles.hint}>
           {data.count > 0 &&
             `${integer(data.count)} ${data.count === 1 ? "produto" : "produtos"}, ${brl(data.margin)} no total${data.count > data.rows.length ? ` (os ${data.rows.length} piores)` : ""}. `}
-          Custo unitário perto do preço da caixa costuma ser fracionamento errado na entrada.
+          Custo unitário perto do preço da caixa costuma ser fracionamento errado na entrada: corrija na Manutenção de notas, e a
+          margem das vendas é refeita em até 15 minutos.
         </p>
       </div>
       {data.rows.length === 0 ? (

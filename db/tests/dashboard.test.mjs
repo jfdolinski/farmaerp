@@ -799,3 +799,48 @@ describe('painel: produtos com margem negativa', () => {
     expect((await dashboard(salesViewer, dateOf(6), today)).negative_margin).toBeNull();
   });
 });
+
+describe('painel: margem depois de corrigir o fracionamento', () => {
+  it('a venda feita com o custo errado passa a usar o certo; a de antes da entrada continua sem custo', async () => {
+    const barcode = gtin();
+    const product = await asUser(a.admin, async (c) => {
+      const id = (await c.query('SELECT app.create_product($1::jsonb) AS id', [JSON.stringify({ displayName: `Caixa com 30 ${tag()}`, barcode })])).rows[0].id;
+      await c.query('SELECT app.set_product_price($1, NULL, 4, NULL)', [id]);
+      return id;
+    });
+    const sell = async (quantity) => {
+      const [result] = await push([['sale', sale([{ product, quantity, price: 4 }], [['cash', money(quantity * 4)]], new Date().toISOString())]]);
+      expect(result.status).toBe('applied');
+    };
+    await sell(1);
+    // 10 caixas de R$ 60, com 30 unidades cada, lançadas como 10 unidades.
+    const item = await asUser(a.admin, async (c) => {
+      const emitter = branchCnpj(randomRoot(), 1);
+      const number = randomInt(1, 999_999_999);
+      const xml = '<nfeProc>fracionamento</nfeProc>';
+      const id = (await c.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, true) AS id', [JSON.stringify({
+        accessKey: accessKey(emitter, number), series: 1, number, issuedAt: `${today}T08:00:00-03:00`, operationType: 1, purpose: 1, environment: 2,
+        protocolNumber: '135260000000003', authorizedAt: `${today}T08:00:05-03:00`, destCnpj: a.branch1.cnpj,
+        emitter: { cnpj: emitter, legalName: 'DISTRIBUIDORA DA CAIXA LTDA', state: 'SP' },
+        totals: { products: '600.00', invoice: '600.00' },
+        items: [{ number: 1, supplierCode: 'P3', barcode, description: 'CAIXA COM 30', ncm: '30049099', cfop: '6102', unit: 'CX',
+                  quantity: '10.0000', unitPrice: '60', productsValue: '600.00', batches: [] }],
+      }), xml, createHash('sha256').update(xml).digest('hex')])).rows[0].id;
+      await postInvoice(c, id);
+      return (await c.query('SELECT id FROM purchase_invoice_item WHERE invoice_id = $1', [id])).rows[0].id;
+    });
+    await sell(10);
+    await refresh();
+    const view = () => dashboard(a.admin, today, today, { product });
+    const wrong = await view();
+    expect(wrong.cards.margin).toMatchObject({ current: -560, coverage_pct: 90.91 });
+    expect(wrong.negative_margin.rows).toEqual([expect.objectContaining({ product_id: product, unit_price: 4, unit_cost: 60, margin: -560 })]);
+
+    await asUser(a.admin, (c) => c.query('SELECT app.change_purchase_item_fraction($1, 30, $2)', [item, 'Caixa com 30 unidades']));
+    await refresh();
+    const right = await view();
+    expect(right.cards.margin).toMatchObject({ current: 20, current_pct: 50, coverage_pct: 90.91 });
+    expect(right.negative_margin).toEqual({ count: 0, margin: 0, rows: [] });
+    expect(right.cards.revenue.current).toBe(wrong.cards.revenue.current);
+  });
+});

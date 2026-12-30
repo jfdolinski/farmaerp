@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  appPool, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
+  appPool, asOwner, asUser, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, postInvoice } from './helpers.mjs';
 
 let a;
 let b;
@@ -533,6 +533,107 @@ describe('manutenção de notas: fracionamento de vários itens de uma vez', () 
     });
     await asUser(b.admin.id, async (client) => {
       expect(await listPosted(client, { supplier: 'DISTRIBUIDORA DO LANCAMENTO' })).toEqual([]);
+    });
+  });
+});
+
+describe('corrigir o fracionamento refaz a história do custo', () => {
+  const restated = (client, productId) => client.query(
+    `SELECT c.average_cost AS wrong, r.average_cost AS "right" FROM v_product_cost_restatement r JOIN v_product_cost c ON c.id = r.product_cost_id
+      WHERE r.product_id = $1 ORDER BY c.created_at, c.id`, [productId]).then((r) => r.rows.map((row) => [row.wrong, row.right]));
+  /** 10 caixas a R$ 60 lançadas com fracionamento 1 e, depois, 12 unidades a R$ 3. */
+  async function wrongThenRight(client, sold = 0) {
+    const prod = await product(client);
+    const wrong = await invoiceFor(client, prod, { quantity: '10', unitPrice: '60', productsValue: '600.00' });
+    await post(client, wrong);
+    if (sold > 0) await loss(client, prod, sold);
+    const next = await invoiceFor(client, prod, { quantity: '12', unitPrice: '3', productsValue: '36.00' });
+    const [nextItem] = await itemsOf(client, next);
+    await toleranceRule(client, prod, 1000);
+    await post(client, next);
+    const [it] = await itemsOf(client, wrong);
+    return { prod, it, nextItem, next };
+  }
+
+  it('com saída e outra entrada no meio: cada registro ganha o custo certo, e o custo de agora também', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { prod, it } = await wrongThenRight(client, 4);
+      expect(await averageCost(client, prod.id)).toBe('22.000000');
+      await changeFraction(client, it.id, 30, 'Caixa com 30');
+      expect(await stockOf(client, prod.id)).toBe('308.000');
+      // 296 a R$ 2 e 12 a R$ 3.
+      expect(await averageCost(client, prod.id)).toBe('2.038961');
+      const rows = await restated(client, prod.id);
+      expect(rows.slice(0, 2)).toEqual([['60.000000', '2.000000'], ['22.000000', '2.038961']]);
+      expect(rows.slice(2).every(([, right]) => right === '2.038961')).toBe(true);
+      const { rows: shown } = await client.query("SELECT origin, after_value FROM app.product_price_history($1, NULL) WHERE kind = 'average_cost'", [prod.id]);
+      expect(shown[0]).toEqual({ origin: expect.stringMatching(/^Recálculo pelo fracionamento corrigido da nota \d+$/), after_value: '2.038961' });
+      // O recálculo não vira compra no histórico.
+      const { rows: bought } = await client.query("SELECT 1 FROM app.product_price_history($1, NULL) WHERE kind = 'purchase_cost'", [prod.id]);
+      expect(bought).toHaveLength(3);
+
+      // Segunda correção na mesma nota: a conta recomeça da entrada, sem sobra da primeira.
+      await changeFraction(client, it.id, 20, 'Caixa com 20');
+      expect(await averageCost(client, prod.id)).toBe('3.000000');
+      const again = await restated(client, prod.id);
+      expect(again.slice(0, 2)).toEqual([['60.000000', '3.000000'], ['22.000000', '3.000000']]);
+      // Uma compra nova parte do custo certo.
+      const later = await invoiceFor(client, prod, { quantity: '208', unitPrice: '5', productsValue: '1040.00' });
+      await post(client, later);
+      expect(await averageCost(client, prod.id)).toBe('4.000000');
+    });
+  });
+
+  it('devolução ao fornecedor no meio entra na conta', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const { prod, it, nextItem, next } = await wrongThenRight(client);
+      await client.query('SELECT app.return_purchase_items($1, $2::jsonb, $3)', [
+        next, JSON.stringify([{ itemId: nextItem.id, quantity: 5 }]), 'Produto avariado']);
+      expect(await averageCost(client, prod.id)).toBe('36.529412');
+      await changeFraction(client, it.id, 30, 'Caixa com 30');
+      expect(await stockOf(client, prod.id)).toBe('307.000');
+      // Diferença de arredondamento (menos de 0,0001) não gera registro novo.
+      expect(Number(await averageCost(client, prod.id))).toBeCloseTo(2.022802, 4);
+      expect((await restated(client, prod.id)).slice(0, 3)).toEqual([
+        ['60.000000', '2.000000'], ['28.909091', '2.038462'], ['36.529412', '2.022802'],
+      ]);
+    });
+  });
+
+  it('sem nada no meio, só a entrada errada é refeita e o custo não ganha registro a mais', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const prod = await product(client);
+      const id = await invoiceFor(client, prod, { quantity: '10', unitPrice: '60', productsValue: '600.00' });
+      await post(client, id);
+      const [it] = await itemsOf(client, id);
+      await changeFraction(client, it.id, 30, 'Caixa com 30');
+      expect(await restated(client, prod.id)).toEqual([['60.000000', '2.000000']]);
+      const { rows } = await client.query('SELECT count(*)::int AS n FROM v_product_cost WHERE product_id = $1', [prod.id]);
+      expect(rows[0].n).toBe(3);
+      // Quem não vê compras (outro grupo) não vê o recálculo.
+      await as(client, b.admin);
+      expect(await restated(client, prod.id)).toEqual([]);
+    });
+  });
+
+  it('correções antigas: a rodada da migration acerta e repetir não muda nada', async () => {
+    await asOwner(async (client) => {
+      await as(client, a.admin);
+      const { prod, it } = await wrongThenRight(client);
+      const [entry] = (await client.query('SELECT * FROM product_cost WHERE purchase_invoice_item_id = $1', [it.id])).rows;
+      // Como a correção gravava antes: o par de registros, com o custo de agora só aproximado.
+      const insert = (values) => client.query(
+        `INSERT INTO product_cost (economic_group_id, branch_id, product_id, average_cost, previous_cost, stock_before, entry_quantity, entry_cost,
+                                   purchase_invoice_item_id, reversal_of) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [a.group.id, a.branch1.id, prod.id, ...values]);
+      await insert([5, 28.909091, 22, -10, 60, it.id, entry.id]);
+      await insert([5, 5, 12, 300, 2, it.id, null]);
+      const run = () => client.query('SELECT app.restate_corrected_product_costs() AS n').then((r) => r.rows[0].n);
+      expect(await run()).toBeGreaterThanOrEqual(1);
+      // 300 a R$ 2 e 12 a R$ 3.
+      expect(await averageCost(client, prod.id)).toBe('2.038462');
+      expect((await restated(client, prod.id)).slice(0, 2)).toEqual([['60.000000', '2.000000'], ['28.909091', '2.038462']]);
+      expect(await run()).toBe(0);
     });
   });
 });
