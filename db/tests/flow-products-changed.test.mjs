@@ -87,6 +87,8 @@ beforeAll(async () => {
   p.catalogPmc = await product({ price: 10, catalogProductId: await catalogItem(p.catalogKey, 30) });
   p.linkTarget = await catalogItem(`fpl-${tag()}`, 40);
   p.linked = await product({ price: 10 });
+  // PMC do Catálogo que muda porque o fator do código de barras principal mudou.
+  p.factor = await product({ price: 10, catalogProductId: await catalogItem(`fpf-${tag()}`, 60) });
 
   cutoff = await clock();
 
@@ -115,6 +117,7 @@ beforeAll(async () => {
   await asUser(a.admin, (c) => c.query('SELECT app.add_product_pmc($1, $2, NULL, $3)', [p.unchangedPmc.id, 'PR', 20]));
   for (const x of p.pages) await setPrice(x, null, 12);
   await catalogItem(p.catalogKey, 35);
+  await ownerPool.query('UPDATE product_barcode SET fraction_quantity = 4 WHERE product_id = $1 AND is_primary', [p.factor.id]);
   await ownerPool.query('UPDATE product SET catalog_product_id = $2 WHERE id = $1', [p.linked.id, p.linkTarget]);
   p.created = await product({ price: 4 });
 });
@@ -124,7 +127,7 @@ describe('lista de produtos do Flow: alterados desde', () => {
   it('traz só o que mudou de fato a partir da hora, e o cadastrado depois', async () => {
     const rows = await page(a.branch1, cutoff);
     expect(codesOf(rows)).toEqual(
-      [p.priceDown, p.renamed, p.unit, p.barcode, p.networkMasked, p.pmc, ...p.pages, p.catalogPmc, p.linked, p.created].map((x) => x.code),
+      [p.priceDown, p.renamed, p.unit, p.barcode, p.networkMasked, p.pmc, ...p.pages, p.catalogPmc, p.linked, p.factor, p.created].map((x) => x.code),
     );
     for (const row of rows) expect(row.updated_at.getTime()).toBeGreaterThanOrEqual(new Date(cutoff).getTime() - 1);
   });
@@ -163,6 +166,7 @@ describe('lista de produtos do Flow: alterados desde', () => {
     const rows = await page(a.branch1, cutoff);
     expect(byCode(rows, p.catalogPmc)).toMatchObject({ list_price: '35.00', previous_price: null });
     expect(byCode(rows, p.linked)).toMatchObject({ list_price: '40.00', previous_price: null });
+    expect(byCode(rows, p.factor)).toMatchObject({ list_price: '15.00', previous_price: null });
     // Na filial 2 (sem estado) o PMC não vale, mas a troca do item conta.
     const two = codesOf(await page(a.branch2, cutoff));
     expect(two).not.toContain(p.catalogPmc.code);
