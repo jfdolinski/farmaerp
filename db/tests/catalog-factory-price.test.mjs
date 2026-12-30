@@ -115,8 +115,8 @@ describe('preço fábrica do Catálogo', () => {
     expect(history).toEqual([{ value: 2 }]);
     expect(await sql("SELECT count(*)::int AS n FROM product_label_event WHERE product_id = $1 AND field = 'fraction'", [productId])).toEqual([{ n: 2 }]);
     // Com "Respeita PMC", o limite é o dividido.
-    await expect(asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 2.01, NULL)', [productId])).rejects.toMatchObject({ code: 'FA610' });
-    await asUser(a.admin, 'SELECT app.set_product_price($1, NULL, 2, NULL)', [productId]);
+    await expect(asUser(a.admin, 'SELECT app.set_product_price($1, $2, 2.01, NULL)', [productId, a.branch1.id])).rejects.toMatchObject({ code: 'FA610' });
+    await asUser(a.admin, 'SELECT app.set_product_price($1, $2, 2, NULL)', [productId, a.branch1.id]);
     // O PMC de uma nota não passa por cima do Catálogo; o digitado passa, e vale como foi digitado.
     await sql("INSERT INTO product_pmc (economic_group_id, product_id, state, value, source) VALUES ($1, $2, 'PR', 25, 'invoice')", [a.group.id, productId]);
     expect((await now()).pmc).toBe(2);
