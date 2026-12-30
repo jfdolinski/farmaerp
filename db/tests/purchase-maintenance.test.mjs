@@ -592,7 +592,11 @@ describe('corrigir o fracionamento refaz a história do custo', () => {
       expect(await averageCost(client, prod.id)).toBe('36.529412');
       await changeFraction(client, it.id, 30, 'Caixa com 30');
       expect(await stockOf(client, prod.id)).toBe('307.000');
-      expect(await averageCost(client, prod.id)).toBe('2.022802');
+      // Diferença de arredondamento (menos de 0,0001) não gera registro novo.
+      expect(Number(await averageCost(client, prod.id))).toBeCloseTo(2.022802, 4);
+      expect((await restated(client, prod.id)).slice(0, 3)).toEqual([
+        ['60.000000', '2.000000'], ['28.909091', '2.038462'], ['36.529412', '2.022802'],
+      ]);
     });
   });
 
