@@ -320,6 +320,7 @@
       "purchase_invoice_item_id_uuid_v7_check",
       "purchase_invoice_item_batch_id_uuid_v7_check",
       "product_cost_id_uuid_v7_check",
+      "product_cost_restatement_id_uuid_v7_check",
       "purchase_invoice_item_cost_release_id_uuid_v7_check",
       "purchase_invoice_event_id_uuid_v7_check",
       "branch_dfe_sync_id_uuid_v7_check",
@@ -2308,6 +2309,7 @@
       "purchase_invoice_item_batch_source_check",
       "stock_movement_invoice_item_check",
       "product_cost_average_cost_check",
+      "product_cost_restatement_average_cost_check",
       "product_cost_previous_cost_check",
       "product_cost_entry_quantity_check",
       "product_cost_entry_cost_check",
@@ -2521,7 +2523,8 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": [
-      "product_cost_reversal_active_key"
+      "product_cost_reversal_active_key",
+      "product_cost_restatement_active_key"
     ]
   },
   "FA940": {

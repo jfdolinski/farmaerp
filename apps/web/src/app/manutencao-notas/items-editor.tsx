@@ -166,7 +166,8 @@ export function ItemsEditor({
       {editing && (
         <p className={styles.hint}>
           Só o fracionamento pode ser alterado. A diferença entra ou sai do estoque nos mesmos lotes, o custo do item e o custo
-          médio são refeitos, e as próximas notas deste fornecedor já vêm com o novo fracionamento.{" "}
+          médio são refeitos, e as próximas notas deste fornecedor já vêm com o novo fracionamento. As vendas feitas desde a
+          entrada passam a usar o custo certo no Painel, em até 15 minutos.{" "}
           {canNegative
             ? "Se parte do que entrou já foi vendida ou baixada, o estoque fica negativo e o seu nome fica registrado."
             : "Se parte do que entrou já foi vendida ou baixada, só quem pode deixar o estoque negativo consegue fazer isso."}{" "}

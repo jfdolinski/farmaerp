@@ -462,4 +462,29 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     const [{ panel: withTrust }] = await asUser(a.admin, 'SELECT app.purchase_entry_panel(NULL) AS panel');
     expect(withTrust.rows.find((row) => row.id === reviewId).trusted).toBe(true);
   }, 240_000);
+
+  it('recálculo do custo: mil produtos com fracionamento corrigido e 12 compras depois do erro', async () => {
+    const chosen = products.slice(0, 1000);
+    const { rows: [{ id: item }] } = await ownerPool.query('SELECT id FROM purchase_invoice_item ORDER BY id LIMIT 1');
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      const insert = (columns, values, tail) => client.query(
+        `INSERT INTO product_cost (economic_group_id, branch_id, product_id, purchase_invoice_item_id, ${columns})
+         SELECT $1, $2, p.id, $3, ${values} FROM unnest($4::uuid[]) AS p(id) ${tail}`, [a.group.id, a.branch2.id, item, chosen]);
+      const base = 'average_cost, previous_cost, stock_before, entry_quantity, entry_cost, created_at';
+      await insert(base, "60, NULL, 0, 10, 60, now() - interval '100 days'", '');
+      await insert(base, "50, 60, 10 + 5 * g.n, 5, 3, now() - interval '99 days' + g.n * interval '1 day'", 'CROSS JOIN generate_series(0, 11) AS g(n) ORDER BY p.id, g.n');
+      await insert(`${base}, reversal_of`, '1, 50, 70, -10, 60, now(), c.id',
+        'JOIN product_cost c ON c.product_id = p.id AND c.branch_id = $2 AND c.previous_cost IS NULL AND c.entry_cost = 60');
+      await insert(base, '1, 1, 60, 300, 2, now()', '');
+      const started = Date.now();
+      const { rows: [{ n }] } = await client.query('SELECT app.restate_corrected_product_costs() AS n');
+      expect(Date.now() - started).toBeLessThan(LIMIT_MS);
+      expect(n).toBeGreaterThanOrEqual(1000);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  }, 120_000);
 });
