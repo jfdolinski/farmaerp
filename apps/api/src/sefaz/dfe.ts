@@ -1,6 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import forge from 'node-forge';
 import { XMLParser } from 'fast-xml-parser';
+import { XML_TEXT_OPTIONS } from '../common/xml-text.js';
 import { SignedXml } from 'xml-crypto';
 import { AppError } from '../observability/app-error.js';
 import { isValidAccessKey, MAX_XML_BYTES } from '../purchases/nfe-xml.js';
@@ -24,8 +25,7 @@ const parser = new XMLParser({
   removeNSPrefix: true,
   parseTagValue: false,
   parseAttributeValue: false,
-  processEntities: false,
-  htmlEntities: false,
+  ...XML_TEXT_OPTIONS,
   trimValues: true,
   isArray: (name) => name === 'docZip' || name === 'retEvento',
 });
@@ -208,13 +208,6 @@ export interface CorrectionEvent {
   text: string | null;
 }
 
-/** O parser não troca as entidades: volta o texto como foi escrito. */
-const unescapeXml = (value: string) =>
-  value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, decimal: string) => String.fromCodePoint(Number(decimal)))
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-
 /** Lê a carta de correção do resumo (resEvento) ou do evento completo (procEventoNFe); outra coisa, null. */
 export function readCorrectionEvent(xml: string): CorrectionEvent | null {
   const root = parse(xml);
@@ -233,7 +226,7 @@ export function readCorrectionEvent(xml: string): CorrectionEvent | null {
     sequence,
     protocol: protocol && /^[0-9]{15}$/.test(protocol) ? protocol : null,
     registeredAt: (summary ? text(summary, 'dhRecbto') : text(answer, 'dhRegEvento')) ?? null,
-    text: correction ? unescapeXml(correction).slice(0, 1000) : null,
+    text: correction ? correction.slice(0, 1000) : null,
   };
 }
 

@@ -54,6 +54,18 @@ describe('nota autorizada', () => {
     expect(data.items[1]).toMatchObject({ number: 2, supplierCode: '0002', barcode: null, batches: [], anvisaCode: null, pmc: null });
   });
 
+  it('o "&" do nome, da descrição e do código volta como foi escrito', () => {
+    const { xml } = buildNfe({
+      emitterName: 'F&F DISTRIBUIDORA LTDA',
+      items: [{ code: 'A0001' }],
+      beforeSign: (x) => x.replace(/<cProd>[^<]*</, '<cProd>A&amp;1<').replace(/<xProd>[^<]*</, '<xProd>SABONETE J&amp;J 90G<'),
+    });
+    const data = readAuthorizedNfe(xml);
+    expect(data.emitter.legalName).toBe('F&F DISTRIBUIDORA LTDA');
+    expect(data.items[0]).toMatchObject({ supplierCode: 'A&1', description: 'SABONETE J&J 90G' });
+    expect(data.detail.content).toMatchObject({ emit: { xNome: 'F&F DISTRIBUIDORA LTDA' } });
+  });
+
   it('aceita autorizada fora do prazo (150)', () => {
     expect(readAuthorizedNfe(buildNfe({ status: '150' }).xml).accessKey).toHaveLength(44);
   });

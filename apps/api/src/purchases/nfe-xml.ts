@@ -2,6 +2,7 @@ import { X509Certificate, createHash } from 'node:crypto';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { XMLParser } from 'fast-xml-parser';
 import { SignedXml } from 'xml-crypto';
+import { XML_TEXT_OPTIONS } from '../common/xml-text.js';
 import { AppError } from '../observability/app-error.js';
 
 const NFE_NS = 'http://www.portalfiscal.inf.br/nfe';
@@ -134,8 +135,7 @@ const parser = new XMLParser({
   // Tudo como texto: números e códigos com zero à esquerda chegam ao banco do jeito que vieram.
   parseTagValue: false,
   parseAttributeValue: false,
-  processEntities: false,
-  htmlEntities: false,
+  ...XML_TEXT_OPTIONS,
   trimValues: true,
   isArray: (name) => name === 'det' || name === 'rastro',
 });

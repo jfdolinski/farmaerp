@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { XMLParser } from 'fast-xml-parser';
+import { XML_TEXT_OPTIONS } from '../common/xml-text.js';
 import { AppError } from '../observability/app-error.js';
 import { MAX_XML_BYTES } from '../purchases/nfe-xml.js';
 
@@ -124,8 +125,7 @@ const parser = new XMLParser({
   removeNSPrefix: true,
   parseTagValue: false,
   parseAttributeValue: false,
-  processEntities: false,
-  htmlEntities: false,
+  ...XML_TEXT_OPTIONS,
   trimValues: true,
 });
 
