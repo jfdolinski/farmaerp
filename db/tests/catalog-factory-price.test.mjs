@@ -42,6 +42,11 @@ beforeAll(async () => {
   ({ a } = await createFixtures());
   await sql("UPDATE branch SET state = 'PR', pmc_region = NULL WHERE id = $1", [a.branch1.id]);
   await sql("UPDATE branch SET state = 'SP', pmc_region = NULL WHERE id = $1", [a.branch2.id]);
+  // O preço gravado na loja referência vale para todas as filiais: todas precisam de estado.
+  await sql(
+    "UPDATE branch SET state = 'SP' WHERE state IS NULL AND company_id IN (SELECT id FROM company WHERE economic_group_id = $1)",
+    [a.group.id],
+  );
 });
 afterAll(closePools);
 
