@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { XML_TEXT_OPTIONS } from '../common/xml-text.js';
 
 /**
  * Leitura das faturas de despesa que chegam por e-mail: o XML da nota (NF-e, NFS-e nacional, CT-e,
@@ -29,7 +30,7 @@ export interface ReadInvoice {
 
 type Node = Record<string, unknown>;
 
-const parser = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true, parseTagValue: false, processEntities: false });
+const parser = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true, parseTagValue: false, ...XML_TEXT_OPTIONS });
 
 const first = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
 const node = (value: unknown): Node | null => {
