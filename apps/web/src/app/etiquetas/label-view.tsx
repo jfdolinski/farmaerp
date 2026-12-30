@@ -9,6 +9,7 @@ import {
   fitFontSize,
   LINE_HEIGHT,
   qrText,
+  shapePath,
   shown,
   textParts,
   type LabelData,
@@ -20,6 +21,10 @@ const FONTS: Record<string, string> = {
   serif: "Georgia, 'Times New Roman', serif",
   mono: "'Courier New', Courier, monospace",
   condensed: "'Arial Narrow', 'Roboto Condensed', Arial, sans-serif",
+  poster: "Impact, Haettenschweiler, 'Arial Narrow', sans-serif",
+  black: "'Arial Black', Arial, sans-serif",
+  wide: "Verdana, Geneva, sans-serif",
+  script: "'Segoe Script', 'Brush Script MT', cursive",
 };
 const mm = (value: number) => `${value}mm`;
 
@@ -58,14 +63,15 @@ function Words({ element, data }: { element: LabelElement; data: LabelData }) {
   const family = FONTS[element.font ?? "sans"];
   const padding = element.background ? BACKGROUND_PADDING : 0;
   const singleLine = Boolean(element.smallPrefix);
+  const letterSpacing = element.spacing ? `${element.spacing}em` : undefined;
   let fontSize = element.fontSize ?? 10;
   if (element.shrink && browser) {
     const font = `${element.italic ? "italic" : "normal"} ${element.bold ? 700 : 400} 100px ${family}`;
     fontSize = fitFontSize(
       parts,
-      { width: Math.max(element.w - 2 * padding, 0.1), height: element.h, maxLines: element.maxLines, singleLine },
+      { width: Math.max(element.w - 2 * padding, 0.1), height: element.h, maxLines: element.maxLines, singleLine, lineHeight: element.lineHeight },
       fontSize,
-      (text) => measure(font, text),
+      (text) => measure(font, text) + text.length * (element.spacing ?? 0),
     );
   }
   return (
@@ -92,8 +98,13 @@ function Words({ element, data }: { element: LabelElement; data: LabelData }) {
             fontWeight: element.bold ? 700 : 400,
             fontStyle: element.italic ? "italic" : "normal",
             textAlign: element.align ?? "left",
-            textDecoration: element.strike ? "line-through" : undefined,
-            lineHeight: LINE_HEIGHT,
+            textDecoration: [element.underline && "underline", element.strike && "line-through"].filter(Boolean).join(" ") || undefined,
+            lineHeight: element.lineHeight ?? LINE_HEIGHT,
+            letterSpacing,
+            // O contorno é desenhado antes da letra e metade dele fica embaixo dela: por isso o dobro.
+            ...(element.outline
+              ? { WebkitTextStroke: `${mm(element.outline * 2)} ${element.outlineColor ?? "#fff"}`, paintOrder: "stroke fill" }
+              : null),
             overflowWrap: "anywhere",
             whiteSpace: singleLine ? "nowrap" : undefined,
             color: element.color ?? "#000",
@@ -106,7 +117,7 @@ function Words({ element, data }: { element: LabelElement; data: LabelData }) {
             !part.raised ? (
               part.text
             ) : (
-              <span key={index} style={{ fontSize: `${part.scale * 100}%`, verticalAlign: `${raise(part.scale)}em`, whiteSpace: "pre" }}>
+              <span key={index} style={{ fontSize: `${part.scale * 100}%`, verticalAlign: `${raise(part.scale)}em`, whiteSpace: "pre", letterSpacing }}>
                 {part.text}
               </span>
             ),
@@ -196,7 +207,7 @@ function Content({ element, data }: { element: LabelElement; data: LabelData }) 
   if (element.type === "image") {
     return element.imageId ? (
       // eslint-disable-next-line @next/next/no-img-element -- imagem do próprio grupo, impressa no tamanho da etiqueta
-      <img src={`/etiquetas/imagem/${element.imageId}`} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+      <img src={`/etiquetas/imagem/${element.imageId}`} alt="" style={{ width: "100%", height: "100%", objectFit: element.fit ?? "contain", display: "block" }} />
     ) : null;
   }
   if (element.type === "rect") {
@@ -207,7 +218,7 @@ function Content({ element, data }: { element: LabelElement; data: LabelData }) 
           width: "100%",
           height: "100%",
           boxSizing: "border-box",
-          border: stroke > 0 ? `${mm(stroke)} solid ${element.color ?? "#000"}` : undefined,
+          border: stroke > 0 ? `${mm(stroke)} ${element.dash ?? "solid"} ${element.color ?? "#000"}` : undefined,
           background: element.background,
           borderRadius: element.radius ? mm(element.radius) : undefined,
         }}
@@ -216,6 +227,10 @@ function Content({ element, data }: { element: LabelElement; data: LabelData }) 
   }
   if (element.type === "line") {
     const horizontal = element.w >= element.h;
+    if (element.dash) {
+      const line = `${mm(element.stroke ?? 0.3)} ${element.dash} ${element.color ?? "#000"}`;
+      return <div style={horizontal ? { width: "100%", borderTop: line } : { height: "100%", width: 0, borderLeft: line }} />;
+    }
     return (
       <div
         style={{
@@ -224,6 +239,22 @@ function Content({ element, data }: { element: LabelElement; data: LabelData }) 
           background: element.color ?? "#000",
         }}
       />
+    );
+  }
+  if (element.type === "shape") {
+    const stroke = element.stroke ?? 0.3;
+    return (
+      <svg viewBox={`0 0 ${element.w} ${element.h}`} preserveAspectRatio="none" style={{ width: "100%", height: "100%", display: "block" }} aria-hidden="true">
+        <path
+          d={shapePath(element.shape ?? "ellipse", element.w, element.h, stroke)}
+          fill={element.background ?? "none"}
+          stroke={stroke > 0 ? (element.color ?? "#000") : "none"}
+          strokeWidth={stroke}
+          strokeLinejoin="round"
+          strokeLinecap={element.dash === "dotted" ? "round" : undefined}
+          strokeDasharray={element.dash === "dotted" ? `0 ${stroke * 2}` : element.dash ? `${stroke * 3} ${stroke * 2}` : undefined}
+        />
+      </svg>
     );
   }
   return <Words element={element} data={data} />;
@@ -281,7 +312,7 @@ export function LabelView({
         WebkitPrintColorAdjust: "exact",
       }}
     >
-      {elements.map((element, index) => (showAll !== undefined || shown(element, data)) && (
+      {elements.map((element, index) => !element.hidden && (showAll !== undefined || shown(element, data)) && (
         <div
           key={index}
           style={{
@@ -290,7 +321,7 @@ export function LabelView({
             top: mm(element.y),
             width: mm(element.w),
             height: mm(element.h),
-            opacity: showAll && !showAll.includes(index) && !shown(element, data) ? 0.15 : undefined,
+            opacity: showAll && !showAll.includes(index) && !shown(element, data) ? 0.15 : element.opacity,
             transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined,
           }}
         >
