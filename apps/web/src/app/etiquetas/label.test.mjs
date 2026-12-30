@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { barcode, barcodeBars, code128Values, elementText, fieldText, fillText, fitFontSize, packageContent, qrProblem, qrText, SAMPLE_DATA, shown, withoutPrice, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, sheetProblem, splitMoney, textParts } from "./label.ts";
+import { barcode, barcodeBars, code128Values, elementText, fieldText, fillText, fitFontSize, packageContent, qrProblem, qrText, SAMPLE_DATA, shown, withoutPrice, formatField, isGtin, labelPages, labelPositions, labelQuantity, PRESETS, shapePath, sheetProblem, splitMoney, textParts } from "./label.ts";
 import {
-  alignElements, commit, distributeElements, fitElement, moveElements, redo, resizeElement, startHistory, turnElement, undo,
+  alignElements, commit, distributeElements, fitElement, freeGroup, freshCopies, matchRatio, moveElements, redo, reorderElements, resizeElement,
+  setGroup, startHistory, turnElement, undo, withGroups,
 } from "./editor-logic.ts";
 import { MODELS } from "./models.ts";
+import { sealElements, SEALS } from "./seals.ts";
 
 test("campos no meio da frase: com ou sem acento, e a frase some se faltar um valor", () => {
   const data = { "discount.min_quantity": 3, "discount.total": 25.8, "product.price": 12.9, "discount.pay_quantity": null };
@@ -57,6 +59,83 @@ test("quando mostrar: com desconto, sem desconto e só levando mais de um", () =
   assert.deepEqual(see("discount"), [true, true, false]);
   assert.deepEqual(see("no_discount"), [false, false, true]);
   assert.deepEqual(see("quantity"), [false, true, false]);
+  assert.deepEqual(see("take_pay"), [false, false, false]);
+  const element = { type: "text", x: 0, y: 0, w: 1, h: 1 };
+  assert.equal(shown({ ...element, showWhen: "take_pay" }, { ...many, "discount.pay_quantity": 2 }), true);
+  assert.equal(shown({ ...element, hidden: true }, one), false);
+});
+
+test("maiúsculas não mudam o texto escrito; o preço montado continua em pedaços", () => {
+  const text = { type: "text", text: "Só hoje: {descrição}", upper: true };
+  assert.deepEqual(textParts(text, { "product.name": "pão" }), [{ text: "SÓ HOJE: PÃO", scale: 1 }]);
+  assert.equal(text.text, "Só hoje: {descrição}");
+  const price = { type: "field", field: "product.price", prefix: "por r$ ", suffix: " cada", smallPrefix: true, smallCents: true, upper: true };
+  assert.deepEqual(textParts(price, { "product.price": 12.9 }).map((part) => part.text), ["POR R$ ", "12", ",90", " CADA"]);
+});
+
+test("ajustar a letra leva em conta o espaço entre as linhas", () => {
+  const parts = [{ text: "AAAA BBBB", scale: 1 }];
+  const size = (lineHeight) => fitFontSize(parts, { width: 10, height: 10, lineHeight }, 40, (value) => value.length * 0.6);
+  assert.ok(size(2) < size(undefined));
+  assert.equal(size(1.1), size(undefined));
+});
+
+test("formas ocupam a caixa inteira, com o traço por dentro", () => {
+  for (const shape of ["ellipse", "star", "burst", "ribbon", "balloon"]) {
+    const path = shapePath(shape, 40, 20, 2);
+    assert.match(path, /^M[\d. LAM]+Z$/, shape);
+    // Os pontos: o fim de cada comando (no arco, os dois últimos números).
+    const points = [...path.matchAll(/[MLA]([\d. ]+)/g)].map((match) => match[1].trim().split(" ").map(Number).slice(-2));
+    const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+    assert.deepEqual([Math.min(...xs), Math.max(...xs)], [1, 39], shape);
+    if (shape !== "ellipse") assert.deepEqual([Math.min(...ys), Math.max(...ys)], [1, 19], shape);
+  }
+});
+
+test("selos prontos cabem em qualquer etiqueta, num grupo só, e só usam campos que existem", () => {
+  for (const seal of SEALS) {
+    for (const { sheet } of [...PRESETS, ...MODELS]) {
+      const size = { width: sheet.label_width, height: sheet.label_height };
+      const elements = sealElements(seal, size, 7);
+      for (const element of elements) {
+        assert.equal(element.group, 7);
+        assert.deepEqual([fitElement(element, size).x, fitElement(element, size).y], [element.x, element.y], seal.name);
+        assert.ok(element.x + element.w <= size.width && element.y + element.h <= size.height, seal.name);
+        assert.ok(element.type !== "text" || (element.fontSize >= 3 && element.fontSize <= 300), seal.name);
+      }
+    }
+    const data = { ...SAMPLE_DATA, "discount.pay_quantity": 2 };
+    for (const element of seal.elements) if (element.type === "text") assert.doesNotMatch(elementText(element, data), /[{}]|^$/, seal.name);
+  }
+});
+
+test("grupos: marcar um marca todos, e a cópia vira outro grupo, destravada", () => {
+  const list = [{ type: "rect", group: 1 }, { type: "rect" }, { type: "rect", group: 1, locked: true }, { type: "rect", group: 3 }];
+  assert.deepEqual(withGroups(list, [2]), [0, 2]);
+  assert.deepEqual(withGroups(list, [1, 3]), [1, 3]);
+  assert.equal(freeGroup(list), 2);
+  assert.deepEqual(setGroup(list, [0, 2], undefined).map((element) => element.group), [undefined, undefined, undefined, 3]);
+  const copies = freshCopies(list, list);
+  assert.deepEqual(copies.map((element) => element.group), [2, undefined, 2, 4]);
+  assert.ok(copies.every((element) => !element.locked));
+});
+
+test("ordem das camadas: os marcados andam juntos, sem trocar entre eles nem passar do fim", () => {
+  const list = ["a", "b", "c", "d"].map((name) => ({ name }));
+  const names = (result) => result.elements.map((element) => element.name).join("");
+  const up = reorderElements(list, [0, 1], 1);
+  assert.equal(names(up), "cabd");
+  assert.deepEqual(up.selected, [1, 2]);
+  assert.equal(names(reorderElements(list, [1, 3], 1)), "acbd");
+  assert.equal(names(reorderElements(list, [1, 2], -1)), "bcad");
+  assert.equal(reorderElements(list, [2, 3], 1).elements, list);
+});
+
+test("acertar a caixa à imagem mantém a proporção, também girada, sem sair da etiqueta", () => {
+  const label = { width: 60, height: 30 };
+  const image = { type: "image", x: 0, y: 0, w: 20, h: 20 };
+  assert.deepEqual([matchRatio(image, 2, label).w, matchRatio(image, 2, label).h], [20, 10]);
+  assert.deepEqual([matchRatio({ ...image, turn: 90 }, 2, label).w, matchRatio({ ...image, turn: 90 }, 2, label).h], [15, 30]);
 });
 
 test("modelos prontos: cabem na folha e na etiqueta, e saem com preço", () => {

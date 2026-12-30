@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MODELS } from '../../apps/web/src/app/etiquetas/models.ts';
+import { SEALS, sealElements } from '../../apps/web/src/app/etiquetas/seals.ts';
 import { asUser, closePools, createFixtures, hasCode, ownerPool } from './helpers.mjs';
 
 // Modelos de etiqueta: folha, elementos conferidos um a um, imagens, permissões e isolamento entre grupos.
@@ -140,6 +141,53 @@ describe('modelos de etiqueta', () => {
       ]) {
         await expectCode(client, () => save(client, null, sheet({ elements: [{ ...box, ...wrong }] })), 'FA352');
       }
+    });
+  });
+
+  it('formas, letras, transparência, imagem, grupo e camadas: guarda só o que foi pedido', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const image = await saveImage(client, 'Logo', 'image/png', png());
+      const box = { x: 1, y: 1, w: 20, h: 8 };
+      const letter = { fontSize: 10, font: 'sans', align: 'left', bold: false, italic: false };
+      const good = [
+        { type: 'shape', shape: 'star', ...box, stroke: 0, background: '#ffcc00', opacity: 0.55, group: 2, name: ' Estrela ' },
+        { type: 'shape', shape: 'balloon', ...box, color: '#cc0000', dash: 'dotted' },
+        { type: 'text', text: 'OFERTA', ...box, ...letter, font: 'poster', underline: true, upper: true, outline: 0.35, outlineColor: '#ffffff', spacing: -0.05, lineHeight: 0.9, locked: true },
+        { type: 'line', x: 1, y: 1, w: 20, h: 0.5, stroke: 0.3, dash: 'dashed', hidden: true },
+        { type: 'rect', ...box, stroke: 0.3, dash: 'dashed', showWhen: 'take_pay' },
+        { type: 'image', ...box, imageId: image.id, fit: 'cover' },
+      ];
+      const id = await save(client, null, sheet({ elements: good }));
+      expect(find(await list(client), id).elements).toEqual([
+        { ...good[0], name: 'Estrela' }, { ...good[1], stroke: 0.3 }, ...good.slice(2),
+      ]);
+      // Valores padrão não ocupam lugar, e código de barras não fica transparente.
+      const plain = await save(client, null, sheet({ elements: [
+        { type: 'text', text: 'A', ...box, underline: false, upper: false, outline: 0, spacing: 0, lineHeight: 1.1, opacity: 1, locked: false, hidden: false, name: ' ' },
+        { type: 'barcode', ...box, opacity: 0.5 },
+        { type: 'image', ...box, imageId: image.id, fit: 'contain' },
+        { type: 'rect', ...box, dash: 'solid' },
+      ] }));
+      expect(find(await list(client), plain).elements).toEqual([
+        { type: 'text', text: 'A', ...box, ...letter }, { type: 'barcode', ...box }, { type: 'image', ...box, imageId: image.id }, { type: 'rect', ...box, stroke: 0.3 },
+      ]);
+      for (const wrong of [
+        { type: 'shape', ...box }, { type: 'shape', shape: 'nuvem', ...box }, { type: 'shape', shape: 'star', ...box, stroke: 6 },
+        { type: 'rect', ...box, dash: 'ondas' }, { type: 'image', ...box, imageId: image.id, fit: 'x' },
+        ...[{ font: 'gotica' }, { underline: 'sim' }, { upper: 1 }, { outline: 4 }, { outlineColor: 'red' }, { spacing: 2 }, { lineHeight: 0.1 },
+          { opacity: 0 }, { opacity: '1' }, { name: 'x'.repeat(41) }, { locked: 1 }, { hidden: null }, { group: 0 }, { group: 1.5 }, { group: 1000 }]
+          .map((bad) => ({ type: 'text', text: 'A', ...box, ...bad })),
+      ]) {
+        await expectCode(client, () => save(client, null, sheet({ elements: [wrong] })), 'FA352');
+      }
+    });
+  });
+
+  it('os selos prontos da retaguarda gravam sem perder nada', async () => {
+    await asUser(a.admin.id, async (client) => {
+      const elements = SEALS.flatMap((seal, index) => sealElements(seal, { width: 63.5, height: 25.4 }, index + 1));
+      const id = await save(client, null, sheet({ elements }));
+      expect(find(await list(client), id).elements).toEqual(elements);
     });
   });
 

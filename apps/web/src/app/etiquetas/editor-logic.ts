@@ -199,3 +199,59 @@ export function resizeElement(
   }
   return { elements: elements.map((item, at) => (at === index ? { ...item, x, y, w, h } : item)), guides };
 }
+
+/** Os índices e todos os que estão nos mesmos grupos, na ordem da etiqueta. */
+export function withGroups(elements: LabelElement[], indexes: number[]): number[] {
+  const groups = new Set(indexes.flatMap((index) => elements[index]?.group ?? []));
+  return elements.flatMap((element, index) => (indexes.includes(index) || (element.group !== undefined && groups.has(element.group)) ? [index] : []));
+}
+
+/** O menor número de grupo ainda sem uso. */
+export function freeGroup(elements: LabelElement[]): number {
+  const used = new Set(elements.map((element) => element.group));
+  let group = 1;
+  while (used.has(group)) group += 1;
+  return group;
+}
+
+/** Junta os marcados num grupo só; group undefined desfaz. */
+export const setGroup = (elements: LabelElement[], selected: number[], group: number | undefined): LabelElement[] =>
+  elements.map((element, index) => (selected.includes(index) ? { ...element, group } : element));
+
+/** Cópias prontas para entrar na etiqueta: destravadas, e cada grupo com número novo, para não se juntar ao original. */
+export function freshCopies(copies: LabelElement[], existing: LabelElement[]): LabelElement[] {
+  const numbers = new Map<number, number>();
+  const taken = [...existing];
+  return copies.map((copy) => {
+    let group: number | undefined;
+    if (copy.group !== undefined) {
+      group = numbers.get(copy.group);
+      if (group === undefined) {
+        group = freeGroup(taken);
+        numbers.set(copy.group, group);
+        taken.push({ ...copy, group });
+      }
+    }
+    return { ...copy, group, locked: undefined };
+  });
+}
+
+/** Sobe (1) ou desce (-1) os marcados uma camada, sem trocar a ordem entre eles. */
+export function reorderElements(elements: LabelElement[], selected: number[], step: 1 | -1): { elements: LabelElement[]; selected: number[] } {
+  const list = elements.map((element, index) => ({ element, marked: selected.includes(index) }));
+  const order = list.map((_, index) => (step === 1 ? list.length - 1 - index : index));
+  for (const index of order) {
+    const target = index + step;
+    if (list[index].marked && list[target] && !list[target].marked) [list[index], list[target]] = [list[target], list[index]];
+  }
+  const next = list.flatMap((item, index) => (item.marked ? [index] : []));
+  if (list.every((item, index) => item.element === elements[index])) return { elements, selected: next };
+  return { elements: list.map((item) => item.element), selected: next };
+}
+
+/** Acerta a altura da caixa pela proporção da imagem (largura ÷ altura), sem sair da etiqueta. */
+export function matchRatio(element: LabelElement, ratio: number, label: LabelSize): LabelElement {
+  const seen = element.turn === 90 || element.turn === 270 ? 1 / ratio : ratio;
+  const w = Math.min(element.w, label.height * seen);
+  return fitElement({ ...element, w, h: w / seen }, label);
+}

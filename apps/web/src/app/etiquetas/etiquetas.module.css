@@ -15,6 +15,7 @@
   background: #e9e6e0;
   border-radius: 8px;
   min-height: 12rem;
+  max-height: 80vh;
 }
 .canvas {
   position: relative;
@@ -41,6 +42,77 @@
 }
 .selected {
   border: 2px solid #b4532a;
+}
+/* O clique passa para o que está embaixo: o travado se escolhe em Camadas. */
+.locked {
+  pointer-events: none;
+}
+.menu {
+  width: 11rem;
+}
+.layers li label input {
+  width: 1.1rem;
+  height: 1.1rem;
+  min-height: 0;
+}
+.zoom {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.layers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.layers li {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto;
+  gap: 0.25rem 0.6rem;
+  align-items: center;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-left: 4px solid transparent;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+.layers li.layerOn {
+  border-left-color: #b4532a;
+  background: rgb(180 83 42 / 12%);
+}
+.layers li > .layerName {
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.2rem 0;
+  overflow: hidden;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layers li > .icon {
+  min-width: 2rem;
+  min-height: 0;
+  padding: 0.1rem 0.4rem;
+}
+.layers li > .icon:nth-of-type(2) {
+  grid-column: 4;
+}
+.layers li label {
+  display: flex;
+  flex-direction: row;
+  gap: 0.3rem;
+  align-items: center;
 }
 .handle {
   position: absolute;

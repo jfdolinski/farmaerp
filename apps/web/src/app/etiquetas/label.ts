@@ -3,8 +3,9 @@
  * navegador nem do servidor: o editor, a prévia e a impressão usam as mesmas contas.
  */
 
-export type ElementType = "text" | "field" | "image" | "barcode" | "line" | "rect" | "qr";
-export type LabelFont = "sans" | "serif" | "mono" | "condensed";
+export type ElementType = "text" | "field" | "image" | "barcode" | "line" | "rect" | "qr" | "shape";
+export type LabelShape = "ellipse" | "star" | "burst" | "ribbon" | "balloon";
+export type LabelFont = "sans" | "serif" | "mono" | "condensed" | "poster" | "black" | "wide" | "script";
 export type LabelAlign = "left" | "center" | "right";
 
 /** Posição e tamanho em milímetros, dentro da etiqueta. Tamanho da letra em pontos. */
@@ -53,7 +54,32 @@ export interface LabelElement {
   /** Números embaixo do código de barras. Sem escolha, aparecem a partir de 8 mm de altura. */
   numbers?: "show" | "hide";
   /** Quando o elemento sai: só com desconto, só sem desconto ou só quando é preciso levar mais de um. Sem escolha, sempre. */
-  showWhen?: "discount" | "no_discount" | "quantity";
+  showWhen?: "discount" | "no_discount" | "quantity" | "take_pay";
+  shape?: LabelShape;
+  /** Traço da linha, do retângulo e da forma. Sem escolha, contínuo. */
+  dash?: "dashed" | "dotted";
+  underline?: boolean;
+  /** Sai em maiúsculas, sem mudar o que foi escrito. */
+  upper?: boolean;
+  /** Contorno em volta da letra, em mm, e a cor dele (sem cor, branco). */
+  outline?: number;
+  outlineColor?: string;
+  /** Espaço a mais entre as letras, em relação ao tamanho da letra (-0,2 a 1). */
+  spacing?: number;
+  /** Altura da linha em relação à letra. Sem escolha, LINE_HEIGHT. */
+  lineHeight?: number;
+  /** Imagem: inteira na caixa (sem escolha), preenchendo e cortando a sobra, ou esticada. */
+  fit?: "cover" | "fill";
+  /** De 0,1 a 1. Sem ela, sem transparência. */
+  opacity?: number;
+  /** Nome na lista de camadas. */
+  name?: string;
+  /** Travado: não se move nem se apaga no editor. */
+  locked?: boolean;
+  /** Escondido: não aparece no editor nem sai na impressão. */
+  hidden?: boolean;
+  /** Elementos com o mesmo número são marcados e movidos juntos. */
+  group?: number;
 }
 
 /** A folha e a etiqueta, em milímetros. */
@@ -240,9 +266,11 @@ export function qrProblem(element: LabelElement): string | null {
 
 /** Se o elemento sai na etiqueta deste produto. */
 export function shown(element: LabelElement, data: LabelData): boolean {
+  if (element.hidden) return false;
   if (!element.showWhen) return true;
   const discount = data["discount.price"] != null && data["discount.price"] !== "";
   if (element.showWhen === "no_discount") return !discount;
+  if (element.showWhen === "take_pay") return discount && Number(data["discount.pay_quantity"] ?? 0) > 0;
   return discount && (element.showWhen === "discount" || Number(data["discount.min_quantity"] ?? 1) > 1);
 }
 
@@ -276,6 +304,11 @@ export interface TextPart {
 
 /** O texto do elemento em pedaços: no preço, o "R$" e os centavos podem sair menores e no alto. */
 export function textParts(element: LabelElement, data: LabelData): TextPart[] {
+  const parts = splitParts(element, data);
+  return element.upper ? parts.map((part) => ({ ...part, text: part.text.toLocaleUpperCase("pt-BR") })) : parts;
+}
+
+function splitParts(element: LabelElement, data: LabelData): TextPart[] {
   const text = elementText(element, data);
   if (text === "") return [];
   const money = element.type === "field" && FIELDS[element.field ?? ""]?.kind === "money";
@@ -303,7 +336,7 @@ const MM_PER_PT = 25.4 / 72;
  */
 export function fitFontSize(
   parts: TextPart[],
-  box: { width: number; height: number; maxLines?: number; singleLine?: boolean },
+  box: { width: number; height: number; maxLines?: number; singleLine?: boolean; lineHeight?: number },
   fontSize: number,
   measure: (text: string) => number,
 ): number {
@@ -335,11 +368,52 @@ export function fitFontSize(
         used = length;
       }
     }
-    return lines <= (box.maxLines ?? Infinity) && lines * letter * LINE_HEIGHT <= box.height + 0.01;
+    return lines <= (box.maxLines ?? Infinity) && lines * letter * (box.lineHeight ?? LINE_HEIGHT) <= box.height + 0.01;
   };
   let size = fontSize;
   while (size > 3 && !fits(size)) size = Math.max(3, Math.ceil(size * 2 - 1) / 2);
   return size;
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/** Contorno da forma, em mm, ocupando a caixa inteira. O traço fica por dentro, para não ser cortado. */
+export function shapePath(shape: LabelShape, width: number, height: number, stroke = 0): string {
+  const inset = Math.min(stroke, width, height) / 2;
+  const w = width - 2 * inset;
+  const h = height - 2 * inset;
+  const at = (x: number, y: number) => `${round(inset + x * w)} ${round(inset + y * h)}`;
+  if (shape === "ellipse") {
+    const arc = `A${round(w / 2)} ${round(h / 2)} 0 1 1`;
+    return `M${at(0, 0.5)}${arc} ${at(1, 0.5)}${arc} ${at(0, 0.5)}Z`;
+  }
+  if (shape === "star" || shape === "burst") {
+    const tips = shape === "star" ? 5 : 16;
+    const inner = shape === "star" ? 0.42 : 0.82;
+    const points = Array.from({ length: tips * 2 }, (_, index) => {
+      const angle = (index * Math.PI) / tips - Math.PI / 2;
+      const radius = index % 2 === 0 ? 1 : inner;
+      return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+    });
+    // A estrela não encosta embaixo nem dos lados do círculo dela: estica até a caixa.
+    const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const [wide, tall] = [Math.max(...xs) - left, Math.max(...ys) - top];
+    return `M${points.map(([x, y]) => at((x - left) / wide, (y - top) / tall)).join("L")}Z`;
+  }
+  if (shape === "ribbon") {
+    const notch = Math.min(h / 2, w / 4) / w;
+    return `M${[at(0, 0), at(1, 0), at(1 - notch, 0.5), at(1, 1), at(0, 1), at(notch, 0.5)].join("L")}Z`;
+  }
+  // Balão: caixa de cantos redondos e a ponta embaixo, à esquerda.
+  const corner = Math.min(w, h) * 0.18;
+  const [rx, ry] = [corner / w, corner / h];
+  const base = 0.78;
+  const curve = `A${round(corner)} ${round(corner)} 0 0 1 `;
+  return (
+    `M${at(rx, 0)}L${at(1 - rx, 0)}${curve}${at(1, ry)}L${at(1, base - ry)}${curve}${at(1 - rx, base)}L${at(0.45, base)}L${at(0.2, 1)}` +
+    `L${at(0.25, base)}L${at(rx, base)}${curve}${at(0, base - ry)}L${at(0, ry)}${curve}${at(rx, 0)}Z`
+  );
 }
 
 /** Formatos prontos, como ponto de partida. As medidas de cada marca de folha mudam: confira com a régua. */

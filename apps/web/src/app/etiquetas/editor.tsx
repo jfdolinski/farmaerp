@@ -12,13 +12,19 @@ import {
   commit,
   distributeElements,
   fitElement,
+  freeGroup,
+  freshCopies,
   HANDLES,
+  matchRatio,
   moveElements,
   redo,
+  reorderElements,
   resizeElement,
+  setGroup,
   startHistory,
   turnElement,
   undo,
+  withGroups,
   type Align,
   type Handle,
 } from "./editor-logic";
@@ -26,6 +32,7 @@ import look from "./etiquetas.module.css";
 import {
   FIELDS,
   labelPositions,
+  LINE_HEIGHT,
   PRESETS,
   qrProblem,
   qrText,
@@ -34,11 +41,15 @@ import {
   type ElementType,
   type LabelElement,
   type LabelImage,
+  type LabelShape,
   type LabelSheet,
   type LabelTemplate,
 } from "./label";
 import { LabelView, qrDrawing, QR_QUIET } from "./label-view";
+import { Layers } from "./layers";
 import { ProductPreview } from "./product-preview";
+import { sealElements, SEALS, type Seal } from "./seals";
+import { SHAPES, TYPE_NAMES } from "./names";
 
 /** Pixels de tela por milímetro em zoom 100% (96 px por polegada, como o navegador imprime). */
 const PX_PER_MM = 96 / 25.4;
@@ -54,19 +65,11 @@ const SHEET_FIELDS: [keyof LabelSheet, string, number][] = [
   ["gap_x", "Espaço entre colunas (mm)", 0.1],
   ["gap_y", "Espaço entre linhas (mm)", 0.1],
 ];
-const TYPE_NAMES: Record<ElementType, string> = {
-  text: "Texto",
-  field: "Campo",
-  image: "Imagem",
-  barcode: "Código de barras",
-  line: "Linha",
-  rect: "Retângulo",
-  qr: "QR Code",
-};
 const SHOW_WHEN: [NonNullable<LabelElement["showWhen"]>, string][] = [
   ["discount", "Só com desconto"],
   ["no_discount", "Só sem desconto"],
   ["quantity", "Só quando é preciso levar mais de um"],
+  ["take_pay", "Só no leve e pague"],
 ];
 
 /** Lista de campos para pôr no meio de um texto: cada um entra no fim, entre chaves. */
@@ -210,6 +213,8 @@ export function TemplateEditor({
   const [canPaste, setCanPaste] = useState(clipboard.length > 0);
   const [magnet, setMagnet] = useState(true);
   const [grid, setGrid] = useState(false);
+  /** Quantas vezes a mais que o tamanho que cabe na área de edição. */
+  const [magnify, setMagnify] = useState(1);
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const [images, setImages] = useState(initialImages);
   const [error, setError] = useState<ApiError | undefined>();
@@ -222,13 +227,15 @@ export function TemplateEditor({
   const file = useRef<HTMLInputElement>(null);
 
   // A etiqueta ampliada para caber na área de edição, sem passar de 8 vezes.
-  const zoom = clamp(Math.min(640 / (sheet.label_width * PX_PER_MM), 420 / (sheet.label_height * PX_PER_MM)), 0.5, 8);
+  const zoom = clamp(Math.min(640 / (sheet.label_width * PX_PER_MM), 420 / (sheet.label_height * PX_PER_MM)), 0.5, 8) * magnify;
   const px = (value: number) => value * PX_PER_MM * zoom;
   // Desfazer pode tirar um elemento que estava marcado.
   const marked = selection.filter((index) => index < elements.length);
   const selected = marked.length === 1 ? marked[0] : null;
   const current = selected === null ? null : elements[selected];
   const problem = sheetProblem(sheet);
+  const stuck = marked.some((index) => elements[index].locked);
+  const grouped = marked.some((index) => elements[index].group !== undefined);
 
   /** Toda alteração passa por aqui, para dar para desfazer. A mesma tag seguida é um passo só. */
   const update = (next: (doc: Doc) => Doc, tag: string | null = null) => setHistory((before) => commit(before, next(before.now), tag));
@@ -270,6 +277,7 @@ export function TemplateEditor({
       line: { h: 0.5, stroke: 0.3 },
       rect: { w: Math.min(20, sheet.label_width - 1), h: Math.min(10, sheet.label_height - 1), stroke: 0.3 },
       qr: { qrKind: "whatsapp", text: "", w: qrSide, h: qrSide },
+      shape: { shape: "ellipse", w: qrSide, h: qrSide, stroke: 0.3 },
     };
     insert([fit({ type, ...base, ...byType[type], ...extra })]);
   }
@@ -287,8 +295,23 @@ export function TemplateEditor({
     return true;
   }
 
+  const addSeal = (seal: Seal) => insert(sealElements(seal, label, freeGroup(elements)).map(fit));
+
+  /** Acerta a caixa pela proporção da imagem, para não sobrar espaço nem cortar. */
+  function fitToImage(index: number) {
+    const element = elements[index];
+    const picture = new window.Image();
+    picture.onload = () => {
+      if (picture.naturalWidth === 0 || picture.naturalHeight === 0) return;
+      // Se a imagem demorou, só mexe se o elemento ainda for o mesmo.
+      setElements((list) => (list[index] === element ? list.map((item, at) => (at === index ? matchRatio(item, picture.naturalWidth / picture.naturalHeight, label) : item)) : list));
+    };
+    picture.onerror = () => setError(localError("Não foi possível abrir esta imagem.", "Tente de novo ou escolha outra imagem."));
+    picture.src = `/etiquetas/imagem/${element.imageId}`;
+  }
+
   function remove() {
-    if (marked.length === 0) return;
+    if (marked.length === 0 || stuck) return;
     setElements((list) => list.filter((_, at) => !marked.includes(at)));
     setSelection([]);
   }
@@ -296,7 +319,8 @@ export function TemplateEditor({
   // Na ordem da etiqueta, para o que estava por cima continuar por cima.
   const chosen = () => elements.filter((_, index) => marked.includes(index));
   /** A cópia sai 2 mm para o lado e para baixo, para não esconder o original. */
-  const shifted = (list: LabelElement[]) => list.map((element) => fit({ ...element, x: element.x + 2, y: element.y + 2 }));
+  const shifted = (list: LabelElement[]) =>
+    freshCopies(moveElements(list, list.map((_, index) => index), { x: 2, y: 2 }, label, { distance: 0, step: 0.01 }).elements.map(fit), elements);
 
   function copy() {
     if (marked.length === 0) return;
@@ -305,6 +329,7 @@ export function TemplateEditor({
   }
 
   function paste() {
+    if (clipboard.length === 0) return;
     const list = shifted(clipboard);
     if (insert(list)) setClipboard(list);
   }
@@ -314,26 +339,33 @@ export function TemplateEditor({
   const distribute = (axis: "x" | "y") => setElements((list) => distributeElements(list, marked, axis));
 
   /** Muda a ordem: o que vem depois fica por cima. */
-  function reorder(index: number, step: number) {
-    const target = index + step;
-    if (target < 0 || target >= elements.length) return;
-    setElements((list) => {
-      const next = [...list];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-    setSelection([target]);
+  function reorder(indexes: number[], step: 1 | -1) {
+    const result = reorderElements(elements, indexes, step);
+    setElements(() => result.elements);
+    setSelection(result.selected);
   }
+
+  function toggleGroup() {
+    setElements((list) => setGroup(list, marked, grouped ? undefined : freeGroup(list)));
+  }
+
+  /** Travar vale para o grupo inteiro: senão o grupo se desmancharia ao mover. */
+  const lock = (index: number, locked: boolean) =>
+    setElements((list) => {
+      const members = withGroups(list, [index]);
+      return list.map((element, at) => (members.includes(at) ? { ...element, locked: locked || undefined } : element));
+    });
 
   function pointerDown(event: React.PointerEvent, index: number, mode: Drag["mode"]) {
     event.stopPropagation();
     pressing.current = true;
     if (event.shiftKey || event.ctrlKey || event.metaKey) {
-      select(marked.includes(index) ? marked.filter((at) => at !== index) : [...marked, index]);
+      const members = withGroups(elements, [index]);
+      select(marked.includes(index) ? marked.filter((at) => !members.includes(at)) : [...new Set([...marked, ...members])]);
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
-    const moving = marked.includes(index) ? marked : [index];
+    const moving = marked.includes(index) && !stuck ? marked : withGroups(elements, [index]);
     if (moving !== marked) select(moving);
     drags.current += 1;
     drag.current = {
@@ -390,19 +422,21 @@ export function TemplateEditor({
       if (command && letter === "y") return run(() => setHistory(redo));
       if (target && /^(INPUT|SELECT)$/.test(target.tagName)) return;
       if (command) {
-        if (letter === "a") return run(() => select(elements.map((_, index) => index)));
+        if (letter === "a") return run(() => select(elements.flatMap((element, index) => (element.locked || element.hidden ? [] : [index]))));
         if (letter === "v" && clipboard.length > 0) return run(paste);
         if (marked.length === 0) return;
         // Texto marcado na página: copiar é dele.
         if (letter === "c" && !window.getSelection()?.toString()) return run(copy);
         if (letter === "d") return run(duplicate);
+        if (letter === "g" && (grouped || marked.length > 1) && !stuck) return run(toggleGroup);
         return;
       }
       if (marked.length === 0) return;
       const step = event.shiftKey ? 5 : 0.5;
       const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-      if (event.key === "Delete") run(remove);
-      else if (event.key === "Escape") run(() => select([]));
+      if (event.key === "Escape") run(() => select([]));
+      else if (stuck) return;
+      else if (event.key === "Delete") run(remove);
       else if (moves[event.key]) {
         const [x, y] = moves[event.key];
         // Passo miúdo só para não arredondar a posição de quem já estava fora da grade.
@@ -502,6 +536,14 @@ export function TemplateEditor({
             </button>
             <button type="button" onClick={() => add("line")}>+ Linha</button>
             <button type="button" onClick={() => add("rect")}>+ Retângulo</button>
+            <select aria-label="Incluir uma forma" className={look.menu} value="" onChange={(event) => event.target.value && add("shape", { shape: event.target.value as LabelShape })}>
+              <option value="">+ Forma…</option>
+              {SHAPES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+            <select aria-label="Incluir um selo pronto" className={look.menu} value="" onChange={(event) => { const seal = SEALS[Number(event.target.value)]; if (event.target.value && seal) addSeal(seal); }}>
+              <option value="">+ Selo pronto…</option>
+              {SEALS.map((seal, index) => <option key={seal.name} value={index}>{seal.name}: {seal.about}</option>)}
+            </select>
             <input
               ref={file}
               type="file"
@@ -517,12 +559,20 @@ export function TemplateEditor({
             <button type="button" className="secondary" title="Ctrl+C" disabled={marked.length === 0} onClick={copy}>Copiar</button>
             <button type="button" className="secondary" title="Ctrl+V" disabled={!canPaste} onClick={paste}>Colar</button>
             <button type="button" className="secondary" title="Ctrl+D" disabled={marked.length === 0} onClick={duplicate}>Duplicar</button>
+            <button type="button" className="secondary" title="Ctrl+G. O grupo é marcado e movido junto; dois cliques marcam um só." disabled={stuck || (!grouped && marked.length < 2)} onClick={toggleGroup}>
+              {grouped ? "Desagrupar" : "Agrupar"}
+            </button>
             <label className={styles.check} title="Ao arrastar, o elemento gruda nas bordas e no meio da etiqueta e dos outros elementos. Com Alt apertado, não gruda.">
               <input type="checkbox" checked={magnet} onChange={(event) => setMagnet(event.target.checked)} /> Ímã
             </label>
             <label className={styles.check} title="Quadros de 5 mm; ao arrastar, anda de 1 em 1 mm">
               <input type="checkbox" checked={grid} onChange={(event) => setGrid(event.target.checked)} /> Grade
             </label>
+            <span className={look.zoom} role="group" aria-label="Zoom">
+              <button type="button" className={`secondary ${look.icon}`} aria-label="Diminuir o zoom" disabled={magnify <= 0.5} onClick={() => setMagnify((before) => clamp(before / 1.25, 0.5, 5))}>−</button>
+              <button type="button" className="secondary" title="Voltar ao tamanho que cabe na tela" onClick={() => setMagnify(1)}>{Math.round(magnify * 100)}%</button>
+              <button type="button" className={`secondary ${look.icon}`} aria-label="Aumentar o zoom" disabled={magnify >= 5} onClick={() => setMagnify((before) => clamp(before * 1.25, 0.5, 5))}>+</button>
+            </span>
           </div>
           <div className={look.canvasWrap} onPointerDown={() => select([])}>
             <div className={look.rulers} style={{ gridTemplateColumns: `${RULER}px ${px(sheet.label_width)}px` }}>
@@ -541,21 +591,22 @@ export function TemplateEditor({
                   <LabelView width={sheet.label_width} height={sheet.label_height} elements={elements} data={SAMPLE_DATA} showAll={marked} />
                 </div>
                 {grid && <div className={look.grid} style={{ backgroundSize: `${px(5)}px ${px(5)}px` }} />}
-                {elements.map((element, index) => (
+                {elements.map((element, index) => !element.hidden && (
                   <div
                     key={index}
-                    className={`${look.box} ${marked.includes(index) ? look.selected : ""}`}
+                    className={`${look.box} ${marked.includes(index) ? look.selected : ""} ${element.locked ? look.locked : ""}`}
                     style={{ left: px(element.x), top: px(element.y), width: px(element.w), height: px(element.h), transform: element.tilt ? `rotate(${element.tilt}deg)` : undefined }}
                     onPointerDown={(event) => pointerDown(event, index, "move")}
+                    onDoubleClick={() => select([index])}
                     role="button"
                     tabIndex={0}
                     aria-label={`${TYPE_NAMES[element.type]} ${index + 1}`}
                     aria-pressed={marked.includes(index)}
                     onFocus={() => {
-                      if (!pressing.current) select([index]);
+                      if (!pressing.current) select(withGroups(elements, [index]));
                     }}
                   >
-                    {index === selected &&
+                    {index === selected && !element.locked &&
                       HANDLES.filter((handle) => handle.length === 2 || px(handle === "n" || handle === "s" ? element.w : element.h) >= 36).map((handle) => (
                         <span key={handle} className={`${look.handle} ${look[handle]}`} onPointerDown={(event) => pointerDown(event, index, handle)} />
                       ))}
@@ -569,7 +620,7 @@ export function TemplateEditor({
           <p className={styles.hint}>
             A etiqueta aparece ampliada {zoom.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} vezes, com dados de exemplo; fica apagado o que não sairia com eles (por exemplo, o que é só para produto sem desconto). Arraste para mover e
             puxe um canto ou lado para mudar o tamanho. Com Shift apertado, o clique marca vários. As setas do teclado movem meio milímetro (com
-            Shift, 5 mm) e Delete tira da etiqueta.
+            Shift, 5 mm) e Delete tira da etiqueta. Num grupo, dois cliques marcam um elemento só. O que está travado se escolhe em Camadas.
           </p>
         </div>
 
@@ -581,21 +632,23 @@ export function TemplateEditor({
             {marked.length > 0 && (
               <div className={look.toolbar} role="toolbar" aria-label="Alinhar">
                 {ALIGNS.map(([how, icon, name]) => (
-                  <button key={how} type="button" className={`secondary ${look.icon}`} title={`${name} ${marked.length === 1 ? "da etiqueta" : "dos marcados"}`} aria-label={name} onClick={() => align(how)}>
+                  <button key={how} type="button" className={`secondary ${look.icon}`} title={`${name} ${marked.length === 1 ? "da etiqueta" : "dos marcados"}`} aria-label={name} disabled={stuck} onClick={() => align(how)}>
                     {icon}
                   </button>
                 ))}
                 {marked.length > 1 && (
                   <>
-                    <button type="button" className="secondary" disabled={marked.length < 3} title="Mesmo espaço entre eles, na largura (três ou mais)" onClick={() => distribute("x")}>Distribuir na largura</button>
-                    <button type="button" className="secondary" disabled={marked.length < 3} title="Mesmo espaço entre eles, na altura (três ou mais)" onClick={() => distribute("y")}>Distribuir na altura</button>
-                    <button type="button" className="secondary" onClick={remove}>Tirar da etiqueta</button>
+                    <button type="button" className="secondary" disabled={stuck || marked.length < 3} title="Mesmo espaço entre eles, na largura (três ou mais)" onClick={() => distribute("x")}>Distribuir na largura</button>
+                    <button type="button" className="secondary" disabled={stuck || marked.length < 3} title="Mesmo espaço entre eles, na altura (três ou mais)" onClick={() => distribute("y")}>Distribuir na altura</button>
+                    <button type="button" className="secondary" disabled={reorderElements(elements, marked, 1).elements === elements} onClick={() => reorder(marked, 1)}>Trazer para a frente</button>
+                    <button type="button" className="secondary" disabled={reorderElements(elements, marked, -1).elements === elements} onClick={() => reorder(marked, -1)}>Enviar para trás</button>
+                    <button type="button" className="secondary" disabled={stuck} onClick={remove}>Tirar da etiqueta</button>
                   </>
                 )}
               </div>
             )}
             {marked.length > 1 ? (
-              <p className={styles.hint}>Arraste um deles para mover todos juntos. Para mudar letra e cor, marque um só.</p>
+              <p className={styles.hint}>Arraste um deles para mover todos juntos. Para mudar letra e cor, marque um só (num grupo, com dois cliques).</p>
             ) : !current || selected === null ? (
               <p className={styles.hint}>Clique em um elemento da etiqueta para alterar, ou inclua um pelos botões acima.</p>
             ) : (
@@ -699,14 +752,25 @@ export function TemplateEditor({
                   </>
                 )}
                 {current.type === "image" && (
-                  <label className={look.wide}>
-                    Imagem
-                    <select value={current.imageId ?? ""} onChange={(event) => change(selected, { imageId: event.target.value })}>
-                      {images.map((image) => (
-                        <option key={image.id} value={image.id}>{image.name}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <>
+                    <label className={look.wide}>
+                      Imagem
+                      <select value={current.imageId ?? ""} onChange={(event) => change(selected, { imageId: event.target.value })}>
+                        {images.map((image) => (
+                          <option key={image.id} value={image.id}>{image.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className={look.wide}>
+                      Como ocupa a caixa
+                      <select value={current.fit ?? ""} onChange={(event) => change(selected, { fit: (event.target.value || undefined) as LabelElement["fit"] })}>
+                        <option value="">Inteira, sem cortar</option>
+                        <option value="cover">Preenche a caixa e corta a sobra</option>
+                        <option value="fill">Estica até preencher</option>
+                      </select>
+                    </label>
+                    <button type="button" className={`secondary ${look.wide}`} disabled={stuck || !current.imageId} onClick={() => fitToImage(selected)}>Acertar a caixa à imagem</button>
+                  </>
                 )}
                 {(current.type === "text" || current.type === "field") && (
                   <>
@@ -722,6 +786,10 @@ export function TemplateEditor({
                         <option value="condensed">Estreita</option>
                         <option value="serif">Com serifa</option>
                         <option value="mono">Largura fixa</option>
+                        <option value="poster">Cartaz (alta e grossa)</option>
+                        <option value="black">Extra grossa</option>
+                        <option value="wide">Larga</option>
+                        <option value="script">Manuscrita</option>
                       </select>
                     </label>
                     <label>
@@ -751,6 +819,29 @@ export function TemplateEditor({
                         ))}
                       </select>
                     </label>
+                    <label>
+                      Espaço entre letras (%)
+                      <input type="number" min={-20} max={100} step={1} value={Math.round((current.spacing ?? 0) * 100)}
+                        onChange={(event) => change(selected, { spacing: clamp(Number(event.target.value) || 0, -20, 100) / 100 || undefined })} />
+                    </label>
+                    <label>
+                      Espaço entre linhas (%)
+                      <input key={`${selected}:${current.lineHeight}`} type="number" min={70} max={300} step={5} defaultValue={Math.round((current.lineHeight ?? LINE_HEIGHT) * 100)}
+                        onBlur={(event) => {
+                          const normal = Math.round(LINE_HEIGHT * 100);
+                          const value = clamp(Math.round(Number(event.target.value)) || normal, 70, 300);
+                          event.target.value = String(value);
+                          change(selected, { lineHeight: value === normal ? undefined : value / 100 });
+                        }} />
+                    </label>
+                    <label>
+                      Contorno da letra (mm)
+                      <input type="number" min={0} max={3} step={0.1} value={number(current.outline, 0)}
+                        onChange={(event) => change(selected, { outline: clamp(Number(event.target.value) || 0, 0, 3) || undefined })} />
+                    </label>
+                    {current.outline && (
+                      <ColorField label="Cor do contorno" empty="Branco" value={current.outlineColor} onChange={(outlineColor) => change(selected, { outlineColor })} />
+                    )}
                     {current.background && (
                       <label>
                         Canto arredondado (mm)
@@ -762,6 +853,8 @@ export function TemplateEditor({
                       <label><input type="checkbox" checked={current.bold ?? false} onChange={(event) => change(selected, { bold: event.target.checked })} /> Negrito</label>
                       <label><input type="checkbox" checked={current.italic ?? false} onChange={(event) => change(selected, { italic: event.target.checked })} /> Itálico</label>
                       <label><input type="checkbox" checked={current.strike ?? false} onChange={(event) => change(selected, { strike: event.target.checked || undefined })} /> Riscado</label>
+                      <label><input type="checkbox" checked={current.underline ?? false} onChange={(event) => change(selected, { underline: event.target.checked || undefined })} /> Sublinhado</label>
+                      <label><input type="checkbox" checked={current.upper ?? false} onChange={(event) => change(selected, { upper: event.target.checked || undefined })} /> Maiúsculas</label>
                       <label title="Diminui a letra até o texto caber na caixa"><input type="checkbox" checked={current.shrink ?? false} onChange={(event) => change(selected, { shrink: event.target.checked || undefined })} /> Ajustar letra à caixa</label>
                       {current.type === "field" && FIELDS[current.field ?? ""]?.kind === "money" && (
                         <label><input type="checkbox" checked={current.smallCents ?? false} onChange={(event) => change(selected, { smallCents: event.target.checked })} /> Centavos menores</label>
@@ -775,19 +868,37 @@ export function TemplateEditor({
                     </div>
                   </>
                 )}
-                {(current.type === "line" || current.type === "rect") && (
+                {current.type === "shape" && (
+                  <label className={look.wide}>
+                    Forma
+                    <select value={current.shape} onChange={(event) => change(selected, { shape: event.target.value as LabelShape })}>
+                      {SHAPES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                    </select>
+                  </label>
+                )}
+                {(current.type === "line" || current.type === "rect" || current.type === "shape") && (
                   <>
                     <label>
-                      {current.type === "rect" ? "Contorno (mm, 0 é sem)" : "Espessura do traço (mm)"}
-                      <input type="number" min={current.type === "rect" ? 0 : 0.1} max={5} step={0.1} value={number(current.stroke, 0.3)}
-                        onChange={(event) => change(selected, { stroke: clamp(Number(event.target.value) || 0, current.type === "rect" ? 0 : 0.1, 5) })} />
+                      {current.type === "line" ? "Espessura do traço (mm)" : "Contorno (mm, 0 é sem)"}
+                      <input type="number" min={current.type === "line" ? 0.1 : 0} max={5} step={0.1} value={number(current.stroke, 0.3)}
+                        onChange={(event) => change(selected, { stroke: clamp(Number(event.target.value) || 0, current.type === "line" ? 0.1 : 0, 5) })} />
                     </label>
                     <ColorField label="Cor do traço" empty="Preto" value={current.color} onChange={(color) => change(selected, { color })} />
+                    <label>
+                      Tipo do traço
+                      <select value={current.dash ?? ""} onChange={(event) => change(selected, { dash: (event.target.value || undefined) as LabelElement["dash"] })}>
+                        <option value="">Contínuo</option>
+                        <option value="dashed">Tracejado</option>
+                        <option value="dotted">Pontilhado</option>
+                      </select>
+                    </label>
                   </>
+                )}
+                {(current.type === "rect" || current.type === "shape") && (
+                  <ColorField label="Preenchimento" empty="Sem cor" value={current.background} onChange={(background) => change(selected, { background })} />
                 )}
                 {current.type === "rect" && (
                   <>
-                    <ColorField label="Preenchimento" empty="Sem cor" value={current.background} onChange={(background) => change(selected, { background })} />
                     <label>
                       Canto arredondado (mm)
                       <input type="number" min={0} max={100} step={0.5} value={number(current.radius, 0)}
@@ -795,6 +906,20 @@ export function TemplateEditor({
                     </label>
                   </>
                 )}
+                {current.type !== "barcode" && current.type !== "qr" && (
+                  <label>
+                    Transparência (%)
+                    <input type="number" min={0} max={90} step={5} value={Math.round((1 - (current.opacity ?? 1)) * 100)}
+                      onChange={(event) => {
+                        const clear = clamp(Math.round(Number(event.target.value) || 0), 0, 90);
+                        change(selected, { opacity: clear === 0 ? undefined : (100 - clear) / 100 });
+                      }} />
+                  </label>
+                )}
+                <label>
+                  Nome na lista de camadas
+                  <input value={current.name ?? ""} maxLength={40} data-keep-case placeholder={TYPE_NAMES[current.type]} onChange={(event) => change(selected, { name: event.target.value || undefined })} />
+                </label>
                 <label className={look.wide}>
                   Quando mostrar
                   <select value={current.showWhen ?? ""} onChange={(event) => change(selected, { showWhen: (event.target.value || undefined) as LabelElement["showWhen"] })}>
@@ -807,24 +932,34 @@ export function TemplateEditor({
                 {(["x", "y", "w", "h"] as const).map((key) => (
                   <label key={key}>
                     {{ x: "Esquerda (mm)", y: "Topo (mm)", w: "Largura (mm)", h: "Altura (mm)" }[key]}
-                    <input type="number" min={0} step={0.5} value={current[key]}
+                    <input type="number" min={0} step={0.5} value={current[key]} disabled={stuck}
                       onChange={(event) => change(selected, fit({ ...current, [key]: Number(event.target.value) || 0 }), `${selected}:${key}`)} />
                   </label>
                 ))}
                 <label>
                   Inclinação (graus)
-                  <input type="number" min={-45} max={45} step={1} value={number(current.tilt, 0)}
+                  <input type="number" min={-45} max={45} step={1} value={number(current.tilt, 0)} disabled={stuck}
                     onChange={(event) => change(selected, { tilt: clamp(Number(event.target.value) || 0, -45, 45) || undefined })} />
                 </label>
                 <div className={look.checks}>
-                  <button type="button" className="secondary" onClick={() => change(selected, turnElement(current, label), null)}>Girar 90°</button>
-                  <button type="button" className="secondary" onClick={() => reorder(selected, 1)} disabled={selected === elements.length - 1}>Trazer para a frente</button>
-                  <button type="button" className="secondary" onClick={() => reorder(selected, -1)} disabled={selected === 0}>Enviar para trás</button>
-                  <button type="button" className="secondary" onClick={remove}>Tirar da etiqueta</button>
+                  <button type="button" className="secondary" disabled={stuck} onClick={() => change(selected, turnElement(current, label), null)}>Girar 90°</button>
+                  <button type="button" className="secondary" onClick={() => reorder([selected], 1)} disabled={selected === elements.length - 1}>Trazer para a frente</button>
+                  <button type="button" className="secondary" onClick={() => reorder([selected], -1)} disabled={selected === 0}>Enviar para trás</button>
+                  <button type="button" className="secondary" disabled={stuck} onClick={remove}>Tirar da etiqueta</button>
                 </div>
+                {stuck && <p className={`${styles.hint} ${look.wide}`}>Travado: destrave em Camadas para mover ou tirar.</p>}
               </div>
             )}
           </fieldset>
+
+          <Layers
+            elements={elements}
+            selected={marked}
+            onSelect={(index, add) => select(!add ? [index] : marked.includes(index) ? marked.filter((at) => at !== index) : [...marked, index])}
+            onHide={(index, hidden) => change(index, { hidden: hidden || undefined }, null)}
+            onLock={lock}
+            onMove={(index, step) => reorder([index], step)}
+          />
 
           <ProductPreview width={sheet.label_width} height={sheet.label_height} elements={elements} branches={branches} />
 
