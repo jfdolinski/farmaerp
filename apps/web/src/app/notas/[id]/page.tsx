@@ -27,6 +27,8 @@ import { type ItemOperations, ItemOperationsSection } from "../item-operations";
 import { type OperationConfirmation, OperationConfirmationSection } from "../operation-confirmation";
 import { type Payable, PayableSection } from "../payable";
 import { type PriceUpdate, PricesSection } from "../prices";
+import type { EntryTrust } from "../trust";
+import { TrustNotice } from "../trust-notice";
 import { COMPETITOR_PERMISSION, type CompetitorResult } from "../../produtos/competitor-prices";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import type { PurchaseCorrection } from "../correction-ui";
@@ -156,6 +158,8 @@ interface InvoiceDetail {
   content_error: string | null;
   installments: Installment[];
   audit: AuditEntry[];
+  /** Entrada confiável (nulo fora da conferência). */
+  trust?: EntryTrust | null;
 }
 
 type Params = Promise<{ id: string }>;
@@ -342,6 +346,7 @@ async function InvoiceData({ params, searchParams, user }: { params: Params; sea
                     ? ` · ${pending} de ${invoice.items.length} itens a conferir`
                     : " · Todos os itens ligados")}
               </p>
+              {invoice.trust && <TrustNotice trust={invoice.trust} />}
               {invoice.events.length > 0 && (
                 <ul className={`${styles.hint} ${styles.bullets}`}>
                   {invoice.events.map((event) => (
