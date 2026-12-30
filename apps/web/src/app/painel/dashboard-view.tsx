@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import styles from "./painel.module.css";
@@ -194,6 +195,59 @@ export function RowTable({
                   <td>
                     <Delta value={change(row.current, row.previous)} />
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Produtos vendidos abaixo do custo: o preço e o custo por unidade lado a lado mostram o fracionamento errado. */
+function NegativeMarginTable({ data }: { data: NonNullable<Dashboard["negative_margin"]> }) {
+  return (
+    <section id="margem-negativa" className={`${styles.block} ${styles.wide}`}>
+      <div className={styles.blockHead}>
+        <h2>Produtos com margem negativa</h2>
+        <p className={styles.hint}>
+          {data.count > 0 &&
+            `${integer(data.count)} ${data.count === 1 ? "produto" : "produtos"}, ${brl(data.margin)} no total${data.count > data.rows.length ? ` (os ${data.rows.length} piores)` : ""}. `}
+          Custo unitário perto do preço da caixa costuma ser fracionamento errado na entrada.
+        </p>
+      </div>
+      {data.rows.length === 0 ? (
+        <p className={styles.hint}>Nenhum produto vendido abaixo do custo no período.</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Quantidade</th>
+                <th>Preço unitário</th>
+                <th>Custo unitário</th>
+                <th>Venda</th>
+                <th>Custo</th>
+                <th>Margem</th>
+                <th>Margem %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row, index) => (
+                <tr key={row.product_id}>
+                  <td className={styles.productCell}>
+                    <span className={styles.rank}>{index + 1}</span>
+                    <Link href={`/produtos/${row.product_id}`}>{row.label}</Link>
+                  </td>
+                  <td>{decimal(row.quantity)}</td>
+                  <td>{brl(row.unit_price)}</td>
+                  <td>{brl(row.unit_cost)}</td>
+                  <td>{brl(row.revenue)}</td>
+                  <td>{brl(row.cost)}</td>
+                  <td>{brl(row.margin)}</td>
+                  <td>{percent(row.margin_pct)}</td>
                 </tr>
               ))}
             </tbody>
@@ -641,6 +695,7 @@ export function DashboardView({
         {data.can_sales && (
           <SellerTable rows={data.tables.sellers} active={params.vendedor} onPick={pick("vendedor")} sort={sort} onSort={changeSort} />
         )}
+        {data.negative_margin && <NegativeMarginTable data={data.negative_margin} />}
         {data.single_sales && (
           <section className={`${styles.block} ${styles.wide}`}>
             <div className={styles.blockHead}>

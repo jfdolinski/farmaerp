@@ -45,6 +45,20 @@ export interface SingleSale {
   total: number;
 }
 
+/** Produto vendido abaixo do custo no período (custo médio da filial na hora da venda). */
+export interface NegativeMarginRow {
+  product_id: string;
+  label: string;
+  quantity: number;
+  revenue: number;
+  cost: number;
+  margin: number;
+  /** Sobre a venda; vazio quando saiu de graça. */
+  margin_pct: number | null;
+  unit_price: number | null;
+  unit_cost: number | null;
+}
+
 export interface Dashboard {
   period: { from: string; to: string };
   /** Vazio quando nenhum dia do período tem com o que comparar. */
@@ -80,6 +94,8 @@ export interface Dashboard {
   drivers: { change: number; sales: number; items: number; price: number; discount: number } | null;
   daily: { day: string; previous_day: string | null; revenue: number; previous_revenue: number; purchases: number; previous_purchases: number }[];
   single_sales: SingleSale[] | null;
+  /** Quantos produtos, a perda somada e os 100 piores; null para quem não vê o custo. */
+  negative_margin?: { count: number; margin: number; rows: NegativeMarginRow[] } | null;
   tables: {
     products: Row[];
     categories: Row[];
