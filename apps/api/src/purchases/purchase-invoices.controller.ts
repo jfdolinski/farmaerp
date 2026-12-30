@@ -211,6 +211,8 @@ export class PurchaseInvoicesController {
       );
       // Conteúdo completo do XML, duplicatas e auditoria (lançada, estornada e as alterações).
       const extra = await client.query<{ x: Record<string, unknown> | null }>('SELECT app.purchase_invoice_extra($1) AS x', [invoiceId]);
+      // Entrada confiável: o sinal da nota em conferência, ou o que falta.
+      const trust = await client.query<{ x: Record<string, unknown> | null }>('SELECT app.purchase_invoice_trust($1) AS x', [invoiceId]);
       // Devolução ao fornecedor: saldo de cada item (e lote) e as devoluções feitas.
       const returns = await client.query<{ x: Record<string, unknown> | null }>('SELECT app.purchase_invoice_returns($1) AS x', [invoiceId]);
       // NF-e das devoluções (emitidas pela central).
@@ -228,6 +230,7 @@ export class PurchaseInvoicesController {
         content_error: extra.rows[0]?.x?.content_error ?? null,
         installments: extra.rows[0]?.x?.installments ?? [],
         audit: extra.rows[0]?.x?.audit ?? [],
+        trust: trust.rows[0]?.x ?? null,
         returns: returns.rows[0]?.x ?? { can_return: false, items: [], returns: [] },
         return_nfes: returnNfes.rows[0]?.x ?? [],
       };

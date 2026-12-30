@@ -423,5 +423,43 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     expect(later.items.length).toBe(pending.items.length - 1);
     const [{ panel: one }] = await asUser(a.admin, 'SELECT app.purchase_entry_panel($1) AS panel', [a.branch2.id], worstPlan);
     expect(one.rows.every((row) => row.branch_id === a.branch2.id)).toBe(true);
+
+    // Entrada confiável: outra nota dos mesmos 300 produtos, com um ano de lançamentos do fornecedor.
+    await ownerPool.query(
+      `INSERT INTO purchase_invoice_event (economic_group_id, branch_id, invoice_id, kind, user_id, created_at)
+       SELECT i.economic_group_id, i.branch_id, i.id, 'posted', $2, i.created_at FROM purchase_invoice i
+        WHERE i.supplier_id = $1 AND i.status = 'posted' AND i.id <> $3`, [supplier, a.admin.id, id]);
+    // Dez dessas notas ganham os itens da primeira: o fornecedor e os 300 produtos chegam a 10 entradas.
+    await ownerPool.query(
+      `INSERT INTO purchase_invoice_item (economic_group_id, branch_id, invoice_id, item_number, supplier_code, barcode, description, ncm, cfop,
+                                          unit, quantity, unit_price, products_value, product_id, product_supplier_id, barcode_id, match_source,
+                                          posted_fraction)
+       SELECT n.economic_group_id, n.branch_id, n.id, it.item_number, it.supplier_code, it.barcode, it.description, it.ncm, it.cfop,
+              it.unit, it.quantity, it.unit_price, it.products_value, it.product_id, it.product_supplier_id, it.barcode_id, it.match_source,
+              it.posted_fraction
+         FROM (SELECT * FROM purchase_invoice WHERE supplier_id = $1 AND status = 'posted' AND id <> $2 ORDER BY created_at DESC LIMIT 10) n
+        CROSS JOIN purchase_invoice_item it WHERE it.invoice_id = $2`, [supplier, id]);
+    await ownerPool.query('ANALYZE purchase_invoice_event');
+    await ownerPool.query('ANALYZE purchase_invoice_item');
+    const again = { ...data, number: number === 1 ? 2 : number - 1 };
+    again.accessKey = accessKey(emitter, again.number);
+    const importer = await appPool.connect();
+    let reviewId;
+    try {
+      await importer.query('BEGIN');
+      await setUser(importer, a.admin.id);
+      ({ rows: [{ id: reviewId }] } = await importer.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, true) AS id', [
+        JSON.stringify(again), xml, createHash('sha256').update(xml).digest('hex')]));
+      await importer.query('COMMIT');
+    } catch (error) {
+      await importer.query('ROLLBACK');
+      throw error;
+    } finally {
+      importer.release();
+    }
+    const [{ t: trust }] = await asUser(a.admin, 'SELECT app.purchase_invoice_trust($1) AS t', [reviewId]);
+    expect(trust).toMatchObject({ trusted: true, products: 300, products_ok: 300 });
+    const [{ panel: withTrust }] = await asUser(a.admin, 'SELECT app.purchase_entry_panel(NULL) AS panel');
+    expect(withTrust.rows.find((row) => row.id === reviewId).trusted).toBe(true);
   }, 240_000);
 });

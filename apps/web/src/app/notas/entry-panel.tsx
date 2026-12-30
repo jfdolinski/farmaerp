@@ -13,6 +13,7 @@ import styles from "./entrada.module.css";
 import { GROUP_MAX, groupProblem, type InvoiceVolumes, keyOf, volumesComparison } from "./checkin-group";
 import { ARRIVAL_LABELS, CONFIRMATION_LABELS, dateText, dateTimeText, moneyText, STATUS_LABELS } from "./format";
 import { ReasonInput } from "../shell/reason-input";
+import { TRUSTED_LABEL } from "./trust";
 
 export interface PanelRow {
   id: string;
@@ -61,6 +62,8 @@ export interface PanelRow {
   /** Volumes do frete desta nota (nulo: o XML não informa). */
   volumes?: number | null;
   problems: string[];
+  /** Entrada confiável: fornecedor e produtos com 10 entradas seguidas sem alteração. */
+  trusted?: boolean;
 }
 
 /** "05/12/2026, 14:00 · Ana · 7 volumes · nas notas: 8 (falta 1)" (com a filial, quando não é a da nota). */
@@ -78,7 +81,7 @@ export interface Panel {
   rows: PanelRow[];
 }
 
-type CardId = "for_entry" | "confirmed" | "authorization" | "all";
+type CardId = "for_entry" | "confirmed" | "trusted" | "authorization" | "all";
 
 export const PROBLEM_LABELS: Record<string, string> = {
   unlinked: "Produtos não cadastrados",
@@ -102,6 +105,7 @@ const PURPOSES: Record<number, string> = { 1: "Normal", 2: "Complementar", 3: "A
 const inCard: Record<CardId, (row: PanelRow) => boolean> = {
   for_entry: (row) => row.for_entry,
   confirmed: (row) => row.for_entry && row.confirmation === "confirmed",
+  trusted: (row) => row.for_entry && row.trusted === true,
   authorization: (row) => row.for_entry && row.confirmation !== "confirmed",
   all: () => true,
 };
@@ -133,6 +137,18 @@ const COLUMNS: DataTableColumn<PanelRow>[] = [
   },
   { id: "series", label: "Série", sort: (r) => r.series, text: (r) => String(r.series), numeric: true },
   { id: "supplier", label: "Fornecedor", sort: (r) => r.supplier_name, text: (r) => r.supplier_name },
+  {
+    id: "trusted",
+    label: "Entrada confiável",
+    sort: (r) => (r.trusted ? 0 : 1),
+    text: (r) => (r.trusted ? TRUSTED_LABEL : ""),
+    render: (r) =>
+      r.trusted ? (
+        <span className={styles.tag} data-tone="ok">
+          {TRUSTED_LABEL}
+        </span>
+      ) : null,
+  },
   { id: "emitter_cnpj", label: "CNPJ do emitente", sort: (r) => r.emitter_cnpj, text: (r) => cnpjText(r.emitter_cnpj) },
   { id: "emitter_name", label: "Razão social do emitente", sort: (r) => r.emitter_name, text: (r) => r.emitter_name },
   { id: "branch", label: "Filial", sort: (r) => r.branch_name, text: (r) => r.branch_name },
@@ -287,6 +303,7 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
   }, [inTop]);
   const rows = useMemo(() => (problem ? inTop.filter((row) => row.problems.includes(problem)) : inTop), [inTop, problem]);
 
+  const trustedCount = useMemo(() => panel.rows.filter(inCard.trusted).length, [panel.rows]);
   const pickCard = (id: CardId) => {
     setCard(id);
     setProblem(null);
@@ -408,6 +425,7 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
         <div className={styles.chips}>
           <Chip label="Notas para entrada" value={panel.cards.for_entry} pressed={card === "for_entry"} onClick={() => pickCard("for_entry")} />
           <Chip label="Chegada confirmada" value={panel.cards.confirmed} pressed={card === "confirmed"} onClick={() => pickCard("confirmed")} />
+          <Chip label="Entrada confiável" value={trustedCount} pressed={card === "trusted"} onClick={() => pickCard("trusted")} />
           <Chip
             label="Pendência de autorização"
             value={panel.cards.authorization}
@@ -442,6 +460,13 @@ export function EntryPanel({ panel, userId, canManage = false }: { panel: Panel;
               foot="Confirmadas pela Sefaz"
               pressed={card === "confirmed"}
               onClick={() => pickCard("confirmed")}
+            />
+            <Card
+              label="Entrada confiável"
+              value={trustedCount}
+              foot="Fornecedor e produtos sem alteração nas últimas 10"
+              pressed={card === "trusted"}
+              onClick={() => pickCard("trusted")}
             />
             <Card
               label="Pendência de autorização"
