@@ -55,7 +55,7 @@ it('acerta fornecedor, nota, item, código do fornecedor, conteúdo e nome do pr
     const { rows: [item] } = await client.query('SELECT id FROM purchase_invoice_item WHERE invoice_id = $1', [id]);
     await client.query('SELECT app.link_purchase_item($1, $2)', [item.id, product]);
     await client.query('ALTER TABLE purchase_invoice DISABLE TRIGGER USER');
-    await client.query('UPDATE purchase_invoice SET content = $2::jsonb WHERE id = $1', [
+    await client.query('UPDATE purchase_invoice SET content = $2::jsonb, content_read_at = now() WHERE id = $1', [
       id, JSON.stringify({ emit: { xNome: 'F&amp;F "Distribuidora"' }, obs: 'MEDIDA &quot;G&quot;' })]);
     await client.query('ALTER TABLE purchase_invoice ENABLE TRIGGER USER');
 
