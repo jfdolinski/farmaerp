@@ -24,6 +24,13 @@ function accessKey(emitter, number) {
   return `${base}${total % 11 < 2 ? 0 : 11 - (total % 11)}`;
 }
 
+function gtin() {
+  let base = '';
+  for (let i = 0; i < 12; i += 1) base += String(randomInt(10));
+  const total = [...base].reverse().reduce((sum, c, i) => sum + Number(c) * (i % 2 === 0 ? 3 : 1), 0);
+  return `${base}${(10 - (total % 10)) % 10}`;
+}
+
 it('acerta fornecedor, nota, item, código do fornecedor, conteúdo e nome do produto', async () => {
   await asOwner(async (client) => {
     await setUser(client, a.admin.id);
@@ -44,7 +51,7 @@ it('acerta fornecedor, nota, item, código do fornecedor, conteúdo e nome do pr
     const { rows: [{ id }] } = await client.query('SELECT app.import_purchase_invoice($1::jsonb, $2, $3, true) AS id', [
       JSON.stringify(data), xml, createHash('sha256').update(xml).digest('hex')]);
     const { rows: [{ product }] } = await client.query('SELECT app.create_product($1::jsonb) AS product', [
-      JSON.stringify({ displayName: `Sabonete J&amp;J ${number}` })]);
+      JSON.stringify({ displayName: `Sabonete J&amp;J ${number}`, barcode: gtin() })]);
     const { rows: [item] } = await client.query('SELECT id FROM purchase_invoice_item WHERE invoice_id = $1', [id]);
     await client.query('SELECT app.link_purchase_item($1, $2)', [item.id, product]);
     await client.query('ALTER TABLE purchase_invoice DISABLE TRIGGER USER');
