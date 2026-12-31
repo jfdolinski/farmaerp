@@ -4306,6 +4306,7 @@
       "imported_stock_note_item_supplier_code_check",
       "imported_stock_note_item_total_check",
       "imported_stock_note_item_unit_check",
+      "imported_stock_note_item_description_check",
       "imported_stock_note_item_unit_cost_check",
       "imported_stock_note_key_check",
       "imported_stock_note_kind_check",

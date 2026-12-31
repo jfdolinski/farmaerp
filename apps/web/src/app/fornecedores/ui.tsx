@@ -324,7 +324,7 @@ export function ProductSupplierForm({
         </span>
         <span>
           Nome no fornecedor{" "}
-          {row.supplier_description ? <strong>{row.supplier_description}</strong> : <span className={styles.hint}>ainda sem nota de compra</span>}
+          {row.supplier_description ? <strong>{row.supplier_description}</strong> : <span className={styles.hint}>ainda sem nota</span>}
         </span>
         <span className={styles.hint}>Fracionamento em uso: {fractionText(row.effective_fraction)}</span>
       </div>
