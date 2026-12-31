@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appPool, branchCnpj, closePools, createFixtures, hasCode, ownerPool, randomRoot, setUser } from './helpers.mjs';
 
@@ -615,5 +616,46 @@ describe('reprocessar o fracionamento das notas importadas', () => {
     expect(await balance(product.productId, a.branch2.id)).toBe(1);
     expect(Number(await costOf(product.productId, a.branch1.id))).toBe(3);
     expect(Number(await costOf(product.productId, a.branch2.id))).toBe(3);
+  });
+});
+
+describe('nome do produto no fornecedor pelas notas importadas', () => {
+  const nameOf = async (code) => (await ownerPool.query('SELECT supplier_description AS name FROM product_supplier WHERE supplier_code = $1', [code])).rows[0].name;
+
+  it('o código fica com o nome da nota mais recente', async () => {
+    const barcode = gtin();
+    const code = `N${randomInt(1e9)}`;
+    await seedProducts([{ code: `S${randomInt(1e9)}`, gtin: barcode }]);
+    const buy = (emittedAt, name) => importNfe(nfe({ emitted_at: emittedAt, items: [item({ code, gtin: barcode, name })] }));
+    await buy('2026-06-10T10:00:00-03:00', 'Magnum Dark 18x80ml');
+    expect(await nameOf(code)).toBe('MAGNUM DARK 18X80ML');
+    await buy('2026-05-10T10:00:00-03:00', 'Nome antigo');
+    expect(await nameOf(code)).toBe('MAGNUM DARK 18X80ML');
+    await buy('2026-07-10T10:00:00-03:00', 'Magnum Dark CX 18');
+    expect(await nameOf(code)).toBe('MAGNUM DARK CX 18');
+  });
+
+  it('notas já importadas: o nome vem do XML guardado, pelo número do item', async () => {
+    const [one, two] = [gtin(), gtin()];
+    const code = `X${randomInt(1e9)}`;
+    await seedProducts([{ code: `S${randomInt(1e9)}`, gtin: one }, { code: `S${randomInt(1e9)}`, gtin: two }]);
+    const xml = `<nfeProc><NFe><infNFe><det nItem="1"><prod><cProd>${code}</cProd><xProd>Sorvete J&amp;amp;J  "Dark"</xProd></prod></det>`
+      + `<det nItem="2"><prod><cProd>${code}-2</cProd><xProd>Pistache 18x80ml</xProd></prod></det></infNFe></NFe></nfeProc>`;
+    // Importadas como antes: sem o nome no item.
+    await importNfe(nfe({ xml, items: [item({ code, gtin: one, name: null }), item({ line: 2, code: `${code}-2`, gtin: two, name: null })] }));
+    expect(await nameOf(code)).toBeNull();
+    const migration = readFileSync(new URL('../migrations/0373_imported_supplier_name.sql', import.meta.url), 'utf8');
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE imported_stock_note_item DISABLE TRIGGER block_immutable_columns');
+      await client.query(migration.split('-- backfill:start')[1].split('-- backfill:end')[0]);
+      await client.query('ALTER TABLE imported_stock_note_item ENABLE TRIGGER block_immutable_columns');
+      const { rows } = await client.query('SELECT supplier_description AS name FROM product_supplier WHERE supplier_code LIKE $1 ORDER BY supplier_code', [`${code}%`]);
+      expect(rows.map((row) => row.name)).toEqual(['SORVETE J&J "DARK"', 'PISTACHE 18X80ML']);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 });
