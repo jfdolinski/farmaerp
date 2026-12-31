@@ -202,6 +202,8 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
       `INSERT INTO stock_balance (economic_group_id, branch_id, product_id, quantity) SELECT $1, $2, p, 5 FROM unnest($3::uuid[]) p
          ON CONFLICT DO NOTHING`, [a.group.id, a.branch2.id, live]);
     await ownerPool.query('INSERT INTO product_price (economic_group_id, product_id, price) SELECT $1, p, 10 FROM unnest($2::uuid[]) p', [a.group.id, live]);
+    // Sem isto, o Postgres segue contando os poucos preços de antes da carga até a rotina dele passar.
+    await ownerPool.query('ANALYZE product_price');
     for (const plan of [() => {}, worstPlan]) {
       const [{ r }] = await asUser(a.admin, 'SELECT app.price_analysis($1) AS r', [a.branch2.id], plan);
       expect(r.rows).toHaveLength(live.length);
@@ -215,6 +217,7 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
       [a.group.id, a.branch2.id, live]);
     await ownerPool.query('INSERT INTO product_pricing (economic_group_id, product_id, branch_id, margin_percent, reference_cost) SELECT $1, p, $2, 50, 5.5 FROM unnest($3::uuid[]) p',
       [a.group.id, a.branch2.id, live]);
+    await ownerPool.query('ANALYZE product_price, product_pricing');
     for (const [branch, plan] of [[a.branch2, () => {}], [a.branch1, worstPlan]]) {
       await asUser(a.admin, 'SELECT app.set_price_reference($1)', [branch.id], plan);
       const { rows: [r] } = await ownerPool.query(
