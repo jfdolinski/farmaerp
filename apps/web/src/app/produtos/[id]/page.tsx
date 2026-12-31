@@ -401,6 +401,13 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
               <EditProductForm
                 key={linking?.id ?? "cadastro"}
                 values={product}
+                catalog={
+                  linking ?? {
+                    name: product.catalog_name,
+                    manufacturer: product.catalog_manufacturer,
+                    brand: product.catalog_brand,
+                  }
+                }
                 structure={structure}
                 canManage={canManage}
                 linkingTo={linking?.id}

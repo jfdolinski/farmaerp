@@ -199,6 +199,7 @@ async function NewProductData({ searchParams, user }: { searchParams: SearchPara
                 : {}),
               ...(chosen?.tax_type === "service" ? { kind: "service" as const } : {}),
             }}
+            catalog={chosen}
             catalogBarcodes={chosen ? [...chosen.barcodes].sort((x, y) => (x === ean ? -1 : y === ean ? 1 : 0)) : []}
             structure={structure}
             origin={origin}

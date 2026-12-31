@@ -20,6 +20,7 @@ import {
   updateProduct,
 } from "./actions";
 import styles from "../terminais/page.module.css";
+import fields from "./product-fields.module.css";
 import { formatDecimalOnBlur, QUANTITY, SIGNED_MONEY } from "../shell/decimal-field";
 
 export interface CategoryRow {
@@ -71,6 +72,13 @@ export interface UnitRow {
   code: string;
   name: string;
   fractional: boolean;
+}
+
+/** Item do Catálogo mostrado junto do nome do produto. */
+export interface CatalogIdentity {
+  name: string | null;
+  manufacturer: string | null;
+  brand?: string | null;
 }
 
 export interface ProductValues {
@@ -218,29 +226,36 @@ function GroupSelect({
   );
 }
 
-function ProductFields({
+const DISPLAY_NAME_MAX = 200;
+
+/** Nome de exibição na largura dos campos de baixo, com o nome, o fabricante e a marca do Catálogo. */
+function NameFields({
   values,
-  structure,
+  catalog,
   hasCatalog,
   disabled,
 }: {
   values: ProductValues;
-  structure: ProductStructure;
+  catalog?: CatalogIdentity | null;
   hasCatalog: boolean;
   disabled?: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const catalogName = hasCatalog ? catalog?.name : null;
+
   return (
     <>
-      <KindSelect value={values.kind} locked={values.kind_locked} disabled={disabled} />
-      <div className={styles.inline}>
-        <label>
+      <div className={fields.row}>
+        <label className={fields.name}>
           Nome de exibição
           <input
+            ref={input}
             name="displayName"
             required
-            maxLength={200}
-            size={50}
+            maxLength={DISPLAY_NAME_MAX}
             defaultValue={values.display_name ?? ""}
+            onChange={() => setCopied(false)}
             disabled={disabled}
           />
         </label>
@@ -255,9 +270,62 @@ function ProductFields({
             />
           </label>
         )}
+        {catalogName && !disabled && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!input.current) return;
+              input.current.value = catalogName.slice(0, DISPLAY_NAME_MAX);
+              input.current.focus();
+              setCopied(true);
+            }}
+          >
+            Copiar nome do Catálogo
+          </button>
+        )}
       </div>
-      <div className={styles.inline}>
-        <label>
+      {hasCatalog && catalog && (
+        <dl className={fields.catalog}>
+          <div>
+            <dt>Nome no Catálogo</dt>
+            <dd>{catalog.name ?? "Não informado"}</dd>
+          </div>
+          <div>
+            <dt>Fabricante</dt>
+            <dd>{catalog.manufacturer ?? "Não informado"}</dd>
+          </div>
+          <div>
+            <dt>Marca</dt>
+            <dd>{catalog.brand ?? "Não informada"}</dd>
+          </div>
+        </dl>
+      )}
+      <p role="status" className={styles.hint} hidden={!copied}>
+        {copied && "Nome do Catálogo copiado para o campo. Falta salvar."}
+      </p>
+    </>
+  );
+}
+
+function ProductFields({
+  values,
+  catalog,
+  structure,
+  hasCatalog,
+  disabled,
+}: {
+  values: ProductValues;
+  catalog?: CatalogIdentity | null;
+  structure: ProductStructure;
+  hasCatalog: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <>
+      <KindSelect value={values.kind} locked={values.kind_locked} disabled={disabled} />
+      <NameFields values={values} catalog={catalog} hasCatalog={hasCatalog} disabled={disabled} />
+      <div className={fields.row}>
+        <label className={fields.wide}>
           Subcategoria
           <select
             name="categoryId"
@@ -351,12 +419,15 @@ export interface CatalogOrigin {
 
 export function CreateProductForm({
   values,
+  catalog,
   catalogBarcodes,
   structure,
   origin,
   barcode = "",
 }: {
   values: ProductValues;
+  /** O item do Catálogo escolhido. */
+  catalog?: CatalogIdentity | null;
   catalogBarcodes: string[];
   structure: ProductStructure;
   origin?: CatalogOrigin | null;
@@ -382,7 +453,7 @@ export function CreateProductForm({
           <input type="hidden" name="lookupCount" value={origin.resultCount} />
         </>
       )}
-      <ProductFields values={values} structure={structure} hasCatalog={hasCatalog} />
+      <ProductFields values={values} catalog={catalog} structure={structure} hasCatalog={hasCatalog} />
       <div className={styles.inline}>
         {catalogBarcodes.length > 0 ? (
           <label>
@@ -426,12 +497,15 @@ export function CreateProductForm({
 
 export function EditProductForm({
   values,
+  catalog,
   structure,
   canManage,
   linkingTo,
   linkSource,
 }: {
   values: ProductValues;
+  /** O item do Catálogo do produto, ou o que está sendo vinculado. */
+  catalog?: CatalogIdentity | null;
   structure: ProductStructure;
   canManage: boolean;
   linkingTo?: string | null;
@@ -452,6 +526,7 @@ export function EditProductForm({
       {linkingTo && <input type="hidden" name="catalogSource" value={linkSource ?? "manual"} />}
       <ProductFields
         values={values}
+        catalog={catalog}
         structure={structure}
         hasCatalog={Boolean(catalogId)}
         disabled={!canManage}
