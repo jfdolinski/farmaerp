@@ -1,7 +1,7 @@
-import { Controller, Get, Inject, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Body as RequestBody, Controller, Get, HttpCode, Inject, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { SessionGuard } from '../auth/session.guard.js';
-import { requireUuid } from '../common/parse.js';
+import { asBody, optionalText, requireUuid } from '../common/parse.js';
 import { DatabaseService } from '../database.service.js';
 import { AppError } from '../observability/app-error.js';
 
@@ -12,6 +12,17 @@ function optionalDay(value?: string): string | null {
   if (value === undefined || value === '') return null;
   if (!DAY.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) throw new AppError('FA005');
   return value;
+}
+
+/** Vínculos escolhidos na prévia, com o fracionamento que estava na tela. */
+function fractionTargets(body: Record<string, unknown>) {
+  const targets = body.targets;
+  if (!Array.isArray(targets) || targets.length === 0 || targets.length > 200) throw new AppError('FA005');
+  return targets.map((raw) => {
+    const target = asBody(raw);
+    if (typeof target.fraction !== 'number' || !Number.isFinite(target.fraction)) throw new AppError('FA005');
+    return { linkId: requireUuid(target.linkId), branchId: requireUuid(target.branchId), fraction: target.fraction };
+  });
 }
 
 /** NF-e de estoque trazidas pela importação (compras, transferências, devoluções). O banco decide quem vê. */
@@ -31,6 +42,26 @@ export class ImportedNotesController {
     const params = [branch ? requireUuid(branch) : null, optionalDay(from), optionalDay(to), kind || null];
     return this.database.withContext(
       async (client) => (await client.query('SELECT * FROM app.list_imported_notes($1, $2, $3, $4)', params)).rows,
+    );
+  }
+
+  /** Notas cuja quantidade não é a do fracionamento do fornecedor de hoje (o banco escolhe as filiais). */
+  @Get('fractions')
+  fractions() {
+    return this.database.withContext(
+      async (client) => (await client.query<{ p: unknown }>('SELECT app.imported_fraction_preview() AS p')).rows[0].p,
+    );
+  }
+
+  /** Refaz essas notas com o fracionamento de hoje: item, estoque e custo (tudo ou nada, no banco). */
+  @Post('fractions')
+  @HttpCode(200)
+  reprocessFractions(@RequestBody() rawBody: unknown) {
+    const body = asBody(rawBody);
+    const params = [JSON.stringify(fractionTargets(body)), optionalText(body, 'reason', 500)];
+    return this.database.withContext(
+      async (client) =>
+        (await client.query<{ r: unknown }>('SELECT app.reprocess_imported_fractions($1::jsonb, $2) AS r', params)).rows[0].r,
     );
   }
 
