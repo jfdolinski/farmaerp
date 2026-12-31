@@ -488,7 +488,7 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     }
   }, 120_000);
 
-  it('notas importadas: prévia e reprocessamento de 200 produtos em 12 notas cada', async () => {
+  it('notas importadas: prévia de mil produtos em 12 notas e reprocessamento de uma lista inteira', async () => {
     const chosen = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT).slice(0, 1000);
     const client = await ownerPool.connect();
     try {
@@ -525,12 +525,13 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
       const { rows: [{ p }] } = await client.query('SELECT app.imported_fraction_preview() AS p');
       expect(Date.now() - started).toBeLessThan(LIMIT_MS);
       expect(p.total).toBeGreaterThanOrEqual(990);
-      expect(p.rows).toHaveLength(200);
+      // 1.500 itens por vez: 125 produtos de 12 notas.
+      expect(p.rows).toHaveLength(125);
       started = Date.now();
       const { rows: [{ r }] } = await client.query('SELECT app.reprocess_imported_fractions($1::jsonb, $2) AS r', [
         JSON.stringify(p.rows.map((row) => ({ linkId: row.link_id, branchId: row.branch_id, fraction: row.fraction }))), 'Volume']);
       expect(Date.now() - started).toBeLessThan(LIMIT_MS);
-      expect(r).toMatchObject({ items: 2400, notes: 12 });
+      expect(r).toMatchObject({ items: 1500, notes: 12 });
     } finally {
       await client.query('ROLLBACK');
       client.release();

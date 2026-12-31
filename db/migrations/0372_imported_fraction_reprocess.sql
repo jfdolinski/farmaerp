@@ -112,7 +112,8 @@ AS $$
               THEN pg_catalog.round(i.note_quantity * ps.fraction_quantity, 3) <> i.quantity ELSE false END
 $$;
 
--- Prévia: uma linha por filial e código do fornecedor, até 200, com quantas são ao todo.
+-- Prévia: uma linha por filial e código do fornecedor, com quantas são ao todo. Vêm por vez até 200 linhas
+-- e 1.500 itens de nota (ao menos uma linha): é o que o reprocessamento faz com folga no tempo da tela.
 CREATE FUNCTION app.imported_fraction_preview() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = ''
@@ -122,6 +123,7 @@ AS $$
   ), grouped AS (
     SELECT x.link_id, x.branch_id, x.product_id, x.supplier_id, x.supplier_code, x.fraction,
            pg_catalog.count(DISTINCT x.note_id) AS notes,
+           pg_catalog.count(*) AS items,
            pg_catalog.min(pg_catalog.round(x.quantity / x.note_quantity, 3)) AS fraction_min,
            pg_catalog.max(pg_catalog.round(x.quantity / x.note_quantity, 3)) AS fraction_max,
            pg_catalog.count(*) FILTER (WHERE x.stock_checked) AS checked_items,
@@ -131,15 +133,18 @@ AS $$
            (pg_catalog.array_agg(x.new_cost ORDER BY x.emitted_at DESC, x.line DESC) FILTER (WHERE x.unit_cost IS NOT NULL))[1] AS cost_after
       FROM pending x
      GROUP BY x.link_id, x.branch_id, x.product_id, x.supplier_id, x.supplier_code, x.fraction
-  ), page AS (
+  ), named AS (
     SELECT g.*, p.code AS product_code, p.display_name AS product_name, b.name AS branch_name,
-           COALESCE(NULLIF(s.trade_name, ''), s.legal_name) AS supplier_name
+           COALESCE(NULLIF(s.trade_name, ''), s.legal_name) AS supplier_name,
+           pg_catalog.row_number() OVER listed AS place_number,
+           pg_catalog.sum(g.items) OVER listed AS items_so_far
       FROM grouped g
       JOIN public.product p ON p.id = g.product_id
       JOIN public.branch b ON b.id = g.branch_id
       JOIN public.supplier s ON s.id = g.supplier_id
-     ORDER BY p.display_name, p.code, b.name, g.supplier_code, g.link_id
-     LIMIT 200
+    WINDOW listed AS (ORDER BY p.display_name, p.code, b.name, g.supplier_code, g.link_id, g.branch_id ROWS UNBOUNDED PRECEDING)
+  ), page AS (
+    SELECT * FROM named n WHERE n.place_number = 1 OR (n.place_number <= 200 AND n.items_so_far <= 1500)
   )
   SELECT pg_catalog.jsonb_build_object(
     'total', (SELECT pg_catalog.count(*) FROM grouped),
@@ -149,7 +154,7 @@ AS $$
       'fraction', g.fraction, 'fraction_min', g.fraction_min, 'fraction_max', g.fraction_max, 'notes', g.notes,
       'checked_items', g.checked_items, 'stock_change', g.stock_change,
       'stock_now', app.branch_stock_quantity(g.product_id, g.branch_id), 'cost_before', g.cost_before, 'cost_after', g.cost_after
-    ) ORDER BY g.product_name, g.product_code, g.branch_name, g.supplier_code, g.link_id) FROM page g), '[]'::jsonb))
+    ) ORDER BY g.place_number) FROM page g), '[]'::jsonb))
 $$;
 
 -- Refaz as notas dos vínculos escolhidos ([{linkId, branchId, fraction}], como estavam na prévia). Tudo ou
@@ -340,6 +345,31 @@ BEGIN
   END LOOP;
   RETURN pg_catalog.jsonb_build_object('items', v_items, 'notes', pg_catalog.cardinality(v_notes), 'stock_kept', v_checked);
 END;
+$$;
+
+-- Auditoria do produto: cada nota importada refeita, da mais recente para a mais antiga (até 200).
+CREATE FUNCTION app.product_imported_fraction_history(p_product_id uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+           'id', h.id, 'at', h.created_at, 'author', u.name, 'branch_name', b.name, 'note_id', h.note_id, 'series', h.series, 'number', h.number,
+           'supplier_code', h.supplier_code, 'fraction_before', pg_catalog.round(h.quantity_before / h.note_quantity, 3), 'fraction', h.fraction,
+           'quantity_before', h.quantity_before, 'quantity_after', h.quantity_after, 'cost_before', h.unit_cost_before,
+           'cost_after', h.unit_cost_after, 'stock_changed', h.stock_changed, 'reason', h.reason
+         ) ORDER BY h.created_at DESC, h.id DESC), '[]'::jsonb)
+    FROM (
+      SELECT fc.*, i.note_id, i.supplier_code, i.note_quantity, n.series, n.number
+        FROM public.imported_stock_note_item i
+        JOIN public.imported_fraction_change fc ON fc.item_id = i.id AND fc.deleted_at IS NULL
+        JOIN public.imported_stock_note n ON n.id = i.note_id
+       WHERE i.product_id = p_product_id AND fc.economic_group_id = app.current_user_group()
+         AND app.can_see_imported_note(n.branch_id, n.counterpart_branch_id)
+       ORDER BY fc.created_at DESC, fc.id DESC
+       LIMIT 200
+    ) h
+    JOIN public.branch b ON b.id = h.branch_id
+    LEFT JOIN public.user_account u ON u.id = h.changed_by
 $$;
 
 -- ===== Recálculo do custo: o da 0371, que agora entende a correção da nota importada =====
@@ -730,4 +760,5 @@ AS $$
 $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.imported_fraction_preview(), app.reprocess_imported_fractions(jsonb, text) TO farmaerp_app;
+GRANT EXECUTE ON FUNCTION app.imported_fraction_preview(), app.reprocess_imported_fractions(jsonb, text),
+  app.product_imported_fraction_history(uuid) TO farmaerp_app;

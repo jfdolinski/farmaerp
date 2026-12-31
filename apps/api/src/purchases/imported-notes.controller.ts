@@ -53,6 +53,15 @@ export class ImportedNotesController {
     );
   }
 
+  /** Auditoria do produto: as notas importadas dele que foram refeitas. */
+  @Get('fractions/history')
+  fractionHistory(@Query('product') product?: string) {
+    const productId = requireUuid(product);
+    return this.database.withContext(
+      async (client) => (await client.query<{ h: unknown }>('SELECT app.product_imported_fraction_history($1) AS h', [productId])).rows[0].h,
+    );
+  }
+
   /** Refaz essas notas com o fracionamento de hoje: item, estoque e custo (tudo ou nada, no banco). */
   @Post('fractions')
   @HttpCode(200)

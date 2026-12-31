@@ -553,6 +553,15 @@ describe('reprocessar o fracionamento das notas importadas', () => {
 
     const detail = (await asUser(a.admin, 'SELECT app.imported_note_detail($1) AS d', [(await noteByKey(newer.access_key)).id]))[0].d;
     expect(detail.items[0].correction).toMatchObject({ quantity_before: 1, cost_before: 40, reason: 'CAIXA COM 10', stock_changed: true });
+    // Auditoria do produto: uma linha por item de nota, com quem, o antes, o depois e o motivo.
+    const history = (user) => asUser(user, 'SELECT app.product_imported_fraction_history($1) AS h', [productId]).then((rows) => rows[0].h);
+    const audit = await history(a.admin);
+    expect(audit).toHaveLength(3);
+    expect(audit.find((e) => e.cost_before === 40)).toMatchObject({
+      branch_name: a.branch1.name, supplier_code: code, fraction_before: 1, fraction: 10, quantity_before: 1, quantity_after: 10,
+      cost_after: 4, stock_changed: true, reason: 'CAIXA COM 10', author: expect.any(String),
+    });
+    expect(await history(b.admin)).toEqual([]);
     expect(await preview(productId)).toEqual([]);
     await expect(reprocess([target(row)])).rejects.toSatisfy(hasCode('FA458'));
 
