@@ -44,6 +44,7 @@ interface ImportedNoteDetail {
     total: number;
     unit_cost: number | null;
     cfop: string | null;
+    correction: { at: string; by: string | null; reason: string; quantity_before: number; cost_before: number | null; stock_changed: boolean } | null;
     batches: { number: string | null; quantity: number | null; manufactured_on: string | null; expires_on: string | null }[];
   }[];
 }
@@ -189,7 +190,17 @@ async function ImportedNoteData({ params, user }: { params: Params; user: Curren
                   <td>
                     {quantityText(item.note_quantity)} {item.unit ?? ""}
                   </td>
-                  <td>{quantityText(item.quantity)}</td>
+                  <td>
+                    {quantityText(item.quantity)}
+                    {item.correction && (
+                      <small className={styles.hint}>
+                        {" "}
+                        Era {quantityText(item.correction.quantity_before)}. Fracionamento corrigido em {dateTimeText(item.correction.at)}
+                        {item.correction.by && ` por ${item.correction.by}`}: {item.correction.reason}
+                        {!item.correction.stock_changed && ". O saldo não mudou: já tinha sido contado"}
+                      </small>
+                    )}
+                  </td>
                   <td>{brl(item.total)}</td>
                   <td>{item.unit_cost === null ? "—" : brl(item.unit_cost)}</td>
                   <td>{item.cfop ?? "—"}</td>

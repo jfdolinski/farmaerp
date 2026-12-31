@@ -321,6 +321,7 @@
       "purchase_invoice_item_batch_id_uuid_v7_check",
       "product_cost_id_uuid_v7_check",
       "product_cost_restatement_id_uuid_v7_check",
+      "imported_fraction_change_id_uuid_v7_check",
       "purchase_invoice_item_cost_release_id_uuid_v7_check",
       "purchase_invoice_event_id_uuid_v7_check",
       "branch_dfe_sync_id_uuid_v7_check",
@@ -1036,7 +1037,8 @@
       "supervisor_release_reason_check",
       "purchase_invoice_cancel_reason_check",
       "purchase_return_reason_check",
-      "credit_operation_reason_check"
+      "credit_operation_reason_check",
+      "imported_fraction_change_reason_check"
     ]
   },
   "FA303": {
@@ -2310,6 +2312,9 @@
       "stock_movement_invoice_item_check",
       "product_cost_average_cost_check",
       "product_cost_restatement_average_cost_check",
+      "imported_fraction_change_fraction_check",
+      "imported_fraction_change_before_check",
+      "imported_fraction_change_after_check",
       "product_cost_previous_cost_check",
       "product_cost_entry_quantity_check",
       "product_cost_entry_cost_check",
@@ -8675,6 +8680,14 @@
   "FA457": {
     "message": "Este cupom está em uso em outro caixa.",
     "action": "Conclua ou cancele a outra venda. A reserva perdida se libera sozinha em 2 horas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA458": {
+    "message": "O fracionamento ou as notas mudaram depois que a lista foi aberta.",
+    "action": "Atualize a tela, confira a lista de novo e repita.",
     "httpStatus": 409,
     "severity": "warning",
     "retryable": false,

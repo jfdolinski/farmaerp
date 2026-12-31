@@ -189,6 +189,13 @@ describe('importação das notas contra o banco real', () => {
     const nfeFile = await call('get', `/admin/imported-notes/${purchase?.id as string}/xml`).expect(200);
     expect(nfeFile.headers['content-disposition']).toContain(`NFe-${purchaseKey}.xml`);
     expect(codeOf(await call('get', '/admin/imported-notes?kind=venda').expect(422))).toBe('FA005');
+
+    // Reprocessar o fracionamento: a prévia abre, e o que já está certo não é aceito.
+    expect((await call('get', '/admin/imported-notes/fractions').expect(200)).body).toMatchObject({ total: expect.any(Number), rows: expect.any(Array) });
+    expect((await call('get', '/admin/imported-notes/fractions/history?product=01900000-0000-7000-8000-000000000000').expect(200)).body).toEqual([]);
+    const target = { linkId: '01900000-0000-7000-8000-000000000000', branchId: '01900000-0000-7000-8000-000000000000', fraction: 10 };
+    expect(codeOf(await call('post', '/admin/imported-notes/fractions').send({ targets: [], reason: 'Teste' }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/imported-notes/fractions').send({ targets: [target], reason: 'Teste' }).expect(403))).toBe('FA002');
     expect(codeOf(await call('get', '/admin/imported-sales/01900000-0000-7000-8000-000000000000').expect(404))).toBe('FA006');
 
     // O mesmo arquivo de novo: tudo repetido.

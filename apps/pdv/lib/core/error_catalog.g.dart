@@ -1720,6 +1720,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Conclua ou cancele a outra venda. A reserva perdida se libera sozinha em 2 horas.',
     retryable: false,
   ),
+  'FA458': ErrorCatalogEntry(
+    code: 'FA458',
+    message: 'O fracionamento ou as notas mudaram depois que a lista foi aberta.',
+    action: 'Atualize a tela, confira a lista de novo e repita.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

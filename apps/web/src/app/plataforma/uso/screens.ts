@@ -69,6 +69,7 @@ export const WEB_SCREENS: Screens = {
   "/notas-fiscais": { name: "Notas fiscais" },
   "/notas-fiscais/inutilizacao": { name: "Inutilização de numeração" },
   "/notas-importadas": { name: "Notas importadas" },
+  "/notas-importadas/fracionamento": { name: "Reprocessar fracionamento das importadas" },
   "/notas-importadas/[id]": { name: "Nota importada" },
   "/notas-servico": { name: "Notas de serviço" },
   "/notas-servico/[id]": { name: "Nota de serviço", tabs: { resumo: "Resumo", valores: "Valores e retenções" } },

@@ -34,6 +34,7 @@ import { ProductGallery, ProductImage } from "../images";
 import { activeTab, TabItem, Tabs } from "../../shell/tabs";
 import { MOVEMENT_LABELS } from "../../estoque/format";
 import { MovementList, type ProductMovements } from "./movements";
+import { type ImportedFractionEvent, ImportedFractionAudit } from "./imported-audit";
 import { StockAuditList, type StockAudit } from "./stock-audit";
 import { AUDIT_TYPES } from "../curva-abc/calculadora/stock-audit-logic";
 import { CatalogSearchButton } from "../catalog-search";
@@ -241,7 +242,7 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
   const codes = searching ? catalogLookupCodes(product.barcodes) : [];
   // Só a busca enviada entra na auditoria; a volta da tela para confirmar o vínculo, não.
   const audited = linkingId ? "" : `&productId=${productPath}&kind=search`;
-  const [catalog, lookups, catalogHistory] = await Promise.all([
+  const [catalog, lookups, catalogHistory, importedHistory] = await Promise.all([
     searching && query && !byBarcode
       ? apiFetch<CatalogRow[]>(`/admin/catalog?q=${encodeURIComponent(query)}${audited}`)
       : null,
@@ -251,6 +252,9 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
       ),
     ),
     tab === "auditoria" ? apiFetch<CatalogEvent[]>(`/admin/products/${productPath}/catalog-history`) : null,
+    tab === "auditoria" && (can(user, "stock.view") || can(user, "purchases.view"))
+      ? apiFetch<ImportedFractionEvent[]>(`/admin/imported-notes/fractions/history?product=${productPath}`)
+      : null,
   ]);
   // Depois da busca pelo código principal (que guarda o item achado): vincula agora ou diz por que
   // não. Não roda enquanto alguém escolhe um item à mão; se falhar, a tela segue sem o motivo.
@@ -835,6 +839,15 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
             <ErrorNotice error={movements.error} />
           ))}
 
+        {tab === "auditoria" && importedHistory && (
+          <section className={styles.card}>
+            <h2>Notas importadas reprocessadas</h2>
+            <p className={styles.hint}>
+              Cada nota do outro sistema refeita com o fracionamento corrigido: o que mudou, quem mudou e por quê.
+            </p>
+            {importedHistory.ok ? <ImportedFractionAudit events={importedHistory.data} /> : <ErrorNotice error={importedHistory.error} />}
+          </section>
+        )}
         {tab === "auditoria" && catalogHistory && (
           <section className={styles.card}>
             <h2>Catálogo</h2>

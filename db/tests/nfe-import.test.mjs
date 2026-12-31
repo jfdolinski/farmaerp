@@ -475,3 +475,145 @@ describe('consulta das notas importadas', () => {
     expect((await asUser(branch2User, 'SELECT app.imported_note_xml($1) AS x', [row.id]))[0].x).toBeNull();
   });
 });
+
+describe('reprocessar o fracionamento das notas importadas', () => {
+  const preview = async (productId) =>
+    (await asUser(a.admin, 'SELECT app.imported_fraction_preview() AS p'))[0].p.rows.filter((row) => row.product_id === productId);
+  const setFraction = (productId, code, fraction) =>
+    ownerPool.query('UPDATE product_supplier SET fraction_quantity = $3 WHERE product_id = $1 AND supplier_code = $2', [productId, code, fraction]);
+  const target = (row, extra = {}) => ({ linkId: row.link_id, branchId: row.branch_id, fraction: row.fraction, ...extra });
+  const reprocess = (targets, user = a.admin, reason = 'Caixa com 10') =>
+    asUser(user, 'SELECT app.reprocess_imported_fractions($1::jsonb, $2) AS r', [JSON.stringify(targets), reason]).then((rows) => rows[0].r);
+  /** O custo que a compra nova do pedido procura: o da última entrada. */
+  const lastEntryCost = async (productId, branchId) => Number((await ownerPool.query(
+    `SELECT c.entry_cost FROM product_cost c WHERE c.product_id = $1 AND c.branch_id = $2 AND c.deleted_at IS NULL AND c.reversal_of IS NULL
+        AND NOT EXISTS (SELECT 1 FROM product_cost r WHERE r.reversal_of = c.id) ORDER BY c.created_at DESC, c.id DESC LIMIT 1`,
+    [productId, branchId])).rows[0].entry_cost);
+  async function newProduct() {
+    const barcode = gtin();
+    await seedProducts([{ code: `S${randomInt(1e9)}`, gtin: barcode }]);
+    const { rows } = await ownerPool.query('SELECT product_id FROM product_barcode WHERE code = $1 AND economic_group_id = $2', [barcode, a.group.id]);
+    return { barcode, productId: rows[0].product_id, code: `R${randomInt(1e9)}` };
+  }
+  const buy = async (product, emittedAt, quantity, value, more = {}) => {
+    const note = nfe({
+      emitted_at: emittedAt, ...more,
+      items: more.items ?? [item({ code: product.code, gtin: product.barcode, quantity, products_value: value, freight: 0 })],
+    });
+    expect(await importNfe(note)).toMatchObject({ result: 'imported', kind: 'purchase' });
+    return note;
+  };
+
+  it('acerta quantidade, custo, estoque e o custo das vendas desde a importação; repetir não muda nada', async () => {
+    const product = await newProduct();
+    const { productId, code, barcode } = product;
+    await buy(product, '2026-05-10T10:00:00-03:00', 2, 60);
+    const newer = await buy(product, '2026-06-10T10:00:00-03:00', 1, 40, {
+      items: [
+        item({ code, gtin: barcode, quantity: 1, products_value: 40, freight: 0 }),
+        item({ line: 2, code, gtin: barcode, quantity: 1, products_value: 5, freight: 0, cfop: '5910' }),
+      ],
+    });
+    expect(await balance(productId, a.branch1.id)).toBe(3);
+    const reference = async () => Number((await ownerPool.query('SELECT reference_cost FROM app.effective_pricing($1, $2)', [productId, a.branch1.id])).rows[0].reference_cost);
+    expect(await reference()).toBe(30);
+    // Sem fracionamento no vínculo, não há o que corrigir.
+    expect(await preview(productId)).toEqual([]);
+
+    await setFraction(productId, code, 10);
+    const [row] = await preview(productId);
+    expect(row).toMatchObject({
+      branch_id: a.branch1.id, supplier_code: code, fraction: 10, fraction_min: 1, fraction_max: 1, notes: 2, checked_items: 0,
+      stock_change: 36, stock_now: 3, cost_before: 40, cost_after: 4,
+    });
+
+    // Recusas não mudam nada: tela antiga, sem motivo, sem permissão, outro cliente.
+    await expect(reprocess([target(row, { fraction: 12 })])).rejects.toSatisfy(hasCode('FA458'));
+    await expect(reprocess([target(row)], a.admin, ' ')).rejects.toSatisfy(hasCode('FA302'));
+    await expect(reprocess([])).rejects.toSatisfy(hasCode('FA005'));
+    await expect(reprocess([target(row)], a.oneBranchUser)).rejects.toSatisfy(hasCode('FA002'));
+    await expect(reprocess([target(row)], b.admin)).rejects.toSatisfy(hasCode('FA002'));
+    expect(await balance(productId, a.branch1.id)).toBe(3);
+
+    expect(await reprocess([target(row)])).toEqual({ items: 3, notes: 2, stock_kept: 0 });
+    expect(await balance(productId, a.branch1.id)).toBe(39);
+    const { rows: items } = await ownerPool.query(
+      `SELECT i.quantity, i.unit_cost FROM imported_stock_note_item i JOIN imported_stock_note n ON n.id = i.note_id
+        WHERE i.product_id = $1 ORDER BY n.emitted_at, i.line`, [productId]);
+    expect(items.map((i) => [Number(i.quantity), i.unit_cost === null ? null : Number(i.unit_cost)])).toEqual([[20, 3], [10, 4], [10, null]]);
+    expect(Number(await costOf(productId, a.branch1.id))).toBe(4);
+    expect(await lastEntryCost(productId, a.branch1.id)).toBe(4);
+    expect(await reference()).toBe(3);
+    // O registro original fica; o certo dele está no recálculo, que o painel usa.
+    const { rows: restated } = await ownerPool.query(
+      `SELECT c.average_cost AS wrong, r.average_cost AS "right" FROM product_cost c
+         JOIN product_cost_restatement r ON r.product_cost_id = c.id AND r.deleted_at IS NULL
+        WHERE c.product_id = $1 AND c.created_at < (SELECT max(created_at) FROM product_cost WHERE product_id = $1) ORDER BY c.created_at, c.id`, [productId]);
+    expect(restated.map((r) => [Number(r.wrong), Number(r.right)])).toEqual([[30, 3], [40, 4]]);
+
+    const detail = (await asUser(a.admin, 'SELECT app.imported_note_detail($1) AS d', [(await noteByKey(newer.access_key)).id]))[0].d;
+    expect(detail.items[0].correction).toMatchObject({ quantity_before: 1, cost_before: 40, reason: 'CAIXA COM 10', stock_changed: true });
+    // Auditoria do produto: uma linha por item de nota, com quem, o antes, o depois e o motivo.
+    const history = (user) => asUser(user, 'SELECT app.product_imported_fraction_history($1) AS h', [productId]).then((rows) => rows[0].h);
+    const audit = await history(a.admin);
+    expect(audit).toHaveLength(3);
+    expect(audit.find((e) => e.cost_before === 40)).toMatchObject({
+      branch_name: a.branch1.name, supplier_code: code, fraction_before: 1, fraction: 10, quantity_before: 1, quantity_after: 10,
+      cost_after: 4, stock_changed: true, reason: 'CAIXA COM 10', author: expect.any(String),
+    });
+    expect(await history(b.admin)).toEqual([]);
+    expect(await preview(productId)).toEqual([]);
+    await expect(reprocess([target(row)])).rejects.toSatisfy(hasCode('FA458'));
+
+    // Corrigir de novo parte do que valia; cancelar a nota mais nova devolve o estoque e o custo da anterior.
+    await setFraction(productId, code, 20);
+    await reprocess([target((await preview(productId))[0])]);
+    expect(await balance(productId, a.branch1.id)).toBe(79);
+    expect(Number(await costOf(productId, a.branch1.id))).toBe(2);
+    await asWorker('SELECT app.import_nfce_cancel($1, $2, $3, $4)', [job, 'canc-frac.xml', newer.access_key, '2026-06-11T10:00:00-03:00']);
+    expect(await balance(productId, a.branch1.id)).toBe(39);
+    expect(Number(await costOf(productId, a.branch1.id))).toBe(1.5);
+  });
+
+  it('nota antiga corrigida não troca o custo da mais nova, de outro código', async () => {
+    const product = await newProduct();
+    await buy(product, '2026-05-10T10:00:00-03:00', 1, 30);
+    await buy({ ...product, code: `${product.code}-N` }, '2026-06-10T10:00:00-03:00', 1, 7);
+    await setFraction(product.productId, product.code, 10);
+    const rows = await preview(product.productId);
+    expect(rows).toHaveLength(1);
+    expect(await reprocess(rows.map((row) => target(row)))).toEqual({ items: 1, notes: 1, stock_kept: 0 });
+    expect(Number(await costOf(product.productId, a.branch1.id))).toBe(7);
+    expect(await lastEntryCost(product.productId, a.branch1.id)).toBe(7);
+    expect(await balance(product.productId, a.branch1.id)).toBe(10);
+  });
+
+  it('fracionamento que veio do código de barras fica como está enquanto o vínculo não tem o seu', async () => {
+    const product = await newProduct();
+    await ownerPool.query('UPDATE product_barcode SET fraction_quantity = 10 WHERE product_id = $1 AND code = $2', [product.productId, product.barcode]);
+    await buy(product, '2026-05-10T10:00:00-03:00', 2, 60);
+    expect(await balance(product.productId, a.branch1.id)).toBe(19);
+    expect(await preview(product.productId)).toEqual([]);
+  });
+
+  it('saldo já contado depois da nota não muda: só o custo', async () => {
+    const product = await newProduct();
+    await buy(product, '2026-05-10T10:00:00-03:00', 1, 30);
+    await ownerPool.query(
+      `INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, reason)
+       VALUES ($1, $2, $3, 'inventory', 25, 'Contagem')`, [a.group.id, a.branch1.id, product.productId]);
+    // Na filial 2, o inventário de abertura aplicado vale mesmo para o produto que bateu.
+    await buy(product, '2026-05-10T10:00:00-03:00', 1, 30, { dest: party(a.branch2.cnpj, 'Filial 2') });
+    await ownerPool.query(
+      `INSERT INTO stock_count (economic_group_id, branch_id, status, cutoff_at, created_by, applied_at, applied_by)
+       VALUES ($1, $2, 'applied', now(), $3, now(), $3)`, [a.group.id, a.branch2.id, a.admin.id]);
+    await setFraction(product.productId, product.code, 10);
+    const rows = await preview(product.productId);
+    expect(rows.map((row) => [row.checked_items, row.stock_change])).toEqual([[1, 0], [1, 0]]);
+    expect(await reprocess(rows.map((row) => target(row)))).toEqual({ items: 2, notes: 2, stock_kept: 2 });
+    expect(await balance(product.productId, a.branch1.id)).toBe(25);
+    expect(await balance(product.productId, a.branch2.id)).toBe(1);
+    expect(Number(await costOf(product.productId, a.branch1.id))).toBe(3);
+    expect(Number(await costOf(product.productId, a.branch2.id))).toBe(3);
+  });
+});

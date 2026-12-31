@@ -69,6 +69,12 @@ async function ImportedNotesData({ searchParams, user }: { searchParams: SearchP
           estoque: compras, devoluções, transferências entre filiais e outras entradas e saídas, na data da emissão. As
           vendas em NF-e estão em <Link href="/vendas-importadas">Vendas importadas</Link>.
         </p>
+        {can(user, "purchases.post") && (
+          <p>
+            Corrigiu o fracionamento de um produto no fornecedor?{" "}
+            <Link href="/notas-importadas/fracionamento">Reprocessar o fracionamento das notas importadas</Link>
+          </p>
+        )}
         <form action="/notas-importadas" className={styles.inline}>
           <label>
             De

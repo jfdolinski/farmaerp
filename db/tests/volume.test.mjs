@@ -487,4 +487,54 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
       client.release();
     }
   }, 120_000);
+
+  it('notas importadas: prévia de mil produtos em 12 notas e reprocessamento de uma lista inteira', async () => {
+    const chosen = products.filter((_, n) => kindOf(n) !== REMOVED_PRODUCT).slice(0, 1000);
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await setUser(client, a.admin.id);
+      const one = async (sql, params) => (await client.query(sql, params)).rows[0].id;
+      const supplier = await one("INSERT INTO supplier (economic_group_id, cnpj, legal_name) VALUES ($1, $2, 'Importada volume') RETURNING id",
+        [a.group.id, branchCnpj(randomRoot(), 1)]);
+      const job = await one("INSERT INTO document_import (economic_group_id, file_name, size_bytes, received_bytes, status, created_by) VALUES ($1, 'v.zip', 1, 1, 'done', $2) RETURNING id",
+        [a.group.id, a.admin.id]);
+      await client.query(
+        `INSERT INTO product_supplier (economic_group_id, product_id, supplier_id, supplier_code, fraction_quantity)
+         SELECT $1, p.id, $2, 'V' || p.n, 10 FROM unnest($3::uuid[]) WITH ORDINALITY AS p(id, n)`, [a.group.id, supplier, chosen]);
+      await client.query(
+        `INSERT INTO imported_stock_note (economic_group_id, branch_id, import_id, access_key, model, series, number, emitted_at, kind, own_issued,
+                                          supplier_id, total, xml)
+         SELECT $1, $2, $3, '3526' || lpad(($5::bigint * 100 + g)::text, 40, '0'), '55', 1, g, now() - interval '200 days' + g * interval '1 day',
+                'purchase', false, $4, 1, repeat('x', 100) FROM generate_series(1, 12) g`,
+        [a.group.id, a.branch2.id, job, supplier, randomInt(1e9)]);
+      await client.query(
+        `INSERT INTO imported_stock_note_item (economic_group_id, note_id, line, product_id, supplier_code, note_quantity, quantity, total, unit_cost)
+         SELECT n.economic_group_id, n.id, (p.n - 1) % 990 + 1, p.id, 'V' || p.n, 2, 2, 60, 30
+           FROM imported_stock_note n CROSS JOIN unnest($2::uuid[]) WITH ORDINALITY AS p(id, n)
+          WHERE n.supplier_id = $1 AND p.n <= 990 ORDER BY n.emitted_at, p.n`, [supplier, chosen]);
+      await client.query(
+        `INSERT INTO stock_movement (economic_group_id, branch_id, product_id, movement_type, quantity, occurred_at, reason, imported_stock_item_id, created_at)
+         SELECT n.economic_group_id, n.branch_id, i.product_id, 'import', i.quantity, n.emitted_at, 'Nota importada', i.id, now() - interval '100 days'
+           FROM imported_stock_note n JOIN imported_stock_note_item i ON i.note_id = n.id WHERE n.supplier_id = $1`, [supplier]);
+      await client.query(
+        `INSERT INTO product_cost (economic_group_id, branch_id, product_id, average_cost, stock_before, entry_quantity, entry_cost, imported_stock_item_id, created_at)
+         SELECT n.economic_group_id, n.branch_id, i.product_id, 30, 0, 2, 30, i.id, now() - interval '100 days' + n.number * interval '1 minute'
+           FROM imported_stock_note n JOIN imported_stock_note_item i ON i.note_id = n.id WHERE n.supplier_id = $1 ORDER BY n.number`, [supplier]);
+      let started = Date.now();
+      const { rows: [{ p }] } = await client.query('SELECT app.imported_fraction_preview() AS p');
+      expect(Date.now() - started).toBeLessThan(LIMIT_MS);
+      expect(p.total).toBeGreaterThanOrEqual(990);
+      // 1.500 itens por vez: 125 produtos de 12 notas.
+      expect(p.rows).toHaveLength(125);
+      started = Date.now();
+      const { rows: [{ r }] } = await client.query('SELECT app.reprocess_imported_fractions($1::jsonb, $2) AS r', [
+        JSON.stringify(p.rows.map((row) => ({ linkId: row.link_id, branchId: row.branch_id, fraction: row.fraction }))), 'Volume']);
+      expect(Date.now() - started).toBeLessThan(LIMIT_MS);
+      expect(r).toMatchObject({ items: 1500, notes: 12 });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  }, 120_000);
 });
