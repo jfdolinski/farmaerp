@@ -639,7 +639,7 @@ describe('nome do produto no fornecedor pelas notas importadas', () => {
     const [one, two] = [gtin(), gtin()];
     const code = `X${randomInt(1e9)}`;
     await seedProducts([{ code: `S${randomInt(1e9)}`, gtin: one }, { code: `S${randomInt(1e9)}`, gtin: two }]);
-    const xml = `<nfeProc><NFe><infNFe><det nItem="1"><prod><cProd>${code}</cProd><xProd>Sorvete J&amp;amp;J  "Dark"</xProd></prod></det>`
+    const xml = `<nfeProc><NFe><infNFe><det nItem="1"><prod><cProd>${code}</cProd><xProd>Sorvete J&amp;J  "Dark"</xProd></prod></det>`
       + `<det nItem="2"><prod><cProd>${code}-2</cProd><xProd>Pistache 18x80ml</xProd></prod></det></infNFe></NFe></nfeProc>`;
     // Importadas como antes: sem o nome no item.
     await importNfe(nfe({ xml, items: [item({ code, gtin: one, name: null }), item({ line: 2, code: `${code}-2`, gtin: two, name: null })] }));
