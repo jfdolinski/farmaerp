@@ -418,8 +418,8 @@ BEGIN
 END;
 $$;
 
--- Os lançamentos da venda que chega (dva_uses: [{reservation_id, amount, item_id}], item_id vazio na nota
--- toda) estão no formato e somam a parte DVA dos itens?
+-- Os lançamentos da venda que chega (dva_uses: [{reservation_id, amount, product_id}], product_id vazio na
+-- nota toda) estão no formato e somam a parte DVA dos itens?
 CREATE FUNCTION app.dva_payload_valid(p_payload jsonb) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE
 SET search_path = ''
@@ -437,8 +437,8 @@ BEGIN
        SELECT 1 FROM pg_catalog.jsonb_array_elements(v_uses) u
         WHERE pg_catalog.jsonb_typeof(u.value) <> 'object' OR COALESCE(u.value ->> 'reservation_id', '') !~ uuid_any
            OR COALESCE(u.value ->> 'amount', '') !~ money
-           OR (u.value ->> 'item_id' IS NOT NULL AND NOT EXISTS (
-             SELECT 1 FROM pg_catalog.jsonb_array_elements(p_payload -> 'items') i WHERE i.value ->> 'id' = u.value ->> 'item_id'))) THEN
+           OR (u.value ->> 'product_id' IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM pg_catalog.jsonb_array_elements(p_payload -> 'items') i WHERE i.value ->> 'product_id' = u.value ->> 'product_id'))) THEN
     RETURN false;
   END IF;
   RETURN v_items = (SELECT COALESCE(pg_catalog.sum((u.value ->> 'amount')::numeric), 0) FROM pg_catalog.jsonb_array_elements(v_uses) u)
@@ -456,7 +456,7 @@ AS $$
 DECLARE
   v_entry jsonb;
   v_use public.dva_use;
-  v_item uuid;
+  v_product uuid;
   v_amount numeric;
   v_base numeric;
   v_expected numeric;
@@ -468,24 +468,26 @@ BEGIN
     RETURN;
   END IF;
   SELECT COALESCE(pg_catalog.sum((u.value ->> 'amount')::numeric), 0) INTO v_item_uses
-    FROM pg_catalog.jsonb_array_elements(p_payload -> 'dva_uses') u WHERE u.value ->> 'item_id' IS NOT NULL;
+    FROM pg_catalog.jsonb_array_elements(p_payload -> 'dva_uses') u WHERE u.value ->> 'product_id' IS NOT NULL;
   FOR v_entry IN SELECT u.value FROM pg_catalog.jsonb_array_elements(p_payload -> 'dva_uses') u LOOP
     v_amount := (v_entry ->> 'amount')::numeric;
-    v_item := (v_entry ->> 'item_id')::uuid;
+    v_product := (v_entry ->> 'product_id')::uuid;
     v_problem := NULL;
     v_expected := NULL;
     SELECT d.* INTO v_use FROM public.dva_use d
      WHERE d.id = (v_entry ->> 'reservation_id')::uuid AND d.economic_group_id = p_group_id AND d.terminal_id = p_terminal.id AND d.deleted_at IS NULL
      FOR UPDATE;
-    IF v_use.id IS NULL OR v_use.status = 'confirmed' OR (v_use.scope = 'item') <> (v_item IS NOT NULL) THEN
+    IF v_use.id IS NULL OR v_use.status = 'confirmed' OR v_use.product_id IS DISTINCT FROM v_product THEN
       v_problem := 'reservation';
     ELSE
       UPDATE public.dva_use SET status = 'confirmed', sale_id = p_sale_id, used_at = p_sold_at, amount = v_amount, month = v_month WHERE id = v_use.id;
-      -- Até onde o desconto podia ir: o valor com os outros descontos menos o do concorrente. Na nota
+      -- Até onde o desconto podia ir: o valor com os outros descontos menos o do concorrente. O produto pode
+      -- estar em mais de um item (lotes do controlado): conta a soma deles. Na nota
       -- toda, sem o PBM nem a taxa de entrega e depois dos lançamentos por item.
       IF v_use.scope = 'item' THEN
-        SELECT si.total + si.dva_discount - pg_catalog.round(v_use.competitor_price * si.quantity, 2) INTO v_base
-          FROM public.sale_item si WHERE si.id = v_item AND si.sale_id = p_sale_id AND si.product_id = v_use.product_id;
+        SELECT pg_catalog.sum(si.total + si.dva_discount) - pg_catalog.round(v_use.competitor_price * pg_catalog.sum(si.quantity), 2) INTO v_base
+          FROM public.sale_item si
+         WHERE si.sale_id = p_sale_id AND si.deleted_at IS NULL AND si.pbm_discount = 0 AND si.product_id = v_product;
       ELSE
         SELECT pg_catalog.sum(si.total + si.dva_discount) - v_item_uses - v_use.competitor_price INTO v_base
           FROM public.sale_item si
@@ -499,7 +501,8 @@ BEGIN
     END IF;
     IF v_problem IS NOT NULL THEN
       INSERT INTO public.sale_alert (economic_group_id, branch_id, sale_id, sale_item_id, kind, detail)
-      VALUES (p_group_id, p_terminal.branch_id, p_sale_id, v_item, 'dva', pg_catalog.jsonb_build_object(
+      VALUES (p_group_id, p_terminal.branch_id, p_sale_id,
+              (SELECT si.id FROM public.sale_item si WHERE si.sale_id = p_sale_id AND si.product_id = v_product ORDER BY si.line LIMIT 1), 'dva', pg_catalog.jsonb_build_object(
         'problem', v_problem, 'amount', v_amount, 'expected', v_expected));
     END IF;
   END LOOP;

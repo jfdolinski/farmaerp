@@ -118,7 +118,7 @@ function sale(lines, uses = [], change = {}) {
     id: uuidV7(), number: saleNumber, cash_session_id: session, operator_id: operator.id, customer_id: null,
     sold_at: new Date().toISOString(), fiscal_model: '65', items, payments: [{ id: uuidV7(), method: 'cash', amount: total }],
     subtotal: sum((item) => item.quantity * item.unit_price), discount_total: sum((item) => item.discount), total,
-    dva_uses: uses.map(([id, amount, line]) => ({ reservation_id: id, amount, item_id: line ? items[line - 1].id : null })), ...change,
+    dva_uses: uses.map(([id, amount, line]) => ({ reservation_id: id, amount, product_id: line ? items[line - 1].product_id : null })), ...change,
   };
 }
 const pushSale = async (sold) => (await push([['sale', sold]]))[0];
@@ -313,6 +313,14 @@ describe('venda com DVA', () => {
     expect(await alerts(sold.id)).toEqual([]);
   });
 
+  it('produto em dois itens (lotes): o lançamento conta a soma deles', async () => {
+    await leave(100);
+    const held = await reserve({ quantity: 3, our_total: 300, amount: 60 });
+    const sold = sale([{ quantity: 2, dva: 40 }, { dva: 20 }], [[held.reservation_id, 60, 1]]);
+    expect((await pushSale(sold)).status).toBe('applied');
+    expect(await alerts(sold.id)).toEqual([]);
+  });
+
   it('o que não bate vira alerta: reserva repetida e valor acima', async () => {
     await leave(100);
     const held = await reserve();
@@ -336,7 +344,7 @@ describe('venda com DVA', () => {
       sale([{ dva: 10 }], [[id, 9, 1]]),
       sale([{}], [[id, 0, 1]]),
       sale([{ dva: 10 }], [['x', 10, 1]]),
-      sale([{ dva: 10 }], [], { dva_uses: [{ reservation_id: id, amount: 10, item_id: uuidV7() }] }),
+      sale([{ dva: 10 }], [], { dva_uses: [{ reservation_id: id, amount: 10, product_id: uuidV7() }] }),
     ]) {
       expect((await pushSale(wrong)).code).toBe('FA962');
     }
