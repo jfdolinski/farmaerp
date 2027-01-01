@@ -272,6 +272,37 @@ class FakeApi implements TerminalApi {
   void Function()? onAward;
   final awardAsks = <({String saleId, String customerId, List<Map<String, Object?>> items})>[];
 
+  /// DVA: saldo da loja em reais e o que os lançamentos mandaram; [dvaFailure] simula a falta de internet.
+  double dvaRemaining = 100;
+  double? dvaMax;
+  Object? dvaFailure;
+  List<Map<String, dynamic>> dvaCompetitors = [{'id': 'c1', 'name': 'REDE DO CENTRO'}];
+  final dvaReserves = <Map<String, Object?>>[];
+  final dvaReleased = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> dvaOptions({required String accessToken, required String userId, required String saleRef}) async {
+    if (dvaFailure != null) throw dvaFailure!;
+    final max = dvaMax;
+    return {
+      'competitors': dvaCompetitors, 'remaining': dvaRemaining, 'max_per_sale': max,
+      'available': max == null || max > dvaRemaining ? dvaRemaining : max,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> dvaReserve({required String accessToken, required Map<String, Object?> data}) async {
+    if (dvaFailure != null) throw dvaFailure!;
+    dvaReserves.add(data);
+    return {'reservation_id': 'dva-${dvaReserves.length}', 'amount': data['amount'], 'remaining': dvaRemaining - (data['amount']! as double)};
+  }
+
+  @override
+  Future<void> dvaRelease({required String accessToken, required List<String> reservationIds}) async {
+    if (dvaFailure != null) throw dvaFailure!;
+    dvaReleased.addAll(reservationIds);
+  }
+
   @override
   Future<Map<String, dynamic>> couponReserve({required String accessToken, required String code, String? customerId}) async {
     if (couponFailure != null) throw couponFailure!;

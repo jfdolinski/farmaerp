@@ -133,6 +133,7 @@ export const PDV_SCREENS: Screens = {
   "cpf-na-nota": { name: "CPF na nota" },
   "debito-avulso": { name: "Débito avulso no crediário" },
   desconto: { name: "Desconto" },
+  "desconto-dva": { name: "Desconto DVA" },
   devolucao: { name: "Devolução" },
   "dividir-conta": { name: "Dividir a conta" },
   "editar-cliente": { name: "Editar cliente" },

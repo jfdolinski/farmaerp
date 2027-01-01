@@ -67,17 +67,24 @@ class SaleCoupon {
     // Mesmo arredondamento da central: meio centavo sobe.
     var amount = percent ? (2 * base * value + 10000) ~/ 20000 : value;
     if (amount >= base) amount = base - 1;
-    final result = <int>[];
-    var before = 0;
-    var given = 0;
-    for (final cents in netCents) {
-      before += cents;
-      final upTo = (2 * amount * before + base) ~/ (2 * base);
-      result.add(upTo - given);
-      given = upTo;
-    }
-    return result;
+    return splitShares(amount, netCents);
   }
+}
+
+/// Divide [amount] na proporção do que cada item paga. A soma fecha no centavo e, com [amount] até a
+/// soma dos itens, a parte nunca passa do item.
+List<int> splitShares(int amount, List<int> netCents) {
+  final base = netCents.fold(0, (sum, cents) => sum + cents);
+  final result = <int>[];
+  var before = 0;
+  var given = 0;
+  for (final cents in netCents) {
+    before += cents;
+    final upTo = base == 0 ? 0 : (2 * amount * before + base) ~/ (2 * base);
+    result.add(upTo - given);
+    given = upTo;
+  }
+  return result;
 }
 
 /// Cupom que o cliente ganhou com a venda, para imprimir.

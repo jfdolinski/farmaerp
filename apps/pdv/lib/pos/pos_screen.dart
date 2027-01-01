@@ -34,6 +34,7 @@ import 'credit_dialogs.dart';
 import 'focus_kit.dart';
 import 'invoice_document_dialog.dart';
 import 'money.dart';
+import 'dva_dialog.dart';
 import 'pbm_dialog.dart';
 import 'pix.dart';
 import 'pos_controller.dart';
@@ -233,6 +234,13 @@ class PosScreen extends StatelessWidget {
                   onPressed: controller.paying || controller.cart.isEmpty || controller.cart.locked
                       ? null
                       : () => showPbmDialog(context, controller),
+                ),
+              if (controller.canDva)
+                MenuEntry(
+                  key: const Key('menu-dva'),
+                  icon: Icons.storefront_outlined,
+                  label: 'Desconto DVA',
+                  onPressed: controller.dvaReady ? () => showDvaDialog(context, controller) : null,
                 ),
               if (controller.cart.checkout)
                 MenuEntry(

@@ -8,6 +8,7 @@ import 'discount_engine.dart';
 import 'money.dart';
 import 'pos_auth.dart';
 import 'sale_coupon.dart';
+import 'sale_dva.dart';
 
 /// Meios de pagamento desta etapa. Cartão e PIX são registrados à mão (maquininha à parte).
 enum PaymentMethod {
@@ -98,8 +99,17 @@ class CartLine {
   /// Parte do cupom de desconto da venda neste item (Cart.applyCouponDiscount).
   int couponDiscountCents = 0;
 
-  /// Desconto do item: o do PBM, ou os automáticos, o manual e a parte do cupom; nunca acima do item.
+  /// Parte do desconto DVA neste item (Cart.applyCouponDiscount).
+  int dvaDiscountCents = 0;
+
+  /// Desconto do item: o do PBM, ou os automáticos, o manual, a parte do cupom e o DVA; nunca acima do item.
   int get discountCents {
+    final sum = discountBeforeDvaCents + (pbm == null ? dvaDiscountCents : 0);
+    return sum > grossCents ? grossCents : sum;
+  }
+
+  /// O desconto sem o DVA, que é o último.
+  int get discountBeforeDvaCents {
     final sum = discountBeforeCouponCents + (pbm == null ? couponDiscountCents : 0);
     return sum > grossCents ? grossCents : sum;
   }
@@ -171,6 +181,7 @@ class CartLine {
     if (pbm != null) 'PBM: ${formatCents(pbm!.pbmPriceCents)} por unidade (economia de ${formatCents(pbm!.discountCents)})',
     for (final applied in autoApplied) '${applied.name}: -${formatCents(applied.amountCents)}',
     if (couponDiscountCents > 0) 'Cupom: -${formatCents(couponDiscountCents)}',
+    if (dvaDiscountCents > 0) 'DVA: -${formatCents(dvaDiscountCents)}',
     if (product.status == 'on_order') 'Produto por encomenda',
     if (product.status == 'blocked') 'Produto bloqueado para compra: vende só o que há em estoque',
     if (zeroStockRelease != null)
@@ -511,12 +522,92 @@ class Cart {
   /// Quanto o cupom desconta na venda; zero abaixo da compra mínima.
   int get couponDiscountCents => lines.fold(0, (sum, line) => sum + line.couponDiscountCents);
 
-  /// Refaz a parte do cupom em cada item, com os outros descontos de agora.
+  /// Refaz a parte do cupom e a do DVA em cada item, com os outros descontos de agora.
   void applyCouponDiscount() {
     final shares = couponSharesOf([for (final line in lines) line.discountBeforeCouponCents]);
     for (var index = 0; index < lines.length; index += 1) {
       lines[index].couponDiscountCents = shares[index];
     }
+    final dva = dvaSharesOf([for (final line in lines) line.discountBeforeDvaCents]);
+    for (var index = 0; index < lines.length; index += 1) {
+      lines[index].dvaDiscountCents = dva[index];
+    }
+  }
+
+  /// Descontos DVA da venda: um por produto e um da nota toda.
+  final dvas = <SaleDva>[];
+
+  /// Junta na central os lançamentos DVA desta venda (máximo por venda).
+  String dvaRef = const Uuid().v7();
+
+  int get dvaDiscountCents => lines.fold(0, (sum, line) => sum + line.dvaDiscountCents);
+
+  /// O item pode ter DVA? O do PBM e a taxa de entrega ficam de fora.
+  static bool allowsDva(CartLine line) => line.pbm == null && !line.deliveryFee;
+
+  /// Lançamento deste produto ou, sem [productId], da nota toda.
+  SaleDva? dvaOf(String? productId) => dvas.where((dva) => dva.productId == productId).firstOrNull;
+
+  /// O que a nota toda compara com o concorrente: produtos e quantidades que podem ter DVA.
+  String get dvaContents {
+    final quantities = <String, int>{};
+    for (final line in lines.where(allowsDva)) {
+      quantities.update(line.product.id, (sum) => sum + line.quantityMilli, ifAbsent: () => line.quantityMilli);
+    }
+    return [for (final id in quantities.keys.toList()..sort()) '$id:${quantities[id]}'].join(',');
+  }
+
+  /// Parte do DVA em cada item se os outros descontos fossem estes.
+  List<int> dvaSharesOf(List<int> discountCents) {
+    final result = List.filled(lines.length, 0);
+    for (final part in _dvaParts(discountCents)) {
+      for (var index = 0; index < lines.length; index += 1) {
+        result[index] += part.shares[index];
+      }
+    }
+    return result;
+  }
+
+  /// Quanto cada lançamento desconta agora, na ordem da conta: os dos produtos e depois o da nota.
+  List<({SaleDva dva, int cents})> get dvaAmounts => [
+    for (final part in _dvaParts([for (final line in lines) line.discountBeforeDvaCents]))
+      (dva: part.dva, cents: part.shares.fold(0, (sum, cents) => sum + cents)),
+  ];
+
+  /// Nosso preço de agora para comparar com o concorrente: com todos os outros descontos e sem o
+  /// lançamento que está sendo trocado. Sem [productId], a nota toda.
+  int dvaBaseCents(String? productId) {
+    var total = 0;
+    for (final line in lines.where(allowsDva)) {
+      if (productId == null || line.product.id == productId) total += line.grossCents - line.discountBeforeDvaCents;
+    }
+    if (productId != null) return total;
+    return total - dvaAmounts.where((part) => !part.dva.wholeSale).fold(0, (sum, part) => sum + part.cents);
+  }
+
+  /// Quantidade do produto que pode ter DVA.
+  int dvaQuantityOf(String productId) => lines
+      .where((line) => allowsDva(line) && line.product.id == productId)
+      .fold(0, (sum, line) => sum + line.quantityMilli);
+
+  List<({SaleDva dva, List<int> shares})> _dvaParts(List<int> discountCents) {
+    if (dvas.isEmpty) return const [];
+    final net = [
+      for (var index = 0; index < lines.length; index += 1)
+        allowsDva(lines[index]) ? lines[index].grossCents - discountCents[index] : 0,
+    ];
+    final parts = <({SaleDva dva, List<int> shares})>[];
+    for (final dva in [...dvas.where((dva) => !dva.wholeSale), ...dvas.where((dva) => dva.wholeSale)]) {
+      final id = dva.productId;
+      final shares = dva.shares([
+        for (var index = 0; index < lines.length; index += 1) id == null || lines[index].product.id == id ? net[index] : 0,
+      ], id == null ? 0 : dvaQuantityOf(id));
+      for (var index = 0; index < lines.length; index += 1) {
+        net[index] -= shares[index];
+      }
+      parts.add((dva: dva, shares: shares));
+    }
+    return parts;
   }
 
   /// Parte do cupom em cada item se os outros descontos fossem estes. O item do PBM e a taxa de entrega
@@ -686,6 +777,8 @@ class Cart {
     pbm = null;
     coupon = null;
     saleCoupon = null;
+    dvas.clear();
+    dvaRef = const Uuid().v7();
   }
 }
 
@@ -733,6 +826,7 @@ SaleDraft buildSale({
       // No item do PBM, os automáticos não valem (o desconto é do programa).
       'auto_discount': money(line.pbm == null ? line.autoDiscountCents : 0),
       if (line.couponDiscountCents > 0) 'coupon_discount': money(line.couponDiscountCents),
+      if (line.dvaDiscountCents > 0) 'dva_discount': money(line.dvaDiscountCents),
       'pbm': line.pbm == null || cart.pbm == null
           ? null
           : {'authorization_id': cart.pbm!.authorizationId, 'discount': money(line.discountCents)},
@@ -824,6 +918,12 @@ SaleDraft buildSale({
       'coupon': cart.coupon,
       // A venda confirma a reserva do cupom na central.
       if (cart.couponDiscountCents > 0) 'coupon_use': {'reservation_id': cart.saleCoupon!.reservationId},
+      // E a das verbas DVA: quanto cada lançamento descontou.
+      if (cart.dvaDiscountCents > 0)
+        'dva_uses': [
+          for (final part in cart.dvaAmounts)
+            if (part.cents > 0) {'reservation_id': part.dva.reservationId, 'amount': money(part.cents), 'product_id': part.dva.productId},
+        ],
       'total': money(cart.totalCents),
       // Venda abaixo da margem mínima: quem liberou (a central confere de novo).
       if (cart.marginRelease != null) 'margin_release': {'supervisor_id': cart.marginRelease!.supervisorId},

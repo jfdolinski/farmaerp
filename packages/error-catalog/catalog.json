@@ -8758,5 +8758,13 @@
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
+  },
+  "FA465": {
+    "message": "O desconto DVA só pode ser lançado com internet.",
+    "action": "Os caixas da loja dividem a mesma verba. Conclua a venda sem o DVA ou espere a internet voltar.",
+    "httpStatus": 503,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

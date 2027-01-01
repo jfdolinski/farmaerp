@@ -229,6 +229,15 @@ abstract class TerminalApi {
   /// Libera a reserva do cupom quando a venda não acontece.
   Future<void> couponRelease({required String accessToken, required String reservationId});
 
+  /// Desconto DVA: concorrentes da loja, saldo do mês e quanto ainda cabe na venda.
+  Future<Map<String, dynamic>> dvaOptions({required String accessToken, required String userId, required String saleRef});
+
+  /// Reserva a verba do DVA (a venda confirma).
+  Future<Map<String, dynamic>> dvaReserve({required String accessToken, required Map<String, Object?> data});
+
+  /// Devolve a verba dos DVA que saíram da venda.
+  Future<void> dvaRelease({required String accessToken, required List<String> reservationIds});
+
   /// Cupons que o cliente ganhou com a venda. Perguntar de novo devolve os mesmos.
   Future<List<Map<String, dynamic>>> couponAward({
     required String accessToken,
@@ -650,6 +659,25 @@ class HttpTerminalApi implements TerminalApi {
   @override
   Future<void> couponRelease({required String accessToken, required String reservationId}) async {
     await _request('/terminals/coupons/release', accessToken: accessToken, body: {'reservationId': reservationId});
+  }
+
+  @override
+  Future<Map<String, dynamic>> dvaOptions({required String accessToken, required String userId, required String saleRef}) async {
+    final json = await _request('/terminals/dva/options', accessToken: accessToken, body: {'userId': userId, 'saleRef': saleRef});
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> dvaReserve({required String accessToken, required Map<String, Object?> data}) async {
+    final json = await _request('/terminals/dva/reserve', accessToken: accessToken, body: data);
+    if (json is! Map<String, dynamic>) throw const ApiException('FA000');
+    return json;
+  }
+
+  @override
+  Future<void> dvaRelease({required String accessToken, required List<String> reservationIds}) async {
+    await _request('/terminals/dva/release', accessToken: accessToken, body: {'reservationIds': reservationIds});
   }
 
   @override
