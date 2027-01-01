@@ -40,6 +40,7 @@ import 'pos_auth.dart';
 import 'quantity_offer.dart';
 import 'receipt.dart';
 import 'sale_coupon.dart';
+import 'sale_dva.dart';
 import 'scan_code.dart';
 import 'shared_printer.dart';
 import 'split_bill.dart';
@@ -200,6 +201,9 @@ class PosController extends ChangeNotifier {
     this.couponReserve,
     this.couponRelease,
     this.couponAward,
+    this.dvaOptions,
+    this.dvaReserve,
+    this.dvaRelease,
     this.pbmPrograms,
     this.pbmAuthorize,
     this.pbmConfirm,
@@ -265,7 +269,8 @@ class PosController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
-    // O desconto do caixa muda sem refazer os automáticos: a parte do cupom acompanha.
+    // O desconto do caixa muda sem refazer os automáticos: as partes do cupom e do DVA acompanham.
+    _checkDvas();
     cart.applyCouponDiscount();
     _persistCart();
     super.notifyListeners();
@@ -336,6 +341,11 @@ class PosController extends ChangeNotifier {
   final Future<Map<String, dynamic>> Function(String code, String? customerId)? couponReserve;
   final Future<void> Function(String reservationId)? couponRelease;
   final Future<List<Map<String, dynamic>>> Function(String saleId, String customerId, List<Map<String, Object?>> items)? couponAward;
+
+  /// Desconto DVA na central: concorrentes e saldo, reserva da verba e liberação.
+  final Future<Map<String, dynamic>> Function(String userId, String saleRef)? dvaOptions;
+  final Future<Map<String, dynamic>> Function(Map<String, Object?> data)? dvaReserve;
+  final Future<void> Function(List<String> reservationIds)? dvaRelease;
   final Future<void> Function(String reservationId)? cashbackRelease;
 
   /// PBM pela central (só com internet): programas da loja, autorização, confirmação e desfazer.
@@ -1207,6 +1217,7 @@ class PosController extends ChangeNotifier {
       line.autoApplied = line.pbm == null && !line.deliveryFee ? result[index].applied : const [];
     }
     _checkSaleCoupon();
+    _checkDvas();
     cart.applyCouponDiscount();
   }
 
@@ -1274,9 +1285,10 @@ class PosController extends ChangeNotifier {
         math.min(cart.lines[index].grossCents, result[index].totalCents + cart.lines[index].manualDiscountCents),
     ];
     final coupon = cart.couponSharesOf(discounts);
+    final dva = cart.dvaSharesOf([for (var index = 0; index < discounts.length; index += 1) discounts[index] + coupon[index]]);
     var total = 0;
     for (var index = 0; index < cart.lines.length; index += 1) {
-      total += cart.lines[index].grossCents - discounts[index] - coupon[index];
+      total += cart.lines[index].grossCents - discounts[index] - coupon[index] - dva[index];
     }
     final remaining = total - cart.paidCents;
     return remaining > 0 ? remaining : 0;
@@ -1381,6 +1393,124 @@ class PosController extends ChangeNotifier {
       _dropSaleCoupon();
       info = 'O cupom ${coupon.name} era do outro cliente e saiu da venda: leia de novo.';
     }
+  }
+
+  static const dvaPermission = 'sales.dva_discount';
+
+  /// O botão do DVA aparece? Só no caixa, com o turno aberto, para quem tem a permissão.
+  bool get canDva => !quoteMode && screen != 'self_service' && session != null && dvaOptions != null && can(dvaPermission);
+
+  /// Dá para lançar agora? Antes do pagamento, com produto que não seja do PBM nem a taxa de entrega.
+  bool get dvaReady => canDva && !paying && !busy && !cart.locked && cart.lines.any(Cart.allowsDva);
+
+  /// Reservas que esta venda segura na central: a que sair da venda (lançamento trocado, produto
+  /// excluído, venda cancelada) é devolvida.
+  final _dvaHeld = <String>{};
+
+  /// Concorrentes e saldo do mês. Sem internet, FA465.
+  Future<DvaOptions?> loadDva() async {
+    final load = dvaOptions;
+    final user = operator;
+    if (!canDva || load == null || user == null) return null;
+    notice = null;
+    try {
+      return DvaOptions.fromJson(await load(user.id, cart.dvaRef));
+    } on ApiException catch (error) {
+      notice = ErrorDisplay.fromCode(_offline(error.code) ? 'FA465' : error.code, traceId: error.traceId);
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Reserva a verba e lança o DVA no produto ou, sem [productId], na nota toda. Troca o que já houver.
+  Future<bool> applyDva({
+    required String? productId,
+    required DvaCompetitor competitor,
+    required int competitorPriceCents,
+    required int amountCents,
+  }) async {
+    final reserve = dvaReserve;
+    final user = operator;
+    if (!dvaReady || reserve == null || user == null) return false;
+    final old = cart.dvaOf(productId);
+    final contents = productId == null ? cart.dvaContents : null;
+    busy = true;
+    notice = null;
+    info = null;
+    notifyListeners();
+    try {
+      final data = await reserve({
+        'userId': user.id,
+        'saleRef': cart.dvaRef,
+        'competitorId': competitor.id,
+        'scope': productId == null ? 'sale' : 'item',
+        'productId': productId,
+        'quantity': productId == null ? null : cart.dvaQuantityOf(productId) / 1000,
+        'ourTotal': cart.dvaBaseCents(productId) / 100,
+        'competitorPrice': competitorPriceCents / 100,
+        'amount': amountCents / 100,
+        'replaces': old?.reservationId,
+      });
+      final dva = SaleDva(
+        reservationId: data['reservation_id']! as String,
+        competitorName: competitor.name,
+        competitorPriceCents: competitorPriceCents,
+        reservedCents: amountCents,
+        productId: productId,
+        contents: contents,
+      );
+      // A central já soltou o lançamento trocado.
+      _dvaHeld
+        ..remove(old?.reservationId)
+        ..add(dva.reservationId);
+      cart.dvas
+        ..remove(old)
+        ..add(dva);
+      reprice();
+      final cents = cart.dvaAmounts.where((part) => identical(part.dva, dva)).firstOrNull?.cents ?? 0;
+      info = 'DVA de ${formatCents(cents)} lançado. Verba da loja no mês: ${formatCents(((data['remaining']! as num) * 100).round())}.';
+      logger?.info('Desconto DVA lançado', fields: {'scope': productId == null ? 'sale' : 'item', 'discount_cents': cents, 'user_code': user.code});
+      return true;
+    } on ApiException catch (error) {
+      notice = ErrorDisplay.fromCode(_offline(error.code) ? 'FA465' : error.code, traceId: error.traceId);
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Tira o DVA do produto ou, sem [productId], o da nota; a verba volta para a loja.
+  void removeDva(String? productId) {
+    final dva = cart.dvaOf(productId);
+    if (dva == null || paying) return;
+    cart.dvas.remove(dva);
+    reprice();
+    notice = null;
+    info = 'DVA retirado da venda.';
+    notifyListeners();
+  }
+
+  /// O DVA sai com o produto que saiu da venda (ou entrou no PBM); o da nota sai quando os produtos ou
+  /// as quantidades mudam, porque o preço do concorrente era para a compra de antes. O que saiu volta
+  /// para a loja; sem internet, a central libera sozinha em 2 horas.
+  void _checkDvas() {
+    if (cart.dvas.isNotEmpty) {
+      final whole = cart.dvaOf(null);
+      cart.dvas.removeWhere((dva) => dva.wholeSale ? dva.contents != cart.dvaContents : cart.dvaQuantityOf(dva.productId!) == 0);
+      if (whole != null && cart.dvaOf(null) == null && !cart.isEmpty) {
+        info = 'Os produtos mudaram e o DVA da nota saiu da venda: lance de novo.';
+      }
+    }
+    final current = {for (final dva in cart.dvas) dva.reservationId};
+    final gone = _dvaHeld.difference(current).toList();
+    _dvaHeld
+      ..removeAll(gone)
+      ..addAll(current);
+    if (gone.isEmpty) return;
+    unawaited(dvaRelease?.call(gone).catchError((Object error) {
+      logger?.warn('Reserva de DVA não liberada', fields: {'error': '$error'});
+    }));
   }
 
   /// Pergunta à central os cupons que o cliente ganhou com a última venda e põe os papéis nela. Só com
@@ -4426,7 +4556,7 @@ class PosController extends ChangeNotifier {
           final line = cart.lines[index];
           if (line.deliveryFee) return null;
           final automatic = line.pbm == null ? cash[index].totalCents : 0;
-          final price = line.grossCents - math.min<int>(line.grossCents, automatic + line.manualDiscountCents + line.couponDiscountCents);
+          final price = line.grossCents - math.min<int>(line.grossCents, automatic + line.manualDiscountCents + line.couponDiscountCents + line.dvaDiscountCents);
           return profitBand(priceCents: price, quantityMilli: line.quantityMilli, costMicros: line.product.costMicros, bands: bands);
         }(),
     ];
@@ -4633,6 +4763,8 @@ class PosController extends ChangeNotifier {
       final earnedAsk = _earnedAsk(saleId);
       // Cupom na venda que não chegou à compra mínima: volta a ficar livre.
       if (cart.couponDiscountCents == 0) _dropSaleCoupon();
+      // As verbas DVA usadas ficam para a venda confirmar; a que não descontou nada volta para a loja.
+      _dvaHeld.removeAll([for (final part in cart.dvaAmounts) if (part.cents > 0) part.dva.reservationId]);
       cart.clear();
       _lockForNextSeller();
       paying = false;

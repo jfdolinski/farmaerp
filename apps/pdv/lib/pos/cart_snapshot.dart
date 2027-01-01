@@ -3,6 +3,7 @@ import 'cart.dart';
 import 'controlled.dart';
 import 'credit_engine.dart';
 import 'sale_coupon.dart';
+import 'sale_dva.dart';
 
 /// Venda (ou orçamento) em andamento guardada no banco local do caixa, para não se perder ao fechar
 /// a janela, reiniciar ou cair a energia. Só sai do banco quando a venda é concluída ou cancelada.
@@ -19,6 +20,10 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
     'seller_id': cart.seller?.id,
     'coupon': cart.coupon,
     'sale_coupon': ?cart.saleCoupon?.toJson(),
+    if (cart.dvas.isNotEmpty) ...{
+      'dva_ref': cart.dvaRef,
+      'dvas': [for (final dva in cart.dvas) dva.toJson()],
+    },
     'quote_id': cart.quoteId,
     'quote_code': cart.quoteCode,
     'order_note': cart.orderNote,
@@ -129,6 +134,8 @@ Map<String, Object?> cartSnapshot(Cart cart, {required bool paying}) {
   cart.seller = sellerId == null ? null : database.userById(sellerId);
   cart.coupon = json['coupon'] as String?;
   cart.saleCoupon = map(json['sale_coupon'], SaleCoupon.fromJson);
+  cart.dvaRef = json['dva_ref'] as String? ?? cart.dvaRef;
+  cart.dvas.addAll([for (final dva in (json['dvas'] as List? ?? const [])) SaleDva.fromJson((dva as Map).cast<String, dynamic>())]);
   cart.quoteId = json['quote_id'] as String?;
   cart.quoteCode = json['quote_code'] as String?;
   cart.orderNote = json['order_note'] as String?;

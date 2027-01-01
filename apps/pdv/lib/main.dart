@@ -386,6 +386,9 @@ Future<void> main() async {
     couponReserve: (code, customerId) async =>
         api.couponReserve(accessToken: await controller.accessToken(), code: code, customerId: customerId),
     couponRelease: (reservationId) async => api.couponRelease(accessToken: await controller.accessToken(), reservationId: reservationId),
+    dvaOptions: (userId, saleRef) async => api.dvaOptions(accessToken: await controller.accessToken(), userId: userId, saleRef: saleRef),
+    dvaReserve: (data) async => api.dvaReserve(accessToken: await controller.accessToken(), data: data),
+    dvaRelease: (ids) async => api.dvaRelease(accessToken: await controller.accessToken(), reservationIds: ids),
     couponAward: (saleId, customerId, items) async =>
         api.couponAward(accessToken: await controller.accessToken(), saleId: saleId, customerId: customerId, items: items),
     findQuote: (key) async => api.quote(accessToken: await controller.accessToken(), key: key),

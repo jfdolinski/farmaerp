@@ -1762,6 +1762,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Dê um desconto menor ou tire outro DVA desta venda.',
     retryable: false,
   ),
+  'FA465': ErrorCatalogEntry(
+    code: 'FA465',
+    message: 'O desconto DVA só pode ser lançado com internet.',
+    action: 'Os caixas da loja dividem a mesma verba. Conclua a venda sem o DVA ou espere a internet voltar.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
