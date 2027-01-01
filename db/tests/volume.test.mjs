@@ -279,7 +279,8 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
       const [{ r }] = await asUser(a.admin, 'SELECT app.extend_discount_rules($1::jsonb) AS r', [JSON.stringify(list)]);
       expect(r).toEqual({ extended: 200, renewed: 0, errors: [] });
       const [{ e }] = await asUser(a.admin, 'SELECT app.discounts_ending() AS e');
-      expect([e.total, e.rows.length]).toEqual([rows.length, 10]);
+      // Os 200 prorrogados já saíram do aviso.
+      expect([e.total, e.rows.length]).toEqual([rows.length - 200, 10]);
     } finally {
       await ownerPool.query('UPDATE discount_rule SET deleted_at = now() WHERE id = ANY($1::uuid[])', [rows.map((r) => r.id)]);
     }
