@@ -1,6 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draftFields, draftFinalText, draftProblem, EMPTY_DRAFT, promotionDefaults, promotionFinalPrice, readDecimal } from "./format.ts";
+import {
+  draftFields, draftFinalText, draftProblem, EMPTY_DRAFT, endFilter, endingText, extendedDay, extensionProblem, lastValidDay,
+  promotionDefaults, promotionFinalPrice, readDecimal,
+} from "./format.ts";
+
+test("prorrogar: dias a partir do fim de cada um (no vencido, de hoje) ou um dia só para todos", () => {
+  const until10 = "2027-01-11T03:00:00+00:00";
+  assert.equal(lastValidDay(until10), "2027-01-10");
+  assert.equal(extendedDay(until10, { days: 7 }, "2027-01-08"), "2027-01-17");
+  assert.equal(extendedDay(until10, { days: 30 }, "2027-01-10"), "2027-02-09");
+  assert.equal(extendedDay(until10, { days: 7 }, "2027-01-20"), "2027-01-27");
+  assert.equal(extendedDay(until10, { day: "2027-03-01" }, "2027-01-08"), "2027-03-01");
+  assert.equal(extensionProblem(until10, "2027-01-11", "2027-01-08"), null);
+  assert.ok(extensionProblem(until10, "2027-01-10", "2027-01-08"));
+  assert.ok(extensionProblem(until10, "2027-01-15", "2027-01-20"));
+  assert.equal(extensionProblem(until10, "2027-01-20", "2027-01-20"), null);
+  assert.ok(extensionProblem(until10, "", "2027-01-08"));
+});
+
+test("o filtro pelo fim acha o desconto pelo último dia em que ele vale", () => {
+  const { from, to } = endFilter("2027-01-10", "2027-01-10");
+  const until = (day) => Date.parse(`${day}T03:00:00Z`); // 0h de Brasília do dia seguinte ao último
+  assert.ok(until("2027-01-11") >= Date.parse(from) && until("2027-01-11") <= Date.parse(to));
+  assert.ok(until("2027-01-10") < Date.parse(from));
+  assert.ok(until("2027-01-12") > Date.parse(to));
+  assert.deepEqual(endFilter("", ""), { from: "", to: "" });
+});
+
+test("aviso do login: hoje, amanhã ou o dia", () => {
+  assert.equal(endingText("2027-01-31", "2027-01-31"), "termina hoje");
+  assert.equal(endingText("2027-02-01", "2027-01-31"), "termina amanhã");
+  assert.equal(endingText("2027-02-02", "2027-01-31"), "termina em 02/02/2027");
+});
 
 test("padrões do novo desconto por produto: exclusiva, rede inteira, de hoje ao fim do mês (Brasília)", () => {
   assert.deepEqual(promotionDefaults(new Date("2026-12-15T22:43:00Z")), {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition } from "react";
 import styles from "../notas/entrada.module.css";
 import { dismissOnboardingNotice, openOnboarding } from "./actions";
@@ -9,13 +10,20 @@ import own from "./onboarding.module.css";
 export function NoticeDialog({ branches }: { branches: PendingBranch[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
+  // Com este aviso já dispensado, a tela é refeita para abrir o seguinte, se houver.
+  const dismiss = () =>
+    start(async () => {
+      await dismissOnboardingNotice();
+      router.refresh();
+    });
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
   const missing = branches.some((branch) => branch.missing.length > 0);
   return (
     // Fechar pelo botão ou pela tecla Esc passa pelo mesmo lugar: o aviso só volta no próximo login.
-    <dialog ref={dialog} className={styles.dialog} aria-labelledby="aviso-implantacao" onClose={() => start(dismissOnboardingNotice)}>
+    <dialog ref={dialog} className={styles.dialog} aria-labelledby="aviso-implantacao" onClose={dismiss}>
       <div className={styles.dialogBody}>
         <h2 id="aviso-implantacao">{missing ? "Faltam despesas obrigatórias" : "Despesas obrigatórias vencendo"}</h2>
         <p className={styles.dialogHint}>

@@ -76,6 +76,12 @@ function discountRows(value: unknown) {
   });
 }
 
+/** Erro de uma linha do lote, no texto do catálogo. */
+function errorText(error: { sqlstate: string; constraint: string | null }) {
+  const entry = getError(codeFromDbError({ code: error.sqlstate, constraint: error.constraint ?? undefined }) ?? FALLBACK_CODE);
+  return { code: entry.code, message: entry.message };
+}
+
 /** Filtros da grade de descontos; o banco valida o conteúdo de cada um. */
 const PAGE_FILTERS = [
   'query', 'manufacturer', 'grouping', 'ncm', 'kind', 'stacking', 'level', 'branch', 'status',
@@ -142,6 +148,35 @@ export class DiscountsController {
     return { ended };
   }
 
+  /** Descontos que terminam em até dois dias e que a pessoa pode prorrogar (aviso do login). */
+  @Get('discount-rules/ending')
+  ending() {
+    return this.database.withContext(
+      async (client) => (await client.query<{ result: unknown }>('SELECT app.discounts_ending() AS result')).rows[0].result,
+    );
+  }
+
+  /** Prorroga vários descontos de uma vez (tudo ou nada). Erros voltam com o id do desconto. */
+  @Post('discount-rules/extend')
+  @HttpCode(200)
+  extend(@RequestBody() rawBody: unknown) {
+    const raw = asBody(rawBody).rows;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) throw new AppError('FA005');
+    const rows = raw.map((value) => {
+      const item = asBody(value);
+      const end = requireText(item, 'end', 10);
+      if (!DAY.test(end)) throw new AppError('FA005');
+      return { id: requireUuid(item.id), end };
+    });
+    return this.database.withContext(async (client) => {
+      const { rows: found } = await client.query<{
+        r: { extended: number; renewed: number; errors: { id: string; sqlstate: string; constraint: string | null }[] };
+      }>('SELECT app.extend_discount_rules($1::jsonb) AS r', [JSON.stringify(rows)]);
+      const result = found[0].r;
+      return { extended: result.extended, renewed: result.renewed, errors: result.errors.map((error) => ({ id: error.id, ...errorText(error) })) };
+    });
+  }
+
   @Post('discount-rules')
   create(@RequestBody() rawBody: unknown) {
     const body = asBody(rawBody);
@@ -199,10 +234,7 @@ export class DiscountsController {
       const result = found[0].r;
       return {
         created: result.created,
-        errors: result.errors.map((error) => {
-          const entry = getError(codeFromDbError({ code: error.sqlstate, constraint: error.constraint ?? undefined }) ?? FALLBACK_CODE);
-          return { line: error.line, code: entry.code, message: entry.message };
-        }),
+        errors: result.errors.map((error) => ({ line: error.line, ...errorText(error) })),
       };
     });
   }

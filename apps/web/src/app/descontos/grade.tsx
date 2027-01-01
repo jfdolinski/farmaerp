@@ -6,7 +6,9 @@ import type { ApiError } from "@/lib/api";
 import { ErrorNotice } from "../error-notice";
 import { dayText, levelLabel } from "../regras/format";
 import { endDiscounts } from "./actions";
-import { DiscountRow, discountText, groupingText, kindLabel, ncmText, STACKING_LABELS, STATUS_LABELS } from "./format";
+import { ExtendDialog } from "./extend-dialog";
+import own from "./extension.module.css";
+import { DiscountRow, discountText, groupingText, kindLabel, lastValidDay, ncmText, shortDay, STACKING_LABELS, STATUS_LABELS } from "./format";
 import { DataTable, type DataTableColumn } from "../shell/data-table";
 import { dateColumn, numberColumn, textColumn } from "../shell/data-table-columns";
 import styles from "../terminais/page.module.css";
@@ -18,14 +20,16 @@ const STATUS_STYLES: Record<string, string> = {
   ended: styles.offline,
 };
 
-/** A promoção importada acaba à meia-noite depois do último dia: mostra o último dia, como na planilha. */
-const lastDay = (row: DiscountRow) =>
-  row.promo_price !== null && row.valid_to ? new Date(Date.parse(row.valid_to) - 1).toISOString() : row.valid_to;
-
 const targetText = (row: DiscountRow) =>
   row.product_id ? (row.product_name ?? "") : row.level === "store_default" ? "Todos os produtos" : [levelLabel(row.level), row.target_name].filter(Boolean).join(" ");
-const validityText = (row: DiscountRow) => `${dayText(row.valid_from)} ${row.valid_to ? `até ${dayText(lastDay(row))}` : "· sem data final"}`;
+const validityText = (row: DiscountRow) => `${dayText(row.valid_from)} ${row.valid_to ? `até ${shortDay(lastValidDay(row.valid_to))}` : "· sem data final"}`;
+const extensionText = (row: DiscountRow) =>
+  row.extension
+    ? `Prorrogado em ${dayText(row.extension.at)}${row.extension.user_name ? ` por ${row.extension.user_name}` : ""} (ia até ${shortDay(lastValidDay(row.extension.previous_end))})`
+    : null;
 const canEnd = (row: DiscountRow) => row.status !== "ended";
+/** Sem data final não há o que prorrogar. */
+const canExtend = (row: DiscountRow) => canEnd(row) && row.valid_to !== null;
 
 /** Os descontos na tabela padrão: dados do produto, seleção de várias linhas e exclusão em lote. */
 export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: DiscountRow[]; canManage: boolean; userId: string; resetKey: string }) {
@@ -33,10 +37,12 @@ export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: Disc
   const [error, setError] = useState<ApiError | undefined>();
   const [done, setDone] = useState("");
   const [pending, start] = useTransition();
+  const [extending, setExtending] = useState<DiscountRow[]>([]);
 
   // Só o que ainda não foi excluído pode ser marcado; a seleção vale para as linhas que estão na tela.
   const marked = rows.filter((row) => canEnd(row) && selected.has(row.id)).map((row) => row.id);
   const markedSet = new Set(marked);
+  const extendable = rows.filter((row) => canExtend(row) && selected.has(row.id));
 
   const remove = (ids: string[], question: string) => {
     if (!window.confirm(`${question} O desconto para de valer no caixa na hora e continua no histórico (situação "Excluídos").`)) return;
@@ -51,6 +57,12 @@ export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: Disc
       setSelected(new Set());
       setDone(result.ended === 1 ? "1 desconto excluído." : `${result.ended} descontos excluídos.`);
     });
+  };
+
+  const openExtension = (list: DiscountRow[]) => {
+    setError(undefined);
+    setDone("");
+    setExtending(list);
   };
 
   const columns: DataTableColumn<DiscountRow>[] = [
@@ -94,10 +106,11 @@ export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: Disc
     },
     {
       ...dateColumn<DiscountRow>("validity", "Validade", (row) => row.valid_from, (iso) => dayText(iso)),
-      text: (row) => [validityText(row), row.reason].filter(Boolean).join(" "),
+      text: (row) => [validityText(row), extensionText(row), row.reason].filter(Boolean).join(" "),
       render: (row) => (
         <>
           {validityText(row)}
+          {row.extension && <small>{extensionText(row)}</small>}
           {row.reason && <small>{row.reason}</small>}
         </>
       ),
@@ -111,9 +124,16 @@ export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: Disc
             sort: () => 0,
             render: (row: DiscountRow) =>
               canEnd(row) ? (
-                <button type="button" className={styles.danger} disabled={pending} onClick={() => remove([row.id], `Excluir o desconto "${row.name}"?`)}>
-                  Excluir
-                </button>
+                <span className={own.rowActions}>
+                  {canExtend(row) && (
+                    <button type="button" disabled={pending} onClick={() => openExtension([row])}>
+                      Prorrogar
+                    </button>
+                  )}
+                  <button type="button" className={styles.danger} disabled={pending} onClick={() => remove([row.id], `Excluir o desconto "${row.name}"?`)}>
+                    Excluir
+                  </button>
+                </span>
               ) : null,
           },
         ]
@@ -136,6 +156,15 @@ export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: Disc
         summary={done || undefined}
         actions={
           canManage ? (
+            <>
+            <button
+              type="button"
+              disabled={pending || extendable.length === 0}
+              title={extendable.length === 0 ? "Marque na primeira coluna os descontos com data final para prorrogar vários de uma vez." : undefined}
+              onClick={() => openExtension(extendable)}
+            >
+              Prorrogar selecionados{extendable.length > 0 && ` (${extendable.length})`}
+            </button>
             <button
               type="button"
               className={styles.danger}
@@ -145,9 +174,22 @@ export function DiscountGrid({ rows, canManage, userId, resetKey }: { rows: Disc
             >
               Excluir selecionados{marked.length > 0 && ` (${marked.length})`}
             </button>
+            </>
           ) : undefined
         }
       />
+      {extending.length > 0 && (
+        <ExtendDialog
+          rows={extending}
+          withoutEnd={extending.length > 1 ? marked.length - extendable.length : 0}
+          target={targetText}
+          onClose={() => setExtending([])}
+          onDone={(message) => {
+            setSelected(new Set());
+            setDone(message);
+          }}
+        />
+      )}
     </>
   );
 }

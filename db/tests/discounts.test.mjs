@@ -751,6 +751,128 @@ describe('grade de descontos (retaguarda)', () => {
   });
 });
 
+describe('prorrogar descontos', () => {
+  const day = (offset = 0) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
+  const endOf = (offset) => new Date(`${day(offset + 1)}T03:00:00.000Z`).toISOString();
+  const extend = (user, rows) => committed(user, (client) => client.query('SELECT app.extend_discount_rules($1::jsonb) AS r', [JSON.stringify(rows)]).then((r) => r.rows[0].r));
+  const saved = async (id) => (await ownerPool.query('SELECT * FROM discount_rule WHERE id = $1', [id])).rows[0];
+  const extensions = async (id) => (await ownerPool.query('SELECT * FROM discount_extension WHERE discount_rule_id = $1 ORDER BY created_at, id', [id])).rows;
+  const errorsOf = (result) => Object.fromEntries(result.errors.map((e) => [e.id, e.sqlstate]));
+  const ending = (user) => readAs(user, 'SELECT app.discounts_ending() AS r').then((rows) => rows[0].r);
+  // Cada desconto num produto próprio, para não mexer no preço dos outros testes.
+  const on = async (data, item) => rule(a.admin, { level: 'product', productLookup: String((item ?? await product()).code), ...data });
+  // Promoção de preço fixo, com o período que o teste pedir (inclusive já vencida).
+  const fixed = async (item, from, to, branchId = null) => (await ownerPool.query(
+    "INSERT INTO discount_rule (economic_group_id, branch_id, name, kind, level, product_id, promo_price, stacking, valid_from, valid_to) VALUES ($1, $2, 'PRECO FIXO', 'promotion', 'product', $3, 5, 'exclusive', $4, $5) RETURNING id",
+    [a.group.id, branchId, item.id, endOf(from - 1), endOf(to)],
+  )).rows[0].id;
+
+  it('muda só a data final, em lote, desce para o PDV e registra quem prorrogou', async () => {
+    const one = await on({ name: 'Prorroga 1', kind: 'promotion', validTo: endOf(1) });
+    const two = await on({ name: 'Prorroga 2', validFrom: endOf(4), validTo: endOf(6) });
+    const before = await saved(one);
+    const sync = async () => BigInt((await ownerPool.query("SELECT max(xid)::text AS n FROM sync_change WHERE entity = 'discount_rule' AND entity_id = $1", [one])).rows[0].n);
+    const mark = await sync();
+    expect(await extend(a.admin, [{ id: one, end: day(10) }, { id: two, end: day(36) }])).toEqual({ extended: 2, renewed: 0, errors: [] });
+    const after = await saved(one);
+    expect(after.valid_to.toISOString()).toBe(endOf(10));
+    const same = ({ valid_to, version, updated_at, updated_by, trace_id, ...rest }) => rest; // eslint-disable-line no-unused-vars
+    expect(same(after)).toEqual(same(before));
+    expect((await saved(two)).valid_to.toISOString()).toBe(endOf(36));
+    expect((await sync()) > mark).toBe(true);
+    const [log] = await extensions(one);
+    expect(log).toMatchObject({ result_rule_id: one, extended_by: a.admin.id });
+    expect([log.previous_end.toISOString(), log.new_end.toISOString()]).toEqual([endOf(1), endOf(10)]);
+    const page = (await readAs(a.admin, 'SELECT app.discount_rule_page($1::jsonb) AS r', [JSON.stringify({ query: 'prorroga 1' })]))[0].r;
+    expect(page.rows.find((r) => r.id === one).extension).toMatchObject({ user_name: expect.any(String) });
+    expect(new Date(page.rows.find((r) => r.id === one).extension.previous_end).toISOString()).toBe(endOf(1));
+    expect(await readAs(b.admin, 'SELECT id FROM v_discount_extension')).toEqual([]);
+    expect(await readAs(operator, 'SELECT id FROM v_discount_extension')).toEqual([]);
+  });
+
+  it('tudo ou nada: data que não avança, sem data final, encerrado, de outro grupo e sem permissão', async () => {
+    const good = await on({ name: 'Boa', validTo: endOf(1) });
+    const back = await on({ name: 'Volta', validTo: endOf(5) });
+    const open = await on({ name: 'Sem fim' });
+    const ended = await on({ name: 'Encerrada', validTo: endOf(5) });
+    await committed(a.admin, (client) => client.query('SELECT app.end_discount_rule($1)', [ended]));
+    const foreign = await rule(b.admin, { name: 'De fora', validTo: endOf(5) });
+    const result = await extend(a.admin, [
+      { id: good, end: day(9) }, { id: back, end: day(5) }, { id: open, end: day(9) }, { id: ended, end: day(9) }, { id: foreign, end: day(9) },
+    ]);
+    expect(result).toMatchObject({ extended: 0, renewed: 0 });
+    expect(errorsOf(result)).toEqual({ [back]: 'FA467', [open]: 'FA466', [ended]: 'FA006', [foreign]: 'FA006' });
+    expect((await saved(good)).valid_to.toISOString()).toBe(endOf(1));
+    expect(await extensions(good)).toEqual([]);
+    expect(errorsOf(await extend(manager, [{ id: good, end: day(9) }]))).toEqual({ [good]: 'FA002' });
+    expect(errorsOf(await extend(a.admin, [{ id: good, end: '2027-02-31' }]))).toEqual({ [good]: 'FA564' });
+    for (const rows of [[], null, [{ id: good, end: day(9) }, { id: good, end: day(10) }], [{ end: day(9) }, { end: day(8) }]]) {
+      await expect(extend(a.admin, rows)).rejects.toSatisfy(hasCode('FA005'));
+    }
+  });
+
+  it('o vencido é encerrado e nasce outro igual, começando hoje (inclusive cupom, de código único)', async () => {
+    const item = await product();
+    const old = await fixed(item, -10, -3, a.branch1.id);
+    const coupon = `V${tag().toUpperCase()}`;
+    const expired = await on({ name: 'Cupom vencido', kind: 'coupon', coupon, validFrom: endOf(-10), validTo: endOf(-2) });
+    // Vencido não prorroga para um dia que já passou.
+    expect(errorsOf(await extend(a.admin, [{ id: old, end: day(-1) }]))).toEqual({ [old]: 'FA467' });
+    expect(await extend(a.admin, [{ id: old, end: day(7) }, { id: expired, end: day(7) }])).toEqual({ extended: 0, renewed: 2, errors: [] });
+    const before = await saved(old);
+    expect(before.deleted_at).not.toBeNull();
+    expect(before.valid_to.toISOString()).toBe(endOf(-3));
+    const [log] = await extensions(old);
+    const fresh = await saved(log.result_rule_id);
+    expect(fresh).toMatchObject({ name: before.name, kind: 'promotion', product_id: item.id, branch_id: a.branch1.id, promo_price: '5.00', stacking: 'exclusive', deleted_at: null });
+    expect([fresh.valid_from.toISOString(), fresh.valid_to.toISOString()]).toEqual([endOf(-1), endOf(7)]);
+    expect((await saved((await extensions(expired))[0].result_rule_id)).coupon).toBe(coupon);
+    // O antigo já foi trocado: não dá para prorrogar de novo.
+    expect(errorsOf(await extend(a.admin, [{ id: old, end: day(9) }]))).toEqual({ [old]: 'FA006' });
+  });
+
+  it('preço fixo não passa por cima de outra promoção do mesmo produto e da mesma abrangência', async () => {
+    const item = await product();
+    const first = await fixed(item, -2, 2);
+    const next = await fixed(item, 5, 8);
+    const other = await fixed(item, 5, 8, a.branch1.id);
+    expect(errorsOf(await extend(a.admin, [{ id: first, end: day(5) }]))).toEqual({ [first]: 'FA468' });
+    expect(await extend(a.admin, [{ id: first, end: day(4) }, { id: other, end: day(20) }])).toEqual({ extended: 2, renewed: 0, errors: [] });
+    await committed(a.admin, (client) => client.query('SELECT app.end_discount_rule($1)', [next]));
+    expect(await extend(a.admin, [{ id: first, end: day(5) }])).toEqual({ extended: 1, renewed: 0, errors: [] });
+  });
+
+  it('o fim só anda para a frente, mesmo direto na tabela', async () => {
+    const live = await on({ name: 'Direto', validTo: endOf(5) });
+    const past = await fixed(await product(), -9, -5);
+    for (const [id, value] of [[live, endOf(4)], [live, null], [past, endOf(5)]]) {
+      await expect(ownerPool.query('UPDATE discount_rule SET valid_to = $2 WHERE id = $1', [id, value])).rejects.toSatisfy(hasCode('FA104'));
+    }
+  });
+
+  it('aviso do login: termina hoje, amanhã ou depois de amanhã, só para quem pode prorrogar', async () => {
+    await ownerPool.query('UPDATE discount_rule SET deleted_at = now() WHERE economic_group_id = $1 AND deleted_at IS NULL', [a.group.id]);
+    expect(await ending(a.admin)).toEqual({ from: day(0), to: day(2), total: 0, rows: [] });
+    const item = await product();
+    const list = [];
+    for (const offset of [2, 0, 1]) list.push(await on({ name: `Fim ${offset}`, validTo: endOf(offset), branchId: a.branch1.id }, item));
+    await on({ name: 'Fim 3', validTo: endOf(3) });
+    await on({ name: 'Sem fim' });
+    await fixed(item, -5, -1);
+    const found = await ending(a.admin);
+    expect(found.total).toBe(3);
+    expect(found.rows.map((r) => [r.id, r.last_day])).toEqual([[list[1], day(0)], [list[2], day(1)], [list[0], day(2)]]);
+    expect(found.rows[0]).toMatchObject({ name: 'FIM 0', level: 'product', branch_name: a.branch1.name, target_name: expect.any(String) });
+    for (const user of [manager, operator, b.admin]) expect((await ending(user)).total).toBe(0);
+    // Prorrogado sai do aviso; a lista traz no máximo 10, com o total certo.
+    await extend(a.admin, [{ id: list[1], end: day(9) }]);
+    for (let n = 0; n < 10; n += 1) await on({ name: `Muitos ${n}`, validTo: endOf(1) }, item);
+    const many = await ending(a.admin);
+    expect([many.total, many.rows.length]).toEqual([12, 10]);
+    expect(many.rows.some((r) => r.id === list[1])).toBe(false);
+  });
+});
+
 describe('consulta de preços (à vista, sem cliente)', () => {
   const lookup = (user, branch, code) =>
     readAs(user, 'SELECT app.price_lookup($1, $2) AS r', [branch.id, code]).then((rows) => rows[0].r);

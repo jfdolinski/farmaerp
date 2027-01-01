@@ -138,6 +138,31 @@ describe('descontos automáticos contra o banco real', () => {
     expect(before.price).toBeNull();
   });
 
+  it('prorroga descontos, com o erro em cada um, e lista os que terminam em até dois dias', async () => {
+    const found = (await call('get', `/admin/discount-rules/product?codigo=${await newProduct()}`).expect(200)).body as Json;
+    const day = (offset: number) => new Date(Date.now() - 3 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
+    const name = `PRORROGAR ${randomBytes(4).toString('hex')}`.toUpperCase();
+    const row = { level: 'product', kind: 'promotion', targetId: found.product.id, stacking: 'exclusive', branchId: BRANCH_CENTRO, start: day(0), end: day(1), percent: 10 };
+    await call('post', '/admin/discount-rules/batch').send({ name, rows: [row] }).expect(200);
+    const saved = async () => ((await call('get', `/admin/discount-rules/page?query=${encodeURIComponent(name)}`).expect(200)).body as Json).rows[0] as Json;
+    const { id, valid_to: before, extension } = await saved();
+    expect(extension).toBeNull();
+    const ending = (await call('get', '/admin/discount-rules/ending').expect(200)).body as Json;
+    expect(ending).toMatchObject({ from: day(0), to: day(2) });
+    expect(ending.total).toBeGreaterThan(0);
+    expect(((await call('get', '/admin/discount-rules/ending', MANAGER).expect(200)).body as Json).total).toBe(0);
+
+    const bad = (await call('post', '/admin/discount-rules/extend').send({ rows: [{ id, end: day(1) }] }).expect(200)).body as Json;
+    expect(bad).toEqual({ extended: 0, renewed: 0, errors: [{ id, code: 'FA467', message: 'A nova data final precisa ser depois da atual.' }] });
+    expect((await call('post', '/admin/discount-rules/extend').send({ rows: [{ id, end: day(20) }] }).expect(200)).body).toEqual({ extended: 1, renewed: 0, errors: [] });
+    const after = await saved();
+    expect(after.id).toBe(id);
+    expect(after.extension).toMatchObject({ previous_end: before, user_name: expect.any(String) });
+    expect(codeOf(await call('post', '/admin/discount-rules/extend').send({ rows: [] }).expect(422))).toBe('FA005');
+    expect(codeOf(await call('post', '/admin/discount-rules/extend').send({ rows: [{ id, end: 'amanhã' }] }).expect(422))).toBe('FA005');
+    await call('post', `/admin/discount-rules/${id}/end`).expect(200);
+  });
+
   it('novo desconto em tabela: acha pelo código de barras e grava a lista de uma vez, com o erro na linha', async () => {
     const barcode = await newProduct();
     const found = (await call('get', `/admin/discount-rules/product?codigo=${barcode}`).expect(200)).body as Json;

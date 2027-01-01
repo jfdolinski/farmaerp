@@ -63,6 +63,8 @@ export interface DiscountRow {
   status: string;
   /** Promoção de preço fixo (importada pela planilha). */
   promo_price: string | null;
+  /** Última prorrogação. */
+  extension?: { at: string; previous_end: string; user_name: string | null } | null;
   /** Dados do produto, quando o desconto é de um produto só; fabricante e agrupamento também vêm do alvo. */
   product_id?: string | null;
   product_code?: number | null;
@@ -127,6 +129,55 @@ export function discountText(row: DiscountRow): string {
 /** Dia (aaaa-mm-dd) no horário de Brasília. */
 export function brasiliaDay(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+}
+
+/** Último dia em que o desconto vale: ele acaba à meia-noite depois desse dia. */
+export const lastValidDay = (validTo: string) => brasiliaDay(new Date(Date.parse(validTo) - 1));
+
+/** "2027-01-10" → "10/01/2027". */
+export const shortDay = (day: string) => day.split("-").reverse().join("/");
+
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Dias do filtro "Fim de / até" como a API compara: o desconto que vale até o dia 10 acaba à 0h do dia 11. */
+export const endFilter = (from: string, to: string) => ({
+  from: from && `${from}T00:00:00.001-03:00`,
+  to: to && `${addDays(to, 1)}T00:00:00.000-03:00`,
+});
+
+/** Nova data final: um dia só para todos ou mais alguns dias para cada um. */
+export type ExtensionChoice = { days: number } | { day: string };
+
+/** Novo último dia do desconto. Nos vencidos, os dias contam a partir de hoje. */
+export function extendedDay(validTo: string, choice: ExtensionChoice, today: string): string {
+  if ("day" in choice) return choice.day;
+  const last = lastValidDay(validTo);
+  return addDays(last > today ? last : today, choice.days);
+}
+
+/** Por que a data não serve. Vazio: pode prorrogar. */
+export function extensionProblem(validTo: string, day: string, today: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Escolha a nova data final.";
+  if (day > "2099-12-30") return "A data é longe demais.";
+  if (day <= lastValidDay(validTo)) return "Precisa ser depois do fim atual.";
+  if (day < today) return "Esse dia já passou.";
+  return null;
+}
+
+/** Descontos que terminam em até dois dias (aviso do login). */
+export interface EndingDiscounts {
+  from: string;
+  to: string;
+  total: number;
+  rows: { id: string; name: string; level: string; target_name: string | null; branch_name: string | null; last_day: string }[];
+}
+
+/** "hoje", "amanhã" ou "em 03/01/2027". */
+export function endingText(day: string, today: string): string {
+  if (day === today) return "termina hoje";
+  return day === addDays(today, 1) ? "termina amanhã" : `termina em ${shortDay(day)}`;
 }
 
 /** Padrões do novo desconto por produto: Exclusiva, rede inteira, de hoje ao último dia do mês. */
