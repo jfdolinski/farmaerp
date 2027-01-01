@@ -1726,6 +1726,42 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Atualize a tela, confira a lista de novo e repita.',
     retryable: false,
   ),
+  'FA459': ErrorCatalogEntry(
+    code: 'FA459',
+    message: 'Confira os dados do desconto DVA.',
+    action: 'Escolha ao menos uma loja. A verba não pode ser negativa, o máximo por venda precisa ser maior que zero e o nome do concorrente tem de 2 a 60 letras.',
+    retryable: false,
+  ),
+  'FA460': ErrorCatalogEntry(
+    code: 'FA460',
+    message: 'Este concorrente já está cadastrado.',
+    action: 'Procure o nome na lista de concorrentes das lojas escolhidas.',
+    retryable: false,
+  ),
+  'FA461': ErrorCatalogEntry(
+    code: 'FA461',
+    message: 'Esta loja não tem verba para o desconto DVA.',
+    action: 'A verba do mês é definida na retaguarda, em Descontos, aba DVA.',
+    retryable: false,
+  ),
+  'FA462': ErrorCatalogEntry(
+    code: 'FA462',
+    message: 'O desconto DVA vai só até o preço do concorrente.',
+    action: 'Confira o preço informado: ele precisa ser menor que o nosso, já com os outros descontos, e o DVA não pode passar da diferença.',
+    retryable: false,
+  ),
+  'FA463': ErrorCatalogEntry(
+    code: 'FA463',
+    message: 'A verba DVA da loja não cobre este desconto.',
+    action: 'Abra o DVA de novo para ver o saldo do mês e dê um desconto menor.',
+    retryable: false,
+  ),
+  'FA464': ErrorCatalogEntry(
+    code: 'FA464',
+    message: 'O desconto DVA passa do máximo por venda desta loja.',
+    action: 'Dê um desconto menor ou tire outro DVA desta venda.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

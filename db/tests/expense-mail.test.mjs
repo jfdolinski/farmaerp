@@ -199,7 +199,7 @@ describe('fatura que chega', () => {
       const { account, expense } = await scene(client);
       await asPerson(client, a.admin);
       const [title] = await titles(client, expense.id);
-      await client.query('SELECT app.pay_payable($1, $2::jsonb)', [title.id, JSON.stringify({ paidOn: today, principal: 500, method: 'pix' })]);
+      await client.query('SELECT app.pay_payable($1, $2::jsonb)', [title.id, JSON.stringify({ paidOn: day(1), principal: 500, method: 'pix' })]);
       await asMail(client);
       const diverged = await receive(client, account, { source: 'boleto', amount: 530, dueDate: day(10), taxes: [] });
       expect(diverged).toMatchObject({ outcome: 'diverged', expense_id: expense.id });

@@ -68,6 +68,7 @@ export const ALERT_LABELS: Record<string, string> = {
   pbm: "Desconto do PBM que não confere com a autorização do programa",
   product_kind: "Vendido um produto que não é para venda (consumo interno, brinde ou imobilizado)",
   coupon: "Cupom de desconto fora da regra",
+  dva: "Desconto DVA fora da regra",
   margin_below: "Venda abaixo da margem mínima, sem liberação válida",
 };
 
@@ -131,6 +132,13 @@ export function alertText(kind: string, detail: Record<string, unknown>): string
         reservation: "a reserva do cupom não existe ou já valeu para outra venda",
         used: "o cupom já tinha sido usado em outra venda",
         amount: `o cupom dava ${brl((detail.expected as number) ?? null)}`,
+      };
+      return `${label}: ${brl(detail.amount as number)} de desconto; ${problems[detail.problem as string] ?? detail.problem}.`;
+    }
+    case "dva": {
+      const problems: Record<string, string> = {
+        reservation: "a reserva da verba não existe ou já valeu para outra venda",
+        amount: `podia ir até ${brl((detail.expected as number) ?? null)}`,
       };
       return `${label}: ${brl(detail.amount as number)} de desconto; ${problems[detail.problem as string] ?? detail.problem}.`;
     }

@@ -98,6 +98,8 @@ interface SaleDetail {
     auto_discount: number;
     /** Parte do cupom de desconto neste item. */
     coupon_discount?: number;
+    /** Parte do desconto DVA (verba da loja) neste item. */
+    dva_discount?: number;
     discount_rules: { rule_id: string; name: string; amount: number }[];
     total: number;
     batches: { number: string; quantity: number }[];
@@ -121,6 +123,8 @@ interface SaleDetail {
   tax_problems?: { line: number; message: string | null }[];
 }
 
+/** Parte do desconto que não saiu da mão do operador: promoções, cupom e DVA. */
+const notManual = (item: SaleDetail["items"][number]) => (item.auto_discount ?? 0) + (item.coupon_discount ?? 0) + (item.dva_discount ?? 0);
 const quantityText = (value: number) => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 type SearchParams = Promise<{ aba?: string | string[] }>;
@@ -350,10 +354,8 @@ function SaleView({ sale, tab }: { sale: SaleDetail; tab: string }) {
                         </small>
                       ))}
                       {(item.coupon_discount ?? 0) > 0 && <small>Cupom: {brl(item.coupon_discount ?? 0)}</small>}
-                      {item.discount - (item.auto_discount ?? 0) - (item.coupon_discount ?? 0) > 0.004 &&
-                        (item.auto_discount ?? 0) + (item.coupon_discount ?? 0) > 0 && (
-                          <small>Manual: {brl(item.discount - (item.auto_discount ?? 0) - (item.coupon_discount ?? 0))}</small>
-                        )}
+                      {(item.dva_discount ?? 0) > 0 && <small>DVA: {brl(item.dva_discount ?? 0)}</small>}
+                      {item.discount - notManual(item) > 0.004 && notManual(item) > 0 && <small>Manual: {brl(item.discount - notManual(item))}</small>}
                     </td>
                     <td>{brl(item.total)}</td>
                   </tr>

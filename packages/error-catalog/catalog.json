@@ -412,6 +412,17 @@
       "coupon_use_issue_key",
       "coupon_use_sale_key",
       "sale_item_coupon_discount_check",
+      "dva_budget_id_uuid_v7_check",
+      "dva_competitor_id_uuid_v7_check",
+      "dva_use_id_uuid_v7_check",
+      "dva_budget_month_check",
+      "dva_budget_key",
+      "dva_use_scope_check",
+      "dva_use_status_check",
+      "dva_use_month_check",
+      "dva_use_values_check",
+      "dva_use_confirmed_check",
+      "sale_item_dva_discount_check",
       "sale_print_id_uuid_v7_check",
       "print_server_id_uuid_v7_check",
       "supplier_finance_id_uuid_v7_check",
@@ -8690,6 +8701,60 @@
     "message": "O fracionamento ou as notas mudaram depois que a lista foi aberta.",
     "action": "Atualize a tela, confira a lista de novo e repita.",
     "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA459": {
+    "message": "Confira os dados do desconto DVA.",
+    "action": "Escolha ao menos uma loja. A verba não pode ser negativa, o máximo por venda precisa ser maior que zero e o nome do concorrente tem de 2 a 60 letras.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "dva_budget_amount_check",
+      "dva_budget_max_check",
+      "dva_competitor_name_check"
+    ]
+  },
+  "FA460": {
+    "message": "Este concorrente já está cadastrado.",
+    "action": "Procure o nome na lista de concorrentes das lojas escolhidas.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "dva_competitor_name_key"
+    ]
+  },
+  "FA461": {
+    "message": "Esta loja não tem verba para o desconto DVA.",
+    "action": "A verba do mês é definida na retaguarda, em Descontos, aba DVA.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA462": {
+    "message": "O desconto DVA vai só até o preço do concorrente.",
+    "action": "Confira o preço informado: ele precisa ser menor que o nosso, já com os outros descontos, e o DVA não pode passar da diferença.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA463": {
+    "message": "A verba DVA da loja não cobre este desconto.",
+    "action": "Abra o DVA de novo para ver o saldo do mês e dê um desconto menor.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA464": {
+    "message": "O desconto DVA passa do máximo por venda desta loja.",
+    "action": "Dê um desconto menor ou tire outro DVA desta venda.",
+    "httpStatus": 422,
     "severity": "warning",
     "retryable": false,
     "dbConstraints": []
