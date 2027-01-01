@@ -336,7 +336,8 @@ BEGIN
    WHERE u.sale_ref = p_sale_ref AND u.branch_id = v_terminal.branch_id AND u.status = 'reserved' AND u.deleted_at IS NULL;
   RETURN pg_catalog.jsonb_build_object(
     'remaining', v_remaining, 'max_per_sale', v_budget.max_per_sale,
-    'available', LEAST(v_remaining, GREATEST(v_budget.max_per_sale - v_in_sale, 0)),
+    'available', CASE WHEN v_budget.max_per_sale IS NULL THEN v_remaining
+                      ELSE LEAST(v_remaining, GREATEST(v_budget.max_per_sale - v_in_sale, 0)) END,
     'competitors', (SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', c.id, 'name', c.name) ORDER BY c.name), '[]'::jsonb)
                       FROM public.dva_competitor c WHERE c.branch_id = v_terminal.branch_id AND c.deleted_at IS NULL));
 END;
