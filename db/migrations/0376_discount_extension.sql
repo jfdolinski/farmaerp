@@ -210,7 +210,10 @@ AS $$
        AND r.valid_to > pg_catalog.now()
        AND r.valid_to <= (day.today + 3)::timestamp AT TIME ZONE 'America/Sao_Paulo'
   ), mine AS (
-    SELECT r.* FROM ending r WHERE app.has_permission('rules.manage', r.branch_id)
+    -- A permissão é conferida uma vez por consulta, não por desconto: no fim do mês eles são muitos.
+    SELECT r.* FROM ending r
+     WHERE (r.branch_id IS NULL AND (SELECT app.has_permission('rules.manage', NULL::uuid)))
+        OR r.branch_id = ANY ((SELECT app.permitted_branch_ids('rules.manage'))::uuid[])
   )
   SELECT pg_catalog.jsonb_build_object(
     'from', day.today, 'to', day.today + 2,
