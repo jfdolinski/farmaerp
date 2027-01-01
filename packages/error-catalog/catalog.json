@@ -322,6 +322,7 @@
       "product_cost_id_uuid_v7_check",
       "product_cost_restatement_id_uuid_v7_check",
       "imported_fraction_change_id_uuid_v7_check",
+      "discount_extension_id_uuid_v7_check",
       "purchase_invoice_item_cost_release_id_uuid_v7_check",
       "purchase_invoice_event_id_uuid_v7_check",
       "branch_dfe_sync_id_uuid_v7_check",
@@ -8765,6 +8766,32 @@
     "httpStatus": 503,
     "severity": "warning",
     "retryable": true,
+    "dbConstraints": []
+  },
+  "FA466": {
+    "message": "Este desconto não tem data final.",
+    "action": "Ele continua valendo até ser excluído: não precisa prorrogar.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA467": {
+    "message": "A nova data final precisa ser depois da atual.",
+    "action": "Escolha um dia depois do fim atual do desconto.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "discount_extension_dates_check"
+    ]
+  },
+  "FA468": {
+    "message": "Já existe outra promoção deste produto no novo período.",
+    "action": "Escolha uma data antes do início da outra promoção ou exclua a que não vale mais.",
+    "httpStatus": 409,
+    "severity": "warning",
+    "retryable": false,
     "dbConstraints": []
   }
 }

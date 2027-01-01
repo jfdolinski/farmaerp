@@ -3,6 +3,7 @@ import { cache, type ReactNode, Suspense } from "react";
 import { apiFetch, can, CurrentUser } from "@/lib/api";
 import { leaveTenant, logout } from "./auth-actions";
 import { buildStamp } from "./build-stamp";
+import { EndingDiscountsNotice } from "./descontos/ending-notice";
 import { OnboardingNotice } from "./implantacao-de-filiais/notice";
 import { NavGroup, Sidebar } from "./shell/sidebar";
 import shell from "./shell/shell.module.css";
@@ -213,6 +214,7 @@ function versionLabel(apiBuild: string | null | undefined): string {
 
 export async function AppHeader({ user }: { user: CurrentUser }) {
   const favorites = await favoriteScreens();
+  const endingNotice = can(user, "rules.manage") ? <EndingDiscountsNotice /> : null;
   return (
     <>
       <Sidebar
@@ -249,9 +251,9 @@ export async function AppHeader({ user }: { user: CurrentUser }) {
         </form>
       </header>
       {/* O administrador da plataforma dentro de um cliente não recebe o aviso do cliente. */}
-      {!user.viewing && can(user, "expenses.configure") && (
+      {!user.viewing && (
         <Suspense fallback={null}>
-          <OnboardingNotice />
+          {can(user, "expenses.configure") ? <OnboardingNotice next={endingNotice} /> : endingNotice}
         </Suspense>
       )}
     </>

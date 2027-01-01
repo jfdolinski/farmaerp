@@ -3,20 +3,25 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
-import { pdvAccessCode, ONBOARDING_COOKIE, safeNextPath, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
+import { ENDING_DISCOUNTS_COOKIE, pdvAccessCode, ONBOARDING_COOKIE, safeNextPath, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
+import type { EndingDiscounts } from "./descontos/format";
 import { type Onboarding, pendingBranches } from "./implantacao-de-filiais/logic";
 
 /**
- * A cada entrada, confere as despesas obrigatórias das filiais de quem entrou e, se faltar alguma,
- * deixa marcado para o aviso abrir na primeira tela. Quem não configura despesas não é avisado. Se a
- * conferência não responder (ou a senha precisar ser trocada antes), marca também: a tela confere.
+ * A cada entrada, confere as despesas obrigatórias das filiais de quem entrou e os descontos que terminam
+ * em até dois dias e deixa marcado para os avisos abrirem na primeira tela. Quem não cuida disso não é
+ * avisado. Se a conferência não responder (ou a senha precisar ser trocada antes), marca também: a tela
+ * confere.
  */
-async function markOnboardingNotice(): Promise<void> {
+async function markNotices(): Promise<void> {
   const store = await cookies();
-  const result = await apiFetch<Onboarding>("/admin/branch-onboarding", { timeoutMs: 3_000 });
-  const show = result.ok ? pendingBranches(result.data).length > 0 : result.error.code !== "FA002";
-  if (show) store.set(ONBOARDING_COOKIE, "1", sessionCookieOptions());
-  else store.delete(ONBOARDING_COOKIE);
+  const mark = (name: string, show: boolean) => (show ? store.set(name, "1", sessionCookieOptions()) : store.delete(name));
+  const [onboarding, ending] = await Promise.all([
+    apiFetch<Onboarding>("/admin/branch-onboarding", { timeoutMs: 3_000 }),
+    apiFetch<EndingDiscounts>("/admin/discount-rules/ending", { timeoutMs: 3_000 }),
+  ]);
+  mark(ONBOARDING_COOKIE, onboarding.ok ? pendingBranches(onboarding.data).length > 0 : onboarding.error.code !== "FA002");
+  mark(ENDING_DISCOUNTS_COOKIE, ending.ok ? ending.data.total > 0 : ending.error.code !== "FA002");
 }
 
 export interface AuthFormState {
@@ -42,7 +47,7 @@ export async function login(
   }
 
   (await cookies()).set(SESSION_COOKIE, result.data.token, sessionCookieOptions());
-  await markOnboardingNotice();
+  await markNotices();
 
   redirect(
     result.data.mustChangePassword
@@ -67,7 +72,7 @@ export async function enterFromPdv(fragment: string): Promise<void> {
   if (!result.ok) redirect("/login?pdv=1");
   if (store.has(SESSION_COOKIE)) await apiFetch("/auth/logout", { method: "POST" });
   store.set(SESSION_COOKIE, result.data.token, sessionCookieOptions());
-  await markOnboardingNotice();
+  await markNotices();
   redirect(result.data.mustChangePassword ? "/trocar-senha" : "/");
 }
 
@@ -76,6 +81,7 @@ export async function logout(): Promise<void> {
   const store = await cookies();
   store.delete(SESSION_COOKIE);
   store.delete(ONBOARDING_COOKIE);
+  store.delete(ENDING_DISCOUNTS_COOKIE);
   redirect("/login");
 }
 

@@ -1768,6 +1768,24 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Os caixas da loja dividem a mesma verba. Conclua a venda sem o DVA ou espere a internet voltar.',
     retryable: true,
   ),
+  'FA466': ErrorCatalogEntry(
+    code: 'FA466',
+    message: 'Este desconto não tem data final.',
+    action: 'Ele continua valendo até ser excluído: não precisa prorrogar.',
+    retryable: false,
+  ),
+  'FA467': ErrorCatalogEntry(
+    code: 'FA467',
+    message: 'A nova data final precisa ser depois da atual.',
+    action: 'Escolha um dia depois do fim atual do desconto.',
+    retryable: false,
+  ),
+  'FA468': ErrorCatalogEntry(
+    code: 'FA468',
+    message: 'Já existe outra promoção deste produto no novo período.',
+    action: 'Escolha uma data antes do início da outra promoção ou exclua a que não vale mais.',
+    retryable: false,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

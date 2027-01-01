@@ -1,8 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
+import { ENDING_DISCOUNTS_COOKIE } from "@/lib/session-cookie";
 
 export interface DiscountFormState {
   error?: ApiError;
@@ -102,6 +104,36 @@ export async function endDiscounts(ids: string[]): Promise<{ error?: ApiError; e
   if (!result.ok) return handleFailure(result.error);
   refresh();
   return { ended: result.data.ended };
+}
+
+export interface ExtensionResult {
+  error?: ApiError;
+  /** Mudaram de data. */
+  extended?: number;
+  /** Vencidos refeitos a partir de hoje. */
+  renewed?: number;
+  /** Recusados: nada foi gravado. */
+  errors?: { id: string; code: string; message: string }[];
+}
+
+/** Prorroga os descontos, cada um até o dia informado: tudo ou nada. */
+export async function extendDiscounts(rows: { id: string; end: string }[]): Promise<ExtensionResult> {
+  const result = await apiFetch<Required<Omit<ExtensionResult, "error">>>("/admin/discount-rules/extend", { method: "POST", body: { rows } });
+  if (!result.ok) return handleFailure(result.error);
+  if (result.data.errors.length === 0) refresh();
+  return result.data;
+}
+
+/** Fecha o aviso dos descontos que estão terminando: ele só volta no próximo login. */
+export async function dismissEndingNotice(): Promise<void> {
+  (await cookies()).delete(ENDING_DISCOUNTS_COOKIE);
+}
+
+/** "Prorrogar" do aviso: fecha e abre a lista já com esses descontos. */
+export async function openEndingDiscounts(form: FormData): Promise<void> {
+  await dismissEndingNotice();
+  const day = (field: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text(form, field)) ? text(form, field) : "");
+  redirect(`/descontos?fimDe=${day("from")}&fimAte=${day("to")}`);
 }
 
 export async function simulateDiscounts(_previous: SimulationState, form: FormData): Promise<SimulationState> {

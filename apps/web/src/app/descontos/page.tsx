@@ -6,7 +6,7 @@ import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { LEVELS } from "../regras/format";
 import type { CategoryOption, GroupOption, NamedOption } from "../regras/ui";
-import { brasiliaDay, DISCOUNT_KINDS, DiscountPage, STACKING_LABELS, STATUS_FILTERS } from "./format";
+import { brasiliaDay, DISCOUNT_KINDS, DiscountPage, endFilter, STACKING_LABELS, STATUS_FILTERS } from "./format";
 import { DiscountGrid } from "./grade";
 import { type CouponList, reportPeriod } from "./coupons";
 import { CouponPanel } from "./coupon-panel";
@@ -62,8 +62,9 @@ function apiQuery(filters: Filters, page: number): string {
   set("status", filters.situacao);
   set("startFrom", filters.inicioDe && `${filters.inicioDe}T00:00:00.000-03:00`);
   set("startTo", filters.inicioAte && `${filters.inicioAte}T23:59:59.999-03:00`);
-  set("endFrom", filters.fimDe && `${filters.fimDe}T00:00:00.000-03:00`);
-  set("endTo", filters.fimAte && `${filters.fimAte}T23:59:59.999-03:00`);
+  const end = endFilter(filters.fimDe, filters.fimAte);
+  set("endFrom", end.from);
+  set("endTo", end.to);
   if (page > 1) query.set("page", String(page));
   return query.toString();
 }

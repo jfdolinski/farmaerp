@@ -267,6 +267,25 @@ describe('rotinas em lote com milhares de produtos e cadastros sujos', () => {
     expect(r).toEqual({ created: 500, errors: [] });
   });
 
+  it('prorrogar: 200 descontos de uma vez, com 5 mil cadastrados', async () => {
+    const { rows } = await ownerPool.query(
+      `INSERT INTO discount_rule (economic_group_id, branch_id, name, kind, level, product_id, promo_price, stacking, valid_from, valid_to)
+       SELECT p.economic_group_id, $2, 'VOLUME', 'promotion', 'product', p.id, 1, 'exclusive', now() - interval '1 day', now() + interval '1 day'
+         FROM product p WHERE p.economic_group_id = $1 AND p.deleted_at IS NULL LIMIT 5000 RETURNING id`, [a.group.id, a.branch1.id]);
+    await ownerPool.query('ANALYZE discount_rule');
+    expect(rows.length).toBeGreaterThan(200);
+    try {
+      const list = rows.slice(0, 200).map(({ id }) => ({ id, end: '2099-12-30' }));
+      const [{ r }] = await asUser(a.admin, 'SELECT app.extend_discount_rules($1::jsonb) AS r', [JSON.stringify(list)]);
+      expect(r).toEqual({ extended: 200, renewed: 0, errors: [] });
+      const [{ e }] = await asUser(a.admin, 'SELECT app.discounts_ending() AS e');
+      // Os 200 prorrogados já saíram do aviso.
+      expect([e.total, e.rows.length]).toEqual([rows.length - 200, 10]);
+    } finally {
+      await ownerPool.query('UPDATE discount_rule SET deleted_at = now() WHERE id = ANY($1::uuid[])', [rows.map((r) => r.id)]);
+    }
+  });
+
   it('etiquetas: mil produtos de uma vez, com o preço anterior e o desconto de cada um', async () => {
     const ids = products.filter((_, n) => kindOf(n) > REMOVED_PRODUCT).slice(0, 1000);
     const [{ x }] = await asUser(a.admin, 'SELECT app.label_products($1, $2::jsonb) AS x', [a.branch1.id, JSON.stringify({ source: 'ids', ids })]);
