@@ -74,3 +74,11 @@ export function optionalCount(body: Body, field: string): number | null {
   }
   return value;
 }
+
+/** Valor em reais: número de zero até 9.999.999,99, com até duas casas. */
+export function requireMoney(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 9_999_999.99 || Number(value.toFixed(2)) !== value) {
+    throw new AppError('FA005');
+  }
+  return value;
+}
