@@ -71,7 +71,7 @@ export function DvaPanel({ data, month, branch, branches }: { data: DvaPanelData
                   <tr key={row.branch_id}>
                     <td>{row.branch_name}</td>
                     <td>{row.amount === null ? "—" : money(row.amount)}</td>
-                    <td>{row.max_per_sale === null ? "Sem máximo" : money(row.max_per_sale)}</td>
+                    <td>{row.amount === null ? "—" : row.max_per_sale === null ? "Sem máximo" : money(row.max_per_sale)}</td>
                     <td>{money(row.used)}</td>
                     <td>{money(row.reserved)}</td>
                     <td>
