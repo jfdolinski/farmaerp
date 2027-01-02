@@ -122,7 +122,7 @@ describe('condições do produto', () => {
       expect(ids(await conditions(client, item.id, 'scheduled'))).toContain(later);
       expect(ids(await conditions(client, item.id, 'expired'))).toEqual(expect.arrayContaining([past, oldRule]));
       const ended = await conditions(client, item.id, 'ended');
-      expect(find(ended, canceled)).toMatchObject({ status: 'ended', ended_at: expect.any(String), ended_by: a.admin.name, reason: 'Campanha errada' });
+      expect(find(ended, canceled)).toMatchObject({ status: 'ended', ended_at: expect.any(String), ended_by: a.admin.name, reason: 'CAMPANHA ERRADA' });
       expect(ids(await conditions(client, item.id, 'all'))).toEqual(expect.arrayContaining([cash, later, past, canceled, oldRule]));
       // As quantidades dos filtros não dependem do filtro aberto.
       expect(ended.counts).toEqual(active.counts);
