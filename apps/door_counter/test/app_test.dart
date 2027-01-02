@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:door_counter_app/app.dart';
 import 'package:door_counter_app/counting.dart';
 import 'package:door_counter_app/detector.dart';
 import 'package:door_counter_app/device.dart';
+import 'package:door_counter_app/station.dart';
 import 'package:door_counter_app/updater.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -61,11 +64,14 @@ Future<void> run(WidgetTester tester, int frames) async {
   }
 }
 
-String number(WidgetTester tester, String key) => (tester.widget(find.byKey(ValueKey(key))) as dynamic).data as String;
+String number(WidgetTester tester, String key) => '${tester.widget<BigNumber>(find.byKey(ValueKey(key))).value}';
+
+/// Celular que já contava na porta, na versão que só tinha essa função.
+const doorState = '{"line":[0.1,0.5,0.9,0.5],"inside_left":false,"entered":0,"left":0,"since":"2027-01-02T10:00:00"}';
 
 void main() {
   testWidgets('conta a entrada, guarda e volta igual ao abrir de novo; contagem nova zera', (tester) async {
-    final device = FakeDevice();
+    final device = FakeDevice()..saved = doorState;
     await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()));
     await run(tester, 40);
     expect([number(tester, 'entered'), number(tester, 'left')], ['1', '0']);
@@ -87,7 +93,7 @@ void main() {
   });
 
   testWidgets('ajustando a linha nada é contado; trocar o lado fica guardado', (tester) async {
-    final device = FakeDevice();
+    final device = FakeDevice()..saved = doorState;
     await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()..y = -400));
     await run(tester, 3);
     await tester.tap(find.text('Ajustar a linha'));
@@ -103,7 +109,12 @@ void main() {
 
   testWidgets('versão nova aparece com o botão de instalar; se o Android não abrir, diz o que fazer', (tester) async {
     final updater = FakeUpdater();
-    final app = CounterApp(device: FakeDevice(), openDetector: () async => FakeDetector(), updater: updater, version: '0.1.2');
+    final app = CounterApp(
+      device: FakeDevice()..saved = doorState,
+      openDetector: () async => FakeDetector(),
+      updater: updater,
+      version: '0.1.2',
+    );
     await tester.pumpWidget(app);
     await run(tester, 3);
     expect(find.text('Instalar agora'), findsNothing);
@@ -128,13 +139,44 @@ void main() {
   });
 
   testWidgets('sem a câmera, mostra o que fazer e volta sozinho quando ela abre', (tester) async {
-    final device = FakeDevice()..error = PlatformException(code: 'permission');
+    final device = FakeDevice()
+      ..saved = doorState
+      ..error = PlatformException(code: 'permission');
     await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()));
     await run(tester, 3);
     expect(find.textContaining('FA469'), findsOneWidget);
     device.error = null;
     await run(tester, 40);
     expect(find.textContaining('FA469'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+
+  testWidgets('primeira vez: escolhe o balcão, muda o tempo, e cada função guarda os próprios números', (tester) async {
+    final device = FakeDevice();
+    await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()));
+    await run(tester, 3);
+    expect(find.text('Onde este celular vai ficar?'), findsOneWidget);
+    await tester.tap(find.text('Balcão'));
+    await run(tester, 3);
+    expect(number(tester, 'walkedOut'), '0');
+
+    await tester.ensureVisible(find.text('Ajustar as áreas e os tempos'));
+    await tester.tap(find.text('Ajustar as áreas e os tempos'));
+    await run(tester, 2);
+    await tester.ensureVisible(find.byTooltip('Aumentar').first);
+    await tester.tap(find.byTooltip('Aumentar').first);
+    await run(tester, 2);
+    expect(find.text('11 s'), findsOneWidget);
+    await tester.ensureVisible(find.text('Este celular não fica mais aqui (Balcão)'));
+    await tester.tap(find.text('Este celular não fica mais aqui (Balcão)'));
+    await run(tester, 2);
+    await tester.tap(find.text('Porta'));
+    await run(tester, 3);
+    expect(number(tester, 'entered'), '0');
+    final saved = jsonDecode(device.saved!) as Map<String, dynamic>;
+    expect(saved['station'], 'door');
+    expect((saved['desk'] as Map)['rules'], {'arrive': 11, 'attend': 5});
     await tester.pumpWidget(const SizedBox());
     await run(tester, 4);
   });

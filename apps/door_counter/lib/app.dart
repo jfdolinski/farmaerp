@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,9 +10,8 @@ import 'counting.dart';
 import 'detector.dart';
 import 'device.dart';
 import 'errors.dart';
+import 'station.dart';
 import 'updater.dart';
-
-const _brand = Color(0xFFC8401F);
 
 class CounterApp extends StatelessWidget {
   const CounterApp({super.key, required this.device, required this.openDetector, this.updater, this.version = ''});
@@ -28,13 +26,13 @@ class CounterApp extends StatelessWidget {
     title: 'Suri Contador',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: _brand, brightness: Brightness.dark),
+      colorScheme: ColorScheme.fromSeed(seedColor: brand, brightness: Brightness.dark),
     ),
     home: CounterScreen(device: device, openDetector: openDetector, updater: updater, version: version),
   );
 }
 
-/// Teste da contagem na porta: a imagem, a linha e os números. Nada sai do celular.
+/// A imagem com as marcas e os números da função deste celular. A imagem não sai do aparelho.
 class CounterScreen extends StatefulWidget {
   const CounterScreen({super.key, required this.device, required this.openDetector, this.updater, this.version = ''});
 
@@ -53,10 +51,12 @@ class _CounterScreenState extends State<CounterScreen> {
   static const _retry = Duration(seconds: 3);
 
   final _clock = Stopwatch()..start();
-  var _counter = PeopleCounter(DoorLine.standard);
+  final _stations = allStations();
+
+  /// Função escolhida; null: ainda não escolheu.
+  Station? _station;
+  Map<String, dynamic> _saved = {};
   PeopleDetector? _detector;
-  int _entered = 0;
-  int _left = 0;
   DateTime _since = DateTime.now();
   bool _editing = false;
   bool _loaded = false;
@@ -132,21 +132,52 @@ class _CounterScreenState extends State<CounterScreen> {
 
   Future<void> _restore() async {
     try {
-      final saved = await widget.device.load();
-      if (saved != null) {
-        final data = jsonDecode(saved) as Map<String, dynamic>;
-        _counter = PeopleCounter(DoorLine.fromJson(data));
-        _entered = data['entered'] as int;
-        _left = data['left'] as int;
-        _since = DateTime.parse(data['since'] as String);
+      final text = await widget.device.load();
+      if (text != null) {
+        var data = jsonDecode(text) as Map<String, dynamic>;
+        // Versão que só contava na porta: os números e a linha continuam.
+        if (data.containsKey('line')) data = {'station': 'door', 'door': data};
+        _saved = data;
+        final id = data['station'];
+        for (final station in _stations) {
+          if (station.id == id) _use(station);
+        }
       }
     } catch (_) {
-      // Guardado de outro jeito: começa do zero, com a linha no meio.
+      // Guardado de outro jeito: começa do zero, pela escolha da função.
+      _saved = {};
+      _station = null;
     }
     if (mounted) setState(() => _loaded = true);
   }
 
+  /// Passa a fazer esta função, com o que ela tinha guardado.
+  void _use(Station station) {
+    final data = _saved[station.id];
+    if (data is Map<String, dynamic>) {
+      try {
+        station.restore(data);
+        _since = DateTime.parse(data['since'] as String);
+      } catch (_) {
+        station.clear();
+        _since = DateTime.now();
+      }
+    } else {
+      _since = DateTime.now();
+    }
+    _station = station;
+  }
+
+  Future<void> _choose(Station station) async {
+    setState(() {
+      _use(station);
+      _editing = false;
+    });
+    await _save();
+  }
+
   Future<void> _step() async {
+    if (!_loaded) return;
     final detector = _detector ??= await widget.openDetector();
     final frame = await widget.device.nextFrame();
     final now = _clock.elapsed;
@@ -156,8 +187,8 @@ class _CounterScreenState extends State<CounterScreen> {
       image.dispose();
       return;
     }
-    // Com a linha sendo ajustada, nada é contado.
-    final crossings = _editing ? const <Crossing>[] : _counter.update(people, frame, now);
+    // Com as marcas sendo ajustadas, nada é contado.
+    final changed = !_editing && (_station?.observe(people, frame, now, DateTime.now()) ?? false);
     final old = _image;
     setState(() {
       _error = null;
@@ -167,12 +198,9 @@ class _CounterScreenState extends State<CounterScreen> {
       final seconds = (_clock.elapsed - _lastFrame).inMilliseconds / 1000;
       _rate = seconds <= 0 || _rate == 0 ? 1 / max(seconds, 0.1) : _rate * 0.9 + 0.1 / seconds;
       _lastFrame = _clock.elapsed;
-      for (final crossing in crossings) {
-        crossing == Crossing.entered ? _entered += 1 : _left += 1;
-      }
     });
     old?.dispose();
-    if (crossings.isNotEmpty) await _save();
+    if (changed) await _save();
   }
 
   Duration _lastFrame = Duration.zero;
@@ -189,17 +217,23 @@ class _CounterScreenState extends State<CounterScreen> {
     await Future<void>.delayed(_retry);
   }
 
-  Future<void> _save() =>
-      widget.device.save(jsonEncode({..._counter.line.toJson(), 'entered': _entered, 'left': _left, 'since': _since.toIso8601String()}));
-
-  void _changeLine(DoorLine line) => setState(() => _counter.changeLine(line));
+  Future<void> _save() async {
+    final station = _station;
+    if (station == null) return;
+    _saved = {
+      ..._saved,
+      'station': station.id,
+      station.id: {...station.toJson(), 'since': _since.toIso8601String()},
+    };
+    await widget.device.save(jsonEncode(_saved));
+  }
 
   Future<void> _clear() async {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Começar uma contagem nova?'),
-        content: Text('Os números de agora ($_entered entraram, $_left saíram) são apagados. Anote antes, se precisar deles.'),
+        content: Text('Os números de agora (${_station?.summary}) são apagados. Anote antes, se precisar deles.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Começar do zero')),
@@ -208,10 +242,8 @@ class _CounterScreenState extends State<CounterScreen> {
     );
     if (sure != true || !mounted) return;
     setState(() {
-      _entered = 0;
-      _left = 0;
       _since = DateTime.now();
-      _counter.reset();
+      _station?.clear();
     });
     await _save();
   }
@@ -219,7 +251,7 @@ class _CounterScreenState extends State<CounterScreen> {
   void _toggleEditing() {
     setState(() {
       _editing = !_editing;
-      _counter.reset();
+      _station?.restart();
     });
     if (!_editing) unawaited(_save());
   }
@@ -259,45 +291,64 @@ class _CounterScreenState extends State<CounterScreen> {
         builder: (context, constraints) => GestureDetector(
           onPanStart: _editing ? (details) => _grab(details.localPosition, constraints.biggest) : null,
           onPanUpdate: _editing ? (details) => _drag(details.localPosition, constraints.biggest) : null,
-          child: CustomPaint(size: constraints.biggest, painter: _PicturePainter(image, frame, _people, _counter.line, _editing)),
+          child: CustomPaint(size: constraints.biggest, painter: _PicturePainter(image, frame, _people, _station, _editing)),
         ),
       ),
     );
   }
 
-  bool _movingA = true;
+  int _handle = 0;
 
   void _grab(Offset at, Size size) {
-    final line = _counter.line;
-    double away(Point<double> end) => (Offset(end.x * size.width, end.y * size.height) - at).distance;
-    _movingA = away(line.a) <= away(line.b);
+    var nearest = double.infinity;
+    for (final (i, point) in (_station?.handles ?? const <Point<double>>[]).indexed) {
+      final away = (Offset(point.x * size.width, point.y * size.height) - at).distance;
+      if (away >= nearest) continue;
+      nearest = away;
+      _handle = i;
+    }
   }
 
   void _drag(Offset at, Size size) {
-    final line = _counter.line;
     final to = Point((at.dx / size.width).clamp(0.0, 1.0), (at.dy / size.height).clamp(0.0, 1.0));
-    // Pontas juntas não formam uma linha.
-    if (to.distanceTo(_movingA ? line.b : line.a) < 0.15) return;
-    _changeLine(_movingA ? DoorLine(to, line.b, insideLeft: line.insideLeft) : DoorLine(line.a, to, insideLeft: line.insideLeft));
+    setState(() => _station?.moveHandle(_handle, to));
   }
 
   Widget _panel(BuildContext context) {
     final small = Theme.of(context).textTheme.bodyMedium;
     String two(int value) => value.toString().padLeft(2, '0');
+    final station = _station;
+    if (station == null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Onde este celular vai ficar?', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          for (final option in _stations)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FilledButton(onPressed: _loaded ? () => _choose(option) : null, child: Text(option.title)),
+            ),
+        ],
+      );
+    }
     if (_editing) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Arraste as duas pontas até a linha atravessar a passagem da porta, na altura do meio do corpo das pessoas. '
-            'O lado escrito DENTRO é o da loja.',
-            style: small,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(onPressed: () => _changeLine(_counter.line.flipped()), child: const Text('Trocar o lado de dentro')),
+          ...station.settings(context, () => setState(() {})),
           const SizedBox(height: 8),
           FilledButton(onPressed: _toggleEditing, child: const Text('Pronto, contar')),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () {
+              _toggleEditing();
+              setState(() => _station = null);
+            },
+            child: Text('Este celular não fica mais aqui (${station.title})'),
+          ),
         ],
       );
     }
@@ -306,12 +357,8 @@ class _CounterScreenState extends State<CounterScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_update case final update?) _updateNotice(update),
-        Row(
-          children: [
-            Expanded(child: _number(context, 'Entraram', _entered, const ValueKey('entered'))),
-            Expanded(child: _number(context, 'Saíram', _left, const ValueKey('left'))),
-          ],
-        ),
+        Text(station.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+        station.numbers(context),
         const SizedBox(height: 8),
         Text(
           'Desde ${two(_since.day)}/${two(_since.month)} às ${two(_since.hour)}:${two(_since.minute)} · '
@@ -322,7 +369,7 @@ class _CounterScreenState extends State<CounterScreen> {
         if (_image != null && _rate < 4 && _clock.elapsed > const Duration(seconds: 15))
           Text('⚠ Este celular está lento para contar: quem passa depressa pode não ser visto.', textAlign: TextAlign.center, style: small),
         const SizedBox(height: 12),
-        OutlinedButton(onPressed: _loaded ? _toggleEditing : null, child: const Text('Ajustar a linha')),
+        OutlinedButton(onPressed: _loaded ? _toggleEditing : null, child: Text(station.adjustLabel)),
         const SizedBox(height: 8),
         OutlinedButton(onPressed: _loaded ? _clear : null, child: const Text('Começar contagem nova')),
         const SizedBox(height: 8),
@@ -357,90 +404,33 @@ class _CounterScreenState extends State<CounterScreen> {
       ),
     ),
   );
-
-  Widget _number(BuildContext context, String label, int value, Key key) => Column(
-    children: [
-      Text(
-        '$value',
-        key: key,
-        style: Theme.of(context).textTheme.displayMedium?.copyWith(fontWeight: FontWeight.w600),
-      ),
-      Text(label),
-    ],
-  );
 }
 
 class _PicturePainter extends CustomPainter {
-  _PicturePainter(this.image, this.frame, this.people, this.line, this.editing);
+  _PicturePainter(this.image, this.frame, this.people, this.station, this.editing);
 
   final ui.Image image;
   final Frame frame;
   final List<PersonBox> people;
-  final DoorLine line;
+  final Station? station;
   final bool editing;
 
   @override
   void paint(Canvas canvas, Size size) {
     paintImage(canvas: canvas, rect: Offset.zero & size, image: image, fit: BoxFit.fill);
-    final scale = size.width / frame.width;
-    final box = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = Colors.white;
-    for (final person in people) {
-      canvas.drawRect(Rect.fromLTRB(person.left * scale, person.top * scale, person.right * scale, person.bottom * scale), box);
-      canvas.drawCircle(Offset(person.center.x * scale, person.center.y * scale), 4, Paint()..color = Colors.white);
+    final station = this.station;
+    if (station == null) return;
+    station.paint(canvas, size, frame, people, editing: editing);
+    if (!editing) return;
+    for (final point in station.handles) {
+      final at = Offset(point.x * size.width, point.y * size.height);
+      canvas
+        ..drawCircle(at, 16, Paint()..color = Colors.white)
+        ..drawCircle(at, 12, Paint()..color = brand);
     }
-    final a = Offset(line.a.x * size.width, line.a.y * size.height);
-    final b = Offset(line.b.x * size.width, line.b.y * size.height);
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..color = Colors.black
-        ..strokeWidth = 7,
-    );
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..color = _brand
-        ..strokeWidth = 4,
-    );
-    if (editing) {
-      for (final end in [a, b]) {
-        canvas.drawCircle(end, 16, Paint()..color = Colors.white);
-        canvas.drawCircle(end, 12, Paint()..color = _brand);
-      }
-    }
-    // Para o lado de dentro: à direita de quem vai de a para b, ou à esquerda.
-    final along = (b - a) / max((b - a).distance, 1);
-    final inside = line.insideLeft ? Offset(along.dy, -along.dx) : Offset(-along.dy, along.dx);
-    final middle = (a + b) / 2;
-    _label(canvas, size, 'DENTRO', middle + inside * 30);
-    _label(canvas, size, 'FORA', middle - inside * 30);
   }
 
-  void _label(Canvas canvas, Size size, String text, Offset center) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: ' $text ',
-        style: const TextStyle(color: Colors.white, backgroundColor: Colors.black87, fontSize: 15, fontWeight: FontWeight.w600),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final at = center - Offset(painter.width / 2, painter.height / 2);
-    painter.paint(
-      canvas,
-      Offset(
-        at.dx.clamp(0, max(0, size.width - painter.width)).toDouble(),
-        at.dy.clamp(0, max(0, size.height - painter.height)).toDouble(),
-      ),
-    );
-    painter.dispose();
-  }
-
+  /// A função guarda as próprias marcas e elas mudam no lugar: redesenha a cada mudança da tela.
   @override
-  bool shouldRepaint(_PicturePainter old) =>
-      image != old.image || line != old.line || editing != old.editing || !listEquals(people, old.people);
+  bool shouldRepaint(_PicturePainter old) => true;
 }
