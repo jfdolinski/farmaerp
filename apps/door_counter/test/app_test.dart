@@ -2,6 +2,7 @@ import 'package:door_counter_app/app.dart';
 import 'package:door_counter_app/counting.dart';
 import 'package:door_counter_app/detector.dart';
 import 'package:door_counter_app/device.dart';
+import 'package:door_counter_app/updater.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,21 @@ class FakeDetector implements PeopleDetector {
 
   @override
   Future<void> close() async {}
+}
+
+class FakeUpdater implements AppUpdater {
+  ReadyUpdate? ready;
+  bool installs = true;
+  final installed = <String>[];
+
+  @override
+  Future<ReadyUpdate?> fetch() async => ready;
+
+  @override
+  Future<void> install(ReadyUpdate update) async {
+    if (!installs) throw PlatformException(code: 'install');
+    installed.add(update.version);
+  }
 }
 
 /// Deixa passar [frames] quadros; a imagem é montada fora do relógio do teste.
@@ -81,6 +97,32 @@ void main() {
     await tester.tap(find.text('Pronto, contar'));
     await run(tester, 2);
     expect(device.saved, contains('"inside_left":true'));
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+
+  testWidgets('versão nova aparece com o botão de instalar; se o Android não abrir, diz o que fazer', (tester) async {
+    final updater = FakeUpdater();
+    final app = CounterApp(device: FakeDevice(), openDetector: () async => FakeDetector(), updater: updater, version: '0.1.2');
+    await tester.pumpWidget(app);
+    await run(tester, 3);
+    expect(find.text('Instalar agora'), findsNothing);
+    expect(find.textContaining('Versão 0.1.2.'), findsOneWidget);
+    // O celular fica ligado na parede: a procura se repete.
+    updater.ready = (version: '0.1.3', path: '/cache/update/suri-contador-0.1.3.apk');
+    await tester.pump(const Duration(hours: 3));
+    await run(tester, 3);
+    expect(find.text('Versão 0.1.3 pronta para instalar'), findsOneWidget);
+    updater.installs = false;
+    await tester.tap(find.text('Instalar agora'));
+    await run(tester, 2);
+    expect(find.textContaining('FA472'), findsOneWidget);
+    updater.installs = true;
+    await tester.ensureVisible(find.text('Instalar agora'));
+    await tester.tap(find.text('Instalar agora'));
+    await run(tester, 2);
+    expect(updater.installed, ['0.1.3']);
+    expect(find.textContaining('FA472'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await run(tester, 4);
   });

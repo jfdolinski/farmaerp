@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import QRCode from "qrcode";
 import { Suspense } from "react";
-import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "@/lib/api";
+import { apiFetch, can, redirectIfNeeded, requireUser, type ApiResult, type CurrentUser } from "@/lib/api";
 import { Shell } from "../app-header";
 import { ErrorNotice } from "../error-notice";
 import { siteOrigin } from "../minha-conta/origin";
@@ -52,6 +52,13 @@ async function TerminalsContent({ searchParams }: { searchParams: SearchParams }
   );
 }
 
+/** Versão liberada de um app de Android, com o endereço e o QR Code para abrir no aparelho. */
+async function apkQr(release: ApiResult<Installer> | null, origin: string | null, path: string) {
+  if (!release?.ok || !origin) return null;
+  const url = `${origin}${path}`;
+  return { ...release.data, url, qr: await QRCode.toDataURL(url, { margin: 1, width: 180, errorCorrectionLevel: "M" }) };
+}
+
 async function TerminalsData({ searchParams, user }: { searchParams: SearchParams; user: CurrentUser }) {
   const canView = can(user, "terminals.view");
   const canRequest = can(user, "terminals.request");
@@ -59,7 +66,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
   const canBlock = can(user, "terminals.block");
   const canRevoke = can(user, "terminals.revoke");
   const canStructure = can(user, "structure.manage");
-  const [series, terminals, branches, sellers, installer, printServer, android, origin, printServers] = await Promise.all([
+  const [series, terminals, branches, sellers, installer, printServer, android, doorCounter, origin, printServers] = await Promise.all([
     apiFetch<TerminalSeries[]>("/admin/fiscal/series"),
     apiFetch<MonitorRow[]>("/admin/terminals"),
     apiFetch<
@@ -83,11 +90,12 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
     canRequest ? apiFetch<Installer>("/suri-impressao/versao") : null,
     // PDV para Android: sem versão liberada, a API responde FA398 e o QR Code não aparece.
     canRequest ? apiFetch<Installer>("/pdv-android/versao") : null,
+    // Suri Contador: sem versão liberada, a API responde FA471 e o QR Code não aparece.
+    canRequest ? apiFetch<Installer>("/suri-contador/versao") : null,
     siteOrigin(),
     canView ? apiFetch<PrintServerRow[]>("/admin/print-servers") : null,
   ]);
-  const androidUrl = android?.ok && origin ? `${origin}/pdv-android` : null;
-  const androidQr = androidUrl ? await QRCode.toDataURL(androidUrl, { margin: 1, width: 180, errorCorrectionLevel: "M" }) : null;
+  const [androidApp, doorCounterApp] = await Promise.all([apkQr(android, origin, "/pdv-android"), apkQr(doorCounter, origin, "/suri-contador")]);
   const seriesOf = (id: string) =>
     (series.ok ? series.data : [])
       .filter((item) => item.terminal_id === id)
@@ -137,7 +145,8 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
             branches={branches.ok ? branches.data : []}
             installer={installer?.ok ? installer.data.installer : null}
             printServer={printServer?.ok ? printServer.data : null}
-            android={android?.ok && androidUrl && androidQr ? { ...android.data, url: androidUrl, qr: androidQr } : null}
+            android={androidApp}
+            doorCounter={doorCounterApp}
           />
         )}
 

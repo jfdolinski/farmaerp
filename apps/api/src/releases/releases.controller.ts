@@ -31,8 +31,8 @@ const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const PLATFORMS = new Set(['windows', 'linux', 'android']);
 /**
- * O que cada app publica: o PDV no computador e no Android; a tela do cliente (tablet) e o Suri Equipe (celular), no
- * Android; o Suri Impressão (servidor de impressão da loja), no Windows.
+ * O que cada app publica: o PDV no computador e no Android; a tela do cliente (tablet), o Suri Equipe e o Suri
+ * Contador (celular), no Android; o Suri Impressão (servidor de impressão da loja), no Windows.
  */
 const ANDROID = new Set(['android']);
 const WINDOWS = new Set(['windows']);
@@ -41,6 +41,7 @@ const APP_PLATFORMS: Record<string, ReadonlySet<string>> = {
   customer_display: ANDROID,
   staff: ANDROID,
   print_server: WINDOWS,
+  door_counter: ANDROID,
 };
 const REPORTS = new Set(['downloaded', 'applied', 'rolled_back', 'failed']);
 
@@ -247,6 +248,19 @@ export class PdvAndroidDownloadController extends PublicAppDownload {
   protected readonly missing = 'FA398';
   protected readonly title = 'Suri PDV';
   protected readonly downloadName = 'suri-pdv.apk';
+
+  constructor(@Inject(DatabaseService) database: DatabaseService) {
+    super(database);
+  }
+}
+
+/** Download do Suri Contador, aberto pelo QR Code de Terminais no navegador do celular (sem login). */
+@Controller('suri-contador')
+export class DoorCounterDownloadController extends PublicAppDownload {
+  protected readonly source = 'public_door_counter_file';
+  protected readonly missing = 'FA471';
+  protected readonly title = 'Suri Contador';
+  protected readonly downloadName = 'suri-contador.apk';
 
   constructor(@Inject(DatabaseService) database: DatabaseService) {
     super(database);

@@ -1,8 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <!-- Só a câmera. O app de teste não tem acesso à internet: a imagem não tem como sair do celular. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <!-- Internet só para a atualização do app (lib/updater.dart): a imagem não sai do celular. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Abre a instalação do APK baixado da central (o Android pede a confirmação). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="true"/>
     <application
         android:label="Suri Contador"
@@ -32,6 +33,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Entrega o APK da atualização (pasta do cache do app) ao instalador do Android. -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.update"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

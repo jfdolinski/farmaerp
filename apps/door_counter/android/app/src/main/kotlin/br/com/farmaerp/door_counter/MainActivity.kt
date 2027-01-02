@@ -3,6 +3,7 @@ package br.com.farmaerp.door_counter
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
@@ -17,9 +18,11 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
 import android.view.WindowManager
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -62,8 +65,30 @@ class MainActivity : FlutterActivity() {
                     store.edit().putString("state", call.arguments as String).apply()
                     result.success(null)
                 }
+                "updateDirectory" -> result.success(updateDirectory().absolutePath)
+                "installUpdate" -> installUpdate(File(call.arguments as String), result)
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    /** Pasta (no cache do app) onde a atualização baixada e conferida fica até ser instalada. */
+    private fun updateDirectory(): File = File(cacheDir, "update").apply { mkdirs() }
+
+    /** Abre a instalação do Android, que confere a assinatura e pede a confirmação da pessoa. */
+    private fun installUpdate(file: File, result: MethodChannel.Result) {
+        try {
+            // Só instala o que está na pasta de atualização do próprio app.
+            require(file.isFile && file.parentFile?.canonicalPath == updateDirectory().canonicalPath)
+            val uri = FileProvider.getUriForFile(this, "$packageName.update", file)
+            startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("install", null, null)
         }
     }
 
@@ -250,3 +275,6 @@ class MainActivity : FlutterActivity() {
         return mapOf("width" to width, "height" to height, "rgba" to rgba)
     }
 }
+
+/** Entrega o APK baixado ao instalador do Android (classe própria para não colidir com outros plugins). */
+class UpdateFileProvider : FileProvider()

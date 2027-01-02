@@ -60,7 +60,7 @@ import { PrintServerAdminController, PrintServerIntroductionController, PrintSer
 import { SyncConflictsController } from './terminals/sync-conflicts.controller.js';
 import { ControlledController } from './sales/controlled.controller.js';
 import { SngpcController } from './sales/sngpc.controller.js';
-import { CustomerDisplayDownloadController, PdvAndroidDownloadController, PdvInstallerController, PlatformReleasesController, PrintServerDownloadController, ReleasesController, StaffAppDownloadController, TerminalUpdatesController } from './releases/releases.controller.js';
+import { CustomerDisplayDownloadController, DoorCounterDownloadController, PdvAndroidDownloadController, PdvInstallerController, PlatformReleasesController, PrintServerDownloadController, ReleasesController, StaffAppDownloadController, TerminalUpdatesController } from './releases/releases.controller.js';
 import { CashSessionsController } from './sales/cash-sessions.controller.js';
 import { QuotesController } from './sales/quotes.controller.js';
 import { TerminalWebAccessController, TerminalWebUrlController, WebAccessController } from './auth/web-access.controller.js';
@@ -270,6 +270,7 @@ import { TerminalGuard } from './terminals/terminal.guard.js';
     CustomerDisplayDownloadController,
     StaffAppDownloadController,
     PdvAndroidDownloadController,
+    DoorCounterDownloadController,
     PrintServerDownloadController,
     PdvInstallerController,
     PlatformReleasesController,

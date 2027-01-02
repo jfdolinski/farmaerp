@@ -33,11 +33,13 @@ const APP: Record<string, string> = {
   customer_display: "Tela do cliente",
   staff: "Suri Equipe",
   print_server: "Suri Impressão",
+  door_counter: "Suri Contador",
 };
 const DOWNLOAD: Record<string, string> = {
   customer_display: "Baixado pelo QR Code do PDV",
   staff: "Baixado pelo QR Code de Minha conta",
   print_server: "Baixado em Terminais; o app instalado se atualiza sozinho",
+  door_counter: "Baixado em Terminais; o app instalado baixa e oferece a versão nova",
 };
 const dateText = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });

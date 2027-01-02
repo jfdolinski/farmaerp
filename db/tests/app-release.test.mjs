@@ -175,6 +175,25 @@ describe('versões do PDV', () => {
     expect((await file())?.version).not.toBe(w(1));
   });
 
+  it('Suri Contador: só no Android; o arquivo público é a liberada mais nova do contador', async () => {
+    const file = () => run(async () => {}, 'SELECT app.public_door_counter_file() AS r').then((r) => r[0].r);
+    const w = (patch) => `9994.${major}.${patch}`;
+    const counter = (version) => ({ app: 'door_counter', platform: 'android', fileName: `suri-contador-${version}.apk` });
+    await expect(publish(w(1), { app: 'door_counter', platform: 'windows' })).rejects.toThrow();
+    const older = await publish(w(1), counter(w(1)));
+    const newer = await publish(w(2), counter(w(2)));
+    try {
+      expect((await file())?.version).not.toBe(w(2));
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [older, 'general']);
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [newer, 'general']);
+      expect(await file()).toMatchObject({ app: 'door_counter', platform: 'android', version: w(2), fileName: `suri-contador-${w(2)}.apk`, size: 1234 });
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [newer, 'withdrawn']);
+      expect((await file()).version).toBe(w(1));
+    } finally {
+      await asUser(platform, 'SELECT app.set_release_status($1, $2)', [older, 'withdrawn']);
+    }
+  });
+
   it('Suri Impressão: só Windows; o app instalado vê a versão liberada mais nova, com a assinatura', async () => {
     const file = () => run(async () => {}, 'SELECT app.public_print_server_file() AS r').then((r) => r[0].r);
     const w = (patch) => `9996.${major}.${patch}`;
