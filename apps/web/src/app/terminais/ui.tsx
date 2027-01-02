@@ -155,7 +155,7 @@ export function AddTerminal({
           {/* eslint-disable-next-line @next/next/no-img-element -- QR Code gerado aqui mesmo (data:) */}
           <img src={doorCounter.qr} alt="QR Code para baixar o Suri Contador no celular" width={180} height={180} />
           <p className={styles.hint}>
-            Contar quem entra e quem sai da loja com um celular Android? Leia o código com a câmera dele, ou abra{" "}
+            Medir o atendimento no balcão ou contar quem entra na loja com um celular Android? Leia o código com a câmera dele, ou abra{" "}
             <strong>{doorCounter.url}</strong> no navegador do celular, e instale o arquivo baixado. Também dá para{" "}
             <a href="/suri-contador" className={styles.download}>
               baixar o Suri Contador por aqui

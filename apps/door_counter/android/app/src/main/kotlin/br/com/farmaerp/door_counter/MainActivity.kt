@@ -16,6 +16,7 @@ import android.media.ImageReader
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Range
 import android.util.Size
 import android.view.WindowManager
 import androidx.core.content.FileProvider
@@ -37,7 +38,14 @@ class MainActivity : FlutterActivity() {
     private var camera: CameraDevice? = null
     private var reader: ImageReader? = null
     private var opening = false
+
+    /** Câmera da frente (só no calibrador de poses). */
+    private var front = false
     private var sensorRotation = 0
+    private var facingFront = false
+
+    /** Câmera mais devagar (até 15 quadros por segundo): gasta menos e é mais do que o app analisa. */
+    private var slowRange: Range<Int>? = null
 
     /** Pedido de quadro esperando a câmera. Só a linha principal mexe aqui. */
     @Volatile
@@ -58,11 +66,24 @@ class MainActivity : FlutterActivity() {
                 "frame" -> {
                     waiting?.error("replaced", null, null)
                     waiting = result
+                    val wanted = call.arguments == true
+                    if (wanted != front) {
+                        front = wanted
+                        closeCamera()
+                    }
                     openCamera()
                 }
                 "load" -> result.success(store.getString("state", null))
                 "save" -> {
                     store.edit().putString("state", call.arguments as String).apply()
+                    result.success(null)
+                }
+                "dim" -> {
+                    // Mínimo sem apagar: com a tela desligada o Android fecha a câmera.
+                    window.attributes = window.attributes.apply {
+                        screenBrightness =
+                            if (call.arguments == true) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    }
                     result.success(null)
                 }
                 "updateDirectory" -> result.success(updateDirectory().absolutePath)
@@ -127,11 +148,13 @@ class MainActivity : FlutterActivity() {
         try {
             val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val ids = manager.cameraIdList
-            val id = ids.firstOrNull {
-                manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-            } ?: ids.first()
+            val facing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+            val id = ids.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing } ?: ids.first()
             val about = manager.getCameraCharacteristics(id)
             sensorRotation = about.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+            facingFront = about.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+            slowRange = about.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                ?.filter { it.upper in 10..15 }?.maxWithOrNull(compareBy({ it.lower }, { it.upper }))
             val sizes = about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!.getOutputSizes(ImageFormat.YUV_420_888)
             val size = sizes.minByOrNull { abs(it.width - 640) + abs(it.height - 480) } ?: Size(640, 480)
             val work = HandlerThread("camera").also { it.start() }
@@ -173,6 +196,7 @@ class MainActivity : FlutterActivity() {
             val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(images.surface)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                slowRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
             }.build()
             device.createCaptureSession(listOf(images.surface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
@@ -236,7 +260,9 @@ class MainActivity : FlutterActivity() {
     /** Quadro em pé, reduzido para caber em [frameSize], em RGBA. */
     @Suppress("DEPRECATION")
     private fun read(image: Image): Map<String, Any> {
-        val turn = (sensorRotation - windowManager.defaultDisplay.rotation * 90 + 360) % 360
+        // A câmera da frente olha para o outro lado: girar o aparelho soma em vez de descontar.
+        val display = windowManager.defaultDisplay.rotation * 90 * (if (facingFront) -1 else 1)
+        val turn = (sensorRotation - display + 360) % 360
         val upright = turn % 180 == 0
         val fullWidth = if (upright) image.width else image.height
         val fullHeight = if (upright) image.height else image.width

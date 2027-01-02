@@ -146,31 +146,83 @@ class DoorLine {
 
 enum Crossing { entered, left }
 
-class _Track {
-  _Track(this.box, this.seenAt);
+/// A mesma pessoa de um quadro para o outro.
+class Track {
+  Track(this.box, this.seenAt);
 
   PersonBox box;
   Duration seenAt;
-  Point<double> speed = const Point(0, 0);
+  Point<double> _speed = const Point(0, 0);
+
+  /// Quadros em que apareceu.
   int hits = 1;
 
-  /// Último ponto em que a pessoa estava claramente de um lado, e se esse lado é o de dentro.
-  Point<double>? sure;
-  bool sureInside = false;
-
-  /// Onde a pessoa deve estar agora, pelo passo que vinha dando.
-  PersonBox expected(Duration now) => box.moved(speed * ((now - seenAt).inMilliseconds / 1000));
+  /// Onde a pessoa deve estar agora, pelo passo que vinha dando (por pouco tempo: depois disso é chute).
+  PersonBox _expected(Duration now) => box.moved(_speed * (min((now - seenAt).inMilliseconds, 1200) / 1000));
 }
 
-/// Segue cada pessoa entre os quadros e diz quando ela cruza a linha.
+/// Segue cada pessoa entre os quadros.
+class PeopleTracker {
+  PeopleTracker({this.patience = const Duration(milliseconds: 1200)});
+
+  /// Tempo que uma pessoa pode sumir (atrás de outra, por exemplo) sem virar outra pessoa.
+  final Duration patience;
+  final tracks = <Track>[];
+
+  void reset() => tracks.clear();
+
+  /// Atualiza com as pessoas do quadro. [now] é o relógio do app, que só anda para a frente.
+  /// Devolve quem sumiu de vez.
+  List<Track> update(List<PersonBox> people, Duration now) {
+    final lost = [
+      for (final track in tracks)
+        if (now - track.seenAt > patience) track,
+    ];
+    tracks.removeWhere(lost.contains);
+    final pairs = <(double, Track, PersonBox)>[];
+    for (final track in tracks) {
+      final expected = track._expected(now);
+      for (final box in people) {
+        final away = expected.center.distanceTo(box.center) / max(expected.height, box.height);
+        final overlap = expected.overlap(box);
+        // Perto e de tamanho parecido: senão é outra pessoa.
+        final size = min(expected.height, box.height) / max(expected.height, box.height);
+        if ((overlap > 0.1 || away < 0.5) && size > 0.5) pairs.add((overlap - away, track, box));
+      }
+    }
+    pairs.sort((x, y) => y.$1.compareTo(x.$1));
+    final usedTracks = <Track>{}, usedBoxes = <PersonBox>{};
+    for (final (_, track, box) in pairs) {
+      if (usedTracks.contains(track) || usedBoxes.contains(box)) continue;
+      usedTracks.add(track);
+      usedBoxes.add(box);
+      final seconds = (now - track.seenAt).inMilliseconds / 1000;
+      if (seconds > 0) {
+        final step = (box.center - track.box.center) * (1 / seconds);
+        track._speed = track.hits == 1 ? step : track._speed * 0.5 + step * 0.5;
+      }
+      track
+        ..box = box
+        ..seenAt = now
+        ..hits += 1;
+    }
+    for (final box in people) {
+      if (!usedBoxes.contains(box)) tracks.add(Track(box, now));
+    }
+    return lost;
+  }
+}
+
+/// Último ponto em que a pessoa estava claramente de um lado da linha, e se esse lado é o de dentro.
+typedef _Side = ({Point<double> point, bool inside});
+
+/// Diz quando cada pessoa cruza a linha.
 class PeopleCounter {
   PeopleCounter(this.line);
 
   DoorLine line;
-  final _tracks = <_Track>[];
-
-  /// Tempo que uma pessoa pode sumir (atrás de outra, por exemplo) sem virar outra pessoa.
-  static const patience = Duration(milliseconds: 1200);
+  final _tracker = PeopleTracker();
+  final _sides = <Track, _Side>{};
 
   /// Quadros em que a pessoa precisa aparecer antes de contar: sombra e reflexo aparecem uma vez só.
   static const minHits = 3;
@@ -181,67 +233,30 @@ class PeopleCounter {
     reset();
   }
 
-  void reset() => _tracks.clear();
-
-  /// [now] é o relógio do app, que só anda para a frente.
-  List<Crossing> update(List<PersonBox> people, Frame frame, Duration now) {
-    _tracks.removeWhere((track) => now - track.seenAt > patience);
-    final pairs = <(double, _Track, PersonBox)>[];
-    for (final track in _tracks) {
-      final expected = track.expected(now);
-      for (final box in people) {
-        final away = expected.center.distanceTo(box.center) / max(expected.height, box.height);
-        final overlap = expected.overlap(box);
-        // Perto e de tamanho parecido: senão é outra pessoa.
-        final size = min(expected.height, box.height) / max(expected.height, box.height);
-        if ((overlap > 0.1 || away < 0.5) && size > 0.5) pairs.add((overlap - away, track, box));
-      }
-    }
-    pairs.sort((x, y) => y.$1.compareTo(x.$1));
-    final usedTracks = <_Track>{}, usedBoxes = <PersonBox>{};
-    final crossings = <Crossing>[];
-    for (final (_, track, box) in pairs) {
-      if (usedTracks.contains(track) || usedBoxes.contains(box)) continue;
-      usedTracks.add(track);
-      usedBoxes.add(box);
-      final seconds = (now - track.seenAt).inMilliseconds / 1000;
-      if (seconds > 0) {
-        final step = (box.center - track.box.center) * (1 / seconds);
-        track.speed = track.hits == 1 ? step : track.speed * 0.5 + step * 0.5;
-      }
-      track
-        ..box = box
-        ..seenAt = now
-        ..hits += 1;
-      final crossing = _cross(track, frame);
-      if (crossing != null) crossings.add(crossing);
-    }
-    for (final box in people) {
-      if (usedBoxes.contains(box)) continue;
-      final track = _Track(box, now);
-      _tracks.add(track);
-      _cross(track, frame);
-    }
-    return crossings;
+  void reset() {
+    _tracker.reset();
+    _sides.clear();
   }
 
-  Crossing? _cross(_Track track, Frame frame) {
+  List<Crossing> update(List<PersonBox> people, Frame frame, Duration now) {
+    _tracker.update(people, now).forEach(_sides.remove);
+    return [
+      for (final track in _tracker.tracks)
+        if (track.seenAt == now) ?_cross(track, frame),
+    ];
+  }
+
+  Crossing? _cross(Track track, Frame frame) {
     final point = track.box.center;
     final distance = line.inside(point, frame);
     // Em cima da linha não é lado nenhum: quem para na porta e balança não conta várias vezes.
     if (distance.abs() < max(frame.width, frame.height) * 0.03) return null;
     final inside = distance > 0;
-    final from = track.sure;
-    if (from != null && inside != track.sureInside && line.crossedBetween(from, point, frame)) {
-      if (track.hits < minHits) return null;
-      track
-        ..sure = point
-        ..sureInside = inside;
-      return inside ? Crossing.entered : Crossing.left;
-    }
-    track
-      ..sure = point
-      ..sureInside = inside;
-    return null;
+    final from = _sides[track];
+    final crossed = from != null && inside != from.inside && line.crossedBetween(from.point, point, frame);
+    if (crossed && track.hits < minHits) return null;
+    _sides[track] = (point: point, inside: inside);
+    if (!crossed) return null;
+    return inside ? Crossing.entered : Crossing.left;
   }
 }

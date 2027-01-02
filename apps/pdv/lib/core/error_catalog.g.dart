@@ -1810,6 +1810,12 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Permita que o Suri Contador instale apps nas configurações do celular e tente de novo.',
     retryable: true,
   ),
+  'FA473': ErrorCatalogEntry(
+    code: 'FA473',
+    message: 'A pose não foi gravada: os dois braços não apareceram.',
+    action: 'Fique de frente para a câmera, com os ombros, os cotovelos e as mãos na imagem, e grave de novo.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
