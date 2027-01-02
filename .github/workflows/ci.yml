@@ -141,6 +141,12 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
+      - name: Contador de pessoas (Suri Contador)
+        working-directory: apps/door_counter
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
       - name: App do funcionário (Suri Equipe)
         working-directory: apps/staff_app
         run: |

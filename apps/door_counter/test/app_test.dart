@@ -1,0 +1,99 @@
+import 'package:door_counter_app/app.dart';
+import 'package:door_counter_app/counting.dart';
+import 'package:door_counter_app/detector.dart';
+import 'package:door_counter_app/device.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakeDevice implements Device {
+  String? saved;
+  PlatformException? error;
+
+  @override
+  Future<Frame> nextFrame() async {
+    if (error case final error?) throw error;
+    return Frame(416, 312, Uint8List(416 * 312 * 4));
+  }
+
+  @override
+  Future<String?> load() async => saved;
+
+  @override
+  Future<void> save(String value) async => saved = value;
+}
+
+/// Uma pessoa que desce a imagem, um passo por quadro, e some.
+class FakeDetector implements PeopleDetector {
+  double y = 40;
+
+  @override
+  Future<List<PersonBox>> detect(Frame frame) async {
+    y += 20;
+    return y > 280 ? const [] : [PersonBox(170, y - 75, 230, y + 75, 0.9)];
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+/// Deixa passar [frames] quadros; a imagem é montada fora do relógio do teste.
+Future<void> run(WidgetTester tester, int frames) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+    await tester.pump(const Duration(milliseconds: 120));
+  }
+}
+
+String number(WidgetTester tester, String key) => (tester.widget(find.byKey(ValueKey(key))) as dynamic).data as String;
+
+void main() {
+  testWidgets('conta a entrada, guarda e volta igual ao abrir de novo; contagem nova zera', (tester) async {
+    final device = FakeDevice();
+    await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()));
+    await run(tester, 40);
+    expect([number(tester, 'entered'), number(tester, 'left')], ['1', '0']);
+
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 2);
+    await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()..y = 400));
+    await run(tester, 5);
+    expect(number(tester, 'entered'), '1');
+
+    await tester.tap(find.text('Começar contagem nova'));
+    await run(tester, 4);
+    await tester.tap(find.text('Começar do zero'));
+    await run(tester, 4);
+    expect(number(tester, 'entered'), '0');
+    expect(device.saved, contains('"entered":0'));
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+
+  testWidgets('ajustando a linha nada é contado; trocar o lado fica guardado', (tester) async {
+    final device = FakeDevice();
+    await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()..y = -400));
+    await run(tester, 3);
+    await tester.tap(find.text('Ajustar a linha'));
+    await run(tester, 2);
+    await tester.tap(find.text('Trocar o lado de dentro'));
+    await run(tester, 2);
+    await tester.tap(find.text('Pronto, contar'));
+    await run(tester, 2);
+    expect(device.saved, contains('"inside_left":true'));
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+
+  testWidgets('sem a câmera, mostra o que fazer e volta sozinho quando ela abre', (tester) async {
+    final device = FakeDevice()..error = PlatformException(code: 'permission');
+    await tester.pumpWidget(CounterApp(device: device, openDetector: () async => FakeDetector()));
+    await run(tester, 3);
+    expect(find.textContaining('FA469'), findsOneWidget);
+    device.error = null;
+    await run(tester, 40);
+    expect(find.textContaining('FA469'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+}

@@ -1786,6 +1786,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Escolha uma data antes do início da outra promoção ou exclua a que não vale mais.',
     retryable: false,
   ),
+  'FA469': ErrorCatalogEntry(
+    code: 'FA469',
+    message: 'A câmera do celular não abriu.',
+    action: 'Permita o uso da câmera pelo Suri Contador nas configurações do Android, feche outros apps que usam a câmera e tente de novo.',
+    retryable: true,
+  ),
+  'FA470': ErrorCatalogEntry(
+    code: 'FA470',
+    message: 'O contador não conseguiu analisar a imagem.',
+    action: 'Feche o Suri Contador e abra de novo. Se continuar, use outro celular.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',
