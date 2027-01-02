@@ -13,6 +13,7 @@ void main() => runApp(
   CounterApp(
     device: AndroidDevice(),
     openDetector: YoloxDetector.open,
+    openPose: RtmPoseReader.open,
     version: _version,
     updater: _apiUrl.isEmpty || _version.isEmpty ? null : AndroidUpdater(baseUrl: _apiUrl, version: _version),
   ),

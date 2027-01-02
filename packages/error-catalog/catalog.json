@@ -8825,5 +8825,13 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA473": {
+    "message": "A pose não foi gravada: os dois braços não apareceram.",
+    "action": "Fique de frente para a câmera, com os ombros, os cotovelos e as mãos na imagem, e grave de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

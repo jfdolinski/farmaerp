@@ -10,6 +10,11 @@ enum CounterError {
     'FA472',
     'O celular não abriu a instalação da atualização.',
     'Permita que o Suri Contador instale apps nas configurações do celular e tente de novo.',
+  ),
+  poseNotSeen(
+    'FA473',
+    'A pose não foi gravada: os dois braços não apareceram.',
+    'Fique de frente para a câmera, com os ombros, os cotovelos e as mãos na imagem, e grave de novo.',
   );
 
   const CounterError(this.code, this.message, this.action);

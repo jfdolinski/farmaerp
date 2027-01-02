@@ -25,10 +25,13 @@ void main() {
     }
   });
 
-  test('o modelo é o arquivo oficial, com a licença junto', () {
+  test('os modelos são os arquivos oficiais, com a licença junto', () {
     // yolox_nano.onnx da versão 0.1.1rc0 de github.com/Megvii-BaseDetection/YOLOX.
     expect(File('assets/model/yolox_nano.onnx').lengthSync(), 3659407);
     expect(File('assets/model/YOLOX-LICENSE.txt').readAsStringSync(), contains('Apache License'));
+    // end2end.onnx do rtmpose-t_simcc-body7_pt-body7_420e-256x192 (download.openmmlab.com, projeto MMPose).
+    expect(File('assets/model/rtmpose_t.onnx').lengthSync(), 13350364);
+    expect(File('assets/model/RTMPOSE-LICENSE.txt').readAsStringSync(), contains('Apache License'));
   });
 
   test('as mensagens são as do catálogo de erros', () {

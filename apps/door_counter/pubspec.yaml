@@ -20,6 +20,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # YOLOX-Nano (Megvii, Apache 2.0): acha pessoas na imagem. Roda no próprio celular.
+  # Modelos que rodam no próprio celular: YOLOX-Nano (Megvii, Apache 2.0) acha as pessoas; RTMPose-t
+  # (OpenMMLab, Apache 2.0) lê os pontos do corpo no calibrador de poses.
   assets:
     - assets/model/

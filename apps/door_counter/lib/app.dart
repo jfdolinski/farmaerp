@@ -10,14 +10,16 @@ import 'counting.dart';
 import 'detector.dart';
 import 'device.dart';
 import 'errors.dart';
+import 'pose.dart';
 import 'station.dart';
 import 'updater.dart';
 
 class CounterApp extends StatelessWidget {
-  const CounterApp({super.key, required this.device, required this.openDetector, this.updater, this.version = ''});
+  const CounterApp({super.key, required this.device, required this.openDetector, required this.openPose, this.updater, this.version = ''});
 
   final Device device;
   final Future<PeopleDetector> Function() openDetector;
+  final Future<PoseReader> Function() openPose;
   final AppUpdater? updater;
   final String version;
 
@@ -28,16 +30,24 @@ class CounterApp extends StatelessWidget {
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: brand, brightness: Brightness.dark),
     ),
-    home: CounterScreen(device: device, openDetector: openDetector, updater: updater, version: version),
+    home: CounterScreen(device: device, openDetector: openDetector, openPose: openPose, updater: updater, version: version),
   );
 }
 
 /// A imagem com as marcas e os números da função deste celular. A imagem não sai do aparelho.
 class CounterScreen extends StatefulWidget {
-  const CounterScreen({super.key, required this.device, required this.openDetector, this.updater, this.version = ''});
+  const CounterScreen({
+    super.key,
+    required this.device,
+    required this.openDetector,
+    required this.openPose,
+    this.updater,
+    this.version = '',
+  });
 
   final Device device;
   final Future<PeopleDetector> Function() openDetector;
+  final Future<PoseReader> Function() openPose;
   final AppUpdater? updater;
   final String version;
 
@@ -46,12 +56,44 @@ class CounterScreen extends StatefulWidget {
 }
 
 class _CounterScreenState extends State<CounterScreen> {
-  /// Descanso entre um quadro e outro: analisar sem parar esquenta o celular.
-  static const _pace = Duration(milliseconds: 100);
+  /// Sem ninguém na imagem há um tempo, analisa menos: gasta menos bateria e esquenta menos.
+  static const _idlePace = Duration(milliseconds: 330);
+  static const _idleAfter = Duration(seconds: 10);
+  Duration _seenAt = Duration.zero;
+
+  Duration get _pace {
+    final pace = _station?.pace ?? _idlePace;
+    return pace < _idlePace && _clock.elapsed - _seenAt > _idleAfter ? _idlePace : pace;
+  }
+
+  /// Tempo médio para analisar um quadro.
+  Duration _work = Duration.zero;
+  bool get _slow => _station != null && _work > _station!.pace * 2;
+
+  /// Tela apagada: preta e com o brilho no mínimo, contando por trás. O Android não deixa usar a câmera
+  /// com a tela desligada de verdade.
+  static const _darkAfter = Duration(minutes: 1);
+  bool _dark = false;
+  Timer? _darkTimer;
+
+  void _touched() {
+    _darkTimer?.cancel();
+    _darkTimer = Timer(_darkAfter, () => _setDark(true));
+    if (_dark) _setDark(false);
+  }
+
+  void _setDark(bool value) {
+    if (!mounted || value == _dark) return;
+    // Só quando está contando: ajuste, calibrador, erro e escolha da função ficam na tela.
+    if (value && (_editing || _error != null || !(_station?.counts ?? false))) return;
+    setState(() => _dark = value);
+    unawaited(widget.device.dim(value).catchError((_) {}));
+  }
+
   static const _retry = Duration(seconds: 3);
 
   final _clock = Stopwatch()..start();
-  final _stations = allStations();
+  late final _stations = allStations(widget.openPose);
 
   /// Função escolhida; null: ainda não escolheu.
   Station? _station;
@@ -97,6 +139,7 @@ class _CounterScreenState extends State<CounterScreen> {
   void initState() {
     super.initState();
     unawaited(_run());
+    _touched();
     if (widget.updater != null) {
       unawaited(_checkUpdate());
       _updateTimer = Timer.periodic(_updateEvery, (_) => unawaited(_checkUpdate()));
@@ -106,6 +149,7 @@ class _CounterScreenState extends State<CounterScreen> {
   @override
   void dispose() {
     _updateTimer?.cancel();
+    _darkTimer?.cancel();
     _image?.dispose();
     unawaited(_detector?.close());
     super.dispose();
@@ -158,6 +202,7 @@ class _CounterScreenState extends State<CounterScreen> {
       try {
         station.restore(data);
         _since = DateTime.parse(data['since'] as String);
+        station.front = data['front'] == true;
       } catch (_) {
         station.clear();
         _since = DateTime.now();
@@ -179,16 +224,27 @@ class _CounterScreenState extends State<CounterScreen> {
   Future<void> _step() async {
     if (!_loaded) return;
     final detector = _detector ??= await widget.openDetector();
-    final frame = await widget.device.nextFrame();
+    final frame = await widget.device.nextFrame(front: _station?.front ?? false);
     final now = _clock.elapsed;
     final people = await detector.detect(frame);
-    final image = await _toImage(frame);
+    final station = _station;
+    await station?.analyze(frame, people);
+    if (people.isNotEmpty) _seenAt = now;
+    // Com a tela apagada, a imagem nem é montada.
+    final image = _dark ? null : await _toImage(frame);
     if (!mounted) {
-      image.dispose();
+      image?.dispose();
       return;
     }
     // Com as marcas sendo ajustadas, nada é contado.
-    final changed = !_editing && (_station?.observe(people, frame, now, DateTime.now()) ?? false);
+    final changed = !_editing && station == _station && (station?.observe(people, frame, now, DateTime.now()) ?? false);
+    final spent = _clock.elapsed - now;
+    _work = _work == Duration.zero ? spent : _work * 0.9 + spent * 0.1;
+    if (image == null) {
+      _lastFrame = _clock.elapsed;
+      if (changed) await _save();
+      return;
+    }
     final old = _image;
     setState(() {
       _error = null;
@@ -214,6 +270,7 @@ class _CounterScreenState extends State<CounterScreen> {
   Future<void> _fail(CounterError error) async {
     if (!mounted) return;
     setState(() => _error = error);
+    _setDark(false);
     await Future<void>.delayed(_retry);
   }
 
@@ -223,7 +280,7 @@ class _CounterScreenState extends State<CounterScreen> {
     _saved = {
       ..._saved,
       'station': station.id,
-      station.id: {...station.toJson(), 'since': _since.toIso8601String()},
+      station.id: {...station.toJson(), 'since': _since.toIso8601String(), 'front': station.front},
     };
     await widget.device.save(jsonEncode(_saved));
   }
@@ -257,7 +314,26 @@ class _CounterScreenState extends State<CounterScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: _dark ? null : (_) => _touched(),
+    child: _dark ? _darkScreen() : _normalScreen(),
+  );
+
+  Widget _darkScreen() => GestureDetector(
+    onTap: _touched,
+    child: const ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: Text(
+          'Contando. Toque para ver.',
+          style: TextStyle(color: Color(0xFF555555), fontSize: 14, decoration: TextDecoration.none),
+        ),
+      ),
+    ),
+  );
+
+  Widget _normalScreen() => Scaffold(
     body: SafeArea(
       child: OrientationBuilder(
         builder: (context, orientation) => Flex(
@@ -333,12 +409,29 @@ class _CounterScreenState extends State<CounterScreen> {
         ],
       );
     }
+    if (!station.counts) {
+      return station.panel(
+        context,
+        StationActions(
+          save: () {
+            setState(() {});
+            unawaited(_save());
+          },
+          leave: () => setState(() => _station = null),
+        ),
+      );
+    }
     if (_editing) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ...station.settings(context, () => setState(() {})),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => setState(() => station.front = !station.front),
+            child: Text(station.front ? 'Usar a câmera de trás' : 'Usar a câmera da frente'),
+          ),
           const SizedBox(height: 8),
           FilledButton(onPressed: _toggleEditing, child: const Text('Pronto, contar')),
           const SizedBox(height: 8),
@@ -366,9 +459,11 @@ class _CounterScreenState extends State<CounterScreen> {
           textAlign: TextAlign.center,
           style: small,
         ),
-        if (_image != null && _rate < 4 && _clock.elapsed > const Duration(seconds: 15))
+        if (_slow && _clock.elapsed > const Duration(seconds: 15))
           Text('⚠ Este celular está lento para contar: quem passa depressa pode não ser visto.', textAlign: TextAlign.center, style: small),
         const SizedBox(height: 12),
+        OutlinedButton(onPressed: () => _setDark(true), child: const Text('Apagar a tela (continua contando)')),
+        const SizedBox(height: 8),
         OutlinedButton(onPressed: _loaded ? _toggleEditing : null, child: Text(station.adjustLabel)),
         const SizedBox(height: 8),
         OutlinedButton(onPressed: _loaded ? _clear : null, child: const Text('Começar contagem nova')),

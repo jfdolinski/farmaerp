@@ -4,13 +4,40 @@ import 'package:flutter/material.dart';
 
 import 'counting.dart';
 import 'desk.dart';
+import 'pose.dart';
+import 'pose_station.dart';
 
 const brand = Color(0xFFC8401F);
+
+/// O que o painel de uma função pode pedir à tela.
+class StationActions {
+  const StationActions({required this.save, required this.leave});
+
+  /// Guarda e redesenha.
+  final VoidCallback save;
+
+  /// Volta para a escolha da função.
+  final VoidCallback leave;
+}
 
 /// Função deste celular na loja. Cada uma guarda os próprios números e marcas na imagem.
 abstract class Station {
   String get id;
   String get title;
+
+  /// Conta o movimento da loja. O calibrador não conta: tem o próprio painel ([panel]).
+  bool get counts => true;
+
+  /// Usa a câmera da frente.
+  bool front = false;
+
+  /// Tempo entre um quadro analisado e outro. Analisar menos gasta menos bateria e esquenta menos.
+  Duration get pace;
+
+  Widget panel(BuildContext context, StationActions actions) => const SizedBox();
+
+  /// Leitura a mais do quadro, antes de [observe].
+  Future<void> analyze(Frame frame, List<PersonBox> people) async {}
 
   /// Pontos que se arrastam no ajuste, em partes da imagem (0 a 1).
   List<Point<double>> get handles;
@@ -42,7 +69,7 @@ abstract class Station {
 }
 
 /// As funções que existem, na ordem da tela de escolha.
-List<Station> allStations() => [DeskStation(), DoorStation()];
+List<Station> allStations(Future<PoseReader> Function() openPose) => [DeskStation(), DoorStation(), PoseStation(openPose)];
 
 class DoorStation extends Station {
   final _counter = PeopleCounter(DoorLine.standard);
@@ -51,6 +78,10 @@ class DoorStation extends Station {
 
   @override
   String get id => 'door';
+
+  /// Na porta a pessoa passa depressa.
+  @override
+  Duration get pace => const Duration(milliseconds: 125);
   @override
   String get title => 'Porta';
   @override
@@ -158,6 +189,10 @@ class DeskStation extends Station {
 
   @override
   String get id => 'desk';
+
+  /// No balcão as pessoas ficam paradas.
+  @override
+  Duration get pace => const Duration(milliseconds: 330);
   @override
   String get title => 'Balcão';
   @override
@@ -356,11 +391,11 @@ void paintPerson(Canvas canvas, Size size, Frame frame, PersonBox person) {
     ..drawCircle(Offset(person.center.x * scale, person.center.y * scale), 4, Paint()..color = Colors.white);
 }
 
-void paintLabel(Canvas canvas, Size size, String text, Offset center) {
+void paintLabel(Canvas canvas, Size size, String text, Offset center, {double fontSize = 15}) {
   final painter = TextPainter(
     text: TextSpan(
       text: ' $text ',
-      style: const TextStyle(color: Colors.white, backgroundColor: Colors.black87, fontSize: 15, fontWeight: FontWeight.w600),
+      style: TextStyle(color: Colors.white, backgroundColor: Colors.black87, fontSize: fontSize, fontWeight: FontWeight.w600),
     ),
     textDirection: TextDirection.ltr,
   )..layout();
