@@ -18,6 +18,7 @@ import {
 import styles from "./page.module.css";
 import { activeTab, TabItem, Tabs } from "../shell/tabs";
 import { TerminalTable, type MonitorRow } from "./list";
+import { CounterLinkForm, CounterTable, type CounterRow } from "./counters";
 import { PrintServerTable, type PrintServerRow } from "./print-servers";
 
 export const metadata: Metadata = { title: "Terminais · Suri" };
@@ -66,7 +67,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
   const canBlock = can(user, "terminals.block");
   const canRevoke = can(user, "terminals.revoke");
   const canStructure = can(user, "structure.manage");
-  const [series, terminals, branches, sellers, installer, printServer, android, doorCounter, origin, printServers] = await Promise.all([
+  const [series, terminals, branches, sellers, installer, printServer, android, doorCounter, origin, printServers, counters] = await Promise.all([
     apiFetch<TerminalSeries[]>("/admin/fiscal/series"),
     apiFetch<MonitorRow[]>("/admin/terminals"),
     apiFetch<
@@ -94,6 +95,7 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
     canRequest ? apiFetch<Installer>("/suri-contador/versao") : null,
     siteOrigin(),
     canView ? apiFetch<PrintServerRow[]>("/admin/print-servers") : null,
+    canView ? apiFetch<CounterRow[]>("/admin/counters") : null,
   ]);
   const [androidApp, doorCounterApp] = await Promise.all([apkQr(android, origin, "/pdv-android"), apkQr(doorCounter, origin, "/suri-contador")]);
   const seriesOf = (id: string) =>
@@ -208,6 +210,24 @@ async function TerminalsData({ searchParams, user }: { searchParams: SearchParam
                 permissions={{ approve: canApprove, block: canBlock, revoke: canRevoke }}
               />
             )}
+          </section>
+        )}
+
+        {tab === "situacao" && counters && (
+          <section className={styles.card}>
+            <h2>Suri Contador</h2>
+            {!counters.ok && <ErrorNotice error={counters.error} />}
+            {counters.ok && counters.data.length > 0 && <CounterTable rows={counters.data} userId={user.userId} canRemove={canRevoke} />}
+            {canApprove && hasBranches && (
+              <>
+                <p className={styles.hint}>
+                  Ligar um celular: escolha a filial, diga onde ele fica e gere o código. Os números aparecem em Painel › Movimento da loja. Só números são
+                  enviados, nunca a imagem.
+                </p>
+                <CounterLinkForm branches={branches.data} />
+              </>
+            )}
+            {counters.ok && counters.data.length === 0 && !canApprove && <p className={styles.hint}>Nenhum celular ligado.</p>}
           </section>
         )}
 

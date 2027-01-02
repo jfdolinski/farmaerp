@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 /// Atualização do app, igual à do Suri Equipe: procura a versão liberada, baixa o APK, confere e pede ao
-/// Android para instalar. É o único uso da internet neste app: nada da câmera passa por aqui.
+/// Android para instalar. Nada da câmera passa por aqui.
 abstract class AppUpdater {
   /// Baixa a versão mais nova que a instalada. Null: já está na última, ou não deu (tenta de novo depois).
   Future<ReadyUpdate?> fetch();

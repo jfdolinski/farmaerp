@@ -109,6 +109,7 @@ jobs:
           # O modelo analisou quadros de verdade: nem erro na tela, nem "abrindo a câmera".
           grep -q 'quadros por segundo' tela/textos.txt
           grep -q 'Foram embora sem atendimento' tela/textos.txt
+          grep -q 'Ligar ao Suri web' tela/textos.txt
           if grep -qE 'FA469|FA470|Abrindo a câmera| 0,0 quadros' tela/textos.txt; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

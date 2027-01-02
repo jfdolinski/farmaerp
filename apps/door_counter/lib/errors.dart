@@ -15,7 +15,14 @@ enum CounterError {
     'FA473',
     'A pose não foi gravada: os dois braços não apareceram.',
     'Fique de frente para a câmera, com os ombros, os cotovelos e as mãos na imagem, e grave de novo.',
-  );
+  ),
+  linkCode(
+    'FA474',
+    'Este código do contador não vale mais.',
+    'Gere um código novo em Terminais › Situação › Suri Contador e digite no celular.',
+  ),
+  unlinked('FA475', 'Este celular não está mais ligado ao Suri.', 'Ligue de novo com um código de Terminais › Situação › Suri Contador.'),
+  connection('FA478', 'O celular não conseguiu falar com o Suri.', 'Confira a internet do celular e tente de novo.');
 
   const CounterError(this.code, this.message, this.action);
 

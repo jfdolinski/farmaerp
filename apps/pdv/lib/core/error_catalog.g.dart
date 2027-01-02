@@ -1816,6 +1816,36 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Fique de frente para a câmera, com os ombros, os cotovelos e as mãos na imagem, e grave de novo.',
     retryable: true,
   ),
+  'FA474': ErrorCatalogEntry(
+    code: 'FA474',
+    message: 'Este código do contador não vale mais.',
+    action: 'Gere um código novo em Terminais › Situação › Suri Contador e digite no celular.',
+    retryable: false,
+  ),
+  'FA475': ErrorCatalogEntry(
+    code: 'FA475',
+    message: 'Este celular não está mais ligado ao Suri.',
+    action: 'Ligue de novo com um código de Terminais › Situação › Suri Contador.',
+    retryable: false,
+  ),
+  'FA476': ErrorCatalogEntry(
+    code: 'FA476',
+    message: 'O Suri Contador enviou uma informação fora do formato.',
+    action: 'Atualize o Suri Contador. Se continuar, avise o suporte.',
+    retryable: false,
+  ),
+  'FA477': ErrorCatalogEntry(
+    code: 'FA477',
+    message: 'Dê um nome de até 60 letras ao celular.',
+    action: 'Escreva onde ele fica, por exemplo: BALCÃO PRINCIPAL.',
+    retryable: true,
+  ),
+  'FA478': ErrorCatalogEntry(
+    code: 'FA478',
+    message: 'O celular não conseguiu falar com o Suri.',
+    action: 'Confira a internet do celular e tente de novo.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

@@ -9,7 +9,7 @@ void main() {
     expect(File('android/app/build.gradle.kts').readAsStringSync(), contains('applicationId = "br.com.farmaerp.door_counter"'));
   });
 
-  test('a internet serve só para a atualização: a imagem não sai do celular', () {
+  test('a internet serve só para a atualização e os números: a imagem não sai do celular', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(
       [for (final match in RegExp(r'uses-permission android:name="android\.permission\.(\w+)"').allMatches(manifest)) match[1]],
@@ -19,7 +19,7 @@ void main() {
     for (final file in Directory('lib').listSync().whereType<File>()) {
       final text = file.readAsStringSync();
       final network = RegExp(r'package:http|HttpClient|Socket|Uri\.').hasMatch(text);
-      expect(network, file.path.endsWith('updater.dart'), reason: file.path);
+      expect(network, file.path.endsWith('updater.dart') || file.path.endsWith('central.dart'), reason: file.path);
       // Quem usa a internet não conhece os quadros da câmera.
       if (network) expect(text, isNot(matches(RegExp(r"Frame|counting\.dart|device\.dart|'frame'|rgba"))));
     }

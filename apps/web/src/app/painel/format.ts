@@ -117,3 +117,21 @@ export function signedPercent(value: number | null | undefined): string {
 /** Tom de um efeito em %: até 5% para cima ou para baixo é igual. */
 export const effectTone = (value: number | null | undefined): "good" | "bad" | "flat" =>
   value === null || value === undefined || Math.abs(value) < 5 ? "flat" : value > 0 ? "good" : "bad";
+
+/** Parte do total, em %. Sem total, null. */
+export const share = (part: number, total: number): number | null => (total > 0 ? Math.round((1000 * part) / total) / 10 : null);
+
+/** Espera em minutos e segundos: "1 min 05 s". */
+export function waitText(seconds: number | null): string {
+  if (seconds === null) return "—";
+  const rest = Math.round(seconds) % 60;
+  const minutes = Math.floor(Math.round(seconds) / 60);
+  return minutes === 0 ? `${rest} s` : `${minutes} min ${String(rest).padStart(2, "0")} s`;
+}
+
+/** Tempo contado: "3 h 20 min". */
+export function workedText(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+}

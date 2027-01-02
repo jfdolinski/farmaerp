@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'counting.dart';
+import 'log.dart';
 
 /// Câmera e memória do celular.
 abstract class Device {
@@ -14,6 +15,9 @@ abstract class Device {
 
   /// Brilho da tela no mínimo (true) ou o normal do celular.
   Future<void> dim(bool value);
+
+  /// Bateria e temperatura agora.
+  Future<Health> health();
 }
 
 class AndroidDevice implements Device {
@@ -33,4 +37,10 @@ class AndroidDevice implements Device {
 
   @override
   Future<void> dim(bool value) => _channel.invokeMethod<void>('dim', value);
+
+  @override
+  Future<Health> health() async {
+    final data = await _channel.invokeMapMethod<String, Object?>('health') ?? const {};
+    return Health(battery: data['battery'] as int?, charging: data['charging'] as bool?, temperature: data['temperature'] as double?);
+  }
 }

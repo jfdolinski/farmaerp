@@ -130,4 +130,29 @@ void main() {
     final rules = DeskRules.fromJson(const DeskRules(arriveSeconds: 7, attendSeconds: 3).toJson());
     expect([rules.arriveSeconds, rules.attendSeconds], [7, 3]);
   });
+
+  test('um registro por atendimento para o Suri web, com a hora da chegada; ajustar no meio vira "não sei"', () {
+    wait(20, [at(200, 90)]);
+    expect(desk.events, isEmpty);
+    wait(6, [at(200, 90), at(200, 230)]);
+    final attended = desk.events.single;
+    expect([attended.kind, attended.staff], ['attended', null]);
+    expect(attended.waited!.inSeconds, closeTo(20, 1));
+    expect(attended.at.difference(opening).inSeconds, closeTo(0, 1));
+    walk(const Point(200, 90), const Point(-20, 90));
+    wait(20, []);
+    desk.events.clear();
+
+    wait(20, [at(200, 90)]);
+    walk(const Point(200, 90), const Point(-20, 90));
+    wait(5, []);
+    final gone = desk.events.single;
+    expect([gone.kind, gone.staff], ['walked_out', 'none']);
+    desk.events.clear();
+
+    wait(20, [at(300, 90)]);
+    desk.reset();
+    expect(desk.events.single.kind, 'unknown');
+    expect(desk.totals.arrived, desk.totals.attended + desk.totals.walkedOut + desk.totals.unknown);
+  });
 }

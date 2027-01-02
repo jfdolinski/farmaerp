@@ -507,6 +507,37 @@ describe('terminais contra o banco real', () => {
       expectCode(await signal(token).expect(401), 'FA306');
     });
 
+    it('Suri Contador: o código vira chave, os números sobem, aparece na lista e pode ser removido', async () => {
+      const branchId = '019a0000-0000-7000-8000-000000000005';
+      const name = `BALCAO ${randomBytes(3).toString('hex').toUpperCase()}`;
+      expectCode(await admin('post', '/counters').send({ branchId, name: ' ' }).expect(422), 'FA477');
+      const { code } = (await admin('post', '/counters').send({ branchId, name }).expect(200)).body as Json;
+      expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+      const listed = async () => ((await admin('get', '/counters').expect(200)).body as Json[]).find((row) => row.name === name);
+      expect(await listed()).toMatchObject({ connectivity: 'pending' });
+
+      const link = () => post('/suri-contador/vincular').send({ code: String(code).toLowerCase(), appVersion: '0.2.0' });
+      const { token } = (await link().expect(200)).body as Json;
+      expectCode(await link().expect(422), 'FA474');
+      const body = { sentAt: new Date().toISOString(), appVersion: '0.2.0', station: 'desk', counting: true, battery: 80, charging: true, temperature: 36.4, events: [], slots: [] };
+      const send = (key: string, data: Json = body) => post('/suri-contador/dados').set('Authorization', `Bearer ${key}`).send(data);
+      await send(token as string).expect(200);
+      expectCode(await send(token as string, { ...body, battery: 200 }).expect(422), 'FA476');
+      expectCode(await send(randomBytes(32).toString('base64url')).expect(401), 'FA475');
+      expectCode(await send('x').expect(401), 'FA475');
+      const row = (await listed())!;
+      expect(row).toMatchObject({ connectivity: 'counting', battery_percent: 80, is_charging: true });
+      expect(JSON.stringify(row)).not.toMatch(/hash|token/);
+
+      const day = (await admin('get', '/dashboard/counter?from=2026-11-01&to=2026-11-30').expect(200)).body as Json;
+      expect(day.total).toMatchObject({ arrived: expect.any(Number), sales: expect.any(Number) });
+      expect((day.devices as Json[]).some((device) => device.name === name)).toBe(true);
+      expectCode(await admin('get', '/dashboard/counter?from=ontem&to=2026-11-30').expect(422), 'FA005');
+
+      await admin('post', `/counters/${row.id as string}/remove`).expect(200);
+      expectCode(await send(token as string).expect(401), 'FA475');
+    });
+
     it('código errado informa o erro certo', async () => {
       expectCode(await admin('get', '/pairing/AAAAAAAA').expect(404), 'FA301');
     });

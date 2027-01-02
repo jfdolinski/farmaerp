@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
@@ -13,6 +14,7 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.media.Image
 import android.media.ImageReader
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -86,11 +88,28 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "health" -> result.success(health())
                 "updateDirectory" -> result.success(updateDirectory().absolutePath)
                 "installUpdate" -> installUpdate(File(call.arguments as String), result)
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Carga, tomada e temperatura da bateria, do aviso que o Android mantém (sem permissão). */
+    private fun health(): Map<String, Any?> {
+        val now = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return emptyMap()
+        fun value(name: String) = now.getIntExtra(name, -1)
+        val level = value(BatteryManager.EXTRA_LEVEL)
+        val scale = value(BatteryManager.EXTRA_SCALE)
+        val plugged = value(BatteryManager.EXTRA_PLUGGED)
+        // Em décimos de grau. Zero: o aparelho não mede.
+        val temperature = now.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+        return mapOf(
+            "battery" to if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else null,
+            "charging" to if (plugged >= 0) plugged > 0 else null,
+            "temperature" to if (temperature in -400..1200 && temperature != 0) temperature / 10.0 else null,
+        )
     }
 
     /** Pasta (no cache do app) onde a atualização baixada e conferida fica até ser instalada. */

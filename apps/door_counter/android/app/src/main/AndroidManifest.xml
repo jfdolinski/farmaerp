@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
-    <!-- Internet só para a atualização do app (lib/updater.dart): a imagem não sai do celular. -->
+    <!-- Internet para a atualização (lib/updater.dart) e para mandar os números (lib/central.dart): a imagem não sai do celular. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Abre a instalação do APK baixado da central (o Android pede a confirmação). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
