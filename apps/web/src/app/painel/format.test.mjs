@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comparison, effectTone, presets, signedPercent, weatherText } from "./format.ts";
+import { comparison, effectTone, presets, share, signedPercent, waitText, weatherText, workedText } from "./format.ts";
 
 const preset = (today, id) => {
   const found = presets(today).find((p) => p.id === id);
@@ -45,4 +45,10 @@ test("efeito do clima em % com sinal e tom", () => {
   assert.equal(effectTone(-12), "bad");
   assert.equal(effectTone(4.9), "flat");
   assert.equal(effectTone(null), "flat");
+});
+
+test("movimento da loja: parte do total, espera e tempo contado", () => {
+  assert.deepEqual([share(1, 3), share(0, 5), share(0, 0)], [33.3, 0, null]);
+  assert.deepEqual([waitText(null), waitText(9), waitText(65), waitText(119.6)], ["—", "9 s", "1 min 05 s", "2 min 00 s"]);
+  assert.deepEqual([workedText(59), workedText(600), workedText(12_000)], ["0 min", "10 min", "3 h 20 min"]);
 });

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'counting.dart';
 import 'desk.dart';
+import 'log.dart';
 import 'pose.dart';
 import 'pose_station.dart';
 
@@ -46,6 +47,12 @@ abstract class Station {
   /// Um quadro analisado. True: algum número mudou, hora de guardar.
   bool observe(List<PersonBox> people, Frame frame, Duration now, DateTime wall);
 
+  /// O que foi contado desde a última vez, para o Suri web. Esvazia a lista.
+  List<CounterEvent> takeEvents() => const [];
+
+  /// Clientes esperando e atendentes no balcão agora.
+  ({int waiting, int staff})? get live => null;
+
   /// Recomeça a seguir as pessoas, sem mexer nos números (ao ajustar as marcas).
   void restart();
 
@@ -75,6 +82,14 @@ class DoorStation extends Station {
   final _counter = PeopleCounter(DoorLine.standard);
   int entered = 0;
   int left = 0;
+  List<CounterEvent> _events = [];
+
+  @override
+  List<CounterEvent> takeEvents() {
+    final events = _events;
+    _events = [];
+    return events;
+  }
 
   @override
   String get id => 'door';
@@ -105,6 +120,7 @@ class DoorStation extends Station {
     final crossings = _counter.update(people, frame, now);
     for (final crossing in crossings) {
       crossing == Crossing.entered ? entered += 1 : left += 1;
+      _events.add(CounterEvent(crossing == Crossing.entered ? 'entered' : 'left', wall));
     }
     return crossings.isNotEmpty;
   }
@@ -188,6 +204,16 @@ class DeskStation extends Station {
   final monitor = DeskMonitor();
 
   @override
+  List<CounterEvent> takeEvents() {
+    final events = [...monitor.events];
+    monitor.events.clear();
+    return events;
+  }
+
+  @override
+  ({int waiting, int staff})? get live => (waiting: monitor.waiting, staff: monitor.staffNow);
+
+  @override
   String get id => 'desk';
 
   /// No balcão as pessoas ficam paradas.
@@ -220,8 +246,8 @@ class DeskStation extends Station {
   @override
   void clear() {
     monitor
-      ..totals = DeskTotals()
-      ..reset();
+      ..reset()
+      ..totals = DeskTotals();
   }
 
   @override
@@ -235,11 +261,11 @@ class DeskStation extends Station {
   @override
   void restore(Map<String, dynamic> json) {
     monitor
+      ..reset()
       ..customers = Zone.fromJson(json['customers'] as List)
       ..staff = Zone.fromJson(json['staff'] as List)
       ..rules = DeskRules.fromJson(json['rules'] as Map<String, dynamic>)
-      ..totals = DeskTotals.fromJson(json['totals'] as Map<String, dynamic>)
-      ..reset();
+      ..totals = DeskTotals.fromJson(json['totals'] as Map<String, dynamic>);
   }
 
   @override

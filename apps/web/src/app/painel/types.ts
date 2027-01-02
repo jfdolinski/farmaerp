@@ -404,3 +404,40 @@ export interface WeatherSales {
   /** Grupos de categoria que mudam com o clima: chuva contra seco, frio e calor contra ameno (em %). */
   categories: { category_id: string; name: string; rain_pct: number | null; cold_pct: number | null; hot_pct: number | null }[];
 }
+
+/** O que os celulares com o Suri Contador contaram, e as vendas do mesmo tempo (app.dashboard_counter). */
+export interface CounterNumbers {
+  arrived: number;
+  attended: number;
+  walked_out: number;
+  unknown: number;
+  wait_avg: number | null;
+  wait_max: number | null;
+  /** Vendas enquanto um celular contava no balcão, e por quantos segundos contou. */
+  sales: number;
+  revenue: number;
+  seconds: number;
+  entered: number;
+  left: number;
+  door_sales: number;
+  door_seconds: number;
+}
+export interface CounterDashboard {
+  period: { from: string; to: string };
+  total: CounterNumbers;
+  days: (CounterNumbers & { day: string })[];
+  hours: (CounterNumbers & { hour: number })[];
+  branches: (CounterNumbers & { branch_id: string; name: string })[];
+  reasons: { none: number; busy: number; free: number };
+  walk_outs: { id: string; at: string; waited: number; staff: "none" | "busy" | "free"; branch: string; device: string }[];
+  devices: {
+    id: string;
+    name: string;
+    branch: string;
+    station: "desk" | "door" | null;
+    last_seen_at: string | null;
+    state: "offline" | "idle" | "counting";
+    waiting: number | null;
+    staff: number | null;
+  }[];
+}

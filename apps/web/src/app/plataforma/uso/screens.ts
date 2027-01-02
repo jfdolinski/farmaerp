@@ -5,7 +5,7 @@
 type Screens = Record<string, { name: string; tabs?: Record<string, string> }>;
 
 export const WEB_SCREENS: Screens = {
-  "/": { name: "Painel", tabs: { vendas: "Vendas e compras", metas: "Metas e horários", estoque: "Estoque", clientes: "Clientes", financeiro: "Financeiro" } },
+  "/": { name: "Painel", tabs: { vendas: "Vendas e compras", metas: "Metas e horários", movimento: "Movimento da loja", estoque: "Estoque", clientes: "Clientes", financeiro: "Financeiro" } },
   "/anotacoes-e-encomendas": { name: "Anotações e encomendas" },
   "/cadastro-de-metas": { name: "Cadastro de metas", tabs: { metas: "Metas do mês", crescimento: "Crescimento padrão" } },
   "/caixas": { name: "Fechamento de caixa", tabs: { caixas: "Caixas", informados: "Valores informados", detalhes: "Detalhes" } },

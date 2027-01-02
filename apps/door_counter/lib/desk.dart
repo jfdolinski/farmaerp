@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'counting.dart';
+import 'log.dart';
 
 /// Contas do balcão, sem câmera e sem tela: quem chegou, quem foi atendido, quem foi embora sem
 /// atendimento e quanto esperou. Atendente e cliente se separam só pelo lado do balcão, sem rosto.
@@ -124,9 +125,12 @@ class DeskTotals {
 
 /// Um cliente no balcão, da chegada até ir embora.
 class _Visit {
-  _Visit(this.since, this.box);
+  _Visit(this.since, this.wall, this.box);
 
   final Duration since;
+
+  /// Hora da chegada.
+  final DateTime wall;
   PersonBox box;
 
   /// Última vez dentro da área.
@@ -166,6 +170,9 @@ class DeskMonitor {
   DeskRules rules;
   DeskTotals totals;
 
+  /// Um registro por atendimento terminado, para o Suri web. Quem usa esvazia.
+  final events = <CounterEvent>[];
+
   /// No balcão as pessoas ficam paradas e uma tapa a outra: espera mais antes de dar alguém por perdido.
   final _tracker = PeopleTracker(patience: const Duration(seconds: 3));
   final _visits = <Track, _Visit>{};
@@ -184,7 +191,9 @@ class DeskMonitor {
   static const _comeBack = Duration(seconds: 15);
   static const _keep = 100;
 
+  /// Recomeça a seguir as pessoas. De quem ainda esperava, não dá mais para saber o fim.
   void reset() {
+    [..._visits.values, ..._lost].forEach(_unknown);
     _tracker.reset();
     _visits.clear();
     _lost.clear();
@@ -219,7 +228,7 @@ class DeskMonitor {
       var visit = _visits[track];
       if (visit == null) {
         if (!inside) continue;
-        visit = _visits[track] = _back(track.box) ?? _Visit(now, track.box);
+        visit = _visits[track] = _back(track.box) ?? _Visit(now, wall, track.box);
       }
       visit.box = track.box;
       if (inside) {
@@ -259,7 +268,9 @@ class DeskMonitor {
           visit.attendedAt = visit.servedSince;
           _arrive(visit);
           totals.attended += 1;
-          totals._addWait(visit.servedSince! - visit.since);
+          final waited = visit.servedSince! - visit.since;
+          totals._addWait(waited);
+          events.add(CounterEvent('attended', visit.wall, waited: waited));
         }
       } else if (visit.attendedAt == null) {
         // O atendente só passou: recomeça.
@@ -271,7 +282,7 @@ class DeskMonitor {
 
     _lost.removeWhere((visit) {
       if (now - visit.lostAt! < _comeBack) return false;
-      if (visit.arrived && visit.attendedAt == null) totals.unknown += 1;
+      _unknown(visit);
       return true;
     });
 
@@ -292,6 +303,12 @@ class DeskMonitor {
     totals.arrived += 1;
   }
 
+  void _unknown(_Visit visit) {
+    if (!visit.arrived || visit.attendedAt != null) return;
+    totals.unknown += 1;
+    events.add(CounterEvent('unknown', visit.wall));
+  }
+
   /// Saiu da área andando.
   void _finish(_Visit visit, Duration now, DateTime wall) {
     if (!visit.arrived || visit.attendedAt != null) return;
@@ -300,6 +317,7 @@ class DeskMonitor {
       ..walkedOut += 1
       .._addWait(waited)
       ..walkOuts.insert(0, WalkOut(wall.subtract(now - visit.insideAt), waited, visit.staff));
+    events.add(CounterEvent('walked_out', visit.wall, waited: waited, staff: visit.staff.name));
     if (totals.walkOuts.length > _keep) totals.walkOuts.removeLast();
   }
 

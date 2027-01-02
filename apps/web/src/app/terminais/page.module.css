@@ -536,3 +536,9 @@ button.danger[type="submit"]:hover:not(:disabled) {
 .linkButton:hover {
   background: var(--brand-strong);
 }
+
+/* Código para digitar no celular do Suri Contador. */
+.linkCode {
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+}

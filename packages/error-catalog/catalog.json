@@ -426,6 +426,9 @@
       "sale_item_dva_discount_check",
       "sale_print_id_uuid_v7_check",
       "print_server_id_uuid_v7_check",
+      "counter_device_id_uuid_v7_check",
+      "counter_event_id_uuid_v7_check",
+      "counter_slot_id_uuid_v7_check",
       "supplier_finance_id_uuid_v7_check",
       "import_pending_issuer_id_uuid_v7_check",
       "import_waiting_note_id_uuid_v7_check",
@@ -8830,6 +8833,71 @@
     "message": "A pose não foi gravada: os dois braços não apareceram.",
     "action": "Fique de frente para a câmera, com os ombros, os cotovelos e as mãos na imagem, e grave de novo.",
     "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA474": {
+    "message": "Este código do contador não vale mais.",
+    "action": "Gere um código novo em Terminais › Situação › Suri Contador e digite no celular.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "counter_device_code_hash_key",
+      "counter_device_code_hash_check"
+    ]
+  },
+  "FA475": {
+    "message": "Este celular não está mais ligado ao Suri.",
+    "action": "Ligue de novo com um código de Terminais › Situação › Suri Contador.",
+    "httpStatus": 401,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": []
+  },
+  "FA476": {
+    "message": "O Suri Contador enviou uma informação fora do formato.",
+    "action": "Atualize o Suri Contador. Se continuar, avise o suporte.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": false,
+    "dbConstraints": [
+      "counter_device_token_hash_key",
+      "counter_device_token_hash_check",
+      "counter_device_station_check",
+      "counter_device_app_version_check",
+      "counter_device_waiting_now_check",
+      "counter_device_staff_now_check",
+      "counter_device_battery_percent_check",
+      "counter_device_temperature_check",
+      "counter_device_frame_rate_check",
+      "counter_device_linked_check",
+      "counter_event_kind_check",
+      "counter_event_waited_seconds_check",
+      "counter_event_staff_check",
+      "counter_event_shape_check",
+      "counter_slot_station_check",
+      "counter_slot_counted_seconds_check",
+      "counter_slot_min_battery_check",
+      "counter_slot_max_temperature_check",
+      "counter_slot_device_key"
+    ]
+  },
+  "FA477": {
+    "message": "Dê um nome de até 60 letras ao celular.",
+    "action": "Escreva onde ele fica, por exemplo: BALCÃO PRINCIPAL.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": [
+      "counter_device_name_check"
+    ]
+  },
+  "FA478": {
+    "message": "O celular não conseguiu falar com o Suri.",
+    "action": "Confira a internet do celular e tente de novo.",
+    "httpStatus": 503,
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []

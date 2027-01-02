@@ -6,21 +6,33 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'central.dart';
 import 'counting.dart';
 import 'detector.dart';
 import 'device.dart';
 import 'errors.dart';
+import 'link_panel.dart';
+import 'log.dart';
 import 'pose.dart';
 import 'station.dart';
 import 'updater.dart';
 
 class CounterApp extends StatelessWidget {
-  const CounterApp({super.key, required this.device, required this.openDetector, required this.openPose, this.updater, this.version = ''});
+  const CounterApp({
+    super.key,
+    required this.device,
+    required this.openDetector,
+    required this.openPose,
+    this.updater,
+    this.central,
+    this.version = '',
+  });
 
   final Device device;
   final Future<PeopleDetector> Function() openDetector;
   final Future<PoseReader> Function() openPose;
   final AppUpdater? updater;
+  final Central? central;
   final String version;
 
   @override
@@ -30,7 +42,14 @@ class CounterApp extends StatelessWidget {
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: brand, brightness: Brightness.dark),
     ),
-    home: CounterScreen(device: device, openDetector: openDetector, openPose: openPose, updater: updater, version: version),
+    home: CounterScreen(
+      device: device,
+      openDetector: openDetector,
+      openPose: openPose,
+      updater: updater,
+      central: central,
+      version: version,
+    ),
   );
 }
 
@@ -42,6 +61,7 @@ class CounterScreen extends StatefulWidget {
     required this.openDetector,
     required this.openPose,
     this.updater,
+    this.central,
     this.version = '',
   });
 
@@ -49,6 +69,7 @@ class CounterScreen extends StatefulWidget {
   final Future<PeopleDetector> Function() openDetector;
   final Future<PoseReader> Function() openPose;
   final AppUpdater? updater;
+  final Central? central;
   final String version;
 
   @override
@@ -126,6 +147,81 @@ class _CounterScreenState extends State<CounterScreen> {
     }
   }
 
+  /// Ligação com o Suri web: o que falta mandar e o envio de minuto em minuto.
+  final _log = CounterLog();
+  static const _sendEvery = Duration(minutes: 1);
+  Timer? _sendTimer;
+  bool _sending = false;
+  bool _removed = false;
+
+  /// Último quadro contado: é o que diz se o celular está mesmo contando.
+  Duration? _countedAt;
+
+  /// Quadros mais afastados do que isto são uma parada (câmera fechada, app em outra tela).
+  static const _pause = Duration(seconds: 5);
+
+  void _counted(Station station, Duration now, DateTime wall) {
+    final gap = now - (_countedAt ?? now);
+    _countedAt = now;
+    if (gap <= _pause) _log.counted(station.id, wall, gap);
+    _log.add(station.takeEvents());
+  }
+
+  Future<void> _send() async {
+    final central = widget.central;
+    if (central == null || !_log.linked || _sending || !_loaded) return;
+    _sending = true;
+    try {
+      var health = const Health();
+      try {
+        health = await widget.device.health();
+      } catch (_) {
+        // Sem a medida, os números vão do mesmo jeito.
+      }
+      final station = (_station?.counts ?? false) ? _station : null;
+      if (station != null) _log.health(station.id, DateTime.now(), health);
+      // Depois de muito tempo sem internet, vai em partes.
+      for (var part = 0; part < 20 && _log.linked; part++) {
+        final batch = _log.batch();
+        final counting = !_editing && _countedAt != null && _clock.elapsed - _countedAt! < const Duration(seconds: 30);
+        final live = counting ? station?.live : null;
+        final answer = await central.send(_log.token!, {
+          'sentAt': DateTime.now().toUtc().toIso8601String(),
+          'station': station?.id,
+          'counting': counting && station != null,
+          'waiting': live?.waiting,
+          'staff': live?.staff,
+          'battery': health.battery,
+          'charging': health.charging,
+          'temperature': health.temperature,
+          'rate': counting ? (_rate.clamp(0, 100) * 10).round() / 10 : null,
+          'events': [for (final event in batch.events) event.toJson()],
+          'slots': batch.slots,
+        });
+        if (answer == SendAnswer.later) break;
+        if (answer == SendAnswer.unlinked) {
+          _log.unlink();
+          _removed = true;
+          break;
+        }
+        _log.sent(batch, DateTime.now());
+        if (_log.waiting == 0) break;
+      }
+      await _save();
+      if (mounted) setState(() {});
+    } finally {
+      _sending = false;
+    }
+  }
+
+  void _linked(LinkAnswer answer) {
+    setState(() {
+      _log.link(answer.token, name: answer.name, branch: answer.branch);
+      _removed = false;
+    });
+    unawaited(_save().then((_) => _send()));
+  }
+
   Future<void> _install(ReadyUpdate update) async {
     setState(() => _updateFailed = false);
     try {
@@ -140,6 +236,7 @@ class _CounterScreenState extends State<CounterScreen> {
     super.initState();
     unawaited(_run());
     _touched();
+    if (widget.central != null) _sendTimer = Timer.periodic(_sendEvery, (_) => unawaited(_send()));
     if (widget.updater != null) {
       unawaited(_checkUpdate());
       _updateTimer = Timer.periodic(_updateEvery, (_) => unawaited(_checkUpdate()));
@@ -149,6 +246,7 @@ class _CounterScreenState extends State<CounterScreen> {
   @override
   void dispose() {
     _updateTimer?.cancel();
+    _sendTimer?.cancel();
     _darkTimer?.cancel();
     _image?.dispose();
     unawaited(_detector?.close());
@@ -182,6 +280,13 @@ class _CounterScreenState extends State<CounterScreen> {
         // Versão que só contava na porta: os números e a linha continuam.
         if (data.containsKey('line')) data = {'station': 'door', 'door': data};
         _saved = data;
+        if (data['link'] case final Map<String, dynamic> link) {
+          try {
+            _log.restore(link);
+          } catch (_) {
+            _log.unlink();
+          }
+        }
         final id = data['station'];
         for (final station in _stations) {
           if (station.id == id) _use(station);
@@ -237,7 +342,9 @@ class _CounterScreenState extends State<CounterScreen> {
       return;
     }
     // Com as marcas sendo ajustadas, nada é contado.
-    final changed = !_editing && station == _station && (station?.observe(people, frame, now, DateTime.now()) ?? false);
+    final wall = DateTime.now();
+    final changed = !_editing && station == _station && (station?.observe(people, frame, now, wall) ?? false);
+    if (!_editing && station != null && station.counts && station == _station) _counted(station, now, wall);
     final spent = _clock.elapsed - now;
     _work = _work == Duration.zero ? spent : _work * 0.9 + spent * 0.1;
     if (image == null) {
@@ -276,11 +383,12 @@ class _CounterScreenState extends State<CounterScreen> {
 
   Future<void> _save() async {
     final station = _station;
-    if (station == null) return;
+    if (!_loaded) return;
     _saved = {
       ..._saved,
-      'station': station.id,
-      station.id: {...station.toJson(), 'since': _since.toIso8601String(), 'front': station.front},
+      if (station != null) 'station': station.id,
+      if (station != null) station.id: {...station.toJson(), 'since': _since.toIso8601String(), 'front': station.front},
+      if (_log.linked || _saved.containsKey('link')) 'link': _log.toJson(),
     };
     await widget.device.save(jsonEncode(_saved));
   }
@@ -290,7 +398,9 @@ class _CounterScreenState extends State<CounterScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Começar uma contagem nova?'),
-        content: Text('Os números de agora (${_station?.summary}) são apagados. Anote antes, se precisar deles.'),
+        content: Text(
+          'Os números de agora (${_station?.summary}) são apagados. Anote antes, se precisar deles.${_log.linked ? ' O que já foi para o Suri web continua lá.' : ''}',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Começar do zero')),
@@ -301,6 +411,7 @@ class _CounterScreenState extends State<CounterScreen> {
     setState(() {
       _since = DateTime.now();
       _station?.clear();
+      _log.add(_station?.takeEvents() ?? const []);
     });
     await _save();
   }
@@ -309,6 +420,7 @@ class _CounterScreenState extends State<CounterScreen> {
     setState(() {
       _editing = !_editing;
       _station?.restart();
+      _log.add(_station?.takeEvents() ?? const []);
     });
     if (!_editing) unawaited(_save());
   }
@@ -461,6 +573,10 @@ class _CounterScreenState extends State<CounterScreen> {
         ),
         if (_slow && _clock.elapsed > const Duration(seconds: 15))
           Text('⚠ Este celular está lento para contar: quem passa depressa pode não ser visto.', textAlign: TextAlign.center, style: small),
+        if (widget.central case final central?) ...[
+          const SizedBox(height: 12),
+          LinkPanel(log: _log, central: central, removed: _removed, onLinked: _linked),
+        ],
         const SizedBox(height: 12),
         OutlinedButton(onPressed: () => _setDark(true), child: const Text('Apagar a tela (continua contando)')),
         const SizedBox(height: 8),
@@ -469,7 +585,7 @@ class _CounterScreenState extends State<CounterScreen> {
         OutlinedButton(onPressed: _loaded ? _clear : null, child: const Text('Começar contagem nova')),
         const SizedBox(height: 8),
         Text(
-          'A imagem não é gravada nem sai deste celular.${widget.version.isEmpty ? '' : ' Versão ${widget.version}.'}',
+          'A imagem não é gravada nem sai deste celular${_log.linked ? ': só os números vão para o Suri web' : ''}.${widget.version.isEmpty ? '' : ' Versão ${widget.version}.'}',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
         ),

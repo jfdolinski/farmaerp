@@ -160,8 +160,8 @@ export function AddTerminal({
             <a href="/suri-contador" className={styles.download}>
               baixar o Suri Contador por aqui
             </a>
-            . Versão {doorCounter.version}, {Math.ceil(doorCounter.size / 1024 / 1024)} MB. Este app ainda está em teste e
-            não precisa de código de terminal. As versões novas ele mesmo baixa e oferece para instalar.
+            . Versão {doorCounter.version}, {Math.ceil(doorCounter.size / 1024 / 1024)} MB. Depois de instalar, ligue o celular à filial
+            com o código de Situação › Suri Contador. As versões novas ele mesmo baixa e oferece para instalar.
           </p>
         </div>
       )}

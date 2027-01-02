@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:door_counter_app/app.dart';
+import 'package:door_counter_app/central.dart';
 import 'package:door_counter_app/counting.dart';
 import 'package:door_counter_app/detector.dart';
 import 'package:door_counter_app/device.dart';
+import 'package:door_counter_app/log.dart';
 import 'package:door_counter_app/pose.dart';
 import 'package:door_counter_app/station.dart';
 import 'package:door_counter_app/updater.dart';
@@ -20,6 +22,9 @@ class FakeDevice implements Device {
 
   @override
   Future<void> dim(bool value) async => dimmed = value;
+
+  @override
+  Future<Health> health() async => const Health(battery: 77, charging: true, temperature: 38.5);
 
   @override
   Future<Frame> nextFrame({bool front = false}) async {
@@ -98,6 +103,28 @@ class FakeUpdater implements AppUpdater {
   }
 }
 
+class FakeCentral implements Central {
+  SendAnswer answer = SendAnswer.ok;
+  final sent = <Map<String, Object?>>[];
+
+  List<Object?> get kinds => [
+    for (final numbers in sent)
+      for (final event in numbers['events']! as List) (event as Map)['kind'],
+  ];
+
+  @override
+  Future<LinkAnswer> link(String code) async => code == 'K7M2-XQ9P'
+      ? (token: 'chave', name: 'PORTA DA FRENTE', branch: 'CENTRO', problem: null)
+      : (token: '', name: '', branch: '', problem: LinkProblem.code);
+
+  @override
+  Future<SendAnswer> send(String token, Map<String, Object?> numbers) async {
+    expect(token, 'chave');
+    sent.add(numbers);
+    return answer;
+  }
+}
+
 /// Deixa passar [frames] quadros; a imagem é montada fora do relógio do teste.
 Future<void> run(WidgetTester tester, int frames) async {
   for (var i = 0; i < frames; i++) {
@@ -132,6 +159,111 @@ void main() {
     await run(tester, 4);
     expect(number(tester, 'entered'), '0');
     expect(device.saved, contains('"entered":0'));
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+
+  testWidgets('liga pelo código, manda os números e a saúde; sem internet guarda; removido, avisa e para', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    addTearDown(tester.view.reset);
+    final device = FakeDevice()..saved = doorState;
+    final central = FakeCentral();
+    Widget app(FakeDetector detector) =>
+        CounterApp(device: device, openDetector: () async => detector, openPose: () async => FakePose(), central: central);
+    await tester.pumpWidget(app(FakeDetector()..y = -2000));
+    await run(tester, 3);
+    await tester.tap(find.text('Ligar ao Suri web'));
+    await run(tester, 3);
+    await tester.enterText(find.byType(TextField), 'ERRADO');
+    await tester.tap(find.text('Ligar'));
+    await run(tester, 2);
+    expect(find.textContaining('FA474'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'K7M2-XQ9P');
+    await tester.tap(find.text('Ligar'));
+    await run(tester, 4);
+    expect(find.textContaining('Ligado ao Suri web: PORTA DA FRENTE, CENTRO'), findsOneWidget);
+    expect(central.sent.single, containsPair('battery', 77));
+    expect(central.sent.single, containsPair('temperature', 38.5));
+    expect(central.sent.single, containsPair('counting', true));
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 2);
+
+    // Sem internet, a entrada fica guardada, mesmo fechando o app.
+    central
+      ..sent.clear()
+      ..answer = SendAnswer.later;
+    await tester.pumpWidget(app(FakeDetector()));
+    await run(tester, 40);
+    await tester.pump(const Duration(minutes: 1));
+    await run(tester, 2);
+    expect(central.kinds, ['entered']);
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 2);
+    central
+      ..sent.clear()
+      ..answer = SendAnswer.ok;
+    await tester.pumpWidget(app(FakeDetector()..y = 400));
+    await run(tester, 3);
+    await tester.pump(const Duration(minutes: 1));
+    await run(tester, 2);
+    await tester.pump(const Duration(minutes: 1));
+    await run(tester, 2);
+    expect(central.kinds, ['entered']);
+
+    central.answer = SendAnswer.unlinked;
+    await tester.pump(const Duration(minutes: 1));
+    await run(tester, 2);
+    await tester.tap(find.text('Contando. Toque para ver.'));
+    await run(tester, 2);
+    expect(find.textContaining('FA475'), findsOneWidget);
+    final sends = central.sent.length;
+    await tester.pump(const Duration(minutes: 1));
+    await run(tester, 2);
+    expect(central.sent, hasLength(sends));
+    await tester.pumpWidget(const SizedBox());
+    await run(tester, 4);
+  });
+
+  testWidgets('os ajustes e as poses da versão 0.1.8 continuam depois de atualizar e ligar', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    addTearDown(tester.view.reset);
+    final desk = {
+      'customers': [0.1, 0.1, 0.9, 0.1, 0.9, 0.4, 0.1, 0.4],
+      'staff': [0.1, 0.6, 0.9, 0.6, 0.9, 0.9, 0.1, 0.9],
+      'rules': {'arrive': 12, 'attend': 6},
+      'totals': {
+        'arrived': 5,
+        'attended': 3,
+        'unknown': 1,
+        'walked_out': 1,
+        'waited_ms': 9000,
+        'longest_ms': 5000,
+        'walk_outs': <Object>[],
+      },
+      'since': '2027-01-02T14:30:00.000',
+      'front': false,
+    };
+    const pose = {'poses': <Object>[], 'since': '2027-01-02T14:30:00.000', 'front': true};
+    final device = FakeDevice()..saved = jsonEncode({'station': 'desk', 'desk': desk, 'pose': pose});
+    await tester.pumpWidget(
+      CounterApp(
+        device: device,
+        openDetector: () async => FakeDetector()..y = 400,
+        openPose: () async => FakePose(),
+        central: FakeCentral(),
+      ),
+    );
+    await run(tester, 3);
+    expect(number(tester, 'arrived'), '5');
+    await tester.tap(find.text('Ligar ao Suri web'));
+    await run(tester, 3);
+    await tester.enterText(find.byType(TextField), 'K7M2-XQ9P');
+    await tester.tap(find.text('Ligar'));
+    await run(tester, 4);
+    final saved = jsonDecode(device.saved!) as Map<String, dynamic>;
+    expect(saved['desk'], desk);
+    expect(saved['pose'], pose);
+    expect((saved['link'] as Map)['token'], 'chave');
     await tester.pumpWidget(const SizedBox());
     await run(tester, 4);
   });

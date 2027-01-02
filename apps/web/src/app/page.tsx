@@ -5,13 +5,14 @@ import { apiFetch, can, redirectIfNeeded, requireUser, type CurrentUser } from "
 import { Shell } from "./app-header";
 import { ErrorNotice } from "./error-notice";
 import { DashboardView } from "./painel/dashboard-view";
+import { CounterView } from "./painel/counter-view";
 import { CustomersView } from "./painel/customers-view";
 import { FinanceView } from "./painel/finance-view";
 import { GoalsView } from "./painel/goals-view";
 import { StockView } from "./painel/stock-view";
 import { activeTab, TabItem, Tabs } from "./shell/tabs";
 import { addDays, comparison, todayInBrazil } from "./painel/format";
-import { Calendar, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard, Weather, WeatherSales } from "./painel/types";
+import { Calendar, CounterDashboard, CustomersDashboard, Dashboard, FILTERS, SalesAlerts, Insights, Pace, FinanceDashboard, GoalIndicators, GoalsDashboard, HoursDashboard, StockDashboard, Weather, WeatherSales } from "./painel/types";
 import styles from "./terminais/page.module.css";
 
 export const metadata: Metadata = { title: "Painel · Suri" };
@@ -48,6 +49,7 @@ async function HomeData({ searchParams, user }: { searchParams: SearchParams; us
   const tabs: TabItem[] = [
     ...(can(user, "sales.view") || can(user, "purchases.view") ? [{ id: "vendas", label: "Vendas e compras" }] : []),
     ...(can(user, "sales.view") || can(user, "goals.manage") ? [{ id: "metas", label: "Metas e horários" }] : []),
+    ...(can(user, "sales.view") ? [{ id: "movimento", label: "Movimento da loja" }] : []),
     ...(can(user, "stock.view") ? [{ id: "estoque", label: "Estoque" }] : []),
     ...(can(user, "sales.view") && can(user, "customers.view") ? [{ id: "clientes", label: "Clientes" }] : []),
     ...(can(user, "purchases.view") || can(user, "payables.pay") || can(user, "credit.view") ? [{ id: "financeiro", label: "Financeiro" }] : []),
@@ -79,6 +81,7 @@ async function HomeData({ searchParams, user }: { searchParams: SearchParams; us
       <Tabs base="/" items={tabs} active={tab} keep={keep}>
         {tab === "vendas" && <SalesTab query={query} params={params} today={today} />}
         {tab === "metas" && <GoalsTab query={query} params={params} today={today} />}
+        {tab === "movimento" && <CounterTab query={query} params={params} today={today} />}
         {tab === "estoque" && <StockTab query={query} params={params} today={today} />}
         {tab === "clientes" && <CustomersTab query={query} params={params} today={today} />}
         {tab === "financeiro" && <FinanceTab query={query} params={params} today={today} />}
@@ -140,6 +143,17 @@ async function SalesTab({ query, params, today }: { query: URLSearchParams; para
   ) : (
     <ErrorNotice error={result.error} />
   );
+}
+
+/** Movimento da loja (Suri Contador): só a filial vale, e sem período escolhido mostra hoje. */
+async function CounterTab({ query, params, today }: { query: URLSearchParams; params: Record<string, string>; today: string }) {
+  const chosen = params.de !== undefined || params.ate !== undefined;
+  const counter = new URLSearchParams({ from: (chosen && query.get("from")) || today, to: (chosen && query.get("to")) || today });
+  const branch = query.get("branch");
+  if (branch) counter.set("branch", branch);
+  const result = await apiFetch<CounterDashboard>(`/admin/dashboard/counter?${counter.toString()}`, { timeoutMs: 30_000 });
+  if (!result.ok) redirectIfNeeded(result.error, "/?aba=movimento");
+  return result.ok ? <CounterView data={result.data} params={params} today={today} /> : <ErrorNotice error={result.error} />;
 }
 
 /** Estoque: só filial, categoria, fabricante e produto valem. */

@@ -176,3 +176,24 @@ export async function changeTerminalStatus(
     reason: text(form, "reason"),
   });
 }
+
+export interface CounterLinkState extends ActionState {
+  code?: string;
+  expiresAt?: string;
+}
+
+/** Gera o código que liga um celular com o Suri Contador à filial. */
+export async function createCounterLink(_previous: CounterLinkState, form: FormData): Promise<CounterLinkState> {
+  const result = await apiFetch<{ code: string; expiresAt: string }>("/admin/counters", {
+    method: "POST",
+    body: { branchId: text(form, "branchId"), name: text(form, "name") },
+  });
+  if (!result.ok) return failure(result.error);
+  refresh();
+  return { done: true, ...result.data };
+}
+
+/** Desliga o celular: os números que ele já mandou continuam. */
+export async function removeCounter(_previous: ActionState, form: FormData): Promise<ActionState> {
+  return post(`/admin/counters/${text(form, "id")}/remove`, {});
+}
