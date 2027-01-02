@@ -85,7 +85,7 @@ export const WEB_SCREENS: Screens = {
   "/analise-de-preco": { name: "Análise de preço" },
   "/precos-pendentes": { name: "Preços pendentes" },
   "/produtos": { name: "Produtos" },
-  "/produtos/[id]": { name: "Produto", tabs: { medicamento: "Medicamento", cadastro: "Cadastro", tributacao: "Tributação", precos: "Preços e PMC", estoque: "Estoque e custo", movimentacoes: "Movimentações", fornecedores: "Fornecedores", codigos: "Códigos de barras", concorrencia: "Concorrência", auditoria: "Auditoria" } },
+  "/produtos/[id]": { name: "Produto", tabs: { medicamento: "Medicamento", cadastro: "Cadastro", tributacao: "Tributação", precos: "Preços e PMC", condicoes: "Condições", estoque: "Estoque e custo", movimentacoes: "Movimentações", fornecedores: "Fornecedores", codigos: "Códigos de barras", concorrencia: "Concorrência", auditoria: "Auditoria" } },
   "/produtos/configuracoes-estoque": { name: "Configurações de estoque", tabs: { curva: "Curva ABC", expediente: "Expediente e feriados", demanda: "Demanda", minmax: "Mínimo e máximo", prateleira: "Faceamento e financiamento" } },
   "/produtos/estrutura": { name: "Estrutura de produtos", tabs: { categorias: "Categorias", comissao: "Comissão", precificacao: "Precificação", familias: "Famílias de preço", compra: "Compra", canais: "Canais de venda" } },
   "/produtos/importar": { name: "Importar produtos" },

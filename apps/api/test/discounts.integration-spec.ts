@@ -193,6 +193,24 @@ describe('descontos automáticos contra o banco real', () => {
     expect(codeOf(await call('post', '/admin/discount-rules/batch').send({ name: 'x', rows: [{ ...row, start: '15/12/2026' }] }).expect(422))).toBe('FA005');
   });
 
+  it('condições do produto: o que vale para ele, com filtro por situação', async () => {
+    const barcode = await newProduct();
+    const product = ((await call('get', `/admin/products?q=${barcode}`).expect(200)).body as Json[])[0].id as string;
+    const discount = ((await call('post', '/admin/discount-rules')
+      .send({ name: 'À vista do produto', kind: 'payment_method', paymentMethod: 'cash', level: 'product', productLookup: barcode, percent: 7, stacking: 'cumulative', branchId: BRANCH_CENTRO })
+      .expect(201)).body as Json).id as string;
+    const read = async (query = '') => (await call('get', `/admin/products/${product}/conditions${query}`).expect(200)).body as Json;
+    const found = async (query = '') => ((await read(query)).rows as Json[]).find((r) => r.id === discount);
+    expect(await found()).toMatchObject({ source: 'discount', level: 'product', status: 'active', data: { kind: 'payment_method', payment_method: 'cash', percent: 7 } });
+    expect(await found('?status=ended')).toBeUndefined();
+    await call('post', `/admin/discount-rules/${discount}/end`).expect(200);
+    expect(await found()).toBeUndefined();
+    expect(await found('?status=ended')).toMatchObject({ status: 'ended' });
+    expect(codeOf(await call('get', `/admin/products/${product}/conditions?status=qualquer`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', `/admin/products/${product}/conditions?page=0`).expect(422))).toBe('FA005');
+    expect(codeOf(await call('get', '/admin/products/019a0000-0000-7000-8000-00000000ffff/conditions').expect(404))).toBe('FA006');
+  });
+
   it('grade: página filtrada com os dados do produto e encerramento de vários de uma vez', async () => {
     const barcode = await newProduct();
     const mark = randomBytes(4).toString('hex');

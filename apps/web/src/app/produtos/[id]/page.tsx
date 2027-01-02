@@ -36,6 +36,8 @@ import { MOVEMENT_LABELS } from "../../estoque/format";
 import { MovementList, type ProductMovements } from "./movements";
 import { type ImportedFractionEvent, ImportedFractionAudit } from "./imported-audit";
 import { StockAuditList, type StockAudit } from "./stock-audit";
+import { ProductConditionList } from "./conditions";
+import { conditionFilter, type ProductConditions } from "./conditions-logic";
 import { AUDIT_TYPES } from "../curva-abc/calculadora/stock-audit-logic";
 import { CatalogSearchButton } from "../catalog-search";
 import search from "../catalog-search.module.css";
@@ -121,6 +123,7 @@ type SearchParams = Promise<{
   filial?: string | string[];
   tipo?: string | string[];
   pagina?: string | string[];
+  situacao?: string | string[];
 }>;
 
 export default function ProductPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
@@ -174,13 +177,15 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
     );
   }
 
-  const { catalogo, religar, vincular, origem, aba, clonado, semPrecos, semRegras, filial, tipo, pagina } = await searchParams;
+  const { catalogo, religar, vincular, origem, aba, clonado, semPrecos, semRegras, filial, tipo, pagina, situacao } = await searchParams;
   const canSeeSuppliers = can(user, "purchases.view") || can(user, "purchases.manage");
+  const canSeeRules = can(user, "rules.view") || can(user, "rules.manage");
   const canManageSuppliers = can(user, "purchases.manage");
   const tabs: TabItem[] = [
     { id: "cadastro", label: "Cadastro" },
     { id: "tributacao", label: "Tributação" },
     { id: "precos", label: "Preços e PMC" },
+    ...(canSeeRules ? [{ id: "condicoes", label: "Condições" }] : []),
     ...(canSeeStock || canSeeSuppliers ? [{ id: "estoque", label: "Estoque e custo" }] : []),
     ...(canSeeStock ? [{ id: "movimentacoes", label: "Movimentações" }] : []),
     ...(canSeeSuppliers ? [{ id: "fornecedores", label: "Fornecedores" }] : []),
@@ -279,6 +284,11 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
       : [null, null];
   const stockAudit =
     tab === "estoque" ? await apiFetch<StockAudit>(`/admin/product-abc/stock-audit/${productPath}?${movementQuery.toString()}`, { timeoutMs: 30_000 }) : null;
+  const situation = conditionFilter(situacao);
+  const conditions =
+    tab === "condicoes"
+      ? await apiFetch<ProductConditions>(`/admin/products/${productPath}/conditions?status=${situation.status}&page=${movementPage}`)
+      : null;
   // Preços da concorrência: sempre na hora, no Catálogo (nada fica guardado).
   const competitors =
     tab === "concorrencia" && canSeeCompetitors
@@ -640,6 +650,13 @@ async function ProductData({ params, searchParams, user }: { params: Params; sea
             </section>
           </>
         )}
+
+        {conditions &&
+          (conditions.ok ? (
+            <ProductConditionList data={conditions.data} filter={situation.value} base={path} />
+          ) : (
+            <ErrorNotice error={conditions.error} />
+          ))}
 
         {tab === "estoque" && (
           <>

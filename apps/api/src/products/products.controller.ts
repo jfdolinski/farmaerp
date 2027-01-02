@@ -379,6 +379,17 @@ export class ProductsController {
     ]);
   }
 
+  /** Descontos, cupons e regras que alcançam o produto, por situação. Permissão e alcance no banco. */
+  @Get('products/:id/conditions')
+  conditions(@Param('id') id: string, @Query('status') status = 'active', @Query('page') page = '1') {
+    const productId = requireUuid(id);
+    if (!/^[1-9]\d{0,5}$/.test(page)) throw new AppError('FA005');
+    return this.database.withContext(async (client) => {
+      const { rows } = await client.query<{ result: unknown }>('SELECT app.product_conditions($1, $2, $3) AS result', [productId, status, Number(page)]);
+      return rows[0].result;
+    });
+  }
+
   /**
    * Histórico de preços numa lista só (preço, margem, custo de referência, PMC, custo da compra e
    * custo médio), do mais novo para o mais antigo. `desde` (aaaa-mm-dd, horário de Brasília) limita o
