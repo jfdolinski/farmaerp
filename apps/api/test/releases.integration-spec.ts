@@ -241,6 +241,28 @@ describe('versões do PDV contra o banco real', () => {
     expect(codeOf(await info().expect(404))).toBe('FA398');
   });
 
+  it('Suri Contador: baixa sem login só depois de liberado', async () => {
+    const version = `${MAJOR}.6.0`;
+    const content = randomBytes(3600);
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    const signedApk = (platform = 'android') => {
+      const manifest = { app: 'door_counter', platform, version, sha256, size: content.length };
+      const signature = sign(null, releaseMessage(manifest), releaseKeys.privateKey).toString('base64');
+      return { ...manifest, signature, fileName: `suri-contador-${version}.apk` };
+    };
+    const info = () => request(server()).get('/suri-contador/versao').set('X-Forwarded-For', ip);
+    expect(codeOf(await upload(signedApk('windows'), content).expect(422))).toBe('FA869');
+    const id = ((await upload(signedApk(), content).expect(201)).body as Json).id as string;
+    expect(codeOf(await info().expect(404))).toBe('FA471');
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'general' }).expect(200);
+    expect((await info().expect(200)).body).toEqual({ version, size: content.length, sha256 });
+    const file = await request(server()).get('/suri-contador').set('X-Forwarded-For', ip).expect(200);
+    expect(file.headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(file.headers['content-disposition']).toContain('suri-contador.apk');
+    await as(ADMIN_EMAIL, 'post', `/platform/releases/${id}/status`).send({ status: 'withdrawn' }).expect(200);
+    expect(codeOf(await info().expect(404))).toBe('FA471');
+  });
+
   it('Suri Impressão: só Windows; baixa sem login depois de liberado e a versão traz a assinatura', async () => {
     const version = `${MAJOR}.4.0`;
     const content = randomBytes(3000);

@@ -8809,5 +8809,21 @@
     "severity": "warning",
     "retryable": true,
     "dbConstraints": []
+  },
+  "FA471": {
+    "message": "O Suri Contador ainda não está disponível para baixar.",
+    "action": "Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.",
+    "httpStatus": 404,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
+  },
+  "FA472": {
+    "message": "O celular não abriu a instalação da atualização.",
+    "action": "Permita que o Suri Contador instale apps nas configurações do celular e tente de novo.",
+    "httpStatus": 422,
+    "severity": "warning",
+    "retryable": true,
+    "dbConstraints": []
   }
 }

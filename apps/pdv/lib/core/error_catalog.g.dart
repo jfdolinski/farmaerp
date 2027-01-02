@@ -1798,6 +1798,18 @@ const Map<String, ErrorCatalogEntry> errorCatalog = {
     action: 'Feche o Suri Contador e abra de novo. Se continuar, use outro celular.',
     retryable: true,
   ),
+  'FA471': ErrorCatalogEntry(
+    code: 'FA471',
+    message: 'O Suri Contador ainda não está disponível para baixar.',
+    action: 'Peça ao administrador da plataforma para liberar uma versão em Plataforma › Versões.',
+    retryable: true,
+  ),
+  'FA472': ErrorCatalogEntry(
+    code: 'FA472',
+    message: 'O celular não abriu a instalação da atualização.',
+    action: 'Permita que o Suri Contador instale apps nas configurações do celular e tente de novo.',
+    retryable: true,
+  ),
   'FA501': ErrorCatalogEntry(
     code: 'FA501',
     message: 'Já existe um perfil com este nome.',

@@ -29,6 +29,15 @@ android {
         versionName = flutter.versionName
     }
 
+    packaging {
+        jniLibs {
+            // Bibliotecas compactadas dentro do APK: o arquivo para baixar fica bem menor.
+            useLegacyPackaging = true
+            // Celular é sempre ARM. As de PC só entram no APK do Android virtual (door-counter.yml).
+            if (System.getenv("SURI_EMULATOR") == null) excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     buildTypes {
         release {
             // Só para testes. A chave definitiva vem na etapa de publicação do APK.
@@ -45,4 +54,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // FileProvider: entrega o APK da atualização ao instalador do Android.
+    implementation("androidx.core:core-ktx:1.13.1")
 }

@@ -3,5 +3,17 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'detector.dart';
 import 'device.dart';
+import 'updater.dart';
 
-void main() => runApp(CounterApp(device: AndroidDevice(), openDetector: YoloxDetector.open));
+/// Endereço da central e versão, gravados quando o APK é gerado. Sem eles, o app não procura atualização.
+const _apiUrl = String.fromEnvironment('API_URL');
+const _version = String.fromEnvironment('APP_VERSION');
+
+void main() => runApp(
+  CounterApp(
+    device: AndroidDevice(),
+    openDetector: YoloxDetector.open,
+    version: _version,
+    updater: _apiUrl.isEmpty || _version.isEmpty ? null : AndroidUpdater(baseUrl: _apiUrl, version: _version),
+  ),
+);

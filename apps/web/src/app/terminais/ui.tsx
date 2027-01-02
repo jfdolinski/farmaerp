@@ -62,17 +62,26 @@ export interface Installer {
   size: number;
 }
 
+/** App de Android, com o endereço e o QR Code para abrir no aparelho. */
+export interface AndroidApp extends Installer {
+  url: string;
+  qr: string;
+}
+
 export function AddTerminal({
   branches,
   installer,
   printServer,
   android,
+  doorCounter,
 }: {
   branches: { id: string; name: string }[];
   installer: Installer | null;
   printServer: Installer | null;
   /** PDV para Android, com o endereço e o QR Code para abrir no tablet. */
-  android: (Installer & { url: string; qr: string }) | null;
+  android: AndroidApp | null;
+  /** Suri Contador, do mesmo jeito. */
+  doorCounter: AndroidApp | null;
 }) {
   const [lookup, lookupAction, lookingUp] = useActionState<LookupState, FormData>(
     lookupPairing,
@@ -140,6 +149,21 @@ export function AddTerminal({
           versão {printServer.version}, {Math.ceil(printServer.size / 1024 / 1024)} MB. Instale no computador das
           impressoras e, no PDV, escolha em Impressora o servidor de impressão da loja.
         </p>
+      )}
+      {doorCounter && (
+        <div className={styles.android}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- QR Code gerado aqui mesmo (data:) */}
+          <img src={doorCounter.qr} alt="QR Code para baixar o Suri Contador no celular" width={180} height={180} />
+          <p className={styles.hint}>
+            Contar quem entra e quem sai da loja com um celular Android? Leia o código com a câmera dele, ou abra{" "}
+            <strong>{doorCounter.url}</strong> no navegador do celular, e instale o arquivo baixado. Também dá para{" "}
+            <a href="/suri-contador" className={styles.download}>
+              baixar o Suri Contador por aqui
+            </a>
+            . Versão {doorCounter.version}, {Math.ceil(doorCounter.size / 1024 / 1024)} MB. Este app ainda está em teste e
+            não precisa de código de terminal. As versões novas ele mesmo baixa e oferece para instalar.
+          </p>
+        </div>
       )}
       <p className={styles.hint}>
         Abra o PDV no aparelho novo e digite aqui o código mostrado na tela.

@@ -11,14 +11,17 @@ import 'counting.dart';
 import 'detector.dart';
 import 'device.dart';
 import 'errors.dart';
+import 'updater.dart';
 
 const _brand = Color(0xFFC8401F);
 
 class CounterApp extends StatelessWidget {
-  const CounterApp({super.key, required this.device, required this.openDetector});
+  const CounterApp({super.key, required this.device, required this.openDetector, this.updater, this.version = ''});
 
   final Device device;
   final Future<PeopleDetector> Function() openDetector;
+  final AppUpdater? updater;
+  final String version;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -27,16 +30,18 @@ class CounterApp extends StatelessWidget {
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: _brand, brightness: Brightness.dark),
     ),
-    home: CounterScreen(device: device, openDetector: openDetector),
+    home: CounterScreen(device: device, openDetector: openDetector, updater: updater, version: version),
   );
 }
 
 /// Teste da contagem na porta: a imagem, a linha e os números. Nada sai do celular.
 class CounterScreen extends StatefulWidget {
-  const CounterScreen({super.key, required this.device, required this.openDetector});
+  const CounterScreen({super.key, required this.device, required this.openDetector, this.updater, this.version = ''});
 
   final Device device;
   final Future<PeopleDetector> Function() openDetector;
+  final AppUpdater? updater;
+  final String version;
 
   @override
   State<CounterScreen> createState() => _CounterScreenState();
@@ -61,14 +66,46 @@ class _CounterScreenState extends State<CounterScreen> {
   List<PersonBox> _people = const [];
   double _rate = 0;
 
+  /// O celular fica dias ligado na parede: procura a versão nova ao abrir e de tempos em tempos.
+  static const _updateEvery = Duration(hours: 3);
+  Timer? _updateTimer;
+  bool _fetching = false;
+  ReadyUpdate? _update;
+  bool _updateFailed = false;
+
+  Future<void> _checkUpdate() async {
+    if (_fetching) return;
+    _fetching = true;
+    try {
+      final ready = await widget.updater!.fetch();
+      if (ready != null && mounted) setState(() => _update = ready);
+    } finally {
+      _fetching = false;
+    }
+  }
+
+  Future<void> _install(ReadyUpdate update) async {
+    setState(() => _updateFailed = false);
+    try {
+      await widget.updater!.install(update);
+    } catch (_) {
+      if (mounted) setState(() => _updateFailed = true);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     unawaited(_run());
+    if (widget.updater != null) {
+      unawaited(_checkUpdate());
+      _updateTimer = Timer.periodic(_updateEvery, (_) => unawaited(_checkUpdate()));
+    }
   }
 
   @override
   void dispose() {
+    _updateTimer?.cancel();
     _image?.dispose();
     unawaited(_detector?.close());
     super.dispose();
@@ -268,6 +305,7 @@ class _CounterScreenState extends State<CounterScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_update case final update?) _updateNotice(update),
         Row(
           children: [
             Expanded(child: _number(context, 'Entraram', _entered, const ValueKey('entered'))),
@@ -288,10 +326,37 @@ class _CounterScreenState extends State<CounterScreen> {
         const SizedBox(height: 8),
         OutlinedButton(onPressed: _loaded ? _clear : null, child: const Text('Começar contagem nova')),
         const SizedBox(height: 8),
-        Text('A imagem não é gravada nem sai deste celular.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          'A imagem não é gravada nem sai deste celular.${widget.version.isEmpty ? '' : ' Versão ${widget.version}.'}',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
     );
   }
+
+  Widget _updateNotice(ReadyUpdate update) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Versão ${update.version} pronta para instalar', style: Theme.of(context).textTheme.titleMedium),
+          const Text('A linha e os números continuam. A contagem para só durante a instalação.'),
+          if (_updateFailed)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '${CounterError.updateInstall.message} ${CounterError.updateInstall.action} (${CounterError.updateInstall.code})',
+              ),
+            ),
+          const SizedBox(height: 8),
+          FilledButton(onPressed: () => _install(update), child: const Text('Instalar agora')),
+        ],
+      ),
+    ),
+  );
 
   Widget _number(BuildContext context, String label, int value, Key key) => Column(
     children: [
