@@ -1,0 +1,23 @@
+name: door_counter_app
+description: "Suri Contador: celular Android que conta quem entra e quem sai pela porta da loja."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_onnxruntime: 1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # YOLOX-Nano (Megvii, Apache 2.0): acha pessoas na imagem. Roda no próprio celular.
+  assets:
+    - assets/model/
